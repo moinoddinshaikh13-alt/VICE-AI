@@ -90,8 +90,8 @@ class ViceApp:
         self.wake_enabled = False
         self.listening = False
         root.title("VICE AI")
-        root.geometry("1120x760")
-        root.minsize(900, 620)
+        root.geometry("1100x700")
+        root.minsize(880, 560)
         self._build()
         self._load_history()
         self._append("Vice", "I'm Vice. Local chat is ready when Ollama is running. Type /help or use the quick actions on the left. Wake word is OFF until you explicitly enable it.")
