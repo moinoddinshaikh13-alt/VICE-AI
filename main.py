@@ -151,7 +151,7 @@ class ViceApp:
         ttk.Label(sidebar, text="VICE", style="Brand.TLabel").pack(anchor="w")
         ttk.Label(sidebar, text="YOUR LOCAL AI ASSISTANT", style="Tagline.TLabel").pack(anchor="w", pady=(1, 22))
         ttk.Label(sidebar, text="WORKSPACE", style="Section.TLabel").pack(anchor="w", pady=(0, 7))
-        ttk.Button(sidebar, text="✦   New conversation", style="Sidebar.TButton",
+        ttk.Button(sidebar, text="✦   Start new topic", style="Sidebar.TButton",
                    command=self._new_conversation).pack(fill="x", pady=2)
         ttk.Button(sidebar, text="⌘   Help & commands", style="Sidebar.TButton",
                    command=lambda: self._quick_command("/help")).pack(fill="x", pady=2)
@@ -223,7 +223,7 @@ class ViceApp:
                              highlightthickness=1, highlightbackground=self.colors["border"],
                              highlightcolor=self.colors["accent"])
         self.entry.pack(side="left", fill="x", expand=True)
-        self.entry.bind("<Control-Return>", lambda _e: self._send())
+        self.entry.bind("<Control-Return>", lambda _e: (self._send(), "break")[1])
         self.entry.bind("<Return>", lambda _e: "break")
         self.send_btn = ttk.Button(composer, text="Send  ➤", style="Primary.TButton", command=self._send)
         self.send_btn.pack(side="left", padx=(10, 0), anchor="s")
