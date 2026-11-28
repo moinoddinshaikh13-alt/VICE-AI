@@ -40,7 +40,7 @@ _RULES = (
     ("diagnostics", re.compile(
         r"\b(?:run|start|perform)\b.*\b(?:local )?diagnostics\b"
         r"|\b(?:check|show)\b.*\b(?:vice )?diagnostics\b"
-        r"|\bdiagnostics\b", re.I)),
+        re.I)),
 )
 
 
