@@ -157,6 +157,11 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                 vice_database.initialize()
                 vice_database.add_message("user", "before encrypted backup")
                 vice_database.save_paired_device("test-device", "Test phone", "not-a-real-token-hash")
+                with vice_database._db() as connection:
+                    connection.execute(
+                        "INSERT INTO request_nonces(device_id,nonce,seen_at) VALUES(?,?,?)",
+                        ("test-device", "nonce-to-remove", 1),
+                    )
 
             backend.migrate_plaintext_database(live_db, self.key, migration_guard)
             passphrase = "separate SQLCipher backup passphrase"
