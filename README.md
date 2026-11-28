@@ -12,17 +12,17 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Requirements
 - Windows 10/11 (Windows 11 recommended)
-- Python 3.10–3.14
+- Python 3.11–3.14
 - Ollama installed separately
 - A model pulled in Ollama (the configured default is `qwen3:4b`)
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
 
 ## Windows quick start
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
-2. Install Python 3.10 or newer.
+2. Install Python 3.11 or newer.
 3. Install Ollama and ensure it is running.
 4. Install and start Ollama.
-5. Double-click `install_and_run.bat`; it verifies Python 3.10–3.14, creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
+5. Double-click `install_and_run.bat`; it verifies Python 3.11–3.14, creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
 6. If you skipped model setup or Ollama was not running, start Ollama and run `setup_model.bat` later.
 
 The launcher creates `.venv`, installs the pinned dependencies (including TLS support), checks the local Ollama model without downloading it silently, and starts Vice.
