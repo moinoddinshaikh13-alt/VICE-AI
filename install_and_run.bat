@@ -3,13 +3,13 @@ setlocal
 cd /d "%~dp0"
 where py >nul 2>nul
 if errorlevel 1 (
-  echo Python launcher was not found. Install Python 3.10–3.14 and try again.
+  echo Python launcher was not found. Install Python 3.11–3.14 and try again.
   pause
   exit /b 1
 )
-py -3 -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)"
+py -3 -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)"
 if errorlevel 1 (
-  echo VICE requires Python 3.10 through 3.14. Install a supported version and try again.
+  echo VICE requires Python 3.11 through 3.14. Install a supported version and try again.
   pause
   exit /b 1
 )
@@ -21,9 +21,9 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
   )
 )
-".venv\Scripts\python.exe" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info[:2] < (3,15) else 1)"
+".venv\Scripts\python.exe" -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)"
 if errorlevel 1 (
-  echo Existing .venv uses an unsupported Python version. Preserve it and recreate it manually with Python 3.10-3.14.
+  echo Existing .venv uses an unsupported Python version. Preserve it and recreate it manually with Python 3.11-3.14.
   pause
   exit /b 1
 )
