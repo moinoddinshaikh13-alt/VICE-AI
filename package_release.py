@@ -64,6 +64,10 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
         if not path.is_file():
             continue
         rel = path.relative_to(source)
+        # This file is generated for each output archive. Do not hash or copy
+        # a stale source-tree manifest into the package before replacing it.
+        if rel.as_posix() == "VICE_RELEASE_MANIFEST.json":
+            continue
         if excluded(rel):
             continue
         if path.is_symlink():
