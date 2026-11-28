@@ -23,7 +23,7 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
     def test_sqlcipher_memory_copy_preserves_schema_data_and_sequence(self):
         with closing(sqlite3.connect(":memory:")) as source:
             source.execute("ATTACH DATABASE ':memory:' AS plaintext")
-            source.execute("PRAGMA plaintext.foreign_keys=ON")
+            source.execute("PRAGMA foreign_keys=ON")
             source.execute(
                 "CREATE TABLE plaintext.parent("
                 "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL)"
