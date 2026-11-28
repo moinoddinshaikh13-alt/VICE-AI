@@ -89,49 +89,176 @@ class ViceApp:
         self.wake_listener = None
         self.wake_enabled = False
         self.listening = False
-        root.title("Vice AI")
-        root.geometry("850x650")
-        root.minsize(650, 480)
+        root.title("VICE AI")
+        root.geometry("1120x760")
+        root.minsize(900, 620)
         self._build()
         self._load_history()
-        self._append("Vice", "I'm Vice. Local chat is ready when Ollama is running. Type /help for supported commands. Wake word is OFF until you explicitly enable it.")
+        self._append("Vice", "I'm Vice. Local chat is ready when Ollama is running. Type /help or use the quick actions on the left. Wake word is OFF until you explicitly enable it.")
         self.root.after(10000, self._poll_reminders)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build(self):
-        top = ttk.Frame(self.root, padding=8)
-        top.pack(fill="x")
-        ttk.Label(top, text="VICE", font=("Segoe UI", 16, "bold")).pack(side="left")
-        self.status = tk.StringVar(value=f"Model: {self.active_model} · Local")
-        ttk.Label(top, textvariable=self.status).pack(side="left", padx=18)
-        self.stop_btn = ttk.Button(top, text="Emergency Stop", command=self._stop)
-        self.stop_btn.pack(side="right")
-        self.resume_btn = ttk.Button(top, text="Resume", command=self._resume, state="disabled")
-        self.resume_btn.pack(side="right", padx=6)
+        # Keep the UI dependency-free: use the Tk/ttk widgets already shipped with Python.
+        self.colors = {
+            "app": "#0b1020", "sidebar": "#10182a", "panel": "#151f33",
+            "panel_alt": "#1b2940", "text": "#e7edf7", "muted": "#91a0b8",
+            "accent": "#78a9ff", "border": "#263550", "user": "#a9c8ff",
+            "vice": "#8ee0c0", "warning": "#ffb86b",
+        }
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(".", font=("Segoe UI", 9))
+        style.configure("App.TFrame", background=self.colors["app"])
+        style.configure("Sidebar.TFrame", background=self.colors["sidebar"])
+        style.configure("Panel.TFrame", background=self.colors["panel"])
+        style.configure("Topbar.TFrame", background=self.colors["app"])
+        style.configure("Brand.TLabel", background=self.colors["sidebar"], foreground=self.colors["text"],
+                        font=("Segoe UI", 18, "bold"))
+        style.configure("Tagline.TLabel", background=self.colors["sidebar"], foreground=self.colors["muted"],
+                        font=("Segoe UI", 9))
+        style.configure("Section.TLabel", background=self.colors["sidebar"], foreground=self.colors["muted"],
+                        font=("Segoe UI", 8, "bold"))
+        style.configure("Heading.TLabel", background=self.colors["app"], foreground=self.colors["text"],
+                        font=("Segoe UI", 13, "bold"))
+        style.configure("Muted.TLabel", background=self.colors["app"], foreground=self.colors["muted"])
+        style.configure("Sidebar.TButton", background=self.colors["sidebar"], foreground=self.colors["text"],
+                        borderwidth=0, padding=(10, 8), anchor="w")
+        style.map("Sidebar.TButton",
+                  background=[("active", self.colors["panel_alt"]), ("pressed", self.colors["panel"])],
+                  foreground=[("disabled", self.colors["muted"])])
+        style.configure("Primary.TButton", background="#3478e5", foreground="#ffffff",
+                        borderwidth=0, padding=(16, 9), font=("Segoe UI", 9, "bold"))
+        style.map("Primary.TButton", background=[("active", "#4b8df4"), ("disabled", "#34445f")])
+        style.configure("Danger.TButton", background="#572b3a", foreground="#ffdce3",
+                        borderwidth=0, padding=(10, 7))
+        style.map("Danger.TButton", background=[("active", "#71384a")])
+        style.configure("Tool.TButton", background=self.colors["panel_alt"], foreground=self.colors["text"],
+                        borderwidth=0, padding=(9, 6))
+        style.map("Tool.TButton", background=[("active", "#2a3d5c")])
+        self.root.configure(background=self.colors["app"])
 
-        self.chat = tk.Text(self.root, wrap="word", state="disabled", font=("Segoe UI", 10), padx=10, pady=10)
-        self.chat.pack(fill="both", expand=True, padx=8, pady=4)
-        bottom = ttk.Frame(self.root, padding=8)
-        bottom.pack(fill="x")
-        self.entry = tk.Text(bottom, height=3, wrap="word", font=("Segoe UI", 10))
+        shell = ttk.Frame(self.root, style="App.TFrame")
+        shell.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(shell, style="Sidebar.TFrame", padding=(16, 20))
+        sidebar.pack(side="left", fill="y")
+        sidebar.configure(width=224)
+        sidebar.pack_propagate(False)
+
+        ttk.Label(sidebar, text="VICE", style="Brand.TLabel").pack(anchor="w")
+        ttk.Label(sidebar, text="YOUR LOCAL AI ASSISTANT", style="Tagline.TLabel").pack(anchor="w", pady=(1, 22))
+        ttk.Label(sidebar, text="WORKSPACE", style="Section.TLabel").pack(anchor="w", pady=(0, 7))
+        ttk.Button(sidebar, text="✦   New conversation", style="Sidebar.TButton",
+                   command=self._new_conversation).pack(fill="x", pady=2)
+        ttk.Button(sidebar, text="⌘   Help & commands", style="Sidebar.TButton",
+                   command=lambda: self._quick_command("/help")).pack(fill="x", pady=2)
+
+        ttk.Label(sidebar, text="QUICK ACCESS", style="Section.TLabel").pack(anchor="w", pady=(22, 7))
+        quick_actions = [
+            ("▦   Applications", "/apps"),
+            ("◉   System overview", "/system"),
+            ("▤   Storage", "/storage"),
+            ("▰   Battery", "/battery"),
+            ("⌁   Network", "/network"),
+            ("▥   Processes", "/processes"),
+            ("◷   Reminders", "/reminders"),
+            ("▣   Backups", "/backups"),
+            ("≡   Activity audit", "/audit"),
+            ("⚙   Diagnostics", "/diagnostics"),
+            ("◇   Security status", "/security"),
+        ]
+        for label, command in quick_actions:
+            ttk.Button(sidebar, text=label, style="Sidebar.TButton",
+                       command=lambda value=command: self._quick_command(value)).pack(fill="x", pady=1)
+
+        ttk.Frame(sidebar, style="Sidebar.TFrame").pack(fill="both", expand=True)
+        ttk.Label(sidebar, text="LOCAL-FIRST  ·  PRIVATE", style="Section.TLabel").pack(anchor="w", pady=(14, 2))
+        ttk.Label(sidebar, text="Actions always require approval.", style="Tagline.TLabel",
+                  wraplength=185).pack(anchor="w")
+
+        main = ttk.Frame(shell, style="App.TFrame", padding=(22, 16, 22, 14))
+        main.pack(side="left", fill="both", expand=True)
+        header = ttk.Frame(main, style="Topbar.TFrame")
+        header.pack(fill="x", pady=(0, 14))
+        title_area = ttk.Frame(header, style="Topbar.TFrame")
+        title_area.pack(side="left", fill="x", expand=True)
+        ttk.Label(title_area, text="Assistant", style="Heading.TLabel").pack(anchor="w")
+        ttk.Label(title_area, text="Ask questions or tell VICE what you want to do.",
+                  style="Muted.TLabel").pack(anchor="w", pady=(2, 0))
+        self.status = tk.StringVar(value=f"●  Local · {self.active_model}")
+        ttk.Label(header, textvariable=self.status, style="Muted.TLabel").pack(side="left", padx=(8, 16))
+        self.stop_btn = ttk.Button(header, text="Emergency Stop", style="Danger.TButton", command=self._stop)
+        self.stop_btn.pack(side="right")
+        self.resume_btn = ttk.Button(header, text="Resume", style="Tool.TButton",
+                                     command=self._resume, state="disabled")
+        self.resume_btn.pack(side="right", padx=(0, 8))
+
+        chat_panel = ttk.Frame(main, style="Panel.TFrame", padding=1)
+        chat_panel.pack(fill="both", expand=True)
+        chat_inner = ttk.Frame(chat_panel, style="Panel.TFrame")
+        chat_inner.pack(fill="both", expand=True, padx=1, pady=1)
+        self.chat = tk.Text(chat_inner, wrap="word", state="disabled", font=("Segoe UI", 10),
+                            padx=20, pady=18, bd=0, relief="flat",
+                            background="#111b2d", foreground=self.colors["text"],
+                            insertbackground=self.colors["text"], selectbackground="#31598d",
+                            highlightthickness=0, spacing1=3, spacing3=10)
+        chat_scroll = ttk.Scrollbar(chat_inner, orient="vertical", command=self.chat.yview)
+        self.chat.configure(yscrollcommand=chat_scroll.set)
+        self.chat.pack(side="left", fill="both", expand=True)
+        chat_scroll.pack(side="right", fill="y")
+        self.chat.tag_configure("speaker_user", foreground=self.colors["user"], font=("Segoe UI", 10, "bold"))
+        self.chat.tag_configure("speaker_vice", foreground=self.colors["vice"], font=("Segoe UI", 10, "bold"))
+        self.chat.tag_configure("speaker_other", foreground=self.colors["warning"], font=("Segoe UI", 10, "bold"))
+        self.chat.tag_configure("message", foreground=self.colors["text"], lmargin1=2, lmargin2=2)
+
+        composer = ttk.Frame(main, style="Panel.TFrame", padding=(12, 10))
+        composer.pack(fill="x", pady=(12, 0))
+        self.entry = tk.Text(composer, height=3, wrap="word", font=("Segoe UI", 10),
+                             padx=10, pady=8, bd=0, relief="flat",
+                             background="#0e1728", foreground=self.colors["text"],
+                             insertbackground=self.colors["text"], selectbackground="#31598d",
+                             highlightthickness=1, highlightbackground=self.colors["border"],
+                             highlightcolor=self.colors["accent"])
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Control-Return>", lambda _e: self._send())
-        self.send_btn = ttk.Button(bottom, text="Send", command=self._send)
-        self.send_btn.pack(side="left", padx=8)
-        self.listen_btn = ttk.Button(bottom, text="Listen (7s)", command=self._listen)
-        self.listen_btn.pack(side="left", padx=(0, 5))
-        self.speak_btn = ttk.Button(bottom, text="Speak reply", command=self._speak_last)
-        self.speak_btn.pack(side="left")
-        self.stop_speech_btn = ttk.Button(bottom, text="Stop speech", command=self._stop_speech)
-        self.stop_speech_btn.pack(side="left", padx=(5,0))
-        self.wake_btn = ttk.Button(bottom, text="Enable 'Vice' wake word", command=self._toggle_wakeword)
-        self.wake_btn.pack(side="left", padx=(5,0))
-        ttk.Label(self.root, text="Local-first prototype · Actions require individual approval · Ctrl+Enter to send",
-                  foreground="#555").pack(anchor="w", padx=12, pady=(0,8))
+        self.entry.bind("<Return>", lambda _e: "break")
+        self.send_btn = ttk.Button(composer, text="Send  ➤", style="Primary.TButton", command=self._send)
+        self.send_btn.pack(side="left", padx=(10, 0), anchor="s")
+
+        tools = ttk.Frame(main, style="App.TFrame")
+        tools.pack(fill="x", pady=(9, 0))
+        self.listen_btn = ttk.Button(tools, text="🎙  Listen", style="Tool.TButton", command=self._listen)
+        self.listen_btn.pack(side="left", padx=(0, 6))
+        self.speak_btn = ttk.Button(tools, text="Speak reply", style="Tool.TButton", command=self._speak_last)
+        self.speak_btn.pack(side="left", padx=3)
+        self.stop_speech_btn = ttk.Button(tools, text="Stop speech", style="Tool.TButton", command=self._stop_speech)
+        self.stop_speech_btn.pack(side="left", padx=3)
+        self.wake_btn = ttk.Button(tools, text="Enable 'Vice' wake word", style="Tool.TButton",
+                                   command=self._toggle_wakeword)
+        self.wake_btn.pack(side="left", padx=3)
+        ttk.Label(tools, text="Ctrl + Enter to send", style="Muted.TLabel").pack(side="right", padx=4)
+
+    def _quick_command(self, command):
+        if self.busy:
+            return
+        self.entry.delete("1.0", "end")
+        self.entry.insert("1.0", command)
+        self._send()
+
+    def _new_conversation(self):
+        # This clears only the visible transcript; persisted conversation history is untouched.
+        self._append("Vice", "Start a new topic whenever you're ready. Previous messages remain saved.")
 
     def _append(self, who, text):
         self.chat.configure(state="normal")
-        self.chat.insert("end", f"{who}: {text}\n\n")
+        speaker_tag = "speaker_user" if who.lower() in {"you", "user"} else (
+            "speaker_vice" if who.lower() in {"vice", "assistant"} else "speaker_other"
+        )
+        self.chat.insert("end", f"{who}: ", speaker_tag)
+        self.chat.insert("end", f"{text}\n\n", "message")
         self.chat.see("end")
         self.chat.configure(state="disabled")
 
