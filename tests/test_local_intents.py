@@ -22,10 +22,23 @@ class LocalIntentTests(unittest.TestCase):
         with patch("vice.local_intents.process_report", return_value="PROCESSES"):
             self.assertEqual(resolve_local_query("What is using the most memory?"), "PROCESSES")
 
+    def test_routes_installed_apps_request(self):
+        with patch("vice.local_intents.discover_applications", return_value=["Notepad", "Calculator"]):
+            result = resolve_local_query("List installed apps")
+        self.assertIn("Notepad", result)
+        self.assertIn("Calculator", result)
+        self.assertIn("launch requires approval", result)
+
+    def test_routes_diagnostics_request(self):
+        with patch("vice.local_intents.run_diagnostics", return_value=[{"status": "OK", "check": "Test", "detail": "Passed"}]):
+            with patch("vice.local_intents.format_diagnostics", return_value="DIAGNOSTICS"):
+                self.assertEqual(resolve_local_query("Run diagnostics"), "DIAGNOSTICS")
+
     def test_does_not_route_educational_questions(self):
         self.assertIsNone(resolve_local_query("How do I check battery health?"))
         self.assertIsNone(resolve_local_query("What is RAM?"))
         self.assertIsNone(resolve_local_query("Explain network adapters"))
+        self.assertIsNone(resolve_local_query("What are application diagnostics?"))
 
     def test_ambiguous_request_falls_through(self):
         self.assertIsNone(resolve_local_query("I am worried about my computer"))
