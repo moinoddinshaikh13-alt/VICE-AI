@@ -48,7 +48,7 @@ def system_report():
                   f"Logical CPUs: {os.cpu_count() or 'Unknown'}"]
     lines.append(f"Hostname resolves locally: {'yes' if socket.gethostname() else 'no'}")
     lines.append("Privacy: this report is generated locally and is not sent to the companion.")
-    return "\n".join(lines)
+    return "\\n".join(lines)
 
 
 def _duration(seconds):
@@ -58,31 +58,41 @@ def _duration(seconds):
     return f"{days}d {hours}h {minutes}m"
 
 
+def _volume_key(path):
+    """Return a stable key for a mounted volume, including Windows drive roots."""
+    try:
+        stat = os.stat(path)
+        return ("device", stat.st_dev)
+    except OSError:
+        drive = os.path.splitdrive(os.path.abspath(str(path)))[0]
+        if drive:
+            return ("drive", drive.casefold())
+        return ("path", os.path.normcase(os.path.abspath(str(path))))
+
+
 def storage_report():
     lines = ["VICE STORAGE REPORT", "=" * 20]
     seen = set()
-    for candidate in (Path.home(), Path(os.environ.get("SystemDrive", "C:") + "\\")):
-        try:
-            key = str(candidate.resolve())
-            if key in seen or not candidate.exists():
-                continue
-            seen.add(key)
-            usage = shutil.disk_usage(candidate)
-            lines.append(f"{candidate}: {usage.free / 2**30:.2f} GB free / {usage.total / 2**30:.2f} GB total ({usage.used / usage.total * 100:.1f}% used)")
-        except OSError:
-            continue
+    candidates = [Path.home(), Path(os.environ.get("SystemDrive", "C:") + "\\\\")]
     p = _psutil()
     if p:
-        for part in p.disk_partitions(all=False):
-            try:
-                usage = p.disk_usage(part.mountpoint)
-                key = f"{part.device} ({part.mountpoint})"
-                if key not in seen:
-                    lines.append(f"{key}: {usage.free / 2**30:.2f} GB free / {usage.total / 2**30:.2f} GB total")
-                    seen.add(key)
-            except (PermissionError, OSError):
+        try:
+            candidates.extend(Path(part.mountpoint) for part in p.disk_partitions(all=False))
+        except Exception:
+            pass
+    for candidate in candidates:
+        try:
+            if not candidate.exists():
                 continue
-    return "\n".join(lines)
+            key = _volume_key(candidate)
+            if key in seen:
+                continue
+            usage = shutil.disk_usage(candidate)
+            seen.add(key)
+            lines.append(f"{candidate}: {usage.free / 2**30:.2f} GB free / {usage.total / 2**30:.2f} GB total ({usage.used / usage.total * 100:.1f}% used)")
+        except (PermissionError, OSError):
+            continue
+    return "\\n".join(lines)
 
 
 def process_report(limit=25, sort_by="memory"):
@@ -108,7 +118,7 @@ def process_report(limit=25, sort_by="memory"):
     for memory, cpu, pid, name, status in rows[:limit]:
         lines.append(f"{pid:<9} {memory / 2**20:>9.1f} {cpu:>7.1f}   {status:<10} {name[:50]}")
     lines.append("VICE does not terminate or modify processes from this inventory.")
-    return "\n".join(lines)
+    return "\\n".join(lines)
 
 
 def battery_report():
@@ -125,7 +135,7 @@ def battery_report():
     remaining = "unknown"
     if battery.secsleft not in (p.POWER_TIME_UNKNOWN, p.POWER_TIME_UNLIMITED):
         remaining = _duration(max(0, battery.secsleft))
-    return f"Battery: {battery.percent:.0f}%\nPower: {state}\nEstimated remaining: {remaining}"
+    return f"Battery: {battery.percent:.0f}%\\nPower: {state}\\nEstimated remaining: {remaining}"
 
 
 def network_report():
@@ -137,4 +147,4 @@ def network_report():
     for name, item in stats.items():
         lines.append(f"{name}: {'up' if item.isup else 'down'}; speed={item.speed or 'unknown'} Mbps")
     lines.append("VICE reports adapter state only; it does not connect to networks or change settings.")
-    return "\n".join(lines)
+    return "\\n".join(lines)
