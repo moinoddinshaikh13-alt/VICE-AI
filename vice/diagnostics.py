@@ -19,7 +19,7 @@ def run_diagnostics(timeout=2.5):
     results = []
     results.append(_check("Operating system", sys.platform == "win32",
                           f"{platform.system()} {platform.release()} ({platform.machine()}); Windows controls require Windows."))
-    results.append(_check("Python", sys.version_info >= (3, 10), sys.version.split()[0]))
+    results.append(_check("Python", (3, 11) <= sys.version_info[:2] < (3, 15), f"{sys.version.split()[0]} (VICE supports Python 3.11-3.14)."))
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         required = ("ollama_base_url", "model", "system_prompt", "search_roots")
@@ -66,7 +66,6 @@ def run_diagnostics(timeout=2.5):
         "Word documents (python-docx)": "docx",
         "Excel workbooks (openpyxl)": "openpyxl",
         "Browser automation (playwright)": "playwright",
-        "System monitoring (psutil)": "psutil",
         "Windows audio volume (pycaw)": "pycaw",
         "Display brightness (screen_brightness_control)": "screen_brightness_control",
         "Image OCR (pytesseract)": "pytesseract",
@@ -74,6 +73,10 @@ def run_diagnostics(timeout=2.5):
         "Windows toast notifications (winotify)": "winotify",
         "SQLCipher database encryption": "sqlcipher3",
     }
+    core_dependencies = {"System monitoring (psutil)": "psutil"}
+    for label, module in core_dependencies.items():
+        present = importlib.util.find_spec(module) is not None
+        results.append(_check(label, present, "Core dependency installed." if present else "Required core dependency is missing; repair the VICE installation."))
     for label, module in optional.items():
         present = importlib.util.find_spec(module) is not None
         results.append(_check(label, present, "Installed." if present else "Optional capability is unavailable until its extra is installed."))
