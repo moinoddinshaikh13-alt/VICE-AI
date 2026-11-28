@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -72,7 +73,7 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
             self.assertEqual(fake.serialized_name,"plaintext")
             import io,zipfile
             with zipfile.ZipFile(io.BytesIO(decrypted)) as archive:
-                with sqlite3.connect(":memory:") as db_copy:
+                with closing(sqlite3.connect(":memory:")) as db_copy:
                     db_copy.deserialize(archive.read("vice.db"))
                     tables={r[0] for r in db_copy.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                     self.assertIn("messages",tables)
