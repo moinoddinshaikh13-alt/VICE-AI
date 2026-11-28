@@ -23,10 +23,10 @@ class LocalIntentTests(unittest.TestCase):
             self.assertEqual(resolve_local_query("What is using the most memory?"), "PROCESSES")
 
     def test_routes_installed_apps_request(self):
-        with patch("vice.local_intents.discover_applications", return_value=["Notepad", "Calculator"]):
+        with patch("vice.local_intents.discover_applications", return_value={"notepad": ["notepad.exe"], "calculator": ["calc.exe"]}):
             result = resolve_local_query("List installed apps")
-        self.assertIn("Notepad", result)
-        self.assertIn("Calculator", result)
+        self.assertIn("- notepad", result)
+        self.assertIn("- calculator", result)
         self.assertIn("launch requires approval", result)
 
     def test_routes_diagnostics_request(self):
