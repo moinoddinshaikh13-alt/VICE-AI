@@ -149,7 +149,7 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
                     self.serialized_name=name
                     return memory.serialize()
                 def commit(self):
-                    pass
+                    memory.commit()
                 def close(self):
                     pass
             fake=FakeSQLCipherConnection()
