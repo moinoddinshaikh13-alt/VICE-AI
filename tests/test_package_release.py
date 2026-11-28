@@ -36,7 +36,7 @@ class PackageReleaseTests(unittest.TestCase):
 
             output = temp / "VICE-test.zip"
             result = build(ROOT, output, apk, evidence)
-            self.assertEqual(result["version"], "VICE AI 0.78.0-dev")
+            self.assertEqual(result["version"], "VICE AI 0.78.1-dev")
             self.assertTrue(output.is_file())
             self.assertTrue(output.with_suffix(".zip.sha256").is_file())
 
