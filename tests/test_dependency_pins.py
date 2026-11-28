@@ -27,7 +27,7 @@ class DependencyPinTests(unittest.TestCase):
     def test_system_dependencies_are_exactly_pinned(self):
         pins = self._pins("system-requirements-pinned.txt")
         self.assertIn("psutil==7.2.2", pins)
-        self.assertIn("Pillow==13.0.0", pins)
+        self.assertIn("Pillow==12.3.0", pins)
 
     def test_optional_security_and_notification_dependencies_are_pinned(self):
         self.assertEqual(self._pins("security-requirements.txt"), ["sqlcipher3==0.6.5"])
