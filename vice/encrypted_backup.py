@@ -134,34 +134,38 @@ def create_encrypted_backup(destination, passphrase: str) -> Path:
                 if table in plaintext_tables:
                     source.execute(f"DELETE FROM plaintext.\"{table}\"")
             source.commit()
-            # sqlcipher3 0.6.5 does not expose Connection.serialize().
-            # Copy the exported in-memory schema to another SQLCipher memory
-            # connection, then serialize a standard SQLite memory copy. No
-            # plaintext database is ever written to disk.
-            from .sqlcipher_backend import load_sqlcipher
-            driver = load_sqlcipher()
-            with closing(driver.connect(":memory:")) as exported:
-                if not hasattr(source, "backup") or not hasattr(exported, "iterdump"):
-                    raise RuntimeError(
-                        "Installed SQLCipher driver lacks the in-memory backup APIs required for secure backups."
-                    )
-                source.backup(exported, name="plaintext")
-                if hasattr(exported, "serialize"):
-                    db_bytes = exported.serialize()
-                else:
-                    dump_stream = io.StringIO()
-                    dump_size = 0
-                    for statement in exported.iterdump():
-                        line = statement + "\n"
-                        dump_size += len(line.encode("utf-8"))
-                        if dump_size > _MAX_DB * 4:
-                            raise ValueError(
-                                "In-memory SQLCipher backup representation exceeds the supported size limit."
-                            )
-                        dump_stream.write(line)
-                    with closing(sqlite3.connect(":memory:")) as portable_snapshot:
-                        portable_snapshot.executescript(dump_stream.getvalue())
-                        db_bytes = portable_snapshot.serialize()
+            if hasattr(source, "serialize"):
+                # Prefer native in-memory serialization when the driver exposes it.
+                db_bytes = source.serialize(name="plaintext")
+            else:
+                # sqlcipher3 0.6.5 lacks Connection.serialize(). Copy the exported
+                # in-memory schema to another SQLCipher memory connection, then
+                # serialize a standard SQLite memory copy. Never write plaintext
+                # database contents to disk.
+                from .sqlcipher_backend import load_sqlcipher
+                driver = load_sqlcipher()
+                with closing(driver.connect(":memory:")) as exported:
+                    if not hasattr(source, "backup") or not hasattr(exported, "iterdump"):
+                        raise RuntimeError(
+                            "Installed SQLCipher driver lacks the in-memory backup APIs required for secure backups."
+                        )
+                    source.backup(exported, name="plaintext")
+                    if hasattr(exported, "serialize"):
+                        db_bytes = exported.serialize()
+                    else:
+                        dump_stream = io.StringIO()
+                        dump_size = 0
+                        for statement in exported.iterdump():
+                            line = statement + "\n"
+                            dump_size += len(line.encode("utf-8"))
+                            if dump_size > _MAX_DB * 4:
+                                raise ValueError(
+                                    "In-memory SQLCipher backup representation exceeds the supported size limit."
+                                )
+                            dump_stream.write(line)
+                        with closing(sqlite3.connect(":memory:")) as portable_snapshot:
+                            portable_snapshot.executescript(dump_stream.getvalue())
+                            db_bytes = portable_snapshot.serialize()
             source.execute("DETACH DATABASE plaintext")
     else:
         with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
