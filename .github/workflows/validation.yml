@@ -223,7 +223,7 @@ jobs:
           Expand-Archive -LiteralPath $packagePath -DestinationPath $installRoot
           Push-Location $installRoot
           try {
-            $env:PY_PYTHON = "3.12"
+            $env:VICE_PYTHON_VERSION = "3.12"
             $env:VICE_INSTALL_ONLY = "1"
             cmd.exe /c install_and_run.bat
             if ($LASTEXITCODE -ne 0) { throw "VICE installer smoke test failed." }
