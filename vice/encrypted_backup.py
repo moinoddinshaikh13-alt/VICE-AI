@@ -152,7 +152,7 @@ def create_encrypted_backup(destination, passphrase: str) -> Path:
                     dump_stream = io.StringIO()
                     dump_size = 0
                     for statement in exported.iterdump():
-                        line = statement + "\\n"
+                        line = statement + "\n"
                         dump_size += len(line.encode("utf-8"))
                         if dump_size > _MAX_DB * 4:
                             raise ValueError(
