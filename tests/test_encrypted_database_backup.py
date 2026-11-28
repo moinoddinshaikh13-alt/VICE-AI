@@ -126,8 +126,6 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
                 "CREATE TABLE request_nonces(device_id TEXT NOT NULL, nonce TEXT NOT NULL, seen_at INTEGER NOT NULL)"
             )
             memory.execute("INSERT INTO request_nonces VALUES('device-1','nonce-1',1)")
-            serialized = memory.serialize()
-            memory.close()
 
             class Cursor:
                 def fetchall(self):
@@ -142,10 +140,14 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
                     self.statements.append(sql)
                     if sql.startswith("DELETE FROM"):
                         self.deleted.append(sql)
+                        if "paired_devices" in sql:
+                            memory.execute("DELETE FROM paired_devices")
+                        if "request_nonces" in sql:
+                            memory.execute("DELETE FROM request_nonces")
                     return Cursor()
                 def serialize(self, name="main"):
                     self.serialized_name=name
-                    return serialized
+                    return memory.serialize()
                 def commit(self):
                     pass
                 def close(self):
@@ -160,6 +162,7 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
                  patch("vice.sqlcipher_backend.connect_encrypted", return_value=fake):
                 target=encrypted_backup.create_encrypted_backup(root/"encrypted.vicebackup","a long backup passphrase")
                 decrypted=encrypted_backup._unpack(target,"a long backup passphrase")
+                memory.close()
             self.assertIn('DELETE FROM plaintext."paired_devices"', fake.deleted)
             self.assertIn('DELETE FROM plaintext."request_nonces"', fake.deleted)
             self.assertEqual(fake.serialized_name,"plaintext")
