@@ -45,7 +45,8 @@ class BatchFileOpsTests(unittest.TestCase):
         (self.source / "nested" / "three.pdf").write_bytes(b"nested")
         proposals = plan_batch_copy(str(self.source), str(self.destination), "*.pdf", self.broker, [str(self.root)])
         self.assertEqual(len(proposals), 2)
-        self.assertTrue(all(Path(item["source"]).parent == self.source for item in proposals))
+        # The planner intentionally canonicalizes source paths before approval.
+        self.assertTrue(all(Path(item["source"]).resolve().parent == self.source.resolve() for item in proposals))
 
     def test_preview_lists_destinations_and_no_mutation(self):
         proposals = plan_batch_copy(str(self.source), str(self.destination), "*.pdf", self.broker, [str(self.root)])
@@ -99,7 +100,6 @@ class BatchFileOpsTests(unittest.TestCase):
             self.skipTest("Symlinks unavailable")
         with self.assertRaisesRegex(ValueError, "symbolic links"):
             plan_batch_copy(str(link), str(self.destination), "*.pdf", self.broker, [str(self.root)])
-
 
     def test_batch_move_plan_uses_move_policy_for_every_file(self):
         proposals = plan_batch_move(str(self.source), str(self.destination), "*.pdf", self.broker, [str(self.root)])
