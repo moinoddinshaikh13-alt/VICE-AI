@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -273,7 +274,20 @@ fun VicePairingHome(client: VicePairingClient) {
         }
     }
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFF8AB4FF),
+            onPrimary = Color(0xFF102544),
+            secondary = Color(0xFF8EE0C0),
+            background = Color(0xFF0B1020),
+            onBackground = Color(0xFFE7EDF7),
+            surface = Color(0xFF111B2D),
+            onSurface = Color(0xFFE7EDF7),
+            surfaceVariant = Color(0xFF1B2940),
+            onSurfaceVariant = Color(0xFFC1CDE0),
+            error = Color(0xFFFF8A9A)
+        )
+    ) {
         if (pendingUploadUri != null) {
             AlertDialog(
                 onDismissRequest = { pendingUploadUri = null },
@@ -292,12 +306,40 @@ fun VicePairingHome(client: VicePairingClient) {
                 }
             )
         }
-        Scaffold(topBar = { TopAppBar(title = { Text("VICE Companion") }) }) { padding ->
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
+                    ),
+                    title = {
+                        Column {
+                            Text("VICE Companion")
+                            Text("SECURE LOCAL COMPANION", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                )
+            }
+        ) { padding ->
             Column(
                 Modifier.padding(padding).padding(16.dp).fillMaxSize()
                     .verticalScroll(rememberScrollState())
             ) {
-                Text(status, style = MaterialTheme.typography.bodyMedium)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("CURRENT STATUS", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(4.dp))
+                        Text(status, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 Text("Secure PC pairing", style = MaterialTheme.typography.titleLarge)
                 Text("On Windows, run start_companion.bat. Enter the HTTPS address and the SHA-256 fingerprint printed by Vice. Compare the fingerprint using the PC console.")
