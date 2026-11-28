@@ -1,6 +1,6 @@
 """Read-only local Windows/system intelligence for VICE.
 
-No shell commands are used. psutil is optional; standard-library fallbacks remain available.
+No shell commands are used. psutil is installed with the standard VICE setup; standard-library fallbacks remain available.
 """
 from __future__ import annotations
 import os
@@ -44,7 +44,7 @@ def system_report():
         else:
             lines.append("Battery: unavailable (desktop or unsupported sensor)")
     else:
-        lines += ["CPU cores/RAM/uptime: install optional system extras (psutil) for detailed metrics.",
+        lines += ["Detailed CPU, RAM and uptime metrics are unavailable because the core psutil dependency could not be loaded.",
                   f"Logical CPUs: {os.cpu_count() or 'Unknown'}"]
     lines.append(f"Hostname resolves locally: {'yes' if socket.gethostname() else 'no'}")
     lines.append("Privacy: this report is generated locally and is not sent to the companion.")
@@ -98,7 +98,7 @@ def storage_report():
 def process_report(limit=25, sort_by="memory"):
     p = _psutil()
     if not p:
-        return "Process inventory requires optional psutil. Install system extras to enable it."
+        return "Process inventory is unavailable because the required psutil dependency could not be loaded. Repair the VICE installation to restore it."
     limit = max(1, min(int(limit), 50))
     rows = []
     for proc in p.process_iter(["pid", "name", "cpu_percent", "memory_info", "status"]):
@@ -141,7 +141,7 @@ def battery_report():
 def network_report():
     p = _psutil()
     if not p:
-        return "Network adapter details require optional psutil."
+        return "Network adapter details are unavailable because the required psutil dependency could not be loaded. Repair the VICE installation to restore it."
     lines = ["NETWORK ADAPTERS (read-only)"]
     stats = p.net_if_stats()
     for name, item in stats.items():
