@@ -3,18 +3,42 @@ setlocal
 cd /d "%~dp0"
 where py >nul 2>nul
 if errorlevel 1 (
-  echo Python launcher was not found. Install Python 3.11–3.14 and try again.
+  echo Python launcher was not found. Install Python 3.11-3.14 and try again.
   pause
   exit /b 1
 )
-py -3 -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)"
+
+rem CI may request one exact interpreter; normal users get the newest supported one.
+set "PYTHON_LAUNCHER="
+if "%VICE_PYTHON_VERSION%"=="3.11" set "PYTHON_LAUNCHER=py -3.11"
+if "%VICE_PYTHON_VERSION%"=="3.12" set "PYTHON_LAUNCHER=py -3.12"
+if "%VICE_PYTHON_VERSION%"=="3.13" set "PYTHON_LAUNCHER=py -3.13"
+if "%VICE_PYTHON_VERSION%"=="3.14" set "PYTHON_LAUNCHER=py -3.14"
+if defined VICE_PYTHON_VERSION if not defined PYTHON_LAUNCHER (
+  echo VICE_PYTHON_VERSION must be 3.11, 3.12, 3.13 or 3.14.
+  pause
+  exit /b 1
+)
+if not defined PYTHON_LAUNCHER (
+  for %%V in (3.14 3.13 3.12 3.11) do (
+    py -%%V -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>nul
+    if not errorlevel 1 if not defined PYTHON_LAUNCHER set "PYTHON_LAUNCHER=py -%%V"
+  )
+)
+if not defined PYTHON_LAUNCHER (
+  echo VICE requires an installed Python version from 3.11 through 3.14.
+  pause
+  exit /b 1
+)
+%PYTHON_LAUNCHER% -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)"
 if errorlevel 1 (
-  echo VICE requires Python 3.11 through 3.14. Install a supported version and try again.
+  echo The selected Python launcher is not a supported Python 3.11-3.14 interpreter.
   pause
   exit /b 1
 )
+
 if not exist ".venv\Scripts\python.exe" (
-  py -3 -m venv .venv
+  %PYTHON_LAUNCHER% -m venv .venv
   if errorlevel 1 (
     echo Could not create virtual environment.
     pause
