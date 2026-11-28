@@ -187,6 +187,8 @@ def _serialize_attached_sqlcipher_database(source, schema: str = "plaintext") ->
                     if not rows:
                         break
                     snapshot.executemany(insert_sql, rows)
+            finally:
+                cursor.close()
 
         sequence_exists = source.execute(
             f"SELECT 1 FROM {schema_id}.sqlite_master "
