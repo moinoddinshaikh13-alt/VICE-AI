@@ -196,8 +196,11 @@ class ViceApp:
                                      command=self._resume, state="disabled")
         self.resume_btn.pack(side="right", padx=(0, 8))
 
+        # Build the chat widgets first, but defer packing the expandable chat panel
+        # until after the composer and voice toolbar. Otherwise Tk's packer can let
+        # the expanding chat panel consume the available height and squeeze those
+        # controls completely out of view on some display sizes.
         chat_panel = ttk.Frame(main, style="Panel.TFrame", padding=1)
-        chat_panel.pack(fill="both", expand=True)
         chat_inner = ttk.Frame(chat_panel, style="Panel.TFrame")
         chat_inner.pack(fill="both", expand=True, padx=1, pady=1)
         self.chat = tk.Text(chat_inner, wrap="word", state="disabled", font=("Segoe UI", 10),
@@ -214,6 +217,8 @@ class ViceApp:
         self.chat.tag_configure("speaker_other", foreground=self.colors["warning"], font=("Segoe UI", 10, "bold"))
         self.chat.tag_configure("message", foreground=self.colors["text"], lmargin1=2, lmargin2=2)
 
+        # Reserve fixed space for the input composer and tools before allocating
+        # the remaining vertical space to the expandable conversation transcript.
         composer = ttk.Frame(main, style="Panel.TFrame", padding=(12, 10))
         composer.pack(fill="x", pady=(12, 0))
         self.entry = tk.Text(composer, height=3, wrap="word", font=("Segoe UI", 10),
@@ -240,6 +245,9 @@ class ViceApp:
                                    command=self._toggle_wakeword)
         self.wake_btn.pack(side="left", padx=3)
         ttk.Label(tools, text="Ctrl + Enter to send", style="Muted.TLabel").pack(side="right", padx=4)
+
+        chat_panel.pack(fill="both", expand=True)
+
 
     def _quick_command(self, command):
         if self.busy:
