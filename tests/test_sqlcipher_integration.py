@@ -152,7 +152,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
             migration_guard = root / "migration-guard.vicebackup"
             migration_guard.write_bytes(b"VICEENC1test-only-guard")
 
-            with patch("vice.database.database_path", return_value=live_db), \\
+            with patch("vice.database.database_path", return_value=live_db), \
                  patch("vice.database.database_encryption_enabled", return_value=False):
                 vice_database.initialize()
                 vice_database.add_message("user", "before encrypted backup")
@@ -161,12 +161,12 @@ class SQLCipherRealDriverTests(unittest.TestCase):
             backend.migrate_plaintext_database(live_db, self.key, migration_guard)
             passphrase = "separate SQLCipher backup passphrase"
 
-            with patch("vice.database.database_path", return_value=live_db), \\
-                 patch("vice.database.database_encryption_enabled", return_value=True), \\
-                 patch("vice.encrypted_backup.database_path", return_value=live_db), \\
-                 patch("vice.encrypted_backup.database_encryption_enabled", return_value=True), \\
-                 patch("vice.encrypted_backup.CONFIG_PATH", config), \\
-                 patch("vice.encrypted_backup.ROOT", root), \\
+            with patch("vice.database.database_path", return_value=live_db), \
+                 patch("vice.database.database_encryption_enabled", return_value=True), \
+                 patch("vice.encrypted_backup.database_path", return_value=live_db), \
+                 patch("vice.encrypted_backup.database_encryption_enabled", return_value=True), \
+                 patch("vice.encrypted_backup.CONFIG_PATH", config), \
+                 patch("vice.encrypted_backup.ROOT", root), \
                  patch("vice.key_store.load_existing_master_key", return_value=self.key):
                 backup_path = create_encrypted_backup(root / "real-driver.vicebackup", passphrase)
                 decrypted = _unpack(backup_path, passphrase)
