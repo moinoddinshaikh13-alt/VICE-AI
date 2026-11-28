@@ -118,6 +118,14 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
             memory = sqlite3.connect(":memory:")
             memory.execute("CREATE TABLE messages(role TEXT, content TEXT, created_at TEXT)")
             memory.execute("INSERT INTO messages VALUES('user','safe snapshot','now')")
+            memory.execute(
+                "CREATE TABLE paired_devices(device_id TEXT PRIMARY KEY, token_hash TEXT NOT NULL)"
+            )
+            memory.execute("INSERT INTO paired_devices VALUES('device-1','must-not-be-exported')")
+            memory.execute(
+                "CREATE TABLE request_nonces(device_id TEXT NOT NULL, nonce TEXT NOT NULL, seen_at INTEGER NOT NULL)"
+            )
+            memory.execute("INSERT INTO request_nonces VALUES('device-1','nonce-1',1)")
             serialized = memory.serialize()
             memory.close()
 
@@ -161,7 +169,16 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
                     db_copy.deserialize(archive.read("vice.db"))
                     tables={r[0] for r in db_copy.execute("SELECT name FROM sqlite_master WHERE type='table'")}
                     self.assertIn("messages",tables)
-                    self.assertNotIn("paired_devices",tables)
+                    self.assertIn("paired_devices",tables)
+                    self.assertIn("request_nonces",tables)
+                    self.assertEqual(
+                        db_copy.execute("SELECT COUNT(*) FROM paired_devices").fetchone()[0],
+                        0,
+                    )
+                    self.assertEqual(
+                        db_copy.execute("SELECT COUNT(*) FROM request_nonces").fetchone()[0],
+                        0,
+                    )
 
 
 if __name__ == "__main__":
