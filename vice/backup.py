@@ -4,6 +4,7 @@ import os
 import shutil
 import sqlite3
 import zipfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from .config import CONFIG_PATH, database_path, ROOT, database_encryption_enabled
@@ -27,7 +28,7 @@ def create_backup(destination=None):
         raise FileNotFoundError("VICE database does not exist yet. Start VICE before creating a backup.")
     snapshot = target.with_suffix(".snapshot.tmp")
     try:
-        with sqlite3.connect(db_path) as source, sqlite3.connect(snapshot) as copy:
+        with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(snapshot)) as copy:
             source.backup(copy)
             copy.execute("DELETE FROM paired_devices")
             copy.commit()
@@ -82,7 +83,7 @@ def _validate_backup_database(path):
         "reminders", "task_runs", "task_steps",
     }
     uri = Path(path).resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as db:
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         result = db.execute("PRAGMA quick_check").fetchone()
         if not result or result[0] != "ok":
             raise ValueError("Backup database failed SQLite integrity validation.")
@@ -156,7 +157,7 @@ def restore_backup(path_text):
 
         _validate_backup_database(stage)
         # Pairing credentials are never imported, even from a hand-crafted archive.
-        with sqlite3.connect(stage) as staged_db:
+        with closing(sqlite3.connect(stage)) as staged_db:
             staged_db.execute("DELETE FROM paired_devices")
             staged_db.commit()
         _validate_backup_database(stage)
