@@ -107,6 +107,134 @@ def _unpack(path: Path, passphrase: str) -> bytes:
     return plaintext
 
 
+def _quote_identifier(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
+
+
+def _serialize_attached_sqlcipher_database(source, schema: str = "plaintext") -> bytes:
+    """Copy an attached SQLCipher export into a standard SQLite memory DB.
+
+    sqlcipher3 0.6.5 exposes neither Connection.serialize() nor backup() /
+    iterdump(). This copies schema and rows through the driver's SQL interface
+    into a standard SQLite in-memory connection, without creating a plaintext
+    file. Unsupported virtual tables fail closed.
+    """
+    schema_id = _quote_identifier(schema)
+    objects = source.execute(
+        f"SELECT type, name, sql FROM {schema_id}.sqlite_master "
+        "WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' "
+        "ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 "
+        "WHEN 'view' THEN 2 WHEN 'trigger' THEN 3 ELSE 4 END, name"
+    ).fetchall()
+    tables = [(name, sql) for kind, name, sql in objects if kind == "table"]
+    if not tables:
+        raise ValueError("SQLCipher backup snapshot contains no application tables.")
+    for name, sql in tables:
+        if "CREATE VIRTUAL TABLE" in sql.upper():
+            raise ValueError(f"SQLCipher backup does not support virtual table {name!r}.")
+
+    user_version = int(source.execute(f"PRAGMA {schema}.user_version").fetchone()[0])
+    application_id = int(source.execute(f"PRAGMA {schema}.application_id").fetchone()[0])
+
+    with closing(sqlite3.connect(":memory:")) as snapshot:
+        snapshot.execute("PRAGMA foreign_keys=OFF")
+        snapshot.execute("BEGIN")
+        for name, sql in tables:
+            snapshot.execute(sql)
+
+        for name, sql in tables:
+            table_id = _quote_identifier(name)
+            info = source.execute(
+                f"PRAGMA {schema}.table_info({table_id})"
+            ).fetchall()
+            columns = [row[1] for row in info]
+            if not columns:
+                raise ValueError(f"SQLCipher backup table {name!r} has no readable columns.")
+
+            primary_keys = [row for row in info if int(row[5]) > 0]
+            without_rowid = "WITHOUT ROWID" in sql.upper()
+            integer_primary_key = (
+                not without_rowid
+                and len(primary_keys) == 1
+                and str(primary_keys[0][2]).strip().upper() == "INTEGER"
+            )
+            hidden_rowid = None
+            if not without_rowid and not integer_primary_key:
+                column_names = {column.casefold() for column in columns}
+                hidden_rowid = next(
+                    (candidate for candidate in ("rowid", "_rowid_", "oid")
+                     if candidate not in column_names),
+                    None,
+                )
+
+            selected_columns = ([hidden_rowid] if hidden_rowid else []) + columns
+            quoted_columns = ", ".join(_quote_identifier(column) for column in selected_columns)
+            placeholders = ", ".join("?" for _ in selected_columns)
+            select_sql = (
+                f"SELECT {quoted_columns} FROM {schema_id}.{table_id}"
+            )
+            insert_sql = (
+                f"INSERT INTO {table_id} ({quoted_columns}) VALUES ({placeholders})"
+            )
+            cursor = source.execute(select_sql)
+            try:
+                while True:
+                    rows = cursor.fetchmany(500)
+                    if not rows:
+                        break
+                    snapshot.executemany(insert_sql, rows)
+
+        sequence_exists = source.execute(
+            f"SELECT 1 FROM {schema_id}.sqlite_master "
+            "WHERE type='table' AND name='sqlite_sequence'"
+        ).fetchone()
+        if sequence_exists:
+            sequence_rows = source.execute(
+                f"SELECT name, seq FROM {schema_id}.sqlite_sequence"
+            ).fetchall()
+            for table_name, sequence in sequence_rows:
+                updated = snapshot.execute(
+                    "UPDATE sqlite_sequence SET seq=? WHERE name=?",
+                    (sequence, table_name),
+                )
+                if updated.rowcount == 0:
+                    snapshot.execute(
+                        "INSERT INTO sqlite_sequence(name, seq) VALUES(?, ?)",
+                        (table_name, sequence),
+                    )
+
+        for kind in ("index", "view", "trigger"):
+            for object_type, _name, sql in objects:
+                if object_type == kind:
+                    snapshot.execute(sql)
+
+        snapshot.execute(f"PRAGMA user_version={user_version}")
+        snapshot.execute(f"PRAGMA application_id={application_id}")
+        snapshot.commit()
+        snapshot.execute("PRAGMA foreign_keys=ON")
+        violations = snapshot.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise ValueError("SQLCipher in-memory backup contains foreign-key violations.")
+
+        for name, _sql in tables:
+            table_id = _quote_identifier(name)
+            source_count = int(source.execute(
+                f"SELECT COUNT(*) FROM {schema_id}.{table_id}"
+            ).fetchone()[0])
+            copied_count = int(snapshot.execute(
+                f"SELECT COUNT(*) FROM {table_id}"
+            ).fetchone()[0])
+            if copied_count != source_count:
+                raise ValueError(
+                    f"SQLCipher in-memory backup row count mismatch for table {name!r}."
+                )
+
+        data = snapshot.serialize()
+    if not data or len(data) > _MAX_DB:
+        raise ValueError("SQLCipher in-memory snapshot exceeds the supported database size limit.")
+    return data
+
+
 def create_encrypted_backup(destination, passphrase: str) -> Path:
     """Create an encrypted archive; never overwrite an existing destination."""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -138,34 +266,7 @@ def create_encrypted_backup(destination, passphrase: str) -> Path:
                 # Prefer native in-memory serialization when the driver exposes it.
                 db_bytes = source.serialize(name="plaintext")
             else:
-                # sqlcipher3 0.6.5 lacks Connection.serialize(). Copy the exported
-                # in-memory schema to another SQLCipher memory connection, then
-                # serialize a standard SQLite memory copy. Never write plaintext
-                # database contents to disk.
-                from .sqlcipher_backend import load_sqlcipher
-                driver = load_sqlcipher()
-                with closing(driver.connect(":memory:")) as exported:
-                    if not hasattr(source, "backup") or not hasattr(exported, "iterdump"):
-                        raise RuntimeError(
-                            "Installed SQLCipher driver lacks the in-memory backup APIs required for secure backups."
-                        )
-                    source.backup(exported, name="plaintext")
-                    if hasattr(exported, "serialize"):
-                        db_bytes = exported.serialize()
-                    else:
-                        dump_stream = io.StringIO()
-                        dump_size = 0
-                        for statement in exported.iterdump():
-                            line = statement + "\n"
-                            dump_size += len(line.encode("utf-8"))
-                            if dump_size > _MAX_DB * 4:
-                                raise ValueError(
-                                    "In-memory SQLCipher backup representation exceeds the supported size limit."
-                                )
-                            dump_stream.write(line)
-                        with closing(sqlite3.connect(":memory:")) as portable_snapshot:
-                            portable_snapshot.executescript(dump_stream.getvalue())
-                            db_bytes = portable_snapshot.serialize()
+                db_bytes = _serialize_attached_sqlcipher_database(source, "plaintext")
             source.execute("DETACH DATABASE plaintext")
     else:
         with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
