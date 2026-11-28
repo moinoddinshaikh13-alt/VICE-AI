@@ -34,7 +34,7 @@ jobs:
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
@@ -64,7 +64,7 @@ jobs:
 
   windows-python-314:
     name: Windows Python 3.14 core compatibility
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -118,7 +118,7 @@ jobs:
     name: Windows dependency audit and SBOM
     needs:
       - dependency-security
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -187,7 +187,7 @@ jobs:
       - dependency-security
       - windows-dependency-security
       - android-debug-build
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
