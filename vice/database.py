@@ -1,0 +1,394 @@
+import sqlite3
+import os
+import threading
+from pathlib import Path
+from contextlib import contextmanager
+from datetime import datetime, timezone, timedelta
+from .config import database_path, database_encryption_enabled
+
+_DATABASE_LOCK = threading.RLock()
+
+def database_exclusive():
+    """Serialize database maintenance against VICE's normal DB transactions."""
+    return _DATABASE_LOCK
+
+def connect_database(path=None):
+    """Open VICE's configured database using SQLCipher only when explicitly enabled."""
+    target = path or database_path()
+    if database_encryption_enabled():
+        if os.name == "nt":
+            from .key_store import default_key_path
+            key_file = default_key_path()
+            rotation_journal = key_file.with_name(key_file.name + ".rotation.json")
+            if rotation_journal.exists():
+                from .key_rotation import recover_pending_key_rotation
+                recover_pending_key_rotation(target, key_file)
+        from .key_store import load_existing_master_key
+        from .sqlcipher_backend import connect_encrypted
+        return connect_encrypted(target, load_existing_master_key())
+    target_path = Path(target)
+    if target_path.is_file():
+        with target_path.open("rb") as stream:
+            header = stream.read(16)
+        if header != b"SQLite format 3\x00":
+            raise RuntimeError(
+                "The VICE database does not look like plaintext SQLite, but database_encryption_enabled is false. "
+                "Set it to true only if you have the matching SQLCipher key."
+            )
+    return sqlite3.connect(target)
+
+
+@contextmanager
+def _db():
+    with _DATABASE_LOCK:
+        conn = connect_database()
+        try:
+            conn.execute("PRAGMA foreign_keys=ON")
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+def initialize():
+    with _db() as db:
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            role TEXT NOT NULL CHECK(role IN ('user','assistant','system')),
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            action_id TEXT NOT NULL,
+            event TEXT NOT NULL,
+            details TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS paired_devices (
+            device_id TEXT PRIMARY KEY,
+            device_name TEXT NOT NULL,
+            token_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            last_seen_at TEXT,
+            revoked_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS request_nonces (
+            device_id TEXT NOT NULL,
+            nonce TEXT NOT NULL,
+            seen_at INTEGER NOT NULL,
+            PRIMARY KEY(device_id, nonce)
+        );
+        CREATE INDEX IF NOT EXISTS idx_request_nonces_seen_at ON request_nonces(seen_at);
+        CREATE TABLE IF NOT EXISTS user_memories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            category TEXT NOT NULL CHECK(category IN ('note','preference','project','goal')),
+            content TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS reminders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content TEXT NOT NULL,
+            due_at TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','delivered','cancelled')),
+            created_at TEXT NOT NULL,
+            delivered_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS recurring_reminders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            content TEXT NOT NULL,
+            next_due_at TEXT NOT NULL,
+            interval_minutes INTEGER NOT NULL CHECK(interval_minutes BETWEEN 1 AND 525600),
+            status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','cancelled')),
+            created_at TEXT NOT NULL,
+            last_delivered_at TEXT
+        );
+        CREATE TABLE IF NOT EXISTS task_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            description TEXT NOT NULL,
+            source TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('running','completed','failed','cancelled','needs_attention')),
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            max_steps INTEGER NOT NULL DEFAULT 8
+        );
+        CREATE TABLE IF NOT EXISTS task_steps (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_id INTEGER NOT NULL REFERENCES task_runs(id) ON DELETE CASCADE,
+            operation TEXT NOT NULL,
+            target_summary TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('proposed','approved','completed','rejected','failed','cancelled','verification_failed')),
+            result_summary TEXT NOT NULL DEFAULT '',
+            error TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        """)
+
+def add_message(role, content):
+    with _db() as db:
+        db.execute(
+            "INSERT INTO messages(role,content,created_at) VALUES(?,?,?)",
+            (role, content, datetime.now(timezone.utc).isoformat())
+        )
+
+def recent_messages(limit=30):
+    with _db() as db:
+        rows = db.execute(
+            "SELECT role,content FROM messages ORDER BY id DESC LIMIT ?", (limit,)
+        ).fetchall()
+    return [{"role": r, "content": c} for r, c in reversed(rows)]
+
+def log_event(action_id, event, details):
+    with _db() as db:
+        db.execute(
+            "INSERT INTO audit_events(action_id,event,details,created_at) VALUES(?,?,?,?)",
+            (action_id, event, details, datetime.now(timezone.utc).isoformat())
+        )
+
+
+def list_audit_events(limit=50):
+    """Return the newest local action-audit entries, with a strict display bound."""
+    if isinstance(limit, bool) or not isinstance(limit, int):
+        raise ValueError("Audit limit must be an integer.")
+    if not 1 <= limit <= 200:
+        raise ValueError("Audit limit must be between 1 and 200.")
+    with _db() as db:
+        rows = db.execute(
+            """SELECT id, action_id, event, details, created_at
+               FROM audit_events ORDER BY id DESC LIMIT ?""",
+            (limit,)
+        ).fetchall()
+    return [
+        {"id": row[0], "action_id": row[1], "event": row[2],
+         "details": row[3], "created_at": row[4]}
+        for row in rows
+    ]
+
+
+def save_paired_device(device_id, device_name, token_hash):
+    with _db() as db:
+        db.execute(
+            """INSERT INTO paired_devices(device_id,device_name,token_hash,created_at)
+               VALUES(?,?,?,?)""",
+            (device_id, device_name, token_hash, datetime.now(timezone.utc).isoformat())
+        )
+
+def get_paired_device(device_id):
+    with _db() as db:
+        row = db.execute(
+            "SELECT device_id,device_name,token_hash,revoked_at FROM paired_devices WHERE device_id=?",
+            (device_id,)
+        ).fetchone()
+    if not row:
+        return None
+    return {"device_id": row[0], "device_name": row[1], "token_hash": row[2], "revoked_at": row[3]}
+
+def touch_paired_device(device_id):
+    with _db() as db:
+        db.execute(
+            "UPDATE paired_devices SET last_seen_at=? WHERE device_id=? AND revoked_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), device_id)
+        )
+
+def revoke_paired_device(device_id):
+    with _db() as db:
+        cur = db.execute(
+            "UPDATE paired_devices SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), device_id)
+        )
+        return cur.rowcount > 0
+
+def list_paired_devices():
+    with _db() as db:
+        rows = db.execute(
+            "SELECT device_id,device_name,created_at,last_seen_at,revoked_at FROM paired_devices ORDER BY created_at DESC"
+        ).fetchall()
+    return [
+        {"device_id": r[0], "device_name": r[1], "created_at": r[2],
+         "last_seen_at": r[3], "revoked_at": r[4]}
+        for r in rows
+    ]
+
+
+
+def add_memory(content, category):
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        cur = db.execute("INSERT INTO user_memories(category,content,created_at,updated_at) VALUES(?,?,?,?)",
+                         (category, content, now, now))
+        return cur.lastrowid
+
+
+def list_memories(category=None):
+    with _db() as db:
+        if category:
+            rows = db.execute("SELECT id,category,content,created_at,updated_at FROM user_memories WHERE category=? ORDER BY id DESC", (category,)).fetchall()
+        else:
+            rows = db.execute("SELECT id,category,content,created_at,updated_at FROM user_memories ORDER BY id DESC").fetchall()
+    return [{"id":r[0],"category":r[1],"content":r[2],"created_at":r[3],"updated_at":r[4]} for r in rows]
+
+
+def delete_memory(memory_id):
+    with _db() as db:
+        cur = db.execute("DELETE FROM user_memories WHERE id=?", (int(memory_id),))
+        return cur.rowcount > 0
+
+
+def clear_memories():
+    with _db() as db:
+        cur = db.execute("DELETE FROM user_memories")
+        return cur.rowcount
+
+
+def add_reminder(content, due_at):
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        cur = db.execute("INSERT INTO reminders(content,due_at,created_at) VALUES(?,?,?)", (content,due_at,now))
+        return cur.lastrowid
+
+
+def list_reminders():
+    with _db() as db:
+        rows = db.execute("SELECT id,content,due_at,status,created_at,delivered_at FROM reminders ORDER BY due_at").fetchall()
+    return [{"id":r[0],"content":r[1],"due_at":r[2],"status":r[3],"created_at":r[4],"delivered_at":r[5]} for r in rows]
+
+
+def claim_due_reminders(now_iso):
+    with _db() as db:
+        rows = db.execute("SELECT id,content,due_at FROM reminders WHERE status='pending' AND due_at<=? ORDER BY due_at", (now_iso,)).fetchall()
+        if rows:
+            ids = [r[0] for r in rows]
+            placeholders = ",".join("?" for _ in ids)
+            delivered = datetime.now(timezone.utc).isoformat()
+            db.execute(f"UPDATE reminders SET status='delivered',delivered_at=? WHERE id IN ({placeholders})", (delivered,*ids))
+    return [{"id":r[0],"content":r[1],"due_at":r[2]} for r in rows]
+
+
+def cancel_reminder(reminder_id):
+    with _db() as db:
+        cur = db.execute("UPDATE reminders SET status='cancelled' WHERE id=? AND status='pending'", (int(reminder_id),))
+        return cur.rowcount > 0
+
+
+def add_recurring_reminder(content, next_due_at, interval_minutes):
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        cur = db.execute("INSERT INTO recurring_reminders(content,next_due_at,interval_minutes,created_at) VALUES(?,?,?,?)",
+                         (content, next_due_at, int(interval_minutes), now))
+        return cur.lastrowid
+
+
+def list_recurring_reminders():
+    with _db() as db:
+        rows = db.execute("SELECT id,content,next_due_at,interval_minutes,status,last_delivered_at FROM recurring_reminders ORDER BY next_due_at").fetchall()
+    return [{"id":r[0],"content":r[1],"next_due_at":r[2],"interval_minutes":r[3],"status":r[4],"last_delivered_at":r[5]} for r in rows]
+
+
+def cancel_recurring_reminder(reminder_id):
+    with _db() as db:
+        cur = db.execute("UPDATE recurring_reminders SET status='cancelled' WHERE id=? AND status='active'", (int(reminder_id),))
+        return cur.rowcount > 0
+
+
+def claim_due_recurring_reminders(now_iso):
+    now = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
+    claimed = []
+    with _db() as db:
+        rows = db.execute("SELECT id,content,next_due_at,interval_minutes FROM recurring_reminders WHERE status='active' AND next_due_at<=? ORDER BY next_due_at", (now_iso,)).fetchall()
+        for rid, content, due_text, interval in rows:
+            due = datetime.fromisoformat(due_text.replace("Z", "+00:00"))
+            # Skip missed occurrences instead of flooding the user after a long app shutdown.
+            if due <= now:
+                missed = int((now - due).total_seconds() // (interval * 60)) + 1
+                due = due + timedelta(minutes=interval * missed)
+            db.execute("UPDATE recurring_reminders SET next_due_at=?,last_delivered_at=? WHERE id=? AND status='active'",
+                       (due.astimezone(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat(), rid))
+            claimed.append({"id":rid,"content":content,"previous_due_at":due_text,"next_due_at":due.isoformat()})
+    return claimed
+
+
+def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=180):
+    """Atomically reject stale/replayed companion requests across server restarts.
+
+    The nonce is inserted under a UNIQUE (device_id, nonce) key in the same
+    SQLite transaction that prunes expired entries. A committed nonce therefore
+    remains rejected after a process restart for the full timestamp window.
+    """
+    import time
+    current = int(time.time() if now is None else now)
+    if not isinstance(device_id, str) or not device_id or len(device_id) > 128:
+        return False
+    if not isinstance(nonce, str) or not 20 <= len(nonce) <= 100:
+        return False
+    if not isinstance(timestamp, int) or abs(current - timestamp) > int(window_seconds):
+        return False
+    with _db() as db:
+        db.execute("DELETE FROM request_nonces WHERE seen_at < ?", (current - int(window_seconds),))
+        try:
+            db.execute(
+                "INSERT INTO request_nonces(device_id, nonce, seen_at) VALUES(?,?,?)",
+                (device_id, nonce, current)
+            )
+        except Exception as exc:
+            if type(exc).__name__ == "IntegrityError":
+                return False
+            raise
+    return True
+
+
+_DATA_TABLES = {
+    "chat": ("messages",),
+    "audit": ("audit_events",),
+    "tasks": ("task_runs",),
+    "memories": ("user_memories",),
+    "reminders": ("reminders", "recurring_reminders"),
+    "paired-devices": ("paired_devices", "request_nonces"),
+}
+
+
+def data_inventory():
+    """Return row counts for VICE-managed SQLite data without exposing content."""
+    from pathlib import Path
+    path = database_path()
+    tables = (
+        "messages", "audit_events", "paired_devices", "request_nonces",
+        "user_memories", "reminders", "recurring_reminders", "task_runs", "task_steps",
+    )
+    counts = {}
+    with _db() as db:
+        existing = {
+            row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()
+        }
+        for table in tables:
+            if table in existing:
+                counts[table] = int(db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+            else:
+                counts[table] = 0
+    try:
+        size_bytes = path.stat().st_size
+    except OSError:
+        size_bytes = 0
+    return {"database_path": str(path), "database_bytes": size_bytes, "tables": counts}
+
+
+def delete_data(category):
+    """Delete one explicit VICE data category; never delete the database or config file."""
+    if category not in _DATA_TABLES:
+        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices.")
+    deleted = {}
+    with _db() as db:
+        for table in _DATA_TABLES[category]:
+            cursor = db.execute(f"DELETE FROM {table}")
+            deleted[table] = max(0, int(cursor.rowcount))
+        if category == "tasks":
+            # Defensive cleanup if a legacy database had foreign keys disabled on earlier writes.
+            cursor = db.execute("DELETE FROM task_steps WHERE run_id NOT IN (SELECT id FROM task_runs)")
+            deleted["orphan_task_steps"] = max(0, int(cursor.rowcount))
+    return deleted

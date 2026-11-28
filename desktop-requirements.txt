@@ -1,0 +1,4 @@
+# Optional Windows desktop interaction dependencies
+pyautogui==0.9.54
+pygetwindow==0.0.9
+send2trash==1.8.3

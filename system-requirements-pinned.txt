@@ -1,0 +1,5 @@
+psutil==7.2.2
+pycaw==20260927
+screen-brightness-control==0.27.2
+Pillow==13.0.0
+pytesseract==0.3.13

@@ -1,0 +1,351 @@
+import http.client
+import json
+import secrets
+import hashlib
+import time
+import ssl
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from http.server import ThreadingHTTPServer
+
+from vice import database
+from vice.pairing import request_signature, token_hash
+from vice.pairing_server import VicePairingServer
+from vice.tls import ensure_certificate
+
+class PairingServerIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.db_patch = patch("vice.database.database_path", return_value=Path(self.temp.name) / "pairing.db")
+        self.db_patch.start()
+        self.addCleanup(self.db_patch.stop)
+        self.addCleanup(self.temp.cleanup)
+        database.initialize()
+
+        self.owner = VicePairingServer("127.0.0.1", 0, upload_dir=Path(self.temp.name) / "uploads")
+        self.code = self.owner.manager.create_pairing_code()
+        self.owner.pair_code = self.code
+        cert, key, self.fingerprint = ensure_certificate(
+            Path(self.temp.name) / "server.pem",
+            Path(self.temp.name) / "server-key.pem",
+            "127.0.0.1"
+        )
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.owner._handler())
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(str(cert), str(key))
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.port = self.server.server_address[1]
+        self.addCleanup(self.stop_server)
+
+    def stop_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def request(self, method, path, body=None, headers=None):
+        ctx = ssl._create_unverified_context()
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ctx, timeout=3)
+        payload = (json.dumps(body).encode() if isinstance(body, (dict, list)) else body) if body is not None else None
+        conn.request(method, path, body=payload, headers=headers or {})
+        response = conn.getresponse()
+        raw = response.read()
+        status = response.status
+        conn.close()
+        return status, json.loads(raw.decode())
+
+    def test_pair_then_authenticated_ping_then_revoke(self):
+        status, pair = self.request("POST", "/v1/pair",
+            {"code": self.code, "device_name": "Test Android"},
+            {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.owner.pair_code, None)
+        device_id, token = pair["device_id"], pair["token"]
+        self.assertEqual(database.get_paired_device(device_id)["token_hash"], token_hash(token))
+
+        timestamp = int(__import__("time").time())
+        nonce = secrets.token_urlsafe(24)
+        signature = request_signature(token, "GET", "/v1/ping", timestamp, nonce, b"")
+        headers = {
+            "X-Vice-Device": device_id,
+            "X-Vice-Token": token,
+            "X-Vice-Timestamp": str(timestamp),
+            "X-Vice-Nonce": nonce,
+            "X-Vice-Signature": signature,
+        }
+        status, result = self.request("GET", "/v1/ping", headers=headers)
+        self.assertEqual(status, 200)
+        self.assertTrue(result["ok"])
+
+        # Replaying the exact signed request must be rejected.
+        status, _ = self.request("GET", "/v1/ping", headers=headers)
+        self.assertEqual(status, 401)
+
+        self.assertTrue(database.revoke_paired_device(device_id))
+        timestamp = int(__import__("time").time())
+        nonce = secrets.token_urlsafe(24)
+        headers["X-Vice-Timestamp"] = str(timestamp)
+        headers["X-Vice-Nonce"] = nonce
+        headers["X-Vice-Signature"] = request_signature(token, "GET", "/v1/ping", timestamp, nonce, b"")
+        status, _ = self.request("GET", "/v1/ping", headers=headers)
+        self.assertEqual(status, 401)
+
+
+    def auth_headers(self, method, path, body, device_id, token, extra=None):
+        timestamp = int(time.time())
+        nonce = secrets.token_urlsafe(24)
+        signature = request_signature(token, method, path, timestamp, nonce, body)
+        headers = {
+            "X-Vice-Device": device_id,
+            "X-Vice-Token": token,
+            "X-Vice-Timestamp": str(timestamp),
+            "X-Vice-Nonce": nonce,
+            "X-Vice-Signature": signature,
+        }
+        if extra:
+            headers.update(extra)
+        return headers
+
+    def pair_device(self):
+        status, pair = self.request("POST", "/v1/pair",
+            {"code": self.code, "device_name": "Test Android"},
+            {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        return pair["device_id"], pair["token"]
+
+    def test_app_launch_requires_explicit_phone_approval(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}), \
+             patch("vice.pairing_server.execute_approved", return_value="Launch verified") as execute:
+            status, proposal = self.request("POST", "/v1/action/propose", body, headers)
+            self.assertEqual(status, 200)
+            execute.assert_not_called()
+
+            approve_body = json.dumps({
+                "action_id": proposal["action_id"],
+                "fingerprint": proposal["fingerprint"]
+            }).encode()
+            approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
+                                                {"Content-Type":"application/json"})
+            status, result = self.request("POST", "/v1/action/approve", approve_body, approve_headers)
+            self.assertEqual(status, 200)
+            self.assertEqual(result["result"], "Launch verified")
+            execute.assert_called_once()
+
+            # A second approval cannot replay the same action.
+            replay_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
+                                               {"Content-Type":"application/json"})
+            status, _ = self.request("POST", "/v1/action/approve", approve_body, replay_headers)
+            self.assertEqual(status, 409)
+
+    def test_action_cannot_be_approved_by_another_paired_phone(self):
+        first_id, first_token = self.pair_device()
+        second_code = self.owner.manager.create_pairing_code()
+        self.owner.pair_code = second_code
+        status, second = self.request("POST", "/v1/pair",
+            {"code": second_code, "device_name": "Second phone"},
+            {"Content-Type":"application/json"})
+        self.assertEqual(status, 200)
+        second_id, second_token = second["device_id"], second["token"]
+
+        body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, first_id, first_token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}):
+            status, proposal = self.request("POST", "/v1/action/propose", body, headers)
+            self.assertEqual(status, 200)
+        approve_body = json.dumps({"action_id":proposal["action_id"],"fingerprint":proposal["fingerprint"]}).encode()
+        headers = self.auth_headers("POST", "/v1/action/approve", approve_body, second_id, second_token,
+                                    {"Content-Type":"application/json"})
+        status, _ = self.request("POST", "/v1/action/approve", approve_body, headers)
+        self.assertEqual(status, 409)
+
+
+    def test_expired_phone_approval_is_rejected_without_execution(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}), \
+             patch("vice.pairing_server.time.monotonic", return_value=100.0):
+            status, proposal = self.request("POST", "/v1/action/propose", body, headers)
+        self.assertEqual(status, 200)
+        approve_body = json.dumps({"action_id": proposal["action_id"],
+                                   "fingerprint": proposal["fingerprint"]}).encode()
+        approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
+                                            {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.time.monotonic", return_value=161.0), \
+             patch("vice.pairing_server.execute_approved") as execute:
+            status, result = self.request("POST", "/v1/action/approve", approve_body, approve_headers)
+        self.assertEqual(status, 409)
+        self.assertIn("expired", result["detail"].lower())
+        execute.assert_not_called()
+        self.assertNotIn(proposal["action_id"], self.owner.pending_actions)
+
+    def test_phone_rejection_cancels_pending_action(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}):
+            status, proposal = self.request("POST", "/v1/action/propose", body, headers)
+        self.assertEqual(status, 200)
+        reject_body = json.dumps({"action_id": proposal["action_id"]}).encode()
+        reject_headers = self.auth_headers("POST", "/v1/action/reject", reject_body, device_id, token,
+                                           {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.execute_approved") as execute:
+            status, result = self.request("POST", "/v1/action/reject", reject_body, reject_headers)
+        self.assertEqual(status, 200)
+        self.assertIn("rejected", result["message"].lower())
+        execute.assert_not_called()
+        self.assertNotIn(proposal["action_id"], self.owner.pending_actions)
+
+    def test_companion_emergency_stop_blocks_new_actions(self):
+        device_id, token = self.pair_device()
+        stop_body = b"{}"
+        headers = self.auth_headers("POST", "/v1/emergency/stop", stop_body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        status, result = self.request("POST", "/v1/emergency/stop", stop_body, headers)
+        self.assertEqual(status, 200)
+        self.assertTrue(owner_stopped := self.owner.broker.emergency_stopped)
+        self.assertTrue(owner_stopped)
+
+        body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}):
+            status, _ = self.request("POST", "/v1/action/propose", body, headers)
+        self.assertEqual(status, 409)
+
+        resume_headers = self.auth_headers("POST", "/v1/emergency/resume", stop_body, device_id, token,
+                                           {"Content-Type":"application/json"})
+        status, _ = self.request("POST", "/v1/emergency/resume", stop_body, resume_headers)
+        self.assertEqual(status, 200)
+        self.assertFalse(self.owner.broker.emergency_stopped)
+
+    def test_phone_to_pc_upload_checks_hash_and_uses_generated_path(self):
+        device_id, token = self.pair_device()
+        content = b"VICE secure transfer test\\x00payload"
+        digest = hashlib.sha256(content).hexdigest()
+        headers = self.auth_headers("POST", "/v1/transfers/upload", content, device_id, token, {
+            "Content-Type":"application/octet-stream",
+            "X-Vice-Filename":"test report.txt",
+            "X-Vice-SHA256":digest
+        })
+        status, result = self.request("POST", "/v1/transfers/upload", content, headers)
+        self.assertEqual(status, 200)
+        saved = self.owner.upload_dir / result["saved_as"]
+        self.assertEqual(saved.read_bytes(), content)
+        self.assertEqual(result["sha256"], digest)
+        self.assertTrue(saved.name.startswith(result["transfer_id"] + "_"))
+        self.assertNotIn("/", result["saved_as"])
+
+
+    def test_phone_upload_rejects_path_like_filename_even_with_valid_hash(self):
+        device_id, token = self.pair_device()
+        content = b"file bytes"
+        digest = hashlib.sha256(content).hexdigest()
+        headers = self.auth_headers("POST", "/v1/transfers/upload", content, device_id, token, {
+            "Content-Type":"application/octet-stream",
+            "X-Vice-Filename":"../outside.txt",
+            "X-Vice-SHA256":digest
+        })
+        status, result = self.request("POST", "/v1/transfers/upload", content, headers)
+        self.assertEqual(status, 400)
+        self.assertEqual(result["error"], "upload_failed")
+        self.assertFalse(self.owner.upload_dir.exists())
+
+    def test_phone_upload_rejects_wrong_hash_and_path_filename(self):
+        device_id, token = self.pair_device()
+        content = b"data"
+        headers = self.auth_headers("POST", "/v1/transfers/upload", content, device_id, token, {
+            "Content-Type":"application/octet-stream",
+            "X-Vice-Filename":"../../bad.txt",
+            "X-Vice-SHA256":"0" * 64
+        })
+        status, result = self.request("POST", "/v1/transfers/upload", content, headers)
+        self.assertEqual(status, 400)
+        self.assertEqual(result["error"], "upload_failed")
+
+
+    def test_pc_to_phone_transfer_only_lists_manual_share_files(self):
+        device_id, token = self.pair_device()
+        self.owner.share_dir.mkdir(parents=True, exist_ok=True)
+        (self.owner.share_dir / "hello.txt").write_bytes(b"hello from pc")
+        (self.owner.share_dir / "ignored-large.bin").write_bytes(b"x" * (25 * 1024 * 1024 + 1))
+        list_headers = self.auth_headers("GET", "/v1/transfers/list", b"", device_id, token)
+        status, result = self.request("GET", "/v1/transfers/list", headers=list_headers)
+        self.assertEqual(status, 200)
+        self.assertEqual([x["name"] for x in result["files"]], ["hello.txt"])
+        file_id = result["files"][0]["file_id"]
+        path = f"/v1/transfers/download/{file_id}"
+        headers = self.auth_headers("GET", path, b"", device_id, token)
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl._create_unverified_context(), timeout=3)
+        conn.request("GET", path, headers=headers)
+        response = conn.getresponse(); data = response.read(); status = response.status; digest = response.getheader("X-Vice-SHA256")
+        conn.close()
+        self.assertEqual(status, 200); self.assertEqual(data, b"hello from pc")
+        self.assertEqual(digest, hashlib.sha256(data).hexdigest())
+
+    def test_pc_shared_file_id_invalidated_when_file_changes(self):
+        device_id, token = self.pair_device()
+        self.owner.share_dir.mkdir(parents=True, exist_ok=True)
+        source = self.owner.share_dir / "changing.txt"
+        source.write_bytes(b"first version")
+        headers = self.auth_headers("GET", "/v1/transfers/list", b"", device_id, token)
+        status, listing = self.request("GET", "/v1/transfers/list", headers=headers)
+        self.assertEqual(status, 200)
+        file_id = listing["files"][0]["file_id"]
+        source.write_bytes(b"modified after listing")
+        path = f"/v1/transfers/download/{file_id}"
+        headers = self.auth_headers("GET", path, b"", device_id, token)
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl._create_unverified_context(), timeout=3)
+        conn.request("GET", path, headers=headers)
+        response = conn.getresponse()
+        status = response.status
+        result = json.loads(response.read().decode())
+        conn.close()
+        self.assertEqual(status, 404)
+        self.assertEqual(result["error"], "file_unavailable")
+
+    def test_pairing_code_cannot_be_reused(self):
+        body = {"code": self.code, "device_name": "First phone"}
+        status, _ = self.request("POST", "/v1/pair", body, {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        status, result = self.request("POST", "/v1/pair", body, {"Content-Type": "application/json"})
+        self.assertEqual(status, 401)
+        self.assertEqual(result["error"], "pairing_code_invalid_or_expired")
+
+
+
+class CompanionBindDefaultsTests(unittest.TestCase):
+    def test_server_defaults_to_loopback_only(self):
+        from vice.pairing_server import VicePairingServer
+        server = VicePairingServer()
+        self.assertEqual(server.host, "127.0.0.1")
+
+    def test_cli_defaults_to_loopback_only(self):
+        from vice import pairing_server
+        with patch("sys.argv", ["vice-pairing-server"]):
+            with patch.object(pairing_server.VicePairingServer, "start") as start:
+                pairing_server.main()
+        start.assert_called_once_with()
+
+    def test_all_interface_binding_requires_explicit_argument(self):
+        from vice import pairing_server
+        with patch("sys.argv", ["vice-pairing-server", "--host", "0.0.0.0"]):
+            with patch.object(pairing_server.VicePairingServer, "start") as start:
+                pairing_server.main()
+        start.assert_called_once_with()
+
+
+if __name__ == "__main__":
+    unittest.main()

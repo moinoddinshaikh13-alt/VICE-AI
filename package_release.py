@@ -1,0 +1,159 @@
+"""Build and verify a clean VICE source/test package.
+
+Runtime databases, credentials, user configuration, browser state, logs,
+caches, build outputs and local model files are deliberately excluded.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import zipfile
+
+EXCLUDED_DIRS = {
+    ".git", ".venv", "__pycache__", ".idea", ".gradle", "build", "dist",
+    "data", "backups", "models", "browser-profile", "browser-state",
+    "browser-cache", "logs",
+}
+EXCLUDED_NAMES = {
+    "config.json", "local.properties", ".env", ".env.local",
+    "master-key.dpapi", "browser-settings.json",
+}
+EXCLUDED_SUFFIXES = {
+    ".pyc", ".pyo", ".db", ".sqlite", ".sqlite3", ".log", ".bak",
+    ".tmp", ".vicebackup", ".pem", ".p12", ".pfx", ".jks", ".keystore",
+    ".apk", ".aab",
+}
+REQUIRED = {
+    "VERSION.txt", "README.md", "LICENSE", "main.py", "config.example.json",
+    "install_and_run.bat", "requirements.txt", "requirements-test.txt",
+    "android/app/build.gradle.kts",
+    "android/app/src/main/java/com/viceai/app/MainActivity.kt",
+    "android/app/src/main/java/com/viceai/app/VicePairingClient.kt",
+    "android/app/src/main/java/com/viceai/app/ViceRequestSigning.kt",
+}
+
+
+def sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def excluded(rel: Path) -> bool:
+    parts = {part.casefold() for part in rel.parts}
+    if parts & {name.casefold() for name in EXCLUDED_DIRS}:
+        return True
+    name = rel.name.casefold()
+    if name in {x.casefold() for x in EXCLUDED_NAMES}:
+        return True
+    if rel.suffix.casefold() in EXCLUDED_SUFFIXES:
+        return True
+    if name.endswith((".crt", ".cer")) and "android" not in parts:
+        return True
+    return False
+
+
+def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Path | None = None) -> dict:
+    source = source.resolve(strict=True)
+    output = output.expanduser().resolve()
+    if output == source or source in output.parents:
+        raise ValueError("Package output must be outside the source tree.")
+    version = (source / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].strip()
+    files: dict[str, bytes] = {}
+    for path in sorted(source.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(source)
+        if excluded(rel):
+            continue
+        if path.is_symlink():
+            raise ValueError(f"Refusing to package symbolic link: {rel}")
+        files[rel.as_posix()] = path.read_bytes()
+
+    missing = REQUIRED - files.keys()
+    if missing:
+        raise ValueError("Package is missing required files: " + ", ".join(sorted(missing)))
+
+    if apk is not None:
+        apk = apk.expanduser().resolve(strict=True)
+        if not zipfile.is_zipfile(apk):
+            raise ValueError("Android APK is not a valid ZIP archive.")
+        with zipfile.ZipFile(apk) as zf:
+            names = set(zf.namelist())
+            if "AndroidManifest.xml" not in names or not any(
+                n.startswith("classes") and n.endswith(".dex") for n in names
+            ):
+                raise ValueError("Android APK is missing its manifest or DEX payload.")
+        files["android-artifacts/VICE-Android-debug.apk"] = apk.read_bytes()
+
+    if evidence_dir is not None:
+        evidence_dir = evidence_dir.expanduser().resolve(strict=True)
+        evidence_files = {
+            "linux/uv.lock": "release-evidence/uv.lock",
+            "linux/vice-release-requirements.txt": "release-evidence/vice-release-requirements-linux.txt",
+            "linux/pip-audit.json": "release-evidence/pip-audit-linux.json",
+            "linux/sbom.cdx.json": "release-evidence/sbom-linux.cdx.json",
+            "windows/vice-release-requirements-win.txt": "release-evidence/vice-release-requirements-windows.txt",
+            "windows/pip-audit-windows.json": "release-evidence/pip-audit-windows.json",
+            "windows/sbom-windows.cdx.json": "release-evidence/sbom-windows.cdx.json",
+        }
+        for source_name, archive_name in evidence_files.items():
+            evidence_path = evidence_dir / source_name
+            if evidence_path.is_symlink() or not evidence_path.is_file():
+                raise ValueError(f"Required release evidence is missing or unsafe: {source_name}")
+            files[archive_name] = evidence_path.read_bytes()
+
+    manifest = {
+        "product": "VICE AI",
+        "version": version,
+        "package_type": "phase1-test-source-android-debug-and-security-evidence" if apk and evidence_dir else ("phase1-test-source-and-android-debug" if apk else "development-source"),
+        "file_count": len(files) + 1,
+        "files": {name: sha256(data) for name, data in sorted(files.items())},
+        "excluded_runtime_data": True,
+    }
+    files["VICE_RELEASE_MANIFEST.json"] = json.dumps(
+        manifest, indent=2, sort_keys=True
+    ).encode("utf-8") + b"\n"
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for name, data in sorted(files.items()):
+            archive.writestr(name, data)
+
+    with zipfile.ZipFile(output, "r") as archive:
+        names = set(archive.namelist())
+        if any(Path(name).name.casefold() in {x.casefold() for x in EXCLUDED_NAMES} for name in names):
+            raise RuntimeError("Sensitive runtime configuration leaked into the package.")
+        if any(Path(name).suffix.casefold() in EXCLUDED_SUFFIXES - {".apk"} for name in names):
+            raise RuntimeError("A forbidden runtime or secret file leaked into the package.")
+        embedded = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
+        for name, digest in embedded["files"].items():
+            if sha256(archive.read(name)) != digest:
+                raise RuntimeError(f"Package integrity check failed for {name}.")
+        if embedded["file_count"] != len(names):
+            raise RuntimeError("Package manifest file count does not match the archive.")
+
+    digest = sha256(output.read_bytes())
+    checksum = output.with_suffix(output.suffix + ".sha256")
+    checksum.write_text(f"{digest}  {output.name}\n", encoding="ascii")
+    return {"path": str(output), "sha256": digest, "files": len(files), "version": version}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", default=str(Path(__file__).resolve().parent))
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--android-apk")
+    parser.add_argument("--evidence-dir")
+    args = parser.parse_args()
+    result = build(
+        Path(args.source), Path(args.output),
+        Path(args.android_apk) if args.android_apk else None,
+        Path(args.evidence_dir) if args.evidence_dir else None
+    )
+    print(json.dumps(result, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

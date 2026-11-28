@@ -1,0 +1,131 @@
+"""Inventory and safe deletion for VICE-managed local storage."""
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+
+from .config import ROOT, CONFIG_PATH, database_path
+
+
+def managed_storage_paths():
+    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".vice-ai")) / "ViceAI"
+    try:
+        from .key_store import default_key_path
+        key_path = default_key_path()
+    except Exception:
+        key_path = local / "security" / "master-key.dpapi"
+    try:
+        from .app_monitor import default_watchlist_path
+        watchlist = default_watchlist_path()
+    except Exception:
+        watchlist = local / "app_watchlist.json"
+    try:
+        from .browser_automation import BrowserAutomation
+        profile = BrowserAutomation._default_profile_path()
+    except Exception:
+        profile = local / "browser-profile"
+    return {
+        "configuration": CONFIG_PATH,
+        "database": database_path(),
+        "master-key": key_path,
+        "pairing-tls": local / "pairing",
+        "app-watchlist": watchlist,
+        "browser-profile": profile,
+        "browser-settings": profile.parent / "browser_settings.json",
+        "backups": ROOT / "backups",
+        "logs": ROOT / "logs",
+    }
+
+
+def _scan(path: Path, max_entries=5000):
+    if path.is_symlink() or not path.exists():
+        return {"exists": False, "files": 0, "directories": 0, "bytes": 0}
+    if path.is_file():
+        return {"exists": True, "files": 1, "directories": 0, "bytes": path.stat().st_size}
+    files = directories = total = visited = 0
+    for current, dirnames, filenames in os.walk(path, followlinks=False):
+        current_path = Path(current)
+        dirnames[:] = [name for name in dirnames if not (current_path / name).is_symlink()]
+        directories += len(dirnames)
+        visited += len(dirnames)
+        if visited > max_entries:
+            return {"exists": True, "files": files, "directories": directories,
+                    "bytes": total, "truncated": True}
+        for name in filenames:
+            item = current_path / name
+            visited += 1
+            if visited > max_entries:
+                return {"exists": True, "files": files, "directories": directories,
+                        "bytes": total, "truncated": True}
+            try:
+                if item.is_symlink() or not item.is_file():
+                    continue
+                files += 1
+                total += item.stat().st_size
+            except OSError:
+                continue
+    return {"exists": True, "files": files, "directories": directories, "bytes": total, "truncated": False}
+
+
+def storage_inventory(paths=None):
+    paths = paths or managed_storage_paths()
+    result = {}
+    for category, path in paths.items():
+        stats = _scan(Path(path))
+        result[category] = {"path": str(path), **stats}
+    return result
+
+
+def delete_storage_category(category, paths=None):
+    """Delete only explicitly supported VICE-owned storage categories."""
+    paths = paths or managed_storage_paths()
+    allowed = {"backups", "logs", "browser-profile", "browser-settings", "app-watchlist"}
+    if category not in allowed:
+        raise ValueError("Choose one deletable category: " + ", ".join(sorted(allowed)))
+    target = Path(paths[category])
+    if target.is_symlink():
+        raise ValueError("Refusing to delete a symbolic link.")
+    if not target.exists():
+        return {"category": category, "deleted": 0, "bytes": 0}
+    if category == "backups":
+        if not target.is_dir():
+            raise ValueError("Backup path is not a directory.")
+        patterns = ("vice-backup-*.zip", "vice-encrypted-*.vicebackup", "vice-pre-restore-*.vicebackup")
+        candidates = [item for pattern in patterns for item in target.glob(pattern)]
+        candidates = sorted(set(candidates))
+        deleted = total = 0
+        for item in candidates:
+            if item.is_symlink() or not item.is_file():
+                continue
+            size = item.stat().st_size
+            item.unlink()
+            deleted += 1
+            total += size
+        return {"category": category, "deleted": deleted, "bytes": total}
+    if category == "logs":
+        if not target.is_dir():
+            raise ValueError("Log path is not a directory.")
+        candidates = list(target.glob("vice-runtime.log*"))
+        deleted = total = 0
+        for item in candidates:
+            if item.is_symlink() or not item.is_file():
+                continue
+            size = item.stat().st_size
+            item.unlink()
+            deleted += 1
+            total += size
+        return {"category": category, "deleted": deleted, "bytes": total}
+    if category == "browser-profile":
+        if not target.is_dir():
+            raise ValueError("Browser profile path is not a directory.")
+        stats = _scan(target)
+        shutil.rmtree(target)
+        return {"category": category, "deleted": stats["files"] + stats["directories"], "bytes": stats["bytes"]}
+    if category in {"browser-settings", "app-watchlist"}:
+        if not target.is_file():
+            raise ValueError("Storage item is not a regular file.")
+        size = target.stat().st_size
+        target.unlink()
+        return {"category": category, "deleted": 1, "bytes": size}
+    raise ValueError("Unsupported storage category.")

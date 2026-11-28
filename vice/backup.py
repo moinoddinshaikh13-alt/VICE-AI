@@ -1,0 +1,187 @@
+"""User-controlled VICE backup and data export utilities."""
+import json
+import os
+import shutil
+import sqlite3
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+from .config import CONFIG_PATH, database_path, ROOT, database_encryption_enabled
+from . import database
+
+
+def create_backup(destination=None):
+    """Create a legacy plaintext ZIP backup only while the live DB is plaintext."""
+    if database_encryption_enabled():
+        raise RuntimeError("Plaintext ZIP backups are disabled for an encrypted database. Use /securebackup.")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    backup_dir = ROOT / "backups"
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    target = Path(destination) if destination else backup_dir / f"vice-backup-{stamp}.zip"
+    target = target.expanduser().resolve()
+    if target.exists():
+        raise FileExistsError("Backup destination already exists. Choose a new filename; VICE will not overwrite backups.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    db_path = database_path()
+    if not db_path.exists():
+        raise FileNotFoundError("VICE database does not exist yet. Start VICE before creating a backup.")
+    snapshot = target.with_suffix(".snapshot.tmp")
+    try:
+        with sqlite3.connect(db_path) as source, sqlite3.connect(snapshot) as copy:
+            source.backup(copy)
+            copy.execute("DELETE FROM paired_devices")
+            copy.commit()
+        metadata = {
+            "format": "vice-backup-v1",
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "database": "vice.db",
+            "config": "config.json",
+            "security_note": "Paired-device records excluded. This archive may still contain personal chat, memories, reminders and task history; keep it private."
+        }
+        with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.write(snapshot, "vice.db")
+            archive.write(CONFIG_PATH, "config.json")
+            archive.writestr("backup.json", json.dumps(metadata, indent=2))
+        return target
+    finally:
+        try:
+            snapshot.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def list_backups():
+    folder = ROOT / "backups"
+    if not folder.exists():
+        return []
+    return sorted((p for p in folder.glob("vice-backup-*.zip") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def inspect_backup(path_text):
+    path = Path(path_text).expanduser().resolve()
+    if not path.is_file() or path.suffix.lower() != ".zip":
+        raise ValueError("Select an existing VICE ZIP backup.")
+    with zipfile.ZipFile(path, "r") as archive:
+        names = set(archive.namelist())
+        if not {"backup.json", "vice.db", "config.json"}.issubset(names):
+            raise ValueError("This archive is not a complete supported VICE backup.")
+        if any(name.startswith(("/", "\\\\")) or ".." in Path(name).parts for name in names):
+            raise ValueError("Backup contains an unsafe path.")
+        metadata = json.loads(archive.read("backup.json").decode("utf-8"))
+        if metadata.get("format") != "vice-backup-v1":
+            raise ValueError("Unsupported backup format.")
+        return {"path": str(path), "created_at": metadata.get("created_at", "unknown"),
+                "files": sorted(names), "security_note": metadata.get("security_note", "")}
+
+
+
+def _validate_backup_database(path):
+    """Validate a staged SQLite snapshot without opening it for writes."""
+    required = {
+        "messages", "audit_events", "paired_devices", "user_memories",
+        "reminders", "task_runs", "task_steps",
+    }
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    with sqlite3.connect(uri, uri=True) as db:
+        result = db.execute("PRAGMA quick_check").fetchone()
+        if not result or result[0] != "ok":
+            raise ValueError("Backup database failed SQLite integrity validation.")
+        objects = db.execute(
+            "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+    tables = {name for kind, name in objects if kind == "table"}
+    unexpected = [(kind, name) for kind, name in objects if kind not in {"table", "index"}]
+    if not required.issubset(tables):
+        missing = sorted(required - tables)
+        raise ValueError("Backup database is missing required VICE tables: " + ", ".join(missing))
+    if unexpected:
+        raise ValueError("Backup database contains unsupported schema objects.")
+    allowed_tables = required | {"recurring_reminders", "request_nonces"}
+    if not tables.issubset(allowed_tables):
+        raise ValueError("Backup database contains unknown tables; restore was refused.")
+
+
+def restore_backup(path_text):
+    """Restore VICE's local SQLite data with a pre-restore backup and rollback.
+
+    The live config and paired-device credentials are never restored. A current
+    backup is created first. Only a validated vice.db snapshot is installed.
+    """
+    if database_encryption_enabled():
+        raise RuntimeError("Plaintext ZIP restore is disabled for an encrypted database. Use /restoresafebackup.")
+    inspected = inspect_backup(path_text)
+    archive_path = Path(inspected["path"])
+    live_db = database_path().expanduser().resolve()
+    if not live_db.exists():
+        raise FileNotFoundError("Current VICE database is missing; start VICE before restoring.")
+    live_db.parent.mkdir(parents=True, exist_ok=True)
+
+    max_database_bytes = 256 * 1024 * 1024
+    stage = live_db.with_name(live_db.name + ".restore-stage.tmp")
+    rollback = live_db.with_name(live_db.name + ".restore-rollback.tmp")
+    if stage.exists() or rollback.exists():
+        raise FileExistsError("A previous restore staging file exists. Resolve it before retrying.")
+
+    try:
+        # Validate archive contents and configuration before touching the live DB.
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            archive_infos = archive.infolist()
+            infos = {item.filename: item for item in archive_infos}
+            if len(infos) != len(archive_infos):
+                raise ValueError("Backup contains duplicate archive entries.")
+            if set(infos) != {"backup.json", "vice.db", "config.json"}:
+                raise ValueError("Backup contains unexpected or missing files.")
+            db_info = infos["vice.db"]
+            if db_info.file_size <= 0 or db_info.file_size > max_database_bytes:
+                raise ValueError("Backup database size is outside the supported limit (256 MB).")
+            if infos["config.json"].file_size > 1_000_000 or infos["backup.json"].file_size > 64_000:
+                raise ValueError("Backup metadata/configuration exceeds the supported size limit.")
+            config = json.loads(archive.read("config.json").decode("utf-8"))
+            if not isinstance(config, dict) or not all(
+                key in config for key in ("ollama_base_url", "model", "system_prompt", "search_roots")
+            ):
+                raise ValueError("Backup configuration is malformed. Nothing was restored.")
+            with archive.open("vice.db", "r") as source, stage.open("xb") as target:
+                copied = 0
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > max_database_bytes:
+                        raise ValueError("Backup database exceeded the supported size limit.")
+                    target.write(chunk)
+                target.flush()
+                os.fsync(target.fileno())
+
+        _validate_backup_database(stage)
+        # Pairing credentials are never imported, even from a hand-crafted archive.
+        with sqlite3.connect(stage) as staged_db:
+            staged_db.execute("DELETE FROM paired_devices")
+            staged_db.commit()
+        _validate_backup_database(stage)
+
+        # Keep a restorable current-state archive before replacing any live data.
+        pre_restore_backup = create_backup()
+        shutil.copy2(live_db, rollback)
+        os.replace(stage, live_db)
+        try:
+            # Adds newer additive tables where possible; it does not overwrite records.
+            database.initialize()
+        except Exception:
+            os.replace(rollback, live_db)
+            database.initialize()
+            raise
+        rollback.unlink(missing_ok=True)
+        return {
+            "restored_from": str(archive_path),
+            "pre_restore_backup": str(pre_restore_backup),
+            "database": str(live_db),
+            "config_restored": False,
+            "paired_devices_restored": False,
+        }
+    finally:
+        stage.unlink(missing_ok=True)
+        # If replacement failed before the rollback copy was needed, keep live data.
+        if rollback.exists() and live_db.exists():
+            rollback.unlink(missing_ok=True)

@@ -1,0 +1,248 @@
+name: VICE validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-python-tests:
+    name: Linux Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-test.txt
+      - name: Install core dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt
+      - name: Run Python regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Compile Python source
+        run: python -m compileall -q main.py setup_model.py vice tests
+
+  windows-security-tests:
+    name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-test.txt
+            system-requirements-pinned.txt
+            security-requirements.txt
+      - name: Install complete Windows test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r requirements-core.txt -r requirements-test.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r security-requirements.txt
+      - name: Run complete regression and real-driver tests
+        run: python -m unittest discover -s tests -v
+      - name: Compile Python source
+        run: python -m compileall -q main.py setup_model.py vice tests
+
+  windows-python-314:
+    name: Windows Python 3.14 core compatibility
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-test.txt
+      - name: Install core dependencies
+        run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
+      - name: Run Python regression and Windows API smoke tests
+        run: python -m unittest discover -s tests -v
+      - name: Compile Python source
+        run: python -m compileall -q main.py setup_model.py vice tests
+
+  dependency-security:
+    name: Dependency lock, audit and SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install uv and pip-audit
+        run: python -m pip install uv==0.10.0 pip-audit==2.10.1
+      - name: Resolve locked dependency graph
+        run: uv lock --python 3.12
+      - name: Export resolved install set
+        run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
+      - name: Audit resolved dependencies
+        run: pip-audit -r vice-release-requirements.txt --format json --output pip-audit.json
+      - name: Generate CycloneDX SBOM
+        if: always()
+        run: pip-audit -r vice-release-requirements.txt --format cyclonedx-json --output sbom.cdx.json
+      - name: Upload lock, audit and SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vice-dependency-security-${{ github.sha }}
+          path: |
+            uv.lock
+            vice-release-requirements.txt
+            pip-audit.json
+            sbom.cdx.json
+          if-no-files-found: warn
+
+
+
+  windows-dependency-security:
+    name: Windows dependency audit and SBOM
+    needs:
+      - dependency-security
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download resolved universal lockfile
+        uses: actions/download-artifact@v4
+        with:
+          name: vice-dependency-security-${{ github.sha }}
+          path: dependency-artifacts
+      - name: Install pinned audit tools
+        run: python -m pip install uv==0.10.0 pip-audit==2.10.1
+      - name: Export Windows-resolved dependency set
+        shell: pwsh
+        run: |
+          Copy-Item (Join-Path "dependency-artifacts" "uv.lock") ".\uv.lock"
+          uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements-win.txt
+      - name: Audit Windows dependency set
+        run: pip-audit -r vice-release-requirements-win.txt --format json --output pip-audit-windows.json
+      - name: Generate Windows CycloneDX SBOM
+        if: always()
+        run: pip-audit -r vice-release-requirements-win.txt --format cyclonedx-json --output sbom-windows.cdx.json
+      - name: Upload Windows dependency audit and SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vice-windows-dependency-security-${{ github.sha }}
+          path: |
+            vice-release-requirements-win.txt
+            pip-audit-windows.json
+            sbom-windows.cdx.json
+          if-no-files-found: warn
+
+  android-debug-build:
+    name: Android companion debug build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK and run Android unit tests
+        working-directory: android
+        run: gradle --no-daemon assembleDebug testDebugUnitTest
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: vice-android-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+
+  windows-package-and-installer-smoke:
+    name: Windows clean install smoke and Phase 1 package
+    needs:
+      - linux-python-tests
+      - windows-security-tests
+      - windows-python-314
+      - dependency-security
+      - windows-dependency-security
+      - android-debug-build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download verified Android debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: vice-android-debug-${{ github.sha }}
+          path: android-apk
+      - name: Download Linux dependency lock, audit and SBOM
+        uses: actions/download-artifact@v4
+        with:
+          name: vice-dependency-security-${{ github.sha }}
+          path: release-evidence/linux
+      - name: Download Windows dependency audit and SBOM
+        uses: actions/download-artifact@v4
+        with:
+          name: vice-windows-dependency-security-${{ github.sha }}
+          path: release-evidence/windows
+      - name: Build clean source + APK package
+        shell: pwsh
+        run: |
+          $packagePath = Join-Path $env:RUNNER_TEMP "VICE_AI-Phase1-Test.zip"
+          $apkPath = Join-Path $env:GITHUB_WORKSPACE "android-apk\app-debug.apk"
+          python package_release.py --output $packagePath --android-apk $apkPath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
+      - name: Exercise Windows installer in disposable runner directory
+        shell: pwsh
+        run: |
+          $installRoot = Join-Path $env:RUNNER_TEMP "vice-install-smoke"
+          $packagePath = Join-Path $env:RUNNER_TEMP "VICE_AI-Phase1-Test.zip"
+          New-Item -ItemType Directory -Path $installRoot | Out-Null
+          Expand-Archive -LiteralPath $packagePath -DestinationPath $installRoot
+          Push-Location $installRoot
+          try {
+            $env:PY_PYTHON = "3.12"
+            $env:VICE_INSTALL_ONLY = "1"
+            cmd.exe /c install_and_run.bat
+            if ($LASTEXITCODE -ne 0) { throw "VICE installer smoke test failed." }
+            $py = Join-Path $installRoot ".venv\Scripts\python.exe"
+            & $py -c "import main; from vice.config import load_config; assert load_config()['model']; print('Clean install import/config smoke: PASS')"
+            if ($LASTEXITCODE -ne 0) { throw "Installed VICE import/config smoke failed." }
+            & $py -m pip install -r requirements-test.txt -r security-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Test/security dependency installation failed." }
+            & $py -m unittest discover -s tests -v
+            if ($LASTEXITCODE -ne 0) { throw "Packaged-source regression tests failed." }
+          }
+          finally {
+            Pop-Location
+          }
+      - name: Upload Phase 1 test package and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: vice-phase1-test-package-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/VICE_AI-Phase1-Test.zip
+            ${{ runner.temp }}/VICE_AI-Phase1-Test.zip.sha256
+          if-no-files-found: error

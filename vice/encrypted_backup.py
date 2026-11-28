@@ -1,0 +1,284 @@
+"""Passphrase-encrypted VICE backup archives.
+
+The archive payload is encrypted in memory with Scrypt + AES-256-GCM. Restore
+uses a bounded temporary SQLite staging file for validation and atomic replace;
+that staging file is removed on success or failure.
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import os
+import shutil
+import sqlite3
+import struct
+import tempfile
+from contextlib import closing
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+
+from .config import CONFIG_PATH, ROOT, database_path, database_encryption_enabled
+from . import database
+from .backup import _validate_backup_database
+
+_MAGIC = b"VICEENC1"
+_AAD = b"VICE-AI encrypted backup v1"
+_N = 2**15
+_R = 8
+_P = 1
+_SALT_LEN = 16
+_NONCE_LEN = 12
+_MAX_DB = 256 * 1024 * 1024
+_MAX_ARCHIVE = _MAX_DB + 2 * 1024 * 1024
+_MAX_HEADER = 4096
+
+
+def _derive(passphrase: str, salt: bytes) -> bytes:
+    if not isinstance(passphrase, str) or len(passphrase) < 12:
+        raise ValueError("Backup passphrase must contain at least 12 characters.")
+    if len(passphrase) > 1024:
+        raise ValueError("Backup passphrase is too long.")
+    return Scrypt(salt=salt, length=32, n=_N, r=_R, p=_P).derive(passphrase.encode("utf-8"))
+
+
+def _pack(plaintext: bytes, passphrase: str) -> bytes:
+    if len(plaintext) > _MAX_ARCHIVE:
+        raise ValueError("Backup archive exceeds the supported size limit.")
+    import secrets
+    salt = secrets.token_bytes(_SALT_LEN)
+    nonce = secrets.token_bytes(_NONCE_LEN)
+    key = _derive(passphrase, salt)
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext, _AAD)
+    header = json.dumps({
+        "format": "vice-encrypted-backup-v1",
+        "kdf": "scrypt", "n": _N, "r": _R, "p": _P,
+        "salt": base64.b64encode(salt).decode("ascii"),
+        "nonce": base64.b64encode(nonce).decode("ascii"),
+    }, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    if len(header) > _MAX_HEADER:
+        raise ValueError("Backup header is too large.")
+    return _MAGIC + struct.pack(">I", len(header)) + header + ciphertext
+
+
+def _unpack(path: Path, passphrase: str) -> bytes:
+    size = path.stat().st_size
+    if size <= len(_MAGIC) + 4 or size > _MAX_ARCHIVE + _MAX_HEADER + 64:
+        raise ValueError("Encrypted backup is empty or outside the supported size limit.")
+    raw = path.read_bytes()
+    if not raw.startswith(_MAGIC):
+        raise ValueError("File is not a supported VICE encrypted backup.")
+    header_len = struct.unpack(">I", raw[len(_MAGIC):len(_MAGIC)+4])[0]
+    if header_len <= 0 or header_len > _MAX_HEADER:
+        raise ValueError("Encrypted backup header length is invalid.")
+    header_start = len(_MAGIC) + 4
+    header_end = header_start + header_len
+    if header_end >= len(raw):
+        raise ValueError("Encrypted backup is truncated.")
+    try:
+        header = json.loads(raw[header_start:header_end].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Encrypted backup header is malformed.") from exc
+    expected = {"format", "kdf", "n", "r", "p", "salt", "nonce"}
+    if not isinstance(header, dict) or set(header) != expected:
+        raise ValueError("Encrypted backup header has an unsupported structure.")
+    if header["format"] != "vice-encrypted-backup-v1" or header["kdf"] != "scrypt":
+        raise ValueError("Unsupported encrypted backup format.")
+    if (header["n"], header["r"], header["p"]) != (_N, _R, _P):
+        raise ValueError("Encrypted backup uses unsupported KDF parameters.")
+    try:
+        salt = base64.b64decode(header["salt"], validate=True)
+        nonce = base64.b64decode(header["nonce"], validate=True)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Encrypted backup contains invalid cryptographic fields.") from exc
+    if len(salt) != _SALT_LEN or len(nonce) != _NONCE_LEN:
+        raise ValueError("Encrypted backup cryptographic field lengths are invalid.")
+    key = _derive(passphrase, salt)
+    try:
+        plaintext = AESGCM(key).decrypt(nonce, raw[header_end:], _AAD)
+    except Exception as exc:
+        raise ValueError("Backup authentication failed. Check the passphrase or file integrity.") from exc
+    if len(plaintext) > _MAX_ARCHIVE:
+        raise ValueError("Decrypted backup exceeds the supported size limit.")
+    return plaintext
+
+
+def create_encrypted_backup(destination, passphrase: str) -> Path:
+    """Create an encrypted archive; never overwrite an existing destination."""
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    target = Path(destination) if destination else ROOT / "backups" / f"vice-encrypted-{stamp}.vicebackup"
+    target = target.expanduser().resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    db_path = database_path()
+    if not db_path.is_file():
+        raise FileNotFoundError("VICE database does not exist yet.")
+    if not CONFIG_PATH.is_file():
+        raise FileNotFoundError("VICE configuration file does not exist.")
+    # Snapshot plaintext DB bytes in memory only; the outer archive is AES-GCM encrypted.
+    if database_encryption_enabled():
+        from .key_store import load_existing_master_key
+        from .sqlcipher_backend import connect_encrypted
+        with closing(connect_encrypted(db_path, load_existing_master_key())) as source:
+            source.execute("ATTACH DATABASE ':memory:' AS plaintext KEY ''")
+            source.execute("SELECT sqlcipher_export('plaintext')").fetchone()
+            plaintext_tables = {
+                row[0] for row in source.execute(
+                    "SELECT name FROM plaintext.sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            for table in ("paired_devices", "request_nonces"):
+                if table in plaintext_tables:
+                    source.execute(f"DELETE FROM plaintext.\"{table}\"")
+            source.commit()
+            if not hasattr(source, "serialize"):
+                raise RuntimeError("Installed SQLCipher driver does not support in-memory serialization.")
+            db_bytes = source.serialize(name="plaintext")
+            source.execute("DETACH DATABASE plaintext")
+    else:
+        with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
+            source.backup(snapshot)
+            existing = {row[0] for row in snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            for table in ("paired_devices", "request_nonces"):
+                if table in existing:
+                    snapshot.execute(f"DELETE FROM {table}")
+            snapshot.commit()
+            if not hasattr(snapshot, "serialize"):
+                raise RuntimeError("This Python SQLite build does not support in-memory database serialization.")
+            db_bytes = snapshot.serialize()
+    if not db_bytes or len(db_bytes) > _MAX_DB:
+        raise ValueError("VICE database exceeds the supported encrypted backup size limit.")
+    memory_zip = io.BytesIO()
+    metadata = {
+        "format": "vice-backup-v2",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "database": "vice.db",
+        "config": "config.json",
+        "security_note": "Encrypted archive. Paired-device records and request nonces are excluded."
+    }
+    with zipfile.ZipFile(memory_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("vice.db", db_bytes)
+        archive.write(CONFIG_PATH, "config.json")
+        archive.writestr("backup.json", json.dumps(metadata, indent=2))
+    encrypted = _pack(memory_zip.getvalue(), passphrase)
+    try:
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        raise FileExistsError("Backup destination already exists. VICE will not overwrite backups.")
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(encrypted)
+        stream.flush()
+        os.fsync(stream.fileno())
+    return target
+
+
+def list_encrypted_backups():
+    folder = ROOT / "backups"
+    if not folder.exists():
+        return []
+    return sorted(
+        (p for p in folder.glob("*.vicebackup") if p.is_file()),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+
+
+def inspect_encrypted_backup(path_text):
+    path = Path(path_text).expanduser().resolve()
+    if not path.is_file() or path.suffix.lower() != ".vicebackup":
+        raise ValueError("Select an existing .vicebackup file.")
+    size = path.stat().st_size
+    if size <= len(_MAGIC) + 4 or size > _MAX_ARCHIVE + _MAX_HEADER + 64:
+        raise ValueError("Encrypted backup size is invalid.")
+    raw = path.read_bytes()
+    if not raw.startswith(_MAGIC):
+        raise ValueError("File is not a supported VICE encrypted backup.")
+    header_len = struct.unpack(">I", raw[len(_MAGIC):len(_MAGIC)+4])[0]
+    if header_len <= 0 or header_len > _MAX_HEADER:
+        raise ValueError("Encrypted backup header length is invalid.")
+    try:
+        header = json.loads(raw[len(_MAGIC)+4:len(_MAGIC)+4+header_len].decode("utf-8"))
+    except Exception as exc:
+        raise ValueError("Encrypted backup header is malformed.") from exc
+    if header.get("format") != "vice-encrypted-backup-v1":
+        raise ValueError("Unsupported encrypted backup format.")
+    return {"path": str(path), "size_bytes": size, "encrypted": True, "kdf": header.get("kdf")}
+
+
+def restore_encrypted_backup(path_text, passphrase: str):
+    """Restore encrypted archive with encrypted pre-restore backup and rollback."""
+    path = Path(path_text).expanduser().resolve()
+    plaintext = _unpack(path, passphrase)
+    live_db = database_path().expanduser().resolve()
+    if not live_db.is_file():
+        raise FileNotFoundError("Current VICE database is missing; start VICE before restoring.")
+    live_db.parent.mkdir(parents=True, exist_ok=True)
+    stage = live_db.with_name(live_db.name + ".encrypted-restore-stage.tmp")
+    rollback = live_db.with_name(live_db.name + ".encrypted-restore-rollback.tmp")
+    if stage.exists() or rollback.exists():
+        raise FileExistsError("Previous encrypted restore staging files exist. Resolve them before retrying.")
+    try:
+        with zipfile.ZipFile(io.BytesIO(plaintext), "r") as archive:
+            infos = archive.infolist()
+            names = [item.filename for item in infos]
+            if len(names) != len(set(names)) or set(names) != {"backup.json", "vice.db", "config.json"}:
+                raise ValueError("Encrypted backup has duplicate, unexpected or missing entries.")
+            if any(name.startswith(("/", "\\\\")) or ".." in Path(name).parts for name in names):
+                raise ValueError("Encrypted backup contains an unsafe path.")
+            if archive.getinfo("vice.db").file_size <= 0 or archive.getinfo("vice.db").file_size > _MAX_DB:
+                raise ValueError("Backup database size is outside the supported limit.")
+            if archive.getinfo("config.json").file_size > 1_000_000 or archive.getinfo("backup.json").file_size > 64_000:
+                raise ValueError("Backup metadata/configuration exceeds the supported size limit.")
+            config = json.loads(archive.read("config.json").decode("utf-8"))
+            if not isinstance(config, dict) or not all(k in config for k in ("ollama_base_url", "model", "system_prompt", "search_roots")):
+                raise ValueError("Backup configuration is malformed.")
+            metadata = json.loads(archive.read("backup.json").decode("utf-8"))
+            if metadata.get("format") != "vice-backup-v2":
+                raise ValueError("Unsupported encrypted VICE backup payload.")
+            db_bytes = archive.read("vice.db")
+        if len(db_bytes) > _MAX_DB:
+            raise ValueError("Backup database exceeds the supported limit.")
+        with stage.open("xb") as stream:
+            stream.write(db_bytes)
+            stream.flush()
+            os.fsync(stream.fileno())
+        _validate_backup_database(stage)
+        with sqlite3.connect(stage) as staged_db:
+            tables = {row[0] for row in staged_db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            for table in ("paired_devices", "request_nonces"):
+                if table in tables:
+                    staged_db.execute(f"DELETE FROM {table}")
+            staged_db.commit()
+        _validate_backup_database(stage)
+
+        pre_restore = create_encrypted_backup(
+            ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
+            passphrase
+        )
+        if database_encryption_enabled():
+            from .key_store import load_existing_master_key
+            from .sqlcipher_backend import migrate_plaintext_database
+            migrate_plaintext_database(stage, load_existing_master_key(), pre_restore)
+        shutil.copy2(live_db, rollback)
+        os.replace(stage, live_db)
+        try:
+            database.initialize()
+        except Exception:
+            os.replace(rollback, live_db)
+            database.initialize()
+            raise
+        rollback.unlink(missing_ok=True)
+        return {
+            "restored_from": str(path),
+            "pre_restore_backup": str(pre_restore),
+            "database": str(live_db),
+            "config_restored": False,
+            "paired_devices_restored": False,
+        }
+    finally:
+        stage.unlink(missing_ok=True)
+        if rollback.exists() and live_db.exists():
+            rollback.unlink(missing_ok=True)

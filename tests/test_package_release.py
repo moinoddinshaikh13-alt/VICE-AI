@@ -1,0 +1,68 @@
+import json
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from package_release import build
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PackageReleaseTests(unittest.TestCase):
+    def test_builds_verified_source_apk_and_security_evidence_bundle(self):
+        with tempfile.TemporaryDirectory() as folder:
+            temp = Path(folder)
+            apk = temp / "app-debug.apk"
+            with zipfile.ZipFile(apk, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+                archive.writestr("classes.dex", b"dex")
+
+            evidence = temp / "evidence"
+            (evidence / "linux").mkdir(parents=True)
+            (evidence / "windows").mkdir(parents=True)
+            files = {
+                "linux/uv.lock": "lock",
+                "linux/vice-release-requirements.txt": "linux requirements",
+                "linux/pip-audit.json": "{}",
+                "linux/sbom.cdx.json": "{}",
+                "windows/vice-release-requirements-win.txt": "windows requirements",
+                "windows/pip-audit-windows.json": "{}",
+                "windows/sbom-windows.cdx.json": "{}",
+            }
+            for name, value in files.items():
+                (evidence / name).write_text(value, encoding="utf-8")
+
+            output = temp / "VICE-test.zip"
+            result = build(ROOT, output, apk, evidence)
+            self.assertEqual(result["version"], "VICE AI 0.78.0-dev")
+            self.assertTrue(output.is_file())
+            self.assertTrue(output.with_suffix(".zip.sha256").is_file())
+
+            with zipfile.ZipFile(output) as archive:
+                names = set(archive.namelist())
+                self.assertNotIn("config.json", names)
+                self.assertIn("config.example.json", names)
+                self.assertIn("android-artifacts/VICE-Android-debug.apk", names)
+                self.assertIn("release-evidence/uv.lock", names)
+                manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
+                self.assertEqual(manifest["package_type"], "phase1-test-source-android-debug-and-security-evidence")
+                for name, digest in manifest["files"].items():
+                    import hashlib
+                    self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
+
+    def test_refuses_output_inside_source_tree(self):
+        with self.assertRaisesRegex(ValueError, "outside the source tree"):
+            build(ROOT, ROOT / "should-not-be-created.zip")
+
+    def test_rejects_invalid_android_apk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bad_apk = Path(folder) / "bad.apk"
+            bad_apk.write_bytes(b"not an apk")
+            with self.assertRaisesRegex(ValueError, "valid ZIP"):
+                build(ROOT, Path(folder) / "out.zip", bad_apk)
+
+
+if __name__ == "__main__":
+    unittest.main()

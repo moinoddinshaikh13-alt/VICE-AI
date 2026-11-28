@@ -1,0 +1,4 @@
+VICE AI 0.78.0-dev
+Development snapshot date: 2026-11-27
+Scope: crash-recoverable staged SQLCipher key rotation with authenticated VICE-backup validation; Android HMAC protocol correction; gated Linux/Windows/Android CI and evidence-bearing release packaging. Existing functionality and user-data safeguards are retained.
+Phase 1 remains development-only until remote Windows SQLCipher/DPAPI/ACL CI, Linux and Windows dependency audits/SBOM, Android Gradle build, Windows clean-install/package smoke and independent security review pass. Database encryption stays OFF by default.

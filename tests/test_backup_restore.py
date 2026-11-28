@@ -1,0 +1,72 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+from vice import database
+from vice.backup import restore_backup
+
+
+class BackupRestoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        self.db = self.base / "vice.db"
+        self.config = self.base / "config.json"
+        self.config.write_text(json.dumps({"ollama_base_url": "http://127.0.0.1:11434", "model": "local", "system_prompt": "test", "search_roots": []}), encoding="utf-8")
+        for item in [
+            patch("vice.database.database_path", return_value=self.db),
+            patch("vice.backup.database_path", return_value=self.db),
+            patch("vice.backup.CONFIG_PATH", self.config),
+            patch("vice.backup.ROOT", self.base),
+        ]:
+            item.start(); self.addCleanup(item.stop)
+        database.initialize()
+        database.add_message("user", "current data")
+
+    def _make_backup(self, destination, message):
+        staged = self.base / "staged.db"
+        with sqlite3.connect(staged) as db:
+            db.executescript("""
+                CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE audit_events(id INTEGER PRIMARY KEY, action_id TEXT NOT NULL, event TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE paired_devices(device_id TEXT PRIMARY KEY, device_name TEXT NOT NULL, token_hash TEXT NOT NULL, created_at TEXT NOT NULL, last_seen_at TEXT, revoked_at TEXT);
+                CREATE TABLE user_memories(id INTEGER PRIMARY KEY, category TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE reminders(id INTEGER PRIMARY KEY, content TEXT NOT NULL, due_at TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, delivered_at TEXT);
+                CREATE TABLE task_runs(id INTEGER PRIMARY KEY, description TEXT NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, summary TEXT NOT NULL, max_steps INTEGER NOT NULL);
+                CREATE TABLE task_steps(id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL, operation TEXT NOT NULL, target_summary TEXT NOT NULL, status TEXT NOT NULL, result_summary TEXT NOT NULL, error TEXT NOT NULL, created_at TEXT NOT NULL);
+            """)
+            db.execute("INSERT INTO messages(role,content,created_at) VALUES('user',?, 'now')", (message,))
+            db.execute("INSERT INTO paired_devices(device_id,device_name,token_hash,created_at) VALUES('test-device','Test phone','fake-hash','now')")
+        with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.write(staged, "vice.db")
+            archive.write(self.config, "config.json")
+            archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1", "created_at": "now"}))
+        staged.unlink()
+
+    def test_restore_creates_pre_restore_backup_and_replaces_messages(self):
+        target = self.base / "restore.zip"
+        self._make_backup(target, "restored data")
+        result = restore_backup(target)
+        self.assertTrue(Path(result["pre_restore_backup"]).exists())
+        self.assertFalse(result["config_restored"])
+        self.assertFalse(result["paired_devices_restored"])
+        self.assertEqual(database.recent_messages(5)[-1]["content"], "restored data")
+        self.assertEqual(database.list_paired_devices(), [])
+
+    def test_invalid_database_is_rejected_before_live_replacement(self):
+        target = self.base / "bad.zip"
+        bad_db = self.base / "bad.db"
+        with sqlite3.connect(bad_db) as db: db.execute("CREATE TABLE not_vice(value TEXT)")
+        with zipfile.ZipFile(target, "w") as archive:
+            archive.write(bad_db, "vice.db")
+            archive.write(self.config, "config.json")
+            archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1"}))
+        with self.assertRaises(ValueError): restore_backup(target)
+        self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
+
+
+if __name__ == "__main__": unittest.main()

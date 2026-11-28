@@ -1,0 +1,37 @@
+import unittest
+from unittest.mock import patch
+
+from vice.local_intents import resolve_local_query
+
+
+class LocalIntentTests(unittest.TestCase):
+    def test_routes_clear_system_status_question(self):
+        with patch("vice.local_intents.system_report", return_value="SYSTEM") as report:
+            self.assertEqual(resolve_local_query("Show my PC specs"), "SYSTEM")
+            report.assert_called_once()
+
+    def test_routes_storage_question(self):
+        with patch("vice.local_intents.storage_report", return_value="STORAGE"):
+            self.assertEqual(resolve_local_query("How much storage space is free?"), "STORAGE")
+
+    def test_routes_battery_question(self):
+        with patch("vice.local_intents.battery_report", return_value="BATTERY"):
+            self.assertEqual(resolve_local_query("Check my battery status"), "BATTERY")
+
+    def test_routes_process_question(self):
+        with patch("vice.local_intents.process_report", return_value="PROCESSES"):
+            self.assertEqual(resolve_local_query("What is using the most memory?"), "PROCESSES")
+
+    def test_does_not_route_educational_questions(self):
+        self.assertIsNone(resolve_local_query("How do I check battery health?"))
+        self.assertIsNone(resolve_local_query("What is RAM?"))
+        self.assertIsNone(resolve_local_query("Explain network adapters"))
+
+    def test_ambiguous_request_falls_through(self):
+        self.assertIsNone(resolve_local_query("I am worried about my computer"))
+        self.assertIsNone(resolve_local_query(""))
+        self.assertIsNone(resolve_local_query("x" * 501))
+
+
+if __name__ == "__main__":
+    unittest.main()

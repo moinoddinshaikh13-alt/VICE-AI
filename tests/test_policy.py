@@ -1,0 +1,137 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from vice.policy import PolicyBroker
+from vice.planner import TaskPlanner
+from vice.agent import execute_approved
+from vice.database import initialize
+from vice.apps import discover_applications
+from vice.documents import extract_document_text
+
+class PolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.db_temp = tempfile.TemporaryDirectory()
+        self.db_patch = patch("vice.database.database_path", return_value=Path(self.db_temp.name) / "test.db")
+        self.db_patch.start()
+        self.addCleanup(self.db_patch.stop)
+        self.addCleanup(self.db_temp.cleanup)
+        initialize()
+        self.broker = PolicyBroker(approval_ttl_seconds=60)
+
+    def test_allowlisted_proposal_and_single_use_approval(self):
+        p = self.broker.propose_open("notepad", ["notepad.exe"])
+        approved = self.broker.approve(p.action_id, p.fingerprint)
+        self.assertEqual(approved.target, "notepad")
+        with self.assertRaises(PermissionError):
+            self.broker.approve(p.action_id, p.fingerprint)
+
+    def test_emergency_stop_blocks_approval_and_clears_pending(self):
+        p = self.broker.propose_open("calculator", ["calc.exe"])
+        self.broker.stop()
+        with self.assertRaises(PermissionError):
+            self.broker.approve(p.action_id, p.fingerprint)
+
+    def test_expired_approval_rejected(self):
+        p = self.broker.propose_open("notepad", ["notepad.exe"])
+        with patch("vice.policy.monotonic", return_value=p.expires_at + 1):
+            with self.assertRaisesRegex(PermissionError, "expired"):
+                self.broker.approve(p.action_id, p.fingerprint)
+
+    def test_wrong_fingerprint_invalidates_approval(self):
+        p = self.broker.propose_open("notepad", ["notepad.exe"])
+        with self.assertRaisesRegex(PermissionError, "changed"):
+            self.broker.approve(p.action_id, "wrong")
+
+    def test_browser_rejects_non_http_schemes(self):
+        with self.assertRaises(ValueError):
+            self.broker.propose_browser_open("file:///C:/Windows/win.ini")
+
+    def test_browser_rejects_credentials_in_url(self):
+        with self.assertRaises(ValueError):
+            self.broker.propose_browser_open("https://user:pass@example.com")
+
+class PlannerTests(unittest.TestCase):
+    def test_plan_multiple_allowlisted_steps(self):
+        plan = TaskPlanner().create_plan("open notepad and then open calculator")
+        self.assertEqual([s.target for s in plan.steps], ["notepad", "calculator"])
+
+    def test_planner_rejects_unknown_or_ambiguous_requests(self):
+        with self.assertRaises(ValueError):
+            TaskPlanner().create_plan("delete all files")
+
+class FileAgentTests(unittest.TestCase):
+    def setUp(self):
+        self.db_temp = tempfile.TemporaryDirectory()
+        self.db_patch = patch("vice.database.database_path", return_value=Path(self.db_temp.name) / "test.db")
+        self.db_patch.start()
+        self.addCleanup(self.db_patch.stop)
+        self.addCleanup(self.db_temp.cleanup)
+        initialize()
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "source").mkdir()
+        (self.root / "destination").mkdir()
+        (self.root / "source" / "notes.txt").write_text("Vice test document", encoding="utf-8")
+        self.broker = PolicyBroker()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def approve(self, proposal):
+        return self.broker.approve(proposal.action_id, proposal.fingerprint)
+
+    def test_approved_text_read(self):
+        p = self.broker.propose_read_file(str(self.root / "source" / "notes.txt"), [str(self.root)])
+        self.assertEqual(execute_approved(self.approve(p)), "Vice test document")
+
+    def test_copy_approved_and_no_overwrite(self):
+        src = self.root / "source" / "notes.txt"
+        dst = self.root / "destination" / "copied.txt"
+        p = self.broker.propose_file_operation("copy_file", str(src), str(dst), [str(self.root)])
+        execute_approved(self.approve(p))
+        self.assertEqual(dst.read_text(encoding="utf-8"), "Vice test document")
+        with self.assertRaises(FileExistsError):
+            self.broker.propose_file_operation("copy_file", str(src), str(dst), [str(self.root)])
+
+    def test_move_approved(self):
+        src = self.root / "source" / "notes.txt"
+        dst = self.root / "destination" / "moved.txt"
+        p = self.broker.propose_file_operation("move_file", str(src), str(dst), [str(self.root)])
+        execute_approved(self.approve(p))
+        self.assertFalse(src.exists())
+        self.assertTrue(dst.exists())
+
+    def test_read_outside_allowed_root_rejected(self):
+        outside = Path(self.temp.name).parent / "outside-vice-test.txt"
+        outside.write_text("not allowed", encoding="utf-8")
+        try:
+            with self.assertRaises(PermissionError):
+                self.broker.propose_read_file(str(outside), [str(self.root)])
+        finally:
+            outside.unlink(missing_ok=True)
+
+    def test_symlink_source_rejected(self):
+        src = self.root / "source" / "notes.txt"
+        link = self.root / "source" / "linked.txt"
+        try:
+            link.symlink_to(src)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks unavailable")
+        with self.assertRaises(PermissionError):
+            self.broker.propose_file_operation("copy_file", str(link), str(self.root / "destination" / "x"), [str(self.root)])
+
+class AppDiscoveryTests(unittest.TestCase):
+    def test_discovery_returns_mapping_without_launching(self):
+        result = discover_applications()
+        self.assertIsInstance(result, dict)
+
+class DocumentTests(unittest.TestCase):
+    def test_text_document_extraction(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "a.md"
+            f.write_text("# Heading\\nbody", encoding="utf-8")
+            self.assertIn("Heading", extract_document_text(str(f)))
+
+if __name__ == "__main__":
+    unittest.main()

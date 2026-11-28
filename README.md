@@ -1,0 +1,414 @@
+# VICE AI — Windows Assistant + Android Companion Foundation
+
+## Current development snapshot — 0.78.0-dev
+
+VICE includes a Windows desktop assistant, a secure Android companion foundation, local Ollama chat, individually approved Windows actions, file and browser workflows, system intelligence, voice foundations, encrypted backup/recovery tooling and optional SQLCipher database encryption. **Database encryption is OFF by default and the real SQLCipher migration path has not yet been validated on Windows.** The newest local action-audit events can be reviewed with `/audit [1-200]`.
+
+This is a development snapshot, not a stable release. Python automated tests pass, but Windows hardware/GUI acceptance, real SQLCipher validation, dependency vulnerability/SBOM checks, Android build/device tests and independent security review remain open. 0.78.0-dev also fixes the Android PC-to-phone download HMAC canonicalization and adds a shared cross-language protocol test vector. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_TASKS.md`, `docs/SECURITY_AUDIT_0.78.0.md`, `docs/TEST_RESULTS_0.78.0.md` and `docs/PHASE1_TEST_READINESS.md`.
+
+
+This repository is a **safe, runnable foundation**, not a claim that the entire long-term vision is finished.
+It includes a Windows desktop chat app for a local Ollama model, SQLite conversation history, a small allowlisted action set with one-action-at-a-time approval, an emergency stop, tests, and an Android Compose companion pairing app.
+
+## Requirements
+- Windows 10/11 (Windows 11 recommended)
+- Python 3.10–3.14
+- Ollama installed separately
+- A model pulled in Ollama (the configured default is `qwen3:4b`)
+- Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
+
+## Windows quick start
+1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
+2. Install Python 3.10 or newer.
+3. Install Ollama and ensure it is running.
+4. Install and start Ollama.
+5. Double-click `install_and_run.bat`; it verifies Python 3.10–3.14, creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
+6. If you skipped model setup or Ollama was not running, start Ollama and run `setup_model.bat` later.
+
+The launcher creates `.venv`, installs the pinned dependencies (including TLS support), checks the local Ollama model without downloading it silently, and starts Vice.
+If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
+
+## Optional offline voice
+- Run `setup_voice_model.bat` after the desktop environment is installed. It installs optional offline speech packages and downloads a small English Vosk model once (internet required for this setup step).
+- Restart Vice, then use **Listen** for a configurable push-to-talk capture or **Speak reply** for queued offline text-to-speech. **Stop speech** interrupts playback.
+- The optional “Vice” wake-word listener is OFF by default and requires a separate explicit toggle. It continuously samples the microphone only while enabled; see the 0.8.0 section below.
+
+## What works in this build
+- Local chat through Ollama's loopback API (`127.0.0.1` only).
+- Conversation persistence in SQLite.
+- Configurable model name and system prompt.
+- Application discovery and approved app launching, process checks, PDF/DOCX extraction, optional XLSX extraction, bounded file management, isolated Playwright browser workflows, optional Windows keyboard controls, and the Android local companion are included. Browser interaction remains constrained and individually approved.
+
+You can make supported requests in ordinary language: “open Notepad”, “find my resume PDF”, “summarize this document”, “create a Reports folder”, “rename this file”, “search Google for Python tutorials”, or “find the contact page on this website”. VICE uses the local Ollama model to convert the request into a structured plan. The plan is displayed before anything happens, and every individual action requires a separate confirmation. The model cannot execute tools directly.
+
+Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <steps>`, `/find <filename fragment>`, `/read <path>`, `/summarize <path>`, `/copy <source> | <destination>`, `/move <source> | <destination>`, `/readweb <https://url>`.
+- The `/open` operation requires a fresh confirmation for that exact application.
+- File search is read-only and limited to configured search roots.
+- Approved reading of supported text/PDF/DOCX files and optional XLSX workbooks (maximum 10 MB source size) inside configured roots.
+- `/summarize <path>` summarizes an approved supported document using local Ollama (up to 30,000 characters sent).
+- Approved copy and move operations inside configured roots; destination must exist and overwrite is refused.
+- Emergency stop blocks new actions until manually resumed.
+- Short-lived (60-second), single-use approvals bound to exact action parameters.
+- Conservative `/plan` command for sequential allowlisted application launches; every step requires separate approval.
+- Audit events for proposed, approved, rejected, completed and failed actions.
+- Unit tests for policy/approval primitives.
+
+## Important limitations
+- VICE 0.78.0-dev is a development snapshot, not a production-ready release. Phase 1–6 foundations are implemented, but SQLCipher validation, key lifecycle, dependency auditing, Windows/Android host tests and independent review remain open. Natural-language planning is limited to documented operations; browser workflows are constrained to individually approved actions; Windows controls are allowlisted; Android phone-side controls are local and limited. It is not unrestricted/general-purpose tool calling or remote desktop.
+- Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
+- The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
+- The desktop UI uses Tkinter to avoid a heavy UI dependency in the first milestone.
+- Opening applications depends on the local Windows installation.
+- No feature is described as tested on your physical devices. Run the test suite and follow `docs/TESTING.md`.
+
+## Run tests
+```bat
+.venv\Scripts\python -m unittest discover -s tests -v
+```
+
+## Configuration
+Edit `config.json`. Keep Ollama bound to localhost. Do not expose its port to your LAN.
+Search roots should be explicit folders you trust. The default is the current user's Documents folder.
+
+## Data and privacy
+Local database: `%LOCALAPPDATA%\ViceAI\vice.db` (or `data\vice.db` if LOCALAPPDATA is unavailable).
+No hosted LLM API is configured by default. Chat content is sent to the local Ollama process over loopback; Ollama requests ignore system proxy settings. Optional `/readweb` and browser workflows access public websites when you explicitly request them. Android speech transcription uses the device on-device recognizer only; it has no cloud fallback.
+Do not enter passwords, API keys, or other secrets into the chat.
+
+### Read-only public web pages (0.6.0)
+
+Use `/readweb https://example.com` to request a bounded text extraction from a public page. Vice asks for approval first. It does not use browser cookies, run scripts, click links, or submit forms. Private/local network targets are blocked. This feature is not a full browser automation system.
+
+### Secure Android pairing, approved PC actions and phone-to-PC file transfer (base capability from 0.7.0)
+
+1. Run `install_and_run.bat` once to install Python dependencies.
+2. On the PC, run `start_companion.bat`. It defaults to localhost-only. Choose **Y** only when you need Android LAN connectivity on a trusted private Wi-Fi network; then allow **Private networks only** in Windows Firewall if prompted.
+3. Note the HTTPS address, one-time 8-digit code and TLS SHA-256 fingerprint printed in the PC console.
+4. Find the PC's LAN IPv4 address with `ipconfig`; use `https://PC-IP:8765` in the Android app.
+5. Enter the exact fingerprint and code, then pair. The Android app stores its token encrypted with Android Keystore. Build instructions are in `docs/ANDROID_BUILD.md`.
+6. Test the connection. Load app aliases on the phone; requesting a launch creates a pending proposal. Tap **Approve & execute** only after checking the app name. Use the file picker to send files (up to 25 MB) to `Documents\\ViceTransfers`.
+7. To revoke a phone on the PC, run `.venv\\Scripts\\python.exe -m vice.pairing_admin list` and then `... revoke DEVICE_ID`.
+
+Keep the PC and phone on a trusted private network. Do not allow the Python service on Public networks or forward port 8765 from your router. The companion supports allowlisted PC app launching with an approval tap, read-only PC reports, authenticated local-model chat, phone-to-PC uploads and PC-to-phone downloads from the dedicated share folder. It does not support arbitrary shell commands, arbitrary path reads/deletes, or unrestricted PC control.
+
+
+### Companion safety boundaries
+- Remote app launch is restricted to applications discovered by the Windows allowlist; each launch requires a fresh approval on the Android phone that requested it.
+- The Android emergency stop blocks companion-API actions only. The desktop app has a separate emergency-stop state.
+- Phone-to-PC uploads are limited to 25 MB and saved under `Documents\\ViceTransfers`; the PC does not open or execute uploaded files.
+- PC-to-phone downloads are limited to 25 MB and restricted to manually placed regular files in `Documents\\ViceShare`; arbitrary paths, remote file reads/deletes, shell commands and remote desktop are not exposed.
+
+
+### New in 0.8.0 — six requested expansion areas
+
+**PC → phone files:** Place files you intend to share in `Documents\\ViceShare` on the PC. On Android, refresh the shared-file list and download a selected file. Only regular files in this dedicated folder are listed; maximum 25 MB. Downloads are saved in VICE's private app storage and SHA-256 verified. The PC service does not accept arbitrary paths.
+
+**Android notifications:** Open the app's Notification access settings button and explicitly enable VICE. The optional listener keeps a capped recent history locally on the phone; use the View and Clear controls. Notification contents are not sent to the PC.
+
+**Wake word:** Install optional voice dependencies/model using `setup_voice_model.bat`, then click **Enable 'Vice' wake word** in the Windows app. It is OFF by default. While enabled, the microphone is continuously sampled locally for the wake phrase; after detection, VICE starts the existing 7-second voice capture. Click Stop to release the microphone. Vosk grammar recognition is an early implementation and needs real microphone testing.
+
+**Explicit memory:** `/remember preference | I prefer concise answers`, `/memories`, `/forget 3`, or `/forget all` (confirmation required). Nothing is automatically saved.
+
+**Reminders:** `/remind 2026-11-28T09:00:00+05:30 | Submit the assignment`, `/reminders`, `/cancelreminder 1`. Times must include a timezone and be in the future. VICE checks reminders every 10 seconds while the desktop app is open; it cannot notify while closed.
+
+**Constrained plans:** `/plan open notepad and then open calculator`. The planner supports only explicit allowlisted app launches in this release, up to five steps, and asks for approval separately for each step.
+
+These features are not a claim of full VICE completion. Android build, physical-device tests, Windows wake-word accuracy, and LAN integration tests remain pending. See `docs/VICE_CURRENT_STATE.md` and `docs/TESTING.md`.
+
+
+### New in 0.9.0 — natural-language task planning
+
+- Ordinary user requests are first interpreted by the local Ollama model into a small JSON action plan.
+- Supported operations include allowlisted app launches, configured-root file search/read/summary/copy/move, folder creation, same-folder rename, Recycle Bin, allowlisted focused-window keyboard actions, opening URLs and bounded public webpage reads.
+- Plans are limited to five steps. VICE displays the entire proposed plan first, then asks for a separate approval for each step.
+- Paths are revalidated by the existing policy broker against configured search roots. Website reads use the existing public-URL checks. File copies/moves refuse overwrites.
+- The task parser cannot run shell commands, scripts, permanently delete files, install software, send messages, access credentials, or bypass approvals.
+- Ambiguous requests and unsupported operations are rejected instead of guessed. Summarization is limited to the final step because it completes asynchronously.
+
+This milestone is source implementation only. As requested, broad testing is being deferred until the planned capabilities have been built. The previous 0.8.0 test results do not validate the new 0.9.0 task-planning changes.
+
+
+### New in 0.10.0 — isolated browser workflow automation
+
+Browser automation is an optional Windows desktop capability. Install it separately with `install_browser.bat` after the normal VICE setup. This installs Playwright and its dedicated Chromium browser; it does not attach to Chrome, Edge, or another personal browser profile.
+
+Commands:
+
+```text
+/browser open https://example.com
+/browser inspect
+/browser click v1
+/browser type v3 | search words
+/browser back
+/browser forward
+/browser reload
+/browser allow another-example.com
+/browser status
+/browser close
+/browser session on
+/browser session off
+/browser session clear
+```
+
+Workflow:
+1. Open a page in VICE's isolated browser. The first approved host becomes the session's initial domain allowlist.
+2. Inspect the page. VICE shows bounded page text and visible interactive elements with temporary IDs.
+3. Approve each click or text entry separately. Inspect again after each action because IDs are temporary.
+4. External top-level domains require a separate `/browser allow hostname` approval.
+5. By default, browser state is temporary and discarded when the context closes. `/browser session on` explicitly enables a separate VICE-only profile for cookies and website sessions. `/browser session off` returns to temporary sessions; `/browser session clear` deletes VICE's profile after confirmation.
+
+Safety boundaries:
+- No personal browser profile, cookies, extensions, saved passwords, or logged-in sessions are imported.
+- Browser network requests are restricted to public HTTP/HTTPS destinations; local/private/reserved addresses are rejected, redirects are capped at five hops, and top-level navigation is restricted to the session's exact hostname allowlist.
+- HTTPS-to-HTTP main-frame downgrade, non-read-only HTTP methods, WebSockets, downloads, popups, file upload controls, and form submission are blocked.
+- After text is entered, cross-origin network requests are blocked for the rest of that page session.
+- Password, credential, payment, personal-contact, account, and other sensitive fields are not eligible for text entry.
+- Clickable controls are restricted to ordinary links and a small set of low-risk non-submit buttons. Submit buttons are never eligible.
+- Page inspection is bounded to 80 visible controls and 12,000 characters of visible text. A session is limited to 20 navigations.
+- Emergency Stop signals cancellation to the browser worker. Navigation and action timeouts are bounded.
+- Website content is untrusted. VICE does not let page text issue instructions to the assistant.
+
+This is a constrained browser workflow foundation, not a general-purpose autonomous browser. Login, password entry, form submission, payments, account changes, destructive actions, downloads/uploads, and unrestricted automation are intentionally unsupported. Some websites may not work because cross-origin requests and non-GET/HEAD/OPTIONS requests are blocked. Browser automation is source-implemented but has not yet been tested on the target Windows PC; install Playwright/Chromium and complete the final test phase before relying on it.
+
+
+## New in 0.11.0–0.15.0 — browser workflows, recovery, Windows, Android and voice
+
+### 0.11.0 — natural-language browser workflows
+Ask VICE in ordinary language to perform a supported public website task, for example:
+- "Search Google for Python tutorials."
+- "Open this website and find its documentation page."
+- "Find the contact page on this site."
+
+VICE inspects its isolated browser page, asks the local model for exactly one next action, previews that action, and asks for approval. After an approved action it reinspects the page and plans again. A workflow is limited to eight actions. A domain outside the current session allowlist requires a separate approval. Public search submission is restricted to GET search forms on Google, Bing and DuckDuckGo. Other forms are not submitted.
+
+### 0.12.0 — task history and recovery
+- `/tasks` lists recent workflows.
+- `/task 12` shows a task's step-by-step history.
+- `/recover 12` gives recovery guidance for an incomplete workflow.
+- VICE records task descriptions, action summaries, results and failures in its local SQLite database. It does not store browser page text, typed form values, passwords or microphone audio.
+- Recovery never blindly replays an old action. Check current file/browser/app state and issue a fresh request for any remaining work.
+- File copy and move now compare SHA-256 hashes after the operation.
+
+### 0.13.0 — expanded Windows controls and documents
+Run `install_desktop.bat` to install optional Windows desktop controls. Supported commands:
+```text
+/window
+/folder "C:\\Users\\you\\Documents\\Reports"
+/rename "C:\\Users\\you\\Documents\\old.txt" | new.txt
+/recycle "C:\\Users\\you\\Documents\\old.txt"
+/type exact text to type
+/hotkey ctrl+f
+```
+VICE checks the focused window title at approval time and again immediately before typing or sending a shortcut. Shortcuts are restricted to an explicit allowlist. File actions are restricted to configured search roots; rename refuses overwrites; `/recycle` moves a regular file to the Windows Recycle Bin, not permanent deletion. Arbitrary shell commands, PowerShell, scripts, unrestricted mouse control and permanent deletion are not provided.
+
+XLSX workbook text extraction is optional. Run `install_document_extras.bat`. Extraction is read-only and bounded to 10 MB per file, up to 10 sheets, 500 rows per sheet and 50 columns per row, with the existing text-output cap.
+
+### 0.14.0 — Android local companion controls
+The Android companion now also offers:
+- Local phone model, Android version, battery percentage/charging state and connection type.
+- A list of launchable apps visible through Android's launcher intent query, with an explicit Open button for each app.
+- A local Copy phone status action.
+
+These phone details and installed-app lists stay on the phone; VICE does not automatically send them to the PC. Existing TLS-pinned PC pairing, approved PC app launches, transfers and local-only notification history remain.
+
+### 0.15.0 — voice interaction improvements
+- Added a single queued local TTS worker with configurable rate and volume.
+- Added Stop speech; starting push-to-talk stops current speech first.
+- Wake-word listening stops after one detection, reports audio/model errors, and rearms after the assistant finishes when VICE is idle.
+- Push-to-talk capture duration is configurable in `config.json` (3–15 seconds).
+- The microphone remains opt-in: wake-word mode is OFF until explicitly enabled.
+
+Voice settings in `config.json`:
+```json
+{
+  "voice_capture_seconds": 7,
+  "voice_rate": 175,
+  "voice_volume": 1.0,
+  "voice_id": ""
+}
+```
+`voice_id` is an optional local pyttsx3 voice identifier; leave it empty to use the Windows default voice. Vosk/pyttsx3 remain optional and require `voice-requirements.txt` plus a downloaded Vosk model. Wake-word detection and TTS still require real microphone/speaker testing; this is not claimed to be production-grade always-on speech recognition.
+
+
+### Development additions through 0.54.0-dev
+- `/diagnostics` checks local setup, Ollama, database integrity and optional capabilities.
+- `/backup` creates a private ZIP backup; `/backups` lists backups; `/inspectbackup <path>` inspects one; `/restorebackup <path>` restores a validated database after confirmation and an automatic pre-restore backup. Config is not replaced and paired phones must be re-paired.
+- `/exportdata <json path>` exports memories and pending reminders.
+- `/importdata <json path>` imports validated records additively after confirmation.
+- `/type` and `/hotkey` now run off the UI thread; Emergency Stop can interrupt their focus-wait phase.
+- Testing and installation are intentionally deferred until the planned build phase is complete.
+
+
+### Phase 1–6 development additions (0.49.0-dev to 0.54.0-dev)
+- Windows: local system/resource, storage, battery, process and network reports; approved volume/brightness and window actions; screenshots/OCR; bounded inventory and duplicate detection.
+- Android: user-triggered authenticated PC system/storage reports, alongside existing secure pairing, app approvals, file transfers and local phone features.
+- Intelligence: explicit saved-memory recall and natural-language routing for clear read-only PC status questions.
+- Productivity: recurring local reminders, local calendar exports and unsent email drafts.
+- Reliability/security: local diagnostics/logging, privacy-aware backups, validated additive user-data import/export, guarded database restore, strict loopback Ollama URL validation, proxy bypass for local Ollama, bounded companion request workers, pairing throttling, replay nonce fail-closed behavior and manual certificate rotation.
+- Android voice/chat: authenticated PC-local-model chat and on-device speech transcription with no cloud fallback; the PC persists the transcript and chat reply in its local database.
+- Intelligence: adaptive selection between configured locally installed models and optional local-LLM memory reranking (disabled by default).
+- Still incomplete: Android spoken replies/always-on voice, Wi-Fi/Bluetooth controls, true embedding/vector memory, proactive suggestions, real provider OAuth integrations, background reminders while VICE is closed, richer startup/recovery and independent security/platform testing. Crash-recoverable SQLCipher key rotation is now implemented in source, but real-driver and Windows validation remain mandatory; database encryption stays OFF by default. Current model routing and local-model memory reranking are optional foundations, not a full semantic memory system. See `docs/PHASE_ROADMAP.md` and `docs/SECURITY_AUDIT_0.55.0.md`.
+
+
+### Opt-in Windows startup (0.52.0-dev)
+- `/startup status` checks whether VICE is registered to start when the current Windows user signs in.
+- `/startup enable` and `/startup disable` require confirmation and only change VICE’s own current-user Run registry entry. Startup is off by default.
+
+
+### Local security status (0.52.0-dev)
+- `/security` shows a local summary of emergency-stop state, microphone state, paired-device status, backup count and log size. It does not display credentials and is not a security audit.
+
+
+## Security and privacy review
+
+Read [docs/SECURITY_AUDIT_0.55.0.md](docs/SECURITY_AUDIT_0.55.0.md) before enabling the phone companion or using sensitive data. It records known protections, unresolved risks and recommended operating rules. The review is static and is not a security certification.
+
+
+## Android voice privacy (0.53.0-dev)
+
+The companion API defaults to `127.0.0.1` (this PC only). The `start_companion.bat` launcher asks for explicit LAN opt-in before binding to all interfaces for Android connectivity. If you choose LAN, Windows Firewall must be restricted to Private networks and you must not configure router port forwarding.
+
+The Android companion uses Android on-device speech recognition only on supported Android 12+ devices. If the on-device recognizer is unavailable, VICE asks you to type instead; it does not fall back to a cloud recognizer. Review the transcript before sending it to the PC. The transcript is sent over the paired TLS-pinned connection and saved in the PC chat database.
+
+
+## Companion key rotation
+
+To rotate the PC's self-signed TLS certificate, stop the companion service and run `python -m vice.pairing_server --rotate-certificate` from the VICE project folder. The new SHA-256 fingerprint is printed in the PC console. Verify it directly on the PC before entering it on the phone. Revoke the old phone device first with `python -m vice.pairing_admin revoke <device-id>`, then pair again using the new code and fingerprint. Certificate rotation changes the pin; do not accept a fingerprint sent to you over an untrusted channel.
+
+
+## Adaptive local models and memory retrieval
+
+Set `fast_model` and `reasoning_model` in `config.json` to model names already installed in your local Ollama instance. VICE checks the local `/api/tags` endpoint and falls back to the configured default when a selected model is unavailable. Both defaults are the same model, so behavior is unchanged until you configure a second local model. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
+
+
+## Current Phase 1–6 completion boundary
+
+VICE is still a development build. The Android companion now supports authenticated text chat to the local PC model and on-device speech transcription on supported Android versions, but it does not yet provide full Android spoken replies or always-on voice. Wireless radio controls, provider OAuth integrations, a persistent background reminder service and encrypted-at-rest storage remain unfinished. The companion server now defaults to localhost; enabling LAN access requires an explicit choice in the launcher. Do not treat this build as secure for highly sensitive or regulated data.
+
+
+### Windows Wi-Fi and Bluetooth controls (0.61.0-dev)
+
+- `/wifi status` and `/wifi profiles` inspect Wi-Fi state and saved profile names.
+- `/wifi connect "profile"` and `/wifi disconnect` require confirmation.
+- `/bluetooth status` lists Windows Bluetooth devices.
+- `/bluetooth enable 1` or `/bluetooth disable 1` requires confirmation and may require administrator rights.
+
+VICE does not retrieve saved Wi-Fi passwords. These controls have mocked tests only; validate on your Windows PC before relying on them. Live database encryption is still pending.
+
+
+### Multi-monitor window layouts (0.62.0-dev)
+
+- `/monitors` lists Windows monitor work areas.
+- `/tile exact window title | left|right|top-left|top-right|bottom-left|bottom-right|center | monitor number` arranges one exact visible window after confirmation.
+- Duplicate window titles are refused. Mixed-DPI and real Windows monitor testing is still required.
+
+
+### Local vision model (0.63.0-dev)
+
+Set `vision_model` in `config.json` to an installed Ollama vision-capable model, then restart VICE. Use:
+```text
+/vision "C:\Users\you\Pictures\diagram.png" | Explain this diagram.
+```
+VICE asks before sending the image to local Ollama. It resizes/re-encodes images and does not use cloud fallback. The configured model must support image input; the default is blank.
+
+
+### File previews and batch copy (0.64.0-dev)
+
+- `/preview "path"` reads a supported document after approval and shows metadata plus a bounded content preview.
+- `/batchcopy "source folder" | "destination folder" | "*.pdf"` previews up to 25 matching files and asks before copying. Existing files are never overwritten; each copy is hash-verified.
+- Batch copy is non-recursive and capped at 50 MB per file / 250 MB total. If a later copy fails, earlier successful copies remain and are reported.
+
+
+### ZIP archive tools (0.65.0-dev)
+
+- `/archive create "source folder" | "destination.zip" | "*.pdf"` previews the files and asks before creating.
+- `/archive inspect "archive.zip"` validates and lists entries.
+- `/archive extract "archive.zip" | "new folder"` previews and safely extracts to a new folder.
+- ZIP operations are restricted to configured search roots and reject traversal, symlinks, duplicate paths, excessive expansion and existing destinations.
+
+
+### Safe public downloads and browser transport (0.66.0-dev)
+
+- `/download https://public.example/file | "C:\Users\you\Documents\file.bin"` asks for confirmation and saves only inside configured search roots.
+- Public page reads and downloads use direct DNS-pinned HTTP/HTTPS, reject any private/non-global DNS answer, revalidate every redirect, block HTTPS downgrade and bypass environment proxies.
+- Downloads are capped at 100 MB and never overwrite an existing file.
+
+
+### Windows notifications and app monitoring (0.67.0-dev)
+
+- Install optional toast support with `install_notifications.bat`.
+- `/notifications enable` asks before enabling Windows toast alerts; they are OFF by default because text may be visible on the lock screen.
+- `/appwatch add chrome.exe` adds a process to the watchlist; `/appwatch list` shows watched processes; `/appwatch start` begins monitoring; `/appwatch stop` stops it.
+- Only explicitly selected process names are monitored. No command lines, executable paths or window titles are collected.
+
+
+### SQLCipher security groundwork (0.68.0-dev)
+
+Install the optional driver with `install_security_extras.bat`. The SQLCipher backend is connected to live database routing behind the explicit `database_encryption_enabled` setting. Encryption remains OFF by default. Real SQLCipher driver, Windows migration and recovery validation are still required; do not run `/encryptdb` yet.
+
+
+### Windows private-key ACL hardening (0.69.0-dev)
+
+VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS private-key locations. Inheritance is disabled and the current account plus SYSTEM are granted full control. The source applies ACL restrictions, and Windows-only DPAPI/ACL smoke tests are now included in CI. They have not yet run on a Windows runner. SQLCipher migration and recovery still require real-driver validation.
+
+
+### Live database encryption (0.70.0-dev)
+
+1. Install the optional SQLCipher driver with `install_security_extras.bat`.
+2. Run `/dbsecurity` to check driver availability.
+3. Run `/encryptdb` only after a verified backup/recovery workflow has been tested on a disposable copy. VICE prompts for an encrypted backup passphrase and a separate recovery-file passphrase before migration.
+4. Use `/exportkey` and `/importkey` for protected recovery. Import never overwrites an existing key.
+5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use `/securebackup` and `/restoresafebackup`.
+6. `/rotatekey` creates and authenticates a pre-rotation encrypted backup, rekeys a staged database copy, verifies it, then atomically swaps the database and protected key. An encrypted DPAPI-protected journal allows startup to finish or roll back an interrupted swap. A new separately protected recovery file is required.
+
+**Do not run `/encryptdb` until the actual SQLCipher wheel and migration/restore path have been validated on Windows.** The build environment could only run mocked SQLCipher tests. `database_encryption_enabled` is false by default.
+
+
+### VICE privacy inventory and deletion (0.71.0-dev)
+
+- `/privacy inventory` lists VICE-managed file stores using metadata only.
+- `/privacy delete backups|logs|browser-profile|browser-settings|app-watchlist` asks before deletion.
+- `/data` and `/delete-data` manage database records separately.
+- The master key and pairing TLS identity are not removable through generic deletion. User-selected exports/downloads and Android-local files are not included.
+
+
+### Dependency security (0.72.0-dev)
+
+- Core dependencies are exact-pinned in `requirements.txt`.
+- Install pinned Windows extras with `install_system_extras_pinned.bat`.
+- SQLCipher and Winotify remain optional and use their own requirements files.
+- `lock_dependencies.bat` generates a full `uv.lock` when package-index access is available.
+- `audit_dependencies.bat` runs pip-audit and generates CycloneDX SBOM plus JSON vulnerability report.
+- The current build environment could not resolve PyPI, so no full lock, SBOM or audit result is included. The 0.78.0-dev CI workflow will resolve all declared optional extras and generate these reports on a network-enabled runner. Do not infer that dependencies have passed a vulnerability scan.
+
+
+### Image preview and batch move (0.73.0-dev)
+
+- `/preview "path\to\image.png"` displays metadata/dimensions and can ask the configured local vision model for a short description.
+- `/vision "path\to\image.png" | describe this image` uses the local model. Image paths must be inside configured search roots.
+- `/batchmove "source folder" | "destination folder" | "*.pdf"` previews the batch and requires confirmation. Successful moves remove the originals; if a later move fails, earlier moves remain completed.
+
+
+### 0.74.0-dev — bounded action-audit review
+
+The desktop command `/audit [1-200]` now displays recent persistent action-audit entries newest-first. The database query enforces a strict 1–200 row bound, and UI output caps each detail string to 500 characters while flattening line breaks. Audit records remain local and may contain file paths; they are not cryptographically tamper-proof. Three new tests cover ordering, bounds and empty history.
+
+
+### Local model setup helper
+
+`setup_model.bat` reads the model name from `config.json`, validates the name, checks whether Ollama is responding and whether that exact model is installed, then asks before running `ollama pull`. It does not send prompts to a cloud service and does not change your model configuration.
+
+
+### 0.75.0-dev — automated platform validation
+
+The `.github/workflows/validation.yml` workflow is prepared to run Linux and Windows Python regression tests, real SQLCipher migration/key-rotation checks, Windows DPAPI/ACL checks, dependency locking plus pip-audit/SBOM generation, an Android debug APK build and unit tests, then a clean Windows installer smoke test and gated package creation. It has not yet executed because this workspace is not connected to a GitHub repository. The local Python suite reports 263 passed, 0 failed and 9 skipped; seven skips require the real SQLCipher driver and two require Windows APIs. The pure Kotlin signing helper compiled separately and passed the shared Python HMAC vector. This source snapshot is still not an install-ready test release.
+
+
+### 0.76.0-dev — Android protocol correction and release packaging groundwork
+
+- Fixed a critical PC-to-phone shared-file download authentication mismatch. Android now uses actual newline-delimited HMAC canonical messages matching the Python companion.
+- Centralized Android HMAC signing for chat, ping and downloads; added JVM unit tests plus a fixed cross-language test vector.
+- Added crash-recoverable SQLCipher master-key rotation using a staged encrypted copy and a DPAPI-protected recovery journal. `/rotatekey` is available only when database encryption is enabled. Do not use it until the real SQLCipher/Windows CI tests pass.
+- Added a clean release packager that excludes runtime config, databases, keys, certificates, logs, browser state, caches and local model files. It can include a CI-built Android debug APK and generates a SHA-256 manifest/checksum.
+- The Windows installer now creates `config.json` from `config.example.json` only when no existing config is present. CI can exercise the installer without launching VICE or downloading an Ollama model.
+- Fixed test dependency installation and the CI `uv lock` invocation. Full remote CI and dependency audit remain unrun.

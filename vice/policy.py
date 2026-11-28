@@ -1,0 +1,318 @@
+from dataclasses import dataclass
+from hashlib import sha256
+from time import monotonic
+from uuid import uuid4
+from pathlib import Path
+import json
+from . import database
+
+READABLE_EXTENSIONS = {
+    ".txt", ".md", ".csv", ".json", ".log", ".py", ".html", ".htm",
+    ".xml", ".yaml", ".yml", ".pdf", ".docx", ".xlsx"
+}
+MAX_READ_BYTES = 10_000_000
+MAX_TEXT_CHARS = 80_000
+
+@dataclass(frozen=True)
+class ActionProposal:
+    action_id: str
+    operation: str
+    target: str
+    parameters: tuple
+    fingerprint: str
+    expires_at: float
+
+def _fingerprint(operation, target, parameters):
+    canonical = json.dumps(
+        {"operation": operation, "target": target, "parameters": list(parameters)},
+        sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return sha256(canonical).hexdigest()
+
+def _resolve_allowed(path_text, roots, must_exist=True):
+    raw = Path(path_text).expanduser()
+    if raw.is_symlink():
+        raise PermissionError("Symbolic-link files are not allowed.")
+    try:
+        resolved = raw.resolve(strict=must_exist)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"Path cannot be resolved: {path_text}") from exc
+    allowed = []
+    for root in roots:
+        try:
+            allowed.append(Path(root).expanduser().resolve(strict=True))
+        except (OSError, RuntimeError):
+            continue
+    if not any(resolved == base or base in resolved.parents for base in allowed):
+        raise PermissionError("Path is outside Vice's configured search roots.")
+    return resolved
+
+class PolicyBroker:
+    """In-process policy gate. Approvals are one-use, short-lived and action-bound."""
+    def __init__(self, approval_ttl_seconds=60):
+        if approval_ttl_seconds <= 0:
+            raise ValueError("Approval lifetime must be positive.")
+        self.emergency_stopped = False
+        self.approval_ttl_seconds = approval_ttl_seconds
+        self._pending = {}
+
+    def _create(self, operation, target, parameters):
+        if self.emergency_stopped:
+            raise PermissionError("Emergency stop is active.")
+        params = tuple(str(x) for x in parameters)
+        proposal = ActionProposal(
+            action_id=str(uuid4()), operation=operation, target=str(target),
+            parameters=params,
+            fingerprint=_fingerprint(operation, str(target), params),
+            expires_at=monotonic() + self.approval_ttl_seconds
+        )
+        self._pending[proposal.action_id] = proposal
+        database.log_event(proposal.action_id, "proposed", f"{operation}: {target}")
+        return proposal
+
+    def propose_open(self, app_name, app_command):
+        if not app_name.strip() or not app_command:
+            raise ValueError("Application name and launch command are required.")
+        command = [str(x) for x in app_command]
+        return self._create("open_application", app_name.strip(), command)
+
+    def propose_search_files(self, query, roots):
+        term = str(query).strip()
+        if not term or len(term) > 200:
+            raise ValueError("Search phrase must contain 1–200 characters.")
+        valid_roots = []
+        for root_text in roots:
+            try:
+                base = Path(root_text).expanduser().resolve(strict=True)
+                if base.is_dir():
+                    valid_roots.append(str(base))
+            except (OSError, RuntimeError):
+                continue
+        if not valid_roots:
+            raise ValueError("No configured search folder is currently available.")
+        return self._create("search_files", term, [term, *valid_roots])
+
+    def propose_read_file(self, path_text, roots):
+        path = _resolve_allowed(path_text, roots, must_exist=True)
+        if not path.is_file():
+            raise ValueError("The selected path is not a file.")
+        if path.suffix.lower() not in READABLE_EXTENSIONS:
+            raise ValueError(f"Unsupported document format: {path.suffix or '(no extension)'}")
+        if path.stat().st_size > MAX_READ_BYTES:
+            raise ValueError("File exceeds the 10 MB reading limit.")
+        return self._create("read_file", str(path), [str(path)])
+
+    def propose_file_operation(self, operation, source_text, destination_text, roots):
+        if operation not in {"copy_file", "move_file"}:
+            raise ValueError("Unsupported file operation.")
+        source = _resolve_allowed(source_text, roots, must_exist=True)
+        destination = _resolve_allowed(destination_text, roots, must_exist=False)
+        if not source.is_file():
+            raise ValueError("Source must be a regular file.")
+        if destination.exists():
+            raise FileExistsError("Destination already exists. Vice never overwrites by default.")
+        if not destination.parent.exists() or not destination.parent.is_dir():
+            raise ValueError("Destination folder must already exist.")
+        if source == destination:
+            raise ValueError("Source and destination are identical.")
+        return self._create(operation, str(source), [str(source), str(destination)])
+
+    def propose_browser_open(self, url):
+        from urllib.parse import urlparse
+        parsed = urlparse(url.strip())
+        if parsed.scheme not in {"https", "http"} or not parsed.hostname:
+            raise ValueError("Only valid HTTP/HTTPS URLs are supported.")
+        if parsed.username or parsed.password:
+            raise ValueError("URLs containing embedded credentials are not allowed.")
+        return self._create("browser_open_url", url.strip(), [url.strip()])
+
+    def propose_browser_read(self, url):
+        from .browser import validate_public_url
+        safe_url = validate_public_url(url)
+        return self._create("browser_read_page", safe_url, [safe_url])
+
+    def propose_browser_navigate(self, url, browser):
+        from urllib.parse import urlparse
+        from .browser import validate_public_url
+        safe = validate_public_url(url)
+        host = (urlparse(safe).hostname or "").lower().rstrip(".")
+        if browser.current_url and not browser.is_domain_allowed(host):
+            raise PermissionError(
+                f"{host} is not on the browser session allowlist. Use /browser allow {host} first."
+            )
+        return self._create("browser_navigate", safe, ["navigate", safe])
+
+    def propose_browser_click(self, element_id, browser):
+        item = browser.describe_element(element_id)
+        if not item or not item.get("click_allowed"):
+            raise PermissionError("Element is not in the latest safe-click inventory.")
+        if item.get("href"):
+            from urllib.parse import urlparse
+            from .browser import validate_public_url
+            safe = validate_public_url(item["href"])
+            host = (urlparse(safe).hostname or "").lower().rstrip(".")
+            if not browser.is_domain_allowed(host):
+                raise PermissionError(
+                    f"{host} is not allowed yet. Use /browser allow {host} and approve it first."
+                )
+        return self._create(
+            "browser_click", browser.current_url,
+            ["click", str(element_id), item.get("label", ""), item.get("href", "")]
+        )
+
+    def propose_browser_type(self, element_id, text, browser):
+        value = str(text)
+        if not value or len(value) > 500:
+            raise ValueError("Text must contain 1–500 characters.")
+        item = browser.describe_element(element_id)
+        if not item or not item.get("type_allowed"):
+            raise PermissionError("Field is not in the latest safe text-field inventory.")
+        return self._create(
+            "browser_type", browser.current_url,
+            ["type", str(element_id), item.get("label", ""), value]
+        )
+
+    def propose_browser_search(self, element_id, text, browser):
+        value = str(text).strip()
+        if not value or len(value) > 300:
+            raise ValueError("Search text must contain 1–300 characters.")
+        item = browser.describe_element(element_id)
+        if not item or not item.get("search_allowed"):
+            raise PermissionError("Only verified search fields on supported search engines can be submitted.")
+        return self._create(
+            "browser_search", browser.current_url,
+            ["search", str(element_id), item.get("label", ""), value]
+        )
+
+    def propose_browser_history(self, operation, browser):
+        if operation not in {"back", "forward", "reload"}:
+            raise ValueError("Unsupported browser navigation operation.")
+        if not browser.current_url:
+            raise ValueError("No VICE browser page is open.")
+        return self._create("browser_history", browser.current_url, [operation])
+
+    def propose_browser_allow_domain(self, domain):
+        from .browser import validate_public_url
+        from urllib.parse import urlparse
+        host = str(domain).strip().lower().rstrip(".")
+        if not host or "/" in host or ":" in host or "@" in host:
+            raise ValueError("Enter a hostname only, such as example.com.")
+        safe = validate_public_url("https://" + host + "/")
+        canonical = (urlparse(safe).hostname or "").lower().rstrip(".")
+        return self._create("browser_allow_domain", canonical, [canonical])
+
+    def propose_browser_persistence(self, enabled):
+        value = bool(enabled)
+        return self._create(
+            "browser_session_persistence", "enabled" if value else "disabled",
+            ["persistence", "on" if value else "off"]
+        )
+
+    def propose_browser_close(self):
+        return self._create("browser_close", "VICE isolated browser session", ["close"])
+
+    def propose_create_folder(self, path_text, roots):
+        target = _resolve_allowed(path_text, roots, must_exist=False)
+        if target.exists():
+            raise FileExistsError("The folder or file already exists.")
+        if not target.parent.is_dir():
+            raise ValueError("Parent folder must already exist.")
+        return self._create("create_folder", str(target), [str(target)])
+
+    def propose_rename_file(self, source_text, new_name, roots):
+        source = _resolve_allowed(source_text, roots, must_exist=True)
+        if not source.is_file():
+            raise ValueError("Rename source must be a regular file.")
+        name = str(new_name).strip()
+        if not name or name in {".", ".."} or Path(name).name != name or any(ch in name for ch in '<>:"/\\\\|?*'):
+            raise ValueError("Enter a simple new filename, not a path.")
+        destination = source.with_name(name)
+        destination = _resolve_allowed(str(destination), roots, must_exist=False)
+        if destination.exists():
+            raise FileExistsError("Destination already exists; VICE will not overwrite it.")
+        return self._create("rename_file", str(source), [str(source), str(destination)])
+
+    def propose_recycle_file(self, path_text, roots):
+        target = _resolve_allowed(path_text, roots, must_exist=True)
+        if not target.is_file():
+            raise ValueError("Only regular files can be moved to the Recycle Bin in this release.")
+        return self._create("recycle_file", str(target), [str(target)])
+
+    def propose_desktop_type(self, text):
+        value = str(text)
+        if not value or len(value) > 500:
+            raise ValueError("Desktop text must contain 1–500 characters.")
+        if not value.isascii():
+            raise ValueError("This keyboard adapter currently supports ASCII text only.")
+        from .windows_control import active_window_title
+        title = active_window_title()
+        if not title or title == "Unsupported platform" or title.startswith("Active window title unavailable"):
+            raise PermissionError("VICE cannot identify the active Windows window. Install optional desktop controls first.")
+        return self._create("desktop_type_text", title, [value, title])
+
+    def propose_desktop_hotkey(self, keys):
+        allowed = {
+            ("ctrl", "c"), ("ctrl", "v"), ("ctrl", "x"), ("ctrl", "a"),
+            ("ctrl", "f"), ("ctrl", "s"), ("ctrl", "z"), ("ctrl", "y"),
+            ("alt", "tab"), ("win", "d"), ("esc",), ("tab",), ("shift", "tab")
+        }
+        normalized = tuple(str(key).lower().strip() for key in keys)
+        if normalized not in allowed:
+            raise PermissionError("Shortcut is not in VICE's safe keyboard shortcut allowlist.")
+        from .windows_control import active_window_title
+        title = active_window_title()
+        if not title or title == "Unsupported platform" or title.startswith("Active window title unavailable"):
+            raise PermissionError("VICE cannot identify the active Windows window. Install optional desktop controls first.")
+        return self._create("desktop_hotkey", title, [*normalized, "__WINDOW__", title])
+
+    def propose_system_volume(self, percent):
+        value = int(percent)
+        if not 0 <= value <= 100:
+            raise ValueError("Volume must be between 0 and 100 percent.")
+        return self._create("system_volume", f"Windows master volume {value}%", [str(value)])
+
+    def propose_system_brightness(self, percent):
+        value = int(percent)
+        if not 0 <= value <= 100:
+            raise ValueError("Brightness must be between 0 and 100 percent.")
+        return self._create("system_brightness", f"Primary display brightness {value}%", [str(value)])
+
+    def propose_window_action(self, action, title):
+        if action not in {"minimize", "maximize", "restore", "activate"}:
+            raise ValueError("Unsupported window action.")
+        value = str(title).strip()
+        if not value or len(value) > 180:
+            raise ValueError("A valid exact window title is required.")
+        return self._create("window_action", value, [action, value])
+
+    def approve(self, action_id, expected_fingerprint):
+        if self.emergency_stopped:
+            raise PermissionError("Emergency stop is active.")
+        proposal = self._pending.pop(action_id, None)
+        if proposal is None:
+            raise PermissionError("Approval is missing, expired, or already used.")
+        if monotonic() >= proposal.expires_at:
+            database.log_event(action_id, "expired", proposal.target)
+            raise PermissionError("Approval expired. Propose the action again.")
+        if expected_fingerprint != proposal.fingerprint:
+            database.log_event(action_id, "tampered", proposal.target)
+            raise PermissionError("Action details changed. Approval was invalidated.")
+        if _fingerprint(proposal.operation, proposal.target, proposal.parameters) != proposal.fingerprint:
+            database.log_event(action_id, "tampered", proposal.target)
+            raise PermissionError("Action integrity check failed.")
+        database.log_event(action_id, "approved", f"{proposal.operation}: {proposal.target}")
+        return proposal
+
+    def reject(self, action_id):
+        proposal = self._pending.pop(action_id, None)
+        if proposal:
+            database.log_event(action_id, "rejected", f"{proposal.operation}: {proposal.target}")
+
+    def stop(self):
+        self.emergency_stopped = True
+        for action_id, proposal in list(self._pending.items()):
+            database.log_event(action_id, "cancelled_by_emergency_stop", proposal.target)
+        self._pending.clear()
+
+    def resume(self):
+        self.emergency_stopped = False

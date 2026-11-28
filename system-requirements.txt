@@ -1,0 +1,5 @@
+psutil>=6.1,<8
+pycaw>=20240210,<2027
+screen-brightness-control>=0.24,<1
+Pillow>=11,<13
+pytesseract>=0.3.13,<1

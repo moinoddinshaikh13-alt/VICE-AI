@@ -1,0 +1,131 @@
+import requests
+import ipaddress
+from urllib.parse import urlsplit
+
+class OllamaError(RuntimeError):
+    pass
+
+class OllamaClient:
+    def __init__(self, base_url, model, timeout=180):
+        if not isinstance(base_url, str) or len(base_url) > 512:
+            raise ValueError("Ollama URL must be a short loopback HTTP URL.")
+        try:
+            parsed = urlsplit(base_url.strip())
+            host = (parsed.hostname or "").lower().rstrip(".")
+            port = parsed.port
+            is_loopback = host == "localhost"
+            if not is_loopback:
+                try:
+                    is_loopback = ipaddress.ip_address(host).is_loopback
+                except ValueError:
+                    is_loopback = False
+            if (parsed.scheme != "http" or not is_loopback or parsed.username or parsed.password
+                    or parsed.query or parsed.fragment or parsed.path not in ("", "/")
+                    or (port is not None and not 1 <= port <= 65535)):
+                raise ValueError
+        except (ValueError, TypeError):
+            raise ValueError("Ollama must use an exact loopback URL, e.g. http://127.0.0.1:11434. Remote hosts are blocked.")
+        self.base_url = f"http://{parsed.netloc}".rstrip("/")
+        self.model = str(model)
+        self.timeout = max(1, min(int(timeout), 300))
+        self.session = requests.Session()
+        # Do not let HTTP_PROXY/HTTPS_PROXY environment variables route private
+        # prompts through a third-party proxy instead of the loopback Ollama service.
+        self.session.trust_env = False
+
+    def available_models(self):
+        """Return installed local Ollama model names; never contacts a remote service."""
+        try:
+            response = self.session.get(self.base_url + "/api/tags", timeout=min(self.timeout, 5))
+            response.raise_for_status()
+            data = response.json()
+            return {str(item.get("name", "")) for item in data.get("models", []) if item.get("name")}
+        except (requests.RequestException, ValueError, TypeError, AttributeError):
+            return set()
+
+    def chat(self, messages, system_prompt):
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "messages": [{"role": "system", "content": system_prompt}] + messages
+        }
+        try:
+            response = self.session.post(
+                self.base_url + "/api/chat", json=payload, timeout=self.timeout
+            )
+            response.raise_for_status()
+            data = response.json()
+            return data["message"]["content"]
+        except requests.RequestException as exc:
+            raise OllamaError(
+                "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
+                f"Technical detail: {exc}"
+            ) from exc
+        except (KeyError, ValueError) as exc:
+            raise OllamaError("Ollama returned an unexpected response.") from exc
+
+    def chat_json(self, messages, system_prompt):
+        """Ask the local Ollama model for JSON. The caller must validate every field."""
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "format": "json",
+            "options": {"temperature": 0},
+            "messages": [{"role": "system", "content": system_prompt}] + messages
+        }
+        try:
+            response = self.session.post(
+                self.base_url + "/api/chat", json=payload, timeout=self.timeout
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data["message"]["content"]
+            import json
+            parsed = json.loads(content)
+            if not isinstance(parsed, dict):
+                raise ValueError("JSON response must be an object.")
+            return parsed
+        except requests.RequestException as exc:
+            raise OllamaError(
+                "Could not reach Ollama for structured task planning. "
+                f"Technical detail: {exc}"
+            ) from exc
+        except (KeyError, ValueError, TypeError) as exc:
+            raise OllamaError("Ollama returned invalid structured JSON.") from exc
+
+    def chat_with_image(self, image_bytes, prompt, model=None):
+        """Send one bounded local image to a local Ollama vision-capable model."""
+        import base64
+        if not isinstance(image_bytes, bytes) or not image_bytes or len(image_bytes) > 12 * 1024 * 1024:
+            raise ValueError("Vision image must be 1 byte–12 MB after preprocessing.")
+        if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
+            raise ValueError("Vision prompt must contain 1–4,000 characters.")
+        selected_model = str(model or self.model).strip()
+        if not selected_model or len(selected_model) > 160:
+            raise ValueError("Vision model name is invalid.")
+        payload = {
+            "model": selected_model,
+            "stream": False,
+            "messages": [{
+                "role": "user",
+                "content": prompt.strip(),
+                "images": [base64.b64encode(image_bytes).decode("ascii")],
+            }],
+        }
+        try:
+            response = self.session.post(
+                self.base_url + "/api/chat", json=payload, timeout=self.timeout
+            )
+            response.raise_for_status()
+            data = response.json()
+            content = data["message"]["content"]
+            if not isinstance(content, str):
+                raise ValueError("Vision response content must be text.")
+            return content[:20000]
+        except requests.RequestException as exc:
+            raise OllamaError(
+                "Could not reach the local Ollama vision model. Confirm that the selected vision model is installed. "
+                f"Technical detail: {exc}"
+            ) from exc
+        except (KeyError, ValueError, TypeError) as exc:
+            raise OllamaError("Ollama returned an unexpected vision response.") from exc

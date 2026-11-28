@@ -1,0 +1,91 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from vice.privacy_storage import storage_inventory, delete_storage_category
+
+
+class PrivacyStorageTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.paths = {}
+        for name in ("configuration", "database", "master-key", "pairing-tls", "app-watchlist",
+                     "browser-profile", "browser-settings", "backups", "logs"):
+            self.paths[name] = self.root / name
+        self.addCleanup(self.temp.cleanup)
+
+    def test_inventory_counts_files_and_bytes_without_reading_content(self):
+        self.paths["backups"].mkdir()
+        (self.paths["backups"] / "vice-encrypted-a.vicebackup").write_bytes(b"secret-bytes")
+        (self.paths["backups"] / "other.bin").write_bytes(b"other")
+        report = storage_inventory(self.paths)
+        self.assertTrue(report["backups"]["exists"])
+        self.assertEqual(report["backups"]["files"], 2)
+        self.assertEqual(report["backups"]["bytes"], 17)
+        self.assertNotIn("secret-bytes", str(report))
+
+    def test_backup_deletion_only_removes_vice_named_archives(self):
+        folder = self.paths["backups"]
+        folder.mkdir()
+        (folder / "vice-backup-1.zip").write_bytes(b"plain")
+        (folder / "vice-encrypted-1.vicebackup").write_bytes(b"encrypted")
+        (folder / "other.zip").write_bytes(b"keep")
+        result = delete_storage_category("backups", self.paths)
+        self.assertEqual(result["deleted"], 2)
+        self.assertTrue((folder / "other.zip").exists())
+
+    def test_log_deletion_only_removes_vice_runtime_logs(self):
+        folder = self.paths["logs"]
+        folder.mkdir()
+        (folder / "vice-runtime.log").write_bytes(b"log")
+        (folder / "vice-runtime.log.1").write_bytes(b"old")
+        (folder / "unrelated.log").write_bytes(b"keep")
+        result = delete_storage_category("logs", self.paths)
+        self.assertEqual(result["deleted"], 2)
+        self.assertTrue((folder / "unrelated.log").exists())
+
+    def test_browser_profile_is_recursively_deleted(self):
+        folder = self.paths["browser-profile"]
+        (folder / "Default").mkdir(parents=True)
+        (folder / "Default" / "Cookies").write_bytes(b"cookies")
+        result = delete_storage_category("browser-profile", self.paths)
+        self.assertGreaterEqual(result["deleted"], 2)
+        self.assertFalse(folder.exists())
+
+    def test_browser_settings_file_deleted(self):
+        file = self.paths["browser-settings"]
+        file.write_text('{"persistent_profile": true}')
+        result = delete_storage_category("browser-settings", self.paths)
+        self.assertEqual(result["deleted"], 1)
+        self.assertFalse(file.exists())
+
+    def test_app_watchlist_file_deleted(self):
+        file = self.paths["app-watchlist"]
+        file.write_text('{"processes": ["chrome.exe"]}')
+        result = delete_storage_category("app-watchlist", self.paths)
+        self.assertEqual(result["deleted"], 1)
+        self.assertFalse(file.exists())
+
+    def test_master_key_and_database_are_not_deletable_categories(self):
+        for category in ("database", "master-key", "pairing-tls"):
+            with self.subTest(category=category), self.assertRaises(ValueError):
+                delete_storage_category(category, self.paths)
+
+    def test_symlink_storage_is_refused(self):
+        target = self.paths["logs"]
+        target.mkdir()
+        link = self.root / "logs-link"
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks unavailable")
+        paths = dict(self.paths)
+        paths["logs"] = link
+        with self.assertRaises(ValueError):
+            delete_storage_category("logs", paths)
+        self.assertTrue(target.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

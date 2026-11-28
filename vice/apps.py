@@ -1,0 +1,77 @@
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+def discover_applications():
+    """
+    Discover launchable applications from PATH and Windows Start Menu shortcuts.
+    Returns {display_name: [executable_or_shortcut_path]}.
+    Does not execute discovered items.
+    """
+    found = {}
+    if sys.platform != "win32":
+        for name in ("notepad", "calc", "explorer", "taskmgr"):
+            path = shutil.which(name)
+            if path:
+                found[name] = [path]
+        return found
+
+    start_roots = [
+        Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+        Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
+    ]
+    for base in start_roots:
+        if not base.exists():
+            continue
+        for item in base.rglob("*.lnk"):
+            try:
+                # .lnk is passed to Windows ShellExecute via os.startfile, not treated as shell input.
+                label = item.stem.strip()
+                if label and len(label) < 100:
+                    found.setdefault(label.lower(), [str(item)])
+            except OSError:
+                continue
+
+    # A conservative set of common built-in Windows applications.
+    known = {
+        "notepad": ["notepad.exe"],
+        "calculator": ["calc.exe"],
+        "file explorer": ["explorer.exe"],
+        "task manager": ["taskmgr.exe"],
+        "paint": ["mspaint.exe"],
+        "snipping tool": ["snippingtool.exe"],
+        "character map": ["charmap.exe"],
+        "windows terminal": ["wt.exe"],
+    }
+    for name, command in known.items():
+        exe = shutil.which(command[0])
+        if exe:
+            found[name] = [exe]
+        elif name in {"notepad", "calculator", "file explorer", "task manager"}:
+            found[name] = command
+    return dict(sorted(found.items()))
+
+def launch_application(command):
+    if not command:
+        raise ValueError("Empty launch command.")
+    if sys.platform == "win32" and len(command) == 1 and str(command[0]).lower().endswith(".lnk"):
+        os.startfile(str(command[0]))
+        return None
+    return subprocess.Popen([str(x) for x in command], shell=False)
+
+def verify_process_launch(process, wait_seconds=0.8):
+    """
+    Verifies a spawned process did not immediately exit.
+    For shell shortcuts, returns None (launch request accepted but not process-verified).
+    """
+    if process is None:
+        return None
+    try:
+        code = process.poll()
+        if code is None:
+            return True
+        return False
+    except Exception:
+        return None

@@ -1,0 +1,548 @@
+package com.viceai.app
+
+import android.os.Bundle
+import android.Manifest
+import android.content.pm.PackageManager as AndroidPackageManager
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.provider.OpenableColumns
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.BatteryManager
+import android.os.Build
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class ViceInstalledApp(val label: String, val packageName: String, val launchIntent: Intent)
+
+private fun installedLaunchableApps(context: android.content.Context): List<ViceInstalledApp> {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return context.packageManager.queryIntentActivities(intent, 0)
+        .mapNotNull { info ->
+            val launch = context.packageManager.getLaunchIntentForPackage(info.activityInfo.packageName)
+                ?: return@mapNotNull null
+            ViceInstalledApp(
+                info.loadLabel(context.packageManager).toString().take(100),
+                info.activityInfo.packageName,
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase() }
+        .take(100)
+}
+
+private fun phoneStatus(context: android.content.Context): String {
+    val battery = context.getSystemService(BatteryManager::class.java)
+    val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+    val power = battery?.isCharging ?: false
+    val manager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+    val network = manager.activeNetwork
+    val capabilities = network?.let { manager.getNetworkCapabilities(it) }
+    val connection = when {
+        capabilities == null -> "Offline"
+        capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+        capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile data"
+        capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+        else -> "Connected"
+    }
+    return "Device: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nBattery: ${if (percent in 0..100) "$percent%" else "Unavailable"}${if (power) " · Charging" else ""}\nNetwork: $connection"
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { VicePairingHome(VicePairingClient(applicationContext)) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VicePairingHome(client: VicePairingClient) {
+    val context = LocalContext.current
+    var address by remember { mutableStateOf("https://") }
+    var fingerprint by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var deviceName by remember { mutableStateOf(android.os.Build.MODEL ?: "Android phone") }
+    var appName by remember { mutableStateOf("notepad") }
+    var status by remember { mutableStateOf(if (client.isPaired()) "Phone has a saved secure pairing." else "Not paired. Start the VICE Companion API on your PC.") }
+    var busy by remember { mutableStateOf(false) }
+    var apps by remember { mutableStateOf(emptyList<String>()) }
+    var sharedFiles by remember { mutableStateOf(emptyList<ViceSharedFile>()) }
+    var localNotifications by remember { mutableStateOf(emptyList<String>()) }
+    var phoneInfo by remember { mutableStateOf(phoneStatus(context)) }
+    var pcInfo by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf(emptyList<ViceInstalledApp>()) }
+    var pendingAction by remember { mutableStateOf<ViceRemoteAction?>(null) }
+    var pendingUploadUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var pendingUploadName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    var chatInput by remember { mutableStateOf("") }
+    var chatReply by remember { mutableStateOf("") }
+    var voiceBusy by remember { mutableStateOf(false) }
+    val activeRecognizer = remember { arrayOfNulls<SpeechRecognizer>(1) }
+    DisposableEffect(Unit) {
+        onDispose {
+            activeRecognizer[0]?.let { recognizer ->
+                try { recognizer.cancel() } catch (_: Exception) {}
+                try { recognizer.destroy() } catch (_: Exception) {}
+            }
+            activeRecognizer[0] = null
+        }
+    }
+
+    fun startOnDeviceVoiceCapture() {
+        if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) {
+            status = "On-device speech recognition is unavailable on this Android device. VICE will not fall back to cloud speech recognition. Type your message instead."
+            return
+        }
+        val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        activeRecognizer[0] = recognizer
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) { status = "Listening on this phone…" }
+            override fun onBeginningOfSpeech() {}
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() {}
+            override fun onError(error: Int) {
+                voiceBusy = false
+                recognizer.destroy()
+                activeRecognizer[0] = null
+                status = "On-device speech recognition failed (code $error). No cloud fallback was attempted."
+            }
+            override fun onResults(results: android.os.Bundle?) {
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                chatInput = spoken.take(4000)
+                voiceBusy = false
+                recognizer.destroy()
+                activeRecognizer[0] = null
+                status = if (spoken.isBlank()) "No speech was recognized." else "Speech transcribed locally. Review the text, then press Send to PC."
+            }
+            override fun onPartialResults(partialResults: android.os.Bundle?) {}
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+        })
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            voiceBusy = true
+            recognizer.startListening(intent)
+        } catch (e: Exception) {
+            voiceBusy = false
+            recognizer.destroy()
+            activeRecognizer[0] = null
+            status = "Could not start on-device speech recognition: ${e.message}"
+        }
+    }
+
+    val audioPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) startOnDeviceVoiceCapture()
+        else status = "Microphone permission denied. VICE did not record audio."
+    }
+
+    fun runTask(task: suspend () -> String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                status = withContext(Dispatchers.IO) { task() }
+            } catch (e: Exception) {
+                status = "Error: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun sendPhoneChat() {
+        val outgoing = chatInput.trim()
+        if (outgoing.isBlank() || busy || !client.isPaired()) return
+        chatInput = ""
+        busy = true
+        scope.launch {
+            try {
+                val answer = withContext(Dispatchers.IO) { client.sendChat(outgoing) }
+                chatReply = answer
+                status = "Reply received from the local PC model. No action was executed."
+            } catch (e: Exception) {
+                status = "Chat failed: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun loadApps() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { client.listApps() }
+                apps = found
+                status = if (found.isEmpty()) "No allowlisted applications were discovered on the PC." else "Loaded ${found.size} available application aliases."
+            } catch (e: Exception) {
+                status = "Error: ${e.message ?: e.javaClass.simpleName}"
+            } finally { busy = false }
+        }
+    }
+
+    fun proposeLaunch() {
+        if (busy || !client.isPaired()) return
+        val requestedApp = appName.trim()
+        if (requestedApp.isBlank()) return
+        busy = true
+        pendingAction = null
+        scope.launch {
+            try {
+                val action = withContext(Dispatchers.IO) { client.proposeOpen(requestedApp) }
+                pendingAction = action
+                status = "Approval required on this phone. Nothing has run yet."
+            } catch (e: Exception) {
+                status = "Error: ${e.message ?: e.javaClass.simpleName}"
+            } finally { busy = false }
+        }
+    }
+
+    fun approvePending() {
+        val action = pendingAction ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                status = withContext(Dispatchers.IO) { client.approveAction(action) }
+                pendingAction = null
+            } catch (e: Exception) {
+                status = "Action failed: ${e.message ?: e.javaClass.simpleName}"
+                pendingAction = null
+            } finally { busy = false }
+        }
+    }
+
+    fun rejectPending() {
+        val action = pendingAction ?: return
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                status = withContext(Dispatchers.IO) { client.rejectAction(action) }
+            } catch (e: Exception) {
+                status = "Could not reject action: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                pendingAction = null
+                busy = false
+            }
+        }
+    }
+
+    fun selectedFileName(uri: android.net.Uri): String {
+        val cursor = context.contentResolver.query(uri, null, null, null, null)
+        cursor?.use {
+            val index = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && it.moveToFirst()) return it.getString(index)
+        }
+        return "phone_upload"
+    }
+
+    val filePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            pendingUploadUri = uri
+            pendingUploadName = selectedFileName(uri)
+        }
+    }
+
+    MaterialTheme {
+        if (pendingUploadUri != null) {
+            AlertDialog(
+                onDismissRequest = { pendingUploadUri = null },
+                title = { Text("Confirm file transfer") },
+                text = { Text("Send $pendingUploadName to this PC? It will be saved in Documents/ViceTransfers. Maximum 25 MB. The file will not be opened or executed.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val uri = pendingUploadUri
+                        val name = pendingUploadName
+                        pendingUploadUri = null
+                        if (uri != null) runTask { client.uploadFile(context.contentResolver, uri, name) }
+                    }) { Text("Send file") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingUploadUri = null }) { Text("Cancel") }
+                }
+            )
+        }
+        Scaffold(topBar = { TopAppBar(title = { Text("VICE Companion") }) }) { padding ->
+            Column(
+                Modifier.padding(padding).padding(16.dp).fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(status, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(16.dp))
+                Text("Secure PC pairing", style = MaterialTheme.typography.titleLarge)
+                Text("On Windows, run start_companion.bat. Enter the HTTPS address and the SHA-256 fingerprint printed by Vice. Compare the fingerprint using the PC console.")
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("PC HTTPS address") }, singleLine = true)
+                OutlinedTextField(fingerprint, { fingerprint = it }, Modifier.fillMaxWidth(), label = { Text("TLS SHA-256 fingerprint") })
+                OutlinedTextField(code, { code = it.filter(Char::isDigit).take(8) }, Modifier.fillMaxWidth(), label = { Text("8-digit one-time pairing code") }, singleLine = true)
+                OutlinedTextField(deviceName, { deviceName = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Phone name") }, singleLine = true)
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = !busy && address.startsWith("https://") && fingerprint.isNotBlank() && code.length == 8 && deviceName.isNotBlank(),
+                    onClick = {
+                        val addressValue = address
+                        val fingerprintValue = fingerprint
+                        val codeValue = code
+                        val deviceNameValue = deviceName
+                        code = ""
+                        runTask {
+                            val paired = client.pair(addressValue, fingerprintValue, codeValue, deviceNameValue)
+                            "Paired securely as ${paired.deviceName}. Device ID: ${paired.deviceId}"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "Working…" else "Pair this phone") }
+                OutlinedButton(
+                    enabled = !busy && client.isPaired(),
+                    onClick = { runTask { client.ping() } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Test secure connection") }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        enabled = !busy && client.isPaired(),
+                        onClick = { runTask { client.emergencyStop() } },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) { Text("Companion stop") }
+                    OutlinedButton(
+                        enabled = !busy && client.isPaired(),
+                        onClick = { runTask { client.resumeCompanion() } },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Resume companion") }
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("Private phone-to-PC chat", style = MaterialTheme.typography.titleLarge)
+                Text("Messages travel over the authenticated TLS-pinned connection to your paired PC and are processed by its loopback-only Ollama model. Chat does not execute actions. Voice transcription uses Android on-device recognition only; if unavailable, VICE will not use cloud recognition.")
+                OutlinedTextField(
+                    value = chatInput,
+                    onValueChange = { chatInput = it.take(4000) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Message Vice") },
+                    minLines = 2,
+                    maxLines = 5
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(enabled = !busy && client.isPaired() && chatInput.isNotBlank(), onClick = { sendPhoneChat() }, modifier = Modifier.weight(1f)) { Text("Send to PC") }
+                    OutlinedButton(enabled = !busy && !voiceBusy && Build.VERSION.SDK_INT >= 31 && client.isPaired(), onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == AndroidPackageManager.PERMISSION_GRANTED) startOnDeviceVoiceCapture()
+                        else audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }, modifier = Modifier.weight(1f)) { Text(if (voiceBusy) "Listening…" else "On-device voice") }
+                }
+                if (chatReply.isNotBlank()) {
+                    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("VICE", style = MaterialTheme.typography.titleSmall)
+                            Text(chatReply)
+                        }
+                    }
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("Paired PC status (read-only)", style = MaterialTheme.typography.titleLarge)
+                Text("These reports are sent only over the authenticated, TLS-pinned connection to this paired phone. They do not permit PC control.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(enabled = !busy && client.isPaired(), onClick = {
+                        runTask { withContext(Dispatchers.IO) { client.pcSystemReport() }.also { pcInfo = it } }
+                    }, modifier = Modifier.weight(1f)) { Text("PC system") }
+                    OutlinedButton(enabled = !busy && client.isPaired(), onClick = {
+                        runTask { withContext(Dispatchers.IO) { client.pcStorageReport() }.also { pcInfo = it } }
+                    }, modifier = Modifier.weight(1f)) { Text("PC storage") }
+                }
+                if (pcInfo.isNotBlank()) Text(pcInfo, style = MaterialTheme.typography.bodySmall)
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("Windows app control", style = MaterialTheme.typography.titleLarge)
+                Text("VICE can only launch apps discovered in its Windows allowlist. Every launch requires your approval here on the phone.")
+                OutlinedButton(
+                    enabled = !busy && client.isPaired(),
+                    onClick = { loadApps() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Load available PC apps") }
+                if (apps.isNotEmpty()) {
+                    Text("Available: ${apps.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedTextField(
+                    appName, { appName = it }, Modifier.fillMaxWidth(),
+                    label = { Text("Exact app alias (example: notepad)") }, singleLine = true
+                )
+                Button(
+                    enabled = !busy && client.isPaired() && pendingAction == null && appName.isNotBlank(),
+                    onClick = { proposeLaunch() },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Request app launch") }
+
+                pendingAction?.let { action ->
+                    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("Approval required", style = MaterialTheme.typography.titleMedium)
+                            Text(action.description)
+                            Text("This approval expires in 60 seconds. Only this exact action is covered.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = !busy, onClick = { approvePending() }) { Text("Approve & execute") }
+                                OutlinedButton(enabled = !busy, onClick = { rejectPending() }) { Text("Reject") }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("Phone-to-PC file transfer", style = MaterialTheme.typography.titleLarge)
+                Text("Select a file to copy it into Documents/ViceTransfers on your PC. Maximum 25 MB. The PC verifies SHA-256 and never uses a path supplied by the phone.")
+                Button(
+                    enabled = !busy && client.isPaired(),
+                    onClick = { filePicker.launch(arrayOf("*/*")) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Choose file and transfer to PC") }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("PC-to-phone file transfer", style = MaterialTheme.typography.titleLarge)
+                Text("Only files you manually place in Documents/ViceShare on the PC are listed. Downloads are saved inside VICE's private app storage and verified with SHA-256.")
+                OutlinedButton(
+                    enabled = !busy && client.isPaired(),
+                    onClick = {
+                        if (!busy) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    sharedFiles = withContext(Dispatchers.IO) { client.listSharedFiles() }
+                                    status = "Loaded ${sharedFiles.size} shared PC files."
+                                } catch (e: Exception) { status = "Error: ${e.message}" }
+                                finally { busy = false }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Refresh PC shared files") }
+                sharedFiles.forEach { shared ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(shared.name, style = MaterialTheme.typography.bodyMedium)
+                            Text("${shared.bytes} bytes", style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedButton(enabled = !busy, onClick = {
+                            runTask { withContext(Dispatchers.IO) { client.downloadSharedFile(shared) } }
+                        }) { Text("Download") }
+                    }
+                }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("Phone controls (local)", style = MaterialTheme.typography.titleLarge)
+                Text("These controls run on this phone only. VICE does not send installed-app lists, battery details or clipboard content to the PC.")
+                OutlinedButton(
+                    onClick = { phoneInfo = phoneStatus(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Refresh phone status") }
+                Text(phoneInfo, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = { installedApps = installedLaunchableApps(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Load launchable phone apps") }
+                installedApps.forEach { app ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, style = MaterialTheme.typography.bodyMedium)
+                            Text(app.packageName, style = MaterialTheme.typography.bodySmall)
+                        }
+                        OutlinedButton(onClick = {
+                            try {
+                                context.startActivity(app.launchIntent)
+                                status = "Opened ${app.label} on this phone."
+                            } catch (e: Exception) {
+                                status = "Could not open ${app.label}: ${e.message}"
+                            }
+                        }) { Text("Open") }
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        val text = phoneStatus(context)
+                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("VICE phone status", text))
+                        status = "Phone status copied to clipboard locally."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Copy phone status") }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                Text("Android notification access", style = MaterialTheme.typography.titleLarge)
+                Text("Optional local notification access. Android requires you to enable VICE manually in Notification access settings. Notification contents stay on this phone in this release.")
+                OutlinedButton(
+                    onClick = {
+                        context.startActivity(android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Open Android notification access settings") }
+                OutlinedButton(
+                    onClick = {
+                        val raw = context.getSharedPreferences("vice_local_notifications", android.content.Context.MODE_PRIVATE)
+                            .getString("items", "[]") ?: "[]"
+                        val array = org.json.JSONArray(raw)
+                        localNotifications = (0 until array.length()).map { i ->
+                            val item = array.getJSONObject(i)
+                            "${item.optString("package")}: ${item.optString("title")} — ${item.optString("text")}"
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("View locally captured notifications") }
+                localNotifications.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                OutlinedButton(
+                    onClick = {
+                        context.getSharedPreferences("vice_local_notifications", android.content.Context.MODE_PRIVATE)
+                            .edit().remove("items").apply()
+                        localNotifications = emptyList()
+                        status = "Local notification history cleared."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Clear local notification history") }
+
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                OutlinedButton(
+                    enabled = !busy && client.isPaired(),
+                    onClick = {
+                        client.unpairLocal()
+                        pendingAction = null
+                        status = "Local pairing credentials deleted. Revoke this device on the PC as well."
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Unpair this phone (local only)") }
+
+                Text("Companion emergency stop affects only the phone-to-PC companion API, not the separate Windows desktop stop. Security: TLS certificate pinning; one-use pairing code; Android Keystore token encryption; HMAC and replay checks; one approval per app launch; bounded uploads with SHA-256 verification. No shell commands, arbitrary paths, remote file reads or deletes are exposed.")
+            }
+        }
+    }
+}

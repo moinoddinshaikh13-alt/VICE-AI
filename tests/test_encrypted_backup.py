@@ -1,0 +1,90 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from vice import database
+from vice.encrypted_backup import (
+    create_encrypted_backup, inspect_encrypted_backup, restore_encrypted_backup
+)
+
+
+class EncryptedBackupTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        self.db = self.base / "vice.db"
+        self.config = self.base / "config.json"
+        self.config.write_text(json.dumps({
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "model": "local", "system_prompt": "test", "search_roots": []
+        }), encoding="utf-8")
+        self.patches = [
+            patch("vice.database.database_path", return_value=self.db),
+            patch("vice.encrypted_backup.database_path", return_value=self.db),
+            patch("vice.encrypted_backup.CONFIG_PATH", self.config),
+            patch("vice.encrypted_backup.ROOT", self.base),
+        ]
+        for p in self.patches:
+            p.start()
+            self.addCleanup(p.stop)
+        self.addCleanup(self.temp.cleanup)
+        database.initialize()
+        database.add_message("user", "current secret")
+        self.passphrase = "a sufficiently long backup passphrase"
+
+    def test_encrypted_backup_round_trip_and_inspection(self):
+        target = self.base / "first.vicebackup"
+        result = create_encrypted_backup(target, self.passphrase)
+        self.assertEqual(result, target)
+        raw = target.read_bytes()
+        self.assertNotIn(b"current secret", raw)
+        inspected = inspect_encrypted_backup(target)
+        self.assertTrue(inspected["encrypted"])
+        self.assertEqual(inspected["kdf"], "scrypt")
+
+    def test_restore_restores_data_and_creates_encrypted_pre_restore_backup(self):
+        target = create_encrypted_backup(self.base / "restore.vicebackup", self.passphrase)
+        database.add_message("user", "later secret")
+        result = restore_encrypted_backup(target, self.passphrase)
+        self.assertTrue(Path(result["pre_restore_backup"]).exists())
+        self.assertEqual(Path(result["pre_restore_backup"]).suffix, ".vicebackup")
+        self.assertEqual(database.recent_messages(10)[-1]["content"], "current secret")
+        self.assertEqual(database.list_paired_devices(), [])
+
+    def test_wrong_passphrase_does_not_change_live_database(self):
+        target = create_encrypted_backup(self.base / "wrong.vicebackup", self.passphrase)
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            restore_encrypted_backup(target, "incorrect passphrase completely")
+        self.assertEqual(database.recent_messages(10)[-1]["content"], "current secret")
+
+    def test_existing_destination_is_not_overwritten(self):
+        target = self.base / "exists.vicebackup"
+        target.write_bytes(b"keep")
+        with self.assertRaises(FileExistsError):
+            create_encrypted_backup(target, self.passphrase)
+        self.assertEqual(target.read_bytes(), b"keep")
+
+    def test_short_passphrase_is_rejected(self):
+        with self.assertRaises(ValueError):
+            create_encrypted_backup(self.base / "weak.vicebackup", "short")
+
+    def test_tampered_archive_is_rejected(self):
+        target = create_encrypted_backup(self.base / "tamper.vicebackup", self.passphrase)
+        raw = bytearray(target.read_bytes())
+        raw[-1] ^= 1
+        target.write_bytes(raw)
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            restore_encrypted_backup(target, self.passphrase)
+
+    def test_plaintext_zip_is_not_accepted_as_encrypted_archive(self):
+        target = self.base / "plain.vicebackup"
+        target.write_bytes(b"PK\\x03\\x04")
+        with self.assertRaises(ValueError):
+            restore_encrypted_backup(target, self.passphrase)
+
+
+if __name__ == "__main__":
+    unittest.main()
