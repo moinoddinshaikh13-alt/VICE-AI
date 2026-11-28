@@ -50,7 +50,7 @@ def resolve_local_query(request: str) -> str | None:
     if not text or len(text) > 500:
         return None
     # Avoid interpreting educational/how-to questions as requests to inspect this PC.
-    if re.search(r"\b(?:how do i|how to|what is|explain|define|meaning of)\b", text, re.I):
+    if re.search(r"\b(?:how do i|how to|what is|what are|explain|define|meaning of)\b", text, re.I):
         # "What is using the most memory/CPU?" is a device-status question,
         # not an educational question about the concept of memory or CPU.
         if not re.search(r"\bwhat is using (?:the most )?(?:memory|cpu)\b", text, re.I):
