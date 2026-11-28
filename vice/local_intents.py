@@ -39,8 +39,7 @@ _RULES = (
         r"|\b(?:installed )?(?:apps|applications)\b.*\b(?:list|show)\b", re.I)),
     ("diagnostics", re.compile(
         r"\b(?:run|start|perform)\b.*\b(?:local )?diagnostics\b"
-        r"|\b(?:check|show)\b.*\b(?:vice )?diagnostics\b"
-        re.I)),
+        r"|\b(?:check|show)\b.*\b(?:vice )?diagnostics\b", re.I)),
 )
 
 
