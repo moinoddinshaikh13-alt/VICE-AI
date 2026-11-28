@@ -166,6 +166,10 @@ def _serialize_attached_sqlcipher_database(source, schema: str = "plaintext") ->
                      if candidate not in column_names),
                     None,
                 )
+                if hidden_rowid is None:
+                    raise ValueError(
+                        f"SQLCipher backup cannot safely preserve the row identifier for table {name!r}."
+                    )
 
             selected_columns = ([hidden_rowid] if hidden_rowid else []) + columns
             quoted_columns = ", ".join(_quote_identifier(column) for column in selected_columns)
