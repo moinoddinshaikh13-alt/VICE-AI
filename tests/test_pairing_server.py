@@ -34,6 +34,9 @@ class PairingServerIntegrationTests(unittest.TestCase):
             "127.0.0.1"
         )
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.owner._handler())
+        # Production workers are daemonized; tests must wait for each request
+        # handler to finish before deleting its SQLite database on Windows.
+        self.server.daemon_threads = False
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.load_cert_chain(str(cert), str(key))
