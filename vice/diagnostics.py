@@ -19,7 +19,7 @@ def run_diagnostics(timeout=2.5):
     results = []
     results.append(_check("Operating system", sys.platform == "win32",
                           f"{platform.system()} {platform.release()} ({platform.machine()}); Windows controls require Windows."))
-    results.append(_check("Python", sys.version_info >= (3, 11), f"{sys.version.split()[0]} (VICE requires Python 3.11-3.14)."))
+    results.append(_check("Python", (3, 11) <= sys.version_info[:2] < (3, 15), f"{sys.version.split()[0]} (VICE supports Python 3.11-3.14)."))
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
         required = ("ollama_base_url", "model", "system_prompt", "search_roots")
