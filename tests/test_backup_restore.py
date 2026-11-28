@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,7 +30,7 @@ class BackupRestoreTests(unittest.TestCase):
 
     def _make_backup(self, destination, message):
         staged = self.base / "staged.db"
-        with sqlite3.connect(staged) as db:
+        with closing(sqlite3.connect(staged)) as db:
             db.executescript("""
                 CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE audit_events(id INTEGER PRIMARY KEY, action_id TEXT NOT NULL, event TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -60,7 +61,7 @@ class BackupRestoreTests(unittest.TestCase):
     def test_invalid_database_is_rejected_before_live_replacement(self):
         target = self.base / "bad.zip"
         bad_db = self.base / "bad.db"
-        with sqlite3.connect(bad_db) as db: db.execute("CREATE TABLE not_vice(value TEXT)")
+        with closing(sqlite3.connect(bad_db)) as db: db.execute("CREATE TABLE not_vice(value TEXT)")
         with zipfile.ZipFile(target, "w") as archive:
             archive.write(bad_db, "vice.db")
             archive.write(self.config, "config.json")
