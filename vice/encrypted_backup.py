@@ -246,7 +246,7 @@ def restore_encrypted_backup(path_text, passphrase: str):
             stream.flush()
             os.fsync(stream.fileno())
         _validate_backup_database(stage)
-        with sqlite3.connect(stage) as staged_db:
+        with closing(sqlite3.connect(stage)) as staged_db:
             tables = {row[0] for row in staged_db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             for table in ("paired_devices", "request_nonces"):
                 if table in tables:
