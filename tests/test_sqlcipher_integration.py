@@ -4,6 +4,7 @@ import json
 import sqlite3
 import zipfile
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 
@@ -28,7 +29,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         self.backup.write_bytes(b"VICEENC1" + b"test-only-encrypted-backup-marker")
         self.key = bytes(range(32))
         self.wrong_key = bytes(reversed(range(32)))
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             connection.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
             connection.executemany(
                 "INSERT INTO notes(body) VALUES (?)",
@@ -66,7 +67,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
     def test_plain_sqlite_cannot_read_encrypted_database(self):
         backend.migrate_plaintext_database(self.database, self.key, self.backup)
         with self.assertRaises(sqlite3.DatabaseError):
-            with sqlite3.connect(self.database) as connection:
+            with closing(sqlite3.connect(self.database)) as connection:
                 connection.execute("SELECT * FROM notes").fetchall()
 
 
