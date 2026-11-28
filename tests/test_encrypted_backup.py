@@ -38,7 +38,7 @@ class EncryptedBackupTests(unittest.TestCase):
     def test_encrypted_backup_round_trip_and_inspection(self):
         target = self.base / "first.vicebackup"
         result = create_encrypted_backup(target, self.passphrase)
-        self.assertEqual(result, target)
+        self.assertEqual(result, target.resolve())
         raw = target.read_bytes()
         self.assertNotIn(b"current secret", raw)
         inspected = inspect_encrypted_backup(target)
