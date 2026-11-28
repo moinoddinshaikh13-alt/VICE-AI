@@ -42,6 +42,9 @@ class BackupRestoreTests(unittest.TestCase):
             """)
             db.execute("INSERT INTO messages(role,content,created_at) VALUES('user',?, 'now')", (message,))
             db.execute("INSERT INTO paired_devices(device_id,device_name,token_hash,created_at) VALUES('test-device','Test phone','fake-hash','now')")
+            # closing() releases the Windows file handle but does not commit.
+            # Commit explicitly so the fixture archive contains the inserted rows.
+            db.commit()
         with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.write(staged, "vice.db")
             archive.write(self.config, "config.json")
@@ -61,13 +64,17 @@ class BackupRestoreTests(unittest.TestCase):
     def test_invalid_database_is_rejected_before_live_replacement(self):
         target = self.base / "bad.zip"
         bad_db = self.base / "bad.db"
-        with closing(sqlite3.connect(bad_db)) as db: db.execute("CREATE TABLE not_vice(value TEXT)")
+        with closing(sqlite3.connect(bad_db)) as db:
+            db.execute("CREATE TABLE not_vice(value TEXT)")
+            db.commit()
         with zipfile.ZipFile(target, "w") as archive:
             archive.write(bad_db, "vice.db")
             archive.write(self.config, "config.json")
             archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1"}))
-        with self.assertRaises(ValueError): restore_backup(target)
+        with self.assertRaises(ValueError):
+            restore_backup(target)
         self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
 
 
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()
