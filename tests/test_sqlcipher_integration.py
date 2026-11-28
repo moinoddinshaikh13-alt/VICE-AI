@@ -179,8 +179,16 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                             )
                         }
                         self.assertIn("messages", names)
-                        self.assertNotIn("paired_devices", names)
-                        self.assertNotIn("request_nonces", names)
+                        self.assertIn("paired_devices", names)
+                        self.assertIn("request_nonces", names)
+                        self.assertEqual(
+                            snapshot.execute("SELECT COUNT(*) FROM paired_devices").fetchone()[0],
+                            0,
+                        )
+                        self.assertEqual(
+                            snapshot.execute("SELECT COUNT(*) FROM request_nonces").fetchone()[0],
+                            0,
+                        )
                         self.assertEqual(
                             snapshot.execute("SELECT content FROM messages").fetchall(),
                             [("before encrypted backup",)],
