@@ -368,3 +368,13 @@
 - Added Windows-only DPAPI round-trip and disposable-file ACL smoke tests.
 - Local suite: 250 passed, 0 failed, 6 skipped because SQLCipher and Windows APIs are unavailable in this Linux container.
 - CI has not yet run because no GitHub repository is connected in this session. This remains a development snapshot, not a test-ready installer.
+
+## 0.78.1-dev — Phase 1 CI-verified test package (2026-11-28)
+
+- Fixed Windows SQLite file-handle cleanup and backup fixture transaction handling.
+- Fixed path canonicalization in Windows backup/key-rotation tests and made the installer select an explicit supported Python 3.11–3.14 interpreter.
+- Added SQLCipher encrypted-backup snapshot serialization for the real sqlcipher3 driver without writing plaintext snapshots to disk; preserves schema, data, indexes, triggers, views, row identifiers and autoincrement state.
+- Added real-driver encrypted backup/restore and pairing/nonce redaction tests.
+- Passed 274-test Linux and Windows Python matrices, real Windows SQLCipher/DPAPI/ACL checks, Android Gradle build/unit tests, both dependency audits/SBOMs and Windows clean install-only/package smoke.
+- Built and checksum-verified the Phase 1 source + Android debug APK package.
+- Stage 7 physical Windows/Android acceptance and independent security review remain pending; database encryption stays OFF by default.

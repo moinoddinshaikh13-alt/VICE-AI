@@ -1,8 +1,23 @@
 # VICE Phase 1 — test-ready release gate
 
-Current development baseline: **0.78.0-dev**. This document defines when the first Windows + Android test package can be called ready. A Python unit-test pass alone is not enough.
+Current development baseline: **0.78.1-dev**.
+
+## CI gate — passed
+
+Latest successful workflow: [Run #46145862223](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46145862223), commit `e6691c7e8a78878ea74b9298a5327e1cfbd652a8`.
+
+- Linux Python 3.11, 3.12, 3.13 and 3.14: **274 tests passed in each job**.
+- Windows Python 3.14 core compatibility: **274 tests passed**.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 with real SQLCipher/DPAPI/ACL: **274 tests passed in each job**.
+- Real SQLCipher migration, encrypted backup/restore, wrong-key rejection, key rotation and recovery exercised on disposable databases.
+- Encrypted backup integration verifies paired-device and request-nonce rows are removed while required table definitions remain.
+- Android Gradle debug APK build and JVM unit tests: passed.
+- Linux and Windows dependency audits and CycloneDX SBOM generation: passed; zero known vulnerability findings in both pip-audit reports.
+- Windows clean install-only smoke and Phase 1 source + APK package generation: passed.
+- Package archive and embedded SHA-256 sidecar independently verified; runtime data and credentials excluded.
 
 ## Implemented in source
+
 - Windows read-only system intelligence, process/network/storage/battery reports.
 - Approved volume and brightness controls; window management and multi-monitor tiling.
 - Wi-Fi saved-profile controls and Bluetooth device enable/disable with confirmation.
@@ -12,35 +27,19 @@ Current development baseline: **0.78.0-dev**. This document defines when the fir
 - Encrypted backup/recovery tooling and SQLCipher-aware database routing, OFF by default.
 - User-facing security status, privacy inventory/deletion, data counts and bounded action-audit review.
 
-## Completed in this development pass
-- Baseline 0.73.0-dev verified: 239 Python tests passed and compileall passed.
-- Added `/audit [1-200]` with a strict database-side result bound and capped display details.
-- Added explicit-consent Ollama model setup and Python 3.10–3.14 installer preflight.
-- Added staged SQLCipher master-key rotation with authenticated pre-rotation backup, new recovery envelope, DPAPI-protected journal, atomic swap and startup recovery.
-- Added `/rotatekey`, serialized DB maintenance, six unit tests and three real SQLCipher rotation integration tests for Windows CI.
-- Fixed Android PC-to-phone download HMAC canonicalization; all Android signed paths now share one signer and a cross-language fixed vector.
-- Added config-safe first-run setup, clean package generation, Windows installer smoke mode, Windows dependency audit/SBOM and a final CI package job gated on all checks.
-- Latest Python suite: 263 passed, 0 failed, 9 skipped; compileall passed. Pure Kotlin signer compiled with kotlinc and matched the Python HMAC vector.
+## Remaining before broader/stable release
 
-## Must pass before the first test-ready package
-1. **SQLCipher:** install the exact pinned driver on supported Windows Python versions; verify actual cipher version, wrong-key failure, plaintext-to-encrypted migration, WAL handling, encrypted backup/restore and crash recovery on disposable databases. Never use the user's live database for this.
-2. **Key lifecycle:** staged crash-safe master-key rotation/recovery is implemented in source and requires an authenticated, structurally valid VICE backup. The real SQLCipher `PRAGMA rekey` and interrupted-swap test must pass on Windows CI; verify DPAPI key restore and lost-profile behavior.
-3. **Supply chain:** produce the full transitive lock for the target Windows/Python environment, run pip-audit, remediate high/critical findings, and produce the matching CycloneDX SBOM.
-4. **Windows security:** verify DPAPI and `icacls` permissions with a normal non-admin account and a disposable Windows profile; exercise rotation recovery across simulated process interruption on the Windows runner.
-5. **Windows feature acceptance:** run the detailed checks in `docs/TESTING.md` for Windows 10/11, including hardware without Bluetooth or brightness support.
-6. **Android:** build the companion in Android Studio/Gradle, run emulator checks and physical phone pairing/transfer/approval/notification tests.
-7. **Release hygiene:** verify the new clean package, first-run config creation, install-only smoke, install/upgrade/uninstall behavior and ensure no development secrets, local DB, keys, logs or browser profile are packaged.
-8. **Independent review:** complete threat-model and security review before sensitive or public-network use.
+1. **Stage 7 — target Windows PC:** supervised installation, fresh-profile test, hardware/GUI acceptance, real local database backup/recovery on a disposable copy, and upgrade/uninstall checks.
+2. **Android:** emulator and physical-phone pairing, transfer, approval, notifications and network integration tests.
+3. **Windows hardware:** microphone/wake-word accuracy, Bluetooth/wireless adapters, monitor layouts, display controls and notifications on the target PC.
+4. **Independent security review:** threat-model review and source-code/security assessment before sensitive or public-network use.
 
-## Environment note
-The container's global Python environment has an unrelated `moviepy`/Pillow version conflict reported by `pip check`; MoviePy is not a VICE dependency. Validate VICE in its own fresh Windows `.venv` rather than relying on global packages.
+## Security boundaries
 
-## Current environment blockers
-- `sqlcipher3` and `pip-audit` are not installed in this workspace; package-index access currently fails DNS resolution. The Linux and Windows CI jobs are configured to install and audit them on network-enabled runners.
-- `uv.lock` is not present; offline resolution fails because pinned packages are not cached.
-- Android Gradle wrapper, system Gradle and Android SDK are unavailable in this environment, so APK build cannot be run here. The pure JVM HMAC helper was separately compiled with kotlinc; this does not replace an Android Gradle build.
-- This environment is not Windows and cannot verify Windows GUI, DPAPI, ACL, Wi-Fi, Bluetooth, display or microphone behavior.
-- The new CI workflow is prepared but has not executed because this workspace is not connected to a GitHub repository. The final package job is gated on both Linux and Windows dependency audits and embeds their lock/audit/SBOM evidence.
+- Database encryption remains OFF by default. The CI tests validate the SQLCipher driver and migration/backup/restore code on disposable runner databases; they do not authorize running `/encryptdb` on a personal live database.
+- The package is a development/test release, not a stable or production release.
+- No Stage 7 installation or physical-device testing has been performed. That stage remains gated on explicit user approval.
 
-## Install policy
-Do not install this development snapshot on the user's devices. The first test-ready package will be explicitly labelled and accompanied by its hash, exact test results, known limitations and step-by-step installation plan. Then perform the real Windows + Android test session and fix issues found before any stable release claim.
+## Package contents
+
+The Phase 1 package contains the clean source archive, Android debug APK, dependency lock/resolved requirements, pip-audit reports, CycloneDX SBOMs, release manifest and SHA-256 checksum. See `docs/TEST_RESULTS_0.78.1.md` and `docs/SECURITY_AUDIT_0.78.1.md`.

@@ -438,3 +438,14 @@ The Python suite has 239 passing tests. Phase 2 feature implementation is comple
 - Windows SQLCipher/DPAPI/ACL CI matrix now includes Python 3.14.
 - Final package embeds the universal `uv.lock`, Linux and Windows resolved requirements, pip-audit reports and CycloneDX SBOMs; the package job is gated on both audits.
 - Local suite: 272 total tests, 263 passed, 9 environment-dependent skips, 0 failures. Compileall passed. Full CI remains unrun.
+
+
+## 0.78.1-dev — CI validation and Phase 1 package
+
+The latest GitHub Actions validation run (#46145862223) completed successfully. Linux Python 3.11–3.14 and Windows Python 3.11–3.14 jobs each ran 274 tests with zero failures. Windows jobs exercised the real SQLCipher driver, DPAPI and ACL behavior, including encrypted backup/restore and key rotation on disposable databases.
+
+The Android Gradle debug build and JVM unit tests passed. Linux and Windows pip-audit/SBOM jobs passed; pip-audit reported zero known vulnerabilities across 61 Linux and 64 Windows dependency records. The clean Windows install-only smoke and evidence-bearing source + APK package job passed.
+
+The SQLCipher encrypted-backup path now supports the actual pinned sqlcipher3 driver without writing a plaintext snapshot file: it copies schema/data into a standard SQLite in-memory database and serializes that memory image. Sensitive paired-device and replay-nonce rows are excluded while required table definitions are retained.
+
+The Phase 1 CI test package is ready for a supervised Stage 7 session. **Stage 7 has not been performed**: no installation on the user's Windows PC, no physical Android pairing, no hardware acceptance, and no independent security review. Database encryption remains OFF by default; do not run `/encryptdb` on a personal live database before the supervised disposable-copy test.

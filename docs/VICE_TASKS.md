@@ -548,3 +548,21 @@ Legend: [x] source implemented; [ ] pending verification or implementation.
 - [ ] Execute all CI jobs and fix any real SQLCipher, Windows API, dependency or Gradle failures.
 - [ ] Review the generated dependency reports and remediate any vulnerabilities before the package job can pass.
 - [ ] Generate the final evidence-bearing Windows + Android test package.
+
+
+## 0.78.1-dev — Phase 1 CI gate
+
+- [x] Python 3.11–3.14 regression matrix on Linux.
+- [x] Python 3.11–3.14 Windows matrix, including real SQLCipher/DPAPI/ACL tests.
+- [x] Real SQLCipher migration, encrypted backup/restore, wrong-key rejection and key-rotation/recovery tests on disposable databases.
+- [x] Pairing credential and request-nonce removal from encrypted backup data.
+- [x] Android Gradle debug APK build and JVM unit tests.
+- [x] Linux and Windows dependency lock, pip-audit and CycloneDX SBOM.
+- [x] Windows clean install-only smoke and first-run configuration.
+- [x] Source + APK Phase 1 package, manifest and SHA-256 verification.
+- [ ] Stage 7: supervised installation and integration testing on the user's Windows PC.
+- [ ] Stage 7: emulator/physical Android pairing and transfer tests.
+- [ ] Windows hardware acceptance (microphone, wake word, Bluetooth, monitors, display controls).
+- [ ] Independent security review before production/sensitive use.
+
+Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46145862223
