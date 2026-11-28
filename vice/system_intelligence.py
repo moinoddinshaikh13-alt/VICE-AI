@@ -124,7 +124,7 @@ def process_report(limit=25, sort_by="memory"):
 def battery_report():
     p = _psutil()
     if not p:
-        return "Battery details require optional psutil and a supported battery sensor."
+        return "Battery details require psutil and a supported battery sensor. This PC may not have a battery."
     try:
         battery = p.sensors_battery()
     except Exception as exc:
