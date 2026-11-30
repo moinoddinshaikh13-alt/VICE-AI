@@ -1,5 +1,5 @@
 import unittest
-from vice.task_planner import NaturalLanguageTaskPlanner
+from vice.task_planner import NaturalLanguageTaskPlanner, looks_like_action_request
 
 
 class FakeClient:
@@ -10,6 +10,22 @@ class FakeClient:
 
 
 class ExtendedTaskPlannerTests(unittest.TestCase):
+
+    def test_simple_conversation_skips_action_planner(self):
+        self.assertFalse(looks_like_action_request("what is machine learning"))
+        self.assertFalse(looks_like_action_request("explain how to open Notepad"))
+        self.assertFalse(looks_like_action_request("tell me about computer networks"))
+
+    def test_clear_action_requests_enter_the_planner(self):
+        self.assertTrue(looks_like_action_request("please open notepad"))
+        self.assertTrue(looks_like_action_request("Could you please find my resume PDF"))
+        self.assertTrue(looks_like_action_request("I want to copy this file"))
+
+    def test_misspelled_action_word_falls_back_to_safe_chat(self):
+        # A typo must not trigger an uncertain computer action. The chat model
+        # receives it directly and can infer the intended wording conversationally.
+        self.assertFalse(looks_like_action_request("opne notepad"))
+
     def test_folder_creation_plan_is_supported(self):
         payload = {
             "kind": "plan",
