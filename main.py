@@ -211,6 +211,7 @@ class ViceApp:
             self._start_browser_workflow(message)
         else:
             self.status.set("Thinking locally…")
+            self._set_assistant_mode("thinking", "PROCESSING YOUR REQUEST  ·  LOCAL MODEL")
             threading.Thread(target=self._ask_model, daemon=True).start()
 
     def _ask_model(self):
@@ -269,6 +270,7 @@ class ViceApp:
         self.busy = False
         self.send_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
@@ -1637,6 +1639,7 @@ New in 0.19.0:
             listener.start(lambda: self.root.after(0, self._on_wakeword), lambda error: self.root.after(0, self._wakeword_error, error))
             self.wake_listener = listener
             self.wake_btn.configure(text="Stop wake-word listening")
+            self._set_assistant_mode("listening", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
             self._append("Vice", "Wake-word listening is ON. Say 'Vice'. Audio is processed locally and not recorded to disk. Click Stop to release the microphone.")
         except Exception as exc:
@@ -1655,6 +1658,7 @@ New in 0.19.0:
         self.wake_listener = None
         self.wake_btn.configure(text="Enable 'Vice' wake word")
         self.status.set("Wake word OFF · microphone released")
+        self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
         self._append("Vice", f"Wake-word listener stopped because of an audio/model error: {error}")
 
     def _on_wakeword(self):
@@ -2414,6 +2418,7 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.listening = True
+        self._set_assistant_mode("listening", "LISTENING  ·  SPEAK NOW")
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_capture_seconds", 7)), 15))
         self.listen_btn.configure(state="disabled")
         self.status.set(f"Listening for up to {self.capture_seconds} seconds…")
@@ -2451,6 +2456,7 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.speech.speak(self.last_answer[:4000])
+        self._set_assistant_mode("speaking", "VICE IS SPEAKING  ·  USE STOP SPEECH TO INTERRUPT")
         self.status.set("Speaking locally…")
         self.root.after(1200, self._report_speech_error)
 
@@ -2460,11 +2466,14 @@ New in 0.19.0:
             self.status.set("Speech output unavailable")
 
     def _speech_finished(self):
+        if not self.busy and not self.listening:
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)
 
     def _stop_speech(self):
         self.speech.stop()
+        self._set_assistant_mode("idle", "SPEECH STOPPED  ·  READY")
         self.status.set(f"Model: {self.active_model} · Speech stopped")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)
