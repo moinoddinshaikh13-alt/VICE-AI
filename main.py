@@ -1542,7 +1542,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /repeatremind minutes | first_due_iso | text — recurring local reminder; /repeatreminders; /cancelrepeat <id>
 
 New in 0.19.0:
-/diagnostics — check local setup and optional features
+/diagnostics — check local setup and optional features\n/voice — check Vosk, microphone, model files and local speech output readiness
 /dbsecurity — show live database encryption/driver status
 /encryptdb — create encrypted backup + recovery key, then migrate live SQLite to SQLCipher\n/rotatekey — rotate an enabled SQLCipher master key using a staged copy and crash-recovery journal
 /exportkey path — export passphrase-protected master-key recovery file; /importkey path — restore it without overwriting an existing key
