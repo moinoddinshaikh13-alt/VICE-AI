@@ -2485,6 +2485,10 @@ New in 0.19.0:
         if self.speech.error:
             self._append("Vice", self.speech.error)
             self.status.set("Speech output unavailable")
+            self.voice_state_var.set("UNAVAILABLE")
+            self._set_assistant_mode("idle", "VOICE OUTPUT UNAVAILABLE  ·  CHECK /VOICE DIAGNOSTICS")
+            if self.wake_enabled and not self.busy and not self.listening:
+                self.root.after(300, self._start_wakeword)
 
     def _speech_finished(self):
         if not self.busy and not self.listening:
@@ -2495,6 +2499,7 @@ New in 0.19.0:
 
     def _stop_speech(self):
         self.speech.stop()
+        self.voice_state_var.set("READY")
         self._set_assistant_mode("idle", "SPEECH STOPPED  ·  READY")
         self.status.set(f"Model: {self.active_model} · Speech stopped")
         if self.wake_enabled and not self.busy and not self.listening:
