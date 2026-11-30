@@ -167,6 +167,12 @@ class ViceApp:
         self.speak_btn=ttk.Button(tools,text="Speak reply",style="Tool.TButton",command=self._speak_last); self.speak_btn.pack(side="left",padx=3)
         self.stop_speech_btn=ttk.Button(tools,text="Stop speech",style="Tool.TButton",command=self._stop_speech); self.stop_speech_btn.pack(side="left",padx=3)
         self.wake_btn=ttk.Button(tools,text="Enable 'Vice' wake word",style="Tool.TButton",command=self._toggle_wakeword); self.wake_btn.pack(side="left",padx=3)
+        self.auto_speak = tk.BooleanVar(value=bool(self.cfg.get("voice_auto_speak", False)))
+        tk.Checkbutton(tools, text="Auto speak replies", variable=self.auto_speak,
+                       background=self.colors["app"], foreground=self.colors["muted"],
+                       activebackground=self.colors["app"], activeforeground=self.colors["accent"],
+                       selectcolor="#10283a", bd=0, highlightthickness=0,
+                       font=("Segoe UI", 8)).pack(side="left", padx=(10, 3))
         ttk.Label(tools,text="Ctrl + Enter to send  ·  Wake word is opt-in",style="Muted.TLabel").pack(side="right",padx=4)
 
     def _set_assistant_mode(self,mode,caption=None):
@@ -271,7 +277,9 @@ class ViceApp:
         self.send_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
         self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
-        if self.wake_enabled:
+        if getattr(self, "auto_speak", None) and self.auto_speak.get():
+            self._speak_last()
+        elif self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
     def _finish_unsupported_task(self, explanation):
