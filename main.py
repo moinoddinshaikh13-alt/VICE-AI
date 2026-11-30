@@ -290,6 +290,7 @@ class ViceApp:
         self.busy = False
         self.send_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        self.model_state_var.set(self.active_model)
         self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if getattr(self, "auto_speak", None) and self.auto_speak.get():
             self._speak_last()
@@ -1639,6 +1640,7 @@ New in 0.19.0:
             self.wake_btn.configure(text="Enable 'Vice' wake word")
             self.wake_state_var.set("OFF")
             self.status.set("Wake word OFF · microphone released")
+            self.wake_state_var.set("OFF")
             self._append("Vice", "Wake-word listening stopped. Microphone released.")
             return
         self.wake_enabled = True
@@ -2486,6 +2488,7 @@ New in 0.19.0:
 
     def _speech_finished(self):
         if not self.busy and not self.listening:
+            self.voice_state_var.set("READY")
             self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)
