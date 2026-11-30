@@ -12,7 +12,7 @@ def _has_wake_word(result_text: str, wake_word: str = "vice") -> bool:
         payload = json.loads(result_text or "{}")
     except (TypeError, ValueError):
         return False
-    words = str(payload.get("text", "")).lower().split()
+    words = str(payload.get("text") or payload.get("partial") or "").lower().split()
     return wake_word.lower() in words
 
 
