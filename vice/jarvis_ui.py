@@ -57,8 +57,9 @@ class JarvisTranscript(tk.Frame):
         text.configure(state="disabled")
         text.pack(fill="both", expand=True)
         self.update_idletasks()
-        lines = max(1, int(text.count("1.0", "end", "displaylines")[0]))
-        text.configure(height=min(max(lines, 1), 24))
+        display_lines = text.count("1.0", "end", "displaylines")
+        lines = max(1, int(display_lines[0] if display_lines else 1))
+        text.configure(height=min(lines, 24))
         self.canvas.update_idletasks()
         self.canvas.yview_moveto(1.0)
 
