@@ -84,6 +84,7 @@ class SpeechController:
             if self._thread and self._thread.is_alive():
                 return
             self._shutdown.clear()
+            self._error = None
             self._thread = threading.Thread(target=self._run, name="VICE-Speech", daemon=True)
             self._thread.start()
 
@@ -148,3 +149,62 @@ class SpeechController:
     @property
     def error(self):
         return self._error
+
+
+
+def inspect_voice_setup(model_path: str):
+    """Return local, read-only readiness checks for microphone, Vosk and TTS."""
+    import importlib.util
+
+    checks = []
+
+    def add(name, ok, detail):
+        checks.append({"check": name, "ready": bool(ok), "detail": str(detail)[:400]})
+
+    modules = {}
+    for label, module in (
+        ("Vosk speech recognition", "vosk"),
+        ("Microphone audio input", "sounddevice"),
+        ("Local speech output", "pyttsx3"),
+    ):
+        try:
+            present = importlib.util.find_spec(module) is not None
+        except (ImportError, ValueError):
+            present = False
+        modules[module] = present
+        add(label, present, "Installed." if present else f"Missing package: {module}. Run setup_voice_model.bat.")
+
+    model = Path(model_path).expanduser()
+    model_files = (model / "am" / "final.mdl", model / "conf" / "model.conf")
+    model_ok = model.is_dir() and all(item.is_file() for item in model_files)
+    add("Vosk model", model_ok,
+        f"Model files found at {model}." if model_ok else
+        f"Model is missing or incomplete at {model}. Run setup_voice_model.bat.")
+
+    if modules["sounddevice"]:
+        try:
+            import sounddevice as sd
+            input_device = sd.query_devices(kind="input")
+            input_name = input_device.get("name", "Default input device")
+            add("Microphone device", True, f"Default input: {input_name}.")
+        except Exception as exc:
+            add("Microphone device", False, f"No usable default input device: {type(exc).__name__}: {exc}")
+        try:
+            import sounddevice as sd
+            output_device = sd.query_devices(kind="output")
+            output_name = output_device.get("name", "Default output device")
+            add("Audio output device", True, f"Default output: {output_name}.")
+        except Exception as exc:
+            add("Audio output device", False, f"No usable default output device: {type(exc).__name__}: {exc}")
+    else:
+        add("Microphone device", False, "Cannot inspect microphone until sounddevice is installed.")
+        add("Audio output device", False, "Cannot inspect audio output until sounddevice is installed.")
+
+    ready = {
+        "listen": all(item["ready"] for item in checks
+                      if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
+        "speak": modules["pyttsx3"],
+        "wake_word": all(item["ready"] for item in checks
+                         if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
+    }
+    return {"checks": checks, **ready}

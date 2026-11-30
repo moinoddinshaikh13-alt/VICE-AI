@@ -9,6 +9,7 @@ import urllib.request
 from pathlib import Path
 from .config import ROOT, CONFIG_PATH, database_path
 from . import database
+from .voice import inspect_voice_setup
 
 
 def _check(label, ok, detail):
@@ -58,8 +59,6 @@ def run_diagnostics(timeout=2.5):
         results.append(_check("Local database", False, f"{type(exc).__name__}: {exc}"))
 
     optional = {
-        "Voice recognition (Vosk)": "vosk",
-        "Speech output (pyttsx3)": "pyttsx3",
         "Desktop keyboard automation (pyautogui)": "pyautogui",
         "Window title detection (pygetwindow)": "pygetwindow",
         "PDF reading (pypdf)": "pypdf",
@@ -80,8 +79,19 @@ def run_diagnostics(timeout=2.5):
     for label, module in optional.items():
         present = importlib.util.find_spec(module) is not None
         results.append(_check(label, present, "Installed." if present else "Optional capability is unavailable until its extra is installed."))
-    model_dir = ROOT / str(config.get("vosk_model_path", "models/vosk-model-small-en-us-0.15")) if "config" in locals() else ROOT / "models"
-    results.append(_check("Vosk model files", model_dir.is_dir(), str(model_dir)))
+    model_dir = ROOT / str(config.get("vosk_model_path", "models/vosk-model-small-en-us-0.15")) if "config" in locals() else ROOT / "models/vosk-model-small-en-us-0.15"
+    try:
+        voice_status = inspect_voice_setup(str(model_dir))
+        for item in voice_status["checks"]:
+            results.append(_check("Voice · " + item["check"], item["ready"], item["detail"]))
+        results.append(_check("Voice input and wake-word readiness", voice_status["listen"] and voice_status["wake_word"],
+                              "Ready." if voice_status["listen"] and voice_status["wake_word"] else
+                              "Not ready. Run /voice for the exact missing components."))
+        results.append(_check("Voice output readiness", voice_status["speak"],
+                              "Ready." if voice_status["speak"] else
+                              "Install the optional offline speech output package with setup_voice_model.bat."))
+    except Exception as exc:
+        results.append(_check("Voice readiness", False, f"{type(exc).__name__}: {exc}"))
     return results
 
 
