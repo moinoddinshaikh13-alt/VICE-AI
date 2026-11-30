@@ -31,8 +31,9 @@ class WakeWordListener:
     def start(self, on_wake, on_error=None):
         if self._thread and self._thread.is_alive():
             return
-        if not self.model_path.exists():
-            raise WakeWordUnavailable(f"Vosk model not found: {self.model_path}")
+        required_model_files = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf")
+        if not self.model_path.is_dir() or not all(path.is_file() for path in required_model_files):
+            raise WakeWordUnavailable(f"Vosk model is missing or incomplete: {self.model_path}. Run setup_voice_model.bat.")
         try:
             import sounddevice as sd
             from vosk import Model, KaldiRecognizer
