@@ -1640,7 +1640,6 @@ New in 0.19.0:
             self.wake_btn.configure(text="Enable 'Vice' wake word")
             self.wake_state_var.set("OFF")
             self.status.set("Wake word OFF · microphone released")
-            self.wake_state_var.set("OFF")
             self._append("Vice", "Wake-word listening stopped. Microphone released.")
             return
         self.wake_enabled = True
@@ -1676,6 +1675,7 @@ New in 0.19.0:
         self.wake_listener = None
         self.wake_btn.configure(text="Enable 'Vice' wake word")
         self.status.set("Wake word OFF · microphone released")
+        self.wake_state_var.set("OFF")
         self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
         self._append("Vice", f"Wake-word listener stopped because of an audio/model error: {error}")
 
