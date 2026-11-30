@@ -202,9 +202,7 @@ def inspect_voice_setup(model_path: str):
     ready = {
         "listen": all(item["ready"] for item in checks
                       if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
-        "speak": modules["Local speech output"] and any(
-            item["ready"] for item in checks if item["check"] == "Audio output device"
-        ),
+        "speak": modules["pyttsx3"],
         "wake_word": all(item["ready"] for item in checks
                          if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
     }
