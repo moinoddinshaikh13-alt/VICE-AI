@@ -84,6 +84,7 @@ class SpeechController:
             if self._thread and self._thread.is_alive():
                 return
             self._shutdown.clear()
+            self._error = None
             self._thread = threading.Thread(target=self._run, name="VICE-Speech", daemon=True)
             self._thread.start()
 
