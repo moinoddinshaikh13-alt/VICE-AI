@@ -31,6 +31,7 @@ from vice.productivity_exports import export_calendar_event, export_email_draft
 from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
+from vice.chat_formatting import markdown_segments
 from vice.model_router import select_model_for_request
 from vice.startup import startup_status, enable_startup, disable_startup
 from vice.security_report import build_security_report
@@ -216,6 +217,12 @@ class ViceApp:
         self.chat.tag_configure("speaker_vice", foreground=self.colors["vice"], font=("Segoe UI", 10, "bold"))
         self.chat.tag_configure("speaker_other", foreground=self.colors["warning"], font=("Segoe UI", 10, "bold"))
         self.chat.tag_configure("message", foreground=self.colors["text"], lmargin1=2, lmargin2=2)
+        self.chat.tag_configure("heading", foreground=self.colors["text"], font=("Segoe UI", 11, "bold"), spacing1=8, spacing3=3)
+        self.chat.tag_configure("bold", foreground=self.colors["text"], font=("Segoe UI", 10, "bold"))
+        self.chat.tag_configure("italic", foreground=self.colors["text"], font=("Segoe UI", 10, "italic"))
+        self.chat.tag_configure("inline_code", foreground="#b8d7ff", background="#1b2940", font=("Consolas", 9))
+        self.chat.tag_configure("code", foreground="#d7e5f5", background="#0e1728", font=("Consolas", 9), lmargin1=12, lmargin2=12)
+        self.chat.tag_configure("muted", foreground=self.colors["muted"])
 
         # Reserve fixed space for the input composer and tools before allocating
         # the remaining vertical space to the expandable conversation transcript.
@@ -266,7 +273,9 @@ class ViceApp:
             "speaker_vice" if who.lower() in {"vice", "assistant"} else "speaker_other"
         )
         self.chat.insert("end", f"{who}: ", speaker_tag)
-        self.chat.insert("end", f"{text}\n\n", "message")
+        for segment, style_tag in markdown_segments(text):
+            self.chat.insert("end", segment, style_tag)
+        self.chat.insert("end", "\n", "message")
         self.chat.see("end")
         self.chat.configure(state="disabled")
 
