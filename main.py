@@ -12,7 +12,7 @@ from vice.browser_automation import BrowserAutomation
 from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest
 from vice.apps import discover_applications
-from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController
+from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
@@ -570,6 +570,28 @@ class ViceApp:
             self._show_task_history(arg)
         elif command == "/recover":
             self._recover_task(arg)
+        elif command == "/voice":
+            try:
+                configured_model = self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15")
+                model_path = __import__("pathlib").Path(configured_model)
+                if not model_path.is_absolute():
+                    model_path = __import__("pathlib").Path(__file__).resolve().parent / model_path
+                report = inspect_voice_setup(str(model_path))
+                lines = ["VICE VOICE READINESS", "=" * 22]
+                for item in report["checks"]:
+                    status = "OK" if item["ready"] else "NEEDS ATTENTION"
+                    lines.append(f"[{status}] {item['check']}: {item['detail']}")
+                lines.extend([
+                    "",
+                    f"Speech input: {'READY' if report['listen'] else 'NOT READY'}",
+                    f"Speech output: {'READY' if report['speak'] else 'NOT READY'}",
+                    f"Wake word: {'READY' if report['wake_word'] else 'NOT READY'}",
+                    "",
+                    "Run setup_voice_model.bat from the VICE folder to install missing optional voice components."
+                ])
+                self._append("Vice", "\n".join(lines))
+            except Exception as exc:
+                self._append("Vice", f"Voice readiness check failed: {type(exc).__name__}: {exc}")
         elif command == "/diagnostics":
             try:
                 self._append("Vice", format_diagnostics(run_diagnostics()))
@@ -1679,9 +1701,10 @@ New in 0.19.0:
     def _start_wakeword(self):
         if not self.wake_enabled or self.wake_listener or self.busy or self.listening:
             return
-        model_path = self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15")
+        configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+        model_path = configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model
         try:
-            listener = WakeWordListener(model_path, "vice")
+            listener = WakeWordListener(str(model_path), "vice")
             listener.start(lambda: self.root.after(0, self._on_wakeword), lambda error: self.root.after(0, self._wakeword_error, error))
             self.wake_listener = listener
             self.wake_btn.configure(text="Stop wake-word listening")
@@ -2465,7 +2488,8 @@ New in 0.19.0:
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_capture_seconds", 7)), 15))
         self.listen_btn.configure(state="disabled")
         self.status.set(f"Listening for up to {self.capture_seconds} seconds…")
-        model_path = str((__import__("pathlib").Path(__file__).parent / self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15")))
+        configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+        model_path = str(configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model)
         def worker():
             try:
                 text = listen_once(model_path, seconds=self.capture_seconds)
