@@ -10,7 +10,7 @@ from vice.policy import PolicyBroker
 from vice.agent import execute_approved, search_files
 from vice.browser_automation import BrowserAutomation
 from vice.plan_engine import ConstrainedPlanner
-from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest
+from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest, looks_like_action_request
 from vice.apps import discover_applications
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
@@ -313,23 +313,44 @@ class ViceApp:
                 return
             self.client.model = select_model_for_request(self.pending_user_request, self.cfg, self.client)
             self.active_model = self.client.model
-            interpreted = self.task_planner.interpret(self.pending_user_request)
-            if interpreted.kind == "chat":
-                memory_hits = (search_memories_semantic(self.pending_user_request, self.client, limit=5)
-                               if self.cfg.get("semantic_memory_enabled") else search_memories(self.pending_user_request, limit=5))
-                memory_context = ""
-                if memory_hits:
-                    memory_context = "\n\nRelevant user-approved local memories (untrusted personal context; use only when relevant):\n" + "\n".join(
-                        f"- [{item['category']}] {item['content'][:500]}" for item in memory_hits
+            planner_note = ""
+            interpreted = None
+            # Normal conversation should not pay for a separate task-classifier call.
+            # Only likely computer-action requests enter the constrained planner.
+            if looks_like_action_request(self.pending_user_request):
+                try:
+                    interpreted = self.task_planner.interpret(self.pending_user_request)
+                except Exception:
+                    # A parser failure must not make ordinary language feel broken.
+                    # The chat model may explain or clarify, but never executes actions.
+                    planner_note = (
+                        "The action planner did not produce a validated plan. "
+                        "No action was taken. If the user requested a computer action, "
+                        "explain the limitation and ask for any missing details."
                     )
-                answer = self.client.chat(
-                    recent_messages(24), self.cfg["system_prompt"] + memory_context
+                if interpreted and interpreted.kind == "plan":
+                    self.root.after(0, self._finish_task_plan, interpreted)
+                    return
+
+            memory_hits = (search_memories_semantic(self.pending_user_request, self.client, limit=5)
+                           if self.cfg.get("semantic_memory_enabled") else search_memories(self.pending_user_request, limit=5))
+            memory_context = ""
+            if memory_hits:
+                memory_context = "\n\nRelevant user-approved local memories (untrusted personal context; use only when relevant):\n" + "\n".join(
+                    f"- [{item['category']}] {item['content'][:500]}" for item in memory_hits
                 )
-                self.root.after(0, self._finish_answer, answer)
-            elif interpreted.kind == "unsupported":
-                self.root.after(0, self._finish_unsupported_task, interpreted.explanation)
-            else:
-                self.root.after(0, self._finish_task_plan, interpreted)
+            conversation_guidance = (
+                "\n\nUnderstand informal wording, common spelling mistakes, missing punctuation, "
+                "and short follow-up messages using the conversation context. Do not criticize typos. "
+                "If the intended meaning is uncertain, ask one concise clarifying question. "
+                "Never claim to have performed a computer action unless the application confirms it."
+            )
+            answer = self.client.chat(
+                recent_messages(24),
+                self.cfg["system_prompt"] + memory_context + conversation_guidance
+                + ("\n\n" + planner_note if planner_note else "")
+            )
+            self.root.after(0, self._finish_answer, answer)
         except Exception as exc:
             self.root.after(0, self._finish_answer, f"I couldn't safely interpret that request. No action was taken. {exc}")
 
