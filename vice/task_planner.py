@@ -17,10 +17,10 @@ MAX_REQUEST_CHARS = 2000
 
 
 _ACTION_LEAD = __import__("re").compile(
-    r"^\\s*(?:(?:please|can you|could you|would you|i want to|i need to|"
-    r"i want you to|i need you to|help me)\\s+)*"
+    r"^\s*(?:(?:please|can you|could you|would you|i want to|i need to|"
+    r"i want you to|i need you to|help me)\s+)*"
     r"(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
-    r"copy|move|rename|create|make|recycle|type|press|click|visit|go to)\\b",
+    r"copy|move|rename|create|make|recycle|type|press|click|visit|go to)\b",
     __import__("re").I,
 )
 
@@ -35,7 +35,7 @@ def looks_like_action_request(request: str) -> bool:
     if not text or len(text) > MAX_REQUEST_CHARS:
         return False
     if __import__("re").search(
-        r"\\b(?:how do i|how to|what is|what are|explain|define|why does|why is)\\b",
+        r"\b(?:how do i|how to|what is|what are|explain|define|why does|why is)\b",
         text, __import__("re").I,
     ):
         return False
