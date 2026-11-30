@@ -154,6 +154,19 @@ class ViceApp:
         self.orb=JarvisOrb(hero,background="#050b13"); self.orb.pack(fill="x",padx=10,pady=(4,0))
         self.hero_caption=tk.Label(hero,text="VICE IS READY  ·  TYPE A MESSAGE OR USE VOICE INPUT",background="#050b13",foreground="#70b9ce",font=("Segoe UI",8,"bold"))
         self.hero_caption.pack(pady=(0,7))
+        telemetry=tk.Frame(main,background=self.colors["app"])
+        telemetry.pack(fill="x",pady=(0,8))
+        self.model_state_var=tk.StringVar(value=self.active_model)
+        self.voice_state_var=tk.StringVar(value="PUSH TO TALK")
+        self.wake_state_var=tk.StringVar(value="OFF")
+        for column,(heading,var) in enumerate((("AI ENGINE",self.model_state_var),("VOICE",self.voice_state_var),("WAKE WORD",self.wake_state_var))):
+            card=tk.Frame(telemetry,background="#0b1724",highlightthickness=1,highlightbackground="#12394c")
+            card.grid(row=0,column=column,sticky="ew",padx=(0 if column==0 else 5,0))
+            telemetry.grid_columnconfigure(column,weight=1)
+            tk.Label(card,text=heading,background="#0b1724",foreground="#6e9caf",
+                     font=("Segoe UI",7,"bold")).pack(anchor="w",padx=10,pady=(6,1))
+            tk.Label(card,textvariable=var,background="#0b1724",foreground="#39d7f7",
+                     font=("Segoe UI",9,"bold")).pack(anchor="w",padx=10,pady=(0,6))
         conversation=ttk.Frame(main,style="Panel.TFrame",padding=1); conversation.pack(fill="both",expand=True)
         self.chat=JarvisTranscript(conversation,background="#050b13"); self.chat.pack(fill="both",expand=True)
         composer=tk.Frame(main,background="#0b1724",highlightthickness=1,highlightbackground="#087b9e"); composer.pack(fill="x",pady=(10,0))
@@ -217,6 +230,7 @@ class ViceApp:
             self._start_browser_workflow(message)
         else:
             self.status.set("Thinking locally…")
+            self.model_state_var.set(self.active_model)
             self._set_assistant_mode("thinking", "PROCESSING YOUR REQUEST  ·  LOCAL MODEL")
             threading.Thread(target=self._ask_model, daemon=True).start()
 
@@ -1631,6 +1645,7 @@ New in 0.19.0:
                 self.wake_listener.stop()
                 self.wake_listener = None
             self.wake_btn.configure(text="Enable 'Vice' wake word")
+            self.wake_state_var.set("OFF")
             self.status.set("Wake word OFF · microphone released")
             self._append("Vice", "Wake-word listening stopped. Microphone released.")
             return
@@ -1647,6 +1662,7 @@ New in 0.19.0:
             listener.start(lambda: self.root.after(0, self._on_wakeword), lambda error: self.root.after(0, self._wakeword_error, error))
             self.wake_listener = listener
             self.wake_btn.configure(text="Stop wake-word listening")
+            self.wake_state_var.set("ACTIVE")
             self._set_assistant_mode("listening", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
             self._append("Vice", "Wake-word listening is ON. Say 'Vice'. Audio is processed locally and not recorded to disk. Click Stop to release the microphone.")
@@ -2426,6 +2442,7 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.listening = True
+        self.voice_state_var.set("LISTENING")
         self._set_assistant_mode("listening", "LISTENING  ·  SPEAK NOW")
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_capture_seconds", 7)), 15))
         self.listen_btn.configure(state="disabled")
@@ -2443,6 +2460,7 @@ New in 0.19.0:
 
     def _finish_listen(self, text, error):
         self.listening = False
+        self.voice_state_var.set("READY")
         self.listen_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if error:
@@ -2464,6 +2482,7 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.speech.speak(self.last_answer[:4000])
+        self.voice_state_var.set("SPEAKING")
         self._set_assistant_mode("speaking", "VICE IS SPEAKING  ·  USE STOP SPEECH TO INTERRUPT")
         self.status.set("Speaking locally…")
         self.root.after(1200, self._report_speech_error)
