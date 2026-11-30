@@ -59,7 +59,7 @@ def _add_inline(segments, line):
         if match.start() > position:
             segments.append((line[position:match.start()], "message"))
         token = match.group(0)
-        if token.startswith("``"):
+        if token.startswith("`"):
             segments.append((token[1:-1], "inline_code"))
         elif token.startswith("**"):
             segments.append((token[2:-2], "bold"))
