@@ -83,7 +83,7 @@ class SystemMonitor:
             run_options = {
                 "capture_output": True,
                 "text": True,
-                "timeout": 1.5,
+                "timeout": 0.75,
                 "check": True,
             }
             if os.name == "nt":
