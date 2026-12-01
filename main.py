@@ -1571,7 +1571,11 @@ class ViceApp:
                 "Do not refuse merely because internet access is unavailable. Be clear when information may "
                 "be outdated or uncertain. For genuinely time-sensitive questions, say that live verification "
                 "requires an available internet/search capability; never pretend to have checked live data. "
-                "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools."
+                "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools. "
+                "Answer at the level of detail requested. For simple questions, lead with a direct answer "
+                "and avoid unnecessary lengthy analysis. Never fabricate sources, live checks, tool results, "
+                "capabilities or completed actions. When facts are uncertain, state what is known and what "
+                "needs verification. For multi-step requests, organize the work and report partial failures honestly."
             )
             self.root.after(0, self._begin_stream_response)
             answer = self.client.chat_stream(
