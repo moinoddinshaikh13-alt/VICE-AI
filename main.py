@@ -18,7 +18,7 @@ from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechControl
 from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
-from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
+from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
 from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows
@@ -3205,7 +3205,9 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /memories — list memories; /recall <keywords> — retrieve relevant saved memory; /forget <id|all> — delete memories
 /remind <ISO time with timezone> | <text> — schedule reminder
 /reminders — list reminders; /cancelreminder <id> — cancel reminder
-/repeatremind minutes | first_due_iso | text — recurring local reminder; /repeatreminders; /cancelrepeat <id>
+/repeatremind minutes | first_due_iso | text — recurring local reminder
+/repeatreminders — list; /pauserepeat <id>; /resumerepeat <id>; /cancelrepeat <id>
+/editrepeat id | minutes | next_due_iso | text — edit after confirmation
 
 New in 0.19.0:
 /diagnostics — check local setup and optional features\n/voice — check Vosk, microphone, model files and local speech output readiness
@@ -3294,7 +3296,39 @@ New in 0.19.0:
                 self._append("Vice", f"Usage: /repeatremind minutes | first_due_iso_with_timezone | reminder text\n{exc}")
         elif command == "/repeatreminders":
             items = list_recurring_reminders()
-            self._append("Vice", "\n".join(f"#{x['id']} [{x['status']}] every {x['interval_minutes']} min; next {x['next_due_at']} — {x['content']}" for x in items) if items else "No recurring reminders.")
+            self._append("Vice", "\n".join(
+                f"#{x['id']} [{'paused' if x['paused'] else x['status']}] "
+                f"every {x['interval_minutes']} min; next {x['next_due_at']} — {x['content']}"
+                for x in items
+            ) if items else "No recurring reminders.")
+        elif command == "/pauserepeat":
+            try:
+                self._append("Vice", "Recurring reminder paused." if pause_recurring_reminder(int(arg.strip())) else "Active, unpaused recurring reminder not found.")
+            except Exception:
+                self._append("Vice", "Usage: /pauserepeat <id>")
+        elif command == "/resumerepeat":
+            try:
+                self._append("Vice", "Recurring reminder resumed." if resume_recurring_reminder(int(arg.strip())) else "Paused recurring reminder not found.")
+            except Exception:
+                self._append("Vice", "Usage: /resumerepeat <id>")
+        elif command == "/editrepeat":
+            try:
+                reminder_id, interval, next_due, content = [x.strip() for x in arg.split("|", 3)]
+                interval_value = int(interval)
+                preview = (
+                    f"Update recurring reminder #{reminder_id}?\\n\\n"
+                    f"Next due: {next_due}\\nRepeat interval: {interval_value} minutes\\n"
+                    f"Text: {content[:500]}"
+                )
+                if not messagebox.askyesno("Confirm recurring reminder update", preview):
+                    self._append("Vice", "Recurring reminder was not changed.")
+                    return
+                if update_recurring_reminder(int(reminder_id), content, next_due, interval_value):
+                    self._append("Vice", f"Recurring reminder #{reminder_id} updated.")
+                else:
+                    self._append("Vice", "Active recurring reminder not found.")
+            except Exception as exc:
+                self._append("Vice", f"Usage: /editrepeat id | minutes | next_due_iso_with_timezone | reminder text\\n{exc}")
         elif command == "/cancelrepeat":
             try: self._append("Vice", "Recurring reminder cancelled." if cancel_recurring_reminder(int(arg.strip())) else "Active recurring reminder not found.")
             except Exception: self._append("Vice", "Usage: /cancelrepeat <id>")

@@ -142,6 +142,9 @@ def initialize():
             created_at TEXT NOT NULL
         );
         """)
+        recurring_columns = {row[1] for row in db.execute("PRAGMA table_info(recurring_reminders)").fetchall()}
+        if "paused_at" not in recurring_columns:
+            db.execute("ALTER TABLE recurring_reminders ADD COLUMN paused_at TEXT")
         columns = {row[1] for row in db.execute("PRAGMA table_info(messages)").fetchall()}
         if "conversation_id" not in columns:
             db.execute("ALTER TABLE messages ADD COLUMN conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE")
@@ -394,8 +397,77 @@ def add_recurring_reminder(content, next_due_at, interval_minutes):
 
 def list_recurring_reminders():
     with _db() as db:
-        rows = db.execute("SELECT id,content,next_due_at,interval_minutes,status,last_delivered_at FROM recurring_reminders ORDER BY next_due_at").fetchall()
-    return [{"id":r[0],"content":r[1],"next_due_at":r[2],"interval_minutes":r[3],"status":r[4],"last_delivered_at":r[5]} for r in rows]
+        rows = db.execute(
+            "SELECT id,content,next_due_at,interval_minutes,status,last_delivered_at,paused_at "
+            "FROM recurring_reminders ORDER BY next_due_at"
+        ).fetchall()
+    return [
+        {"id": r[0], "content": r[1], "next_due_at": r[2],
+         "interval_minutes": r[3], "status": r[4], "last_delivered_at": r[5],
+         "paused_at": r[6], "paused": r[6] is not None}
+        for r in rows
+    ]
+
+
+def pause_recurring_reminder(reminder_id):
+    with _db() as db:
+        cur = db.execute(
+            "UPDATE recurring_reminders SET paused_at=? "
+            "WHERE id=? AND status='active' AND paused_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), int(reminder_id)),
+        )
+        return cur.rowcount > 0
+
+
+def resume_recurring_reminder(reminder_id, now=None):
+    moment = now or datetime.now(timezone.utc)
+    if not isinstance(moment, datetime) or moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("Resume time must be timezone-aware.")
+    moment = moment.astimezone(timezone.utc)
+    with _db() as db:
+        row = db.execute(
+            "SELECT next_due_at,interval_minutes,status,paused_at "
+            "FROM recurring_reminders WHERE id=?", (int(reminder_id),)
+        ).fetchone()
+        if not row or row[2] != "active" or row[3] is None:
+            return False
+        due = datetime.fromisoformat(row[0].replace("Z", "+00:00"))
+        if due <= moment:
+            # Do not replay every missed occurrence after a long pause.
+            due = moment + timedelta(minutes=int(row[1]))
+        cur = db.execute(
+            "UPDATE recurring_reminders SET paused_at=NULL,next_due_at=? "
+            "WHERE id=? AND status='active' AND paused_at IS NOT NULL",
+            (due.astimezone(timezone.utc).isoformat(), int(reminder_id)),
+        )
+        return cur.rowcount > 0
+
+
+def update_recurring_reminder(reminder_id, content, next_due_at, interval_minutes):
+    message = str(content or "").strip()
+    if not message or len(message) > 500:
+        raise ValueError("Reminder text must contain 1–500 characters.")
+    if isinstance(interval_minutes, bool):
+        raise ValueError("Repeat interval must be an integer.")
+    try:
+        interval = int(interval_minutes)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Repeat interval must be an integer.") from exc
+    if not 1 <= interval <= 525600:
+        raise ValueError("Repeat interval must be between 1 minute and 365 days.")
+    try:
+        due = datetime.fromisoformat(str(next_due_at).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Next reminder time must be ISO date/time with timezone offset.") from exc
+    if due.tzinfo is None or due.utcoffset() is None or due <= datetime.now(timezone.utc):
+        raise ValueError("Next reminder time must be in the future and include a timezone offset.")
+    with _db() as db:
+        cur = db.execute(
+            "UPDATE recurring_reminders SET content=?,next_due_at=?,interval_minutes=? "
+            "WHERE id=? AND status='active'",
+            (message, due.astimezone(timezone.utc).isoformat(), interval, int(reminder_id)),
+        )
+        return cur.rowcount > 0
 
 
 def cancel_recurring_reminder(reminder_id):
@@ -479,14 +551,14 @@ def claim_due_recurring_reminders(now_iso):
     now = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
     claimed = []
     with _db() as db:
-        rows = db.execute("SELECT id,content,next_due_at,interval_minutes FROM recurring_reminders WHERE status='active' AND next_due_at<=? ORDER BY next_due_at", (now_iso,)).fetchall()
+        rows = db.execute("SELECT id,content,next_due_at,interval_minutes FROM recurring_reminders WHERE status='active' AND paused_at IS NULL AND next_due_at<=? ORDER BY next_due_at", (now_iso,)).fetchall()
         for rid, content, due_text, interval in rows:
             due = datetime.fromisoformat(due_text.replace("Z", "+00:00"))
             # Skip missed occurrences instead of flooding the user after a long app shutdown.
             if due <= now:
                 missed = int((now - due).total_seconds() // (interval * 60)) + 1
                 due = due + timedelta(minutes=interval * missed)
-            db.execute("UPDATE recurring_reminders SET next_due_at=?,last_delivered_at=? WHERE id=? AND status='active'",
+            db.execute("UPDATE recurring_reminders SET next_due_at=?,last_delivered_at=? WHERE id=? AND status='active' AND paused_at IS NULL",
                        (due.astimezone(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat(), rid))
             claimed.append({"id":rid,"content":content,"previous_due_at":due_text,"next_due_at":due.isoformat()})
     return claimed
