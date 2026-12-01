@@ -9,6 +9,7 @@ class InternalCommandTests(unittest.TestCase):
             "Enable the wake word": "wake_on",
             "turn off wake word": "wake_off",
             "open a new chat": "new_chat",
+            "new chat": "new_chat",
             "show my chats": "open_chats",
             "open settings": "open_settings",
             "stop speaking": "stop_speech",
