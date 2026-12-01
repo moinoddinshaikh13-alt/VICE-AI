@@ -1,0 +1,45 @@
+# VICE Phase 2 and Phase 3 implementation status — 0.79.0-dev
+
+This section tracks the conversational-intelligence and voice-first phases from the current VICE master development roadmap. Source implementation is not the same as Windows hardware acceptance.
+
+## Phase 2 — Conversational intelligence
+
+### Implemented in this branch
+- Quick-first model selection: everyday requests prefer the configured fast local model.
+- Conservative automatic reasoning-model routing for longer or explicitly complex requests.
+- Explicit Think mode always prefers the configured reasoning model, even for short requests.
+- Missing optional fast/reasoning models fall back to an installed configured model; no model is downloaded automatically.
+- Existing streamed responses and natural-conversation guidance are retained.
+- Expanded routing regression coverage for greetings, plan-related casual questions, complex tasks, explicit Think and missing models.
+
+### Still requires validation or future work
+- Measure first-token latency and answer quality on the user's actual Ollama models and RTX 4050 laptop.
+- Validate all routing combinations against the user's installed Ollama version.
+- Improve long-conversation context compaction and memory relevance without losing important context.
+- Add user-editable memory ranking/expiry and semantic/vector memory only after storage/deletion lifecycle review.
+- Proactive suggestions remain opt-in future work.
+
+## Phase 3 — Voice-first experience
+
+### Implemented in this branch
+- Modular local voice catalogue for Piper neural voices and installed Windows system voices.
+- Piper is preferred when the selected model and runtime are installed; Windows pyttsx3 remains the fallback.
+- Voice discovery, preview and explicit selection in the existing Settings drawer.
+- Persisted voice engine, selected voice and speaking speed preferences.
+- Six selectable offline voice models: US English Amy/Ryan, UK English Alba/Alan, and Hindi (India) Pratham/Priyamvada.
+- Explicit spoken controls for voice name, male/female voice, supported accents, speaking speed and restoring the default voice.
+- Optional Piper voice installation requires an explicit user action; no voice model is downloaded silently.
+- Existing Vosk push-to-talk, wake-word opt-in, stop-speech and auto-speak flows remain in place.
+
+### Known limits and acceptance work
+- Piper's Indian catalogue entries are Hindi voices, not Indian-English accent voices. The UI can also expose an Indian-English Windows voice if one is installed, but does not fabricate one.
+- Pitch adjustment and named emotional speaking styles are not exposed because the current Piper and Windows TTS integration does not provide a consistent cross-engine implementation.
+- Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
+- Run setup_voice_model.bat on the target Windows PC, opt in to download the Piper voice pack, and verify all models and licenses before use.
+- Verify Piper playback, voice switching while speaking, Windows fallback, audio-device loss/recovery, wake-word interruption/rearming and microphone permissions on the target PC.
+- Verify Piper installation on the target Python version and measure CPU/GPU use and response latency.
+- Voice model files are downloaded separately from source code. Review each upstream model card/license before redistribution.
+
+## Verification rule
+
+Do not mark either phase complete until the new automated tests pass in CI and the voice/audio/model-routing acceptance checks pass on the target Windows laptop. The branch is a development candidate, not a release declaration.
