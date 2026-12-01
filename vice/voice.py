@@ -56,7 +56,7 @@ class SpeechController:
     """Single local TTS worker with queueing and a cooperative stop command."""
 
     def __init__(self, rate=175, volume=1.0, voice_id="", on_finished=None,
-                 engine_mode="auto", piper_voice_id="", piper_models_dir=None):
+                 engine_mode="auto", piper_voice_id="", piper_models_dir=None, style="natural"):
         self.rate = max(100, min(int(rate), 240))
         self.volume = max(0.0, min(float(volume), 1.0))
         self.voice_id = str(voice_id)
@@ -64,8 +64,12 @@ class SpeechController:
         if self.engine_mode not in {"auto", "piper", "windows"}:
             self.engine_mode = "auto"
         self.piper_voice_id = str(piper_voice_id or "")
+        from .voice_manager import VOICE_STYLES, default_voice_directory
+        self.style = str(style or "natural").lower()
+        if self.style not in VOICE_STYLES:
+            self.style = "natural"
+        self._voice_styles = VOICE_STYLES
         if piper_models_dir is None:
-            from .voice_manager import default_voice_directory
             piper_models_dir = default_voice_directory()
         self.piper_models_dir = Path(piper_models_dir).expanduser()
         self._queue = queue.Queue(maxsize=4)
@@ -135,9 +139,13 @@ class SpeechController:
                 try:
                     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
                         temp_path = Path(temp.name)
+                    style = self._voice_styles.get(self.style, self._voice_styles["natural"])
+                    effective_rate = float(self.rate) * style["rate_multiplier"]
                     synthesis = SynthesisConfig(
                         volume=self.volume,
-                        length_scale=max(0.65, min(1.8, 175.0 / float(self.rate))),
+                        length_scale=max(0.65, min(1.8, 175.0 / effective_rate)),
+                        noise_scale=style["noise_scale"],
+                        noise_w_scale=style["noise_w_scale"],
                     )
                     with __import__("wave").open(str(temp_path), "wb") as wav_file:
                         voice.synthesize_wav(item, wav_file, syn_config=synthesis)
@@ -175,7 +183,8 @@ class SpeechController:
         try:
             import pyttsx3
             engine = pyttsx3.init()
-            engine.setProperty("rate", self.rate)
+            style = self._voice_styles.get(self.style, self._voice_styles["natural"])
+            engine.setProperty("rate", max(80, min(300, int(self.rate * style["rate_multiplier"]))))
             engine.setProperty("volume", self.volume)
             if self.voice_id:
                 engine.setProperty("voice", self.voice_id)
@@ -212,7 +221,7 @@ class SpeechController:
             self._error = f"Local speech output error: {exc}"
 
     def update_settings(self, *, rate=None, volume=None, voice_id=None,
-                        engine_mode=None, piper_voice_id=None, piper_models_dir=None):
+                        engine_mode=None, piper_voice_id=None, piper_models_dir=None, style=None):
         """Stop the current engine cleanly, then apply a new voice for the next utterance."""
         old_thread = self._thread
         self.shutdown()
@@ -229,6 +238,9 @@ class SpeechController:
             self.engine_mode = selected if selected in {"auto", "piper", "windows"} else "auto"
         if piper_voice_id is not None:
             self.piper_voice_id = str(piper_voice_id)
+        if style is not None:
+            selected_style = str(style).lower()
+            self.style = selected_style if selected_style in self._voice_styles else "natural"
         if piper_models_dir is not None:
             self.piper_models_dir = Path(piper_models_dir).expanduser()
         self._queue = queue.Queue(maxsize=4)
