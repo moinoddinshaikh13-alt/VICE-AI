@@ -50,7 +50,7 @@ class JarvisTranscript(tk.Frame):
     def append_stream_message(self, chunk):
         """Append a model token chunk to the active streaming bubble."""
         if self._stream_text is None or not self._stream_text.winfo_exists():
-            return
+            self.begin_stream_message()
         self._stream_text.configure(state="normal")
         self._stream_text.insert("end", str(chunk))
         self._stream_text.see("end")
