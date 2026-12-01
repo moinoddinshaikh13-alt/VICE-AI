@@ -814,7 +814,10 @@ class ViceApp:
                 self.header_metric_bars[key].configure(value=value or 0)
             down_text = "--" if down is None else f"{down:.1f}"
             up_text = "--" if up is None else f"{up:.1f}"
-            self.header_network_var.set(f"↓{down_text}  ↑{up_text}")
+            if self.root.winfo_width() < 900:
+                self.header_network_var.set(f"↓{down_text} ↑{up_text}M")
+            else:
+                self.header_network_var.set(f"↓ {down_text}  ↑ {up_text} Mbps")
 
         device = snapshot.get("device_name") or "Unknown device"
         hostname = snapshot.get("hostname") or "Unknown host"
