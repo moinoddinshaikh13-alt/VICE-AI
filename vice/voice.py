@@ -3,6 +3,7 @@ import json
 import threading
 import queue
 import time
+import tempfile
 from pathlib import Path
 
 class VoiceUnavailable(RuntimeError):
@@ -54,10 +55,19 @@ def speak_local(text: str):
 class SpeechController:
     """Single local TTS worker with queueing and a cooperative stop command."""
 
-    def __init__(self, rate=175, volume=1.0, voice_id="", on_finished=None):
+    def __init__(self, rate=175, volume=1.0, voice_id="", on_finished=None,
+                 engine_mode="auto", piper_voice_id="", piper_models_dir=None):
         self.rate = max(100, min(int(rate), 240))
         self.volume = max(0.0, min(float(volume), 1.0))
         self.voice_id = str(voice_id)
+        self.engine_mode = str(engine_mode or "auto").lower()
+        if self.engine_mode not in {"auto", "piper", "windows"}:
+            self.engine_mode = "auto"
+        self.piper_voice_id = str(piper_voice_id or "")
+        if piper_models_dir is None:
+            from .voice_manager import default_voice_directory
+            piper_models_dir = default_voice_directory()
+        self.piper_models_dir = Path(piper_models_dir).expanduser()
         self._queue = queue.Queue(maxsize=4)
         self._thread = None
         self._shutdown = threading.Event()
@@ -94,6 +104,64 @@ class SpeechController:
             self._thread.start()
 
     def _run(self):
+        # Piper is preferred when the selected local model is present. Any missing
+        # optional Piper component falls back to the existing Windows TTS engine.
+        if self.engine_mode in {"auto", "piper"} and self.piper_voice_id:
+            if self._run_piper() or self._shutdown.is_set():
+                return
+        self._run_windows()
+
+    def _run_piper(self):
+        model_path = self.piper_models_dir / f"{self.piper_voice_id}.onnx"
+        config_path = self.piper_models_dir / f"{self.piper_voice_id}.onnx.json"
+        if not model_path.is_file() or not config_path.is_file():
+            return False
+        try:
+            import winsound
+            from piper import PiperVoice, SynthesisConfig
+            voice = PiperVoice.load(str(model_path))
+            while not self._shutdown.is_set():
+                try:
+                    item = self._queue.get(timeout=0.05)
+                except queue.Empty:
+                    continue
+                if self._shutdown.is_set():
+                    break
+                if self._stop_requested.is_set():
+                    self._stop_requested.clear()
+                    continue
+                temp_path = None
+                self._speaking.set()
+                try:
+                    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
+                        temp_path = Path(temp.name)
+                    synthesis = SynthesisConfig(
+                        volume=self.volume,
+                        length_scale=max(0.65, min(1.8, 175.0 / float(self.rate))),
+                    )
+                    with __import__("wave").open(str(temp_path), "wb") as wav_file:
+                        voice.synthesize_wav(item, wav_file, syn_config=synthesis)
+                    if not self._shutdown.is_set() and not self._stop_requested.is_set():
+                        winsound.PlaySound(str(temp_path), winsound.SND_FILENAME)
+                finally:
+                    self._speaking.clear()
+                    if temp_path:
+                        try:
+                            temp_path.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                    if self._on_finished:
+                        try:
+                            self._on_finished()
+                        except Exception:
+                            pass
+            return True
+        except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+            # A broken or unavailable Piper install must never take speech output
+            # down; the Windows voice engine remains the fallback.
+            return False
+
+    def _run_windows(self):
         try:
             import pyttsx3
             engine = pyttsx3.init()
@@ -133,8 +201,38 @@ class SpeechController:
         except Exception as exc:
             self._error = f"Local speech output error: {exc}"
 
+    def update_settings(self, *, rate=None, volume=None, voice_id=None,
+                        engine_mode=None, piper_voice_id=None, piper_models_dir=None):
+        """Stop the current engine cleanly, then apply a new voice for the next utterance."""
+        self.shutdown()
+        if rate is not None:
+            self.rate = max(100, min(int(rate), 240))
+        if volume is not None:
+            self.volume = max(0.0, min(float(volume), 1.0))
+        if voice_id is not None:
+            self.voice_id = str(voice_id)
+        if engine_mode is not None:
+            selected = str(engine_mode).lower()
+            self.engine_mode = selected if selected in {"auto", "piper", "windows"} else "auto"
+        if piper_voice_id is not None:
+            self.piper_voice_id = str(piper_voice_id)
+        if piper_models_dir is not None:
+            self.piper_models_dir = Path(piper_models_dir).expanduser()
+        self._queue = queue.Queue(maxsize=4)
+        self._shutdown.clear()
+        self._stop_requested.clear()
+        self._speaking.clear()
+        self._thread = None
+        self._error = None
+
     def stop(self):
         self._stop_requested.set()
+        if self.engine_mode in {"auto", "piper"}:
+            try:
+                import winsound
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except (ImportError, RuntimeError):
+                pass
         while True:
             try:
                 self._queue.get_nowait()
@@ -208,7 +306,7 @@ def inspect_voice_setup(model_path: str):
     ready = {
         "listen": all(item["ready"] for item in checks
                       if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
-        "speak": modules["pyttsx3"],
+        "speak": modules["pyttsx3"] or modules["piper"],
         "wake_word": all(item["ready"] for item in checks
                          if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
     }
