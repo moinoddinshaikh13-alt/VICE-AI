@@ -63,6 +63,7 @@ def _module_available(module):
 
 def run_diagnostics(timeout=2.5):
     results = []
+    config = {}
     results.append(_check(
         "Operating system", sys.platform == "win32",
         f"{platform.system()} {platform.release()} ({platform.machine()}); Windows controls require Windows."
@@ -73,6 +74,8 @@ def run_diagnostics(timeout=2.5):
     ))
     try:
         config = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+        if not isinstance(config, dict):
+            raise ValueError("Configuration root must be a JSON object.")
         required = ("ollama_base_url", "model", "system_prompt", "search_roots")
         missing = [key for key in required if key not in config]
         results.append(_check(
@@ -172,7 +175,17 @@ def run_diagnostics(timeout=2.5):
                 )
         if label == "SQLCipher database encryption" and not present:
             detail += " Database encryption remains OFF; installing the driver will not enable it."
-        results.append(_check(label, present, detail, optional=True))
+        optional = not (
+            label == "SQLCipher database encryption"
+            and config.get("database_encryption_enabled") is True
+        )
+        if not present and not optional:
+            detail = (
+                "Database encryption is enabled in config.json, but the SQLCipher driver "
+                "is missing. Restore the driver before opening VICE; do not disable encryption "
+                "unless you have verified the database format and matching key."
+            )
+        results.append(_check(label, present, detail, optional=optional))
 
     model_dir = (
         ROOT / str(config.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
