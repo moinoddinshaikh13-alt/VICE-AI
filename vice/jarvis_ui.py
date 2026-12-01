@@ -28,7 +28,7 @@ class JarvisTranscript(tk.Frame):
         self.canvas.itemconfigure(self.window_id, width=event.width)
 
     def _mousewheel(self, event):
-        if self.winfo_exists():
+        if self.winfo_exists() and self.winfo_ismapped():
             self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
 
     def begin_stream_message(self):
