@@ -1,0 +1,163 @@
+"""Voice catalogue and safe local voice discovery for VICE.
+
+Piper voice models are optional local files. This module never downloads a model
+unless install_voice() is explicitly called by the user.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+PIPER_VOICES = {
+    "en_US-amy-medium": {
+        "name": "Amy", "language": "English", "accent": "American",
+        "gender": "Female", "style": "Natural",
+    },
+    "en_US-ryan-medium": {
+        "name": "Ryan", "language": "English", "accent": "American",
+        "gender": "Male", "style": "Natural",
+    },
+    "en_GB-alba-medium": {
+        "name": "Alba", "language": "English", "accent": "British",
+        "gender": "Female", "style": "Natural",
+    },
+    "en_GB-alan-medium": {
+        "name": "Alan", "language": "English", "accent": "British",
+        "gender": "Male", "style": "Natural",
+    },
+    "hi_IN-pratham-medium": {
+        "name": "Pratham", "language": "Hindi", "accent": "Indian",
+        "gender": "Male", "style": "Natural",
+    },
+    "hi_IN-priyamvada-medium": {
+        "name": "Priyamvada", "language": "Hindi", "accent": "Indian",
+        "gender": "Female", "style": "Natural",
+    },
+}
+
+SAMPLE_TEXT = "Hello, I'm VICE. How can I help you today?"
+
+
+def default_voice_directory() -> Path:
+    local_app_data = os.environ.get("LOCALAPPDATA")
+    if local_app_data:
+        return Path(local_app_data) / "ViceAI" / "voices"
+    return Path(__file__).resolve().parent.parent / "models" / "piper"
+
+
+class VoiceManager:
+    """Discover installed local voices and manage explicit Piper voice installs."""
+
+    def __init__(self, voices_dir: str | Path | None = None):
+        self.voices_dir = Path(voices_dir).expanduser() if voices_dir else default_voice_directory()
+
+    def piper_paths(self, voice_id: str) -> tuple[Path, Path]:
+        if voice_id not in PIPER_VOICES:
+            raise ValueError("Unknown VICE Piper voice.")
+        return (
+            self.voices_dir / f"{voice_id}.onnx",
+            self.voices_dir / f"{voice_id}.onnx.json",
+        )
+
+    def is_piper_voice_installed(self, voice_id: str) -> bool:
+        try:
+            model, config = self.piper_paths(voice_id)
+            return model.is_file() and config.is_file()
+        except ValueError:
+            return False
+
+    def catalogue(self) -> list[dict]:
+        profiles = []
+        for voice_id, metadata in PIPER_VOICES.items():
+            profiles.append({
+                "id": f"piper:{voice_id}",
+                "engine": "piper",
+                "model_id": voice_id,
+                "display_name": (
+                    f"{metadata['name']} · {metadata['accent']} {metadata['language']} · "
+                    f"{metadata['gender']}"
+                ),
+                "installed": self.is_piper_voice_installed(voice_id),
+                **metadata,
+            })
+        profiles.extend(self._windows_voices())
+        return profiles
+
+    def available_voices(self) -> list[dict]:
+        return [item for item in self.catalogue() if item["installed"]]
+
+    def _windows_voices(self) -> list[dict]:
+        try:
+            import pyttsx3
+            engine = pyttsx3.init()
+            voices = engine.getProperty("voices") or []
+            result = []
+            for voice in voices:
+                voice_id = str(getattr(voice, "id", "") or "").strip()
+                if not voice_id:
+                    continue
+                name = str(getattr(voice, "name", "") or voice_id)
+                languages = getattr(voice, "languages", []) or []
+                language = ", ".join(
+                    value.decode("utf-8", "ignore") if isinstance(value, bytes) else str(value)
+                    for value in languages
+                ) or "System language"
+                result.append({
+                    "id": f"windows:{voice_id}",
+                    "engine": "windows",
+                    "model_id": voice_id,
+                    "display_name": f"{name} · Windows",
+                    "name": name,
+                    "language": language,
+                    "accent": "System voice",
+                    "gender": "Unspecified",
+                    "style": "System default",
+                    "installed": True,
+                })
+            try:
+                engine.stop()
+            except Exception:
+                pass
+            return result
+        except Exception:
+            return []
+
+    def install_voice(self, voice_id: str, runner=subprocess.run) -> Path:
+        """Download one allowlisted Piper model after an explicit user request."""
+        model_path, config_path = self.piper_paths(voice_id)
+        if model_path.is_file() and config_path.is_file():
+            return model_path
+        self.voices_dir.mkdir(parents=True, exist_ok=True)
+        command = [
+            sys.executable, "-m", "piper.download_voices", voice_id,
+            "--download-dir", str(self.voices_dir),
+        ]
+        try:
+            result = runner(
+                command, capture_output=True, text=True, timeout=900, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError("Piper voice download failed. Check the optional voice setup and network connection.") from exc
+        if getattr(result, "returncode", 1) != 0 or not model_path.is_file() or not config_path.is_file():
+            raise RuntimeError("Piper did not install the complete voice model and configuration.")
+        return model_path
+
+    def resolve_selection(self, profile_id: str) -> dict:
+        profile = next((item for item in self.catalogue() if item["id"] == profile_id), None)
+        if not profile:
+            raise ValueError("Select a voice from the available VICE voice list.")
+        if not profile["installed"]:
+            raise ValueError("This Piper voice is not installed yet. Install it before selecting it.")
+        if profile["engine"] == "piper":
+            return {
+                "voice_engine": "auto",
+                "piper_voice_id": profile["model_id"],
+                "voice_id": "",
+            }
+        return {
+            "voice_engine": "windows",
+            "piper_voice_id": "",
+            "voice_id": profile["model_id"],
+        }
