@@ -64,9 +64,12 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn('text="←  VOICE CORE"', self.main_source)
         self.assertIn("def _close_applications(self):", self.main_source)
 
-    def test_application_launches_keep_existing_approval_path(self):
+    def test_application_launches_use_explicit_request_policy_and_policy_broker(self):
         self.assertIn("def _launch_discovered_application(self, name):", self.main_source)
-        self.assertIn("return self._propose_open(name)", self.main_source)
+        self.assertIn("return self._propose_open(name, explicitly_requested=True)", self.main_source)
+        self.assertIn("def _propose_open(self, app, *, explicitly_requested=False):", self.main_source)
+        self.assertIn("explicitly_requested=explicitly_requested", self.main_source)
+        self.assertIn("consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)", self.main_source)
         self.assertIn("def _finish_app_discovery(self, apps, error=None):", self.main_source)
         finish = self.main_source.split("    def _finish_app_discovery(self, apps, error=None):", 1)[1].split(
             "\n    def ", 1
