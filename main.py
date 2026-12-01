@@ -592,10 +592,10 @@ class ViceApp:
             self.sidebar_collapsed = False
 
     def _show_voice_core(self):
+        if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
+            self._close_chats()
         if hasattr(self, "status"):
             self.status.set(f"● LOCAL  ·  {self.active_model}")
-        if self.chat_window and self.chat_window.winfo_exists():
-            self.chat_window.lift()
 
     def _new_chat_from_sidebar(self):
         self._open_chats()
@@ -819,59 +819,83 @@ class ViceApp:
             self.send_btn.configure(state=state)
 
     def _open_chats(self):
-        if self.chat_window and self.chat_window.winfo_exists():
-            self.chat_window.deiconify()
-            self.chat_window.lift()
+        # Chats is an in-app workspace view, not a second desktop window.
+        if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
+            self.chat_view.place(relx=0, rely=0, relwidth=1, relheight=1)
+            self.chat_view.lift()
+            self.chat_window = self.root
+            self._refresh_chat_list()
+            self._load_history()
             return
-        window = tk.Toplevel(self.root)
-        self.chat_window = window
-        window.title("VICE · Chats")
-        window.geometry("1000x680")
-        window.minsize(760, 500)
-        window.configure(background=self.colors["app"])
-        shell = ttk.Frame(window, style="App.TFrame", padding=10)
-        shell.pack(fill="both", expand=True)
-        sidebar = ttk.Frame(shell, style="Sidebar.TFrame", padding=10)
+
+        view = tk.Frame(self.main_workspace, bg=self.colors["app"])
+        self.chat_view = view
+        view.place(relx=0, rely=0, relwidth=1, relheight=1)
+        view.lift()
+        self.chat_window = self.root
+
+        header = tk.Frame(view, bg="#0b120d", highlightthickness=1,
+                          highlightbackground="#174d35")
+        header.pack(fill="x", padx=16, pady=(14, 9))
+        heading = tk.Frame(header, bg="#0b120d")
+        heading.pack(side="left", padx=13, pady=9)
+        tk.Label(heading, text="CHATS", bg="#0b120d", fg="#00ff88",
+                 font=("JetBrains Mono", 11, "bold")).pack(anchor="w")
+        tk.Label(heading, text="LOCAL CONVERSATION HISTORY", bg="#0b120d",
+                 fg="#71877a", font=("JetBrains Mono", 7)).pack(anchor="w", pady=(2, 0))
+        ttk.Button(header, text="←  VOICE CORE", style="Tool.TButton",
+                   command=self._close_chats).pack(side="right", padx=12, pady=9)
+        ttk.Button(header, text="+  New chat", style="Primary.TButton",
+                   command=self._new_conversation).pack(side="right", padx=5, pady=9)
+
+        shell = tk.Frame(view, bg=self.colors["app"])
+        shell.pack(fill="both", expand=True, padx=16, pady=(0, 15))
+        sidebar = tk.Frame(shell, bg=self.colors["sidebar"], width=245,
+                           highlightthickness=1, highlightbackground="#174d35")
         sidebar.pack(side="left", fill="y")
-        sidebar.configure(width=230)
         sidebar.pack_propagate(False)
-        ttk.Label(sidebar, text="CHATS", style="Brand.TLabel").pack(anchor="w", pady=(4,10))
-        ttk.Button(sidebar, text="+  New chat", style="Primary.TButton", command=self._new_conversation).pack(fill="x", pady=(0,8))
-        self.chat_listbox = tk.Listbox(sidebar, bg="#080e0a", fg="#e5f3fb", selectbackground="#174d35",
-                                       relief="flat", highlightthickness=0, activestyle="none",
-                                       font=("Segoe UI", 9))
-        self.chat_listbox.pack(fill="both", expand=True)
+        tk.Label(sidebar, text="CONVERSATIONS", bg=self.colors["sidebar"],
+                 fg="#91a69a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=11, pady=(12, 7))
+        self.chat_listbox = tk.Listbox(
+            sidebar, bg="#080e0a", fg="#c8d8ce", selectbackground="#174d35",
+            selectforeground="#eafff1", relief="flat", highlightthickness=0,
+            activestyle="none", font=("Segoe UI", 9)
+        )
+        self.chat_listbox.pack(fill="both", expand=True, padx=8, pady=(0, 8))
         self.chat_listbox.bind("<<ListboxSelect>>", self._select_chat)
-        actions = ttk.Frame(sidebar, style="Sidebar.TFrame")
-        actions.pack(fill="x", pady=(8,0))
-        ttk.Button(actions, text="Rename", style="Tool.TButton", command=self._rename_chat).pack(side="left", fill="x", expand=True)
-        ttk.Button(actions, text="Delete", style="Danger.TButton", command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5,0))
-        pane = ttk.Frame(shell, style="App.TFrame")
-        pane.pack(side="left", fill="both", expand=True, padx=(10,0))
+        actions = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        actions.pack(fill="x", padx=8, pady=(0, 9))
+        ttk.Button(actions, text="Rename", style="Tool.TButton",
+                   command=self._rename_chat).pack(side="left", fill="x", expand=True)
+        ttk.Button(actions, text="Delete", style="Danger.TButton",
+                   command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5, 0))
+
+        pane = tk.Frame(shell, bg=self.colors["app"])
+        pane.pack(side="left", fill="both", expand=True, padx=(12, 0))
         self.chat = JarvisTranscript(pane, background="#050806")
         self.chat.pack(fill="both", expand=True)
-        composer = tk.Frame(pane, background="#0b120d", highlightthickness=1, highlightbackground="#174d35")
-        composer.pack(fill="x", pady=(8,0))
-        self.entry = tk.Text(composer, height=2, wrap="word", font=("Segoe UI",10), padx=12, pady=9,
-                             bd=0, relief="flat", background="#0b120d", foreground=self.colors["text"],
-                             insertbackground=self.colors["accent"], highlightthickness=0)
-        self.entry.pack(side="left", fill="x", expand=True, padx=(5,0), pady=4)
+        composer = tk.Frame(pane, background="#0b120d",
+                            highlightthickness=1, highlightbackground="#174d35")
+        composer.pack(fill="x", pady=(8, 0))
+        self.entry = tk.Text(
+            composer, height=2, wrap="word", font=("Segoe UI", 10),
+            padx=12, pady=9, bd=0, relief="flat", background="#0b120d",
+            foreground=self.colors["text"], insertbackground=self.colors["accent"],
+            highlightthickness=0
+        )
+        self.entry.pack(side="left", fill="x", expand=True, padx=(5, 0), pady=4)
         self.entry.bind("<Control-Return>", lambda _e: (self._send(), "break")[1])
         self.entry.bind("<Return>", lambda _e: "break")
-        self.send_btn = ttk.Button(composer, text="Send  ➤", style="Primary.TButton", command=self._send)
+        self.send_btn = ttk.Button(composer, text="Send  ➤",
+                                   style="Primary.TButton", command=self._send)
         self.send_btn.pack(side="right", padx=7, pady=6)
-        window.protocol("WM_DELETE_WINDOW", self._close_chats)
         self._refresh_chat_list()
         self._load_history()
 
     def _close_chats(self):
-        if self.chat_window:
-            self.chat_window.destroy()
+        if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
+            self.chat_view.place_forget()
         self.chat_window = None
-        self.chat = None
-        self.entry = None
-        self.send_btn = None
-        self.chat_listbox = None
 
     def _refresh_chat_list(self):
         items = database.list_conversations()
