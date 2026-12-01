@@ -1267,6 +1267,7 @@ class ViceApp:
             self.active_workflow_id = None
             self.busy = False
             self._set_send_button_state("normal")
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
             return
@@ -1278,6 +1279,7 @@ class ViceApp:
                 self.active_workflow_id = None
                 self.busy = False
                 self._set_send_button_state("normal")
+                self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
                 return
             self._append("Vice", f"Executing plan step {index}/{len(interpreted.steps)}: {step.operation}")
             history_target = (
@@ -1313,6 +1315,7 @@ class ViceApp:
                 self.busy = False
                 self._set_send_button_state("normal")
                 self.status.set(f"Model: {self.active_model} · Local")
+                self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
                 return
@@ -1325,6 +1328,7 @@ class ViceApp:
         self.busy = False
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
@@ -2748,6 +2752,7 @@ New in 0.19.0:
         self.busy = False
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
