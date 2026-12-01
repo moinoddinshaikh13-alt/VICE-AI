@@ -86,6 +86,19 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
             "Browser automation (playwright)", {"database_encryption_enabled": True}
         ))
 
+    def test_missing_sqlcipher_when_encryption_is_enabled_includes_recovery_guidance(self):
+        report = format_diagnostics([
+            _check(
+                "SQLCipher database encryption", False,
+                "Encryption is enabled but the driver is missing.",
+            )
+        ])
+
+        self.assertIn("[NEEDS ATTENTION] SQLCipher database encryption", report)
+        self.assertIn("install_security_extras.bat", report)
+        self.assertIn("Encryption is already configured.", report)
+        self.assertNotIn("Keep encryption OFF", report)
+
     def test_invalid_json_root_is_reported_without_crashing_or_contacting_ollama(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
