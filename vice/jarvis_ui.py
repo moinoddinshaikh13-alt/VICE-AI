@@ -1,11 +1,11 @@
-"""JARVIS-inspired Tkinter widgets for VICE; no third-party UI dependencies."""
+"""Black-and-emerald desktop widgets for VICE; no third-party UI dependencies."""
 import tkinter as tk
 from tkinter import ttk
 
 
 class JarvisTranscript(tk.Frame):
     """Scrollable chat transcript with left/right message bubbles and safe Markdown subset."""
-    def __init__(self, master, background="#050b13", **kwargs):
+    def __init__(self, master, background="#050806", **kwargs):
         super().__init__(master, background=background, **kwargs)
         self.background = background
         self.canvas = tk.Canvas(self, background=background, highlightthickness=0, bd=0)
@@ -33,13 +33,13 @@ class JarvisTranscript(tk.Frame):
         """Create a VICE bubble that can be filled as local model tokens arrive."""
         row = tk.Frame(self.body, background=self.background)
         row.pack(fill="x", padx=18, pady=7)
-        bubble = tk.Frame(row, background="#111d2b", highlightthickness=1, highlightbackground="#183b50")
+        bubble = tk.Frame(row, background="#0B120D", highlightthickness=1, highlightbackground="#174D35")
         bubble.pack(side="left", padx=(0, 70))
-        tk.Label(bubble, text="VICE", background="#111d2b", foreground="#55c9e8",
+        tk.Label(bubble, text="VICE", background="#0B120D", foreground="#00D982",
                  font=("Segoe UI", 8, "bold"), anchor="w").pack(fill="x", padx=13, pady=(9, 1))
         text = tk.Text(bubble, wrap="word", height=1, width=58, padx=13, pady=5,
-                       bd=0, relief="flat", background="#111d2b", foreground="#e5f3fb",
-                       insertbackground="#e5f3fb", font=("Segoe UI", 10), highlightthickness=0)
+                       bd=0, relief="flat", background="#0B120D", foreground="#E5F2E9",
+                       insertbackground="#E5F2E9", font=("Segoe UI", 10), highlightthickness=0)
         text.pack(fill="both", expand=True)
         self._stream_text = text
         self.canvas.update_idletasks()
@@ -69,25 +69,25 @@ class JarvisTranscript(tk.Frame):
         is_user = str(who).lower() in {"you", "user"}
         row = tk.Frame(self.body, background=self.background)
         row.pack(fill="x", padx=18, pady=7)
-        bubble_bg = "#07334a" if is_user else "#111d2b"
+        bubble_bg = "#103B29" if is_user else "#0B120D"
         bubble = tk.Frame(row, background=bubble_bg, highlightthickness=1,
-                          highlightbackground="#087b9e" if is_user else "#183b50")
+                          highlightbackground="#17613F" if is_user else "#174D35")
         bubble.pack(side="right" if is_user else "left", padx=(70, 0) if is_user else (0, 70))
         label = tk.Label(bubble, text="YOU" if is_user else "VICE",
-                         background=bubble_bg, foreground="#35d7ff" if is_user else "#55c9e8",
+                         background=bubble_bg, foreground="#00FF88" if is_user else "#00D982",
                          font=("Segoe UI", 8, "bold"), anchor="w")
         label.pack(fill="x", padx=13, pady=(9, 1))
         text = tk.Text(bubble, wrap="word", height=1, width=58, padx=13, pady=5,
-                       bd=0, relief="flat", background=bubble_bg, foreground="#e5f3fb",
-                       insertbackground="#e5f3fb", font=("Segoe UI", 10),
+                       bd=0, relief="flat", background=bubble_bg, foreground="#E5F2E9",
+                       insertbackground="#E5F2E9", font=("Segoe UI", 10),
                        highlightthickness=0, spacing1=2, spacing3=3)
-        text.tag_configure("heading", foreground="#75e5ff", font=("Segoe UI", 11, "bold"))
+        text.tag_configure("heading", foreground="#00FF88", font=("Segoe UI", 11, "bold"))
         text.tag_configure("bold", font=("Segoe UI", 10, "bold"))
         text.tag_configure("italic", font=("Segoe UI", 10, "italic"))
-        text.tag_configure("inline_code", foreground="#a5e9ff", background="#092537", font=("Consolas", 9))
-        text.tag_configure("code", foreground="#d4f1ff", background="#092537", font=("Consolas", 9))
-        text.tag_configure("muted", foreground="#8da8b8")
-        text.tag_configure("message", foreground="#e5f3fb")
+        text.tag_configure("inline_code", foreground="#9BFFC7", background="#07150D", font=("Consolas", 9))
+        text.tag_configure("code", foreground="#C9F7DA", background="#07150D", font=("Consolas", 9))
+        text.tag_configure("muted", foreground="#8FA79A")
+        text.tag_configure("message", foreground="#E5F2E9")
         for chunk, tag in segments:
             text.insert("end", chunk, tag)
         text.configure(state="disabled")
@@ -110,8 +110,8 @@ class JarvisOrb(tk.Canvas):
     COLORS = {"idle": "#087ba8", "listening": "#25e6ff",
               "thinking": "#438dff", "speaking": "#19d6c5"}
 
-    def __init__(self, master, background="#050b13", **kwargs):
-        super().__init__(master, height=142, background=background,
+    def __init__(self, master, background="#050806", **kwargs):
+        super().__init__(master, height=280, background=background,
                          highlightthickness=0, bd=0, **kwargs)
         self.mode = "idle"
         self.phase = 0
@@ -133,16 +133,45 @@ class JarvisOrb(tk.Canvas):
 
     def draw(self):
         self.delete("all")
-        w, h = max(self.winfo_width(), 300), max(self.winfo_height(), 100)
-        cx, cy = w / 2, h / 2
+        w, h = max(self.winfo_width(), 360), max(self.winfo_height(), 220)
+        cx, cy = w / 2, h / 2 - 5
         color = self.COLORS[self.mode]
         pulse = (self.phase % 40) / 40
-        radius = 36 + (5 * pulse if self.mode != "idle" else 0)
-        for r, width, shade in ((radius + 23, 2, "#07364c"), (radius + 14, 2, "#075577"),
-                                (radius, 3, color), (radius - 12, 1, "#0d9bc1")):
+        radius = 57 + (8 * pulse if self.mode != "idle" else 2 * pulse)
+
+        # Dark core with layered emerald reactor rings.
+        for r, width, shade in (
+            (radius + 39, 1, "#103B29"),
+            (radius + 29, 2, "#174D35"),
+            (radius + 18, 1, "#087A49"),
+            (radius, 3, color),
+            (radius - 13, 1, "#00C978"),
+        ):
             self.create_oval(cx-r, cy-r, cx+r, cy+r, outline=shade, width=width)
-        self.create_oval(cx-9, cy-9, cx+9, cy+9, fill=color, outline="")
-        self.create_text(cx, cy + 65, text=self.mode.upper(), fill="#8bdff4",
+
+        # Three moving arc segments create the rotating reactor effect.
+        for offset, shade in ((0, "#00FF88"), (120, "#00A86B"), (240, "#34D399")):
+            self.create_arc(
+                cx-radius-29, cy-radius-29, cx+radius+29, cy+radius+29,
+                start=(self.phase * 2 + offset) % 360, extent=48,
+                style="arc", outline=shade, width=2
+            )
+
+        # Neural particles orbit the centre and react to the active voice state.
+        for index in range(72):
+            angle = index * 6.283185307179586 / 72 + self.phase * 0.008
+            wobble = 5 * __import__("math").sin(angle * 4 + self.phase * 0.035)
+            orbit = radius + 20 + wobble
+            x = cx + __import__("math").cos(angle) * orbit
+            y = cy + __import__("math").sin(angle) * orbit
+            dot = 3 if index % 6 == 0 else 2
+            particle = "#00FF88" if index % 3 else "#34D399"
+            self.create_oval(x-dot, y-dot, x+dot, y+dot, fill=particle, outline="")
+
+        self.create_oval(cx-19, cy-19, cx+19, cy+19,
+                         fill="#07150D", outline="#00FF88", width=2)
+        self.create_oval(cx-7, cy-7, cx+7, cy+7, fill=color, outline="")
+        self.create_text(cx, cy + 108, text=self.mode.upper(), fill="#9BFFC7",
                          font=("Segoe UI", 8, "bold"))
 
 
