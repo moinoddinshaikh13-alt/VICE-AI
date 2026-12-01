@@ -20,6 +20,7 @@ from vice.memory import remember, list_memories, forget, clear_all, search_memor
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
 from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows
+from vice.workflow_recovery import assess_workflow_recovery
 from vice.windows_control import active_window_title
 from vice.desktop_worker import DesktopActionWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
@@ -3846,18 +3847,41 @@ New in 0.19.0:
             if not task:
                 self._append("Vice", "Task ID not found.")
                 return
-            if task["status"] == "completed":
+            assessment = assess_workflow_recovery(task)
+            if assessment["disposition"] == "already_completed":
                 self._append("Vice", "This task is already completed. No recovery action is needed.")
                 return
-            failed = [step for step in task["steps"] if step["status"] in {"failed", "rejected", "verification_failed", "cancelled"}]
-            self._append(
-                "Vice",
-                f"Recovery review for task #{task['id']}: {task['description']}\\n"
-                f"Current status: {task['status']}\\n"
-                + ("Last incomplete step: " + failed[-1]["operation"] + " — " + failed[-1]["target"] + "\\n" if failed else "No definitive failed step was recorded.\\n")
-                + "VICE will not blindly replay an old action. Check /task " + str(task["id"])
-                + ", confirm the current state of your files/browser/apps, then issue a fresh request. Every new action will require new approval."
-            )
+
+            lines = [
+                f"Recovery review for task #{task['id']}: {task['description']}",
+                f"Current status: {task['status']}",
+                "Recorded checkpoints: " + ", ".join(
+                    f"{status}={count}" for status, count in sorted(assessment["counts"].items())
+                ) if assessment["counts"] else "Recorded checkpoints: none",
+            ]
+            if assessment["uncertain"]:
+                lines.append("Outcome uncertain — inspect before repeating:")
+                lines.extend(
+                    f"- Step #{step['id']} {step['operation']}: {step['target']} [{step['status']}]"
+                    for step in assessment["uncertain"]
+                )
+            if assessment["failed"]:
+                lines.append("Recorded unsuccessful steps:")
+                lines.extend(
+                    f"- Step #{step['id']} {step['operation']}: {step['target']} [{step['status']}]"
+                    for step in assessment["failed"]
+                )
+            if assessment["unknown"]:
+                lines.append("Unrecognized checkpoints — inspect manually:")
+                lines.extend(
+                    f"- Step #{step['id']} {step['operation']}: {step['target']} [{step['status']}]"
+                    for step in assessment["unknown"]
+                )
+            lines.extend([
+                "",
+                "VICE will not automatically replay any previous action. Verify the current state first, then issue a fresh request. Every repeated action requires a new approval.",
+            ])
+            self._append("Vice", "\n".join(lines))
         except Exception:
             self._append("Vice", "Usage: /recover <task id>")
 
