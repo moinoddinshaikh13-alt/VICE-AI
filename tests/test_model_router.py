@@ -38,6 +38,13 @@ class ModelRouterTests(unittest.TestCase):
         self.assertEqual(select_model_for_request(request, self.config, client, mode="auto"), "reason:7b")
         self.assertTrue(should_use_think(request, "auto"))
 
+    def test_legacy_think_enabled_flag_remains_supported(self):
+        client = FakeClient({"fast:1b", "reason:7b"})
+        self.assertEqual(
+            select_model_for_request("What is 2 + 2?", self.config, client, think_enabled=True),
+            "reason:7b",
+        )
+
     def test_explicit_think_uses_reasoning_model_even_for_short_request(self):
         client = FakeClient({"fast:1b", "reason:7b"})
         self.assertEqual(select_model_for_request("What is 2 + 2?", self.config, client, mode="think"), "reason:7b")
