@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vice.voice_manager import PIPER_VOICES, VoiceManager, parse_voice_command
+from vice.voice_manager import PIPER_VOICES, VOICE_SAMPLE_TEXTS, VoiceManager, parse_voice_command
 
 
 class VoiceManagerTests(unittest.TestCase):
@@ -112,6 +112,12 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(marathi["language"], "Marathi")
         self.assertEqual(malayalam["language"], "Malayalam")
         self.assertEqual(telugu["language"], "Telugu")
+
+    def test_preview_samples_match_selected_indian_language(self):
+        self.assertIn("नमस्ते", VOICE_SAMPLE_TEXTS["Hindi"])
+        self.assertIn("നമസ്കാരം", VOICE_SAMPLE_TEXTS["Malayalam"])
+        self.assertIn("नमस्कार", VOICE_SAMPLE_TEXTS["Marathi"])
+        self.assertIn("నమస్కారం", VOICE_SAMPLE_TEXTS["Telugu"])
 
     def test_voice_catalogue_metadata_distinguishes_indian_hindi(self):
         with tempfile.TemporaryDirectory() as root:
