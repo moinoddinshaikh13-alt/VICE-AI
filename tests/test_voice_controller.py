@@ -44,6 +44,10 @@ class SpeechControllerTests(unittest.TestCase):
         self.assertEqual(controller.voice_id, "system-voice-1")
         self.assertEqual(controller.engine_mode, "windows")
         self.assertEqual(controller.piper_voice_id, "")
+        controller.update_settings(style="calm")
+        self.assertEqual(controller.style, "calm")
+        controller.update_settings(style="unsupported-style")
+        self.assertEqual(controller.style, "natural")
 
 
 if __name__ == "__main__":
