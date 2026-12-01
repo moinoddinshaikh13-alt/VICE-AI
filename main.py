@@ -261,6 +261,7 @@ class ViceApp:
         self.chat_window = None
         self.chat = None
         self.entry = None
+        self.send_btn = None
         self.chat_listbox = None
 
     def _refresh_chat_list(self):
