@@ -242,17 +242,30 @@ class ViceApp:
 
         # Compact live telemetry replaces the decorative four-stage pipeline.
         self.pipeline_labels = []
-        self.header_metrics_var = tk.StringVar(
-            value="CPU  --   GPU  --   RAM  --   VRAM  --   ↓ -- Mbps   ↑ -- Mbps"
-        )
         metrics = tk.Frame(header, bg="#0b120d")
-        metrics.pack(side="left", fill="both", expand=True, padx=8)
-        self.header_metrics_label = tk.Label(
-            metrics, textvariable=self.header_metrics_var, bg="#101a13",
-            fg="#9bffc7", font=("JetBrains Mono", 8, "bold"),
-            padx=8, pady=7, anchor="center"
-        )
-        self.header_metrics_label.pack(fill="x", expand=True, pady=12)
+        metrics.pack(side="left", fill="both", expand=True, padx=5)
+        self.header_metric_vars = {}
+        self.header_metric_bars = {}
+        for key, title in (("cpu", "CPU"), ("gpu", "GPU"), ("ram", "RAM"), ("vram", "VRAM")):
+            card = tk.Frame(metrics, bg="#101a13", highlightthickness=1,
+                            highlightbackground="#174d35")
+            card.pack(side="left", fill="y", padx=2, pady=7)
+            value_var = tk.StringVar(value="--")
+            self.header_metric_vars[key] = value_var
+            line = tk.Frame(card, bg="#101a13")
+            line.pack(fill="x", padx=5, pady=(4, 1))
+            tk.Label(line, text=title, bg="#101a13", fg="#91a69a",
+                     font=("JetBrains Mono", 6, "bold")).pack(side="left")
+            tk.Label(line, textvariable=value_var, bg="#101a13", fg="#e5f2e9",
+                     font=("JetBrains Mono", 7, "bold")).pack(side="right")
+            bar = ttk.Progressbar(card, maximum=100, value=0,
+                                  style="Green.Horizontal.TProgressbar", length=48)
+            bar.pack(fill="x", padx=5, pady=(1, 4))
+            self.header_metric_bars[key] = bar
+        self.header_network_var = tk.StringVar(value="↓ --  ↑ --")
+        tk.Label(metrics, textvariable=self.header_network_var, bg="#0b120d",
+                 fg="#9bffc7", font=("JetBrains Mono", 7, "bold"),
+                 padx=4).pack(side="left", padx=2)
         more_menu = tk.Menu(
             self.root, tearoff=False, bg="#0b120d", fg="#c8d8ce",
             activebackground="#174d35", activeforeground="#00ff88",
@@ -739,23 +752,13 @@ class ViceApp:
         else:
             self.network_var.set(f"↓ {down:.1f} Mbps     ↑ {up:.1f} Mbps")
         self.monitor_status_var.set("LIVE  ·  REFRESHES EVERY 1 SECOND")
-        if hasattr(self, "header_metrics_var"):
-            def compact(value):
-                return "N/A" if value is None else f"{value:.0f}%"
+        if hasattr(self, "header_metric_vars"):
+            for key, value in values.items():
+                self.header_metric_vars[key].set("N/A" if value is None else f"{value:.0f}%")
+                self.header_metric_bars[key].configure(value=value or 0)
             down_text = "--" if down is None else f"{down:.1f}"
             up_text = "--" if up is None else f"{up:.1f}"
-            if self.root.winfo_width() < 1100:
-                self.header_metrics_var.set(
-                    f"C {compact(values['cpu'])}  G {compact(values['gpu'])}  "
-                    f"R {compact(values['ram'])}  V {compact(values['vram'])}  "
-                    f"↓{down_text} ↑{up_text}"
-                )
-            else:
-                self.header_metrics_var.set(
-                    f"CPU {compact(values['cpu'])}   GPU {compact(values['gpu'])}   "
-                    f"RAM {compact(values['ram'])}   VRAM {compact(values['vram'])}   "
-                    f"↓ {down_text}  ↑ {up_text} Mbps"
-                )
+            self.header_network_var.set(f"↓{down_text}  ↑{up_text}")
 
         device = snapshot.get("device_name") or "Unknown device"
         hostname = snapshot.get("hostname") or "Unknown host"
