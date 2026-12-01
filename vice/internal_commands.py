@@ -14,7 +14,7 @@ class InternalCommand:
 
 
 _RENAMERS = (
-    re.compile(r"^(?:please\s+)?rename\s+(?:this|the current)\s+chat(?:\s+to\s+['""]?(.+?)['""]?)?[.! ]*$", re.I),
+    re.compile(r"""^(?:please\s+)?rename\s+(?:this|the current)\s+chat(?:\s+to\s+["']?(.+?)["']?)?[.! ]*$""", re.I),
     re.compile(r"^(?:please\s+)?(?:change|set)\s+(?:this|the current)\s+chat\s+(?:name|title)\s+to\s+[\"']?(.+?)[\"']?[.! ]*$", re.I),
 )
 
