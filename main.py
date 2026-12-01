@@ -1064,7 +1064,7 @@ class ViceApp:
         if hasattr(self, "root") and self.root.winfo_exists():
             # Keep the menu label accurate on the next menu opening.
             try:
-                self.think_menu_entry.configure(label="Disable Think mode" if self.think_enabled else "Enable Think mode")
+                self.think_menu_entry.entryconfigure(0, label="Disable Think mode" if self.think_enabled else "Enable Think mode")
             except Exception:
                 pass
 
@@ -1096,7 +1096,8 @@ class ViceApp:
                 except Exception as exc:
                     self._append("Vice", f"Couldn't rename this chat: {exc}")
         elif action == "open_settings":
-            self._toggle_device_drawer()
+            if not getattr(self, "drawer_visible", False):
+                self._toggle_device_drawer()
             self._append("Vice", "Opened the device settings panel.")
         elif action == "wake_on":
             if not self.wake_enabled:
@@ -1195,6 +1196,22 @@ class ViceApp:
         if self.entry:
             self.entry.delete("1.0", "end")
         self.pending_user_request = message
+        if getattr(self, "_pending_chat_rename", False):
+            self._pending_chat_rename = False
+            title = message.strip().strip('"\\' ')
+            title = re.sub(r"^(?:call it|name it|title it)\\s+", "", title, flags=re.I).strip()
+            if title:
+                try:
+                    if database.rename_conversation(self.current_conversation_id, title[:100]):
+                        self._refresh_chat_list()
+                        self._append("Vice", f"Renamed this chat to “{title[:100]}”.")
+                    else:
+                        self._append("Vice", "I couldn't find the current chat to rename.")
+                except Exception as exc:
+                    self._append("Vice", f"Couldn't rename this chat: {exc}")
+            else:
+                self._append("Vice", "Please give me a chat name.")
+            return
         internal = parse_internal_command(message)
         if internal:
             self._handle_internal_command(internal)
