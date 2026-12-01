@@ -663,8 +663,13 @@ class ViceApp:
             self.voice_status_var.set(f"Voice discovery failed: {error}")
             return
         self._voice_profiles = list(profiles or [])
+        def voice_status(item):
+            if item["engine"] == "piper" and not item.get("runtime_available", False):
+                return "[Install Piper]"
+            return "[Installed]" if item["installed"] else "[Install voice]"
+
         self._voice_profiles_by_label = {
-            f"{item['display_name']}  {'[Installed]' if item['installed'] else '[Install]'}": item
+            f"{item['display_name']}  {voice_status(item)}": item
             for item in self._voice_profiles
         }
         labels = list(self._voice_profiles_by_label)
@@ -706,6 +711,10 @@ class ViceApp:
             self._pending_voice_profile_id = profile.get("id")
         if not profile:
             self._append("Vice", "Select a voice first.")
+            return
+        if profile["engine"] == "piper" and not self.voice_manager.piper_runtime_available():
+            self.voice_status_var.set("Piper runtime not installed. Run the optional voice setup first.")
+            self._append("Vice", "Piper is not installed. Run setup_voice_model.bat and opt in to Piper, or install piper-requirements.txt in VICE's virtual environment. Windows TTS remains available.")
             return
         if profile["engine"] == "piper" and not self.voice_manager.is_piper_voice_installed(profile["model_id"]):
             if self._voice_install_running:
