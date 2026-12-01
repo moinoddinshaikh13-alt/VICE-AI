@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions EnableDelayedExpansion
+setlocal
 cd /d "%~dp0"
 where py >nul 2>nul
 if errorlevel 1 (
@@ -60,18 +60,14 @@ if exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
   if errorlevel 1 (
     set "BACKUP_VENV=.venv-incompatible-%RANDOM%"
-    if exist "!BACKUP_VENV!" (
-      echo Cannot safely preserve the existing environment because the backup name already exists.
-      pause
-      exit /b 1
-    )
-    ren ".venv" "!BACKUP_VENV!"
+    call :preserve_incompatible_venv
     if errorlevel 1 (
       echo Existing .venv failed the Tkinter check and could not be preserved safely.
+      echo A backup-name collision or rename error prevented changes.
       pause
       exit /b 1
     )
-    echo Existing environment preserved as !BACKUP_VENV!.
+    echo Existing environment preserved under .venv-incompatible-*.
     echo A fresh environment will be created with the working interpreter.
   )
 )
@@ -128,3 +124,10 @@ if errorlevel 1 echo Model setup did not complete. You can retry it later with s
 ".venv\Scripts\python.exe" main.py
 if errorlevel 1 pause
 endlocal
+exit /b 0
+
+:preserve_incompatible_venv
+if exist "%BACKUP_VENV%" exit /b 1
+ren ".venv" "%BACKUP_VENV%"
+if errorlevel 1 exit /b 1
+exit /b 0
