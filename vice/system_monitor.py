@@ -46,6 +46,24 @@ class SystemMonitor:
                 pass
 
     @staticmethod
+    def _device_name():
+        if os.name == "nt":
+            try:
+                import winreg
+                with winreg.OpenKey(
+                    winreg.HKEY_LOCAL_MACHINE,
+                    r"HARDWARE\DESCRIPTION\System\BIOS"
+                ) as key:
+                    manufacturer = str(winreg.QueryValueEx(key, "SystemManufacturer")[0]).strip()
+                    product = str(winreg.QueryValueEx(key, "SystemProductName")[0]).strip()
+                model = " ".join(part for part in (manufacturer, product) if part)
+                if model:
+                    return model
+            except (ImportError, OSError, ValueError):
+                pass
+        return platform.node() or "Unknown device"
+
+    @staticmethod
     def _cpu_name():
         name = (platform.processor() or os.environ.get("PROCESSOR_IDENTIFIER", "")).strip()
         if os.name == "nt":
@@ -100,7 +118,7 @@ class SystemMonitor:
         """Return current device identity, CPU/RAM/GPU and network-rate values."""
         p = self._psutil
         result = {
-            "device_name": platform.node() or "Unknown device",
+            "device_name": self._device_name(),\n            "hostname": platform.node() or "Unknown host",
             "os_name": f"{platform.system()} {platform.release()}".strip(),
             "cpu_name": self._cpu_name(),
             "cpu_cores": os.cpu_count(),
