@@ -14,7 +14,7 @@ class InternalCommand:
 
 
 _RENAMERS = (
-    re.compile(r"^(?:please\s+)?rename\s+(?:this|the current)\s+chat\s+(?:to\s+)?[\"']?(.+?)[\"']?[.! ]*$", re.I),
+    re.compile(r"^(?:please\s+)?rename\s+(?:this|the current)\s+chat(?:\s+to\s+['""]?(.+?)['""]?)?[.! ]*$", re.I),
     re.compile(r"^(?:please\s+)?(?:change|set)\s+(?:this|the current)\s+chat\s+(?:name|title)\s+to\s+[\"']?(.+?)[\"']?[.! ]*$", re.I),
 )
 
@@ -35,7 +35,7 @@ def parse_internal_command(request: str):
 
     rules = (
         (r"^(?:please\s+)?(?:open|show|go to)\s+(?:my\s+)?(?:chat|chats|chat history|conversations)$", "open_chats"),
-        (r"^(?:please\s+)?(?:open|start|create|make)\s+(?:a\s+)?(?:new\s+)?chat$", "new_chat"),
+        (r"^(?:please\s+)?(?:(?:open|start|create|make)\s+(?:a\s+)?(?:new\s+)?chat|new chat)$", "new_chat"),
         (r"^(?:please\s+)?(?:open|show)\s+(?:the\s+)?(?:settings|device settings|settings panel)$", "open_settings"),
         (r"^(?:please\s+)?(?:enable|turn on|switch on|activate)\s+(?:the\s+)?wake word$", "wake_on"),
         (r"^(?:please\s+)?(?:disable|turn off|switch off|deactivate)\s+(?:the\s+)?wake word$", "wake_off"),
