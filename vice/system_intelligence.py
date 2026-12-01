@@ -121,6 +121,21 @@ def process_report(limit=25, sort_by="memory"):
     return "\n".join(lines)
 
 
+def _battery_remaining_text(seconds_left, psutil_module):
+    """Reject invalid or implausible Windows battery estimates instead of showing nonsense."""
+    try:
+        seconds = int(seconds_left)
+    except (TypeError, ValueError, OverflowError):
+        return "unknown (Windows did not provide a reliable estimate)"
+    unknown = getattr(psutil_module, "POWER_TIME_UNKNOWN", -1)
+    unlimited = getattr(psutil_module, "POWER_TIME_UNLIMITED", -2)
+    # A laptop battery estimate beyond seven days is not useful and is commonly
+    # a malformed/overflowed Windows power reading.
+    if seconds in (unknown, unlimited) or seconds <= 0 or seconds > 7 * 24 * 60 * 60:
+        return "unknown (Windows did not provide a reliable estimate)"
+    return _duration(seconds)
+
+
 def battery_report():
     p = _psutil()
     if not p:
@@ -132,9 +147,7 @@ def battery_report():
     if battery is None:
         return "No battery detected (this is normal on many desktop PCs)."
     state = "charging" if battery.power_plugged else "discharging"
-    remaining = "unknown"
-    if battery.secsleft not in (p.POWER_TIME_UNKNOWN, p.POWER_TIME_UNLIMITED):
-        remaining = _duration(max(0, battery.secsleft))
+    remaining = _battery_remaining_text(getattr(battery, "secsleft", None), p)
     return f"Battery: {battery.percent:.0f}%\nPower: {state}\nEstimated remaining: {remaining}"
 
 

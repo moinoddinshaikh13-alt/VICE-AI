@@ -57,6 +57,8 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r security-requirements.txt
+      - name: Verify native Tkinter and Tcl runtime
+        run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run complete regression and real-driver tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
@@ -76,6 +78,8 @@ jobs:
             requirements-test.txt
       - name: Install core dependencies
         run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
+      - name: Verify native Tkinter and Tcl runtime
+        run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run Python regression and Windows API smoke tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
