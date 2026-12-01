@@ -698,9 +698,20 @@ class ViceApp:
             )
         self.voice_choice_var.set(selected or "No local voices detected")
         installed = sum(1 for item in self._voice_profiles if item["installed"])
-        self.voice_status_var.set(
-            f"{installed} installed voice(s). Piper voices can be installed on demand; Windows voices use installed system speech packs."
+        configured_profile = next(
+            (item for item in self._voice_profiles if item["id"] == configured_id),
+            None,
         )
+        if configured_profile and configured_profile["engine"] == "piper":
+            if not configured_profile.get("runtime_available", False):
+                status_text = "Piper runtime is not installed; speech currently falls back to Windows TTS. Run setup_voice_model.bat to enable Piper."
+            elif not configured_profile["installed"]:
+                status_text = "Selected Piper voice model is not installed; speech currently falls back to Windows TTS. Preview or Use Voice to download it."
+            else:
+                status_text = f"Active Piper voice: {configured_profile['display_name']}."
+        else:
+            status_text = f"{installed} installed voice(s). Windows system voices are available for selection."
+        self.voice_status_var.set(status_text)
 
     def _selected_voice_profile(self):
         label = self.voice_choice_var.get()
