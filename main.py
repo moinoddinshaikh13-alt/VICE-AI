@@ -431,9 +431,8 @@ class ViceApp:
         # Optional right utility drawer. It is present in the layout but hidden by default.
         self.right_drawer = tk.Frame(body, bg=self.colors["sidebar"], width=300,
                                      highlightthickness=1, highlightbackground="#174d35")
-        self.right_drawer.grid(row=0, column=2, sticky="ns")
-        self.right_drawer.grid_propagate(False)
-        self.right_drawer.grid_remove()
+        self.right_drawer.place(relx=1.0, rely=0, relheight=1, anchor="ne")
+        self.right_drawer.place_forget()
         drawer_header = tk.Frame(self.right_drawer, bg=self.colors["sidebar"])
         drawer_header.pack(fill="x", padx=13, pady=(14, 9))
         tk.Label(drawer_header, text="SYSTEM INFORMATION", bg=self.colors["sidebar"],
@@ -686,10 +685,10 @@ class ViceApp:
     def _toggle_device_drawer(self):
         self.drawer_visible = not getattr(self, "drawer_visible", False)
         if self.drawer_visible:
-            self.right_drawer.grid()
-            self.right_drawer.tkraise()
+            self.right_drawer.place(relx=1.0, rely=0, relheight=1, anchor="ne")
+            self.right_drawer.lift()
         else:
-            self.right_drawer.grid_remove()
+            self.right_drawer.place_forget()
 
     def _refresh_model_options(self):
         if getattr(self, "_model_refresh_running", False):
