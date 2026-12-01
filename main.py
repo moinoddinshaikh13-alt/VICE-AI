@@ -168,6 +168,7 @@ class ViceApp:
                         lightcolor="#00ff88", darkcolor="#00a86b")
 
         self.root.configure(background=self.colors["app"])
+        self.model_selector_var = tk.StringVar(value=self.active_model)
         try:
             self.root.state("zoomed")
         except tk.TclError:
@@ -355,7 +356,6 @@ class ViceApp:
         self.voice_state_var = tk.StringVar(value="READY")
         self.wake_state_var = tk.StringVar(value="OFF")
         self.auto_speak = tk.BooleanVar(value=bool(self.cfg.get("voice_auto_speak", False)))
-        self.model_selector_var = tk.StringVar(value=self.active_model)
         tk.Label(top_status, textvariable=self.status, bg=self.colors["app"],
                  fg="#91a69a", font=("JetBrains Mono", 8)).pack(side="right", padx=5)
         tk.Label(top_status, textvariable=self.voice_state_var, bg="#102018",
