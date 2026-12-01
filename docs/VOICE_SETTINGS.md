@@ -31,6 +31,18 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Natural, Friendly, Professional and Calm delivery presets; Piper adjusts pace/voice variation and Windows TTS adjusts pacing.
 - Six voice models in the optional starter pack: US English Amy/Ryan, UK English Alba/Alan, and Hindi (India) Pratham/Priyamvada.
 - Additional on-demand Indian-language profiles: Hindi Rohan, Malayalam Arjun/Meera, Marathi Google, and Telugu Maya/Padmavathi/Venkatesh.
+
+| Language / accent | Available Piper profiles |
+|---|---|
+| American English | Amy (female), Ryan (male) |
+| British English | Alba (female), Alan (male) |
+| Hindi (India) | Pratham (male), Priyamvada (female), Rohan (male) |
+| Malayalam (India) | Arjun (male), Meera (female) |
+| Marathi (India) | Google (multi-speaker model) |
+| Telugu (India) | Maya, Padmavathi, Venkatesh |
+| Indian-English accent | An installed Windows system voice, if available; no Indian-English Piper profile is included |
+
+Windows voices are discovered dynamically from the PC rather than bundled with VICE.
 - Explicit spoken controls for voice name, male/female voice, supported accents, speaking speed, delivery style, response mode and restoring the default voice.
 - Selecting Hindi, Malayalam, Marathi or Telugu sets the response language to match; selecting an English/system voice returns the language preference to Auto.
 - Optional Piper voice installation requires an explicit user action; no voice model is downloaded silently.
