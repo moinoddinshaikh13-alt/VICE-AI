@@ -10,6 +10,8 @@ and consumes every action proposal, and Emergency Stop remains authoritative.
 DIRECT_USER_ACTIONS = frozenset({
     "open_application",
     "open_url",
+    "read_public_webpage",
+    "browser_read_page",
     "search_files",
     "read_file",
     "desktop_type_text",
