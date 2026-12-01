@@ -1,10 +1,15 @@
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from vice.diagnostics import (
     OPTIONAL_CAPABILITIES,
     _capability_is_optional,
     _check,
     format_diagnostics,
+    run_diagnostics,
 )
 
 
@@ -80,6 +85,29 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertTrue(_capability_is_optional(
             "Browser automation (playwright)", {"database_encryption_enabled": True}
         ))
+
+    def test_invalid_json_root_is_reported_without_crashing_or_contacting_ollama(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+            voice = {"checks": [], "listen": False, "wake_word": False, "speak": False}
+            with (
+                patch("vice.diagnostics.CONFIG_PATH", config_path),
+                patch("vice.diagnostics.ROOT", root),
+                patch("vice.diagnostics.inspect_voice_setup", return_value=voice),
+                patch("vice.diagnostics.sys.platform", "win32"),
+                patch("vice.diagnostics.importlib.util.find_spec", return_value=object()),
+                patch("vice.diagnostics.urllib.request.urlopen") as urlopen,
+            ):
+                results = run_diagnostics()
+
+        configuration = next(item for item in results if item["check"] == "Configuration")
+        database = next(item for item in results if item["check"] == "Local database")
+        self.assertEqual(configuration["status"], "NEEDS ATTENTION")
+        self.assertIn("JSON object", configuration["detail"])
+        self.assertEqual(database["status"], "NEEDS ATTENTION")
+        urlopen.assert_not_called()
 
     def test_required_failures_remain_needs_attention(self):
         report = format_diagnostics([
