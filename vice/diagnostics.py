@@ -22,8 +22,6 @@ OPTIONAL_CAPABILITIES = {
     "Window title detection (pygetwindow)": {
         "module": "pygetwindow", "installer": "install_desktop.bat",
     },
-    "PDF reading (pypdf)": {"module": "pypdf", "installer": None},
-    "Word documents (python-docx)": {"module": "docx", "installer": None},
     "Excel workbooks (openpyxl)": {
         "module": "openpyxl", "installer": "install_document_extras.bat",
     },
@@ -144,11 +142,18 @@ def run_diagnostics(timeout=2.5):
             "Local database", False, f"{type(exc).__name__}: {exc}"
         ))
 
-    results.append(_check(
-        "System monitoring (psutil)", _module_available("psutil"),
-        "Core dependency installed." if _module_available("psutil")
-        else "Required core dependency is missing; repair the VICE installation."
-    ))
+    core_dependencies = {
+        "System monitoring (psutil)": "psutil",
+        "PDF reading (pypdf)": "pypdf",
+        "Word documents (python-docx)": "docx",
+    }
+    for label, module in core_dependencies.items():
+        present = _module_available(module)
+        results.append(_check(
+            label, present,
+            "Core dependency installed." if present
+            else "Required core dependency is missing; repair the VICE installation."
+        ))
 
     for label, capability in OPTIONAL_CAPABILITIES.items():
         module = capability["module"]
