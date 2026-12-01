@@ -33,9 +33,11 @@ if defined VICE_PYTHON_VERSION (
   )
 ) else (
   for %%V in (3.14 3.13 3.12 3.11) do (
-    py -%%V -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
-    if not errorlevel 1 if not defined PYTHON_LAUNCHER set "PYTHON_LAUNCHER=py -%%V"
-    if errorlevel 1 echo Python %%V unavailable or its Tkinter/Tcl DLLs could not load; trying the next version.
+    if not defined PYTHON_LAUNCHER (
+      py -%%V -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
+      if not errorlevel 1 set "PYTHON_LAUNCHER=py -%%V"
+      if errorlevel 1 echo Python %%V unavailable or its Tkinter/Tcl DLLs could not load; trying the next version.
+    )
   )
 )
 
