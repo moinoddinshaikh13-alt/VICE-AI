@@ -1628,7 +1628,7 @@ class ViceApp:
             self._load_history()
         self.busy = False
         self._set_send_button_state("normal")
-        self.status.set(f"Model: {self.active_model} · Local")
+        self.status.set(f"Model: {self.active_model} · {self.response_mode.upper()} · Local")
         self.model_state_var.set(self.active_model)
         if getattr(self, "auto_speak", None) and self.auto_speak.get():
             # Transition directly from thinking to speaking; do not briefly recenter the Orb.
