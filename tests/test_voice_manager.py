@@ -1,0 +1,77 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from vice.voice_manager import PIPER_VOICES, VoiceManager
+
+
+class VoiceManagerTests(unittest.TestCase):
+    def test_catalogue_reports_uninstalled_piper_voices(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            profiles = manager.catalogue()
+        piper = [item for item in profiles if item["engine"] == "piper"]
+        self.assertEqual(len(piper), len(PIPER_VOICES))
+        self.assertTrue(all(not item["installed"] for item in piper))
+
+    def test_piper_voice_requires_both_model_and_config(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            model, config = manager.piper_paths("en_US-amy-medium")
+            model.write_bytes(b"model")
+            self.assertFalse(manager.is_piper_voice_installed("en_US-amy-medium"))
+            config.write_text("{}", encoding="utf-8")
+            self.assertTrue(manager.is_piper_voice_installed("en_US-amy-medium"))
+
+    def test_unknown_voice_cannot_be_installed_or_used_as_path(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            with self.assertRaises(ValueError):
+                manager.piper_paths("../../arbitrary")
+            with self.assertRaises(ValueError):
+                manager.resolve_selection("piper:../../arbitrary")
+
+    def test_install_voice_uses_argument_list_and_verifies_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            def runner(command, **kwargs):
+                self.assertIsInstance(command, list)
+                self.assertNotIn("shell", kwargs)
+                model, config = manager.piper_paths("en_US-amy-medium")
+                model.write_bytes(b"model")
+                config.write_text("{}", encoding="utf-8")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            result = manager.install_voice("en_US-amy-medium", runner=runner)
+            self.assertTrue(result.is_file())
+
+    def test_failed_install_does_not_report_success(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            with self.assertRaises(RuntimeError):
+                manager.install_voice(
+                    "en_US-amy-medium",
+                    runner=lambda *_args, **_kwargs: SimpleNamespace(returncode=1),
+                )
+
+    def test_installed_piper_profile_resolves_to_piper_engine(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            model, config = manager.piper_paths("en_US-amy-medium")
+            model.write_bytes(b"model")
+            config.write_text("{}", encoding="utf-8")
+            selected = manager.resolve_selection("piper:en_US-amy-medium")
+        self.assertEqual(selected["piper_voice_id"], "en_US-amy-medium")
+        self.assertEqual(selected["voice_engine"], "auto")
+
+    def test_voice_catalogue_metadata_distinguishes_indian_hindi(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            profile = next(item for item in manager.catalogue() if item["id"] == "piper:hi_IN-priyamvada-medium")
+        self.assertEqual(profile["language"], "Hindi")
+        self.assertEqual(profile["accent"], "Indian")
+
+
+if __name__ == "__main__":
+    unittest.main()
