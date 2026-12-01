@@ -813,7 +813,7 @@ class ViceApp:
         sidebar.pack_propagate(False)
         ttk.Label(sidebar, text="CHATS", style="Brand.TLabel").pack(anchor="w", pady=(4,10))
         ttk.Button(sidebar, text="+  New chat", style="Primary.TButton", command=self._new_conversation).pack(fill="x", pady=(0,8))
-        self.chat_listbox = tk.Listbox(sidebar, bg="#0b1724", fg="#e5f3fb", selectbackground="#087fa8",
+        self.chat_listbox = tk.Listbox(sidebar, bg="#080e0a", fg="#e5f3fb", selectbackground="#174d35",
                                        relief="flat", highlightthickness=0, activestyle="none",
                                        font=("Segoe UI", 9))
         self.chat_listbox.pack(fill="both", expand=True)
@@ -824,12 +824,12 @@ class ViceApp:
         ttk.Button(actions, text="Delete", style="Danger.TButton", command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5,0))
         pane = ttk.Frame(shell, style="App.TFrame")
         pane.pack(side="left", fill="both", expand=True, padx=(10,0))
-        self.chat = JarvisTranscript(pane, background="#050b13")
+        self.chat = JarvisTranscript(pane, background="#050806")
         self.chat.pack(fill="both", expand=True)
-        composer = tk.Frame(pane, background="#0b1724", highlightthickness=1, highlightbackground="#087b9e")
+        composer = tk.Frame(pane, background="#0b120d", highlightthickness=1, highlightbackground="#174d35")
         composer.pack(fill="x", pady=(8,0))
         self.entry = tk.Text(composer, height=2, wrap="word", font=("Segoe UI",10), padx=12, pady=9,
-                             bd=0, relief="flat", background="#0b1724", foreground=self.colors["text"],
+                             bd=0, relief="flat", background="#0b120d", foreground=self.colors["text"],
                              insertbackground=self.colors["accent"], highlightthickness=0)
         self.entry.pack(side="left", fill="x", expand=True, padx=(5,0), pady=4)
         self.entry.bind("<Control-Return>", lambda _e: (self._send(), "break")[1])
@@ -850,14 +850,26 @@ class ViceApp:
         self.chat_listbox = None
 
     def _refresh_chat_list(self):
+        items = database.list_conversations()
+        self._recent_chat_rows = items
+        if hasattr(self, "recent_chat_listbox") and self.recent_chat_listbox.winfo_exists():
+            self.recent_chat_listbox.delete(0, "end")
+            for item in items[:30]:
+                self.recent_chat_listbox.insert("end", str(item["title"])[:32])
+            selected_recent = next(
+                (i for i, item in enumerate(items[:30]) if item["id"] == self.current_conversation_id),
+                None
+            )
+            if selected_recent is not None:
+                self.recent_chat_listbox.selection_clear(0, "end")
+                self.recent_chat_listbox.selection_set(selected_recent)
         if not self.chat_listbox or not self.chat_listbox.winfo_exists():
             return
-        items = database.list_conversations()
         self._chat_rows = items
         self.chat_listbox.delete(0, "end")
         for item in items:
             self.chat_listbox.insert("end", item["title"][:36])
-        selected = next((i for i,item in enumerate(items) if item["id"] == self.current_conversation_id), None)
+        selected = next((i for i, item in enumerate(items) if item["id"] == self.current_conversation_id), None)
         if selected is not None:
             self.chat_listbox.selection_set(selected)
             self.chat_listbox.activate(selected)
@@ -2374,6 +2386,9 @@ New in 0.19.0:
 
     def _on_close(self):
         try:
+            if self._monitor_after_id:
+                self.root.after_cancel(self._monitor_after_id)
+                self._monitor_after_id = None
             if self.app_monitor:
                 self.app_monitor.stop()
             self.speech.shutdown()
@@ -2411,8 +2426,10 @@ New in 0.19.0:
             if self.wake_listener:
                 self.wake_listener.stop()
                 self.wake_listener = None
-            self.wake_btn.configure(text="Enable 'Vice' wake word")
+            self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
             self.wake_state_var.set("OFF")
+            if hasattr(self, "wake_badge_var"):
+                self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
             self.status.set("Wake word OFF · microphone released")
             self._append("Vice", "Wake-word listening stopped. Microphone released.")
             return
@@ -2428,15 +2445,21 @@ New in 0.19.0:
             listener = WakeWordListener(str(model_path), "vice")
             listener.start(lambda: self.root.after(0, self._on_wakeword), lambda error: self.root.after(0, self._wakeword_error, error))
             self.wake_listener = listener
-            self.wake_btn.configure(text="Stop wake-word listening")
+            self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
             self.wake_state_var.set("ACTIVE")
+            if hasattr(self, "wake_badge_var"):
+                self.wake_badge_var.set('●  WAKE WORD: "VICE" ACTIVE')
+                self.wake_badge.configure(fg="#00ff88", bg="#102018")
             self._set_assistant_mode("listening", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
             self._append("Vice", "Wake-word listening is ON. Say 'Vice'. Audio is processed locally and not recorded to disk. Click Stop to release the microphone.")
         except Exception as exc:
             self.wake_enabled = False
             self.wake_listener = None
-            self.wake_btn.configure(text="Enable 'Vice' wake word")
+            self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
+            self.wake_state_var.set("OFF")
+            if hasattr(self, "wake_badge_var"):
+                self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
             self._append("Vice", f"Cannot enable wake word: {exc}")
 
     def _wakeword_error(self, error):
@@ -2447,7 +2470,11 @@ New in 0.19.0:
                 pass
         self.wake_enabled = False
         self.wake_listener = None
-        self.wake_btn.configure(text="Enable 'Vice' wake word")
+        self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
+        self.wake_state_var.set("OFF")
+        if hasattr(self, "wake_badge_var"):
+            self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
+            self.wake_badge.configure(fg="#91a69a", bg="#102018")
         self.status.set("Wake word OFF · microphone released")
         self.wake_state_var.set("OFF")
         self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
