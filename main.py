@@ -897,6 +897,10 @@ class ViceApp:
                 self._append("Vice", f"Speaking style set to {self.voice_style_var.get()}.")
             return
         if action == "language":
+            if not self._voice_profiles:
+                self._refresh_voice_profiles()
+                self._append("Vice", "I'm still loading the available voice list. Please repeat that language command in a moment.")
+                return
             language = str(command.get("language", "")).strip()
             profile = self.voice_manager.find_profile(language, profiles=self._voice_profiles)
             if not profile:
@@ -941,6 +945,10 @@ class ViceApp:
                 self._append("Vice", f"Could not restore the default voice: {exc}")
             return
         if action == "select":
+            if not self._voice_profiles:
+                self._refresh_voice_profiles()
+                self._append("Vice", "I'm still loading the available voice list. Please repeat that voice command in a moment.")
+                return
             query = str(command.get("query", "")).strip()
             profile = self.voice_manager.find_profile(query, profiles=self._voice_profiles)
             if not profile:
