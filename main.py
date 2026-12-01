@@ -1652,7 +1652,7 @@ class ViceApp:
             selected_voice_language = str(self.cfg.get("voice_language", "auto")).strip()
             if selected_voice_language.lower() not in {"", "auto", "english", "system language"}:
                 conversation_guidance += (
-                    f"\\n\\nThe selected voice language is {selected_voice_language}. "
+                    f"\n\nThe selected voice language is {selected_voice_language}. "
                     f"Answer in {selected_voice_language} unless the user explicitly requests another language."
                 )
             self.root.after(0, self._begin_stream_response)
