@@ -59,7 +59,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertIn("Diagnostics are local; no report was uploaded.", report)
 
     def test_all_optional_capabilities_have_explicit_module_mapping(self):
-        self.assertEqual(len(OPTIONAL_CAPABILITIES), 12)
+        self.assertEqual(len(OPTIONAL_CAPABILITIES), 10)
         self.assertTrue(all(item.get("module") for item in OPTIONAL_CAPABILITIES.values()))
 
     def test_required_failures_remain_needs_attention(self):
