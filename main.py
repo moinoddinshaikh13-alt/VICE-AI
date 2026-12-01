@@ -1136,17 +1136,20 @@ class ViceApp:
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         self.model_state_var.set(self.active_model)
-        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if getattr(self, "auto_speak", None) and self.auto_speak.get():
+            # Transition directly from thinking to speaking; do not briefly recenter the Orb.
             self._speak_last()
-        elif self.wake_enabled:
-            self.root.after(500, self._start_wakeword)
+        else:
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+            if self.wake_enabled:
+                self.root.after(500, self._start_wakeword)
 
     def _finish_unsupported_task(self, explanation):
         self._append("Vice", explanation or "I could not map that request to a supported safe action. No action was taken.")
         self.busy = False
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
