@@ -39,6 +39,8 @@ class SystemMonitor:
         self._run = command_runner or subprocess.run
         self._clock = monotonic or time.monotonic
         self._last_network = None
+        self._last_battery_sample_time = None
+        self._last_battery_state = None
         if self._psutil is not None:
             try:
                 self._psutil.cpu_percent(interval=None)
@@ -143,6 +145,10 @@ class SystemMonitor:
 
         if p is not None:
             try:
+                sample_time = self._clock()
+            except Exception:
+                sample_time = None
+            try:
                 result["cpu_percent"] = float(p.cpu_percent(interval=None))
             except Exception:
                 pass
@@ -155,7 +161,7 @@ class SystemMonitor:
                 pass
             try:
                 counters = p.net_io_counters()
-                now = self._clock()
+                now = sample_time if sample_time is not None else self._clock()
                 current = (int(counters.bytes_recv), int(counters.bytes_sent), now)
                 if self._last_network is not None:
                     old_recv, old_sent, old_time = self._last_network
@@ -163,6 +169,32 @@ class SystemMonitor:
                     result["download_mbps"] = max(0.0, current[0] - old_recv) * 8 / elapsed / 1_000_000
                     result["upload_mbps"] = max(0.0, current[1] - old_sent) * 8 / elapsed / 1_000_000
                 self._last_network = current
+            except Exception:
+                pass
+            try:
+                battery_reader = getattr(p, "sensors_battery", None)
+                battery = battery_reader() if callable(battery_reader) else None
+                percent = float(battery.percent) if battery is not None else None
+                power_state = getattr(battery, "power_plugged", None) if battery is not None else None
+                if percent is not None and 0 <= percent <= 100 and power_state is not None:
+                    plugged = bool(power_state)
+                    now = sample_time if sample_time is not None else self._clock()
+                    state_changed = (
+                        self._last_battery_state is not None
+                        and plugged != self._last_battery_state
+                    )
+                    sample_due = (
+                        self._last_battery_sample_time is None
+                        or state_changed
+                        or now - self._last_battery_sample_time >= 300
+                    )
+                    if sample_due:
+                        result["battery_sample"] = {
+                            "percent": percent,
+                            "power_plugged": plugged,
+                        }
+                        self._last_battery_sample_time = now
+                        self._last_battery_state = plugged
             except Exception:
                 pass
 

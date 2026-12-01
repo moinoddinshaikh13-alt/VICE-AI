@@ -1188,6 +1188,15 @@ class ViceApp:
             return
         if not isinstance(snapshot, dict):
             return
+        battery_sample = snapshot.pop("battery_sample", None)
+        if isinstance(battery_sample, dict):
+            try:
+                database.record_battery_sample(
+                    battery_sample.get("percent"), battery_sample.get("power_plugged")
+                )
+            except Exception:
+                # Monitoring must remain responsive if local history storage is unavailable.
+                pass
         self._last_system_snapshot = snapshot
         if snapshot.get("error"):
             self.monitor_status_var.set(f"METRICS UNAVAILABLE  ·  {snapshot['error']}")

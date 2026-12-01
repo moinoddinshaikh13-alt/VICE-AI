@@ -9,6 +9,10 @@ class FakePsutil:
     def __init__(self):
         self.recv = 1_000_000
         self.sent = 500_000
+        self.battery = SimpleNamespace(percent=72, power_plugged=False)
+
+    def sensors_battery(self):
+        return self.battery
 
     def cpu_percent(self, interval=None):
         return 23.5
@@ -63,6 +67,31 @@ class SystemMonitorTests(unittest.TestCase):
         self.assertAlmostEqual(result["download_mbps"], 10.0)
         self.assertAlmostEqual(result["upload_mbps"], 2.0)
         self.assertIsNone(result["gpu_percent"])
+
+    def test_battery_history_sample_is_emitted_first_then_throttled_for_five_minutes(self):
+        psutil = FakePsutil()
+        clock = iter([100.0, 101.0, 399.0, 400.0])
+        runner = lambda *args, **kwargs: (_ for _ in ()).throw(FileNotFoundError())
+        monitor = SystemMonitor(psutil_module=psutil, command_runner=runner, monotonic=lambda: next(clock))
+        first = monitor.snapshot()
+        second = monitor.snapshot()
+        third = monitor.snapshot()
+        fourth = monitor.snapshot()
+        self.assertEqual(first["battery_sample"], {"percent": 72.0, "power_plugged": False})
+        self.assertNotIn("battery_sample", second)
+        self.assertNotIn("battery_sample", third)
+        self.assertEqual(fourth["battery_sample"], {"percent": 72.0, "power_plugged": False})
+
+    def test_battery_power_state_change_emits_sample_immediately(self):
+        psutil = FakePsutil()
+        clock = iter([100.0, 101.0])
+        runner = lambda *args, **kwargs: (_ for _ in ()).throw(FileNotFoundError())
+        monitor = SystemMonitor(psutil_module=psutil, command_runner=runner, monotonic=lambda: next(clock))
+        first = monitor.snapshot()
+        psutil.battery.power_plugged = True
+        second = monitor.snapshot()
+        self.assertFalse(first["battery_sample"]["power_plugged"])
+        self.assertTrue(second["battery_sample"]["power_plugged"])
 
     def test_missing_psutil_and_gpu_provider_are_reported_without_crashing(self):
         runner = lambda *args, **kwargs: (_ for _ in ()).throw(FileNotFoundError())
