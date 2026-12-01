@@ -130,3 +130,8 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 - Work in isolated feature branches and keep main untouched.
 - Do not claim a test passed without CI or device evidence.
 - No hardware-dependent acceptance is marked complete until the user can test the Windows laptop and Android phone.
+
+
+## Integrated roadmap linkage — 2026-12-02
+
+This detailed Phase 4–6 subplan remains in force and is mapped into the current 10-phase roadmap by `docs/VICE_PHASE1_8_MASTER_EXECUTION.md`. Its requirements must be completed alongside the original architecture/operation requirements, not treated as an isolated phase-only branch. PR #9's risk-based permission engine is currently a sibling branch and must be integrated into the active PolicyBroker/approval path before Phase 5/6 completion. All task, schedule, recovery, voice, security, privacy and reliability items remain subject to the completion gates in the master execution map.
