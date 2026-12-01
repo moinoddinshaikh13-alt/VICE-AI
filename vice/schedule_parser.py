@@ -1,7 +1,7 @@
 """Deterministic, timezone-aware parsing for explicit local reminder schedules."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import re
 
 _RELATIVE = re.compile(
@@ -89,7 +89,7 @@ def parse_schedule(expression: str, now: datetime | None = None) -> dict:
         raise ValueError("Reminder time must be in the future.")
     local_due = due.astimezone(reference.tzinfo)
     return {
-        "due_at": due.astimezone().isoformat(),
+        "due_at": due.astimezone(timezone.utc).isoformat(),
         "local_display": _display(local_due),
         "timezone": str(local_due.tzinfo),
         "utc_offset": local_due.strftime("%z"),
