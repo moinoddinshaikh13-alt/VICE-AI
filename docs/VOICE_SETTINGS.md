@@ -36,7 +36,8 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Piper's Indian catalogue entries are Hindi voices, not Indian-English accent voices. The UI can also expose an Indian-English Windows voice if one is installed, but does not fabricate one.
 - Pitch adjustment and named emotional speaking styles are not exposed because the current Piper and Windows TTS integration does not provide a consistent cross-engine implementation.
 - Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
-- Run setup_voice_model.bat on the target Windows PC, opt in to download the Piper voice pack, and verify all models and licenses before use.
+- Run setup_voice_model.bat on the target Windows PC. Vosk and Windows TTS setup remain independent; Piper is installed from piper-requirements.txt only if you opt in. The setup continues with Windows TTS if Piper installation or a voice download fails.
+- To add Piper later, run setup_voice_model.bat again and opt in, or install piper-requirements.txt in VICE's virtual environment. Then use Preview or Use Voice to download an individual catalogue model.
 - Verify Piper playback, voice switching while speaking, Windows fallback, audio-device loss/recovery, wake-word interruption/rearming and microphone permissions on the target PC.
 - Verify Piper installation on the target Python version and measure CPU/GPU use and response latency.
 - Voice model files are downloaded separately from source code. Review each upstream model card/license before redistribution.
