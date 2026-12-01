@@ -1,6 +1,6 @@
 import unittest
 
-from vice.model_router import select_model_for_request
+from vice.model_router import is_complex_request, select_model_for_request, should_use_think
 
 
 class FakeClient:
@@ -26,42 +26,37 @@ class ModelRouterTests(unittest.TestCase):
         client = FakeClient({"fast:1b", "reason:7b"})
         self.assertEqual(select_model_for_request("Hi Vice", self.config, client), "fast:1b")
         self.assertEqual(client.list_calls, 0)
+        self.assertFalse(should_use_think("Hi Vice", "auto"))
 
     def test_simple_question_about_a_plan_stays_fast(self):
         client = FakeClient({"fast:1b", "reason:7b"})
-        self.assertEqual(
-            select_model_for_request("What's your plan for today?", self.config, client),
-            "fast:1b",
-        )
+        self.assertEqual(select_model_for_request("What's your plan for today?", self.config, client), "fast:1b")
 
-    def test_complex_request_uses_installed_reasoning_model(self):
+    def test_auto_routes_complex_request_to_reasoning_model(self):
         client = FakeClient({"fast:1b", "reason:7b"})
-        self.assertEqual(
-            select_model_for_request("Please analyze and compare the security architecture", self.config, client),
-            "reason:7b",
-        )
+        request = "Please analyze and compare the security architecture"
+        self.assertEqual(select_model_for_request(request, self.config, client, mode="auto"), "reason:7b")
+        self.assertTrue(should_use_think(request, "auto"))
 
     def test_explicit_think_uses_reasoning_model_even_for_short_request(self):
         client = FakeClient({"fast:1b", "reason:7b"})
-        self.assertEqual(
-            select_model_for_request("What is 2 + 2?", self.config, client, think_enabled=True),
-            "reason:7b",
-        )
+        self.assertEqual(select_model_for_request("What is 2 + 2?", self.config, client, mode="think"), "reason:7b")
+        self.assertTrue(should_use_think("What is 2 + 2?", "think"))
+
+    def test_quick_mode_never_selects_reasoning_model_for_complex_request(self):
+        client = FakeClient({"fast:1b", "reason:7b"})
+        request = "Please analyze and compare the security architecture"
+        self.assertEqual(select_model_for_request(request, self.config, client, mode="quick"), "fast:1b")
+        self.assertFalse(should_use_think(request, "quick"))
 
     def test_missing_reasoning_model_falls_back_to_fast(self):
         client = FakeClient({"fast:1b"})
-        self.assertEqual(
-            select_model_for_request("Please analyze this design", self.config, client),
-            "fast:1b",
-        )
+        self.assertEqual(select_model_for_request("Please analyze this design", self.config, client), "fast:1b")
 
     def test_missing_fast_model_falls_back_to_default(self):
         config = dict(self.config, model="default:4b", fast_model="missing:1b")
         client = FakeClient({"default:4b", "reason:7b"})
-        self.assertEqual(
-            select_model_for_request("Hi", config, client),
-            "default:4b",
-        )
+        self.assertEqual(select_model_for_request("Hi", config, client), "default:4b")
 
     def test_complex_multi_step_request_routes_to_reasoning(self):
         client = FakeClient({"fast:1b", "reason:7b"})
