@@ -21,7 +21,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
 
         self.assertIn("[OPTIONAL] Desktop keyboard automation", report)
         self.assertIn("[OPTIONAL] SQLCipher database encryption", report)
-        self.assertIn("2/3 checks OK.", report)
+        self.assertIn("1/3 checks OK.", report)
         self.assertIn("2 optional capability/capabilities not ready.", report)
         self.assertIn("0 required checks need attention.", report)
         self.assertNotIn("[NEEDS ATTENTION] Desktop keyboard automation", report)
