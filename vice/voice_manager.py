@@ -186,8 +186,17 @@ class VoiceManager:
                 None,
             )
         if "indian" in value and "accent" in value:
-            # Piper's India voices in this catalogue speak Hindi, not Indian-accented English.
-            return None
+            # Prefer a genuine installed Indian-English Windows voice when one is present.
+            system_voice = next(
+                (item for item in profiles
+                 if item["engine"] == "windows"
+                 and ("india" in item["display_name"].lower()
+                      or "indian" in item["display_name"].lower()
+                      or "en-in" in item.get("language", "").lower())),
+                None,
+            )
+            # Piper's India entries in this catalogue speak Hindi, not Indian-accented English.
+            return system_voice
         return next(
             (item for item in profiles
              if value in str(item.get("accent", "")).lower()
