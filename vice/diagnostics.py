@@ -6,6 +6,7 @@ import platform
 import shutil
 import sys
 import urllib.request
+from urllib.parse import urlsplit
 from pathlib import Path
 
 from .config import ROOT, CONFIG_PATH
@@ -62,6 +63,24 @@ def _capability_is_optional(label, config):
     )
 
 
+def _is_loopback_ollama_url(value):
+    """Accept only plain-HTTP URLs whose parsed host is an exact loopback name."""
+    try:
+        parsed = urlsplit(str(value))
+        # Accessing .port also validates malformed port values.
+        _ = parsed.port
+        return (
+            parsed.scheme == "http"
+            and parsed.hostname in {"127.0.0.1", "localhost", "::1"}
+            and parsed.username is None
+            and parsed.password is None
+            and not parsed.query
+            and not parsed.fragment
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 def _module_available(module):
     try:
         return importlib.util.find_spec(module) is not None
@@ -91,7 +110,7 @@ def run_diagnostics(timeout=2.5):
             "Required settings present." if not missing else "Missing: " + ", ".join(missing)
         ))
         url = str(config.get("ollama_base_url", ""))
-        if not url.startswith(("http://127.0.0.1:", "http://localhost:", "http://[::1]:")):
+        if not _is_loopback_ollama_url(url):
             results.append(_check(
                 "Ollama endpoint", False,
                 "Configured endpoint is not loopback. Diagnostics will not contact a non-local host."
