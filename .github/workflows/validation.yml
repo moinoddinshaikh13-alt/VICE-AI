@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref }}
-  # Let an active validation finish when another commit is pushed.
-  # Batch related edits so we do not queue redundant full-matrix runs.
+  # Give every workflow run its own group. Later pushes must not cancel either
+  # an active run or an older pending run; related edits should still be batched.
+  group: ${{ github.workflow }}-${{ github.run_id }}
   cancel-in-progress: false
 
 permissions:
