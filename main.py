@@ -280,17 +280,22 @@ class ViceApp:
                 "requires an available internet/search capability; never pretend to have checked live data. "
                 "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools."
             )
-            answer = self.client.chat(
+            self.root.after(0, self.chat.begin_stream_message)
+            answer = self.client.chat_stream(
                 recent_messages(24),
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
-                + ("\n\n" + planner_note if planner_note else "")
+                + ("\n\n" + planner_note if planner_note else ""),
+                lambda chunk: self.root.after(0, self.chat.append_stream_message, chunk),
             )
-            self.root.after(0, self._finish_answer, answer)
+            self.root.after(0, self._finish_answer, answer, True)
         except Exception as exc:
             self.root.after(0, self._finish_answer, f"I couldn't safely interpret that request. No action was taken. {exc}")
 
-    def _finish_answer(self, answer):
-        self._append("Vice", answer)
+    def _finish_answer(self, answer, already_displayed=False):
+        if already_displayed:
+            self.chat.finish_stream_message()
+        else:
+            self._append("Vice", answer)
         self.last_answer = answer
         add_message("assistant", answer)
         self.busy = False
