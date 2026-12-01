@@ -566,3 +566,37 @@ Legend: [x] source implemented; [ ] pending verification or implementation.
 - [ ] Independent security review before production/sensitive use.
 
 Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46145862223
+
+
+## 0.79.0-dev — Phase 2 conversational intelligence and Phase 3 voice-first expansion
+
+### Phase 2 — Conversational intelligence
+- [x] Retain natural conversation guidance and streamed responses.
+- [x] Add three response modes: Quick always uses the fast model, Auto routes by request complexity, and Think always prefers the reasoning model.
+- [x] Keep short everyday requests on the configured fast model in Auto mode.
+- [x] Route complex requests to an installed reasoning model and enable extended thinking in Auto mode.
+- [x] Make explicit Think mode select the reasoning model even for short requests.
+- [x] Fall back safely when optional fast/reasoning models are not installed; never download a model automatically.
+- [x] Add routing tests for quick requests, ambiguous casual wording, complex tasks, explicit Think and model fallback.
+- [ ] Validate model routing, first-token latency and answer quality with the user's actual local Ollama models.
+- [x] Add a bounded, chronology-preserving recent conversation context window to avoid sending oversized histories.
+- [ ] Add model-generated long-context summaries and user-editable semantic memory lifecycle after storage/deletion review.
+
+### Phase 3 — Voice-first experience
+- [x] Add modular voice catalogue and voice selection manager.
+- [x] Prefer Piper TTS when the selected local model is installed; retain Windows TTS fallback.
+- [x] Add US English, UK English, Hindi, Malayalam, Marathi and Telugu Piper voice profiles.
+- [x] Switch response language with an explicitly selected Indian-language voice; return to Auto for English/system voices.
+- [x] Add discovery, preview, selection and persistent voice preferences in Settings.
+- [x] Add speaking-speed adjustment and persistence.
+- [x] Add Natural, Friendly, Professional and Calm delivery presets with saved preferences.
+- [x] Add spoken commands for voice selection, supported gender/accent presets, delivery style, speed and default reset.
+- [x] Add explicit optional Piper voice-pack installation; no silent model downloads.
+- [x] Add unit tests for voice catalogue, model-file completeness, install validation, command parsing and preference persistence.
+- [ ] Verify Piper installation/model download and audio playback on target Windows/Python 3.14 laptop.
+- [ ] Verify Windows TTS fallback, interruption, device loss/recovery, wake-word and microphone behavior.
+- [ ] Add a genuine Indian-English voice profile when a suitable installed system voice or licensed Piper model is available.
+- [ ] Implement pitch controls if a selected engine exposes a reliable pitch API.
+- [ ] Implement Faster-Whisper streaming STT and Android voice/TTS separately.
+
+See docs/VOICE_SETTINGS.md, docs/PHASE2_3_STATUS.md and docs/PHASE2_3_ACCEPTANCE.md; run scripts/verify_phase2_3.ps1 for local automated verification.
