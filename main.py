@@ -8,6 +8,7 @@ from vice import database
 from vice.database import initialize, add_message, recent_messages, log_event, data_inventory, delete_data, list_audit_events
 from vice.ai import OllamaClient, OllamaError
 from vice.policy import PolicyBroker
+from vice.permission_policy import requires_confirmation
 from vice.agent import execute_approved, search_files
 from vice.browser_automation import BrowserAutomation
 from vice.plan_engine import ConstrainedPlanner
@@ -1364,7 +1365,9 @@ class ViceApp:
             reason = f" — {step.reason}" if step.reason else ""
             lines.append(f"{index}. {step.operation}: {step.target}{destination}{reason}")
         summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
-        summary += "\n\nNothing has happened yet. Each step will require its own approval."
+        summary += ("\n\nVICE will execute explicitly requested, low-risk actions directly. "
+                    "It will pause only before actions that change or remove existing data "
+                    "or otherwise need your judgment.")
         self._append("Vice", summary)
         add_message("assistant", summary, self.pending_conversation_id)
         self._refresh_chat_list()
@@ -1372,17 +1375,6 @@ class ViceApp:
             self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
         except Exception:
             self.active_workflow_id = None
-        if not messagebox.askyesno("VICE task plan", summary + "\n\nContinue to individual approvals?"):
-            self._append("Vice", "Plan cancelled. No actions were taken.")
-            if self.active_workflow_id:
-                finish_workflow(self.active_workflow_id, "cancelled", "User cancelled before the first action.")
-            self.active_workflow_id = None
-            self.busy = False
-            self._set_send_button_state("normal")
-            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
-            if self.wake_enabled:
-                self.root.after(500, self._start_wakeword)
-            return
         for index, step in enumerate(interpreted.steps, 1):
             if self.broker.emergency_stopped:
                 self._append("Vice", "Plan stopped because Emergency Stop is active.")
@@ -2804,15 +2796,21 @@ New in 0.19.0:
         self._listen()
 
     def _approve_and_execute(self, proposal, title, description):
-        approved = messagebox.askyesno(
-            "Vice action approval",
-            f"Approve this single action?\n\n{description}\n\nThis approval applies only to these exact details and expires after 60 seconds."
-        )
-        if not approved:
-            self.broker.reject(proposal.action_id)
-            self._append("Vice", "Action rejected. Nothing was changed.")
-            return None
+        # The user's explicit command is already authorization for low-impact
+        # actions. Keep a separate checkpoint for destructive or unknown actions.
+        if requires_confirmation(proposal.operation):
+            approved = messagebox.askyesno(
+                "Vice action approval",
+                f"Approve this single action?\n\n{description}\n\n"
+                "This approval applies only to these exact details and expires after 60 seconds."
+            )
+            if not approved:
+                self.broker.reject(proposal.action_id)
+                self._append("Vice", "Action rejected. Nothing was changed.")
+                return None
         try:
+            # Even when no dialog is needed, consume the one-use proposal through
+            # PolicyBroker so expiry, integrity checks and Emergency Stop still apply.
             consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)
             return execute_approved(consumed)
         except Exception as exc:
@@ -3481,7 +3479,7 @@ New in 0.19.0:
         if self.broker.emergency_stopped:
             self._append("Vice", "Emergency Stop is active. No desktop action was started.")
             return
-        if not messagebox.askyesno(
+        if requires_confirmation(proposal.operation) and not messagebox.askyesno(
             "Vice action approval",
             f"Approve this single action?\\n\\n{description}\\n\\n"
             "The action is bound to these exact details and expires after 60 seconds."
