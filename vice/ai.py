@@ -109,7 +109,7 @@ class OllamaClient:
             "model": self.model,
             "stream": True,
             "keep_alive": "10m",
-            "messages": [{"role": "system", "content": system_prompt}] + messages,
+            "messages": [{"role": "system", "content": system_prompt + "\\n\\n" + _CONVERSATIONAL_GUIDANCE}] + messages,
             "options": {"num_predict": 512},
         }
         parts = []
