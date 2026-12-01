@@ -3167,26 +3167,27 @@ New in 0.19.0:
                 self._set_send_button_state("normal")
             self._append("Vice", "Emergency stop is active. Browser action was not started.")
             return
-        approved = messagebox.askyesno(
-            title,
-            f"Approve this browser action?\n\n{description}\n\n"
-            "This approval applies only to these exact details and expires after 60 seconds."
-        )
-        if not approved:
-            self.broker.reject(proposal.action_id)
-            if self.active_browser_workflow:
-                run_id = self.active_browser_workflow["run_id"]
-                record_step(run_id, self.active_browser_workflow.get("pending_operation", "browser_action"),
-                            proposal.target, "rejected", error="User rejected this action.")
-                finish_workflow(run_id, "cancelled", "User rejected a browser action.")
-                self.active_browser_workflow = None
-                self.busy = False
-                self._set_send_button_state("normal")
-                self.status.set(f"Model: {self.active_model} · Local")
-                if self.wake_enabled:
-                    self.root.after(500, self._start_wakeword)
-            self._append("Vice", "Browser action rejected. Nothing was changed.")
-            return
+        if requires_confirmation(proposal.operation):
+            approved = messagebox.askyesno(
+                title,
+                f"Approve this browser action?\n\n{description}\n\n"
+                "This approval applies only to these exact details and expires after 60 seconds."
+            )
+            if not approved:
+                self.broker.reject(proposal.action_id)
+                if self.active_browser_workflow:
+                    run_id = self.active_browser_workflow["run_id"]
+                    record_step(run_id, self.active_browser_workflow.get("pending_operation", "browser_action"),
+                                proposal.target, "rejected", error="User rejected this action.")
+                    finish_workflow(run_id, "cancelled", "User rejected a browser action.")
+                    self.active_browser_workflow = None
+                    self.busy = False
+                    self._set_send_button_state("normal")
+                    self.status.set(f"Model: {self.active_model} · Local")
+                    if self.wake_enabled:
+                        self.root.after(500, self._start_wakeword)
+                self._append("Vice", "Browser action rejected. Nothing was changed.")
+                return
         try:
             consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)
         except Exception as exc:
