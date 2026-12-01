@@ -1,0 +1,173 @@
+# VICE Phase 1–8 Master Execution Map
+
+**Status:** Integrated completion workstream — active  
+**Baseline:** `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1` (PR #14 head)  
+**Execution branch:** `feature/phase1-8-integrated-completion`  
+**Main branch:** must remain untouched until the user explicitly authorizes a merge.
+
+## Purpose and source-of-truth rules
+
+This file is the execution map for the user's current 10-phase roadmap. It does not replace or rewrite the original VICE architecture/requirements documents. The original documents retain their architecture, wiring, integration and feature-intent details; this file organizes that work into the user's current phase structure.
+
+Requirements must be mapped from the original plan into the current 10-phase roadmap without dropping, renaming away, reordering or silently narrowing them. The original plan and current roadmap are both required inputs. Where a requirement appears in both, implement it once and link the same evidence from both records.
+
+Authoritative supporting records:
+- `docs/VICE_MASTER.md` — original vision, architecture principles, trust boundaries and initial/deferred architecture.
+- `docs/VICE_TASKS.md` — historical milestone and operation-level checklist.
+- `docs/VICE_CURRENT_STATE.md` — current implemented behavior and explicit limitations.
+- `docs/PHASE1_TEST_READINESS.md` — platform CI/package evidence and device acceptance gates.
+- `docs/PHASE2_3_STATUS.md`, `docs/PHASE2_3_ACCEPTANCE.md` — intelligence and voice implementation/acceptance.
+- `docs/PHASE4_6_COMPLETION_PLAN.md`, `docs/PHASE4_STATUS.md`, `docs/PHASE4_3_SCHEDULING.md` — workflow, voice lifecycle, security and reliability subplans.
+- `docs/THREAT_MODEL_PHASE6.md` — security trust boundaries and threat model.
+
+## Delivery rules
+
+1. Deliver Phases 1–8 as one coordinated program, not as isolated single-bug stopping points. Work may be split into parallel workstreams/PRs for reviewability, but phase completion is judged against the complete integrated scope.
+2. Before editing a file, inspect its complete current authoritative version and its callers/tests. Preserve existing functionality, URLs, sessions, database behavior and user data.
+3. Do not rewrite working systems merely to simplify integration. Prefer additive, backward-compatible changes. Database changes must be additive, migrated safely, tested on disposable copies, backed up and explicitly confirmed where live data could be affected.
+4. Preserve the existing permission architecture. The risk-based permission engine in PR #9 must be integrated with the Phase 4–6 work, not left as a sibling branch. No model output, page content or discovered application may bypass PolicyBroker/approval.
+5. Keep all work off `main`. Do not merge any PR or change `main` without the user's explicit authorization.
+6. CI green is necessary, not sufficient. Track automated tests, Windows runtime/GUI/hardware acceptance, Android acceptance where relevant, security review and remaining limitations separately.
+7. Never claim an operation succeeded until a real postcondition is checked. Recovery must not blindly replay non-idempotent or state-changing actions.
+8. Update this map, `VICE_TASKS.md`, `VICE_CURRENT_STATE.md` and the relevant original detailed plan after each completed task group with implementation, tests, status and remaining acceptance. Do not mark a feature complete from source presence alone.
+9. Keep an explicit regression ledger for every historical bug, user-reported defect, failed test and previously broken feature. A fix is not complete until a regression test or documented hardware acceptance proves it.
+10. Do not install software on the user's Windows PC or Android phone until the user explicitly starts the supervised installation/acceptance stage.
+
+## Current 10-phase roadmap — exact user-defined order
+
+### Phase 1 — Repairs, bug fixes, security and regression verification
+
+**Goal:** Stabilize the existing product and close historical defects without losing existing features.
+
+- [x] CI baseline from PR #13 and PR #14 passes on the current integrated ancestry; PRs remain unmerged.
+- [x] Dedicated Applications workspace implemented on PR #13, with search/filter, scroll, refresh and approved launch path.
+- [x] Responsive sidebar and resize-aware Orb/response split implemented on PR #14.
+- [ ] Run full GUI/runtime acceptance on target Windows laptop: application discovery/filter/launch, narrow/wide resizing, response split, long transcripts and no overlap.
+- [ ] Complete remaining historical UI/UX defect ledger: chat/history freezing and long-history rendering; sidebar navigation and chat controls; Orb idle/active transitions; system vitals refresh and accuracy; bottom-bar duplication/clutter; response panel scroll/close; half-screen and minimum-window layouts.
+- [ ] Complete battery estimate history/rate calculation and truthful calculating/unavailable states; preserve rejection of implausible OS estimates.
+- [ ] Complete Vosk model, microphone permission/device readiness, wake-word and speech setup validation on target hardware.
+- [ ] Verify Python 3.11–3.14 support, clean install, dependency integrity, packaging, SQLCipher/DPAPI/ACL behavior, encryption migration/rollback, backup/recovery/key rotation and database integrity.
+- [ ] Close remaining security/privacy defects: permissions, audit visibility, retention/deletion coverage, TLS/private-key ACL, browser DNS-rebinding/TOCTOU review, LAN/firewall validation, sensitive-data/log handling and independent security review.
+- [ ] Run complete regression suite after integration; no known failed tests or unresolved regressions may be hidden by skipped tests.
+
+### Phase 2 — ChatGPT-level conversational intelligence
+
+- [x] Local Ollama chat, streaming response foundations, typo/informal-language handling and direct conversation routing.
+- [x] Follow-up context and bounded recent conversation window.
+- [ ] Validate conversational quality, first-token latency, interruption and memory/context behavior with the configured local models on the target laptop.
+- [ ] Add model-generated summaries for long conversation histories, with chronology and user-visible controls.
+- [ ] Improve intent understanding, ambiguity handling, uncertainty, truthful action reporting and recovery from malformed/partial model output.
+- [ ] Ensure chat remains conversational for ordinary questions and does not turn every sentence into a tool/task plan.
+- [ ] Regression-test prompt injection and untrusted content boundaries across chat, documents, web pages and task plans.
+
+### Phase 3 — Intelligent Quick / Think system
+
+- [x] Quick, Auto and Think mode foundations and persisted settings.
+- [x] Quick-first routing, complexity-based Auto routing, explicit Think reasoning-model selection and missing-model fallback without automatic model downloads.
+- [ ] Validate actual Ollama model selection, thinking behavior, latency and GPU/VRAM use on the user's HP Victus (i5-14450HX, 24 GB RAM, RTX 4050 6 GB).
+- [ ] Tune quick responses to avoid unnecessary long reasoning; ensure complex tasks use Think when appropriate.
+- [ ] Add timing/route diagnostics and regression coverage for short, ambiguous, complex, follow-up and unavailable-model cases.
+- [ ] Ensure switching modes while busy, model changes and failures do not corrupt chat state.
+
+### Phase 4 — Complete voice-first experience
+
+- [x] Windows push-to-talk, opt-in Vosk wake-word foundation, queued local TTS, Stop Speech and configurable voice catalogue/preferences.
+- [x] Piper-first TTS with Windows fallback and English/Hindi/Malayalam/Marathi/Telugu voice profiles.
+- [x] Android explicit offline system-TTS Speak/Stop controls.
+- [ ] Validate Windows microphone lifecycle, wake-word accuracy/false triggers, model installation, audio-device removal/reconnect, permissions and TTS driver recovery.
+- [ ] Add optional local streaming/partial STT (evaluate Faster-Whisper behind an adapter), retaining Vosk fallback and explicit model-install consent.
+- [ ] Align STT language selection/detection with supported languages; validate mixed-language and language-switch behavior.
+- [ ] Implement robust barge-in, stop while speaking, clean listening/thinking/speaking/interrupted states and no microphone/TTS race.
+- [ ] Validate voice selection, speed/style/language persistence, previews, fallback, voice commands and pitch only where the selected engine supports it.
+- [ ] Keep all speech local by default; no cloud speech fallback without a separate explicit user decision.
+- [ ] Keep Android foreground-service capture and always-available listening under the separate Android phase and platform permission rules.
+
+### Phase 5 — Complete VICE self-control and internal interface control
+
+- [x] Internal commands for Voice Core, Chats, settings and Quick/Think/Auto foundations.
+- [ ] Make VICE reliably control its own interface: navigate workspaces, open/close panels, manage chats, change settings/modes/voices, control listening/speaking and report state.
+- [ ] Integrate PR #9 risk-based permission engine into the active Phase 1–8 branch and all applicable internal/external action paths.
+- [ ] Centralize policy decisions, approval fingerprints, expiry, one-time use, audit evidence and emergency stop; ensure low-risk/read-only actions do not trigger unnecessary prompts while sensitive or destructive actions remain protected.
+- [ ] Add a permission/status dashboard and clear user-visible explanation of why an action requires approval.
+- [ ] Test voice-driven self-control, UI race conditions, stale controls, focus changes, emergency stop and attempts to bypass policy.
+
+### Phase 6 — Advanced computer control and computer-use capabilities
+
+- [x] Application discovery and explicit approved app launching.
+- [x] Bounded file search/read/preview/summarize/copy/move/rename/folder creation/Recycle Bin, batch operations and safe ZIP/download foundations.
+- [x] Window inventory/control, monitor tiling, screenshots/OCR and optional local vision foundations.
+- [x] Isolated Playwright browser workflow with bounded inspection and separately approved safe actions.
+- [ ] Verify application launch postconditions and truthful handling of shortcut/process ambiguity.
+- [ ] Add operation-specific postcondition evidence for app launch, browser actions, window/desktop actions and file operations.
+- [ ] Complete stale workflow detection, state inspection and safe recovery proposals; no blind replay.
+- [ ] Validate browser security boundaries, DNS pinning/rebinding/redirect handling, prompt injection, download restrictions and sensitive-field protection.
+- [ ] Validate Windows focus, keyboard safety, Recycle Bin, Wi-Fi/Bluetooth, brightness, volume, multi-monitor and mixed-DPI behavior on actual hardware.
+- [ ] Expand computer-use only through explicit supported operations, PolicyBroker approvals, bounded targets and observable outcomes; no unrestricted shell/PowerShell/script execution.
+
+### Phase 7 — Long-term memory and personalization
+
+- [x] Explicit local memory CRUD, delete-one/delete-all confirmation and lexical recall foundations.
+- [x] Optional local-model relevance reranking (not vector embeddings).
+- [ ] Design and implement durable local semantic/vector memory only with encryption, deletion, export, backup and retention lifecycle defined first.
+- [ ] Add long-term conversation/project summaries and reliable recall across sessions.
+- [ ] Add user-editable memory categories, ranking, expiry, correction and provenance.
+- [ ] Add opt-in preference/project/goal personalization and explicit memory review controls.
+- [ ] Test deletion across database, indexes, summaries, backups and exports; no secret/sensitive data should be silently stored.
+- [ ] Preserve explicit consent and local-first privacy; no hidden automatic memory capture.
+
+### Phase 8 — Intelligent task execution and productivity
+
+- [x] Constrained task planning, per-action approvals, task history and review-only recovery foundations.
+- [x] One-time/recurring reminder foundations and natural-language one-time schedule parsing.
+- [x] Local calendar `.ics` and unsent email `.eml` export foundations.
+- [ ] Complete natural-language scheduled workflow parsing with timezone/DST handling, ambiguity clarification, bounded preview and explicit save/enable consent.
+- [ ] Implement persisted user-owned multi-step workflow definitions with bounded steps and approved operation allowlist.
+- [ ] Add edit, pause, resume, cancel, run-now, status and execution-history controls.
+- [ ] Add per-step execution-time approval, fresh target/state validation, durable run IDs, overlap prevention, idempotency and partial-completion handling.
+- [ ] Add opt-in Windows per-user background scheduler with pause-all, emergency-stop, status, uninstall cleanup and missed-run recovery without burst replay or privilege elevation.
+- [ ] Support safe execution when the VICE window is closed, with clear distinction between the app UI, background worker and startup lifecycle.
+- [ ] Improve document creation/editing with previews, bounded inputs and no-overwrite defaults.
+- [ ] Add external email/calendar/application providers only after OAuth scope minimization, encrypted token storage, revocation, audit, idempotency and explicit send/write approval are designed.
+- [ ] Test sleep/resume, restart, timezone/DST changes, clock changes, network loss, revoked credentials, partial writes, cancellation and crash recovery.
+
+## Three separate requirements — do not merge into phase numbering
+
+### Separate requirement A — Electron desktop conversion
+- [ ] Reuse the existing HTML/CSS/JavaScript/Tailwind frontend in Electron; do not discard the approved UI design.
+- [ ] Integrate the Python/local-AI backend safely with the Electron shell.
+- [ ] Preserve local-only Ollama access, approval/policy boundaries, chat history and existing workflows.
+- [ ] Validate Windows packaging, process lifecycle, updates and security boundaries.
+
+### Separate requirement B — Background operation
+- [ ] Add system tray, minimize-to-tray and clear running/listening status.
+- [ ] Make background operation and startup opt-in, visible and reversible.
+- [ ] Coordinate with Phase 8 scheduler so reminders/workflows can run while the main window is closed without enabling microphone capture by default.
+- [ ] Add crash recovery, shutdown handling, emergency stop and clean uninstall.
+
+### Separate requirement C — Windows installation and packaging
+- [x] Existing launcher, Python selection, clean-install smoke, source/APK package, manifest and checksum foundations; PR #13/#14 CI ancestry includes the Windows package gate.
+- [ ] Produce a polished installer with shortcuts, first-run setup, optional components, upgrade, repair and uninstall.
+- [ ] Preserve existing config/data during upgrades; never silently delete an incompatible environment or user data.
+- [ ] Validate clean install, upgrade from supported previous version, rollback, uninstall and reinstall on target Windows 10/11.
+- [ ] Sign release artifacts when signing infrastructure is available; retain manifests, checksums and SBOM evidence.
+
+## Integration and branch reconciliation ledger
+
+- PR #7 (voice-first UI/chat workspace), PR #8 (black/emerald UI), PR #10 (Quick/Auto/Think and voice catalogue), PR #11 (workflow recovery), PR #12 (Phases 4–6), PR #13 (Applications workspace) and PR #14 (responsive workspace) form the current ancestry leading to this branch.
+- PR #9 (risk-based permission engine) is a sibling branch based on the UI branch and is **not integrated into the PR #12–#14 ancestry**. Its changes must be reviewed and integrated deliberately; do not drop or overwrite it.
+- All PRs #7–#14 remain open/unmerged at the time this map was created. Do not assume that a feature branch is part of the final release merely because its CI passed.
+- PR #13 and PR #14 automated validation passed. PR #14's final run included 399 tests in the checked Python job, Windows/Python matrix, Android debug build, Linux/Windows dependency/SBOM and Windows clean-install/package job. Device acceptance remains separate.
+- The current branch starts from PR #14 head and is the integrated completion workspace. It is not a production/release branch.
+
+## Completion definition
+
+A phase is complete only when:
+- all mapped original-plan and current-roadmap requirements are implemented or explicitly documented as unsupported with user agreement;
+- every operation has policy/approval and verified postconditions appropriate to its risk;
+- automated tests pass across supported Python/Windows/Android build matrices;
+- Windows runtime/GUI/hardware and Android device tests pass where applicable;
+- security/privacy tests and independent review gates are satisfied;
+- documentation and changelog/checklists are updated with exact evidence;
+- no known regression, failed test or unresolved critical defect is concealed.
+
+**Do not label Phases 1–8 complete until all of these conditions are met.**
