@@ -25,6 +25,19 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn('text="← TOOLS"', self.main_source)
         self.assertIn("def begin_batch(self)", self.ui_source)
 
+    def test_responsive_sidebar_collapses_and_restores_without_overriding_user_choice(self):
+        self.assertIn('self.root.bind("<Configure>", self._adapt_workspace_to_window, add="+")', self.main_source)
+        self.assertIn("def _set_sidebar_collapsed(self, collapsed, automatic=False):", self.main_source)
+        self.assertIn("if event.width < 960", self.main_source)
+        self.assertIn("elif event.width > 1080", self.main_source)
+        self.assertIn("self._sidebar_user_override = True", self.main_source)
+
+    def test_response_split_reflows_when_stage_is_resized(self):
+        self.assertIn('self.stage.bind("<Configure>", self._on_stage_resize, add="+")', self.main_source)
+        self.assertIn("def _apply_workspace_split_geometry(self):", self.main_source)
+        self.assertIn("self._apply_workspace_split_geometry()", self.main_source)
+        self.assertIn("stage_width = max(1, self.stage.winfo_width())", self.main_source)
+
     def test_chat_history_uses_batched_rendering(self):
         load_history = self.main_source.split("    def _load_history(self):", 1)[1].split(
             "\n    def ", 1
