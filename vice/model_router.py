@@ -11,27 +11,48 @@ _COMPLEX = re.compile(
 _COMPLEX_PLAN = re.compile(r"\b(make|create|build|design)\s+(?:a\s+)?plan\b|\bplan\s+(?:how|a|the)\b", re.I)
 
 
-def select_model_for_request(
-    request: str, config: dict, client, think_enabled: bool = False
-) -> str:
-    """Choose an installed local model; explicit Think always prefers reasoning.
-
-    Short everyday requests stay on the fast model. Auto-routing uses a conservative
-    complexity signal and never downloads or starts a model that is not installed.
-    """
-    default = str(config.get("model", client.model)).strip() or str(client.model)
-    fast = str(config.get("fast_model", default)).strip() or default
-    reasoning = str(config.get("reasoning_model", default)).strip() or default
+def is_complex_request(request: str) -> bool:
+    """Return whether a request merits the slower reasoning path in Auto mode."""
     text = str(request or "").strip()
-
-    complex_request = (
-        bool(_COMPLEX.search(text))
-        or bool(_COMPLEX_PLAN.search(text))
+    return bool(
+        _COMPLEX.search(text)
+        or _COMPLEX_PLAN.search(text)
         or len(text) > 650
         or text.count("?") >= 3
         or len(re.findall(r"\b(and|then|also)\b", text, re.I)) >= 5
     )
-    desired = reasoning if think_enabled or complex_request else fast
+
+
+def should_use_think(request: str, mode: str = "auto") -> bool:
+    selected = str(mode or "auto").lower()
+    if selected == "think":
+        return True
+    if selected == "quick":
+        return False
+    return is_complex_request(request)
+
+
+def select_model_for_request(
+    request: str, config: dict, client, think_enabled: bool = False, mode: str | None = None
+) -> str:
+    """Choose an installed local model; explicit Quick/Think/Auto modes are respected.
+
+    Quick always uses the fast model. Think always prefers the reasoning model.
+    Auto uses a conservative complexity signal. No model is downloaded automatically.
+    """
+    default = str(config.get("model", client.model)).strip() or str(client.model)
+    fast = str(config.get("fast_model", default)).strip() or default
+    reasoning = str(config.get("reasoning_model", default)).strip() or default
+    selected_mode = str(mode or ("think" if think_enabled else "auto")).lower()
+    if selected_mode not in {"quick", "auto", "think"}:
+        selected_mode = "auto"
+
+    if selected_mode == "quick":
+        desired = fast
+    elif selected_mode == "think":
+        desired = reasoning
+    else:
+        desired = reasoning if is_complex_request(request) else fast
 
     if desired in {default, client.model}:
         return desired
@@ -39,7 +60,7 @@ def select_model_for_request(
     installed = client.available_models()
     if desired in installed:
         return desired
-    # A missing fast or reasoning model must not prevent a response.
+    # A missing optional fast/reasoning model must not prevent a response.
     if fast in installed:
         return fast
     return default
