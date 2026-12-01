@@ -33,6 +33,17 @@ CONFIRMATION_REQUIRED = frozenset({
     "move_file",
     "rename_file",
     "recycle_file",
+    # Sensitive operations reserved for future computer-use integrations.
+    "browser_join_meeting",
+    "enable_camera",
+    "enable_microphone",
+    "share_screen",
+    "send_email",
+    "send_message",
+    "submit_form",
+    "make_payment",
+    "install_software",
+    "delete_file",
 })
 
 
@@ -60,5 +71,15 @@ def confirmation_reason(operation: str) -> str:
         "move_file": "This moves an existing file to another location.",
         "rename_file": "This changes an existing file name.",
         "recycle_file": "This removes a file from its current location.",
+        "browser_join_meeting": "Joining a meeting is an external interaction.",
+        "enable_camera": "This gives the meeting access to your camera.",
+        "enable_microphone": "This gives the meeting access to your microphone.",
+        "share_screen": "This exposes your screen to other people.",
+        "send_email": "This sends a message to another person.",
+        "send_message": "This sends a message to another person.",
+        "submit_form": "This submits information to an external service.",
+        "make_payment": "This initiates a financial transaction.",
+        "install_software": "This changes the software installed on your device.",
+        "delete_file": "This deletes user data.",
     }
     return reasons.get(name, "This action needs an additional safety check.")
