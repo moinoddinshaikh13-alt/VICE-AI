@@ -3,6 +3,7 @@
 No shell commands are used. psutil is installed with the standard VICE setup; standard-library fallbacks remain available.
 """
 from __future__ import annotations
+import math
 import os
 import platform
 import shutil
@@ -148,12 +149,14 @@ def calculate_battery_rate(samples, power_plugged, min_interval_seconds=300, max
         current_percent = float(current["percent"])
         if current_at.tzinfo is None or current_at.utcoffset() is None:
             return None
-        if not 0 <= current_percent <= 100:
+        if not math.isfinite(current_percent) or not 0 <= current_percent <= 100:
+            return None
+        if bool(current.get("power_plugged")) != power_plugged:
             return None
     except (KeyError, TypeError, ValueError, OverflowError):
         return None
     for previous in samples[1:]:
-        if not isinstance(previous, dict) or previous.get("power_plugged") is not power_plugged:
+        if not isinstance(previous, dict) or bool(previous.get("power_plugged")) != power_plugged:
             continue
         try:
             previous_at = datetime.fromisoformat(str(previous["sampled_at"]).replace("Z", "+00:00"))
@@ -174,9 +177,11 @@ def calculate_battery_rate(samples, power_plugged, min_interval_seconds=300, max
     return None
 
 
-def _battery_rate_text(rate, power_plugged):
+def _battery_rate_text(rate, power_plugged, history_available=True):
+    if not history_available:
+        return "Rate: unavailable (VICE could not read or store local battery history)"
     if rate is None:
-        return "Rate: calculating (VICE needs at least five minutes of matching power-state history)"
+        return "Rate: calculating (VICE samples when you request /battery; check again after at least five minutes)"
     label = "Charge" if power_plugged else "Discharge"
     return f"{label} rate: {rate:.1f}% per hour"
 
@@ -191,34 +196,48 @@ def battery_report():
         return f"Battery sensor unavailable: {type(exc).__name__}"
     if battery is None:
         return "No battery detected (this is normal on many desktop PCs)."
-    power_plugged = bool(battery.power_plugged)
+    try:
+        percent = float(battery.percent)
+    except (TypeError, ValueError, OverflowError):
+        return "Battery sensor returned an invalid percentage. Rate estimate unavailable."
+    if not math.isfinite(percent) or not 0 <= percent <= 100:
+        return "Battery sensor returned an invalid percentage. Rate estimate unavailable."
+    raw_power_state = getattr(battery, "power_plugged", None)
+    if raw_power_state is None:
+        remaining = _battery_remaining_text(getattr(battery, "secsleft", None), p)
+        return (
+            f"Battery: {percent:.0f}%\nPower: unknown\n"
+            f"Estimated remaining: {remaining}\n"
+            "Rate: unavailable (Windows did not report the power state)"
+        )
+    power_plugged = bool(raw_power_state)
     state = "charging" if power_plugged else "discharging"
     remaining = _battery_remaining_text(getattr(battery, "secsleft", None), p)
     now = datetime.now(timezone.utc)
     current_sample = {
         "sampled_at": now.isoformat(),
-        "percent": float(battery.percent),
+        "percent": percent,
         "power_plugged": power_plugged,
     }
+    history_available = False
     try:
-        database.record_battery_sample(
-            current_sample["percent"], power_plugged, sampled_at=now
-        )
+        database.record_battery_sample(percent, power_plugged, sampled_at=now)
         history = database.battery_samples(limit=24)
         if history and history[0]["sampled_at"] == current_sample["sampled_at"]:
             history[0] = current_sample
         else:
             history.insert(0, current_sample)
         rate = calculate_battery_rate(history, power_plugged)
+        history_available = True
     except Exception:
         rate = None
-    rate_text = _battery_rate_text(rate, power_plugged)
+    rate_text = _battery_rate_text(rate, power_plugged, history_available)
     if not power_plugged and rate and remaining.startswith("unknown"):
-        estimate_seconds = int(float(battery.percent) / rate * 3600)
+        estimate_seconds = int(percent / rate * 3600)
         if 0 < estimate_seconds <= 7 * 24 * 60 * 60:
             remaining = _duration(estimate_seconds) + " (based on local history)"
     return (
-        f"Battery: {battery.percent:.0f}%\nPower: {state}\n"
+        f"Battery: {percent:.0f}%\nPower: {state}\n"
         f"Estimated remaining: {remaining}\n{rate_text}"
     )
 

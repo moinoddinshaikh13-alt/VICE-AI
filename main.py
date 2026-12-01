@@ -2669,7 +2669,7 @@ class ViceApp:
                     "messages": "Chat messages", "audit_events": "Audit events",
                     "paired_devices": "Paired devices", "request_nonces": "Replay-protection nonces",
                     "user_memories": "Saved memories", "reminders": "One-time reminders",
-                    "recurring_reminders": "Recurring reminders", "task_runs": "Task runs",
+                    "recurring_reminders": "Recurring reminders", "battery_samples": "Battery history", "task_runs": "Task runs",
                     "task_steps": "Task steps",
                 }
                 rows = [f"{labels.get(key, key)}: {value}" for key, value in report["tables"].items()]
@@ -2684,8 +2684,8 @@ class ViceApp:
         elif command == "/delete-data":
             category = arg.strip().lower()
             try:
-                if category not in {"chat", "audit", "tasks", "memories", "reminders", "paired-devices"}:
-                    raise ValueError("Usage: /delete-data chat|audit|tasks|memories|reminders|paired-devices")
+                if category not in {"chat", "audit", "tasks", "memories", "reminders", "paired-devices", "device-history"}:
+                    raise ValueError("Usage: /delete-data chat|audit|tasks|memories|reminders|paired-devices|device-history")
                 descriptions = {
                     "chat": "permanently delete local chat history",
                     "audit": "permanently delete local audit events",
@@ -2693,6 +2693,7 @@ class ViceApp:
                     "memories": "permanently delete saved memories",
                     "reminders": "permanently delete one-time and recurring reminders",
                     "paired-devices": "remove all paired-device records and replay nonces (phones will need to pair again)",
+                    "device-history": "permanently delete local battery history samples",
                 }
                 if not messagebox.askyesno("Delete VICE data", f"Confirm: {descriptions[category]}?\\n\\nThis cannot be undone. Create a backup first if you may need this data."):
                     self._append("Vice", "Data deletion cancelled. Nothing was changed.")
@@ -3181,7 +3182,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /audit [1-200] — review recent local action-audit events (bounded; details may include paths)
 /data — show row counts for VICE-managed local database data
 /privacy inventory — inventory VICE-managed files; /privacy delete category — delete selected VICE-owned storage after confirmation
-/delete-data <category> — permanently delete one category after confirmation; backup first
+/delete-data <category> — permanently delete one category after confirmation; use device-history to clear battery history; backup first
 /inventory <folder> — bounded read-only file inventory; /duplicates <folder> — exact SHA-256 duplicate scan
 /preview <file> — preview supported local document content and metadata after approval
 /batchcopy source folder | destination folder | filename pattern — preview and approve up to 25 non-recursive copies

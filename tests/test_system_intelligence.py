@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from vice.system_intelligence import _battery_remaining_text
 
@@ -59,6 +60,43 @@ class BatteryEstimateTests(unittest.TestCase):
             {"sampled_at": start.isoformat(), "percent": 90, "power_plugged": False},
         ]
         self.assertIsNone(calculate_battery_rate(switched, True))
+
+
+class BatteryReportStatusTests(unittest.TestCase):
+    def setUp(self):
+        self.psutil = SimpleNamespace(
+            POWER_TIME_UNKNOWN=-1,
+            POWER_TIME_UNLIMITED=-2,
+            sensors_battery=lambda: SimpleNamespace(
+                percent=50, power_plugged=False, secsleft=-1
+            ),
+        )
+
+    def test_history_storage_failure_is_reported_as_unavailable(self):
+        from vice.system_intelligence import battery_report
+        with patch("vice.system_intelligence._psutil", return_value=self.psutil), \
+             patch("vice.system_intelligence.database.record_battery_sample", side_effect=OSError("disk full")):
+            report = battery_report()
+        self.assertIn("Battery: 50%", report)
+        self.assertIn("Rate: unavailable", report)
+
+    def test_first_sample_reports_calculating_not_a_fabricated_rate(self):
+        from vice.system_intelligence import battery_report
+        with patch("vice.system_intelligence._psutil", return_value=self.psutil), \
+             patch("vice.system_intelligence.database.record_battery_sample", return_value=True), \
+             patch("vice.system_intelligence.database.battery_samples", return_value=[]):
+            report = battery_report()
+        self.assertIn("Rate: calculating", report)
+
+    def test_invalid_sensor_percentage_is_rejected_truthfully(self):
+        from vice.system_intelligence import battery_report
+        self.psutil.sensors_battery = lambda: SimpleNamespace(
+            percent=float("nan"), power_plugged=False, secsleft=-1
+        )
+        with patch("vice.system_intelligence._psutil", return_value=self.psutil):
+            report = battery_report()
+        self.assertIn("invalid percentage", report)
+
 
 if __name__ == "__main__":
     unittest.main()
