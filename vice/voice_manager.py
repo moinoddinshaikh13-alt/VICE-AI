@@ -212,7 +212,7 @@ class VoiceManager:
             }
         if profile_id.startswith("windows:"):
             voice_id = profile_id.split(":", 1)[1]
-            if not voice_id or len(voice_id) > 1024 or any(char in voice_id for char in "\\r\\n"):
+            if not voice_id or len(voice_id) > 1024 or any(char in voice_id for char in "\r\n"):
                 raise ValueError("The Windows voice identifier is invalid.")
             return {
                 "voice_engine": "windows",
@@ -228,7 +228,7 @@ def parse_voice_command(message: str):
     lower = text.lower()
     if re.search(r"\b(restore|reset|use) (?:the )?(?:default|original) voice\b", lower):
         return {"action": "default"}
-    mode = re.search(r"\\b(?:use|switch to|enable) (quick|auto|think) mode\\b", lower)
+    mode = re.search(r"\b(?:use|switch to|enable) (quick|auto|think) mode\b", lower)
     if mode:
         return {"action": "response_mode", "mode": mode.group(1)}
     speed = re.search(r"\bset (?:the )?(?:speaking )?speed to (\d{2,3})\b", lower)
