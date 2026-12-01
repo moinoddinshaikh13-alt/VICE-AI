@@ -232,28 +232,32 @@ class VoiceManager:
 
 
 def parse_voice_command(message: str):
-    """Parse only explicit voice-control phrases; ordinary chat is left untouched."""
+    """Parse only complete, explicit voice-control phrases; ordinary chat is untouched."""
     text = str(message or "").strip()
+    text = re.sub(r"^(?:hey\\s+)?vice[\\s,:-]*", "", text, flags=re.I).strip()
     lower = text.lower()
-    if re.search(r"\b(restore|reset|use) (?:the )?(?:default|original) voice\b", lower):
+    if re.fullmatch(r"(?:please\\s+)?(?:restore|reset|use) (?:the )?(?:default|original) voice", lower):
         return {"action": "default"}
-    mode = re.search(r"\b(?:use|switch to|enable) (quick|auto|think) mode\b", lower)
+    mode = re.fullmatch(r"(?:please\\s+)?(?:use|switch to|enable) (quick|auto|think) mode", lower)
     if mode:
         return {"action": "response_mode", "mode": mode.group(1)}
-    speed = re.search(r"\bset (?:the )?(?:speaking )?speed to (\d{2,3})\b", lower)
+    speed = re.fullmatch(r"(?:please\\s+)?set (?:the )?(?:speaking )?speed to (\\d{2,3})", lower)
     if speed:
         return {"action": "rate", "rate": int(speed.group(1))}
-    if re.search(r"\b(speak|talk) (?:a little )?slower\b", lower):
+    if re.fullmatch(r"(?:please\\s+)?(speak|talk) (?:a little )?slower", lower):
         return {"action": "rate_delta", "delta": -20}
-    if re.search(r"\b(speak|talk) (?:a little )?faster\b", lower):
+    if re.fullmatch(r"(?:please\\s+)?(speak|talk) (?:a little )?faster", lower):
         return {"action": "rate_delta", "delta": 20}
-    gender = re.search(r"\b(?:use|switch to|change to) (?:a )?(male|female) voice\b", lower)
+    gender = re.fullmatch(r"(?:please\\s+)?(?:use|switch to|change to) (?:a )?(male|female) voice", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
-    accent = re.search(r"\b(?:use|speak in|switch to|change to) (?:an? )?(indian|british|american) (?:english )?accent\b", lower)
+    accent = re.fullmatch(
+        r"(?:please\\s+)?(?:use|speak in|switch to|change to) (?:an? )?(indian|british|american) (?:english )?accent",
+        lower,
+    )
     if accent:
         return {"action": "select", "query": accent.group(1) + " accent"}
-    voice = re.search(r"\b(?:change|switch|set|use) (?:your )?voice (?:to|as) (.+)$", text, re.I)
+    voice = re.fullmatch(r"(?:please\\s+)?(?:change|switch|set|use) (?:your )?voice (?:to|as) (.+)", text, re.I)
     if voice:
         return {"action": "select", "query": voice.group(1).strip(" .!?")}
     return None
