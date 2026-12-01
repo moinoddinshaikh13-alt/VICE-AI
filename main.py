@@ -34,7 +34,7 @@ from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
 from vice.chat_formatting import markdown_segments
-from vice.model_router import select_model_for_request
+from vice.model_router import select_model_for_request, should_use_think
 from vice.internal_commands import parse_internal_command
 from vice.startup import startup_status, enable_startup, disable_startup
 from vice.security_report import build_security_report
@@ -81,7 +81,10 @@ class ViceApp:
         self.broker = PolicyBroker()
         self.planner = ConstrainedPlanner()
         self.active_model = self.client.model
-        self.think_enabled = False  # Quick answers are the default; Think is explicit and opt-in.
+        self.response_mode = str(self.cfg.get("response_mode", "auto")).lower()
+        if self.response_mode not in {"quick", "auto", "think"}:
+            self.response_mode = "auto"
+        self.think_enabled = self.response_mode == "think"
         self.task_planner = NaturalLanguageTaskPlanner(self.client)
         self.browser_planner = BrowserWorkflowPlanner(self.client)
         self.active_workflow_id = None
@@ -286,7 +289,10 @@ class ViceApp:
             borderwidth=1, relief="solid", font=("JetBrains Mono", 8)
         )
         self.think_menu_entry = more_menu
-        more_menu.add_command(label="Enable Think mode", command=self._toggle_think_mode)
+        self.response_mode_var = tk.StringVar(value=self.response_mode)
+        more_menu.add_command(label="Quick mode", command=lambda: self._set_response_mode("quick"))
+        more_menu.add_command(label="Auto mode", command=lambda: self._set_response_mode("auto"))
+        more_menu.add_command(label="Think mode", command=lambda: self._set_response_mode("think"))
         more_menu.add_command(label="Unload VRAM (planned)",
             command=lambda: self._show_coming_soon("VRAM/model unloading"))
         button(header_right, "⋯", lambda: more_menu.tk_popup(
@@ -765,6 +771,10 @@ class ViceApp:
 
     def _handle_voice_command(self, command):
         action = command.get("action")
+        if action == "response_mode":
+            self._set_response_mode(command.get("mode", "auto"))
+            self._append("Vice", f"{self.response_mode.title()} response mode enabled.")
+            return
         if action in {"rate", "rate_delta"}:
             current = int(self.cfg.get("voice_rate", 175))
             rate = command.get("rate", current + command.get("delta", 0))
@@ -1281,24 +1291,33 @@ class ViceApp:
         self.current_conversation_id = items[selection[0]]["id"]
         self._load_history()
 
-    def _toggle_think_mode(self):
-        """Switch between fast responses and explicit deeper reasoning."""
-        self.think_enabled = not self.think_enabled
-        state = "ON" if self.think_enabled else "OFF"
+    def _set_response_mode(self, mode):
+        """Persist one of Quick, Auto or Think without changing the active chat."""
+        selected = str(mode or "auto").lower()
+        if selected not in {"quick", "auto", "think"}:
+            selected = "auto"
+        self.response_mode = selected
+        self.think_enabled = selected == "think"
+        if hasattr(self, "response_mode_var"):
+            self.response_mode_var.set(selected)
+        try:
+            save_config_updates({"response_mode": selected})
+            self.cfg["response_mode"] = selected
+        except Exception as exc:
+            self._append("Vice", f"Response mode changed for this session but could not be saved: {exc}")
+        descriptions = {
+            "quick": "Quick mode always uses the fast model and disables extended thinking.",
+            "auto": "Auto mode keeps simple requests fast and uses deeper reasoning for complex requests.",
+            "think": "Think mode always prefers the reasoning model and enables extended thinking.",
+        }
         if hasattr(self, "status"):
-            self.status.set(f"Think mode {state} · {'deeper reasoning' if self.think_enabled else 'quick responses'}")
+            self.status.set(f"Response mode · {selected.title()}")
         if hasattr(self, "live_activity_var"):
-            self.live_activity_var.set(
-                "Think mode enabled. Responses may take longer for more complex reasoning."
-                if self.think_enabled else
-                "Think mode disabled. VICE is using quick responses by default."
-            )
-        if hasattr(self, "root") and self.root.winfo_exists():
-            # Keep the menu label accurate on the next menu opening.
-            try:
-                self.think_menu_entry.entryconfigure(0, label="Disable Think mode" if self.think_enabled else "Enable Think mode")
-            except Exception:
-                pass
+            self.live_activity_var.set(descriptions[selected])
+
+    def _toggle_think_mode(self):
+        """Compatibility toggle: Think switches back to Auto; otherwise enable Think."""
+        self._set_response_mode("auto" if self.response_mode == "think" else "think")
 
     def _handle_internal_command(self, command):
         """Run VICE-only controls on Tk's main thread; voice and text share _send()."""
@@ -1345,17 +1364,17 @@ class ViceApp:
             self._stop_speech()
             self._append("Vice", "Speech stopped.")
         elif action == "think_on":
-            if not self.think_enabled:
-                self._toggle_think_mode()
-                self._append("Vice", "Think mode is on. I'll use deeper reasoning; replies may take longer.")
-            else:
-                self._append("Vice", "Think mode is already on.")
+            self._set_response_mode("think")
+            self._append("Vice", "Think mode is on. I'll use the reasoning model and extended thinking when available.")
         elif action == "think_off":
-            if self.think_enabled:
-                self._toggle_think_mode()
-                self._append("Vice", "Quick response mode is on.")
-            else:
-                self._append("Vice", "Quick response mode is already on.")
+            self._set_response_mode("auto")
+            self._append("Vice", "Auto mode is on. Simple requests stay quick; complex requests use deeper reasoning.")
+        elif action == "quick_on":
+            self._set_response_mode("quick")
+            self._append("Vice", "Quick mode is on. I'll always use the fast model.")
+        elif action == "auto_on":
+            self._set_response_mode("auto")
+            self._append("Vice", "Auto mode is on. Simple requests stay quick; complex requests use deeper reasoning.")
         else:
             self._append("Vice", "I couldn't match that to a VICE control.")
 
@@ -1482,7 +1501,7 @@ class ViceApp:
                 return
             self.client.model = select_model_for_request(
                 self.pending_user_request, self.cfg, self.client,
-                think_enabled=self.think_enabled,
+                mode=self.response_mode,
             )
             self.active_model = self.client.model
             planner_note = ""
@@ -1529,7 +1548,7 @@ class ViceApp:
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
                 + ("\n\n" + planner_note if planner_note else ""),
                 lambda chunk: self.root.after(0, self._receive_stream_chunk, chunk),
-                think=self.think_enabled,
+                think=should_use_think(self.pending_user_request, self.response_mode),
             )
             self.root.after(0, self._finish_answer, answer, True)
         except Exception as exc:
