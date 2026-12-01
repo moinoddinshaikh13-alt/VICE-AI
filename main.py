@@ -34,6 +34,7 @@ from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
 from vice.chat_formatting import markdown_segments
 from vice.model_router import select_model_for_request
+from vice.internal_commands import parse_internal_command
 from vice.startup import startup_status, enable_startup, disable_startup
 from vice.security_report import build_security_report
 from vice.key_store import load_or_create_master_key, store_master_key
@@ -78,6 +79,7 @@ class ViceApp:
         self.broker = PolicyBroker()
         self.planner = ConstrainedPlanner()
         self.active_model = self.client.model
+        self.think_enabled = False  # Quick answers are the default; Think is explicit and opt-in.
         self.task_planner = NaturalLanguageTaskPlanner(self.client)
         self.browser_planner = BrowserWorkflowPlanner(self.client)
         self.active_workflow_id = None
@@ -278,8 +280,8 @@ class ViceApp:
             activebackground="#174d35", activeforeground="#00ff88",
             borderwidth=1, relief="solid", font=("JetBrains Mono", 8)
         )
-        more_menu.add_command(label="Think mode (planned)",
-            command=lambda: self._show_coming_soon("Qwen think-mode control"))
+        self.think_menu_entry = more_menu
+        more_menu.add_command(label="Enable Think mode", command=self._toggle_think_mode)
         more_menu.add_command(label="Unload VRAM (planned)",
             command=lambda: self._show_coming_soon("VRAM/model unloading"))
         button(header_right, "⋯", lambda: more_menu.tk_popup(
@@ -1047,6 +1049,80 @@ class ViceApp:
         self.current_conversation_id = items[selection[0]]["id"]
         self._load_history()
 
+    def _toggle_think_mode(self):
+        """Switch between fast responses and explicit deeper reasoning."""
+        self.think_enabled = not self.think_enabled
+        state = "ON" if self.think_enabled else "OFF"
+        if hasattr(self, "status"):
+            self.status.set(f"Think mode {state} · {'deeper reasoning' if self.think_enabled else 'quick responses'}")
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set(
+                "Think mode enabled. Responses may take longer for more complex reasoning."
+                if self.think_enabled else
+                "Think mode disabled. VICE is using quick responses by default."
+            )
+        if hasattr(self, "root") and self.root.winfo_exists():
+            # Keep the menu label accurate on the next menu opening.
+            try:
+                self.think_menu_entry.configure(label="Disable Think mode" if self.think_enabled else "Enable Think mode")
+            except Exception:
+                pass
+
+    def _handle_internal_command(self, command):
+        """Run VICE-only controls on Tk's main thread; voice and text share _send()."""
+        action = command.action
+        if action == "new_chat":
+            if self.busy:
+                self._append("Vice", "I can't start a new chat while a response is still running.")
+                return
+            self._new_conversation()
+            self._append("Vice", "Started a new chat.")
+        elif action == "open_chats":
+            self._open_chats()
+            self._append("Vice", "Opened your chats.")
+        elif action == "rename_chat":
+            if self.busy:
+                self._append("Vice", "Wait for the current response to finish before renaming this chat.")
+            elif not command.value:
+                self._append("Vice", "What would you like to name this chat?")
+                self._pending_chat_rename = True
+            else:
+                try:
+                    if database.rename_conversation(self.current_conversation_id, command.value):
+                        self._refresh_chat_list()
+                        self._append("Vice", f"Renamed this chat to “{command.value}”.")
+                    else:
+                        self._append("Vice", "I couldn't find the current chat to rename.")
+                except Exception as exc:
+                    self._append("Vice", f"Couldn't rename this chat: {exc}")
+        elif action == "open_settings":
+            self._toggle_device_drawer()
+            self._append("Vice", "Opened the device settings panel.")
+        elif action == "wake_on":
+            if not self.wake_enabled:
+                self._toggle_wakeword()
+            else:
+                self._append("Vice", "Wake-word listening is already on.")
+        elif action == "wake_off":
+            if self.wake_enabled:
+                self._toggle_wakeword()
+            else:
+                self._append("Vice", "Wake-word listening is already off.")
+        elif action == "stop_speech":
+            self._stop_speech()
+        elif action == "think_on":
+            if not self.think_enabled:
+                self._toggle_think_mode()
+            else:
+                self._append("Vice", "Think mode is already on.")
+        elif action == "think_off":
+            if self.think_enabled:
+                self._toggle_think_mode()
+            else:
+                self._append("Vice", "Quick response mode is already on.")
+        else:
+            self._append("Vice", "I couldn't match that to a VICE control.")
+
     def _new_conversation(self):
         if self.busy:
             return
@@ -1119,6 +1195,10 @@ class ViceApp:
         if self.entry:
             self.entry.delete("1.0", "end")
         self.pending_user_request = message
+        internal = parse_internal_command(message)
+        if internal:
+            self._handle_internal_command(internal)
+            return
         if not (self.chat and self.chat_window and self.chat_window.winfo_exists()):
             self.response_transcript.clear()
         self._append("You", message)
@@ -1190,6 +1270,7 @@ class ViceApp:
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
                 + ("\n\n" + planner_note if planner_note else ""),
                 lambda chunk: self.root.after(0, self._receive_stream_chunk, chunk),
+                think=self.think_enabled,
             )
             self.root.after(0, self._finish_answer, answer, True)
         except Exception as exc:
