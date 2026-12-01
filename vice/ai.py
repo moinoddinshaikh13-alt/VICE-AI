@@ -34,7 +34,8 @@ def conversation_system_prompt(system_prompt: str) -> str:
     """Combine configured policy with VICE's natural-conversation behaviour."""
     base = str(system_prompt or "").strip()
     return (base + "\n\n" if base else "") + _CONVERSATIONAL_GUIDANCE
-\nclass OllamaError(RuntimeError):
+
+class OllamaError(RuntimeError):
     pass
 
 class OllamaClient:
