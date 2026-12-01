@@ -43,17 +43,29 @@ class VoiceManagerTests(unittest.TestCase):
                 model.write_bytes(b"model")
                 config.write_text("{}", encoding="utf-8")
                 return SimpleNamespace(returncode=0, stdout="", stderr="")
-            result = manager.install_voice("en_US-amy-medium", runner=runner)
+            with patch.object(manager, "piper_runtime_available", return_value=True):
+                result = manager.install_voice("en_US-amy-medium", runner=runner)
             self.assertTrue(result.is_file())
 
     def test_failed_install_does_not_report_success(self):
         with tempfile.TemporaryDirectory() as root:
             manager = VoiceManager(root)
-            with self.assertRaises(RuntimeError):
-                manager.install_voice(
-                    "en_US-amy-medium",
-                    runner=lambda *_args, **_kwargs: SimpleNamespace(returncode=1),
-                )
+            with patch.object(manager, "piper_runtime_available", return_value=True):
+                with self.assertRaises(RuntimeError):
+                    manager.install_voice(
+                        "en_US-amy-medium",
+                        runner=lambda *_args, **_kwargs: SimpleNamespace(returncode=1),
+                    )
+
+    def test_piper_voice_selection_requires_optional_runtime(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            model, config = manager.piper_paths("en_US-amy-medium")
+            model.write_bytes(b"model")
+            config.write_text("{}", encoding="utf-8")
+            with patch.object(manager, "piper_runtime_available", return_value=False):
+                with self.assertRaises(RuntimeError):
+                    manager.resolve_selection("piper:en_US-amy-medium")
 
     def test_installed_piper_profile_resolves_to_piper_engine(self):
         with tempfile.TemporaryDirectory() as root:
@@ -61,7 +73,8 @@ class VoiceManagerTests(unittest.TestCase):
             model, config = manager.piper_paths("en_US-amy-medium")
             model.write_bytes(b"model")
             config.write_text("{}", encoding="utf-8")
-            selected = manager.resolve_selection("piper:en_US-amy-medium")
+            with patch.object(manager, "piper_runtime_available", return_value=True):
+                selected = manager.resolve_selection("piper:en_US-amy-medium")
         self.assertEqual(selected["piper_voice_id"], "en_US-amy-medium")
         self.assertEqual(selected["voice_engine"], "auto")
 
