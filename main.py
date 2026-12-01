@@ -3,7 +3,7 @@ import platform
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
-from vice.config import load_config, database_encryption_enabled, database_path
+from vice.config import load_config, save_config_updates, database_encryption_enabled, database_path
 from vice import database
 from vice.database import initialize, add_message, recent_messages, log_event, data_inventory, delete_data, list_audit_events
 from vice.ai import OllamaClient, OllamaError
@@ -14,6 +14,7 @@ from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest, looks_like_action_request
 from vice.apps import discover_applications
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
+from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
@@ -76,6 +77,7 @@ class ViceApp:
         )
         # Load the local model without blocking the desktop UI; this reduces cold-start delay.
         threading.Thread(target=self.client.warmup, name="VICE-ModelWarmup", daemon=True).start()
+        self.voice_manager = VoiceManager(self.cfg.get("piper_models_dir"))
         self.broker = PolicyBroker()
         self.planner = ConstrainedPlanner()
         self.active_model = self.client.model
@@ -89,7 +91,10 @@ class ViceApp:
             rate=self.cfg.get("voice_rate", 175),
             volume=self.cfg.get("voice_volume", 1.0),
             voice_id=self.cfg.get("voice_id", ""),
-            on_finished=lambda: self.root.after(0, self._speech_finished)
+            on_finished=lambda: self.root.after(0, self._speech_finished),
+            engine_mode=self.cfg.get("voice_engine", "auto"),
+            piper_voice_id=self.cfg.get("piper_voice_id", "en_US-amy-medium"),
+            piper_models_dir=self.voice_manager.voices_dir,
         )
         self.browser = BrowserAutomation()
         self.browser_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vice-browser")
@@ -481,7 +486,7 @@ class ViceApp:
         self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
         tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
-        tk.Label(engine_card, text="STT  ·  Vosk (current) / Faster-Whisper (planned)\\nTTS  ·  pyttsx3 (current) / Piper (planned)",
+        tk.Label(engine_card, text="STT  ·  Vosk (local) / Faster-Whisper (future)\\nTTS  ·  Piper (primary) / Windows TTS (fallback)",
                  bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
                  justify="left").pack(anchor="w", padx=10, pady=(0, 9))
 
@@ -490,6 +495,49 @@ class ViceApp:
         self.wake_btn = ttk.Button(drawer_body, text='ENABLE WAKE WORD "VICE"',
                                    style="Tool.TButton", command=self._toggle_wakeword)
         self.wake_btn.pack(fill="x", pady=(0, 5))
+
+        voice_card = tk.Frame(drawer_body, bg="#0b120d", highlightthickness=1,
+                              highlightbackground="#174d35")
+        voice_card.pack(fill="x", pady=(3, 9))
+        tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
+                 font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(8, 3))
+        self.voice_choice_var = tk.StringVar(value="Loading local voices...")
+        self.voice_selector = ttk.Combobox(
+            voice_card, textvariable=self.voice_choice_var, values=(),
+            state="disabled", style="Model.TCombobox", width=31
+        )
+        self.voice_selector.pack(fill="x", padx=8, pady=(0, 5))
+        voice_buttons = tk.Frame(voice_card, bg="#0b120d")
+        voice_buttons.pack(fill="x", padx=7, pady=(0, 5))
+        button(voice_buttons, "PREVIEW", self._preview_selected_voice,
+               kind="quiet", padx=8, pady=5).pack(side="left", padx=2)
+        button(voice_buttons, "USE VOICE", self._use_selected_voice,
+               kind="normal", padx=8, pady=5).pack(side="right", padx=2)
+        self.voice_rate_var = tk.IntVar(value=int(self.cfg.get("voice_rate", 175)))
+        self.voice_rate_label_var = tk.StringVar(value=f"{self.voice_rate_var.get()} WPM")
+        rate_head = tk.Frame(voice_card, bg="#0b120d")
+        rate_head.pack(fill="x", padx=9, pady=(1, 0))
+        tk.Label(rate_head, text="SPEAKING SPEED", bg="#0b120d", fg="#71877a",
+                 font=("JetBrains Mono", 7)).pack(side="left")
+        tk.Label(rate_head, textvariable=self.voice_rate_label_var, bg="#0b120d",
+                 fg="#9bffc7", font=("JetBrains Mono", 7, "bold")).pack(side="right")
+        self.voice_rate_scale = tk.Scale(
+            voice_card, from_=120, to=220, resolution=5, orient="horizontal",
+            variable=self.voice_rate_var, showvalue=False, command=self._voice_rate_preview,
+            bg="#0b120d", fg="#b9ffd6", troughcolor="#174d35", highlightthickness=0,
+            activebackground="#00ff88", bd=0, length=230
+        )
+        self.voice_rate_scale.pack(fill="x", padx=7, pady=(0, 3))
+        self.voice_rate_scale.bind("<ButtonRelease-1>", self._save_voice_rate)
+        self.voice_status_var = tk.StringVar(value="Discovering installed voices...")
+        tk.Label(voice_card, textvariable=self.voice_status_var, bg="#0b120d",
+                 fg="#71877a", font=("Segoe UI", 7), wraplength=250,
+                 justify="left").pack(anchor="w", padx=9, pady=(0, 8))
+        self._voice_profiles = []
+        self._voice_profiles_by_label = {}
+        self._voice_refresh_running = False
+        self._voice_install_running = False
+        self.root.after(250, self._refresh_voice_profiles)
         self.auto_unload_var = tk.BooleanVar(value=False)
         tk.Checkbutton(drawer_body, text="Auto-Unload (planned)", variable=self.auto_unload_var,
                        state="disabled", bg=self.colors["sidebar"], fg="#71877a",
@@ -571,6 +619,190 @@ class ViceApp:
         self._refresh_chat_list()
         self._refresh_model_options()
         self._monitor_after_id = self.root.after(1000, self._poll_system_monitor)
+
+
+    def _refresh_voice_profiles(self):
+        if getattr(self, "_voice_refresh_running", False):
+            return
+        self._voice_refresh_running = True
+
+        def worker():
+            try:
+                profiles = self.voice_manager.catalogue()
+                error = None
+            except Exception as exc:
+                profiles, error = [], str(exc)
+            try:
+                self.root.after(0, self._apply_voice_profiles, profiles, error)
+            except Exception:
+                self._voice_refresh_running = False
+
+        threading.Thread(target=worker, name="VICE-VoiceDiscovery", daemon=True).start()
+
+    def _apply_voice_profiles(self, profiles, error=None):
+        self._voice_refresh_running = False
+        if error:
+            self.voice_status_var.set(f"Voice discovery failed: {error}")
+            return
+        self._voice_profiles = list(profiles or [])
+        self._voice_profiles_by_label = {
+            f"{item['display_name']}  {'[Installed]' if item['installed'] else '[Install]'}": item
+            for item in self._voice_profiles
+        }
+        labels = list(self._voice_profiles_by_label)
+        self.voice_selector.configure(values=labels, state="readonly" if labels else "disabled")
+        configured_id = (
+            f"piper:{self.cfg.get('piper_voice_id', 'en_US-amy-medium')}"
+            if self.cfg.get("voice_engine", "auto") != "windows"
+            else f"windows:{self.cfg.get('voice_id', '')}"
+        )
+        selected = next(
+            (label for label, item in self._voice_profiles_by_label.items()
+             if item["id"] == configured_id),
+            None,
+        )
+        if selected is None:
+            selected = next(
+                (label for label, item in self._voice_profiles_by_label.items() if item["installed"]),
+                labels[0] if labels else "",
+            )
+        self.voice_choice_var.set(selected or "No local voices detected")
+        installed = sum(1 for item in self._voice_profiles if item["installed"])
+        self.voice_status_var.set(
+            f"{installed} installed voice(s). Piper voices can be installed on demand; Windows voices use installed system speech packs."
+        )
+
+    def _selected_voice_profile(self):
+        label = self.voice_choice_var.get()
+        return self._voice_profiles_by_label.get(label)
+
+    def _activate_voice_profile(self, profile, *, persist=False, preview=False):
+        if not profile:
+            self._append("Vice", "Select a voice first.")
+            return
+        if profile["engine"] == "piper" and not self.voice_manager.is_piper_voice_installed(profile["model_id"]):
+            if self._voice_install_running:
+                self._append("Vice", "A voice download is already in progress.")
+                return
+            self._voice_install_running = True
+            self.voice_status_var.set(f"Downloading {profile['name']} voice model...")
+            self.status.set("Installing local voice model...")
+
+            def worker():
+                try:
+                    self.voice_manager.install_voice(profile["model_id"])
+                    error = None
+                except Exception as exc:
+                    error = str(exc)
+                try:
+                    self.root.after(0, self._finish_voice_install, profile, persist, preview, error)
+                except Exception:
+                    self._voice_install_running = False
+
+            threading.Thread(target=worker, name="VICE-VoiceInstall", daemon=True).start()
+            return
+
+        try:
+            settings = self.voice_manager.resolve_selection(profile["id"])
+            rate = int(self.voice_rate_var.get()) if hasattr(self, "voice_rate_var") else int(self.cfg.get("voice_rate", 175))
+            self.speech.update_settings(
+                rate=rate,
+                volume=self.cfg.get("voice_volume", 1.0),
+                piper_models_dir=self.voice_manager.voices_dir,
+                **settings,
+            )
+            if persist:
+                updates = dict(settings)
+                updates["voice_rate"] = rate
+                save_config_updates(updates)
+                self.cfg.update(updates)
+            self.voice_status_var.set(f"Active voice: {profile['display_name']}")
+            if preview:
+                self.speech.speak(SAMPLE_TEXT)
+                self.voice_state_var.set("SPEAKING")
+            else:
+                self._append("Vice", f"Voice changed to {profile['display_name']}.")
+        except Exception as exc:
+            self._append("Vice", f"Could not change voice: {exc}")
+
+    def _finish_voice_install(self, profile, persist, preview, error):
+        self._voice_install_running = False
+        if error:
+            self.voice_status_var.set("Voice installation failed.")
+            self._append("Vice", f"Could not install {profile['name']}: {error}")
+            return
+        self._refresh_voice_profiles()
+        profile = dict(profile)
+        profile["installed"] = True
+        self._activate_voice_profile(profile, persist=persist, preview=preview)
+
+    def _preview_selected_voice(self):
+        self._activate_voice_profile(self._selected_voice_profile(), persist=False, preview=True)
+
+    def _use_selected_voice(self):
+        self._activate_voice_profile(self._selected_voice_profile(), persist=True, preview=False)
+
+    def _voice_rate_preview(self, value):
+        rate = max(120, min(220, int(float(value))))
+        self.voice_rate_label_var.set(f"{rate} WPM")
+
+    def _save_voice_rate(self, _event=None):
+        rate = max(120, min(220, int(self.voice_rate_var.get())))
+        try:
+            self.speech.update_settings(
+                rate=rate,
+                volume=self.cfg.get("voice_volume", 1.0),
+                voice_id=self.cfg.get("voice_id", ""),
+                engine_mode=self.cfg.get("voice_engine", "auto"),
+                piper_voice_id=self.cfg.get("piper_voice_id", "en_US-amy-medium"),
+                piper_models_dir=self.voice_manager.voices_dir,
+            )
+            save_config_updates({"voice_rate": rate})
+            self.cfg["voice_rate"] = rate
+            self.voice_status_var.set(f"Speaking speed saved: {rate} WPM.")
+        except Exception as exc:
+            self._append("Vice", f"Could not update speaking speed: {exc}")
+
+    def _handle_voice_command(self, command):
+        action = command.get("action")
+        if action in {"rate", "rate_delta"}:
+            current = int(self.cfg.get("voice_rate", 175))
+            rate = command.get("rate", current + command.get("delta", 0))
+            rate = max(120, min(220, int(rate)))
+            self.voice_rate_var.set(rate)
+            self._save_voice_rate()
+            self._append("Vice", f"Speaking speed set to {rate}.")
+            return
+        if action == "default":
+            settings = {
+                "voice_engine": "auto",
+                "piper_voice_id": "en_US-amy-medium",
+                "voice_id": "",
+            }
+            try:
+                self.speech.update_settings(
+                    rate=int(self.cfg.get("voice_rate", 175)),
+                    volume=self.cfg.get("voice_volume", 1.0),
+                    piper_models_dir=self.voice_manager.voices_dir,
+                    **settings,
+                )
+                save_config_updates(settings)
+                self.cfg.update(settings)
+                self._append("Vice", "Restored the default VICE voice. Piper will be used when its default voice model is installed; otherwise Windows TTS is the fallback.")
+                self._refresh_voice_profiles()
+            except Exception as exc:
+                self._append("Vice", f"Could not restore the default voice: {exc}")
+            return
+        if action == "select":
+            query = str(command.get("query", "")).strip()
+            profile = self.voice_manager.find_profile(query)
+            if not profile:
+                if "indian" in query.lower() and "accent" in query.lower():
+                    self._append("Vice", "I don't have an Indian-English Piper voice in the installed catalogue. Hindi (India) voices are available separately, and an Indian-English Windows voice can be selected if installed on Windows.")
+                else:
+                    self._append("Vice", f"I couldn't find an installed or catalogued voice matching '{query}'. Open Voice Settings to see available voices.")
+                return
+            self._activate_voice_profile(profile, persist=True, preview=False)
 
     def _set_wake_badge(self, enabled):
         if not hasattr(self, "wake_badge_var"):
@@ -1220,6 +1452,10 @@ class ViceApp:
             else:
                 self._append("Vice", "Please give me a chat name.")
             return
+        voice_command = parse_voice_command(message)
+        if voice_command:
+            self._handle_voice_command(voice_command)
+            return
         internal = parse_internal_command(message)
         if internal:
             self._handle_internal_command(internal)
@@ -1244,7 +1480,10 @@ class ViceApp:
             if local_report is not None:
                 self.root.after(0, self._finish_answer, local_report)
                 return
-            self.client.model = select_model_for_request(self.pending_user_request, self.cfg, self.client)
+            self.client.model = select_model_for_request(
+                self.pending_user_request, self.cfg, self.client,
+                think_enabled=self.think_enabled,
+            )
             self.active_model = self.client.model
             planner_note = ""
             interpreted = None
