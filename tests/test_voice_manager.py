@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vice.voice_manager import PIPER_VOICES, VoiceManager
+from vice.voice_manager import PIPER_VOICES, VoiceManager, parse_voice_command
 
 
 class VoiceManagerTests(unittest.TestCase):
@@ -64,6 +64,22 @@ class VoiceManagerTests(unittest.TestCase):
             selected = manager.resolve_selection("piper:en_US-amy-medium")
         self.assertEqual(selected["piper_voice_id"], "en_US-amy-medium")
         self.assertEqual(selected["voice_engine"], "auto")
+
+
+    def test_spoken_voice_commands_are_explicit_and_bounded(self):
+        self.assertEqual(parse_voice_command("VICE, use a female voice"), {"action": "select", "query": "female"})
+        self.assertEqual(parse_voice_command("change your voice to Alan"), {"action": "select", "query": "Alan"})
+        self.assertEqual(parse_voice_command("speak a little slower"), {"action": "rate_delta", "delta": -20})
+        self.assertEqual(parse_voice_command("set speaking speed to 190"), {"action": "rate", "rate": 190})
+        self.assertEqual(parse_voice_command("restore the default voice"), {"action": "default"})
+        self.assertIsNone(parse_voice_command("Tell me about voice recognition systems."))
+
+    def test_indian_english_is_not_misrepresented_as_hindi(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            self.assertIsNone(manager.find_profile("Indian accent"))
+            hindi = manager.find_profile("Hindi")
+        self.assertEqual(hindi["language"], "Hindi")
 
     def test_voice_catalogue_metadata_distinguishes_indian_hindi(self):
         with tempfile.TemporaryDirectory() as root:
