@@ -80,16 +80,21 @@ class SystemMonitor:
 
     def _gpu_info(self):
         try:
+            run_options = {
+                "capture_output": True,
+                "text": True,
+                "timeout": 1.5,
+                "check": True,
+            }
+            if os.name == "nt":
+                run_options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             result = self._run(
                 [
                     "nvidia-smi",
                     "--query-gpu=name,memory.total,memory.used,utilization.gpu",
                     "--format=csv,noheader,nounits",
                 ],
-                capture_output=True,
-                text=True,
-                timeout=1.5,
-                check=True,
+                **run_options,
             )
             line = next((line for line in str(result.stdout or "").splitlines() if line.strip()), "")
             if not line:
