@@ -141,7 +141,8 @@ def initialize():
         existing = db.execute("SELECT id FROM conversations ORDER BY id LIMIT 1").fetchone()
         if existing is None:
             now = datetime.now(timezone.utc).isoformat()
-            title = "Previous conversations"
+            old_messages = int(db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+            title = "Previous conversations" if old_messages else "New chat"
             cursor = db.execute(
                 "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
                 (title, now, now),
