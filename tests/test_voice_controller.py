@@ -1,4 +1,6 @@
+import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -17,6 +19,40 @@ class SpeechControllerTests(unittest.TestCase):
             with patch.object(controller, "_run_windows") as windows:
                 controller._run()
         windows.assert_called_once_with()
+
+    def test_piper_synthesis_failure_requeues_text_for_windows_fallback(self):
+        with tempfile.TemporaryDirectory() as root:
+            controller = SpeechController(
+                engine_mode="auto",
+                piper_voice_id="en_US-amy-medium",
+                piper_models_dir=root,
+            )
+            model = Path(root) / "en_US-amy-medium.onnx"
+            config = Path(root) / "en_US-amy-medium.onnx.json"
+            model.write_bytes(b"model")
+            config.write_text("{}", encoding="utf-8")
+            controller._queue.put("Fallback this utterance")
+
+            class BrokenVoice:
+                @staticmethod
+                def load(_path):
+                    return BrokenVoice()
+
+                def synthesize_wav(self, *_args, **_kwargs):
+                    raise RuntimeError("synthetic Piper failure")
+
+            fake_piper = types.ModuleType("piper")
+            fake_piper.PiperVoice = BrokenVoice
+            fake_piper.SynthesisConfig = lambda **kwargs: kwargs
+            fake_winsound = types.SimpleNamespace(
+                SND_FILENAME=1, SND_ASYNC=2, SND_PURGE=4,
+                PlaySound=lambda *_args, **_kwargs: None,
+            )
+            with patch.dict(sys.modules, {"piper": fake_piper, "winsound": fake_winsound}):
+                with patch.object(controller, "_run_windows") as windows:
+                    controller._run()
+            windows.assert_called_once_with()
+            self.assertEqual(controller._queue.get_nowait(), "Fallback this utterance")
 
     def test_windows_mode_does_not_attempt_piper(self):
         with tempfile.TemporaryDirectory() as root:
