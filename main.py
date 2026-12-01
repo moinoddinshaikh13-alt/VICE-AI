@@ -851,8 +851,10 @@ class ViceApp:
             save_config_updates({"voice_rate": rate})
             self.cfg["voice_rate"] = rate
             self.voice_status_var.set(f"Speaking speed saved: {rate} WPM.")
+            return True
         except Exception as exc:
             self._append("Vice", f"Could not update speaking speed: {exc}")
+            return False
 
 
     def _save_voice_style(self, _event=None):
@@ -873,15 +875,17 @@ class ViceApp:
             self.cfg["voice_style"] = style
             self.voice_style_var.set(style.title())
             self.voice_status_var.set(f"Speaking style saved: {style.title()}.")
+            return True
         except Exception as exc:
             self._append("Vice", f"Could not update speaking style: {exc}")
+            return False
 
     def _handle_voice_command(self, command):
         action = command.get("action")
         if action == "style":
             self.voice_style_var.set(str(command.get("style", "natural")).title())
-            self._save_voice_style()
-            self._append("Vice", f"Speaking style set to {self.voice_style_var.get()}.")
+            if self._save_voice_style():
+                self._append("Vice", f"Speaking style set to {self.voice_style_var.get()}.")
             return
         if action == "language":
             language = str(command.get("language", "")).strip()
@@ -900,8 +904,8 @@ class ViceApp:
             rate = command.get("rate", current + command.get("delta", 0))
             rate = max(120, min(220, int(rate)))
             self.voice_rate_var.set(rate)
-            self._save_voice_rate()
-            self._append("Vice", f"Speaking speed set to {rate}.")
+            if self._save_voice_rate():
+                self._append("Vice", f"Speaking speed set to {rate}.")
             return
         if action == "default":
             settings = {
