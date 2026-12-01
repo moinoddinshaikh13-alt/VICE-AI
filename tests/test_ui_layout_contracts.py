@@ -12,11 +12,11 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         cls.ui_source = (ROOT / "vice" / "jarvis_ui.py").read_text(encoding="utf-8")
 
     def test_main_sidebar_is_minimal_and_new_chat_stays_in_chats(self):
-        self.assertIn('button(nav, "◎  VOICE CORE"', self.main_source)
-        self.assertIn('button(nav, "▤  CHATS"', self.main_source)
-        self.assertIn('button(nav, "⌘  QUICK TOOLS"', self.main_source)
+        self.assertIn('button(nav, "◎   VOICE CORE"', self.main_source)
+        self.assertIn('button(nav, "▤   CHATS"', self.main_source)
+        self.assertIn('button(nav, "⌘   QUICK TOOLS"', self.main_source)
         self.assertNotIn('button(nav, "＋   NEW CHAT"', self.main_source)
-        self.assertIn('text="New chat"', self.main_source)
+        self.assertIn('text="+  New chat"', self.main_source)
 
     def test_response_panel_is_scrollable_and_animated(self):
         self.assertIn("self.response_transcript = JarvisTranscript", self.main_source)
@@ -44,7 +44,8 @@ class DesktopUILayoutContractTests(unittest.TestCase):
 
     def test_bottom_duplicate_presets_are_not_recreated(self):
         self.assertNotIn("presets = tk.Frame(controls", self.main_source)
-        self.assertIn('("/apps")', self.main_source)
+        self.assertIn('("Applications", "/apps")', self.main_source)
+        self.assertIn('("Reminders", "/reminders")', self.main_source)
 
 
 if __name__ == "__main__":
