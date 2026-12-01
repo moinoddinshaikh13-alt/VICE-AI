@@ -56,6 +56,16 @@ class ModelRouterTests(unittest.TestCase):
         self.assertEqual(select_model_for_request(request, self.config, client, mode="quick"), "fast:1b")
         self.assertFalse(should_use_think(request, "quick"))
 
+    def test_model_discovery_failure_falls_back_to_default(self):
+        class OfflineClient(FakeClient):
+            def available_models(self):
+                raise RuntimeError("Ollama unavailable")
+        client = OfflineClient({"fast:1b", "reason:7b"})
+        self.assertEqual(
+            select_model_for_request("Please analyze this design", self.config, client),
+            "fast:1b",
+        )
+
     def test_missing_reasoning_model_falls_back_to_fast(self):
         client = FakeClient({"fast:1b"})
         self.assertEqual(select_model_for_request("Please analyze this design", self.config, client), "fast:1b")
