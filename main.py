@@ -161,7 +161,7 @@ class ViceApp:
         self.resume_btn=ttk.Button(header,text="Resume",style="Tool.TButton",command=self._resume,state="disabled"); self.resume_btn.pack(side="right",padx=(0,7))
         hero=tk.Frame(main,background="#050b13",highlightthickness=1,highlightbackground="#10384b"); hero.pack(fill="x",pady=(7,9))
         self.orb=JarvisOrb(hero,background="#050b13"); self.orb.pack(fill="x",padx=10,pady=(4,0))
-        self.hero_caption=tk.Label(hero,text="VICE IS READY  ·  TYPE A MESSAGE OR USE VOICE INPUT",background="#050b13",foreground="#70b9ce",font=("Segoe UI",8,"bold"))
+        self.hero_caption=tk.Label(hero,text="VICE IS READY  ·  SAY 'VICE' OR PRESS LISTEN",background="#050b13",foreground="#70b9ce",font=("Segoe UI",8,"bold"))
         self.hero_caption.pack(pady=(0,7))
         telemetry=tk.Frame(main,background=self.colors["app"])
         telemetry.pack(fill="x",pady=(0,8))
@@ -194,7 +194,7 @@ class ViceApp:
                        activebackground=self.colors["app"], activeforeground=self.colors["accent"],
                        selectcolor="#10283a", bd=0, highlightthickness=0,
                        font=("Segoe UI", 8)).pack(side="left", padx=(10, 3))
-        ttk.Label(tools,text="Ctrl + Enter to send  ·  Wake word is opt-in",style="Muted.TLabel").pack(side="right",padx=4)
+        ttk.Label(tools,text="HANDS-FREE VOICE ASSISTANT  ·  WAKE WORD IS OPT-IN",style="Muted.TLabel").pack(side="right",padx=4)
 
     def _set_assistant_mode(self,mode,caption=None):
         if hasattr(self,"orb"): self.orb.set_mode(mode)
