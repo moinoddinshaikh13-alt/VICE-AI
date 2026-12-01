@@ -36,6 +36,34 @@ PIPER_VOICES = {
         "name": "Priyamvada", "language": "Hindi", "accent": "Indian",
         "gender": "Female", "style": "Natural",
     },
+    "hi_IN-rohan-medium": {
+        "name": "Rohan", "language": "Hindi", "accent": "Indian",
+        "gender": "Male", "style": "Natural",
+    },
+    "ml_IN-arjun-medium": {
+        "name": "Arjun", "language": "Malayalam", "accent": "Indian",
+        "gender": "Male", "style": "Natural",
+    },
+    "ml_IN-meera-medium": {
+        "name": "Meera", "language": "Malayalam", "accent": "Indian",
+        "gender": "Female", "style": "Natural",
+    },
+    "mr_IN-google-medium": {
+        "name": "Google", "language": "Marathi", "accent": "Indian",
+        "gender": "Unspecified", "style": "Natural",
+    },
+    "te_IN-maya-medium": {
+        "name": "Maya", "language": "Telugu", "accent": "Indian",
+        "gender": "Female", "style": "Natural",
+    },
+    "te_IN-padmavathi-medium": {
+        "name": "Padmavathi", "language": "Telugu", "accent": "Indian",
+        "gender": "Female", "style": "Natural",
+    },
+    "te_IN-venkatesh-medium": {
+        "name": "Venkatesh", "language": "Telugu", "accent": "Indian",
+        "gender": "Male", "style": "Natural",
+    },
 }
 
 SAMPLE_TEXT = "Hello, I'm VICE. How can I help you today?"
@@ -169,6 +197,9 @@ class VoiceManager:
             "british": "en_GB-alba-medium",
             "british accent": "en_GB-alba-medium",
             "hindi": "hi_IN-priyamvada-medium",
+            "malayalam": "ml_IN-meera-medium",
+            "marathi": "mr_IN-google-medium",
+            "telugu": "te_IN-maya-medium",
         }
         preferred = aliases.get(value)
         if preferred:
@@ -260,6 +291,9 @@ def parse_voice_command(message: str):
     style = re.fullmatch(r"(?:please\\s+)?(?:speak|talk) (?:in )?(?:a )?(natural|friendly|professional|calm)(?: style| tone)?", lower)
     if style:
         return {"action": "style", "style": style.group(1)}
+    language = re.fullmatch(r"(?:please\\s+)?(?:use|speak in|switch to) (hindi|malayalam|marathi|telugu)(?: voice| language)?", lower)
+    if language:
+        return {"action": "select", "query": language.group(1)}
     gender = re.fullmatch(r"(?:please\\s+)?(?:use|switch to|change to) (?:a )?(male|female) voice", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
