@@ -23,9 +23,13 @@ class PermissionPolicyTests(unittest.TestCase):
         self.assertTrue(requires_confirmation("open_url", explicitly_requested=False))
 
     def test_unknown_actions_default_to_confirmation(self):
-        self.assertTrue(requires_confirmation("send_email"))
-        self.assertTrue(requires_confirmation("enable_camera"))
-        self.assertTrue(requires_confirmation("browser_click"))
+        for operation in (
+            "send_email", "enable_camera", "enable_microphone", "share_screen",
+            "browser_join_meeting", "submit_form", "make_payment", "browser_allow_domain",
+            "browser_click",
+        ):
+            with self.subTest(operation=operation):
+                self.assertTrue(requires_confirmation(operation))
 
 
 if __name__ == "__main__":
