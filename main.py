@@ -112,10 +112,10 @@ class ViceApp:
         self._last_system_snapshot = {}
         root.title("VICE AI — Voice-Activated Workspace")
         root.geometry("1360x820")
-        root.minsize(1080, 680)
+        root.minsize(800, 560)
         self._build()
         self._load_history()
-        self._append("Vice", "I'm Vice. Local chat is ready when Ollama is running. Type /help or use the quick actions on the left. Wake word is OFF until you explicitly enable it.")
+        self.hero_caption.configure(text='VICE IS READY  ·  SAY "VICE" OR PRESS LISTEN')
         self.root.after(10000, self._poll_reminders)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
@@ -220,6 +220,8 @@ class ViceApp:
                                    bg="#102018", fg="#9ba99f", padx=9, pady=5,
                                    font=("JetBrains Mono", 7, "bold"))
         self.wake_badge.pack(side="left", padx=(4, 0), pady=13)
+        self.wake_badge.configure(cursor="hand2")
+        self.wake_badge.bind("<Button-1>", lambda _event: self._toggle_wakeword())
 
         header_right = tk.Frame(header, bg="#0b120d")
         header_right.pack(side="right", fill="y", padx=(5, 12))
@@ -237,27 +239,33 @@ class ViceApp:
         self.model_selector.bind("<<ComboboxSelected>>", self._on_model_selected)
         self.model_selector.bind("<Button-1>", lambda _event: self._refresh_model_options())
 
-        self.think_btn = button(header_right, "THINK: OFF",
-                                lambda: self._show_coming_soon("Qwen think-mode control"),
-                                kind="quiet", padx=8, pady=7)
-        self.think_btn.pack(side="left", padx=3, pady=9)
-        button(header_right, "UNLOAD VRAM", lambda: self._show_coming_soon("VRAM/model unloading"),
-               kind="danger", padx=8, pady=7).pack(side="left", padx=3, pady=9)
+        # Planned think-mode and VRAM controls remain accessible in the overflow menu.
 
-        # Four-stage pipeline remains visible across the desktop header.
-        pipeline = tk.Frame(header, bg="#0b120d")
-        pipeline.pack(side="left", fill="both", expand=True, padx=5)
+        # Compact live telemetry replaces the decorative four-stage pipeline.
         self.pipeline_labels = []
-        stages = ('1. WAKE WORD "VICE"', "2. SPEECH-TO-TEXT", "3. OLLAMA LLM", "4. SPEECH OUTPUT")
-        for index, label in enumerate(stages):
-            stage = tk.Label(pipeline, text=label, bg="#101a13", fg="#81958a",
-                             font=("JetBrains Mono", 7, "bold"), padx=7, pady=6,
-                             highlightthickness=1, highlightbackground="#172b1e")
-            stage.pack(side="left", padx=2, pady=13)
-            self.pipeline_labels.append(stage)
-            if index < len(stages) - 1:
-                tk.Label(pipeline, text="›", bg="#0b120d", fg="#456452",
-                         font=("JetBrains Mono", 10, "bold")).pack(side="left")
+        self.header_metrics_var = tk.StringVar(
+            value="CPU  --   GPU  --   RAM  --   VRAM  --   ↓ -- Mbps   ↑ -- Mbps"
+        )
+        metrics = tk.Frame(header, bg="#0b120d")
+        metrics.pack(side="left", fill="both", expand=True, padx=8)
+        self.header_metrics_label = tk.Label(
+            metrics, textvariable=self.header_metrics_var, bg="#101a13",
+            fg="#9bffc7", font=("JetBrains Mono", 8, "bold"),
+            padx=8, pady=7, anchor="center"
+        )
+        self.header_metrics_label.pack(fill="x", expand=True, pady=12)
+        more_menu = tk.Menu(
+            self.root, tearoff=False, bg="#0b120d", fg="#c8d8ce",
+            activebackground="#174d35", activeforeground="#00ff88",
+            borderwidth=1, relief="solid", font=("JetBrains Mono", 8)
+        )
+        more_menu.add_command(label="Think mode (planned)",
+            command=lambda: self._show_coming_soon("Qwen think-mode control"))
+        more_menu.add_command(label="Unload VRAM (planned)",
+            command=lambda: self._show_coming_soon("VRAM/model unloading"))
+        button(header_right, "⋯", lambda: more_menu.tk_popup(
+            self.root.winfo_pointerx(), self.root.winfo_pointery()
+        ), kind="quiet", padx=8, pady=7).pack(side="left", padx=3, pady=9)
 
         # Main desktop workspace: fixed sidebar, expandable voice workspace, optional utility drawer.
         body = tk.Frame(self.root, bg=self.colors["app"])
@@ -280,61 +288,18 @@ class ViceApp:
                kind="primary", padx=12, pady=10).pack(fill="x", pady=3)
         button(nav, "▤   CHATS", self._open_chats,
                kind="normal", padx=12, pady=10).pack(fill="x", pady=3)
-        button(nav, "＋   NEW CHAT", self._new_chat_from_sidebar,
-               kind="quiet", padx=12, pady=9).pack(fill="x", pady=3)
+        # New chat is available inside the Chats workspace.
         button(nav, "⌘   QUICK TOOLS", self._show_quick_tools,
                kind="normal", padx=12, pady=9).pack(fill="x", pady=3)
 
-        recent_header = tk.Frame(sidebar, bg=self.colors["sidebar"])
-        self.sidebar_recent_header = recent_header
-        recent_header.pack(fill="x", padx=14, pady=(15, 5))
-        tk.Label(recent_header, text="RECENT CHATS", bg=self.colors["sidebar"],
-                 fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(side="left")
-        tk.Label(recent_header, text="LOCAL", bg=self.colors["sidebar"],
-                 fg="#4f6858", font=("JetBrains Mono", 7)).pack(side="right")
-        recent_wrap = tk.Frame(sidebar, bg=self.colors["sidebar"])
-        self.sidebar_recent_wrap = recent_wrap
-        recent_wrap.pack(fill="both", expand=True, padx=10, pady=(0, 8))
-        self.recent_chat_listbox = tk.Listbox(
-            recent_wrap, bg="#080e0a", fg="#b9cbbf", selectbackground="#174d35",
-            selectforeground="#eafff1", relief="flat", highlightthickness=0,
-            activestyle="none", font=("Segoe UI", 8), height=8
-        )
-        recent_scroll = ttk.Scrollbar(recent_wrap, orient="vertical",
-                                      command=self.recent_chat_listbox.yview)
-        self.recent_chat_listbox.configure(yscrollcommand=recent_scroll.set)
-        self.recent_chat_listbox.pack(side="left", fill="both", expand=True)
-        recent_scroll.pack(side="right", fill="y")
-        self.recent_chat_listbox.bind("<<ListboxSelect>>", self._select_recent_chat)
-
-        toggles = tk.Frame(sidebar, bg="#070c08", highlightthickness=1,
-                           highlightbackground="#14291b")
-        self.sidebar_toggles = toggles
-        toggles.pack(fill="x", side="bottom", padx=9, pady=10)
-        tk.Label(toggles, text="SYSTEM TOGGLES", bg="#070c08", fg="#71877a",
-                 font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=9, pady=(9, 5))
-        self.wake_btn = button(toggles, 'ENABLE WAKE WORD "VICE"',
-                               self._toggle_wakeword, kind="quiet", padx=8, pady=7)
-        self.wake_btn.pack(fill="x", padx=7, pady=(0, 7))
-        self.auto_unload_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            toggles, text="Auto-Unload (planned)", variable=self.auto_unload_var,
-            state="disabled", bg="#070c08", fg="#71877a", disabledforeground="#71877a",
-            activebackground="#070c08", selectcolor="#102018", font=("Segoe UI", 8),
-            anchor="w"
-        ).pack(fill="x", padx=8, pady=2)
-        self.wake_chime_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            toggles, text="Wake Chime (planned)", variable=self.wake_chime_var,
-            state="disabled", bg="#070c08", fg="#71877a", disabledforeground="#71877a",
-            activebackground="#070c08", selectcolor="#102018", font=("Segoe UI", 8),
-            anchor="w"
-        ).pack(fill="x", padx=8, pady=(2, 9))
-
+        # Main navigation stays deliberately minimal.
+        self.sidebar_recent_header = None
+        self.sidebar_recent_wrap = None
+        self.recent_chat_listbox = None
+        self.sidebar_toggles = None
         self.sidebar_compact_frame = tk.Frame(sidebar, bg=self.colors["sidebar"])
         for icon, command in (("◎", self._show_voice_core), ("▤", self._open_chats),
-                              ("＋", self._new_chat_from_sidebar), ("⌘", self._show_quick_tools),
-                              ("▥", self._toggle_system_monitor)):
+                              ("⌘", self._show_quick_tools)):
             tk.Button(
                 self.sidebar_compact_frame, text=icon, command=command,
                 bg="#080e0a", fg="#00ff88", activebackground="#174d35",
@@ -343,14 +308,14 @@ class ViceApp:
                 padx=8, pady=10
             ).pack(fill="x", padx=8, pady=5)
 
-        # Central Voice Core — the Orb remains the dominant element.
+        # Voice Core stage: centred Orb at rest, split Orb + scrollable response panel while active.
         self.main_workspace = tk.Frame(body, bg=self.colors["app"])
         self.main_workspace.grid(row=0, column=1, sticky="nsew")
         self.main_workspace.grid_rowconfigure(1, weight=1)
         self.main_workspace.grid_columnconfigure(0, weight=1)
 
         top_status = tk.Frame(self.main_workspace, bg=self.colors["app"])
-        top_status.grid(row=0, column=0, sticky="ew", padx=18, pady=(14, 5))
+        top_status.grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 3))
         self.device_badge_var = tk.StringVar(value="DETECTING HOST DEVICE...")
         tk.Label(top_status, textvariable=self.device_badge_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8), padx=9, pady=6,
@@ -367,47 +332,49 @@ class ViceApp:
                  padx=7, pady=5).pack(side="right", padx=5)
 
         stage = tk.Frame(self.main_workspace, bg=self.colors["app"])
-        stage.grid(row=1, column=0, sticky="nsew", padx=18, pady=4)
-        stage.grid_columnconfigure(0, weight=1)
+        stage.grid(row=1, column=0, sticky="nsew", padx=14, pady=4)
+        self.stage = stage
         stage.grid_rowconfigure(0, weight=1)
+        stage.grid_columnconfigure(0, weight=1)
+        stage.grid_columnconfigure(1, weight=0)
 
         hero = tk.Frame(stage, bg="#050806", highlightthickness=1,
                         highlightbackground="#174d35")
-        hero.grid(row=0, column=0, sticky="nsew")
+        hero.grid(row=0, column=0, columnspan=2, sticky="nsew")
+        self.hero = hero
         self.orb = JarvisOrb(hero, background="#050806")
-        self.orb.pack(fill="both", expand=True, padx=10, pady=(5, 0))
+        self.orb.pack(fill="both", expand=True, padx=8, pady=(5, 0))
         self.hero_caption = tk.Label(
             hero, text='VICE IS READY  ·  SAY "VICE" OR PRESS LISTEN',
             bg="#050806", fg="#79dba5", font=("JetBrains Mono", 8, "bold")
         )
         self.hero_caption.pack(pady=(0, 9))
 
-        # Transcript / action feedback panel.
-        transcript = tk.Frame(self.main_workspace, bg="#0b120d",
-                              highlightthickness=1, highlightbackground="#174d35")
-        transcript.grid(row=2, column=0, sticky="ew", padx=18, pady=(5, 7))
-        transcript_header = tk.Frame(transcript, bg="#0b120d")
-        transcript_header.pack(fill="x", padx=13, pady=(9, 2))
-        tk.Label(transcript_header, text="LIVE VOICE ACTIVITY",
-                 bg="#0b120d", fg="#00ff88",
-                 font=("JetBrains Mono", 8, "bold")).pack(side="left")
-        self.action_confirm_var = tk.StringVar(value="READY")
-        tk.Label(transcript_header, textvariable=self.action_confirm_var,
-                 bg="#102018", fg="#9bffc7", padx=7, pady=3,
-                 font=("JetBrains Mono", 7, "bold")).pack(side="right")
-        self.live_activity_var = tk.StringVar(
-            value='Say "VICE" followed by your task, or press Listen to speak.'
+        self.response_panel = tk.Frame(
+            stage, bg="#0A1710", highlightthickness=1,
+            highlightbackground="#237B53"
         )
-        tk.Label(transcript, textvariable=self.live_activity_var,
-                 bg="#0b120d", fg="#e5f2e9", font=("Segoe UI", 10),
-                 justify="left", anchor="w", wraplength=900
-        ).pack(fill="x", padx=13, pady=(3, 12))
+        response_head = tk.Frame(self.response_panel, bg="#0D2016")
+        response_head.pack(fill="x", padx=9, pady=(9, 5))
+        tk.Label(response_head, text="VICE RESPONSE", bg="#0D2016",
+                 fg="#7CF5BA", font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=8, pady=5)
+        ttk.Button(response_head, text="×", style="Tool.TButton",
+                   command=self._close_response_panel).pack(side="right", padx=3, pady=2)
+        self.response_transcript = JarvisTranscript(self.response_panel, background="#08120C")
+        self.response_transcript.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self.response_panel.grid_remove()
+        self.response_panel_visible = False
+        self.response_panel_dismissed = False
 
-        # Voice controls and typed voice-command fallback.
+        self.live_activity_var = tk.StringVar(value='Say "VICE" followed by your task, or press Listen.')
+        self.action_confirm_var = tk.StringVar(value="READY")
+
+        # Keep all essential voice controls and typed fallback; redundant Quick Tools presets
+        # are removed from the bottom because those same actions remain in Quick Tools.
         controls = tk.Frame(self.main_workspace, bg=self.colors["app"])
-        controls.grid(row=3, column=0, sticky="ew", padx=18, pady=(2, 14))
+        controls.grid(row=2, column=0, sticky="ew", padx=14, pady=(2, 10))
         voice_row = tk.Frame(controls, bg=self.colors["app"])
-        voice_row.pack(fill="x", pady=(0, 7))
+        voice_row.pack(fill="x", pady=(0, 6))
         self.listen_btn = button(voice_row, "🎙  LISTEN", self._listen,
                                  kind="primary", padx=14, pady=9)
         self.listen_btn.pack(side="left", padx=(0, 5))
@@ -426,7 +393,7 @@ class ViceApp:
 
         command_row = tk.Frame(controls, bg="#0b120d",
                                highlightthickness=1, highlightbackground="#174d35")
-        command_row.pack(fill="x", pady=(0, 7))
+        command_row.pack(fill="x")
         tk.Label(command_row, text='"VICE,', bg="#0b120d", fg="#00ff88",
                  font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=(11, 5), pady=8)
         self.voice_command_entry = tk.Entry(
@@ -437,17 +404,6 @@ class ViceApp:
         self.voice_command_entry.bind("<Return>", lambda _event: self._submit_voice_command())
         button(command_row, "RUN  ↵", self._submit_voice_command,
                kind="quiet", padx=12, pady=7).pack(side="right", padx=5, pady=4)
-
-        presets = tk.Frame(controls, bg=self.colors["app"])
-        presets.pack(fill="x")
-        for label, command in (
-            ("＋ ADD TASK", "/reminders"),
-            ("▥ SYSTEM STATUS", "/system"),
-            ("⌁ NETWORK", "/network"),
-            ("▣ APPLICATIONS", "/apps"),
-        ):
-            button(presets, label, lambda value=command: self._quick_command(value),
-                   kind="quiet", padx=9, pady=6).pack(side="left", padx=(0, 5))
 
         # Optional right utility drawer. It is present in the layout but hidden by default.
         self.right_drawer = tk.Frame(body, bg=self.colors["sidebar"], width=300,
@@ -503,6 +459,22 @@ class ViceApp:
         tk.Label(engine_card, text="STT  ·  Vosk (current) / Faster-Whisper (planned)\\nTTS  ·  pyttsx3 (current) / Piper (planned)",
                  bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
                  justify="left").pack(anchor="w", padx=10, pady=(0, 9))
+
+        tk.Label(drawer_body, text="VOICE CONTROLS", bg=self.colors["sidebar"],
+                 fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(2, 6))
+        self.wake_btn = ttk.Button(drawer_body, text='ENABLE WAKE WORD "VICE"',
+                                   style="Tool.TButton", command=self._toggle_wakeword)
+        self.wake_btn.pack(fill="x", pady=(0, 5))
+        self.auto_unload_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(drawer_body, text="Auto-Unload (planned)", variable=self.auto_unload_var,
+                       state="disabled", bg=self.colors["sidebar"], fg="#71877a",
+                       disabledforeground="#71877a", activebackground=self.colors["sidebar"],
+                       selectcolor="#102018", font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=2)
+        self.wake_chime_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(drawer_body, text="Wake Chime (planned)", variable=self.wake_chime_var,
+                       state="disabled", bg=self.colors["sidebar"], fg="#71877a",
+                       disabledforeground="#71877a", activebackground=self.colors["sidebar"],
+                       selectcolor="#102018", font=("Segoe UI", 8), anchor="w").pack(fill="x", pady=(2, 8))
 
         tk.Label(drawer_body, text="SYSTEM ACTIONS", bg=self.colors["sidebar"],
                  fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(2, 6))
@@ -573,24 +545,18 @@ class ViceApp:
 
         self._refresh_chat_list()
         self._refresh_model_options()
-        self._monitor_after_id = self.root.after(900, self._poll_system_monitor)
+        self._monitor_after_id = self.root.after(1000, self._poll_system_monitor)
 
     def _toggle_sidebar(self):
         if not self.sidebar_collapsed:
             self.sidebar_nav.pack_forget()
-            self.sidebar_recent_header.pack_forget()
-            self.sidebar_recent_wrap.pack_forget()
-            self.sidebar_toggles.pack_forget()
-            self.sidebar.configure(width=72)
+            self.sidebar.configure(width=68)
             self.sidebar_compact_frame.pack(fill="both", expand=True, pady=12)
             self.sidebar_collapsed = True
         else:
             self.sidebar_compact_frame.pack_forget()
             self.sidebar.configure(width=238)
-            self.sidebar_toggles.pack(fill="x", side="bottom", padx=9, pady=10)
             self.sidebar_nav.pack(fill="x", padx=12, pady=(16, 8))
-            self.sidebar_recent_header.pack(fill="x", padx=14, pady=(15, 5))
-            self.sidebar_recent_wrap.pack(fill="both", expand=True, padx=10, pady=(0, 8))
             self.sidebar_collapsed = False
 
     def _show_voice_core(self):
@@ -734,7 +700,7 @@ class ViceApp:
 
             threading.Thread(target=worker, name="VICE-SystemMonitor", daemon=True).start()
         try:
-            self._monitor_after_id = self.root.after(2500, self._poll_system_monitor)
+            self._monitor_after_id = self.root.after(1000, self._poll_system_monitor)
         except tk.TclError:
             self._monitor_after_id = None
 
@@ -771,7 +737,17 @@ class ViceApp:
             self.network_var.set("↓ Sampling...     ↑ Sampling...")
         else:
             self.network_var.set(f"↓ {down:.1f} Mbps     ↑ {up:.1f} Mbps")
-        self.monitor_status_var.set("LIVE  ·  REFRESHES EVERY 2.5 SECONDS")
+        self.monitor_status_var.set("LIVE  ·  REFRESHES EVERY 1 SECOND")
+        if hasattr(self, "header_metrics_var"):
+            def compact(value):
+                return "N/A" if value is None else f"{value:.0f}%"
+            down_text = "--" if down is None else f"{down:.1f}"
+            up_text = "--" if up is None else f"{up:.1f}"
+            self.header_metrics_var.set(
+                f"CPU {compact(values['cpu'])}   GPU {compact(values['gpu'])}   "
+                f"RAM {compact(values['ram'])}   VRAM {compact(values['vram'])}   "
+                f"↓ {down_text}  ↑ {up_text} Mbps"
+            )
 
         device = snapshot.get("device_name") or "Unknown device"
         hostname = snapshot.get("hostname") or "Unknown host"
@@ -796,20 +772,42 @@ class ViceApp:
             f"{vram_used:.0f} / {vram_total:.0f} MB" if vram_used is not None and vram_total else "Unavailable"
         )
 
+    def _show_response_panel(self):
+        if getattr(self, "chat_window", None) and self.chat_window and self.chat_window.winfo_exists():
+            return
+        if getattr(self, "response_panel_dismissed", False):
+            return
+        if not getattr(self, "response_panel_visible", False):
+            self.hero.grid_configure(column=0, columnspan=1)
+            self.stage.grid_columnconfigure(0, weight=1)
+            self.stage.grid_columnconfigure(1, weight=1)
+            self.response_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
+            self.response_panel_visible = True
+            self.response_panel.lift()
+
+    def _hide_response_panel(self):
+        if getattr(self, "response_panel_visible", False):
+            self.response_panel.grid_remove()
+            self.hero.grid_configure(column=0, columnspan=2)
+            self.stage.grid_columnconfigure(0, weight=1)
+            self.stage.grid_columnconfigure(1, weight=0)
+            self.response_panel_visible = False
+
+    def _close_response_panel(self):
+        self.response_panel_dismissed = True
+        self._hide_response_panel()
+
     def _set_assistant_mode(self, mode, caption=None):
         if hasattr(self, "orb"):
             self.orb.set_mode(mode)
         if caption and hasattr(self, "hero_caption"):
             self.hero_caption.configure(text=caption)
-        if hasattr(self, "pipeline_labels"):
-            active_index = (0 if getattr(self, "wake_enabled", False) else -1) if mode == "idle" else {"listening": 1, "thinking": 2, "speaking": 3}.get(mode, -1)
-            for index, label in enumerate(self.pipeline_labels):
-                active = index == active_index
-                label.configure(
-                    bg="#103b29" if active else "#101a13",
-                    fg="#00ff88" if active else "#81958a",
-                    highlightbackground="#00ff88" if active else "#172b1e",
-                )
+        if mode == "idle":
+            self._hide_response_panel()
+            self.response_panel_dismissed = False
+        else:
+            self.response_panel_dismissed = False
+            self._show_response_panel()
         if hasattr(self, "action_confirm_var"):
             self.action_confirm_var.set(mode.upper())
 
@@ -865,7 +863,10 @@ class ViceApp:
             selectforeground="#eafff1", relief="flat", highlightthickness=0,
             activestyle="none", font=("Segoe UI", 9)
         )
-        self.chat_listbox.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        chat_scroll = ttk.Scrollbar(sidebar, orient="vertical", command=self.chat_listbox.yview)
+        self.chat_listbox.configure(yscrollcommand=chat_scroll.set)
+        self.chat_listbox.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=(0, 8))
+        chat_scroll.pack(side="right", fill="y", padx=(0, 8), pady=(0, 8))
         self.chat_listbox.bind("<<ListboxSelect>>", self._select_chat)
         actions = tk.Frame(sidebar, bg=self.colors["sidebar"])
         actions.pack(fill="x", padx=8, pady=(0, 9))
@@ -904,17 +905,6 @@ class ViceApp:
     def _refresh_chat_list(self):
         items = database.list_conversations()
         self._recent_chat_rows = items
-        if hasattr(self, "recent_chat_listbox") and self.recent_chat_listbox.winfo_exists():
-            self.recent_chat_listbox.delete(0, "end")
-            for item in items[:30]:
-                self.recent_chat_listbox.insert("end", str(item["title"])[:32])
-            selected_recent = next(
-                (i for i, item in enumerate(items[:30]) if item["id"] == self.current_conversation_id),
-                None
-            )
-            if selected_recent is not None:
-                self.recent_chat_listbox.selection_clear(0, "end")
-                self.recent_chat_listbox.selection_set(selected_recent)
         if not self.chat_listbox or not self.chat_listbox.winfo_exists():
             return
         self._chat_rows = items
@@ -929,9 +919,16 @@ class ViceApp:
     def _load_history(self):
         if not self.chat:
             return
-        self.chat.clear()
-        for item in recent_messages(100, self.current_conversation_id):
-            self.chat.add_message(item["role"].capitalize(), item["content"], markdown_segments(item["content"]))
+        self.chat.begin_batch()
+        try:
+            self.chat.clear()
+            for item in recent_messages(100, self.current_conversation_id):
+                self.chat.add_message(
+                    item["role"].capitalize(), item["content"],
+                    markdown_segments(item["content"])
+                )
+        finally:
+            self.chat.end_batch()
 
     def _select_chat(self, _event=None):
         if not self.chat_listbox:
@@ -993,6 +990,10 @@ class ViceApp:
         value = str(text)
         if self.chat and self.chat_window and self.chat_window.winfo_exists():
             self.chat.add_message(who, value, markdown_segments(value))
+        elif hasattr(self, "response_transcript") and self.response_transcript.winfo_exists():
+            self.response_panel_dismissed = False
+            self._show_response_panel()
+            self.response_transcript.add_message(who, value, markdown_segments(value))
         if hasattr(self, "live_activity_var"):
             self.live_activity_var.set(f"{who}: {value[:1200]}")
 
@@ -1090,6 +1091,10 @@ class ViceApp:
         self._streaming_active = True
         if self.chat and self.chat_window and self.chat_window.winfo_exists():
             self.chat.begin_stream_message()
+        else:
+            self.response_panel_dismissed = False
+            self._show_response_panel()
+            self.response_transcript.begin_stream_message()
         if hasattr(self, "live_activity_var"):
             self.live_activity_var.set("VICE is thinking...")
 
@@ -1097,6 +1102,8 @@ class ViceApp:
         self._stream_buffer += str(chunk)
         if self.chat and self.chat_window and self.chat_window.winfo_exists():
             self.chat.append_stream_message(chunk)
+        elif hasattr(self, "response_transcript"):
+            self.response_transcript.append_stream_message(chunk)
         if hasattr(self, "live_activity_var"):
             self.live_activity_var.set("VICE: " + self._stream_buffer[-1200:])
 
@@ -1104,6 +1111,8 @@ class ViceApp:
         if self._streaming_active:
             if self.chat and self.chat_window and self.chat_window.winfo_exists():
                 self.chat.finish_stream_message()
+            elif hasattr(self, "response_transcript"):
+                self.response_transcript.finish_stream_message()
             self._streaming_active = False
             if not already_displayed:
                 self._append("Vice", answer)
