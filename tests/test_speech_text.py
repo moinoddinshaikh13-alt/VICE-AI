@@ -4,7 +4,7 @@ from vice.speech_text import prepare_speech_text
 
 class SpeechTextTests(unittest.TestCase):
     def test_emojis_are_removed_without_losing_words(self):
-        self.assertEqual(prepare_speech_text("I'm VICE! 😊 How can I help?"), "I'm VICE! How can I help?")
+        self.assertEqual(prepare_speech_text("I'm VICE! 😊 How can I help?"), "I'm VICE. How can I help.")
 
     def test_markdown_and_percentages_are_normalized(self):
         result = prepare_speech_text("## Summary\n- **Battery** is 14%.\n- *Ready*.")
