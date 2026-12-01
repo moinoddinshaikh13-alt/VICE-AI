@@ -224,6 +224,11 @@ def add_message(role, content, conversation_id=None):
             (role, content, now, int(conversation_id))
         )
         db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, int(conversation_id)))
+        if role == "user":
+            row = db.execute("SELECT title FROM conversations WHERE id=?", (int(conversation_id),)).fetchone()
+            if row and row[0] == "New chat":
+                title = str(content).strip().replace("\\n", " ")[:48] or "New chat"
+                db.execute("UPDATE conversations SET title=? WHERE id=?", (title, int(conversation_id)))
 
 
 def recent_messages(limit=30, conversation_id=None):
