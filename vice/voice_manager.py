@@ -5,6 +5,7 @@ unless install_voice() is explicitly called by the user.
 """
 from __future__ import annotations
 
+import importlib.util
 import os
 import re
 import subprocess
@@ -99,6 +100,12 @@ class VoiceManager:
             self.voices_dir / f"{voice_id}.onnx.json",
         )
 
+    def piper_runtime_available(self) -> bool:
+        try:
+            return importlib.util.find_spec("piper") is not None
+        except (ImportError, ValueError):
+            return False
+
     def is_piper_voice_installed(self, voice_id: str) -> bool:
         try:
             model, config = self.piper_paths(voice_id)
@@ -118,13 +125,14 @@ class VoiceManager:
                     f"{metadata['gender']}"
                 ),
                 "installed": self.is_piper_voice_installed(voice_id),
+                "runtime_available": self.piper_runtime_available(),
                 **metadata,
             })
         profiles.extend(self._windows_voices())
         return profiles
 
     def available_voices(self) -> list[dict]:
-        return [item for item in self.catalogue() if item["installed"]]
+        return [item for item in self.catalogue() if item["installed"] and (item["engine"] != "piper" or item["runtime_available"])]
 
     def _windows_voices(self) -> list[dict]:
         try:
@@ -167,6 +175,8 @@ class VoiceManager:
         model_path, config_path = self.piper_paths(voice_id)
         if model_path.is_file() and config_path.is_file():
             return model_path
+        if not self.piper_runtime_available():
+            raise RuntimeError("Piper is not installed. Run setup_voice_model.bat and opt in to Piper, or install piper-requirements.txt in VICE's virtual environment.")
         self.voices_dir.mkdir(parents=True, exist_ok=True)
         command = [
             sys.executable, "-m", "piper.download_voices", voice_id,
@@ -252,6 +262,8 @@ class VoiceManager:
             model_id = profile_id.split(":", 1)[1]
             if model_id not in PIPER_VOICES:
                 raise ValueError("Unknown VICE Piper voice.")
+            if not self.piper_runtime_available():
+                raise RuntimeError("Piper is not installed. Run setup_voice_model.bat and opt in to Piper.")
             if not self.is_piper_voice_installed(model_id):
                 raise ValueError("This Piper voice is not installed yet. Install it before selecting it.")
             return {
