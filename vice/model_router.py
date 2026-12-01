@@ -57,7 +57,11 @@ def select_model_for_request(
     if desired in {default, client.model}:
         return desired
 
-    installed = client.available_models()
+    try:
+        installed = client.available_models()
+    except Exception:
+        # Discovery failure must not block the normal configured-model path.
+        return default
     if desired in installed:
         return desired
     # A missing optional fast/reasoning model must not prevent a response.
