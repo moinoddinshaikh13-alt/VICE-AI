@@ -472,7 +472,7 @@ def update_recurring_reminder(reminder_id, content, next_due_at, interval_minute
 
 def cancel_recurring_reminder(reminder_id):
     with _db() as db:
-        cur = db.execute("UPDATE recurring_reminders SET status='cancelled' WHERE id=? AND status='active'", (int(reminder_id),))
+        cur = db.execute("UPDATE recurring_reminders SET status='cancelled',paused_at=NULL WHERE id=? AND status='active'", (int(reminder_id),))
         return cur.rowcount > 0
 
 

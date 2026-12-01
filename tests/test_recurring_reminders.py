@@ -68,6 +68,9 @@ class RecurringReminderControlsTests(unittest.TestCase):
     def test_cancel_paused_reminder_and_unknown_ids(self):
         self.assertTrue(database.pause_recurring_reminder(self.reminder_id))
         self.assertTrue(database.cancel_recurring_reminder(self.reminder_id))
+        item = database.list_recurring_reminders()[0]
+        self.assertEqual(item["status"], "cancelled")
+        self.assertFalse(item["paused"])
         self.assertFalse(database.resume_recurring_reminder(self.reminder_id))
         self.assertFalse(database.pause_recurring_reminder(9999))
 
