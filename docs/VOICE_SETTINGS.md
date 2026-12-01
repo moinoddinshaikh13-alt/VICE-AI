@@ -27,7 +27,8 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Modular local voice catalogue for Piper neural voices and installed Windows system voices.
 - Piper is preferred when the selected model and runtime are installed; Windows pyttsx3 remains the fallback.
 - Voice discovery, preview and explicit selection in the existing Settings drawer.
-- Persisted voice engine, selected voice and speaking speed preferences.
+- Persisted voice engine, selected voice, speaking speed and delivery-style preferences.
+- Natural, Friendly, Professional and Calm delivery presets; Piper adjusts pace/voice variation and Windows TTS adjusts pacing.
 - Six selectable offline voice models: US English Amy/Ryan, UK English Alba/Alan, and Hindi (India) Pratham/Priyamvada.
 - Explicit spoken controls for voice name, male/female voice, supported accents, speaking speed and restoring the default voice.
 - Optional Piper voice installation requires an explicit user action; no voice model is downloaded silently.
@@ -35,7 +36,7 @@ This section tracks the conversational-intelligence and voice-first phases from 
 
 ### Known limits and acceptance work
 - Piper's Indian catalogue entries are Hindi voices, not Indian-English accent voices. The UI can also expose an Indian-English Windows voice if one is installed, but does not fabricate one.
-- Pitch adjustment and named emotional speaking styles are not exposed because the current Piper and Windows TTS integration does not provide a consistent cross-engine implementation.
+- Delivery presets adjust pacing and synthesis variation; they are not emotional voice cloning. Pitch adjustment is not exposed because the current Piper and Windows TTS integration does not provide a reliable cross-engine pitch control.
 - Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
 - Run setup_voice_model.bat on the target Windows PC. Vosk and Windows TTS setup remain independent; Piper is installed from piper-requirements.txt only if you opt in. The setup continues with Windows TTS if Piper installation or a voice download fails.
 - To add Piper later, run setup_voice_model.bat again and opt in, or install piper-requirements.txt in VICE's virtual environment. Then use Preview or Use Voice to download an individual catalogue model.
