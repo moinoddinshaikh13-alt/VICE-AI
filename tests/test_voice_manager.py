@@ -76,6 +76,7 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(parse_voice_command("enable think mode"), {"action": "response_mode", "mode": "think"})
         self.assertEqual(parse_voice_command("use an Indian accent"), {"action": "select", "query": "indian accent"})
         self.assertEqual(parse_voice_command("speak in a calm style"), {"action": "style", "style": "calm"})
+        self.assertEqual(parse_voice_command("speak in Marathi"), {"action": "select", "query": "marathi"})
         self.assertIsNone(parse_voice_command("Tell me about voice recognition systems."))
         self.assertIsNone(parse_voice_command("Can you tell me to use a female voice?"))
 
@@ -85,6 +86,16 @@ class VoiceManagerTests(unittest.TestCase):
             self.assertIsNone(manager.find_profile("Indian accent"))
             hindi = manager.find_profile("Hindi")
         self.assertEqual(hindi["language"], "Hindi")
+
+    def test_indian_language_aliases_resolve_to_the_correct_language(self):
+        with tempfile.TemporaryDirectory() as root:
+            manager = VoiceManager(root)
+            marathi = manager.find_profile("Marathi")
+            malayalam = manager.find_profile("Malayalam")
+            telugu = manager.find_profile("Telugu")
+        self.assertEqual(marathi["language"], "Marathi")
+        self.assertEqual(malayalam["language"], "Malayalam")
+        self.assertEqual(telugu["language"], "Telugu")
 
     def test_voice_catalogue_metadata_distinguishes_indian_hindi(self):
         with tempfile.TemporaryDirectory() as root:
