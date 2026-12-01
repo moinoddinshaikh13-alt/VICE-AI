@@ -1,15 +1,14 @@
 """Local VICE diagnostics. Checks configuration and optional capabilities without changing data."""
 import importlib.util
 import json
+import os
 import platform
 import shutil
-import sqlite3
 import sys
-import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .config import ROOT, CONFIG_PATH, database_path
+from .config import ROOT, CONFIG_PATH
 from . import database
 from .voice import inspect_voice_setup
 
@@ -125,11 +124,14 @@ def run_diagnostics(timeout=2.5):
                     f"Local connection failed: {type(exc).__name__}: {exc}"
                 ))
     except Exception as exc:
+        config = {}
         results.append(_check(
             "Configuration", False, f"{type(exc).__name__}: {exc}"
         ))
 
-    db_path = database_path()
+    base = os.environ.get("LOCALAPPDATA")
+    data_dir = Path(base) / "ViceAI" if base else ROOT / "data"
+    db_path = data_dir / "vice.db"
     try:
         if db_path.exists():
             db = database.connect_database(db_path)
@@ -193,9 +195,8 @@ def run_diagnostics(timeout=2.5):
             )
         results.append(_check(label, present, detail, optional=optional))
 
-    model_dir = (
-        ROOT / str(config.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
-        if "config" in locals() else ROOT / "models/vosk-model-small-en-us-0.15"
+    model_dir = ROOT / str(
+        config.get("vosk_model_path", "models/vosk-model-small-en-us-0.15")
     )
     try:
         voice_status = inspect_voice_setup(str(model_dir))
