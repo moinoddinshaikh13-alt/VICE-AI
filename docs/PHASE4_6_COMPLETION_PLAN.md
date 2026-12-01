@@ -16,7 +16,8 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 - [x] Keep automatic retry disabled for every operation.
 - [ ] Record operation-specific verification evidence in workflow history.
 - [ ] Detect stale/incomplete workflow checkpoints and report exact next-safe actions.
-- [ ] Add file, browser, app-launch and desktop-action postcondition tests.
+- [x] Add disposable-filesystem tests for copy/move/rename/create-folder postconditions and copy-corruption detection.
+- [ ] Add browser, app-launch and desktop-action postcondition tests.
 - [ ] Validate interrupted workflows and recovery against disposable Windows files/apps.
 
 ### 4.3 Natural-language scheduled workflows
@@ -68,7 +69,8 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 - [ ] Validate language switching, mixed-language input and fallback behavior on-device.
 
 ### 5.4 Android voice companion
-- [ ] Add explicit Android TTS with voice/language selection and interruption.
+- [x] Add explicit, user-triggered Android TTS controls that select only an installed offline system voice and provide Stop speech; no network voice fallback.
+- [ ] Validate offline TTS language selection and interruption on a physical Android phone.
 - [ ] Add foreground-service voice capture only with visible notification and explicit opt-in.
 - [ ] Respect Android microphone/background execution restrictions.
 - [ ] Keep audio local; no cloud speech fallback without a separate explicit decision.
@@ -83,7 +85,8 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 ## Phase 6 — Security, privacy and reliability
 
 ### 6.1 Threat model and permission architecture
-- [ ] Document trust boundaries for desktop, browser, Android, Ollama, files and provider tokens.
+- [x] Draft the internal trust-boundary and threat model in `docs/THREAT_MODEL_PHASE6.md`.
+- [ ] Independent review of trust boundaries and permission architecture.
 - [ ] Centralize permission visibility and review.
 - [ ] Test prompt injection, policy bypass, replay, race conditions and privilege boundaries.
 

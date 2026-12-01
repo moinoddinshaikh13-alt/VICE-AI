@@ -6,6 +6,7 @@ import android.content.pm.PackageManager as AndroidPackageManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.provider.OpenableColumns
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -97,6 +98,9 @@ fun VicePairingHome(client: VicePairingClient) {
     var chatInput by remember { mutableStateOf("") }
     var chatReply by remember { mutableStateOf("") }
     var voiceBusy by remember { mutableStateOf(false) }
+    var offlineSpeechReady by remember { mutableStateOf(false) }
+    var offlineSpeechStatus by remember { mutableStateOf("Checking installed offline speech voices…") }
+    val offlineSpeech = remember { arrayOfNulls<ViceLocalSpeech>(1) }
     val activeRecognizer = remember { arrayOfNulls<SpeechRecognizer>(1) }
     DisposableEffect(Unit) {
         onDispose {
@@ -105,6 +109,18 @@ fun VicePairingHome(client: VicePairingClient) {
                 try { recognizer.destroy() } catch (_: Exception) {}
             }
             activeRecognizer[0] = null
+        }
+    }
+
+    DisposableEffect(context) {
+        val speech = ViceLocalSpeech(context) { ready, message ->
+            offlineSpeechReady = ready
+            offlineSpeechStatus = message
+        }
+        offlineSpeech[0] = speech
+        onDispose {
+            offlineSpeech[0]?.shutdown()
+            offlineSpeech[0] = null
         }
     }
 
@@ -409,7 +425,27 @@ fun VicePairingHome(client: VicePairingClient) {
                             Text(chatReply)
                         }
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            enabled = offlineSpeechReady && !busy,
+                            onClick = {
+                                val spoken = offlineSpeech[0]?.speak(chatReply) == true
+                                if (!spoken) offlineSpeechStatus = "Offline speech could not start. Check the installed Android speech voice."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Speak reply") }
+                        OutlinedButton(
+                            enabled = offlineSpeechReady,
+                            onClick = {
+                                offlineSpeech[0]?.stop()
+                                offlineSpeechStatus = "Speech stopped."
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Stop speech") }
+                    }
                 }
+                Text(offlineSpeechStatus, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))
                 Text("Paired PC status (read-only)", style = MaterialTheme.typography.titleLarge)
