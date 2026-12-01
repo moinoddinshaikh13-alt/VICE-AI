@@ -26,7 +26,7 @@ class PermissionPolicyTests(unittest.TestCase):
         for operation in (
             "send_email", "enable_camera", "enable_microphone", "share_screen",
             "browser_join_meeting", "submit_form", "make_payment", "browser_allow_domain",
-            "browser_click",
+            "browser_submit_form", "browser_download", "browser_upload",
         ):
             with self.subTest(operation=operation):
                 self.assertTrue(requires_confirmation(operation))
