@@ -313,7 +313,13 @@ def inspect_voice_setup(model_path: str):
         except (ImportError, ValueError):
             present = False
         modules[module] = present
-        add(label, present, "Installed." if present else f"Missing package: {module}. Run setup_voice_model.bat.")
+        if present:
+            detail = "Installed."
+        elif module == "piper":
+            detail = "Optional: run setup_voice_model.bat and opt in to Piper, or install piper-requirements.txt to enable neural voices."
+        else:
+            detail = f"Missing package: {module}. Run setup_voice_model.bat."
+        add(label, present, detail)
 
     model = Path(model_path).expanduser()
     model_files = (model / "am" / "final.mdl", model / "conf" / "model.conf")
