@@ -58,6 +58,11 @@ class ViceApp:
         self.root = root
         self.cfg = load_config()
         initialize()
+        self.current_conversation_id = database.get_or_create_conversation()
+        self.chat_window = None
+        self.chat = None
+        self.entry = None
+        self.chat_listbox = None
         self.client = OllamaClient(
             self.cfg["ollama_base_url"], self.cfg["model"],
             self.cfg.get("request_timeout_seconds", 180)
@@ -130,7 +135,7 @@ class ViceApp:
         ttk.Label(sidebar,text="VICE",style="Brand.TLabel").pack(anchor="w")
         ttk.Label(sidebar,text="VICE • LOCAL AI COMPANION",style="Tagline.TLabel").pack(anchor="w",pady=(2,24))
         ttk.Label(sidebar,text="WORKSPACE",style="Section.TLabel").pack(anchor="w",pady=(0,7))
-        ttk.Button(sidebar,text="✦   New topic",style="Sidebar.TButton",command=self._new_conversation).pack(fill="x",pady=2)
+        ttk.Button(sidebar,text="▤   Chats",style="Sidebar.TButton",command=self._open_chats).pack(fill="x",pady=2)
         ttk.Button(sidebar,text="⌘   Help & commands",style="Sidebar.TButton",command=lambda:self._quick_command("/help")).pack(fill="x",pady=2)
         ttk.Label(sidebar,text="QUICK ACCESS",style="Section.TLabel").pack(anchor="w",pady=(22,7))
         for label,command in [("▦   Applications","/apps"),("◉   System overview","/system"),("▤   Storage","/storage"),
@@ -167,14 +172,13 @@ class ViceApp:
                      font=("Segoe UI",7,"bold")).pack(anchor="w",padx=10,pady=(6,1))
             tk.Label(card,textvariable=var,background="#0b1724",foreground="#39d7f7",
                      font=("Segoe UI",9,"bold")).pack(anchor="w",padx=10,pady=(0,6))
-        conversation=ttk.Frame(main,style="Panel.TFrame",padding=1); conversation.pack(fill="both",expand=True)
-        self.chat=JarvisTranscript(conversation,background="#050b13"); self.chat.pack(fill="both",expand=True)
-        composer=tk.Frame(main,background="#0b1724",highlightthickness=1,highlightbackground="#087b9e"); composer.pack(fill="x",pady=(10,0))
-        self.entry=tk.Text(composer,height=2,wrap="word",font=("Segoe UI",10),padx=12,pady=9,bd=0,relief="flat",
-            background="#0b1724",foreground=self.colors["text"],insertbackground=self.colors["accent"],selectbackground="#164b65",highlightthickness=0)
-        self.entry.pack(side="left",fill="x",expand=True,padx=(5,0),pady=4)
-        self.entry.bind("<Control-Return>",lambda _e:(self._send(),"break")[1]); self.entry.bind("<Return>",lambda _e:"break")
-        self.send_btn=ttk.Button(composer,text="Send  ➤",style="Primary.TButton",command=self._send); self.send_btn.pack(side="right",padx=7,pady=6)
+        live_panel=tk.Frame(main,background="#0b1724",highlightthickness=1,highlightbackground="#12394c")
+        live_panel.pack(fill="both",expand=True,pady=(2,0))
+        tk.Label(live_panel,text="LIVE VOICE ACTIVITY",background="#0b1724",foreground="#39d7f7",
+                 font=("Segoe UI",8,"bold")).pack(anchor="w",padx=14,pady=(12,4))
+        self.live_activity_var=tk.StringVar(value="VICE is ready. Enable the wake word or press Listen to talk.")
+        tk.Label(live_panel,textvariable=self.live_activity_var,background="#0b1724",foreground="#e5f3fb",
+                 font=("Segoe UI",11),wraplength=760,justify="left",anchor="nw").pack(fill="both",expand=True,padx=14,pady=(2,14))
         tools=ttk.Frame(main,style="App.TFrame"); tools.pack(fill="x",pady=(8,0))
         self.listen_btn=ttk.Button(tools,text="🎙  Listen",style="Tool.TButton",command=self._listen); self.listen_btn.pack(side="left",padx=(0,6))
         self.speak_btn=ttk.Button(tools,text="Speak reply",style="Tool.TButton",command=self._speak_last); self.speak_btn.pack(side="left",padx=3)
@@ -199,27 +203,152 @@ class ViceApp:
         self.entry.insert("1.0", command)
         self._send()
 
-    def _new_conversation(self):
-        # This clears only the visible transcript; persisted conversation history is untouched.
-        self._append("Vice", "Start a new topic whenever you're ready. Previous messages remain saved.")
+    def _open_chats(self):
+        if self.chat_window and self.chat_window.winfo_exists():
+            self.chat_window.deiconify()
+            self.chat_window.lift()
+            return
+        window = tk.Toplevel(self.root)
+        self.chat_window = window
+        window.title("VICE · Chats")
+        window.geometry("1000x680")
+        window.minsize(760, 500)
+        window.configure(background=self.colors["app"])
+        shell = ttk.Frame(window, style="App.TFrame", padding=10)
+        shell.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(shell, style="Sidebar.TFrame", padding=10)
+        sidebar.pack(side="left", fill="y")
+        sidebar.configure(width=230)
+        sidebar.pack_propagate(False)
+        ttk.Label(sidebar, text="CHATS", style="Brand.TLabel").pack(anchor="w", pady=(4,10))
+        ttk.Button(sidebar, text="+  New chat", style="Primary.TButton", command=self._new_conversation).pack(fill="x", pady=(0,8))
+        self.chat_listbox = tk.Listbox(sidebar, bg="#0b1724", fg="#e5f3fb", selectbackground="#087fa8",
+                                       relief="flat", highlightthickness=0, activestyle="none",
+                                       font=("Segoe UI", 9))
+        self.chat_listbox.pack(fill="both", expand=True)
+        self.chat_listbox.bind("<<ListboxSelect>>", self._select_chat)
+        actions = ttk.Frame(sidebar, style="Sidebar.TFrame")
+        actions.pack(fill="x", pady=(8,0))
+        ttk.Button(actions, text="Rename", style="Tool.TButton", command=self._rename_chat).pack(side="left", fill="x", expand=True)
+        ttk.Button(actions, text="Delete", style="Danger.TButton", command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5,0))
+        pane = ttk.Frame(shell, style="App.TFrame")
+        pane.pack(side="left", fill="both", expand=True, padx=(10,0))
+        self.chat = JarvisTranscript(pane, background="#050b13")
+        self.chat.pack(fill="both", expand=True)
+        composer = tk.Frame(pane, background="#0b1724", highlightthickness=1, highlightbackground="#087b9e")
+        composer.pack(fill="x", pady=(8,0))
+        self.entry = tk.Text(composer, height=2, wrap="word", font=("Segoe UI",10), padx=12, pady=9,
+                             bd=0, relief="flat", background="#0b1724", foreground=self.colors["text"],
+                             insertbackground=self.colors["accent"], highlightthickness=0)
+        self.entry.pack(side="left", fill="x", expand=True, padx=(5,0), pady=4)
+        self.entry.bind("<Control-Return>", lambda _e: (self._send(), "break")[1])
+        self.entry.bind("<Return>", lambda _e: "break")
+        self.send_btn = ttk.Button(composer, text="Send  ➤", style="Primary.TButton", command=self._send)
+        self.send_btn.pack(side="right", padx=7, pady=6)
+        window.protocol("WM_DELETE_WINDOW", self._close_chats)
+        self._refresh_chat_list()
+        self._load_history()
 
-    def _append(self, who, text):
-        self.chat.add_message(who, text, markdown_segments(text))
+    def _close_chats(self):
+        if self.chat_window:
+            self.chat_window.destroy()
+        self.chat_window = None
+        self.chat = None
+        self.entry = None
+        self.chat_listbox = None
+
+    def _refresh_chat_list(self):
+        if not self.chat_listbox or not self.chat_listbox.winfo_exists():
+            return
+        items = database.list_conversations()
+        self._chat_rows = items
+        self.chat_listbox.delete(0, "end")
+        for item in items:
+            self.chat_listbox.insert("end", item["title"][:36])
+        selected = next((i for i,item in enumerate(items) if item["id"] == self.current_conversation_id), None)
+        if selected is not None:
+            self.chat_listbox.selection_set(selected)
+            self.chat_listbox.activate(selected)
 
     def _load_history(self):
-        for item in recent_messages(50):
-            self._append(item["role"].capitalize(), item["content"])
+        if not self.chat:
+            return
+        self.chat.clear()
+        for item in recent_messages(100, self.current_conversation_id):
+            self.chat.add_message(item["role"].capitalize(), item["content"], markdown_segments(item["content"]))
 
-    def _send(self):
+    def _select_chat(self, _event=None):
+        if not self.chat_listbox:
+            return
+        selection = self.chat_listbox.curselection()
+        if not selection:
+            return
+        items = getattr(self, "_chat_rows", [])
+        if selection[0] >= len(items):
+            return
+        self.current_conversation_id = items[selection[0]]["id"]
+        self._load_history()
+
+    def _new_conversation(self):
+        self.current_conversation_id = database.create_conversation()
+        if self.chat:
+            self.chat.clear()
+        self._refresh_chat_list()
+        if self.entry:
+            self.entry.focus_set()
+
+    def _rename_chat(self):
+        if not self.chat_listbox:
+            return
+        selection = self.chat_listbox.curselection()
+        if not selection:
+            return
+        item = self._chat_rows[selection[0]]
+        title = simpledialog.askstring("Rename chat", "New chat name:", initialvalue=item["title"], parent=self.chat_window)
+        if title and database.rename_conversation(item["id"], title):
+            self._refresh_chat_list()
+
+    def _delete_chat(self):
+        if not self.chat_listbox:
+            return
+        selection = self.chat_listbox.curselection()
+        if not selection:
+            return
+        item = self._chat_rows[selection[0]]
+        if not messagebox.askyesno("Delete chat", f"Delete '{item['title']}' and its messages? This cannot be undone.", parent=self.chat_window):
+            return
+        database.delete_conversation(item["id"])
+        if item["id"] == self.current_conversation_id:
+            self.current_conversation_id = database.create_conversation()
+            if self.chat:
+                self.chat.clear()
+        self._refresh_chat_list()
+        self._load_history()
+
+    def _append(self, who, text):
+        value = str(text)
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self.chat.add_message(who, value, markdown_segments(value))
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set(f"{who}: {value[:1200]}")
+
+    def _send(self, message=None):
         if self.busy:
             return
-        message = self.entry.get("1.0", "end").strip()
+        if message is None:
+            if not self.entry:
+                return
+            message = self.entry.get("1.0", "end").strip()
+        else:
+            message = str(message).strip()
         if not message:
             return
-        self.entry.delete("1.0", "end")
+        if self.entry:
+            self.entry.delete("1.0", "end")
         self.pending_user_request = message
         self._append("You", message)
-        add_message("user", message)
+        add_message("user", message, self.current_conversation_id)
+        self._refresh_chat_list()
         if message.startswith("/"):
             self._command(message)
             return
@@ -280,24 +409,29 @@ class ViceApp:
                 "requires an available internet/search capability; never pretend to have checked live data. "
                 "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools."
             )
-            self.root.after(0, self.chat.begin_stream_message)
+            if self.chat and self.chat_window and self.chat_window.winfo_exists():
+                self.root.after(0, self.chat.begin_stream_message)
             answer = self.client.chat_stream(
-                recent_messages(24),
+                recent_messages(24, self.current_conversation_id),
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
                 + ("\n\n" + planner_note if planner_note else ""),
-                lambda chunk: self.root.after(0, self.chat.append_stream_message, chunk),
+                lambda chunk: self.root.after(0, self.chat.append_stream_message, chunk)
+                if self.chat and self.chat_window and self.chat_window.winfo_exists() else None,
             )
             self.root.after(0, self._finish_answer, answer, True)
         except Exception as exc:
             self.root.after(0, self._finish_answer, f"I couldn't safely interpret that request. No action was taken. {exc}")
 
     def _finish_answer(self, answer, already_displayed=False):
-        if already_displayed:
+        if already_displayed and self.chat and self.chat_window and self.chat_window.winfo_exists():
             self.chat.finish_stream_message()
+            if answer:
+                self._append("Vice", answer)
         else:
             self._append("Vice", answer)
         self.last_answer = answer
-        add_message("assistant", answer)
+        add_message("assistant", answer, self.current_conversation_id)
+        self._refresh_chat_list()
         self.busy = False
         self.send_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
@@ -328,7 +462,8 @@ class ViceApp:
         summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
         summary += "\n\nNothing has happened yet. Each step will require its own approval."
         self._append("Vice", summary)
-        add_message("assistant", summary)
+        add_message("assistant", summary, self.current_conversation_id)
+        self._refresh_chat_list()
         try:
             self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
         except Exception:
@@ -2471,9 +2606,7 @@ New in 0.19.0:
         if error:
             messagebox.showerror("Voice unavailable", error)
         elif text:
-            self.entry.delete("1.0", "end")
-            self.entry.insert("1.0", text)
-            self._send()
+            self._send(text)
         else:
             self._append("Vice", "I didn't detect recognizable speech. Try again.")
         if self.wake_enabled:
