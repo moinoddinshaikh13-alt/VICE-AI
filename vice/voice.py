@@ -156,7 +156,7 @@ class SpeechController:
                         except Exception:
                             pass
             return True
-        except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+        except Exception:
             # A broken or unavailable Piper install must never take speech output
             # down; the Windows voice engine remains the fallback.
             return False
@@ -204,7 +204,10 @@ class SpeechController:
     def update_settings(self, *, rate=None, volume=None, voice_id=None,
                         engine_mode=None, piper_voice_id=None, piper_models_dir=None):
         """Stop the current engine cleanly, then apply a new voice for the next utterance."""
+        old_thread = self._thread
         self.shutdown()
+        if old_thread and old_thread.is_alive():
+            raise RuntimeError("The previous speech engine did not stop; voice settings were not changed.")
         if rate is not None:
             self.rate = max(100, min(int(rate), 240))
         if volume is not None:
@@ -269,6 +272,7 @@ def inspect_voice_setup(model_path: str):
         ("Vosk speech recognition", "vosk"),
         ("Microphone audio input", "sounddevice"),
         ("Local speech output", "pyttsx3"),
+        ("Piper neural speech output", "piper"),
     ):
         try:
             present = importlib.util.find_spec(module) is not None
