@@ -159,7 +159,7 @@ class JarvisOrb(tk.Canvas):
 
         # Soft layered halo, kept inside the canvas at every window size.
         for index in range(8, 0, -1):
-            r = radius + 17 + index * 3
+            r = radius + 5 + index * 2
             self.create_oval(cx-r, cy-r, cx+r, cy+r,
                              outline="#092719", width=1)
         self.create_oval(cx-radius-12, cy-radius-12, cx+radius+12, cy+radius+12,
