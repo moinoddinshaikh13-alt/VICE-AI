@@ -9,6 +9,7 @@ from vice.diagnostics import (
     OPTIONAL_CAPABILITIES,
     _capability_is_optional,
     _check,
+    _is_loopback_ollama_url,
     format_diagnostics,
     run_diagnostics,
 )
@@ -182,6 +183,15 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertIn("JSON object", configuration["detail"])
         self.assertEqual(database["status"], "NEEDS ATTENTION")
         urlopen.assert_not_called()
+
+    def test_ollama_endpoint_requires_an_exact_loopback_host(self):
+        self.assertTrue(_is_loopback_ollama_url("http://127.0.0.1:11434"))
+        self.assertTrue(_is_loopback_ollama_url("http://localhost:11434"))
+        self.assertTrue(_is_loopback_ollama_url("http://[::1]:11434"))
+        self.assertFalse(_is_loopback_ollama_url("http://192.168.1.10:11434"))
+        self.assertFalse(_is_loopback_ollama_url("http://127.0.0.1:11434@evil.example"))
+        self.assertFalse(_is_loopback_ollama_url("http://localhost.evil.example:11434"))
+        self.assertFalse(_is_loopback_ollama_url("http://127.0.0.1:not-a-port"))
 
     def test_required_failures_remain_needs_attention(self):
         report = format_diagnostics([
