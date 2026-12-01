@@ -175,9 +175,27 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK and run Android unit tests
+      - name: Build debug APK and run Android unit tests (retry transient repository throttling)
         working-directory: android
-        run: gradle --no-daemon assembleDebug testDebugUnitTest
+        shell: bash
+        run: |
+          # Maven Central can temporarily return HTTP 429 during hosted-runner
+          # dependency resolution. Retry the same deterministic build with
+          # bounded backoff; real compilation/test failures still fail the job.
+          for attempt in 1 2 3; do
+            echo "Android build/test attempt ${attempt}/3"
+            if gradle --no-daemon assembleDebug testDebugUnitTest; then
+              exit 0
+            fi
+            status=$?
+            if [ "${attempt}" -lt 3 ]; then
+              delay=$((attempt * 20))
+              echo "Gradle failed (exit ${status}); retrying in ${delay}s for transient repository/network errors."
+              sleep "${delay}"
+            fi
+          done
+          echo "Android build/tests failed after 3 attempts."
+          exit 1
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
