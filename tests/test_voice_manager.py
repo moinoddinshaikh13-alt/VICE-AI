@@ -74,6 +74,7 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(parse_voice_command("restore the default voice"), {"action": "default"})
         self.assertEqual(parse_voice_command("switch to quick mode"), {"action": "response_mode", "mode": "quick"})
         self.assertEqual(parse_voice_command("enable think mode"), {"action": "response_mode", "mode": "think"})
+        self.assertEqual(parse_voice_command("use an Indian accent"), {"action": "select", "query": "indian accent"})
         self.assertIsNone(parse_voice_command("Tell me about voice recognition systems."))
 
     def test_indian_english_is_not_misrepresented_as_hindi(self):
