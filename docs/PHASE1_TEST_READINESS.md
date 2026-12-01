@@ -43,3 +43,12 @@ Latest successful workflow: [Run #46145862223](https://github.com/moinoddinshaik
 ## Package contents
 
 The Phase 1 package contains the clean source archive, Android debug APK, dependency lock/resolved requirements, pip-audit reports, CycloneDX SBOMs, release manifest and SHA-256 checksum. See `docs/TEST_RESULTS_0.78.1.md` and `docs/SECURITY_AUDIT_0.78.1.md`.
+
+
+## Applications workspace increment — PR #13
+
+- Dedicated Applications workspace, filter/search, vertical scrolling, refresh and Voice Core navigation are implemented.
+- App launch remains an explicit proposed action through the existing PolicyBroker approval path.
+- UI contract tests cover workspace structure and approval preservation.
+- Both PR validation runs passed all 13 jobs: [push run](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997) and [pull-request run](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761905405).
+- Target Windows visual/runtime acceptance is still required for resize behavior, live discovery/filtering and approved app launch.
