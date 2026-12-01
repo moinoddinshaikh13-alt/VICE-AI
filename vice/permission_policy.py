@@ -1,0 +1,78 @@
+"""Risk-based confirmation rules for VICE actions.
+
+This module never grants authority to model output. A low-impact operation can
+skip a second dialog only when its operation and target are visibly grounded in
+the user's own current request. PolicyBroker remains mandatory for every action.
+"""
+import re
+
+DIRECT_USER_ACTIONS = frozenset({
+    "open_application", "search_files", "read_file",
+    "browser_open_url", "browser_read_page",
+})
+
+CONFIRMATION_REQUIRED = frozenset({
+    "copy_file", "move_file", "rename_file", "recycle_file", "create_folder",
+    "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
+    "window_action", "browser_navigate", "browser_click", "browser_type",
+    "browser_search", "browser_history", "browser_allow_domain",
+    "browser_session_persistence", "browser_close",
+    "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",
+    "send_email", "send_message", "submit_form", "make_payment",
+    "install_software", "delete_file", "browser_download", "browser_upload",
+})
+
+
+def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
+    """Check direct user text, not model reasoning or page/document content."""
+    text = " ".join(str(request or "").casefold().split())
+    value = " ".join(str(target or "").casefold().split())
+    if not text or not value or len(value) > 2048:
+        return False
+    if re.search(r"\b(?:don't|do not|never|how do i|how to|what is|explain)\b", text):
+        return False
+    verbs = {
+        "open_app": r"\b(?:open|launch|start)\b",
+        "open_application": r"\b(?:open|launch|start)\b",
+        "search_files": r"\b(?:find|search(?:\s+for)?|locate)\b",
+        "read_file": r"\bread\b",
+        "browser_open_url": r"\b(?:open|visit|go to|navigate to)\b",
+        "browser_read_page": r"\b(?:read|fetch)\b",
+    }.get(str(operation or "").strip().lower())
+    if not verbs:
+        return False
+    clauses = re.split(r"\s+(?:and then|then|and)\s+|[,;]\s*", text)
+    for clause in clauses:
+        if value in clause and re.search(verbs, clause):
+            if not re.search(r"\b(?:don't|do not|never)\b", clause):
+                return True
+    return False
+
+
+def requires_confirmation(operation: str, *, explicitly_requested: bool = False) -> bool:
+    """Skip only the second dialog for safe actions grounded in user text."""
+    name = str(operation or "").strip().lower()
+    return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
+
+
+def confirmation_reason(operation: str) -> str:
+    reasons = {
+        "copy_file": "This creates a copy of an existing file.",
+        "move_file": "This moves an existing file to another location.",
+        "rename_file": "This changes an existing file name.",
+        "recycle_file": "This moves a file to the Recycle Bin.",
+        "create_folder": "This changes the filesystem.",
+        "desktop_type_text": "This types into the currently focused application.",
+        "desktop_hotkey": "This sends a keyboard shortcut to another application.",
+        "browser_click": "A page control may trigger an external or state-changing action.",
+        "browser_type": "This enters text into a website field.",
+        "browser_search": "This submits a search request to an external website.",
+        "send_email": "This sends a message to another person.",
+        "send_message": "This sends a message to another person.",
+        "submit_form": "This submits information to an external service.",
+        "make_payment": "This initiates a financial transaction.",
+        "install_software": "This changes the software installed on the device.",
+        "delete_file": "This deletes user data.",
+    }
+    return reasons.get(str(operation or "").strip().lower(),
+                       "This action needs an additional safety check.")

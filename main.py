@@ -8,6 +8,7 @@ from vice import database
 from vice.database import initialize, add_message, recent_messages, log_event, data_inventory, delete_data, list_audit_events
 from vice.ai import OllamaClient, OllamaError
 from vice.policy import PolicyBroker
+from vice.permission_policy import is_explicitly_requested, requires_confirmation
 from vice.agent import execute_approved, search_files
 from vice.browser_automation import BrowserAutomation
 from vice.plan_engine import ConstrainedPlanner
@@ -1833,17 +1834,9 @@ class ViceApp:
             self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
         except Exception:
             self.active_workflow_id = None
-        if not messagebox.askyesno("VICE task plan", summary + "\n\nContinue to individual approvals?"):
-            self._append("Vice", "Plan cancelled. No actions were taken.")
-            if self.active_workflow_id:
-                finish_workflow(self.active_workflow_id, "cancelled", "User cancelled before the first action.")
-            self.active_workflow_id = None
-            self.busy = False
-            self._set_send_button_state("normal")
-            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
-            if self.wake_enabled:
-                self.root.after(500, self._start_wakeword)
-            return
+        # The plan summary is informational. Each operation is independently
+        # checked below; only directly requested low-impact actions avoid a
+        # second confirmation. State-changing/unknown actions still pause.
         for index, step in enumerate(interpreted.steps, 1):
             if self.broker.emergency_stopped:
                 self._append("Vice", "Plan stopped because Emergency Stop is active.")
@@ -1864,7 +1857,12 @@ class ViceApp:
                     record_step(self.active_workflow_id, step.operation, history_target, "proposed")
             except Exception:
                 pass
-            completed = self._execute_task_step(step)
+            explicitly_requested = is_explicitly_requested(
+                self.pending_user_request, step.operation, step.target
+            )
+            completed = self._execute_task_step(
+                step, explicitly_requested=explicitly_requested
+            )
             if step.operation == "summarize_file" and completed:
                 self.pending_summary_workflow_id = self.active_workflow_id
                 self.pending_summary_target = step.target
@@ -1905,16 +1903,19 @@ class ViceApp:
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
-    def _execute_task_step(self, step):
+    def _execute_task_step(self, step, *, explicitly_requested=False):
         try:
             if step.operation == "open_app":
-                return self._propose_open(step.target)
+                return self._propose_open(
+                    step.target, explicitly_requested=explicitly_requested
+                )
 
             if step.operation == "search_files":
                 proposal = self.broker.propose_search_files(step.target, self.cfg["search_roots"])
                 result = self._approve_and_execute(
                     proposal, "Search configured folders",
-                    f"Search only these configured folders for filenames containing:\n{step.target}"
+                    f"Search only these configured folders for filenames containing:\n{step.target}",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None:
                     return False
@@ -1925,7 +1926,8 @@ class ViceApp:
                 proposal = self.broker.propose_read_file(step.target, self.cfg["search_roots"])
                 result = self._approve_and_execute(
                     proposal, "Read file",
-                    f"Read this supported document (maximum 10 MB):\n{proposal.target}"
+                    f"Read this supported document (maximum 10 MB):\n{proposal.target}",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None:
                     return False
@@ -2001,7 +2003,8 @@ class ViceApp:
                 proposal = self.broker.propose_browser_open(step.target)
                 result = self._approve_and_execute(
                     proposal, "Open website",
-                    f"Open this URL in your default browser:\n{proposal.target}\n\nVICE will not interact with the page."
+                    f"Open this URL in your default browser:\n{proposal.target}\n\nVICE will not interact with the page.",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None:
                     return False
@@ -2012,7 +2015,8 @@ class ViceApp:
                 proposal = self.broker.propose_browser_read(step.target)
                 result = self._approve_and_execute(
                     proposal, "Read public webpage",
-                    f"Fetch readable public text from:\n{proposal.target}\n\nNo scripts, cookies, clicks, forms, or browser-session access."
+                    f"Fetch readable public text from:\n{proposal.target}\n\nNo scripts, cookies, clicks, forms, or browser-session access.",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None:
                     return False
@@ -3241,7 +3245,7 @@ New in 0.19.0:
 
             threading.Thread(target=worker, name="VICE-AppDiscovery", daemon=True).start()
         elif command == "/open":
-            self._propose_open(arg)
+            self._propose_open(arg, explicitly_requested=True)
         elif command == "/web":
             self._open_web(arg)
         elif command == "/readweb":
@@ -3456,15 +3460,21 @@ New in 0.19.0:
         self._append("Vice", "Wake word detected. Starting a 7-second local voice capture.")
         self._listen()
 
-    def _approve_and_execute(self, proposal, title, description):
-        approved = messagebox.askyesno(
-            "Vice action approval",
-            f"Approve this single action?\n\n{description}\n\nThis approval applies only to these exact details and expires after 60 seconds."
-        )
-        if not approved:
-            self.broker.reject(proposal.action_id)
-            self._append("Vice", "Action rejected. Nothing was changed.")
-            return None
+    def _approve_and_execute(self, proposal, title, description, *, explicitly_requested=False):
+        if requires_confirmation(
+            proposal.operation, explicitly_requested=explicitly_requested
+        ):
+            approved = messagebox.askyesno(
+                "Vice action approval",
+                f"Approve this single action?\n\n{description}\n\n"
+                "This approval applies only to these exact details and expires after 60 seconds."
+            )
+            if not approved:
+                self.broker.reject(proposal.action_id)
+                self._append("Vice", "Action rejected. Nothing was changed.")
+                return None
+        # Every proposal is still consumed through PolicyBroker, even when a
+        # direct low-impact request does not need a second dialog.
         try:
             consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)
             return execute_approved(consumed)
@@ -3481,7 +3491,8 @@ New in 0.19.0:
             proposal = self.broker.propose_read_file(path_text.strip().strip('"'), self.cfg["search_roots"])
             content = self._approve_and_execute(
                 proposal, "Read file",
-                f"Read file:\n{proposal.target}\n\nMaximum source size: 10 MB. Supported text/PDF/DOCX formats (PDF/DOCX need optional packages)."
+                f"Read file:\n{proposal.target}\n\nMaximum source size: 10 MB. Supported text/PDF/DOCX formats (PDF/DOCX need optional packages).",
+                explicitly_requested=True
             )
             if content is not None:
                 self._append("Vice", f"Contents of {proposal.target}:\n\n{content[:12000]}")
@@ -3575,7 +3586,7 @@ New in 0.19.0:
         except Exception as exc:
             self._append("Vice", f"File operation not prepared: {exc}")
 
-    def _propose_open(self, app):
+    def _propose_open(self, app, *, explicitly_requested=False):
         if self.broker.emergency_stopped:
             self._append("Vice", "Emergency stop is active. Resume before proposing actions.")
             return False
@@ -3596,7 +3607,8 @@ New in 0.19.0:
             return False
         result = self._approve_and_execute(
             proposal, "Open application",
-            f"Launch application: {key}\nCommand/shortcut: {proposal.parameters[0]}"
+            f"Launch application: {key}\nCommand/shortcut: {proposal.parameters[0]}",
+            explicitly_requested=explicitly_requested
         )
         if result:
             self._append("Vice", result)
@@ -3608,7 +3620,8 @@ New in 0.19.0:
             proposal = self.broker.propose_browser_open(url.strip())
             result = self._approve_and_execute(
                 proposal, "Open website",
-                f"Open this URL in your default browser:\n{proposal.target}\n\nVice will not submit forms or interact with the website."
+                f"Open this URL in your default browser:\n{proposal.target}\n\nVice will not submit forms or interact with the website.",
+                explicitly_requested=True
             )
             if result:
                 self._append("Vice", result)
@@ -3624,7 +3637,8 @@ New in 0.19.0:
             proposal = self.broker.propose_browser_read(url.strip())
             result = self._approve_and_execute(
                 proposal, "Read public webpage",
-                f"Fetch and extract readable text from this public URL:\n{proposal.target}\n\nLimits: public HTTP/HTTPS only, standard ports, 2 MB response, 30,000 text characters, 12-second timeout, maximum 5 redirects. No cookies, scripts, clicks, forms, or browser-session access."
+                f"Fetch and extract readable text from this public URL:\n{proposal.target}\n\nLimits: public HTTP/HTTPS only, standard ports, 2 MB response, 30,000 text characters, 12-second timeout, maximum 5 redirects. No cookies, scripts, clicks, forms, or browser-session access.",
+                explicitly_requested=True
             )
             if result:
                 self._append("Vice", result)
