@@ -1013,6 +1013,7 @@ class ViceApp:
     def _show_voice_core(self):
         if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
             self._close_chats()
+        self._close_applications()
         if hasattr(self, "status"):
             self.status.set(f"● LOCAL  ·  {self.active_model}")
 
@@ -1316,6 +1317,8 @@ class ViceApp:
             self.send_btn.configure(state=state)
 
     def _open_chats(self):
+        # Chats and Applications are mutually exclusive in-app workspace views.
+        self._close_applications()
         # Chats is an in-app workspace view, not a second desktop window.
         if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
             self.chat_view.place(relx=0, rely=0, relwidth=1, relheight=1)
@@ -1985,22 +1988,193 @@ class ViceApp:
             self._append("Vice", f"Could not prepare {step.operation}: {exc}")
             return False
 
+    def _open_applications(self, loading=False):
+        """Show the dedicated, scrollable Applications workspace."""
+        if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
+            self._close_chats()
+
+        view = getattr(self, "applications_view", None)
+        if view is None or not view.winfo_exists():
+            view = tk.Frame(self.main_workspace, bg=self.colors["app"])
+            self.applications_view = view
+
+            header = tk.Frame(view, bg="#0b120d", highlightthickness=1,
+                              highlightbackground="#174d35")
+            header.pack(fill="x", padx=16, pady=(14, 9))
+            heading = tk.Frame(header, bg="#0b120d")
+            heading.pack(side="left", padx=13, pady=9)
+            tk.Label(heading, text="APPLICATIONS", bg="#0b120d", fg="#00ff88",
+                     font=("JetBrains Mono", 11, "bold")).pack(anchor="w")
+            tk.Label(heading, text="DISCOVERED ON THIS PC · LOCAL ONLY",
+                     bg="#0b120d", fg="#71877a",
+                     font=("JetBrains Mono", 7)).pack(anchor="w", pady=(2, 0))
+            actions = tk.Frame(header, bg="#0b120d")
+            actions.pack(side="right", padx=9, pady=7)
+            self.apps_refresh_button = ttk.Button(
+                actions, text="↻  Refresh", style="Tool.TButton",
+                command=lambda: self._quick_command("/apps")
+            )
+            self.apps_refresh_button.pack(side="left", padx=3)
+            ttk.Button(
+                actions, text="←  VOICE CORE", style="Tool.TButton",
+                command=self._show_voice_core
+            ).pack(side="left", padx=3)
+
+            filter_row = tk.Frame(view, bg="#0b120d",
+                                  highlightthickness=1, highlightbackground="#174d35")
+            filter_row.pack(fill="x", padx=16, pady=(0, 8))
+            tk.Label(filter_row, text="FILTER", bg="#0b120d", fg="#71877a",
+                     font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=(12, 7), pady=9)
+            self.apps_filter_var = tk.StringVar(value="")
+            self.apps_filter_entry = tk.Entry(
+                filter_row, textvariable=self.apps_filter_var,
+                bg="#0b120d", fg="#e5f2e9", insertbackground="#00ff88",
+                relief="flat", bd=0, font=("Segoe UI", 9)
+            )
+            self.apps_filter_entry.pack(side="left", fill="x", expand=True, padx=(0, 12), pady=9)
+            self.apps_filter_var.trace_add("write", self._render_applications)
+
+            self.apps_status_var = tk.StringVar(value="Waiting for application discovery.")
+            tk.Label(view, textvariable=self.apps_status_var, bg=self.colors["app"],
+                     fg="#91a69a", font=("JetBrains Mono", 8),
+                     anchor="w").pack(fill="x", padx=18, pady=(0, 7))
+
+            list_shell = tk.Frame(view, bg=self.colors["app"])
+            list_shell.pack(fill="both", expand=True, padx=16, pady=(0, 15))
+            self.apps_canvas = tk.Canvas(
+                list_shell, bg=self.colors["app"], highlightthickness=0,
+                borderwidth=0
+            )
+            apps_scrollbar = ttk.Scrollbar(
+                list_shell, orient="vertical", command=self.apps_canvas.yview
+            )
+            self.apps_canvas.configure(yscrollcommand=apps_scrollbar.set)
+            apps_scrollbar.pack(side="right", fill="y")
+            self.apps_canvas.pack(side="left", fill="both", expand=True)
+            self.apps_list_frame = tk.Frame(self.apps_canvas, bg=self.colors["app"])
+            self.apps_canvas_window = self.apps_canvas.create_window(
+                (0, 0), window=self.apps_list_frame, anchor="nw"
+            )
+            self.apps_list_frame.bind(
+                "<Configure>",
+                lambda _event: self.apps_canvas.configure(
+                    scrollregion=self.apps_canvas.bbox("all")
+                )
+            )
+            self.apps_canvas.bind(
+                "<Configure>",
+                lambda event: self.apps_canvas.itemconfigure(
+                    self.apps_canvas_window, width=event.width
+                )
+            )
+
+        view.place(relx=0, rely=0, relwidth=1, relheight=1)
+        view.lift()
+        self.chat_window = None
+        if loading:
+            self.apps_status_var.set("Scanning installed applications…")
+            if hasattr(self, "apps_refresh_button"):
+                self.apps_refresh_button.configure(state="disabled")
+        elif hasattr(self, "apps_refresh_button"):
+            self.apps_refresh_button.configure(state="normal")
+        self._render_applications()
+
+    def _render_applications(self, *_args):
+        """Render filtered discovered apps without exposing launch paths in the UI."""
+        frame = getattr(self, "apps_list_frame", None)
+        if frame is None or not frame.winfo_exists():
+            return
+        for child in frame.winfo_children():
+            child.destroy()
+
+        apps = getattr(self, "discovered_apps", {}) or {}
+        query = ""
+        if hasattr(self, "apps_filter_var"):
+            query = self.apps_filter_var.get().strip().casefold()
+        names = [
+            name for name in sorted(apps, key=str.casefold)
+            if not query or query in name.casefold()
+        ]
+        if not names:
+            message = (
+                "No applications match this filter."
+                if apps and query else
+                "No launchable applications were discovered on this PC."
+                if apps or not getattr(self, "_apps_discovery_running", False) else
+                "Discovering installed applications…"
+            )
+            tk.Label(
+                frame, text=message, bg=self.colors["app"], fg="#91a69a",
+                font=("Segoe UI", 10), anchor="w", justify="left"
+            ).pack(fill="x", padx=12, pady=18)
+        else:
+            for index, name in enumerate(names):
+                card = tk.Frame(
+                    frame, bg="#0b120d", highlightthickness=1,
+                    highlightbackground="#174d35"
+                )
+                card.pack(fill="x", padx=3, pady=4)
+                info = tk.Frame(card, bg="#0b120d")
+                info.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+                tk.Label(
+                    info, text=name, bg="#0b120d", fg="#e5f2e9",
+                    font=("Segoe UI", 10, "bold"), anchor="w"
+                ).pack(fill="x")
+                tk.Label(
+                    info, text="Launch requires your approval",
+                    bg="#0b120d", fg="#71877a",
+                    font=("Segoe UI", 8), anchor="w"
+                ).pack(fill="x", pady=(2, 0))
+                ttk.Button(
+                    card, text="OPEN", style="Tool.TButton",
+                    command=lambda app_name=name: self._launch_discovered_application(app_name)
+                ).pack(side="right", padx=10, pady=8)
+
+        if hasattr(self, "apps_status_var"):
+            count = len(apps)
+            suffix = "application" if count == 1 else "applications"
+            if getattr(self, "_apps_discovery_running", False):
+                self.apps_status_var.set("Scanning installed applications…")
+            else:
+                self.apps_status_var.set(
+                    f"{count} {suffix} found · every launch requires approval"
+                )
+
+    def _launch_discovered_application(self, name):
+        if self.busy:
+            if hasattr(self, "apps_status_var"):
+                self.apps_status_var.set("VICE is busy. Wait for the current task to finish.")
+            return False
+        if name not in (getattr(self, "discovered_apps", {}) or {}):
+            if hasattr(self, "apps_status_var"):
+                self.apps_status_var.set("That application is no longer in the current discovery results. Refresh and try again.")
+            return False
+        return self._propose_open(name)
+
+    def _close_applications(self):
+        view = getattr(self, "applications_view", None)
+        if view is not None:
+            try:
+                if view.winfo_exists():
+                    view.place_forget()
+            except tk.TclError:
+                pass
+
     def _finish_app_discovery(self, apps, error=None):
         self._apps_discovery_running = False
         self.busy = False
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        if hasattr(self, "apps_refresh_button") and self.apps_refresh_button.winfo_exists():
+            self.apps_refresh_button.configure(state="normal")
         if error:
-            self._append("Vice", f"Application discovery failed: {error}")
+            self.discovered_apps = {}
+            if hasattr(self, "apps_status_var"):
+                self.apps_status_var.set(f"Application discovery failed: {error}")
+            self._render_applications()
             return
         self.discovered_apps = apps or {}
-        names = sorted(self.discovered_apps)
-        output = (
-            "Discovered applications (launch requires approval):\n"
-            + "\n".join(f"- {name}" for name in names)
-            if names else "No applications discovered."
-        )
-        self._append("Vice", output)
+        self._open_applications()
 
     def _command(self, message):
         parts = message.split(maxsplit=1)
@@ -3007,13 +3181,15 @@ New in 0.19.0:
 /importdata <json path> — add validated data after confirmation""")
         elif command == "/apps":
             if getattr(self, "_apps_discovery_running", False):
-                self._append("Vice", "Application discovery is already running.")
+                if hasattr(self, "apps_status_var"):
+                    self.apps_status_var.set("Application discovery is already running.")
                 return
             self._apps_discovery_running = True
+            self.discovered_apps = {}
             self.busy = True
             self._set_send_button_state("disabled")
             self.status.set("Discovering installed applications…")
-            self._append("Vice", "Scanning installed applications. Launching any application will still require your approval.")
+            self._open_applications(loading=True)
 
             def worker():
                 try:
