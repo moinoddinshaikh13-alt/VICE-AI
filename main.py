@@ -889,6 +889,7 @@ class ViceApp:
                 "piper_voice_id": "en_US-amy-medium",
                 "voice_id": "",
                 "voice_style": "natural",
+                "voice_language": "auto",
             }
             self._pending_voice_profile_id = "piper:en_US-amy-medium"
             try:
@@ -897,7 +898,7 @@ class ViceApp:
                     volume=self.cfg.get("voice_volume", 1.0),
                     piper_models_dir=self.voice_manager.voices_dir,
                     style="natural",
-                    **{key: value for key, value in settings.items() if key != "voice_style"},
+                    **{key: value for key, value in settings.items() if key not in {"voice_style", "voice_language"}},
                 )
                 save_config_updates(settings)
                 self.cfg.update(settings)
