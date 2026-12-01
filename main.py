@@ -804,7 +804,8 @@ class ViceApp:
             if progress > 0 or target > 0:
                 self.response_panel.place(
                     relx=right_x, rely=0, relwidth=right_width, relheight=1,
-                    x=8 if progress > 0 else 0
+                    x=8 if progress > 0 else 0,
+                    width=-8 if progress > 0 else 0
                 )
                 self.response_panel.lift()
             if index < steps:
