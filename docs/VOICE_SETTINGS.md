@@ -31,7 +31,8 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Natural, Friendly, Professional and Calm delivery presets; Piper adjusts pace/voice variation and Windows TTS adjusts pacing.
 - Six voice models in the optional starter pack: US English Amy/Ryan, UK English Alba/Alan, and Hindi (India) Pratham/Priyamvada.
 - Additional on-demand Indian-language profiles: Hindi Rohan, Malayalam Arjun/Meera, Marathi Google, and Telugu Maya/Padmavathi/Venkatesh.
-- Explicit spoken controls for voice name, male/female voice, supported accents, speaking speed and restoring the default voice.
+- Explicit spoken controls for voice name, male/female voice, supported accents, speaking speed, delivery style, response mode and restoring the default voice.
+- Selecting Hindi, Malayalam, Marathi or Telugu sets the response language to match; selecting an English/system voice returns the language preference to Auto.
 - Optional Piper voice installation requires an explicit user action; no voice model is downloaded silently.
 - Existing Vosk push-to-talk, wake-word opt-in, stop-speech and auto-speak flows remain in place.
 
