@@ -674,11 +674,18 @@ class ViceApp:
             if self.cfg.get("voice_engine", "auto") != "windows"
             else f"windows:{self.cfg.get('voice_id', '')}"
         )
+        preferred_id = getattr(self, "_pending_voice_profile_id", None) or configured_id
         selected = next(
             (label for label, item in self._voice_profiles_by_label.items()
-             if item["id"] == configured_id),
+             if item["id"] == preferred_id),
             None,
         )
+        if selected is None:
+            selected = next(
+                (label for label, item in self._voice_profiles_by_label.items()
+                 if item["id"] == configured_id),
+                None,
+            )
         if selected is None:
             selected = next(
                 (label for label, item in self._voice_profiles_by_label.items() if item["installed"]),
@@ -695,6 +702,8 @@ class ViceApp:
         return self._voice_profiles_by_label.get(label)
 
     def _activate_voice_profile(self, profile, *, persist=False, preview=False):
+        if profile:
+            self._pending_voice_profile_id = profile.get("id")
         if not profile:
             self._append("Vice", "Select a voice first.")
             return
@@ -881,6 +890,7 @@ class ViceApp:
                 "voice_id": "",
                 "voice_style": "natural",
             }
+            self._pending_voice_profile_id = "piper:en_US-amy-medium"
             try:
                 self.speech.update_settings(
                     rate=int(self.cfg.get("voice_rate", 175)),
