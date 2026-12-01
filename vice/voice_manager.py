@@ -241,7 +241,7 @@ def parse_voice_command(message: str):
     gender = re.search(r"\b(?:use|switch to|change to) (?:a )?(male|female) voice\b", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
-    accent = re.search(r"\b(?:use|speak in|switch to|change to) (indian|british|american) (?:english )?accent\b", lower)
+    accent = re.search(r"\b(?:use|speak in|switch to|change to) (?:an? )?(indian|british|american) (?:english )?accent\b", lower)
     if accent:
         return {"action": "select", "query": accent.group(1) + " accent"}
     voice = re.search(r"\b(?:change|switch|set|use) (?:your )?voice (?:to|as) (.+)$", text, re.I)
