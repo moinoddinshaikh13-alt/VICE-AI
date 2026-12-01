@@ -367,7 +367,8 @@ class ViceApp:
         )
         response_head = tk.Frame(self.response_panel, bg="#0D2016")
         response_head.pack(fill="x", padx=9, pady=(9, 5))
-        tk.Label(response_head, text="VICE RESPONSE", bg="#0D2016",
+        self.response_title_var = tk.StringVar(value="VICE RESPONSE")
+        tk.Label(response_head, textvariable=self.response_title_var, bg="#0D2016",
                  fg="#7CF5BA", font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=8, pady=5)
         ttk.Button(response_head, text="← QUICK TOOLS", style="Tool.TButton",
                    command=self._show_quick_tools).pack(side="right", padx=4, pady=2)
@@ -728,6 +729,17 @@ class ViceApp:
         self._last_system_snapshot = snapshot
         if snapshot.get("error"):
             self.monitor_status_var.set(f"METRICS UNAVAILABLE  ·  {snapshot['error']}")
+            for key in ("cpu", "gpu", "ram", "vram"):
+                if key in getattr(self, "monitor_vars", {}):
+                    self.monitor_vars[key].set("N/A")
+                    self.monitor_bars[key].configure(value=0)
+                if key in getattr(self, "header_metric_vars", {}):
+                    self.header_metric_vars[key].set("N/A")
+                    self.header_metric_bars[key].configure(value=0)
+            if hasattr(self, "header_network_var"):
+                self.header_network_var.set("↓ N/A  ↑ N/A")
+            if hasattr(self, "network_var"):
+                self.network_var.set("↓ N/A     ↑ N/A")
             return
 
         def percent(value):
@@ -1026,6 +1038,10 @@ class ViceApp:
 
     def _append(self, who, text):
         value = str(text)
+        if hasattr(self, "response_title_var"):
+            self.response_title_var.set(
+                "APPLICATIONS" if value.startswith("Discovered applications") else "VICE RESPONSE"
+            )
         if self.chat and self.chat_window and self.chat_window.winfo_exists():
             self.chat.add_message(who, value, markdown_segments(value))
         elif hasattr(self, "response_transcript") and self.response_transcript.winfo_exists():
