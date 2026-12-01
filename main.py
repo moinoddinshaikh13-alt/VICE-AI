@@ -539,7 +539,10 @@ class ViceApp:
         self.voice_rate_scale.bind("<ButtonRelease-1>", self._save_voice_rate)
         tk.Label(voice_card, text="SPEAKING STYLE", bg="#0b120d", fg="#71877a",
                  font=("JetBrains Mono", 7)).pack(anchor="w", padx=9, pady=(4, 2))
-        self.voice_style_var = tk.StringVar(value=str(self.cfg.get("voice_style", "natural")).title())
+        configured_style = str(self.cfg.get("voice_style", "natural")).lower()
+        if configured_style not in VOICE_STYLES:
+            configured_style = "natural"
+        self.voice_style_var = tk.StringVar(value=configured_style.title())
         self.voice_style_selector = ttk.Combobox(
             voice_card, textvariable=self.voice_style_var,
             values=("Natural", "Friendly", "Professional", "Calm"),
