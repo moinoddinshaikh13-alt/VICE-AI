@@ -293,7 +293,7 @@ def parse_voice_command(message: str):
         return {"action": "style", "style": style.group(1)}
     language = re.fullmatch(r"(?:please\\s+)?(?:use|speak in|switch to) (hindi|malayalam|marathi|telugu)(?: voice| language)?", lower)
     if language:
-        return {"action": "select", "query": language.group(1)}
+        return {"action": "language", "language": language.group(1)}
     gender = re.fullmatch(r"(?:please\\s+)?(?:use|switch to|change to) (?:a )?(male|female) voice", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
