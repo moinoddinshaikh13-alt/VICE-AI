@@ -1111,14 +1111,17 @@ class ViceApp:
                 self._append("Vice", "Wake-word listening is already off.")
         elif action == "stop_speech":
             self._stop_speech()
+            self._append("Vice", "Speech stopped.")
         elif action == "think_on":
             if not self.think_enabled:
                 self._toggle_think_mode()
+                self._append("Vice", "Think mode is on. I'll use deeper reasoning; replies may take longer.")
             else:
                 self._append("Vice", "Think mode is already on.")
         elif action == "think_off":
             if self.think_enabled:
                 self._toggle_think_mode()
+                self._append("Vice", "Quick response mode is on.")
             else:
                 self._append("Vice", "Quick response mode is already on.")
         else:
