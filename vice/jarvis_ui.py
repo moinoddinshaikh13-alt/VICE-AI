@@ -69,7 +69,7 @@ class JarvisTranscript(tk.Frame):
         if not self._batch_depth:
             self._stream_text.update_idletasks()
             lines = self._stream_text.count("1.0", "end", "displaylines")
-            self._stream_text.configure(height=max(1, min(int(lines[0] if lines else 1), 24)))
+            self._stream_text.configure(height=max(1, int(lines[0] if lines else 1)))
             self.canvas.yview_moveto(1.0)
 
     def finish_stream_message(self):
@@ -108,7 +108,7 @@ class JarvisTranscript(tk.Frame):
             self.update_idletasks()
             display_lines = text.count("1.0", "end", "displaylines")
             lines = max(1, int(display_lines[0] if display_lines else 1))
-            text.configure(height=min(lines, 24))
+            text.configure(height=lines)
             self.canvas.configure(scrollregion=self.canvas.bbox("all"))
             self.canvas.yview_moveto(1.0)
 
