@@ -33,6 +33,19 @@ class OllamaClient:
         # prompts through a third-party proxy instead of the loopback Ollama service.
         self.session.trust_env = False
 
+    def warmup(self):
+        """Load the configured local model in the background and keep it warm."""
+        try:
+            self.session.post(
+                self.base_url + "/api/generate",
+                json={"model": self.model, "prompt": "", "stream": False,
+                      "keep_alive": "10m", "options": {"num_predict": 1}},
+                timeout=self.timeout,
+            ).raise_for_status()
+            return True
+        except requests.RequestException:
+            return False
+
     def available_models(self):
         """Return installed local Ollama model names; never contacts a remote service."""
         try:
@@ -47,6 +60,7 @@ class OllamaClient:
         payload = {
             "model": self.model,
             "stream": False,
+            "keep_alive": "10m",
             "messages": [{"role": "system", "content": system_prompt}] + messages
         }
         try:
@@ -64,11 +78,48 @@ class OllamaClient:
         except (KeyError, ValueError) as exc:
             raise OllamaError("Ollama returned an unexpected response.") from exc
 
+    def chat_stream(self, messages, system_prompt, on_chunk):
+        """Stream local Ollama tokens so the UI can show the first words immediately."""
+        payload = {
+            "model": self.model,
+            "stream": True,
+            "keep_alive": "10m",
+            "messages": [{"role": "system", "content": system_prompt}] + messages,
+            "options": {"num_predict": 512},
+        }
+        parts = []
+        try:
+            with self.session.post(
+                self.base_url + "/api/chat", json=payload, timeout=self.timeout, stream=True
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines(decode_unicode=True):
+                    if not line:
+                        continue
+                    try:
+                        item = __import__("json").loads(line)
+                    except (TypeError, ValueError):
+                        continue
+                    message = item.get("message") or {}
+                    chunk = message.get("content") or ""
+                    if chunk:
+                        parts.append(chunk)
+                        on_chunk(chunk)
+                    if item.get("done"):
+                        break
+            return "".join(parts)
+        except requests.RequestException as exc:
+            raise OllamaError(
+                "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
+                f"Technical detail: {exc}"
+            ) from exc
+
     def chat_json(self, messages, system_prompt):
         """Ask the local Ollama model for JSON. The caller must validate every field."""
         payload = {
             "model": self.model,
             "stream": False,
+            "keep_alive": "10m",
             "format": "json",
             "options": {"temperature": 0},
             "messages": [{"role": "system", "content": system_prompt}] + messages

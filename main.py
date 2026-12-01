@@ -51,16 +51,28 @@ from vice.download_manager import download_public_file
 from vice.app_monitor import AppMonitor
 from vice.windows_notifications import show_windows_toast
 from vice.notification_settings import set_notifications_enabled
+from vice.jarvis_ui import JarvisTranscript, JarvisOrb
 
 class ViceApp:
     def __init__(self, root):
         self.root = root
         self.cfg = load_config()
         initialize()
+        self.current_conversation_id = database.get_or_create_conversation()
+        self.chat_window = None
+        self.chat = None
+        self.entry = None
+        self.send_btn = None
+        self.chat_listbox = None
+        self.pending_conversation_id = self.current_conversation_id
+        self._stream_buffer = ""
+        self._streaming_active = False
         self.client = OllamaClient(
             self.cfg["ollama_base_url"], self.cfg["model"],
             self.cfg.get("request_timeout_seconds", 180)
         )
+        # Load the local model without blocking the desktop UI; this reduces cold-start delay.
+        threading.Thread(target=self.client.warmup, name="VICE-ModelWarmup", daemon=True).start()
         self.broker = PolicyBroker()
         self.planner = ConstrainedPlanner()
         self.active_model = self.client.model
@@ -100,209 +112,273 @@ class ViceApp:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build(self):
-        # Keep the UI dependency-free: use the Tk/ttk widgets already shipped with Python.
-        self.colors = {
-            "app": "#0b1020", "sidebar": "#10182a", "panel": "#151f33",
-            "panel_alt": "#1b2940", "text": "#e7edf7", "muted": "#91a0b8",
-            "accent": "#78a9ff", "border": "#263550", "user": "#a9c8ff",
-            "vice": "#8ee0c0", "warning": "#ffb86b",
-        }
-        style = ttk.Style(self.root)
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-        style.configure(".", font=("Segoe UI", 9))
-        style.configure("App.TFrame", background=self.colors["app"])
-        style.configure("Sidebar.TFrame", background=self.colors["sidebar"])
-        style.configure("Panel.TFrame", background=self.colors["panel"])
-        style.configure("Topbar.TFrame", background=self.colors["app"])
-        style.configure("Brand.TLabel", background=self.colors["sidebar"], foreground=self.colors["text"],
-                        font=("Segoe UI", 18, "bold"))
-        style.configure("Tagline.TLabel", background=self.colors["sidebar"], foreground=self.colors["muted"],
-                        font=("Segoe UI", 9))
-        style.configure("Section.TLabel", background=self.colors["sidebar"], foreground=self.colors["muted"],
-                        font=("Segoe UI", 8, "bold"))
-        style.configure("Heading.TLabel", background=self.colors["app"], foreground=self.colors["text"],
-                        font=("Segoe UI", 13, "bold"))
-        style.configure("Muted.TLabel", background=self.colors["app"], foreground=self.colors["muted"])
-        style.configure("Sidebar.TButton", background=self.colors["sidebar"], foreground=self.colors["text"],
-                        borderwidth=0, padding=(10, 8), anchor="w")
-        style.map("Sidebar.TButton",
-                  background=[("active", self.colors["panel_alt"]), ("pressed", self.colors["panel"])],
-                  foreground=[("disabled", self.colors["muted"])])
-        style.configure("Primary.TButton", background="#3478e5", foreground="#ffffff",
-                        borderwidth=0, padding=(16, 9), font=("Segoe UI", 9, "bold"))
-        style.map("Primary.TButton", background=[("active", "#4b8df4"), ("disabled", "#34445f")])
-        style.configure("Danger.TButton", background="#572b3a", foreground="#ffdce3",
-                        borderwidth=0, padding=(10, 7))
-        style.map("Danger.TButton", background=[("active", "#71384a")])
-        style.configure("Tool.TButton", background=self.colors["panel_alt"], foreground=self.colors["text"],
-                        borderwidth=0, padding=(9, 6))
-        style.map("Tool.TButton", background=[("active", "#2a3d5c")])
+        self.colors = {"app":"#050b13","sidebar":"#07121e","panel":"#0b1724","text":"#e5f3fb",
+                       "muted":"#83a2b4","accent":"#20cfff","border":"#12394c"}
+        style=ttk.Style(self.root)
+        try: style.theme_use("clam")
+        except tk.TclError: pass
+        style.configure(".",font=("Segoe UI",9))
+        style.configure("App.TFrame",background=self.colors["app"])
+        style.configure("Sidebar.TFrame",background=self.colors["sidebar"])
+        style.configure("Panel.TFrame",background=self.colors["panel"])
+        style.configure("Topbar.TFrame",background=self.colors["app"])
+        style.configure("Brand.TLabel",background=self.colors["sidebar"],foreground=self.colors["accent"],font=("Segoe UI",19,"bold"))
+        style.configure("Tagline.TLabel",background=self.colors["sidebar"],foreground=self.colors["muted"],font=("Segoe UI",8))
+        style.configure("Section.TLabel",background=self.colors["sidebar"],foreground=self.colors["muted"],font=("Segoe UI",8,"bold"))
+        style.configure("Heading.TLabel",background=self.colors["app"],foreground=self.colors["text"],font=("Segoe UI",13,"bold"))
+        style.configure("Muted.TLabel",background=self.colors["app"],foreground=self.colors["muted"])
+        style.configure("Sidebar.TButton",background=self.colors["sidebar"],foreground=self.colors["text"],borderwidth=0,padding=(10,8),anchor="w")
+        style.map("Sidebar.TButton",background=[("active","#10283a")])
+        style.configure("Primary.TButton",background="#087fa8",foreground="#ffffff",borderwidth=0,padding=(16,9),font=("Segoe UI",9,"bold"))
+        style.map("Primary.TButton",background=[("active","#0b9bc8"),("disabled","#263c4a")])
+        style.configure("Danger.TButton",background="#572b3a",foreground="#ffdce3",borderwidth=0,padding=(10,7))
+        style.configure("Tool.TButton",background="#10283a",foreground=self.colors["text"],borderwidth=0,padding=(9,6))
+        style.map("Tool.TButton",background=[("active","#17445b")])
         self.root.configure(background=self.colors["app"])
+        shell=ttk.Frame(self.root,style="App.TFrame"); shell.pack(fill="both",expand=True)
+        sidebar=ttk.Frame(shell,style="Sidebar.TFrame",padding=(15,18)); sidebar.pack(side="left",fill="y")
+        sidebar.configure(width=205); sidebar.pack_propagate(False)
+        ttk.Label(sidebar,text="VICE",style="Brand.TLabel").pack(anchor="w")
+        ttk.Label(sidebar,text="VICE • LOCAL AI COMPANION",style="Tagline.TLabel").pack(anchor="w",pady=(2,24))
+        ttk.Label(sidebar,text="WORKSPACE",style="Section.TLabel").pack(anchor="w",pady=(0,7))
+        ttk.Button(sidebar,text="▤   Chats",style="Sidebar.TButton",command=self._open_chats).pack(fill="x",pady=2)
+        ttk.Button(sidebar,text="⌘   Help & commands",style="Sidebar.TButton",command=lambda:self._quick_command("/help")).pack(fill="x",pady=2)
+        ttk.Label(sidebar,text="QUICK ACCESS",style="Section.TLabel").pack(anchor="w",pady=(22,7))
+        for label,command in [("▦   Applications","/apps"),("◉   System overview","/system"),("▤   Storage","/storage"),
+            ("▰   Battery","/battery"),("⌁   Network","/network"),("▥   Processes","/processes"),
+            ("◷   Reminders","/reminders"),("▣   Backups","/backups"),("≡   Activity audit","/audit"),
+            ("⚙   Diagnostics","/diagnostics"),("◇   Security status","/security")]:
+            ttk.Button(sidebar,text=label,style="Sidebar.TButton",command=lambda value=command:self._quick_command(value)).pack(fill="x",pady=1)
+        ttk.Frame(sidebar,style="Sidebar.TFrame").pack(fill="both",expand=True)
+        ttk.Label(sidebar,text="LOCAL-FIRST  ·  PRIVATE",style="Section.TLabel").pack(anchor="w",pady=(12,2))
+        ttk.Label(sidebar,text="Actions always require your approval.",style="Tagline.TLabel",wraplength=175).pack(anchor="w")
+        main=ttk.Frame(shell,style="App.TFrame",padding=(18,13,18,12)); main.pack(side="left",fill="both",expand=True)
+        header=ttk.Frame(main,style="Topbar.TFrame"); header.pack(fill="x",pady=(0,5))
+        title_area=ttk.Frame(header,style="Topbar.TFrame"); title_area.pack(side="left",fill="x",expand=True)
+        ttk.Label(title_area,text="VICE  /  PERSONAL ASSISTANT",style="Heading.TLabel").pack(anchor="w")
+        ttk.Label(title_area,text="Conversational intelligence • Running locally on this device",style="Muted.TLabel").pack(anchor="w",pady=(2,0))
+        self.status=tk.StringVar(value=f"● ONLINE  ·  {self.active_model}")
+        ttk.Label(header,textvariable=self.status,style="Muted.TLabel").pack(side="left",padx=10)
+        self.stop_btn=ttk.Button(header,text="Emergency Stop",style="Danger.TButton",command=self._stop); self.stop_btn.pack(side="right")
+        self.resume_btn=ttk.Button(header,text="Resume",style="Tool.TButton",command=self._resume,state="disabled"); self.resume_btn.pack(side="right",padx=(0,7))
+        hero=tk.Frame(main,background="#050b13",highlightthickness=1,highlightbackground="#10384b"); hero.pack(fill="x",pady=(7,9))
+        self.orb=JarvisOrb(hero,background="#050b13"); self.orb.pack(fill="x",padx=10,pady=(4,0))
+        self.hero_caption=tk.Label(hero,text="VICE IS READY  ·  SAY 'VICE' OR PRESS LISTEN",background="#050b13",foreground="#70b9ce",font=("Segoe UI",8,"bold"))
+        self.hero_caption.pack(pady=(0,7))
+        telemetry=tk.Frame(main,background=self.colors["app"])
+        telemetry.pack(fill="x",pady=(0,8))
+        self.model_state_var=tk.StringVar(value=self.active_model)
+        self.voice_state_var=tk.StringVar(value="PUSH TO TALK")
+        self.wake_state_var=tk.StringVar(value="OFF")
+        for column,(heading,var) in enumerate((("AI ENGINE",self.model_state_var),("VOICE",self.voice_state_var),("WAKE WORD",self.wake_state_var))):
+            card=tk.Frame(telemetry,background="#0b1724",highlightthickness=1,highlightbackground="#12394c")
+            card.grid(row=0,column=column,sticky="ew",padx=(0 if column==0 else 5,0))
+            telemetry.grid_columnconfigure(column,weight=1)
+            tk.Label(card,text=heading,background="#0b1724",foreground="#6e9caf",
+                     font=("Segoe UI",7,"bold")).pack(anchor="w",padx=10,pady=(6,1))
+            tk.Label(card,textvariable=var,background="#0b1724",foreground="#39d7f7",
+                     font=("Segoe UI",9,"bold")).pack(anchor="w",padx=10,pady=(0,6))
+        live_panel=tk.Frame(main,background="#0b1724",highlightthickness=1,highlightbackground="#12394c")
+        live_panel.pack(fill="both",expand=True,pady=(2,0))
+        tk.Label(live_panel,text="LIVE VOICE ACTIVITY",background="#0b1724",foreground="#39d7f7",
+                 font=("Segoe UI",8,"bold")).pack(anchor="w",padx=14,pady=(12,4))
+        self.live_activity_var=tk.StringVar(value="VICE is ready. Enable the wake word or press Listen to talk.")
+        tk.Label(live_panel,textvariable=self.live_activity_var,background="#0b1724",foreground="#e5f3fb",
+                 font=("Segoe UI",11),wraplength=760,justify="left",anchor="nw").pack(fill="both",expand=True,padx=14,pady=(2,14))
+        tools=ttk.Frame(main,style="App.TFrame"); tools.pack(fill="x",pady=(8,0))
+        self.listen_btn=ttk.Button(tools,text="🎙  Listen",style="Tool.TButton",command=self._listen); self.listen_btn.pack(side="left",padx=(0,6))
+        self.speak_btn=ttk.Button(tools,text="Speak reply",style="Tool.TButton",command=self._speak_last); self.speak_btn.pack(side="left",padx=3)
+        self.stop_speech_btn=ttk.Button(tools,text="Stop speech",style="Tool.TButton",command=self._stop_speech); self.stop_speech_btn.pack(side="left",padx=3)
+        self.wake_btn=ttk.Button(tools,text="Enable 'Vice' wake word",style="Tool.TButton",command=self._toggle_wakeword); self.wake_btn.pack(side="left",padx=3)
+        self.auto_speak = tk.BooleanVar(value=bool(self.cfg.get("voice_auto_speak", False)))
+        tk.Checkbutton(tools, text="Auto speak replies", variable=self.auto_speak,
+                       background=self.colors["app"], foreground=self.colors["muted"],
+                       activebackground=self.colors["app"], activeforeground=self.colors["accent"],
+                       selectcolor="#10283a", bd=0, highlightthickness=0,
+                       font=("Segoe UI", 8)).pack(side="left", padx=(10, 3))
+        ttk.Label(tools,text="HANDS-FREE VOICE ASSISTANT  ·  WAKE WORD IS OPT-IN",style="Muted.TLabel").pack(side="right",padx=4)
 
-        shell = ttk.Frame(self.root, style="App.TFrame")
-        shell.pack(fill="both", expand=True)
-        sidebar = ttk.Frame(shell, style="Sidebar.TFrame", padding=(16, 20))
-        sidebar.pack(side="left", fill="y")
-        sidebar.configure(width=224)
-        sidebar.pack_propagate(False)
-
-        ttk.Label(sidebar, text="VICE", style="Brand.TLabel").pack(anchor="w")
-        ttk.Label(sidebar, text="YOUR LOCAL AI ASSISTANT", style="Tagline.TLabel").pack(anchor="w", pady=(1, 22))
-        ttk.Label(sidebar, text="WORKSPACE", style="Section.TLabel").pack(anchor="w", pady=(0, 7))
-        ttk.Button(sidebar, text="✦   Start new topic", style="Sidebar.TButton",
-                   command=self._new_conversation).pack(fill="x", pady=2)
-        ttk.Button(sidebar, text="⌘   Help & commands", style="Sidebar.TButton",
-                   command=lambda: self._quick_command("/help")).pack(fill="x", pady=2)
-
-        ttk.Label(sidebar, text="QUICK ACCESS", style="Section.TLabel").pack(anchor="w", pady=(22, 7))
-        quick_actions = [
-            ("▦   Applications", "/apps"),
-            ("◉   System overview", "/system"),
-            ("▤   Storage", "/storage"),
-            ("▰   Battery", "/battery"),
-            ("⌁   Network", "/network"),
-            ("▥   Processes", "/processes"),
-            ("◷   Reminders", "/reminders"),
-            ("▣   Backups", "/backups"),
-            ("≡   Activity audit", "/audit"),
-            ("⚙   Diagnostics", "/diagnostics"),
-            ("◇   Security status", "/security"),
-        ]
-        for label, command in quick_actions:
-            ttk.Button(sidebar, text=label, style="Sidebar.TButton",
-                       command=lambda value=command: self._quick_command(value)).pack(fill="x", pady=1)
-
-        ttk.Frame(sidebar, style="Sidebar.TFrame").pack(fill="both", expand=True)
-        ttk.Label(sidebar, text="LOCAL-FIRST  ·  PRIVATE", style="Section.TLabel").pack(anchor="w", pady=(14, 2))
-        ttk.Label(sidebar, text="Actions always require approval.", style="Tagline.TLabel",
-                  wraplength=185).pack(anchor="w")
-
-        main = ttk.Frame(shell, style="App.TFrame", padding=(22, 16, 22, 14))
-        main.pack(side="left", fill="both", expand=True)
-        header = ttk.Frame(main, style="Topbar.TFrame")
-        header.pack(fill="x", pady=(0, 14))
-        title_area = ttk.Frame(header, style="Topbar.TFrame")
-        title_area.pack(side="left", fill="x", expand=True)
-        ttk.Label(title_area, text="Assistant", style="Heading.TLabel").pack(anchor="w")
-        ttk.Label(title_area, text="Ask questions or tell VICE what you want to do.",
-                  style="Muted.TLabel").pack(anchor="w", pady=(2, 0))
-        self.status = tk.StringVar(value=f"●  Local · {self.active_model}")
-        ttk.Label(header, textvariable=self.status, style="Muted.TLabel").pack(side="left", padx=(8, 16))
-        self.stop_btn = ttk.Button(header, text="Emergency Stop", style="Danger.TButton", command=self._stop)
-        self.stop_btn.pack(side="right")
-        self.resume_btn = ttk.Button(header, text="Resume", style="Tool.TButton",
-                                     command=self._resume, state="disabled")
-        self.resume_btn.pack(side="right", padx=(0, 8))
-
-        # Build the chat widgets first, but defer packing the expandable chat panel
-        # until after the composer and voice toolbar. Otherwise Tk's packer can let
-        # the expanding chat panel consume the available height and squeeze those
-        # controls completely out of view on some display sizes.
-        chat_panel = ttk.Frame(main, style="Panel.TFrame", padding=1)
-        chat_inner = ttk.Frame(chat_panel, style="Panel.TFrame")
-        chat_inner.pack(fill="both", expand=True, padx=1, pady=1)
-        self.chat = tk.Text(chat_inner, wrap="word", state="disabled", font=("Segoe UI", 10),
-                            padx=20, pady=18, bd=0, relief="flat",
-                            background="#111b2d", foreground=self.colors["text"],
-                            insertbackground=self.colors["text"], selectbackground="#31598d",
-                            highlightthickness=0, spacing1=3, spacing3=10)
-        chat_scroll = ttk.Scrollbar(chat_inner, orient="vertical", command=self.chat.yview)
-        self.chat.configure(yscrollcommand=chat_scroll.set)
-        self.chat.pack(side="left", fill="both", expand=True)
-        chat_scroll.pack(side="right", fill="y")
-        self.chat.tag_configure("speaker_user", foreground=self.colors["user"], font=("Segoe UI", 10, "bold"))
-        self.chat.tag_configure("speaker_vice", foreground=self.colors["vice"], font=("Segoe UI", 10, "bold"))
-        self.chat.tag_configure("speaker_other", foreground=self.colors["warning"], font=("Segoe UI", 10, "bold"))
-        self.chat.tag_configure("message", foreground=self.colors["text"], lmargin1=2, lmargin2=2)
-        self.chat.tag_configure("heading", foreground=self.colors["text"], font=("Segoe UI", 11, "bold"), spacing1=8, spacing3=3)
-        self.chat.tag_configure("bold", foreground=self.colors["text"], font=("Segoe UI", 10, "bold"))
-        self.chat.tag_configure("italic", foreground=self.colors["text"], font=("Segoe UI", 10, "italic"))
-        self.chat.tag_configure("inline_code", foreground="#b8d7ff", background="#1b2940", font=("Consolas", 9))
-        self.chat.tag_configure("code", foreground="#d7e5f5", background="#0e1728", font=("Consolas", 9), lmargin1=12, lmargin2=12)
-        self.chat.tag_configure("muted", foreground=self.colors["muted"])
-
-        # Reserve fixed space for the input composer and tools before allocating
-        # the remaining vertical space to the expandable conversation transcript.
-        composer = ttk.Frame(main, style="Panel.TFrame", padding=(12, 10))
-        composer.pack(fill="x", pady=(12, 0))
-        self.entry = tk.Text(composer, height=3, wrap="word", font=("Segoe UI", 10),
-                             padx=10, pady=8, bd=0, relief="flat",
-                             background="#0e1728", foreground=self.colors["text"],
-                             insertbackground=self.colors["text"], selectbackground="#31598d",
-                             highlightthickness=1, highlightbackground=self.colors["border"],
-                             highlightcolor=self.colors["accent"])
-        self.entry.pack(side="left", fill="x", expand=True)
-        self.entry.bind("<Control-Return>", lambda _e: (self._send(), "break")[1])
-        self.entry.bind("<Return>", lambda _e: "break")
-        self.send_btn = ttk.Button(composer, text="Send  ➤", style="Primary.TButton", command=self._send)
-        self.send_btn.pack(side="left", padx=(10, 0), anchor="s")
-
-        tools = ttk.Frame(main, style="App.TFrame")
-        tools.pack(fill="x", pady=(9, 0))
-        self.listen_btn = ttk.Button(tools, text="🎙  Listen", style="Tool.TButton", command=self._listen)
-        self.listen_btn.pack(side="left", padx=(0, 6))
-        self.speak_btn = ttk.Button(tools, text="Speak reply", style="Tool.TButton", command=self._speak_last)
-        self.speak_btn.pack(side="left", padx=3)
-        self.stop_speech_btn = ttk.Button(tools, text="Stop speech", style="Tool.TButton", command=self._stop_speech)
-        self.stop_speech_btn.pack(side="left", padx=3)
-        self.wake_btn = ttk.Button(tools, text="Enable 'Vice' wake word", style="Tool.TButton",
-                                   command=self._toggle_wakeword)
-        self.wake_btn.pack(side="left", padx=3)
-        ttk.Label(tools, text="Ctrl + Enter to send", style="Muted.TLabel").pack(side="right", padx=4)
-
-        chat_panel.pack(fill="both", expand=True)
-
+    def _set_assistant_mode(self,mode,caption=None):
+        if hasattr(self,"orb"): self.orb.set_mode(mode)
+        if caption and hasattr(self,"hero_caption"): self.hero_caption.configure(text=caption)
 
     def _quick_command(self, command):
         if self.busy:
             return
-        self.entry.delete("1.0", "end")
-        self.entry.insert("1.0", command)
-        self._send()
+        self._send(command)
 
-    def _new_conversation(self):
-        # This clears only the visible transcript; persisted conversation history is untouched.
-        self._append("Vice", "Start a new topic whenever you're ready. Previous messages remain saved.")
+    def _set_send_button_state(self, state):
+        if self.send_btn and self.send_btn.winfo_exists():
+            self.send_btn.configure(state=state)
 
-    def _append(self, who, text):
-        self.chat.configure(state="normal")
-        speaker_tag = "speaker_user" if who.lower() in {"you", "user"} else (
-            "speaker_vice" if who.lower() in {"vice", "assistant"} else "speaker_other"
-        )
-        self.chat.insert("end", f"{who}: ", speaker_tag)
-        for segment, style_tag in markdown_segments(text):
-            self.chat.insert("end", segment, style_tag)
-        self.chat.insert("end", "\n", "message")
-        self.chat.see("end")
-        self.chat.configure(state="disabled")
+    def _open_chats(self):
+        if self.chat_window and self.chat_window.winfo_exists():
+            self.chat_window.deiconify()
+            self.chat_window.lift()
+            return
+        window = tk.Toplevel(self.root)
+        self.chat_window = window
+        window.title("VICE · Chats")
+        window.geometry("1000x680")
+        window.minsize(760, 500)
+        window.configure(background=self.colors["app"])
+        shell = ttk.Frame(window, style="App.TFrame", padding=10)
+        shell.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(shell, style="Sidebar.TFrame", padding=10)
+        sidebar.pack(side="left", fill="y")
+        sidebar.configure(width=230)
+        sidebar.pack_propagate(False)
+        ttk.Label(sidebar, text="CHATS", style="Brand.TLabel").pack(anchor="w", pady=(4,10))
+        ttk.Button(sidebar, text="+  New chat", style="Primary.TButton", command=self._new_conversation).pack(fill="x", pady=(0,8))
+        self.chat_listbox = tk.Listbox(sidebar, bg="#0b1724", fg="#e5f3fb", selectbackground="#087fa8",
+                                       relief="flat", highlightthickness=0, activestyle="none",
+                                       font=("Segoe UI", 9))
+        self.chat_listbox.pack(fill="both", expand=True)
+        self.chat_listbox.bind("<<ListboxSelect>>", self._select_chat)
+        actions = ttk.Frame(sidebar, style="Sidebar.TFrame")
+        actions.pack(fill="x", pady=(8,0))
+        ttk.Button(actions, text="Rename", style="Tool.TButton", command=self._rename_chat).pack(side="left", fill="x", expand=True)
+        ttk.Button(actions, text="Delete", style="Danger.TButton", command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5,0))
+        pane = ttk.Frame(shell, style="App.TFrame")
+        pane.pack(side="left", fill="both", expand=True, padx=(10,0))
+        self.chat = JarvisTranscript(pane, background="#050b13")
+        self.chat.pack(fill="both", expand=True)
+        composer = tk.Frame(pane, background="#0b1724", highlightthickness=1, highlightbackground="#087b9e")
+        composer.pack(fill="x", pady=(8,0))
+        self.entry = tk.Text(composer, height=2, wrap="word", font=("Segoe UI",10), padx=12, pady=9,
+                             bd=0, relief="flat", background="#0b1724", foreground=self.colors["text"],
+                             insertbackground=self.colors["accent"], highlightthickness=0)
+        self.entry.pack(side="left", fill="x", expand=True, padx=(5,0), pady=4)
+        self.entry.bind("<Control-Return>", lambda _e: (self._send(), "break")[1])
+        self.entry.bind("<Return>", lambda _e: "break")
+        self.send_btn = ttk.Button(composer, text="Send  ➤", style="Primary.TButton", command=self._send)
+        self.send_btn.pack(side="right", padx=7, pady=6)
+        window.protocol("WM_DELETE_WINDOW", self._close_chats)
+        self._refresh_chat_list()
+        self._load_history()
+
+    def _close_chats(self):
+        if self.chat_window:
+            self.chat_window.destroy()
+        self.chat_window = None
+        self.chat = None
+        self.entry = None
+        self.send_btn = None
+        self.chat_listbox = None
+
+    def _refresh_chat_list(self):
+        if not self.chat_listbox or not self.chat_listbox.winfo_exists():
+            return
+        items = database.list_conversations()
+        self._chat_rows = items
+        self.chat_listbox.delete(0, "end")
+        for item in items:
+            self.chat_listbox.insert("end", item["title"][:36])
+        selected = next((i for i,item in enumerate(items) if item["id"] == self.current_conversation_id), None)
+        if selected is not None:
+            self.chat_listbox.selection_set(selected)
+            self.chat_listbox.activate(selected)
 
     def _load_history(self):
-        for item in recent_messages(50):
-            self._append(item["role"].capitalize(), item["content"])
+        if not self.chat:
+            return
+        self.chat.clear()
+        for item in recent_messages(100, self.current_conversation_id):
+            self.chat.add_message(item["role"].capitalize(), item["content"], markdown_segments(item["content"]))
 
-    def _send(self):
+    def _select_chat(self, _event=None):
+        if not self.chat_listbox:
+            return
+        selection = self.chat_listbox.curselection()
+        if not selection:
+            return
+        items = getattr(self, "_chat_rows", [])
+        if selection[0] >= len(items):
+            return
         if self.busy:
             return
-        message = self.entry.get("1.0", "end").strip()
+        self.current_conversation_id = items[selection[0]]["id"]
+        self._load_history()
+
+    def _new_conversation(self):
+        if self.busy:
+            return
+        self.current_conversation_id = database.create_conversation()
+        if self.chat:
+            self.chat.clear()
+        self._refresh_chat_list()
+        if self.entry:
+            self.entry.focus_set()
+
+    def _rename_chat(self):
+        if self.busy:
+            return
+        if not self.chat_listbox:
+            return
+        selection = self.chat_listbox.curselection()
+        if not selection:
+            return
+        item = self._chat_rows[selection[0]]
+        title = simpledialog.askstring("Rename chat", "New chat name:", initialvalue=item["title"], parent=self.chat_window)
+        if title and database.rename_conversation(item["id"], title):
+            self._refresh_chat_list()
+
+    def _delete_chat(self):
+        if self.busy:
+            return
+        if not self.chat_listbox:
+            return
+        selection = self.chat_listbox.curselection()
+        if not selection:
+            return
+        item = self._chat_rows[selection[0]]
+        if not messagebox.askyesno("Delete chat", f"Delete '{item['title']}' and its messages? This cannot be undone.", parent=self.chat_window):
+            return
+        database.delete_conversation(item["id"])
+        if item["id"] == self.current_conversation_id:
+            self.current_conversation_id = database.create_conversation()
+            if self.chat:
+                self.chat.clear()
+        self._refresh_chat_list()
+        self._load_history()
+
+    def _append(self, who, text):
+        value = str(text)
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self.chat.add_message(who, value, markdown_segments(value))
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set(f"{who}: {value[:1200]}")
+
+    def _send(self, message=None):
+        if self.busy:
+            return
+        self.pending_conversation_id = self.current_conversation_id
+        if message is None:
+            if not self.entry:
+                return
+            message = self.entry.get("1.0", "end").strip()
+        else:
+            message = str(message).strip()
         if not message:
             return
-        self.entry.delete("1.0", "end")
+        if self.entry:
+            self.entry.delete("1.0", "end")
         self.pending_user_request = message
         self._append("You", message)
-        add_message("user", message)
+        add_message("user", message, self.pending_conversation_id)
+        self._refresh_chat_list()
         if message.startswith("/"):
             self._command(message)
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         if self._looks_like_browser_task(message):
             self.status.set("Planning browser workflow locally…")
             self._start_browser_workflow(message)
         else:
             self.status.set("Thinking locally…")
+            self.model_state_var.set(self.active_model)
+            self._set_assistant_mode("thinking", "PROCESSING YOUR REQUEST  ·  LOCAL MODEL")
             threading.Thread(target=self._ask_model, daemon=True).start()
 
     def _ask_model(self):
@@ -343,38 +419,73 @@ class ViceApp:
                 "\n\nUnderstand informal wording, common spelling mistakes, missing punctuation, "
                 "and short follow-up messages using the conversation context. Do not criticize typos. "
                 "If the intended meaning is uncertain, ask one concise clarifying question. "
-                "Never claim to have performed a computer action unless the application confirms it."
+                "Never claim to have performed a computer action unless the application confirms it. "
+                "For ordinary general-knowledge, educational, science, history, programming, and technical "
+                "questions, answer directly from your learned knowledge even when the device is offline. "
+                "Do not refuse merely because internet access is unavailable. Be clear when information may "
+                "be outdated or uncertain. For genuinely time-sensitive questions, say that live verification "
+                "requires an available internet/search capability; never pretend to have checked live data. "
+                "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools."
             )
-            answer = self.client.chat(
-                recent_messages(24),
+            self.root.after(0, self._begin_stream_response)
+            answer = self.client.chat_stream(
+                recent_messages(24, self.pending_conversation_id),
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
-                + ("\n\n" + planner_note if planner_note else "")
+                + ("\n\n" + planner_note if planner_note else ""),
+                lambda chunk: self.root.after(0, self._receive_stream_chunk, chunk),
             )
-            self.root.after(0, self._finish_answer, answer)
+            self.root.after(0, self._finish_answer, answer, True)
         except Exception as exc:
             self.root.after(0, self._finish_answer, f"I couldn't safely interpret that request. No action was taken. {exc}")
 
-    def _finish_answer(self, answer):
-        self._append("Vice", answer)
+    def _begin_stream_response(self):
+        self._stream_buffer = ""
+        self._streaming_active = True
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self.chat.begin_stream_message()
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set("VICE is thinking...")
+
+    def _receive_stream_chunk(self, chunk):
+        self._stream_buffer += str(chunk)
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self.chat.append_stream_message(chunk)
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set("VICE: " + self._stream_buffer[-1200:])
+
+    def _finish_answer(self, answer, already_displayed=False):
+        if self._streaming_active:
+            if self.chat and self.chat_window and self.chat_window.winfo_exists():
+                self.chat.finish_stream_message()
+            self._streaming_active = False
+            if not already_displayed:
+                self._append("Vice", answer)
+        else:
+            self._append("Vice", answer)
         self.last_answer = answer
-        add_message("assistant", answer)
+        add_message("assistant", answer, self.pending_conversation_id)
+        self._refresh_chat_list()
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
-        if self.wake_enabled:
+        self.model_state_var.set(self.active_model)
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+        if getattr(self, "auto_speak", None) and self.auto_speak.get():
+            self._speak_last()
+        elif self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
     def _finish_unsupported_task(self, explanation):
         self._append("Vice", explanation or "I could not map that request to a supported safe action. No action was taken.")
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
     def _finish_task_plan(self, interpreted):
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set(f"Model: {self.active_model} · Plan ready")
         lines = []
         for index, step in enumerate(interpreted.steps, 1):
@@ -384,7 +495,8 @@ class ViceApp:
         summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
         summary += "\n\nNothing has happened yet. Each step will require its own approval."
         self._append("Vice", summary)
-        add_message("assistant", summary)
+        add_message("assistant", summary, self.pending_conversation_id)
+        self._refresh_chat_list()
         try:
             self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
         except Exception:
@@ -395,7 +507,7 @@ class ViceApp:
                 finish_workflow(self.active_workflow_id, "cancelled", "User cancelled before the first action.")
             self.active_workflow_id = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
             return
@@ -406,7 +518,7 @@ class ViceApp:
                     finish_workflow(self.active_workflow_id, "cancelled", "Emergency Stop interrupted the plan.")
                 self.active_workflow_id = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 return
             self._append("Vice", f"Executing plan step {index}/{len(interpreted.steps)}: {step.operation}")
             history_target = (
@@ -440,7 +552,7 @@ class ViceApp:
                     finish_workflow(self.active_workflow_id, "needs_attention", "Stopped at a rejected or failed step; inspect /task ID.")
                 self.active_workflow_id = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 self.status.set(f"Model: {self.active_model} · Local")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
@@ -452,7 +564,7 @@ class ViceApp:
             finish_workflow(self.active_workflow_id, "completed", "All approved plan steps completed.")
         self.active_workflow_id = None
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
@@ -722,9 +834,10 @@ class ViceApp:
                 set_database_encryption_enabled(True)
                 self.cfg["database_encryption_enabled"] = True
                 database.initialize()
-                self.chat.configure(state="normal")
-                self.chat.delete("1.0", "end")
-                self.chat.configure(state="disabled")
+                if self.chat:
+                    self.chat.clear()
+                self.current_conversation_id = database.get_or_create_conversation()
+                self._refresh_chat_list()
                 self._load_history()
                 self._append("Vice", "SQLCipher database migration completed.\\n"
                     f"Database: {result['database']}\\n"
@@ -870,9 +983,10 @@ class ViceApp:
                     self._append("Vice", "Restore cancelled. No data was changed.")
                     return
                 result = restore_encrypted_backup(backup_path, passphrase)
-                self.chat.configure(state="normal")
-                self.chat.delete("1.0", "end")
-                self.chat.configure(state="disabled")
+                if self.chat:
+                    self.chat.clear()
+                self.current_conversation_id = database.get_or_create_conversation()
+                self._refresh_chat_list()
                 self._load_history()
                 self._append("Vice", "Encrypted backup restored. Restart VICE to refresh in-memory state.\\n"
                     f"Restored from: {result['restored_from']}\\n"
@@ -900,9 +1014,10 @@ class ViceApp:
                     self._append("Vice", "Restore cancelled. No data was changed.")
                     return
                 result = restore_backup(backup_path)
-                self.chat.configure(state="normal")
-                self.chat.delete("1.0", "end")
-                self.chat.configure(state="disabled")
+                if self.chat:
+                    self.chat.clear()
+                self.current_conversation_id = database.get_or_create_conversation()
+                self._refresh_chat_list()
                 self._load_history()
                 self._append("Vice", "Backup restored. Restart VICE to refresh all in-memory state.\n"
                     f"Restored from: {result['restored_from']}\n"
@@ -1057,9 +1172,10 @@ class ViceApp:
                 deleted = delete_data(category)
                 summary = ", ".join(f"{name}: {count}" for name, count in deleted.items())
                 if category == "chat":
-                    self.chat.configure(state="normal")
-                    self.chat.delete("1.0", "end")
-                    self.chat.configure(state="disabled")
+                    if self.chat:
+                        self.chat.clear()
+                    self.current_conversation_id = database.get_or_create_conversation()
+                    self._refresh_chat_list()
                     self._append("Vice", f"Persisted chat history was deleted and the visible chat transcript was cleared. {summary}")
                 else:
                     self._append("Vice", f"Deleted selected VICE data category '{category}'. {summary}")
@@ -1713,6 +1829,7 @@ New in 0.19.0:
                 self.wake_listener.stop()
                 self.wake_listener = None
             self.wake_btn.configure(text="Enable 'Vice' wake word")
+            self.wake_state_var.set("OFF")
             self.status.set("Wake word OFF · microphone released")
             self._append("Vice", "Wake-word listening stopped. Microphone released.")
             return
@@ -1729,6 +1846,8 @@ New in 0.19.0:
             listener.start(lambda: self.root.after(0, self._on_wakeword), lambda error: self.root.after(0, self._wakeword_error, error))
             self.wake_listener = listener
             self.wake_btn.configure(text="Stop wake-word listening")
+            self.wake_state_var.set("ACTIVE")
+            self._set_assistant_mode("listening", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
             self._append("Vice", "Wake-word listening is ON. Say 'Vice'. Audio is processed locally and not recorded to disk. Click Stop to release the microphone.")
         except Exception as exc:
@@ -1747,6 +1866,8 @@ New in 0.19.0:
         self.wake_listener = None
         self.wake_btn.configure(text="Enable 'Vice' wake word")
         self.status.set("Wake word OFF · microphone released")
+        self.wake_state_var.set("OFF")
+        self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
         self._append("Vice", f"Wake-word listener stopped because of an audio/model error: {error}")
 
     def _on_wakeword(self):
@@ -1814,7 +1935,7 @@ New in 0.19.0:
             )
             self._append("Vice", f"Preparing a local summary of {Path(proposal.target).name}…")
             self.busy = True
-            self.send_btn.configure(state="disabled")
+            self._set_send_button_state("disabled")
             self.status.set("Summarizing locally…")
             def worker():
                 try:
@@ -1831,7 +1952,8 @@ New in 0.19.0:
     def _finish_summary(self, answer):
         self._append("Vice", answer)
         self.last_answer = answer
-        add_message("assistant", answer)
+        add_message("assistant", answer, self.pending_conversation_id)
+        self._refresh_chat_list()
         if self.pending_summary_workflow_id:
             summary_failed = answer.startswith(("Could not reach Ollama", "Ollama returned"))
             record_step(
@@ -1849,7 +1971,7 @@ New in 0.19.0:
             self.pending_summary_workflow_id = None
             self.pending_summary_target = ""
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
@@ -1944,7 +2066,7 @@ New in 0.19.0:
             run_id = begin_workflow(request, "browser_natural_language", max_steps=MAX_BROWSER_WORKFLOW_STEPS)
         except Exception as exc:
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self._append("Vice", f"Could not create browser task history: {exc}")
             return
         self.active_browser_workflow = {
@@ -1965,10 +2087,10 @@ New in 0.19.0:
             finish_workflow(workflow["run_id"], "cancelled", "Stopped by Emergency Stop.")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set("Inspecting page and planning next browser action…")
 
         def worker():
@@ -1996,7 +2118,7 @@ New in 0.19.0:
             finish_workflow(workflow["run_id"], "needs_attention", f"Browser planning failed: {error}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             self._append("Vice", f"Browser workflow paused. No new action was taken: {error}")
             if self.wake_enabled:
@@ -2009,7 +2131,7 @@ New in 0.19.0:
             self._append("Vice", f"Browser workflow completed: {summary}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
@@ -2020,7 +2142,7 @@ New in 0.19.0:
             self._append("Vice", f"Browser workflow needs your help: {summary}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
@@ -2071,7 +2193,7 @@ New in 0.19.0:
             self._append("Vice", f"Browser workflow paused: {exc}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
@@ -2103,7 +2225,7 @@ New in 0.19.0:
                 finish_workflow(run_id, "cancelled", "Emergency Stop blocked the pending browser action.")
                 self.active_browser_workflow = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
             self._append("Vice", "Emergency stop is active. Browser action was not started.")
             return
         approved = messagebox.askyesno(
@@ -2120,7 +2242,7 @@ New in 0.19.0:
                 finish_workflow(run_id, "cancelled", "User rejected a browser action.")
                 self.active_browser_workflow = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 self.status.set(f"Model: {self.active_model} · Local")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
@@ -2135,12 +2257,12 @@ New in 0.19.0:
                 finish_workflow(run_id, "needs_attention", f"Approval could not be consumed: {exc}")
                 self.active_browser_workflow = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set("Browser action running…")
         future = self.browser_executor.submit(execute_approved, consumed, self.browser)
         result_kind = "browser_workflow_action" if self.active_browser_workflow else "action"
@@ -2159,7 +2281,7 @@ New in 0.19.0:
 
     def _finish_browser_future(self, result_kind, result, error):
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if error:
             self._append("Vice", f"Browser operation failed: {error}")
@@ -2227,7 +2349,7 @@ New in 0.19.0:
             self._append("Vice", "Emergency stop is active.")
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set("Inspecting isolated browser page…")
         future = self.browser_executor.submit(self.browser.inspect)
         future.add_done_callback(lambda result: self._browser_future_done(result, "inspect"))
@@ -2301,7 +2423,7 @@ New in 0.19.0:
                     ):
                         return
                     self.busy = True
-                    self.send_btn.configure(state="disabled")
+                    self._set_send_button_state("disabled")
                     self.status.set("Clearing VICE browser profile…")
                     future = self.browser_executor.submit(self.browser.clear_persistent_profile)
                     future.add_done_callback(lambda result: self._browser_future_done(result, "action"))
@@ -2320,7 +2442,7 @@ New in 0.19.0:
                 )
             elif action == "status":
                 self.busy = True
-                self.send_btn.configure(state="disabled")
+                self._set_send_button_state("disabled")
                 self.status.set("Checking browser session…")
                 future = self.browser_executor.submit(self.browser.status)
                 future.add_done_callback(lambda result: self._browser_future_done(result, "status"))
@@ -2429,13 +2551,13 @@ New in 0.19.0:
         try:
             consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)
             self.busy = True
-            self.send_btn.configure(state="disabled")
+            self._set_send_button_state("disabled")
             self.status.set(f"Waiting for approved target window · {title}")
             future = self.desktop_worker.submit(execute_approved, consumed)
             future.add_done_callback(lambda result: self.root.after(0, self._desktop_action_done, result, title))
         except Exception as exc:
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self._append("Vice", f"Desktop action could not start: {exc}")
 
     def _desktop_action_done(self, future, title):
@@ -2446,7 +2568,7 @@ New in 0.19.0:
             log_event("desktop-worker", "failed", str(exc))
             self._append("Vice", f"{title} did not complete: {exc}")
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
@@ -2488,7 +2610,7 @@ New in 0.19.0:
                     finish_workflow(self.active_workflow_id, "cancelled", "Emergency Stop interrupted the plan.")
                 self.active_workflow_id = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 return
             self._append("Vice", f"Step {index}/{len(plan.steps)}: {step.description}")
             approved = self._propose_open(step.target)
@@ -2506,6 +2628,8 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.listening = True
+        self.voice_state_var.set("LISTENING")
+        self._set_assistant_mode("listening", "LISTENING  ·  SPEAK NOW")
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_capture_seconds", 7)), 15))
         self.listen_btn.configure(state="disabled")
         self.status.set(f"Listening for up to {self.capture_seconds} seconds…")
@@ -2522,14 +2646,13 @@ New in 0.19.0:
 
     def _finish_listen(self, text, error):
         self.listening = False
+        self.voice_state_var.set("READY")
         self.listen_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if error:
             messagebox.showerror("Voice unavailable", error)
         elif text:
-            self.entry.delete("1.0", "end")
-            self.entry.insert("1.0", text)
-            self._send()
+            self._send(text)
         else:
             self._append("Vice", "I didn't detect recognizable speech. Try again.")
         if self.wake_enabled:
@@ -2543,6 +2666,8 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.speech.speak(self.last_answer[:4000])
+        self.voice_state_var.set("SPEAKING")
+        self._set_assistant_mode("speaking", "VICE IS SPEAKING  ·  USE STOP SPEECH TO INTERRUPT")
         self.status.set("Speaking locally…")
         self.root.after(1200, self._report_speech_error)
 
@@ -2550,13 +2675,22 @@ New in 0.19.0:
         if self.speech.error:
             self._append("Vice", self.speech.error)
             self.status.set("Speech output unavailable")
+            self.voice_state_var.set("UNAVAILABLE")
+            self._set_assistant_mode("idle", "VOICE OUTPUT UNAVAILABLE  ·  CHECK /VOICE DIAGNOSTICS")
+            if self.wake_enabled and not self.busy and not self.listening:
+                self.root.after(300, self._start_wakeword)
 
     def _speech_finished(self):
+        if not self.busy and not self.listening:
+            self.voice_state_var.set("READY")
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)
 
     def _stop_speech(self):
         self.speech.stop()
+        self.voice_state_var.set("READY")
+        self._set_assistant_mode("idle", "SPEECH STOPPED  ·  READY")
         self.status.set(f"Model: {self.active_model} · Speech stopped")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)

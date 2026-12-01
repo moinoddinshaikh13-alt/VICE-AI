@@ -1,4 +1,8 @@
-"""Opt-in offline Vosk wake-word listener. Microphone is active only while run() is called."""
+"""Opt-in offline Vosk wake-word listener.
+
+Use the unrestricted recognizer and inspect final word results. A one-word grammar
+forces arbitrary speech into that word and is not suitable for wake-word detection.
+"""
 import json
 import threading
 from pathlib import Path
@@ -6,14 +10,31 @@ from pathlib import Path
 class WakeWordUnavailable(RuntimeError):
     pass
 
-def _has_wake_word(result_text: str, wake_word: str = "vice") -> bool:
-    """Safely inspect a Vosk final or partial result for the configured phrase."""
+
+def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: float = 0.72) -> bool:
+    """Match the exact wake token; reject low-confidence Vosk word results."""
     try:
         payload = json.loads(result_text or "{}")
     except (TypeError, ValueError):
         return False
-    words = str(payload.get("text") or payload.get("partial") or "").lower().split()
-    return wake_word.lower() in words
+    target = wake_word.strip().lower()
+    if not target:
+        return False
+    words = payload.get("result")
+    if isinstance(words, list):
+        for item in words:
+            if not isinstance(item, dict):
+                continue
+            token = str(item.get("word") or "").strip(".,!?;:\"'()[]{}").lower()
+            try:
+                confidence = float(item.get("conf", 0.0))
+            except (TypeError, ValueError):
+                continue
+            if token == target and confidence >= min_confidence:
+                return True
+        return False
+    text = str(payload.get("text") or "").lower().split()
+    return target in [word.strip(".,!?;:\"'()[]{}") for word in text]
 
 
 class WakeWordListener:
@@ -31,8 +52,8 @@ class WakeWordListener:
     def start(self, on_wake, on_error=None):
         if self._thread and self._thread.is_alive():
             return
-        required_model_files = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf")
-        if not self.model_path.is_dir() or not all(path.is_file() for path in required_model_files):
+        required = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf")
+        if not self.model_path.is_dir() or not all(path.is_file() for path in required):
             raise WakeWordUnavailable(f"Vosk model is missing or incomplete: {self.model_path}. Run setup_voice_model.bat.")
         try:
             import sounddevice as sd
@@ -42,28 +63,27 @@ class WakeWordListener:
         self._stop.clear()
         self._triggered.clear()
         self.listening = True
+
         def worker():
             try:
                 model = Model(str(self.model_path))
-                recognizer = KaldiRecognizer(model, self.sample_rate, json.dumps([self.wake_word]))
-                with sd.RawInputStream(samplerate=self.sample_rate, blocksize=8000, dtype="int16", channels=1) as stream:
+                recognizer = KaldiRecognizer(model, self.sample_rate)
+                recognizer.SetWords(True)
+                with sd.RawInputStream(samplerate=self.sample_rate, blocksize=8000,
+                                       dtype="int16", channels=1) as stream:
                     while not self._stop.is_set() and not self._triggered.is_set():
-                        data, overflowed = stream.read(4000)
+                        data, _overflowed = stream.read(4000)
                         if recognizer.AcceptWaveform(bytes(data)):
-                            detected = _has_wake_word(recognizer.Result(), self.wake_word)
-                        else:
-                            # Partial results reduce wake latency; final results are still checked
-                            # so short phrases are not missed at an endpoint.
-                            detected = _has_wake_word(recognizer.PartialResult(), self.wake_word)
-                        if detected and not self._triggered.is_set():
-                            self._triggered.set()
-                            self._stop.set()
-                            on_wake()
+                            if _has_wake_word(recognizer.Result(), self.wake_word):
+                                self._triggered.set()
+                                self._stop.set()
+                                on_wake()
             except Exception as exc:
                 if not self._stop.is_set() and on_error:
                     on_error(str(exc))
             finally:
                 self.listening = False
+
         self._thread = threading.Thread(target=worker, name="VICE-WakeWord", daemon=True)
         self._thread.start()
 

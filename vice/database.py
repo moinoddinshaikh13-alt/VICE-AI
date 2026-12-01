@@ -55,11 +55,18 @@ def _db():
 def initialize():
     with _db() as db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS conversations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             role TEXT NOT NULL CHECK(role IN ('user','assistant','system')),
             content TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE
         );
         CREATE TABLE IF NOT EXISTS audit_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -128,19 +135,114 @@ def initialize():
             created_at TEXT NOT NULL
         );
         """)
+        columns = {row[1] for row in db.execute("PRAGMA table_info(messages)").fetchall()}
+        if "conversation_id" not in columns:
+            db.execute("ALTER TABLE messages ADD COLUMN conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE")
+        existing = db.execute("SELECT id FROM conversations ORDER BY id LIMIT 1").fetchone()
+        if existing is None:
+            now = datetime.now(timezone.utc).isoformat()
+            old_messages = int(db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+            title = "Previous conversations" if old_messages else "New chat"
+            cursor = db.execute(
+                "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+                (title, now, now),
+            )
+            existing_id = cursor.lastrowid
+            db.execute("UPDATE messages SET conversation_id=? WHERE conversation_id IS NULL", (existing_id,))
+        else:
+            existing_id = existing[0]
+            db.execute("UPDATE messages SET conversation_id=? WHERE conversation_id IS NULL", (existing_id,))
 
-def add_message(role, content):
+
+def create_conversation(title="New chat"):
+    title = str(title or "New chat").strip()[:100] or "New chat"
+    now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
-        db.execute(
-            "INSERT INTO messages(role,content,created_at) VALUES(?,?,?)",
-            (role, content, datetime.now(timezone.utc).isoformat())
+        cursor = db.execute(
+            "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+            (title, now, now),
         )
+        return int(cursor.lastrowid)
 
-def recent_messages(limit=30):
+
+def list_conversations():
     with _db() as db:
         rows = db.execute(
-            "SELECT role,content FROM messages ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT c.id,c.title,c.created_at,c.updated_at,COUNT(m.id) "
+            "FROM conversations c LEFT JOIN messages m ON m.conversation_id=c.id "
+            "GROUP BY c.id ORDER BY c.updated_at DESC,c.id DESC"
         ).fetchall()
+    return [{"id": int(r[0]), "title": r[1], "created_at": r[2],
+             "updated_at": r[3], "message_count": int(r[4])} for r in rows]
+
+
+def rename_conversation(conversation_id, title):
+    title = str(title or "").strip()
+    if not title or len(title) > 100:
+        raise ValueError("Chat title must contain 1 to 100 characters.")
+    with _db() as db:
+        cursor = db.execute(
+            "UPDATE conversations SET title=?,updated_at=? WHERE id=?",
+            (title, datetime.now(timezone.utc).isoformat(), int(conversation_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_conversation(conversation_id):
+    with _db() as db:
+        cursor = db.execute("DELETE FROM conversations WHERE id=?", (int(conversation_id),))
+        return cursor.rowcount == 1
+
+
+def get_or_create_conversation():
+    with _db() as db:
+        row = db.execute("SELECT id FROM conversations ORDER BY updated_at DESC,id DESC LIMIT 1").fetchone()
+        if row:
+            return int(row[0])
+        now = datetime.now(timezone.utc).isoformat()
+        cursor = db.execute(
+            "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+            ("New chat", now, now),
+        )
+        return int(cursor.lastrowid)
+
+
+def add_message(role, content, conversation_id=None):
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        if conversation_id is None:
+            row = db.execute("SELECT id FROM conversations ORDER BY updated_at DESC,id DESC LIMIT 1").fetchone()
+            if row is None:
+                cursor = db.execute(
+                    "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+                    ("New chat", now, now),
+                )
+                conversation_id = cursor.lastrowid
+            else:
+                conversation_id = row[0]
+        db.execute(
+            "INSERT INTO messages(role,content,created_at,conversation_id) VALUES(?,?,?,?)",
+            (role, content, now, int(conversation_id))
+        )
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, int(conversation_id)))
+        if role == "user":
+            row = db.execute("SELECT title FROM conversations WHERE id=?", (int(conversation_id),)).fetchone()
+            if row and row[0] == "New chat":
+                title = str(content).strip().replace("\\n", " ")[:48] or "New chat"
+                db.execute("UPDATE conversations SET title=? WHERE id=?", (title, int(conversation_id)))
+
+
+def recent_messages(limit=30, conversation_id=None):
+    with _db() as db:
+        if conversation_id is None:
+            rows = db.execute(
+                "SELECT role,content FROM messages ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT role,content FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
+                (int(conversation_id), limit),
+            ).fetchall()
     return [{"role": r, "content": c} for r, c in reversed(rows)]
 
 def log_event(action_id, event, details):
@@ -342,7 +444,7 @@ def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=1
 
 
 _DATA_TABLES = {
-    "chat": ("messages",),
+    "chat": ("messages", "conversations"),
     "audit": ("audit_events",),
     "tasks": ("task_runs",),
     "memories": ("user_memories",),
@@ -356,7 +458,7 @@ def data_inventory():
     from pathlib import Path
     path = database_path()
     tables = (
-        "messages", "audit_events", "paired_devices", "request_nonces",
+        "messages", "conversations", "audit_events", "paired_devices", "request_nonces",
         "user_memories", "reminders", "recurring_reminders", "task_runs", "task_steps",
     )
     counts = {}

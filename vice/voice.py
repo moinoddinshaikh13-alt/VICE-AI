@@ -37,6 +37,10 @@ def listen_once(model_path: str, seconds: int = 7) -> str:
 
 def speak_local(text: str):
     """Speak using offline Windows/local TTS through pyttsx3."""
+    from .speech_text import prepare_speech_text
+    text = prepare_speech_text(text)
+    if not text:
+        return
     try:
         import pyttsx3
     except ImportError as exc:
@@ -64,7 +68,8 @@ class SpeechController:
         self._speaking = threading.Event()
 
     def speak(self, text):
-        value = str(text).strip()
+        from .speech_text import prepare_speech_text
+        value = prepare_speech_text(str(text))
         if not value:
             return
         value = value[:4000]

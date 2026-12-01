@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice import database
-from vice.backup import restore_backup
+from vice.backup import restore_backup, _validate_backup_database
 
 
 class BackupRestoreTests(unittest.TestCase):
@@ -50,6 +50,18 @@ class BackupRestoreTests(unittest.TestCase):
             archive.write(self.config, "config.json")
             archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1", "created_at": "now"}))
         staged.unlink()
+
+
+    def test_current_conversation_schema_is_accepted(self):
+        # database.initialize() in setUp creates the current schema, including conversations.
+        _validate_backup_database(self.db)
+
+    def test_unknown_application_table_is_still_rejected(self):
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("CREATE TABLE unexpected_extension(value TEXT)")
+            db.commit()
+        with self.assertRaisesRegex(ValueError, "unknown tables"):
+            _validate_backup_database(self.db)
 
     def test_restore_creates_pre_restore_backup_and_replaces_messages(self):
         target = self.base / "restore.zip"

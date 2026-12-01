@@ -18,6 +18,19 @@ class LocalIntentTests(unittest.TestCase):
         with patch("vice.local_intents.battery_report", return_value="BATTERY"):
             self.assertEqual(resolve_local_query("Check my battery status"), "BATTERY")
 
+
+    def test_routes_natural_battery_percentage_questions(self):
+        with patch("vice.local_intents.battery_report", return_value="BATTERY") as report:
+            for question in (
+                "What's my battery percentage?",
+                "What is my battery level?",
+                "Tell me my battery percentage",
+                "Battery percentage please",
+            ):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "BATTERY")
+            self.assertEqual(report.call_count, 4)
+
     def test_routes_process_question(self):
         with patch("vice.local_intents.process_report", return_value="PROCESSES"):
             self.assertEqual(resolve_local_query("What is using the most memory?"), "PROCESSES")

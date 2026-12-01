@@ -1,26 +1,25 @@
 import json
 import unittest
-
 from vice.wakeword import _has_wake_word
 
 
 class WakeWordResultTests(unittest.TestCase):
-    def test_detects_wake_word_in_vosk_final_result(self):
-        self.assertTrue(_has_wake_word(json.dumps({"text": "hello vice"})))
+    def test_detects_confident_exact_wake_word(self):
+        self.assertTrue(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.91}]})))
 
-    def test_detects_exact_word_not_substring(self):
-        self.assertFalse(_has_wake_word(json.dumps({"text": "device"})))
+    def test_rejects_low_confidence_wake_word(self):
+        self.assertFalse(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.31}]})))
 
-    def test_detects_partial_result_before_endpoint(self):
-        self.assertTrue(_has_wake_word(json.dumps({"partial": "hello vice"})))
+    def test_rejects_unrelated_speech_and_substrings(self):
+        self.assertFalse(_has_wake_word(json.dumps({"text":"device"})))
+        self.assertFalse(_has_wake_word(json.dumps({"text":"hello there"})))
 
-    def test_is_case_insensitive(self):
-        self.assertTrue(_has_wake_word(json.dumps({"text": "VICE"})))
+    def test_exact_word_matching_is_case_insensitive(self):
+        self.assertTrue(_has_wake_word(json.dumps({"text":"Hello VICE"})))
 
-    def test_empty_or_invalid_result_is_safe(self):
+    def test_invalid_payload_is_safe(self):
         self.assertFalse(_has_wake_word(""))
         self.assertFalse(_has_wake_word("not json"))
-        self.assertFalse(_has_wake_word(json.dumps({"text": ""})))
 
 
 if __name__ == "__main__":
