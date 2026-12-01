@@ -219,22 +219,22 @@ def parse_voice_command(message: str):
     """Parse only explicit voice-control phrases; ordinary chat is left untouched."""
     text = str(message or "").strip()
     lower = text.lower()
-    if re.search(r"\\b(restore|reset|use) (?:the )?(?:default|original) voice\\b", lower):
+    if re.search(r"\b(restore|reset|use) (?:the )?(?:default|original) voice\b", lower):
         return {"action": "default"}
-    speed = re.search(r"\\bset (?:the )?(?:speaking )?speed to (\\d{2,3})\\b", lower)
+    speed = re.search(r"\bset (?:the )?(?:speaking )?speed to (\d{2,3})\b", lower)
     if speed:
         return {"action": "rate", "rate": int(speed.group(1))}
-    if re.search(r"\\b(speak|talk) (?:a little )?slower\\b", lower):
+    if re.search(r"\b(speak|talk) (?:a little )?slower\b", lower):
         return {"action": "rate_delta", "delta": -20}
-    if re.search(r"\\b(speak|talk) (?:a little )?faster\\b", lower):
+    if re.search(r"\b(speak|talk) (?:a little )?faster\b", lower):
         return {"action": "rate_delta", "delta": 20}
-    gender = re.search(r"\\b(?:use|switch to|change to) (male|female) voice\\b", lower)
+    gender = re.search(r"\b(?:use|switch to|change to) (male|female) voice\b", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
-    accent = re.search(r"\\b(?:use|speak in|switch to|change to) (indian|british|american) (?:english )?accent\\b", lower)
+    accent = re.search(r"\b(?:use|speak in|switch to|change to) (indian|british|american) (?:english )?accent\b", lower)
     if accent:
         return {"action": "select", "query": accent.group(1) + " accent"}
-    voice = re.search(r"\\b(?:change|switch|set|use) (?:your )?voice (?:to|as) (.+)$", text, re.I)
+    voice = re.search(r"\b(?:change|switch|set|use) (?:your )?voice (?:to|as) (.+)$", text, re.I)
     if voice:
         return {"action": "select", "query": voice.group(1).strip(" .!?")}
     return None
