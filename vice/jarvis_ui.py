@@ -29,6 +29,42 @@ class JarvisTranscript(tk.Frame):
         if self.winfo_exists():
             self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
 
+    def begin_stream_message(self):
+        """Create a VICE bubble that can be filled as local model tokens arrive."""
+        row = tk.Frame(self.body, background=self.background)
+        row.pack(fill="x", padx=18, pady=7)
+        bubble = tk.Frame(row, background="#111d2b", highlightthickness=1, highlightbackground="#183b50")
+        bubble.pack(side="left", padx=(0, 70))
+        tk.Label(bubble, text="VICE", background="#111d2b", foreground="#55c9e8",
+                 font=("Segoe UI", 8, "bold"), anchor="w").pack(fill="x", padx=13, pady=(9, 1))
+        text = tk.Text(bubble, wrap="word", height=1, width=58, padx=13, pady=5,
+                       bd=0, relief="flat", background="#111d2b", foreground="#e5f3fb",
+                       insertbackground="#e5f3fb", font=("Segoe UI", 10), highlightthickness=0)
+        text.pack(fill="both", expand=True)
+        self._stream_text = text
+        self.canvas.update_idletasks()
+        self.canvas.yview_moveto(1.0)
+
+    def append_stream_message(self, chunk):
+        """Append a model token chunk to the active streaming bubble."""
+        if self._stream_text is None or not self._stream_text.winfo_exists():
+            return
+        self._stream_text.configure(state="normal")
+        self._stream_text.insert("end", str(chunk))
+        self._stream_text.see("end")
+        self._stream_text.configure(state="disabled")
+        self._stream_text.configure(state="normal")
+        self._stream_text.update_idletasks()
+        lines = self._stream_text.count("1.0", "end", "displaylines")
+        self._stream_text.configure(height=max(1, min(int(lines[0] if lines else 1), 24)), state="disabled")
+        self.canvas.update_idletasks()
+        self.canvas.yview_moveto(1.0)
+
+    def finish_stream_message(self):
+        if self._stream_text is not None and self._stream_text.winfo_exists():
+            self._stream_text.configure(state="disabled")
+        self._stream_text = None
+
     def add_message(self, who, content, segments):
         is_user = str(who).lower() in {"you", "user"}
         row = tk.Frame(self.body, background=self.background)
