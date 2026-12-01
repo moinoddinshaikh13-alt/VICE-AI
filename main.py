@@ -247,7 +247,7 @@ class ViceApp:
         pipeline = tk.Frame(header, bg="#0b120d")
         pipeline.pack(side="left", fill="both", expand=True, padx=5)
         self.pipeline_labels = []
-        stages = ('1. WAKE WORD "VICE"', "2. FASTER-WHISPER STT", "3. OLLAMA LLM", "4. PIPER TTS")
+        stages = ('1. WAKE WORD "VICE"', "2. SPEECH-TO-TEXT", "3. OLLAMA LLM", "4. SPEECH OUTPUT")
         for index, label in enumerate(stages):
             stage = tk.Label(pipeline, text=label, bg="#101a13", fg="#81958a",
                              font=("JetBrains Mono", 7, "bold"), padx=7, pady=6,
@@ -495,7 +495,7 @@ class ViceApp:
         self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
         tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
-        tk.Label(engine_card, text="STT  ·  Faster-Whisper / Vosk\\nTTS  ·  Piper / local speech",
+        tk.Label(engine_card, text="STT  ·  Vosk (current) / Faster-Whisper (planned)\\nTTS  ·  pyttsx3 (current) / Piper (planned)",
                  bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
                  justify="left").pack(anchor="w", padx=10, pady=(0, 9))
 
