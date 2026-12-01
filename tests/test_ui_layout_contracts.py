@@ -42,6 +42,13 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn('elif command == "/apps":', self.main_source)
         self.assertIn('name="VICE-AppDiscovery"', self.main_source)
 
+    def test_voice_settings_are_available_in_the_device_drawer(self):
+        self.assertIn("self.voice_selector = ttk.Combobox", self.main_source)
+        self.assertIn("self._preview_selected_voice", self.main_source)
+        self.assertIn("self._use_selected_voice", self.main_source)
+        self.assertIn("def _handle_voice_command", self.main_source)
+        self.assertIn("self.voice_rate_scale.bind", self.main_source)
+
     def test_bottom_duplicate_presets_are_not_recreated(self):
         self.assertNotIn("presets = tk.Frame(controls", self.main_source)
         self.assertIn('("Applications", "/apps")', self.main_source)
