@@ -62,7 +62,7 @@ Trust boundaries:
 - Every mutation is validated by deterministic code and approved for its exact operation and target.
 - No recovery path blindly replays a prior action.
 - Unknown operations, statuses and malformed records fail closed.
-- No password, access token, raw audio or sensitive typed value is written to task history or diagnostic logs.
+- Current task-step history summarizes desktop text-entry content rather than storing the typed text, and the voice workflow does not persist raw microphone audio. Free-form task descriptions can still contain arbitrary user text, so users should not put passwords or tokens in requests; each new connector and scheduler must be reviewed for data minimization before release.
 - Companion APIs remain loopback-only by default; LAN exposure is an explicit opt-in.
 - No cloud speech or model fallback is introduced silently.
 - No scheduled task inherits a previous approval; sensitive actions require fresh approval when run.
