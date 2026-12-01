@@ -227,7 +227,7 @@ class ViceApp:
                kind="quiet", padx=10, pady=7).pack(side="left", padx=3, pady=9)
 
         self.model_selector = ttk.Combobox(
-            header_right, textvariable=tk.StringVar(value=self.active_model),
+            header_right, textvariable=self.model_selector_var,
             values=[self.active_model], width=15, state="readonly",
             style="Model.TCombobox"
         )
@@ -270,6 +270,7 @@ class ViceApp:
         self.sidebar = sidebar
 
         nav = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        self.sidebar_nav = nav
         nav.pack(fill="x", padx=12, pady=(16, 8))
         tk.Label(nav, text="WORKSPACE", bg=self.colors["sidebar"], fg="#71877a",
                  font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(0, 8))
@@ -281,12 +282,14 @@ class ViceApp:
                kind="quiet", padx=12, pady=9).pack(fill="x", pady=3)
 
         recent_header = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        self.sidebar_recent_header = recent_header
         recent_header.pack(fill="x", padx=14, pady=(15, 5))
         tk.Label(recent_header, text="RECENT CHATS", bg=self.colors["sidebar"],
                  fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(side="left")
         tk.Label(recent_header, text="LOCAL", bg=self.colors["sidebar"],
                  fg="#4f6858", font=("JetBrains Mono", 7)).pack(side="right")
         recent_wrap = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        self.sidebar_recent_wrap = recent_wrap
         recent_wrap.pack(fill="both", expand=True, padx=10, pady=(0, 8))
         self.recent_chat_listbox = tk.Listbox(
             recent_wrap, bg="#080e0a", fg="#b9cbbf", selectbackground="#174d35",
@@ -302,6 +305,7 @@ class ViceApp:
 
         toggles = tk.Frame(sidebar, bg="#070c08", highlightthickness=1,
                            highlightbackground="#14291b")
+        self.sidebar_toggles = toggles
         toggles.pack(fill="x", side="bottom", padx=9, pady=10)
         tk.Label(toggles, text="SYSTEM TOGGLES", bg="#070c08", fg="#71877a",
                  font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=9, pady=(9, 5))
@@ -323,6 +327,17 @@ class ViceApp:
             anchor="w"
         ).pack(fill="x", padx=8, pady=(2, 9))
 
+        self.sidebar_compact_frame = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        for icon, command in (("◎", self._show_voice_core), ("▤", self._open_chats),
+                              ("＋", self._new_chat_from_sidebar), ("▥", self._toggle_system_monitor)):
+            tk.Button(
+                self.sidebar_compact_frame, text=icon, command=command,
+                bg="#080e0a", fg="#00ff88", activebackground="#174d35",
+                activeforeground="#ffffff", relief="flat", bd=0,
+                font=("JetBrains Mono", 13, "bold"), cursor="hand2",
+                padx=8, pady=10
+            ).pack(fill="x", padx=8, pady=5)
+
         # Central Voice Core — the Orb remains the dominant element.
         self.main_workspace = tk.Frame(body, bg=self.colors["app"])
         self.main_workspace.grid(row=0, column=1, sticky="nsew")
@@ -336,8 +351,16 @@ class ViceApp:
                  fg="#9bffc7", font=("JetBrains Mono", 8), padx=9, pady=6,
                  highlightthickness=1, highlightbackground="#174d35").pack(side="left")
         self.status = tk.StringVar(value=f"● LOCAL  ·  {self.active_model}")
+        self.model_state_var = tk.StringVar(value=self.active_model)
+        self.voice_state_var = tk.StringVar(value="READY")
+        self.wake_state_var = tk.StringVar(value="OFF")
+        self.auto_speak = tk.BooleanVar(value=bool(self.cfg.get("voice_auto_speak", False)))
+        self.model_selector_var = tk.StringVar(value=self.active_model)
         tk.Label(top_status, textvariable=self.status, bg=self.colors["app"],
                  fg="#91a69a", font=("JetBrains Mono", 8)).pack(side="right", padx=5)
+        tk.Label(top_status, textvariable=self.voice_state_var, bg="#102018",
+                 fg="#9bffc7", font=("JetBrains Mono", 7, "bold"),
+                 padx=7, pady=5).pack(side="right", padx=5)
 
         stage = tk.Frame(self.main_workspace, bg=self.colors["app"])
         stage.grid(row=1, column=0, sticky="nsew", padx=18, pady=4)
@@ -390,6 +413,12 @@ class ViceApp:
         self.stop_speech_btn = button(voice_row, "STOP SPEECH", self._stop_speech,
                                       kind="quiet", padx=10, pady=9)
         self.stop_speech_btn.pack(side="left", padx=4)
+        tk.Checkbutton(
+            voice_row, text="AUTO SPEAK", variable=self.auto_speak,
+            bg=self.colors["app"], fg="#91a69a", activebackground=self.colors["app"],
+            activeforeground="#00ff88", selectcolor="#102018", bd=0,
+            highlightthickness=0, font=("JetBrains Mono", 7)
+        ).pack(side="right", padx=5)
 
         command_row = tk.Frame(controls, bg="#0b120d",
                                highlightthickness=1, highlightbackground="#174d35")
