@@ -586,6 +586,7 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 - [x] Add modular voice catalogue and voice selection manager.
 - [x] Prefer Piper TTS when the selected local model is installed; retain Windows TTS fallback.
 - [x] Add US English, UK English, Hindi, Malayalam, Marathi and Telugu Piper voice profiles.
+- [x] Switch response language with an explicitly selected Indian-language voice; return to Auto for English/system voices.
 - [x] Add discovery, preview, selection and persistent voice preferences in Settings.
 - [x] Add speaking-speed adjustment and persistence.
 - [x] Add Natural, Friendly, Professional and Calm delivery presets with saved preferences.
