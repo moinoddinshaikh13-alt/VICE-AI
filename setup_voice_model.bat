@@ -18,19 +18,27 @@ if not exist "%VOICE_DIR%" mkdir "%VOICE_DIR%"
 echo.
 echo VICE can install six optional offline neural voices (English US/UK and Hindi).
 echo Each voice model uses additional disk space and requires an internet connection once.
-set /p "INSTALL_PIPER=Download the Piper voice pack now? [Y/N]: "
+set /p "INSTALL_PIPER=Install Piper and download the optional voice pack now? [Y/N]: "
 if /I not "%INSTALL_PIPER%"=="Y" goto skip_piper
 
+".venv\Scripts\python.exe" -m pip install -r piper-requirements.txt
+if errorlevel 1 (
+  echo Warning: Piper could not be installed. Continuing with Windows TTS.
+  goto piper_done
+)
+
+set "PIPER_FAILED="
 for %%V in (en_US-amy-medium en_US-ryan-medium en_GB-alba-medium en_GB-alan-medium hi_IN-pratham-medium hi_IN-priyamvada-medium) do (
   echo Installing voice %%V...
   ".venv\Scripts\python.exe" -m piper.download_voices %%V --download-dir "%VOICE_DIR%"
-  if errorlevel 1 goto fail
+  if errorlevel 1 set "PIPER_FAILED=1"
 )
-echo Piper voice pack installed in "%VOICE_DIR%".
+if defined PIPER_FAILED echo Warning: One or more Piper voices failed to download. Installed voices remain usable.
+if not defined PIPER_FAILED echo Piper voice pack installed in "%VOICE_DIR%".
 goto piper_done
 
 :skip_piper
-echo Piper voice downloads skipped. Windows TTS remains available as a fallback.
+echo Piper installation skipped. Windows TTS remains available as a fallback.
 
 :piper_done
 set "MODEL_DIR=models\vosk-model-small-en-us-0.15"
