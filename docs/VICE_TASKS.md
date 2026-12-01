@@ -579,7 +579,8 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 - [x] Fall back safely when optional fast/reasoning models are not installed; never download a model automatically.
 - [x] Add routing tests for quick requests, ambiguous casual wording, complex tasks, explicit Think and model fallback.
 - [ ] Validate model routing, first-token latency and answer quality with the user's actual local Ollama models.
-- [ ] Improve long-context compaction and user-editable semantic memory lifecycle.
+- [x] Add a bounded, chronology-preserving recent conversation context window to avoid sending oversized histories.
+- [ ] Add model-generated long-context summaries and user-editable semantic memory lifecycle after storage/deletion review.
 
 ### Phase 3 — Voice-first experience
 - [x] Add modular voice catalogue and voice selection manager.
