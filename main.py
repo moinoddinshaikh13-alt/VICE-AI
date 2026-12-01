@@ -825,7 +825,10 @@ class ViceApp:
                 set_database_encryption_enabled(True)
                 self.cfg["database_encryption_enabled"] = True
                 database.initialize()
-                self.chat.clear()
+                if self.chat:
+                    self.chat.clear()
+                self.current_conversation_id = database.get_or_create_conversation()
+                self._refresh_chat_list()
                 self._load_history()
                 self._append("Vice", "SQLCipher database migration completed.\\n"
                     f"Database: {result['database']}\\n"
@@ -971,7 +974,10 @@ class ViceApp:
                     self._append("Vice", "Restore cancelled. No data was changed.")
                     return
                 result = restore_encrypted_backup(backup_path, passphrase)
-                self.chat.clear()
+                if self.chat:
+                    self.chat.clear()
+                self.current_conversation_id = database.get_or_create_conversation()
+                self._refresh_chat_list()
                 self._load_history()
                 self._append("Vice", "Encrypted backup restored. Restart VICE to refresh in-memory state.\\n"
                     f"Restored from: {result['restored_from']}\\n"
@@ -999,7 +1005,10 @@ class ViceApp:
                     self._append("Vice", "Restore cancelled. No data was changed.")
                     return
                 result = restore_backup(backup_path)
-                self.chat.clear()
+                if self.chat:
+                    self.chat.clear()
+                self.current_conversation_id = database.get_or_create_conversation()
+                self._refresh_chat_list()
                 self._load_history()
                 self._append("Vice", "Backup restored. Restart VICE to refresh all in-memory state.\n"
                     f"Restored from: {result['restored_from']}\n"
@@ -1154,7 +1163,10 @@ class ViceApp:
                 deleted = delete_data(category)
                 summary = ", ".join(f"{name}: {count}" for name, count in deleted.items())
                 if category == "chat":
-                    self.chat.clear()
+                    if self.chat:
+                        self.chat.clear()
+                    self.current_conversation_id = database.get_or_create_conversation()
+                    self._refresh_chat_list()
                     self._append("Vice", f"Persisted chat history was deleted and the visible chat transcript was cleared. {summary}")
                 else:
                     self._append("Vice", f"Deleted selected VICE data category '{category}'. {summary}")
