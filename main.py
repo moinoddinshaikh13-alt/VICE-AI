@@ -34,6 +34,7 @@ from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
 from vice.chat_formatting import markdown_segments
+from vice.conversation_context import trim_conversation_history
 from vice.model_router import select_model_for_request, should_use_think
 from vice.internal_commands import parse_internal_command
 from vice.startup import startup_status, enable_startup, disable_startup
@@ -1578,8 +1579,13 @@ class ViceApp:
                 "needs verification. For multi-step requests, organize the work and report partial failures honestly."
             )
             self.root.after(0, self._begin_stream_response)
-            answer = self.client.chat_stream(
+            context_messages = trim_conversation_history(
                 recent_messages(24, self.pending_conversation_id),
+                max_chars=self.cfg.get("conversation_context_chars", 24000),
+                max_messages=24,
+            )
+            answer = self.client.chat_stream(
+                context_messages,
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
                 + ("\n\n" + planner_note if planner_note else ""),
                 lambda chunk: self.root.after(0, self._receive_stream_chunk, chunk),
