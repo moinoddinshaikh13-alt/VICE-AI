@@ -606,7 +606,7 @@ class ViceApp:
             menu.grab_release()
 
     def _select_recent_chat(self, _event=None):
-        if self.busy or not hasattr(self, "recent_chat_listbox"):
+        if self.busy or not getattr(self, "recent_chat_listbox", None):
             return
         selection = self.recent_chat_listbox.curselection()
         items = getattr(self, "_recent_chat_rows", [])
