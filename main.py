@@ -51,6 +51,7 @@ from vice.download_manager import download_public_file
 from vice.app_monitor import AppMonitor
 from vice.windows_notifications import show_windows_toast
 from vice.notification_settings import set_notifications_enabled
+from vice.system_monitor import SystemMonitor
 from vice.jarvis_ui import JarvisTranscript, JarvisOrb
 
 class ViceApp:
@@ -102,9 +103,15 @@ class ViceApp:
         self.wake_listener = None
         self.wake_enabled = False
         self.listening = False
-        root.title("VICE AI")
-        root.geometry("1100x700")
-        root.minsize(880, 560)
+        self.system_monitor = SystemMonitor()
+        self.available_models = {self.active_model}
+        self.sidebar_collapsed = False
+        self._monitor_after_id = None
+        self._monitor_worker_running = False
+        self._last_system_snapshot = {}
+        root.title("VICE AI — Voice-Activated Workspace")
+        root.geometry("1360x820")
+        root.minsize(1080, 680)
         self._build()
         self._load_history()
         self._append("Vice", "I'm Vice. Local chat is ready when Ollama is running. Type /help or use the quick actions on the left. Wake word is OFF until you explicitly enable it.")
@@ -112,91 +119,441 @@ class ViceApp:
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build(self):
-        self.colors = {"app":"#050b13","sidebar":"#07121e","panel":"#0b1724","text":"#e5f3fb",
-                       "muted":"#83a2b4","accent":"#20cfff","border":"#12394c"}
-        style=ttk.Style(self.root)
-        try: style.theme_use("clam")
-        except tk.TclError: pass
-        style.configure(".",font=("Segoe UI",9))
-        style.configure("App.TFrame",background=self.colors["app"])
-        style.configure("Sidebar.TFrame",background=self.colors["sidebar"])
-        style.configure("Panel.TFrame",background=self.colors["panel"])
-        style.configure("Topbar.TFrame",background=self.colors["app"])
-        style.configure("Brand.TLabel",background=self.colors["sidebar"],foreground=self.colors["accent"],font=("Segoe UI",19,"bold"))
-        style.configure("Tagline.TLabel",background=self.colors["sidebar"],foreground=self.colors["muted"],font=("Segoe UI",8))
-        style.configure("Section.TLabel",background=self.colors["sidebar"],foreground=self.colors["muted"],font=("Segoe UI",8,"bold"))
-        style.configure("Heading.TLabel",background=self.colors["app"],foreground=self.colors["text"],font=("Segoe UI",13,"bold"))
-        style.configure("Muted.TLabel",background=self.colors["app"],foreground=self.colors["muted"])
-        style.configure("Sidebar.TButton",background=self.colors["sidebar"],foreground=self.colors["text"],borderwidth=0,padding=(10,8),anchor="w")
-        style.map("Sidebar.TButton",background=[("active","#10283a")])
-        style.configure("Primary.TButton",background="#087fa8",foreground="#ffffff",borderwidth=0,padding=(16,9),font=("Segoe UI",9,"bold"))
-        style.map("Primary.TButton",background=[("active","#0b9bc8"),("disabled","#263c4a")])
-        style.configure("Danger.TButton",background="#572b3a",foreground="#ffdce3",borderwidth=0,padding=(10,7))
-        style.configure("Tool.TButton",background="#10283a",foreground=self.colors["text"],borderwidth=0,padding=(9,6))
-        style.map("Tool.TButton",background=[("active","#17445b")])
+        self.colors = {
+            "app": "#050806", "sidebar": "#080e0a", "panel": "#0b120d",
+            "panel_alt": "#101a13", "text": "#e5f2e9", "muted": "#91a69a",
+            "accent": "#00ff88", "accent_dark": "#00a86b", "border": "#174d35",
+            "user": "#103b29", "warning": "#d9a441",
+        }
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure(".", font=("Segoe UI", 9))
+        style.configure("App.TFrame", background=self.colors["app"])
+        style.configure("Sidebar.TFrame", background=self.colors["sidebar"])
+        style.configure("Panel.TFrame", background=self.colors["panel"])
+        style.configure("Topbar.TFrame", background=self.colors["panel"])
+        style.configure("Brand.TLabel", background=self.colors["sidebar"], foreground=self.colors["accent"],
+                        font=("JetBrains Mono", 17, "bold"))
+        style.configure("Tagline.TLabel", background=self.colors["sidebar"], foreground=self.colors["muted"],
+                        font=("Segoe UI", 8))
+        style.configure("Section.TLabel", background=self.colors["sidebar"], foreground=self.colors["muted"],
+                        font=("JetBrains Mono", 8, "bold"))
+        style.configure("Heading.TLabel", background=self.colors["app"], foreground=self.colors["text"],
+                        font=("Segoe UI", 12, "bold"))
+        style.configure("Muted.TLabel", background=self.colors["app"], foreground=self.colors["muted"])
+        style.configure("Sidebar.TButton", background=self.colors["sidebar"], foreground=self.colors["text"],
+                        borderwidth=0, padding=(10, 9), anchor="w")
+        style.map("Sidebar.TButton", background=[("active", "#10251a"), ("pressed", "#123b27")],
+                  foreground=[("active", self.colors["accent"])])
+        style.configure("Primary.TButton", background="#00a86b", foreground="#041009",
+                        borderwidth=0, padding=(14, 8), font=("Segoe UI", 9, "bold"))
+        style.map("Primary.TButton", background=[("active", "#00ff88"), ("disabled", "#234a35")])
+        style.configure("Danger.TButton", background="#572b3a", foreground="#ffdce3",
+                        borderwidth=0, padding=(10, 7))
+        style.map("Danger.TButton", background=[("active", "#71384a")])
+        style.configure("Tool.TButton", background="#102018", foreground=self.colors["text"],
+                        borderwidth=0, padding=(9, 7))
+        style.map("Tool.TButton", background=[("active", "#174d35")],
+                  foreground=[("active", "#00ff88")])
+        style.configure("Model.TCombobox", fieldbackground="#050806", background="#0b120d",
+                        foreground="#b9ffd6", arrowcolor="#00ff88", bordercolor="#174d35",
+                        lightcolor="#174d35", darkcolor="#174d35")
+        style.map("Model.TCombobox", fieldbackground=[("readonly", "#050806")],
+                  foreground=[("readonly", "#b9ffd6")])
+        style.configure("Green.Horizontal.TProgressbar", troughcolor="#102018",
+                        background="#00c978", bordercolor="#102018",
+                        lightcolor="#00ff88", darkcolor="#00a86b")
+
         self.root.configure(background=self.colors["app"])
-        shell=ttk.Frame(self.root,style="App.TFrame"); shell.pack(fill="both",expand=True)
-        sidebar=ttk.Frame(shell,style="Sidebar.TFrame",padding=(15,18)); sidebar.pack(side="left",fill="y")
-        sidebar.configure(width=205); sidebar.pack_propagate(False)
-        ttk.Label(sidebar,text="VICE",style="Brand.TLabel").pack(anchor="w")
-        ttk.Label(sidebar,text="VICE • LOCAL AI COMPANION",style="Tagline.TLabel").pack(anchor="w",pady=(2,24))
-        ttk.Label(sidebar,text="WORKSPACE",style="Section.TLabel").pack(anchor="w",pady=(0,7))
-        ttk.Button(sidebar,text="▤   Chats",style="Sidebar.TButton",command=self._open_chats).pack(fill="x",pady=2)
-        ttk.Button(sidebar,text="⌘   Help & commands",style="Sidebar.TButton",command=lambda:self._quick_command("/help")).pack(fill="x",pady=2)
-        ttk.Label(sidebar,text="QUICK ACCESS",style="Section.TLabel").pack(anchor="w",pady=(22,7))
-        for label,command in [("▦   Applications","/apps"),("◉   System overview","/system"),("▤   Storage","/storage"),
-            ("▰   Battery","/battery"),("⌁   Network","/network"),("▥   Processes","/processes"),
-            ("◷   Reminders","/reminders"),("▣   Backups","/backups"),("≡   Activity audit","/audit"),
-            ("⚙   Diagnostics","/diagnostics"),("◇   Security status","/security")]:
-            ttk.Button(sidebar,text=label,style="Sidebar.TButton",command=lambda value=command:self._quick_command(value)).pack(fill="x",pady=1)
-        ttk.Frame(sidebar,style="Sidebar.TFrame").pack(fill="both",expand=True)
-        ttk.Label(sidebar,text="LOCAL-FIRST  ·  PRIVATE",style="Section.TLabel").pack(anchor="w",pady=(12,2))
-        ttk.Label(sidebar,text="Actions always require your approval.",style="Tagline.TLabel",wraplength=175).pack(anchor="w")
-        main=ttk.Frame(shell,style="App.TFrame",padding=(18,13,18,12)); main.pack(side="left",fill="both",expand=True)
-        header=ttk.Frame(main,style="Topbar.TFrame"); header.pack(fill="x",pady=(0,5))
-        title_area=ttk.Frame(header,style="Topbar.TFrame"); title_area.pack(side="left",fill="x",expand=True)
-        ttk.Label(title_area,text="VICE  /  PERSONAL ASSISTANT",style="Heading.TLabel").pack(anchor="w")
-        ttk.Label(title_area,text="Conversational intelligence • Running locally on this device",style="Muted.TLabel").pack(anchor="w",pady=(2,0))
-        self.status=tk.StringVar(value=f"● ONLINE  ·  {self.active_model}")
-        ttk.Label(header,textvariable=self.status,style="Muted.TLabel").pack(side="left",padx=10)
-        self.stop_btn=ttk.Button(header,text="Emergency Stop",style="Danger.TButton",command=self._stop); self.stop_btn.pack(side="right")
-        self.resume_btn=ttk.Button(header,text="Resume",style="Tool.TButton",command=self._resume,state="disabled"); self.resume_btn.pack(side="right",padx=(0,7))
-        hero=tk.Frame(main,background="#050b13",highlightthickness=1,highlightbackground="#10384b"); hero.pack(fill="x",pady=(7,9))
-        self.orb=JarvisOrb(hero,background="#050b13"); self.orb.pack(fill="x",padx=10,pady=(4,0))
-        self.hero_caption=tk.Label(hero,text="VICE IS READY  ·  SAY 'VICE' OR PRESS LISTEN",background="#050b13",foreground="#70b9ce",font=("Segoe UI",8,"bold"))
-        self.hero_caption.pack(pady=(0,7))
-        telemetry=tk.Frame(main,background=self.colors["app"])
-        telemetry.pack(fill="x",pady=(0,8))
-        self.model_state_var=tk.StringVar(value=self.active_model)
-        self.voice_state_var=tk.StringVar(value="PUSH TO TALK")
-        self.wake_state_var=tk.StringVar(value="OFF")
-        for column,(heading,var) in enumerate((("AI ENGINE",self.model_state_var),("VOICE",self.voice_state_var),("WAKE WORD",self.wake_state_var))):
-            card=tk.Frame(telemetry,background="#0b1724",highlightthickness=1,highlightbackground="#12394c")
-            card.grid(row=0,column=column,sticky="ew",padx=(0 if column==0 else 5,0))
-            telemetry.grid_columnconfigure(column,weight=1)
-            tk.Label(card,text=heading,background="#0b1724",foreground="#6e9caf",
-                     font=("Segoe UI",7,"bold")).pack(anchor="w",padx=10,pady=(6,1))
-            tk.Label(card,textvariable=var,background="#0b1724",foreground="#39d7f7",
-                     font=("Segoe UI",9,"bold")).pack(anchor="w",padx=10,pady=(0,6))
-        live_panel=tk.Frame(main,background="#0b1724",highlightthickness=1,highlightbackground="#12394c")
-        live_panel.pack(fill="both",expand=True,pady=(2,0))
-        tk.Label(live_panel,text="LIVE VOICE ACTIVITY",background="#0b1724",foreground="#39d7f7",
-                 font=("Segoe UI",8,"bold")).pack(anchor="w",padx=14,pady=(12,4))
-        self.live_activity_var=tk.StringVar(value="VICE is ready. Enable the wake word or press Listen to talk.")
-        tk.Label(live_panel,textvariable=self.live_activity_var,background="#0b1724",foreground="#e5f3fb",
-                 font=("Segoe UI",11),wraplength=760,justify="left",anchor="nw").pack(fill="both",expand=True,padx=14,pady=(2,14))
-        tools=ttk.Frame(main,style="App.TFrame"); tools.pack(fill="x",pady=(8,0))
-        self.listen_btn=ttk.Button(tools,text="🎙  Listen",style="Tool.TButton",command=self._listen); self.listen_btn.pack(side="left",padx=(0,6))
-        self.speak_btn=ttk.Button(tools,text="Speak reply",style="Tool.TButton",command=self._speak_last); self.speak_btn.pack(side="left",padx=3)
-        self.stop_speech_btn=ttk.Button(tools,text="Stop speech",style="Tool.TButton",command=self._stop_speech); self.stop_speech_btn.pack(side="left",padx=3)
-        self.wake_btn=ttk.Button(tools,text="Enable 'Vice' wake word",style="Tool.TButton",command=self._toggle_wakeword); self.wake_btn.pack(side="left",padx=3)
-        self.auto_speak = tk.BooleanVar(value=bool(self.cfg.get("voice_auto_speak", False)))
-        tk.Checkbutton(tools, text="Auto speak replies", variable=self.auto_speak,
-                       background=self.colors["app"], foreground=self.colors["muted"],
-                       activebackground=self.colors["app"], activeforeground=self.colors["accent"],
-                       selectcolor="#10283a", bd=0, highlightthickness=0,
-                       font=("Segoe UI", 8)).pack(side="left", padx=(10, 3))
-        ttk.Label(tools,text="HANDS-FREE VOICE ASSISTANT  ·  WAKE WORD IS OPT-IN",style="Muted.TLabel").pack(side="right",padx=4)
+        try:
+            self.root.state("zoomed")
+        except tk.TclError:
+            pass
+
+        def button(parent, text, command, kind="normal", padx=10, pady=7):
+            palettes = {
+                "normal": ("#101a13", "#c8d8ce", "#174d35", "#00ff88"),
+                "primary": ("#00a86b", "#041009", "#00ff88", "#041009"),
+                "danger": ("#32151d", "#ffdce3", "#8d354c", "#ffffff"),
+                "warning": ("#2a2413", "#f5d98a", "#65501d", "#fff0bd"),
+                "quiet": ("#080e0a", "#91a69a", "#174d35", "#00ff88"),
+            }
+            bg, fg, active_bg, active_fg = palettes[kind]
+            return tk.Button(
+                parent, text=text, command=command, bg=bg, fg=fg,
+                activebackground=active_bg, activeforeground=active_fg,
+                relief="flat", bd=0, highlightthickness=1,
+                highlightbackground="#174d35", highlightcolor="#00ff88",
+                padx=padx, pady=pady, font=("JetBrains Mono", 8, "bold"),
+                cursor="hand2", disabledforeground="#587064"
+            )
+
+        # Header bar: wordmark, live pipeline and existing local-AI controls.
+        header = tk.Frame(self.root, bg="#0b120d", height=58,
+                          highlightthickness=1, highlightbackground="#174d35")
+        header.pack(fill="x", side="top")
+        header.pack_propagate(False)
+
+        header_left = tk.Frame(header, bg="#0b120d")
+        header_left.pack(side="left", fill="y", padx=(12, 8))
+        button(header_left, "☰", self._toggle_sidebar, kind="quiet", padx=10, pady=7).pack(side="left", padx=(0, 9), pady=9)
+
+        logo = tk.Canvas(header_left, width=32, height=32, bg="#0b120d", highlightthickness=0)
+        logo.pack(side="left", pady=10)
+        logo.create_polygon(16, 1, 29, 9, 29, 23, 16, 31, 3, 23, 3, 9,
+                           outline="#00ff88", fill="#0b1c12", width=1)
+        logo.create_oval(11, 11, 21, 21, outline="#00ff88", width=2)
+        brand = tk.Frame(header_left, bg="#0b120d")
+        brand.pack(side="left", padx=(7, 12), pady=7)
+        tk.Label(brand, text="VICE AI", bg="#0b120d", fg="#f0fff5",
+                 font=("JetBrains Mono", 12, "bold")).pack(anchor="w")
+        tk.Label(brand, text="VOICE-ACTIVATED WORKSPACE", bg="#0b120d", fg="#71877a",
+                 font=("JetBrains Mono", 7)).pack(anchor="w")
+
+        self.wake_badge_var = tk.StringVar(value='●  WAKE WORD: "VICE" OFF')
+        self.wake_badge = tk.Label(header_left, textvariable=self.wake_badge_var,
+                                   bg="#102018", fg="#9ba99f", padx=9, pady=5,
+                                   font=("JetBrains Mono", 7, "bold"))
+        self.wake_badge.pack(side="left", padx=(4, 0), pady=13)
+
+        header_right = tk.Frame(header, bg="#0b120d")
+        header_right.pack(side="right", fill="y", padx=(5, 12))
+        button(header_right, "▥ MONITOR", self._toggle_system_monitor,
+               kind="quiet", padx=9, pady=7).pack(side="left", padx=3, pady=9)
+        button(header_right, "⚙", self._toggle_device_drawer,
+               kind="quiet", padx=10, pady=7).pack(side="left", padx=3, pady=9)
+
+        self.model_selector = ttk.Combobox(
+            header_right, textvariable=tk.StringVar(value=self.active_model),
+            values=[self.active_model], width=15, state="readonly",
+            style="Model.TCombobox"
+        )
+        self.model_selector.pack(side="left", padx=4, pady=12)
+        self.model_selector.bind("<<ComboboxSelected>>", self._on_model_selected)
+        self.model_selector.bind("<Button-1>", lambda _event: self._refresh_model_options())
+
+        self.think_btn = button(header_right, "THINK: OFF",
+                                lambda: self._show_coming_soon("Qwen think-mode control"),
+                                kind="quiet", padx=8, pady=7)
+        self.think_btn.pack(side="left", padx=3, pady=9)
+        button(header_right, "UNLOAD VRAM", lambda: self._show_coming_soon("VRAM/model unloading"),
+               kind="danger", padx=8, pady=7).pack(side="left", padx=3, pady=9)
+
+        # Four-stage pipeline remains visible across the desktop header.
+        pipeline = tk.Frame(header, bg="#0b120d")
+        pipeline.pack(side="left", fill="both", expand=True, padx=5)
+        self.pipeline_labels = []
+        stages = ('1. WAKE WORD "VICE"', "2. FASTER-WHISPER STT", "3. OLLAMA LLM", "4. PIPER TTS")
+        for index, label in enumerate(stages):
+            stage = tk.Label(pipeline, text=label, bg="#101a13", fg="#81958a",
+                             font=("JetBrains Mono", 7, "bold"), padx=7, pady=6,
+                             highlightthickness=1, highlightbackground="#172b1e")
+            stage.pack(side="left", padx=2, pady=13)
+            self.pipeline_labels.append(stage)
+            if index < len(stages) - 1:
+                tk.Label(pipeline, text="›", bg="#0b120d", fg="#456452",
+                         font=("JetBrains Mono", 10, "bold")).pack(side="left")
+
+        # Main desktop workspace: fixed sidebar, expandable voice workspace, optional utility drawer.
+        body = tk.Frame(self.root, bg=self.colors["app"])
+        body.pack(fill="both", expand=True)
+        body.grid_rowconfigure(0, weight=1)
+        body.grid_columnconfigure(1, weight=1)
+
+        sidebar = tk.Frame(body, bg=self.colors["sidebar"], width=238,
+                           highlightthickness=1, highlightbackground="#122a1b")
+        sidebar.grid(row=0, column=0, sticky="ns")
+        sidebar.grid_propagate(False)
+        self.sidebar = sidebar
+
+        nav = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        nav.pack(fill="x", padx=12, pady=(16, 8))
+        tk.Label(nav, text="WORKSPACE", bg=self.colors["sidebar"], fg="#71877a",
+                 font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(0, 8))
+        button(nav, "◎   VOICE CORE", lambda: self._show_voice_core(),
+               kind="primary", padx=12, pady=10).pack(fill="x", pady=3)
+        button(nav, "▤   CHATS", self._open_chats,
+               kind="normal", padx=12, pady=10).pack(fill="x", pady=3)
+        button(nav, "＋   NEW CHAT", self._new_chat_from_sidebar,
+               kind="quiet", padx=12, pady=9).pack(fill="x", pady=3)
+
+        recent_header = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        recent_header.pack(fill="x", padx=14, pady=(15, 5))
+        tk.Label(recent_header, text="RECENT CHATS", bg=self.colors["sidebar"],
+                 fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(side="left")
+        tk.Label(recent_header, text="LOCAL", bg=self.colors["sidebar"],
+                 fg="#4f6858", font=("JetBrains Mono", 7)).pack(side="right")
+        recent_wrap = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        recent_wrap.pack(fill="both", expand=True, padx=10, pady=(0, 8))
+        self.recent_chat_listbox = tk.Listbox(
+            recent_wrap, bg="#080e0a", fg="#b9cbbf", selectbackground="#174d35",
+            selectforeground="#eafff1", relief="flat", highlightthickness=0,
+            activestyle="none", font=("Segoe UI", 8), height=8
+        )
+        recent_scroll = ttk.Scrollbar(recent_wrap, orient="vertical",
+                                      command=self.recent_chat_listbox.yview)
+        self.recent_chat_listbox.configure(yscrollcommand=recent_scroll.set)
+        self.recent_chat_listbox.pack(side="left", fill="both", expand=True)
+        recent_scroll.pack(side="right", fill="y")
+        self.recent_chat_listbox.bind("<<ListboxSelect>>", self._select_recent_chat)
+
+        toggles = tk.Frame(sidebar, bg="#070c08", highlightthickness=1,
+                           highlightbackground="#14291b")
+        toggles.pack(fill="x", side="bottom", padx=9, pady=10)
+        tk.Label(toggles, text="SYSTEM TOGGLES", bg="#070c08", fg="#71877a",
+                 font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=9, pady=(9, 5))
+        self.wake_btn = button(toggles, 'ENABLE WAKE WORD "VICE"',
+                               self._toggle_wakeword, kind="quiet", padx=8, pady=7)
+        self.wake_btn.pack(fill="x", padx=7, pady=(0, 7))
+        self.auto_unload_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            toggles, text="Auto-Unload (planned)", variable=self.auto_unload_var,
+            state="disabled", bg="#070c08", fg="#71877a", disabledforeground="#71877a",
+            activebackground="#070c08", selectcolor="#102018", font=("Segoe UI", 8),
+            anchor="w"
+        ).pack(fill="x", padx=8, pady=2)
+        self.wake_chime_var = tk.BooleanVar(value=False)
+        tk.Checkbutton(
+            toggles, text="Wake Chime (planned)", variable=self.wake_chime_var,
+            state="disabled", bg="#070c08", fg="#71877a", disabledforeground="#71877a",
+            activebackground="#070c08", selectcolor="#102018", font=("Segoe UI", 8),
+            anchor="w"
+        ).pack(fill="x", padx=8, pady=(2, 9))
+
+        # Central Voice Core — the Orb remains the dominant element.
+        self.main_workspace = tk.Frame(body, bg=self.colors["app"])
+        self.main_workspace.grid(row=0, column=1, sticky="nsew")
+        self.main_workspace.grid_rowconfigure(1, weight=1)
+        self.main_workspace.grid_columnconfigure(0, weight=1)
+
+        top_status = tk.Frame(self.main_workspace, bg=self.colors["app"])
+        top_status.grid(row=0, column=0, sticky="ew", padx=18, pady=(14, 5))
+        self.device_badge_var = tk.StringVar(value="DETECTING HOST DEVICE...")
+        tk.Label(top_status, textvariable=self.device_badge_var, bg="#0b120d",
+                 fg="#9bffc7", font=("JetBrains Mono", 8), padx=9, pady=6,
+                 highlightthickness=1, highlightbackground="#174d35").pack(side="left")
+        self.status = tk.StringVar(value=f"● LOCAL  ·  {self.active_model}")
+        tk.Label(top_status, textvariable=self.status, bg=self.colors["app"],
+                 fg="#91a69a", font=("JetBrains Mono", 8)).pack(side="right", padx=5)
+
+        stage = tk.Frame(self.main_workspace, bg=self.colors["app"])
+        stage.grid(row=1, column=0, sticky="nsew", padx=18, pady=4)
+        stage.grid_columnconfigure(0, weight=1)
+        stage.grid_rowconfigure(0, weight=1)
+
+        hero = tk.Frame(stage, bg="#050806", highlightthickness=1,
+                        highlightbackground="#174d35")
+        hero.grid(row=0, column=0, sticky="nsew")
+        self.orb = JarvisOrb(hero, background="#050806")
+        self.orb.pack(fill="both", expand=True, padx=10, pady=(5, 0))
+        self.hero_caption = tk.Label(
+            hero, text='VICE IS READY  ·  SAY "VICE" OR PRESS LISTEN',
+            bg="#050806", fg="#79dba5", font=("JetBrains Mono", 8, "bold")
+        )
+        self.hero_caption.pack(pady=(0, 9))
+
+        # Transcript / action feedback panel.
+        transcript = tk.Frame(self.main_workspace, bg="#0b120d",
+                              highlightthickness=1, highlightbackground="#174d35")
+        transcript.grid(row=2, column=0, sticky="ew", padx=18, pady=(5, 7))
+        transcript_header = tk.Frame(transcript, bg="#0b120d")
+        transcript_header.pack(fill="x", padx=13, pady=(9, 2))
+        tk.Label(transcript_header, text="LIVE VOICE ACTIVITY",
+                 bg="#0b120d", fg="#00ff88",
+                 font=("JetBrains Mono", 8, "bold")).pack(side="left")
+        self.action_confirm_var = tk.StringVar(value="READY")
+        tk.Label(transcript_header, textvariable=self.action_confirm_var,
+                 bg="#102018", fg="#9bffc7", padx=7, pady=3,
+                 font=("JetBrains Mono", 7, "bold")).pack(side="right")
+        self.live_activity_var = tk.StringVar(
+            value='Say "VICE" followed by your task, or press Listen to speak.'
+        )
+        tk.Label(transcript, textvariable=self.live_activity_var,
+                 bg="#0b120d", fg="#e5f2e9", font=("Segoe UI", 10),
+                 justify="left", anchor="w", wraplength=900
+        ).pack(fill="x", padx=13, pady=(3, 12))
+
+        # Voice controls and typed voice-command fallback.
+        controls = tk.Frame(self.main_workspace, bg=self.colors["app"])
+        controls.grid(row=3, column=0, sticky="ew", padx=18, pady=(2, 14))
+        voice_row = tk.Frame(controls, bg=self.colors["app"])
+        voice_row.pack(fill="x", pady=(0, 7))
+        self.listen_btn = button(voice_row, "🎙  LISTEN", self._listen,
+                                 kind="primary", padx=14, pady=9)
+        self.listen_btn.pack(side="left", padx=(0, 5))
+        self.speak_btn = button(voice_row, "SPEAK REPLY", self._speak_last,
+                                kind="normal", padx=10, pady=9)
+        self.speak_btn.pack(side="left", padx=4)
+        self.stop_speech_btn = button(voice_row, "STOP SPEECH", self._stop_speech,
+                                      kind="quiet", padx=10, pady=9)
+        self.stop_speech_btn.pack(side="left", padx=4)
+
+        command_row = tk.Frame(controls, bg="#0b120d",
+                               highlightthickness=1, highlightbackground="#174d35")
+        command_row.pack(fill="x", pady=(0, 7))
+        tk.Label(command_row, text='"VICE,', bg="#0b120d", fg="#00ff88",
+                 font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=(11, 5), pady=8)
+        self.voice_command_entry = tk.Entry(
+            command_row, bg="#0b120d", fg="#e5f2e9", insertbackground="#00ff88",
+            relief="flat", bd=0, font=("Segoe UI", 9)
+        )
+        self.voice_command_entry.pack(side="left", fill="x", expand=True, padx=4, pady=8)
+        self.voice_command_entry.bind("<Return>", lambda _event: self._submit_voice_command())
+        button(command_row, "RUN  ↵", self._submit_voice_command,
+               kind="quiet", padx=12, pady=7).pack(side="right", padx=5, pady=4)
+
+        presets = tk.Frame(controls, bg=self.colors["app"])
+        presets.pack(fill="x")
+        for label, command in (
+            ("＋ ADD TASK", "/reminders"),
+            ("▥ SYSTEM STATUS", "/system"),
+            ("⌁ NETWORK", "/network"),
+            ("▣ APPLICATIONS", "/apps"),
+        ):
+            button(presets, label, lambda value=command: self._quick_command(value),
+                   kind="quiet", padx=9, pady=6).pack(side="left", padx=(0, 5))
+
+        # Optional right utility drawer. It is present in the layout but hidden by default.
+        self.right_drawer = tk.Frame(body, bg=self.colors["sidebar"], width=300,
+                                     highlightthickness=1, highlightbackground="#174d35")
+        self.right_drawer.grid(row=0, column=2, sticky="ns")
+        self.right_drawer.grid_propagate(False)
+        self.right_drawer.grid_remove()
+        drawer_header = tk.Frame(self.right_drawer, bg=self.colors["sidebar"])
+        drawer_header.pack(fill="x", padx=13, pady=(14, 9))
+        tk.Label(drawer_header, text="SYSTEM INFORMATION", bg=self.colors["sidebar"],
+                 fg="#00ff88", font=("JetBrains Mono", 8, "bold")).pack(side="left")
+        button(drawer_header, "×", self._toggle_device_drawer, kind="quiet",
+               padx=7, pady=3).pack(side="right")
+
+        drawer_body = tk.Frame(self.right_drawer, bg=self.colors["sidebar"])
+        drawer_body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        tk.Label(drawer_body, text="DEVICE INFORMATION", bg=self.colors["sidebar"],
+                 fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(3, 6))
+        device_card = tk.Frame(drawer_body, bg="#0b120d", highlightthickness=1,
+                               highlightbackground="#174d35")
+        device_card.pack(fill="x", pady=(0, 12))
+        self.device_info_vars = {
+            "device": tk.StringVar(value="Detecting..."),
+            "os": tk.StringVar(value="--"),
+            "cpu": tk.StringVar(value="--"),
+            "gpu": tk.StringVar(value="--"),
+            "ram": tk.StringVar(value="--"),
+            "vram": tk.StringVar(value="--"),
+            "python": tk.StringVar(value=platform.python_version()),
+        }
+        tk.Label(device_card, textvariable=self.device_info_vars["device"],
+                 bg="#0b120d", fg="#e5f2e9", font=("Segoe UI", 10, "bold"),
+                 wraplength=250, justify="left").pack(anchor="w", padx=11, pady=(10, 8))
+        for key, title in (("os", "OPERATING SYSTEM"), ("cpu", "PROCESSOR"),
+                           ("gpu", "GRAPHICS"), ("ram", "SYSTEM RAM"),
+                           ("vram", "GPU MEMORY"), ("python", "PYTHON")):
+            row = tk.Frame(device_card, bg="#0b120d")
+            row.pack(fill="x", padx=11, pady=3)
+            tk.Label(row, text=title, bg="#0b120d", fg="#71877a",
+                     font=("JetBrains Mono", 7)).pack(anchor="w")
+            tk.Label(row, textvariable=self.device_info_vars[key], bg="#0b120d",
+                     fg="#b9ffd6", font=("Segoe UI", 8), wraplength=250,
+                     justify="left").pack(anchor="w", pady=(1, 2))
+        tk.Label(drawer_body, text="AI ENGINE", bg=self.colors["sidebar"],
+                 fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(2, 6))
+        engine_card = tk.Frame(drawer_body, bg="#0b120d", highlightthickness=1,
+                               highlightbackground="#174d35")
+        engine_card.pack(fill="x", pady=(0, 12))
+        self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
+        tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
+                 fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
+        tk.Label(engine_card, text="STT  ·  Faster-Whisper / Vosk\\nTTS  ·  Piper / local speech",
+                 bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
+                 justify="left").pack(anchor="w", padx=10, pady=(0, 9))
+
+        tk.Label(drawer_body, text="SYSTEM ACTIONS", bg=self.colors["sidebar"],
+                 fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(2, 6))
+        self.stop_btn = ttk.Button(drawer_body, text="■  Emergency Stop",
+                                   style="Danger.TButton", command=self._stop)
+        self.stop_btn.pack(fill="x", pady=3)
+        self.resume_btn = ttk.Button(drawer_body, text="▶  Resume",
+                                     style="Tool.TButton", command=self._resume, state="disabled")
+        self.resume_btn.pack(fill="x", pady=3)
+        button(drawer_body, "SYSTEM REPORT", lambda: self._quick_command("/system"),
+               kind="quiet", padx=9, pady=7).pack(fill="x", pady=(9, 3))
+        button(drawer_body, "VOICE READINESS", lambda: self._quick_command("/voice"),
+               kind="quiet", padx=9, pady=7).pack(fill="x", pady=3)
+        tk.Label(drawer_body, text="Additional device controls will appear here as they are implemented.",
+                 bg=self.colors["sidebar"], fg="#71877a", font=("Segoe UI", 8),
+                 wraplength=255, justify="left").pack(anchor="w", padx=3, pady=(12, 3))
+
+        # Floating live system monitor: it overlays the workspace without moving the Orb.
+        self.monitor_panel = tk.Frame(
+            self.main_workspace, bg="#0b120d", width=330,
+            highlightthickness=1, highlightbackground="#00a86b"
+        )
+        self.monitor_panel.configure(width=330)
+        monitor_head = tk.Frame(self.monitor_panel, bg="#0b120d")
+        monitor_head.pack(fill="x", padx=11, pady=(10, 7))
+        tk.Label(monitor_head, text="LIVE SYSTEM MONITOR", bg="#0b120d",
+                 fg="#00ff88", font=("JetBrains Mono", 8, "bold")).pack(side="left")
+        button(monitor_head, "×", self._toggle_system_monitor,
+               kind="quiet", padx=6, pady=2).pack(side="right")
+        self.monitor_status_var = tk.StringVar(value="WAITING FOR FIRST SAMPLE")
+        tk.Label(self.monitor_panel, textvariable=self.monitor_status_var,
+                 bg="#0b120d", fg="#71877a", font=("JetBrains Mono", 7)).pack(anchor="w", padx=12, pady=(0, 7))
+        self.monitor_vars = {}
+        self.monitor_bars = {}
+        metrics_grid = tk.Frame(self.monitor_panel, bg="#0b120d")
+        metrics_grid.pack(fill="x", padx=9)
+        for index, (key, title) in enumerate((
+            ("cpu", "CPU"), ("gpu", "GPU"), ("ram", "RAM"), ("vram", "VRAM")
+        )):
+            card = tk.Frame(metrics_grid, bg="#101a13", highlightthickness=1,
+                            highlightbackground="#174d35")
+            card.grid(row=index // 2, column=index % 2, sticky="ew", padx=3, pady=3)
+            metrics_grid.grid_columnconfigure(index % 2, weight=1)
+            tk.Label(card, text=title, bg="#101a13", fg="#91a69a",
+                     font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=8, pady=(7, 2))
+            value = tk.StringVar(value="--")
+            self.monitor_vars[key] = value
+            tk.Label(card, textvariable=value, bg="#101a13", fg="#e5f2e9",
+                     font=("JetBrains Mono", 13, "bold")).pack(anchor="w", padx=8, pady=(0, 5))
+            bar = ttk.Progressbar(card, maximum=100, value=0, style="Green.Horizontal.TProgressbar")
+            bar.pack(fill="x", padx=8, pady=(0, 8))
+            self.monitor_bars[key] = bar
+        network_card = tk.Frame(self.monitor_panel, bg="#101a13", highlightthickness=1,
+                                highlightbackground="#174d35")
+        network_card.pack(fill="x", padx=12, pady=(5, 10))
+        tk.Label(network_card, text="NETWORK TRAFFIC", bg="#101a13", fg="#91a69a",
+                 font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=8, pady=(7, 2))
+        self.network_var = tk.StringVar(value="↓ -- Mbps     ↑ -- Mbps")
+        tk.Label(network_card, textvariable=self.network_var, bg="#101a13",
+                 fg="#9bffc7", font=("JetBrains Mono", 9, "bold")).pack(anchor="w", padx=8, pady=(0, 8))
+        tk.Label(self.monitor_panel, text="GPU/VRAM metrics use NVIDIA telemetry when available.",
+                 bg="#0b120d", fg="#71877a", font=("Segoe UI", 7),
+                 wraplength=300, justify="left").pack(anchor="w", padx=12, pady=(0, 9))
+        self.monitor_visible = False
+        self._monitor_worker_running = False
+        self._monitor_after_id = None
+        self._last_system_snapshot = {}
+
+        self._refresh_chat_list()
+        self._refresh_model_options()
+        self._monitor_after_id = self.root.after(900, self._poll_system_monitor)
+
+    def _toggle_sidebar(self):
+        if self.sidebar.winfo_width() > 100:
+            self.sidebar.configure(width=72)
+            self.sidebar.grid_propagate(False)
+            for child in self.sidebar.winfo_children():
+                if child.winfo_exists():
+                    child.grid_remove() if child.winfo_manager() == "grid" else None
+            self.sidebar_collapsed = True
+            self._show_coming_soon("Sidebar expansion")
+        else:
+            self.sidebar.configure(width=238)
+            self.sidebar_collapsed = False
+            self._show_coming_soon("Sidebar layout refresh")
 
     def _set_assistant_mode(self,mode,caption=None):
         if hasattr(self,"orb"): self.orb.set_mode(mode)
