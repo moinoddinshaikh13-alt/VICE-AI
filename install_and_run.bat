@@ -3,12 +3,14 @@ setlocal
 cd /d "%~dp0"
 where py >nul 2>nul
 if errorlevel 1 (
-  echo Python launcher was not found. Install Python 3.11-3.14 and try again.
+  echo Python launcher was not found. Install Python 3.11-3.14 and enable the Python launcher.
   pause
   exit /b 1
 )
 
-rem CI may request one exact interpreter; normal users get the newest supported one.
+rem VICE needs a working Tcl/Tk runtime, not just a supported Python version.
+rem An App Control policy can block a Tcl DLL such as libtommath.dll. In normal
+rem installs, skip that interpreter and try the next supported version.
 set "PYTHON_LAUNCHER="
 if "%VICE_PYTHON_VERSION%"=="3.11" set "PYTHON_LAUNCHER=py -3.11"
 if "%VICE_PYTHON_VERSION%"=="3.12" set "PYTHON_LAUNCHER=py -3.12"
@@ -19,22 +21,57 @@ if defined VICE_PYTHON_VERSION if not defined PYTHON_LAUNCHER (
   pause
   exit /b 1
 )
-if not defined PYTHON_LAUNCHER (
+
+if defined VICE_PYTHON_VERSION (
+  %PYTHON_LAUNCHER% -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
+  if errorlevel 1 (
+    echo Python %VICE_PYTHON_VERSION% is installed but its Tkinter/Tcl runtime could not be loaded.
+    echo Check Windows App Control / security policy and the Python Tcl-Tk installation.
+    echo This exact-version check will not silently switch interpreters.
+    pause
+    exit /b 1
+  )
+) else (
   for %%V in (3.14 3.13 3.12 3.11) do (
-    py -%%V -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)" >nul 2>nul
+    py -%%V -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
     if not errorlevel 1 if not defined PYTHON_LAUNCHER set "PYTHON_LAUNCHER=py -%%V"
+    if errorlevel 1 echo Python %%V unavailable or its Tkinter/Tcl DLLs could not load; trying the next version.
   )
 )
+
 if not defined PYTHON_LAUNCHER (
-  echo VICE requires an installed Python version from 3.11 through 3.14.
+  echo No installed Python 3.11-3.14 interpreter passed the VICE Tkinter/Tcl startup check.
+  echo Install or repair Python with Tcl/Tk support, or review Windows App Control policy.
   pause
   exit /b 1
 )
-%PYTHON_LAUNCHER% -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)"
+%PYTHON_LAUNCHER% -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')"
 if errorlevel 1 (
-  echo The selected Python launcher is not a supported Python 3.11-3.14 interpreter.
+  echo The selected Python interpreter failed VICE's Tkinter/Tcl startup check.
   pause
   exit /b 1
+)
+
+rem Keep a working existing environment. If its Python/Tk runtime is broken,
+rem preserve it under a backup name and create a fresh environment instead.
+if exist ".venv\Scripts\python.exe" (
+  ".venv\Scripts\python.exe" -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
+  if errorlevel 1 (
+    set "BACKUP_VENV=.venv-incompatible-%RANDOM%"
+    if exist "%BACKUP_VENV%" (
+      echo Cannot safely preserve the existing environment because the backup name already exists.
+      pause
+      exit /b 1
+    )
+    ren ".venv" "%BACKUP_VENV%"
+    if errorlevel 1 (
+      echo Existing .venv failed the Tkinter check and could not be preserved safely.
+      pause
+      exit /b 1
+    )
+    echo Existing environment preserved as %BACKUP_VENV%.
+    echo A fresh environment will be created with the working interpreter.
+  )
 )
 
 if not exist ".venv\Scripts\python.exe" (
@@ -45,13 +82,19 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
   )
 )
-".venv\Scripts\python.exe" -c "import sys; raise SystemExit(0 if (3,11) <= sys.version_info[:2] < (3,15) else 1)"
+".venv\Scripts\python.exe" -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')"
 if errorlevel 1 (
-  echo Existing .venv uses an unsupported Python version. Preserve it and recreate it manually with Python 3.11-3.14.
+  echo The VICE virtual environment cannot load Tkinter/Tcl.
+  echo Check the Python installation and Windows App Control policy. No application files were changed.
   pause
   exit /b 1
 )
 ".venv\Scripts\python.exe" -m pip install --upgrade pip
+if errorlevel 1 (
+  echo Could not upgrade pip. See docs\TROUBLESHOOTING.md
+  pause
+  exit /b 1
+)
 ".venv\Scripts\python.exe" -m pip install -r requirements.txt
 if errorlevel 1 (
   echo Dependency installation failed. See docs\TROUBLESHOOTING.md
@@ -73,6 +116,7 @@ if not exist "config.json" (
 )
 if "%VICE_INSTALL_ONLY%"=="1" (
   echo VICE dependencies and first-run configuration are installed.
+  echo Tkinter/Tcl startup check passed.
   echo Installer smoke-test mode requested; the app and model setup were not launched.
   endlocal
   exit /b 0
