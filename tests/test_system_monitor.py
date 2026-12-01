@@ -39,6 +39,17 @@ class SystemMonitorTests(unittest.TestCase):
         self.assertAlmostEqual(result["vram_percent"], 2048 / 6141 * 100)
         self.assertIsNone(result["download_mbps"])
 
+    def test_nvidia_query_uses_subsecond_timeout_for_live_refresh(self):
+        captured = {}
+        def runner(*args, **kwargs):
+            captured.update(kwargs)
+            return SimpleNamespace(
+                stdout="NVIDIA GPU, 6000, 1000, 20\n",
+                returncode=0,
+            )
+        SystemMonitor(psutil_module=False, command_runner=runner).snapshot()
+        self.assertLessEqual(captured["timeout"], 1.0)
+
     def test_network_rates_are_calculated_from_counter_deltas(self):
         psutil = FakePsutil()
         clock = iter([10.0, 11.0])
