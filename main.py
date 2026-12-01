@@ -122,6 +122,8 @@ class ViceApp:
         self.system_monitor = SystemMonitor()
         self.available_models = {self.active_model}
         self.sidebar_collapsed = False
+        self._sidebar_auto_collapsed = False
+        self._sidebar_user_override = False
         self._monitor_after_id = None
         self._monitor_worker_running = False
         self._last_system_snapshot = {}
@@ -347,6 +349,7 @@ class ViceApp:
                 font=("JetBrains Mono", 13, "bold"), cursor="hand2",
                 padx=8, pady=10
             ).pack(fill="x", padx=8, pady=5)
+        self.root.bind("<Configure>", self._adapt_workspace_to_window, add="+")
 
         # Voice Core stage: centred Orb at rest, split Orb + scrollable response panel while active.
         self.main_workspace = tk.Frame(body, bg=self.colors["app"])
@@ -410,6 +413,7 @@ class ViceApp:
         self.response_panel_dismissed = False
         self._split_progress = 0.0
         self._split_animation_after = None
+        self.stage.bind("<Configure>", self._on_stage_resize, add="+")
 
         self.live_activity_var = tk.StringVar(value='Say "VICE" followed by your task, or press Listen.')
         self.action_confirm_var = tk.StringVar(value="READY")
@@ -998,17 +1002,38 @@ class ViceApp:
             for card in self.header_metric_cards:
                 card.pack_configure(padx=2)
 
-    def _toggle_sidebar(self):
-        if not self.sidebar_collapsed:
+    def _set_sidebar_collapsed(self, collapsed, automatic=False):
+        collapsed = bool(collapsed)
+        if collapsed == self.sidebar_collapsed:
+            if automatic:
+                self._sidebar_auto_collapsed = collapsed
+            return
+        if collapsed:
             self.sidebar_nav.pack_forget()
             self.sidebar.configure(width=68)
             self.sidebar_compact_frame.pack(fill="both", expand=True, pady=12)
-            self.sidebar_collapsed = True
         else:
             self.sidebar_compact_frame.pack_forget()
             self.sidebar.configure(width=238)
             self.sidebar_nav.pack(fill="x", padx=12, pady=(16, 8))
-            self.sidebar_collapsed = False
+        self.sidebar_collapsed = collapsed
+        self._sidebar_auto_collapsed = bool(automatic and collapsed)
+
+    def _toggle_sidebar(self):
+        # An explicit user choice takes precedence over automatic responsive behavior.
+        self._sidebar_user_override = True
+        self._sidebar_auto_collapsed = False
+        self._set_sidebar_collapsed(not self.sidebar_collapsed, automatic=False)
+
+    def _adapt_workspace_to_window(self, event):
+        if getattr(event, "widget", None) is not self.root or not hasattr(self, "sidebar"):
+            return
+        if self._sidebar_user_override:
+            return
+        if event.width < 960 and not self.sidebar_collapsed:
+            self._set_sidebar_collapsed(True, automatic=True)
+        elif event.width > 1080 and self.sidebar_collapsed and self._sidebar_auto_collapsed:
+            self._set_sidebar_collapsed(False, automatic=True)
 
     def _show_voice_core(self):
         if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
@@ -1235,6 +1260,31 @@ class ViceApp:
             f"{vram_used:.0f} / {vram_total:.0f} MB" if vram_used is not None and vram_total else "Unavailable"
         )
 
+    def _apply_workspace_split_geometry(self):
+        """Recalculate the split from the live stage size, including after window resize."""
+        if not all(hasattr(self, name) for name in ("stage", "hero", "hero_caption", "response_panel")):
+            return
+        progress = max(0.0, min(1.0, float(self._split_progress)))
+        left_width = 1.0 - (0.5 * progress)
+        stage_width = max(1, self.stage.winfo_width())
+        self.hero.place_configure(relx=0, rely=0, relwidth=left_width, relheight=1)
+        self.hero_caption.configure(
+            wraplength=max(150, int(stage_width * left_width - 28))
+        )
+        if progress > 0 or self.response_panel_visible:
+            self.response_panel.place(
+                relx=left_width, rely=0, relwidth=0.5 * progress, relheight=1,
+                x=8 if progress > 0 else 0,
+                width=-8 if progress > 0 else 0
+            )
+            self.response_panel.lift()
+        else:
+            self.response_panel.place_forget()
+
+    def _on_stage_resize(self, _event=None):
+        if getattr(self, "response_panel_visible", False) or getattr(self, "_split_progress", 0.0) > 0:
+            self._apply_workspace_split_geometry()
+
     def _animate_workspace_split(self, target):
         if self._split_animation_after is not None:
             try:
@@ -1248,27 +1298,14 @@ class ViceApp:
         def frame(index):
             fraction = index / steps
             eased = 1 - ((1 - fraction) ** 3)
-            progress = start + (target - start) * eased
-            self._split_progress = progress
-            left_width = 1.0 - (0.5 * progress)
-            right_x = left_width
-            right_width = 0.5 * progress
-            self.hero.place_configure(relx=0, rely=0, relwidth=left_width, relheight=1)
-            self.hero_caption.configure(
-                wraplength=max(180, int(self.stage.winfo_width() * left_width - 28))
-            )
-            if progress > 0 or target > 0:
-                self.response_panel.place(
-                    relx=right_x, rely=0, relwidth=right_width, relheight=1,
-                    x=8 if progress > 0 else 0,
-                    width=-8 if progress > 0 else 0
-                )
-                self.response_panel.lift()
+            self._split_progress = start + (target - start) * eased
+            self._apply_workspace_split_geometry()
             if index < steps:
                 self._split_animation_after = self.root.after(18, frame, index + 1)
             else:
                 self._split_animation_after = None
                 self._split_progress = target
+                self._apply_workspace_split_geometry()
                 if target == 0:
                     self.response_panel.place_forget()
                     self.response_panel_visible = False
