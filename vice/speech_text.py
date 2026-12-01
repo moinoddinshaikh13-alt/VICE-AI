@@ -34,9 +34,11 @@ def prepare_speech_text(value: str) -> str:
         cleaned.append(char)
     text = "".join(cleaned)
     text = re.sub(r"(?m)^\s*[-*•]+\s*", "", text)
-    text = re.sub(r"[!?]{2,}", ".", text)
-    text = re.sub(r"\s*([,.;:!?])\s*", r"\1 ", text)
-    text = re.sub(r"[^\w\s,.;:!?%'-]", " ", text, flags=re.UNICODE)
+    # SAPI voices can literally announce question/exclamation punctuation in some configurations.
+    # Use sentence boundaries and intonation rather than speaking those glyphs.
+    text = text.replace("?", ".").replace("!", ".")
+    text = re.sub(r"\s*([,.;:])\s*", r"\1 ", text)
+    text = re.sub(r"[^\w\s,.;:%'-]", " ", text, flags=re.UNICODE)
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{2,}", ". ", text)
     text = re.sub(r"\s*\n\s*", ". ", text)
