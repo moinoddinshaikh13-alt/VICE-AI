@@ -184,10 +184,11 @@ jobs:
           # bounded backoff; real compilation/test failures still fail the job.
           for attempt in 1 2 3; do
             echo "Android build/test attempt ${attempt}/3"
-            if gradle --no-daemon assembleDebug testDebugUnitTest; then
+            gradle --no-daemon assembleDebug testDebugUnitTest
+            status=$?
+            if [ "${status}" -eq 0 ]; then
               exit 0
             fi
-            status=$?
             if [ "${attempt}" -lt 3 ]; then
               delay=$((attempt * 20))
               echo "Gradle failed (exit ${status}); retrying in ${delay}s for transient repository/network errors."
