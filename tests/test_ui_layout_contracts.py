@@ -42,6 +42,13 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn('elif command == "/apps":', self.main_source)
         self.assertIn('name="VICE-AppDiscovery"', self.main_source)
 
+    def test_quick_auto_and_think_modes_are_exposed(self):
+        self.assertIn('label="Quick mode"', self.main_source)
+        self.assertIn('label="Auto mode"', self.main_source)
+        self.assertIn('label="Think mode"', self.main_source)
+        self.assertIn("should_use_think(self.pending_user_request, self.response_mode)", self.main_source)
+        self.assertIn("mode=self.response_mode", self.main_source)
+
     def test_voice_settings_are_available_in_the_device_drawer(self):
         self.assertIn("self.voice_selector = ttk.Combobox", self.main_source)
         self.assertIn("self._preview_selected_voice", self.main_source)
