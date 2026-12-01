@@ -118,3 +118,11 @@ This is a development snapshot. Do not call it stable or production-ready until 
 - Windows wireless: network status is read-only; Wi-Fi/Bluetooth radio controls are not implemented.
 
 Phases 1–6 remain in progress. This snapshot is not feature-complete or verified.
+
+
+## 0.79.0-dev — Phase 2 and Phase 3 implementation increment
+
+- Phase 2: quick-first model routing, explicit Think-to-reasoning selection, conservative complex-request routing, and missing-model fallback are implemented with regression tests. Actual model latency/quality validation remains pending.
+- Phase 3: Piper-first local TTS with Windows TTS fallback, multiple voice profiles, Settings selection/preview, persisted speed and voice preferences, and explicit spoken voice controls are implemented. Target Windows audio/device acceptance remains pending.
+- This increment does not close long-context/semantic-memory work, Faster-Whisper, Android voice/TTS, pitch/style controls, or independent acceptance testing.
+- See docs/VOICE_SETTINGS.md for setup and docs/PHASE2_3_STATUS.md for the complete scope and remaining acceptance gates.
