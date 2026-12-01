@@ -58,7 +58,7 @@ def select_model_for_request(
         return desired
 
     try:
-        installed = client.available_models()
+        installed = set(client.available_models() or [])
     except Exception:
         # Discovery failure must not block the normal configured-model path.
         return default
