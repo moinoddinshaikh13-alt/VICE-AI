@@ -795,7 +795,7 @@ class ViceApp:
             return
         if action == "select":
             query = str(command.get("query", "")).strip()
-            profile = self.voice_manager.find_profile(query)
+            profile = self.voice_manager.find_profile(query, profiles=self._voice_profiles)
             if not profile:
                 if "indian" in query.lower() and "accent" in query.lower():
                     self._append("Vice", "I don't have an Indian-English Piper voice in the installed catalogue. Hindi (India) voices are available separately, and an Indian-English Windows voice can be selected if installed on Windows.")
