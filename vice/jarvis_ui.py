@@ -1,4 +1,5 @@
 """Black-and-emerald desktop widgets for VICE; no third-party UI dependencies."""
+import math
 import tkinter as tk
 from tkinter import ttk
 
@@ -8,6 +9,7 @@ class JarvisTranscript(tk.Frame):
     def __init__(self, master, background="#050806", **kwargs):
         super().__init__(master, background=background, **kwargs)
         self.background = background
+        self._stream_text = None
         self.canvas = tk.Canvas(self, background=background, highlightthickness=0, bd=0)
         self.scrollbar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=self.scrollbar.set)
@@ -106,9 +108,9 @@ class JarvisTranscript(tk.Frame):
 
 
 class JarvisOrb(tk.Canvas):
-    """Animated cyan reactor orb with explicit idle/listening/thinking/speaking states."""
-    COLORS = {"idle": "#087ba8", "listening": "#25e6ff",
-              "thinking": "#438dff", "speaking": "#19d6c5"}
+    """Animated emerald reactor orb with explicit voice-processing states."""
+    COLORS = {"idle": "#00A86B", "listening": "#00FF88",
+              "thinking": "#A3E635", "speaking": "#34D399"}
 
     def __init__(self, master, background="#050806", **kwargs):
         super().__init__(master, height=280, background=background,
@@ -160,9 +162,9 @@ class JarvisOrb(tk.Canvas):
         # Neural particles orbit the centre and react to the active voice state.
         for index in range(72):
             angle = index * 6.283185307179586 / 72 + self.phase * 0.008
-            wobble = 5 * __import__("math").sin(angle * 4 + self.phase * 0.035)
+            wobble = 5 * math.sin(angle * 4 + self.phase * 0.035)
             orbit = radius + 20 + wobble
-            x = cx + __import__("math").cos(angle) * orbit
+            x = cx + math.cos(angle) * orbit
             y = cy + __import__("math").sin(angle) * orbit
             dot = 3 if index % 6 == 0 else 2
             particle = "#00FF88" if index % 3 else "#34D399"
