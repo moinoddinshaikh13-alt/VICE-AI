@@ -54,6 +54,15 @@ def _check(label, ok, detail, optional=False):
     return {"check": label, "status": status, "detail": str(detail)[:500]}
 
 
+def _capability_is_optional(label, config):
+    """SQLCipher becomes required only when live database encryption is enabled."""
+    return not (
+        label == "SQLCipher database encryption"
+        and isinstance(config, dict)
+        and config.get("database_encryption_enabled") is True
+    )
+
+
 def _module_available(module):
     try:
         return importlib.util.find_spec(module) is not None
@@ -175,10 +184,7 @@ def run_diagnostics(timeout=2.5):
                 )
         if label == "SQLCipher database encryption" and not present:
             detail += " Database encryption remains OFF; installing the driver will not enable it."
-        optional = not (
-            label == "SQLCipher database encryption"
-            and config.get("database_encryption_enabled") is True
-        )
+        optional = _capability_is_optional(label, config)
         if not present and not optional:
             detail = (
                 "Database encryption is enabled in config.json, but the SQLCipher driver "
