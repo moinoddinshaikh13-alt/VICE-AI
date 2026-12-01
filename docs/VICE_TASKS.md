@@ -566,3 +566,33 @@ Legend: [x] source implemented; [ ] pending verification or implementation.
 - [ ] Independent security review before production/sensitive use.
 
 Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46145862223
+
+
+## 0.79.0-dev — Phase 2 conversational intelligence and Phase 3 voice-first expansion
+
+### Phase 2 — Conversational intelligence
+- [x] Retain natural conversation guidance and streamed responses.
+- [x] Keep short everyday requests on the configured fast model.
+- [x] Route complex requests to an installed reasoning model when available.
+- [x] Make explicit Think mode select the reasoning model even for short requests.
+- [x] Fall back safely when optional fast/reasoning models are not installed; never download a model automatically.
+- [x] Add routing tests for quick requests, ambiguous casual wording, complex tasks, explicit Think and model fallback.
+- [ ] Validate model routing, first-token latency and answer quality with the user's actual local Ollama models.
+- [ ] Improve long-context compaction and user-editable semantic memory lifecycle.
+
+### Phase 3 — Voice-first experience
+- [x] Add modular voice catalogue and voice selection manager.
+- [x] Prefer Piper TTS when the selected local model is installed; retain Windows TTS fallback.
+- [x] Add US English, UK English and Hindi (India) Piper voice profiles.
+- [x] Add discovery, preview, selection and persistent voice preferences in Settings.
+- [x] Add speaking-speed adjustment and persistence.
+- [x] Add spoken commands for voice selection, supported gender/accent presets, speed and default reset.
+- [x] Add explicit optional Piper voice-pack installation; no silent model downloads.
+- [x] Add unit tests for voice catalogue, model-file completeness, install validation, command parsing and preference persistence.
+- [ ] Verify Piper installation/model download and audio playback on target Windows/Python 3.14 laptop.
+- [ ] Verify Windows TTS fallback, interruption, device loss/recovery, wake-word and microphone behavior.
+- [ ] Add a genuine Indian-English voice profile when a suitable installed system voice or licensed Piper model is available.
+- [ ] Implement pitch and speaking-style controls only when supported reliably by the selected engine.
+- [ ] Implement Faster-Whisper streaming STT and Android voice/TTS separately.
+
+See docs/VOICE_SETTINGS.md and docs/PHASE2_3_STATUS.md for implementation details and acceptance gates.
