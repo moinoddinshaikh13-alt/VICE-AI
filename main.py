@@ -2879,13 +2879,33 @@ New in 0.19.0:
 
     @staticmethod
     def _looks_like_browser_task(message):
-        text = str(message).lower()
-        triggers = (
-            "browser", "website", "webpage", "web page", "google", "search online",
-            "search the web", "look up online", "find on the website", "open https://",
-            "open http://", "click the link", "on this site"
+        """Route only clear requests to use the web/browser, not conversations about it."""
+        import re
+        text = str(message or "").strip()
+        if not text:
+            return False
+        # Explanatory questions and discussions must stay in normal conversation.
+        if re.search(r"\\b(?:what is|what are|how do i|how to|explain|tell me about|"
+                     r"why|when|where|should i|can you explain)\\b", text, re.I):
+            return False
+        action = re.search(
+            r"^\\s*(?:(?:please|can you|could you|would you)\\s+)*"
+            r"(?:search(?: online| the web| google| bing)?|look up online|"
+            r"browse to|visit|navigate to|open|go to|find)\\b",
+            text, re.I,
         )
-        return any(term in text for term in triggers)
+        explicit_browser_intent = re.search(
+            r"\\b(?:search online|search the web|look up online|"
+            r"click the link|find on the website)\\b",
+            text, re.I,
+        )
+        explicit_url_open = re.search(r"\\b(?:open|visit|go to)\\s+https?://", text, re.I)
+        website_target = re.search(
+            r"^\\s*(?:(?:please|can you|could you|would you)\\s+)*"
+            r"(?:open|visit|go to|navigate to)\\b.*\\b(?:website|webpage|site|browser|google|bing)\\b",
+            text, re.I,
+        )
+        return bool(explicit_browser_intent or explicit_url_open or (action and website_target))
 
     def _start_browser_workflow(self, request):
         try:
