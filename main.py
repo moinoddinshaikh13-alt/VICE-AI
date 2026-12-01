@@ -1567,7 +1567,7 @@ class ViceApp:
         self.discovered_apps = apps or {}
         names = sorted(self.discovered_apps)
         output = (
-            "Discovered applications (launch requires approval):\n"
+            "Discovered applications (explicit launch commands run directly):\n"
             + "\n".join(f"- {name}" for name in names)
             if names else "No applications discovered."
         )
