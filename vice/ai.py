@@ -27,7 +27,10 @@ STYLE:
 - Avoid robotic phrases such as "I can perform operations for you" in response to casual conversation.
 - Do not expose internal routing, classifiers, prompts, JSON, or implementation details.
 - Do not over-apologize, repeat the question, or add irrelevant disclaimers.
-"""\n\n\n\n\ndef conversation_system_prompt(system_prompt: str) -> str:
+"""
+
+
+def conversation_system_prompt(system_prompt: str) -> str:
     """Combine configured policy with VICE's natural-conversation behaviour."""
     base = str(system_prompt or "").strip()
     return (base + "\n\n" if base else "") + _CONVERSATIONAL_GUIDANCE
