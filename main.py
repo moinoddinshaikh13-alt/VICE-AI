@@ -711,6 +711,9 @@ class ViceApp:
         try:
             settings = self.voice_manager.resolve_selection(profile["id"])
             rate = int(self.voice_rate_var.get()) if hasattr(self, "voice_rate_var") else int(self.cfg.get("voice_rate", 175))
+            if preview:
+                self._start_voice_preview(profile, settings, rate)
+                return
             self.speech.update_settings(
                 rate=rate,
                 volume=self.cfg.get("voice_volume", 1.0),
@@ -723,11 +726,7 @@ class ViceApp:
                 save_config_updates(updates)
                 self.cfg.update(updates)
             self.voice_status_var.set(f"Active voice: {profile['display_name']}")
-            if preview:
-                self.speech.speak(SAMPLE_TEXT)
-                self.voice_state_var.set("SPEAKING")
-            else:
-                self._append("Vice", f"Voice changed to {profile['display_name']}.")
+            self._append("Vice", f"Voice changed to {profile['display_name']}.")
         except Exception as exc:
             self._append("Vice", f"Could not change voice: {exc}")
 
@@ -741,6 +740,38 @@ class ViceApp:
         profile = dict(profile)
         profile["installed"] = True
         self._activate_voice_profile(profile, persist=persist, preview=preview)
+
+    def _start_voice_preview(self, profile, settings, rate):
+        """Preview in an isolated temporary controller without changing the active voice."""
+        if getattr(self, "_preview_speech", None):
+            try:
+                self._preview_speech.shutdown()
+            except Exception:
+                pass
+        controller = SpeechController(
+            rate=rate,
+            volume=self.cfg.get("voice_volume", 1.0),
+            voice_id=settings["voice_id"],
+            engine_mode=settings["voice_engine"],
+            piper_voice_id=settings["piper_voice_id"],
+            piper_models_dir=self.voice_manager.voices_dir,
+            on_finished=lambda: self.root.after(0, self._finish_voice_preview, controller),
+        )
+        self._preview_speech = controller
+        self.voice_status_var.set(f"Previewing {profile['display_name']}...")
+        controller.speak(SAMPLE_TEXT)
+
+    def _finish_voice_preview(self, controller):
+        if getattr(self, "_preview_speech", None) is controller:
+            self._preview_speech = None
+        try:
+            controller.shutdown()
+        except Exception:
+            pass
+        if hasattr(self, "voice_status_var"):
+            self.voice_status_var.set("Preview finished. Choose Use Voice to save this voice.")
+        if hasattr(self, "voice_state_var"):
+            self.voice_state_var.set("READY")
 
     def _preview_selected_voice(self):
         self._activate_voice_profile(self._selected_voice_profile(), persist=False, preview=True)
