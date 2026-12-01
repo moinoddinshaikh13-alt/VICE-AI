@@ -33,6 +33,19 @@ class OllamaClient:
         # prompts through a third-party proxy instead of the loopback Ollama service.
         self.session.trust_env = False
 
+    def warmup(self):
+        """Load the configured local model in the background and keep it warm."""
+        try:
+            self.session.post(
+                self.base_url + "/api/generate",
+                json={"model": self.model, "prompt": "", "stream": False,
+                      "keep_alive": "10m", "options": {"num_predict": 1}},
+                timeout=self.timeout,
+            ).raise_for_status()
+            return True
+        except requests.RequestException:
+            return False
+
     def available_models(self):
         """Return installed local Ollama model names; never contacts a remote service."""
         try:
@@ -47,6 +60,7 @@ class OllamaClient:
         payload = {
             "model": self.model,
             "stream": False,
+            "keep_alive": "10m",
             "messages": [{"role": "system", "content": system_prompt}] + messages
         }
         try:
@@ -69,6 +83,7 @@ class OllamaClient:
         payload = {
             "model": self.model,
             "stream": True,
+            "keep_alive": "10m",
             "messages": [{"role": "system", "content": system_prompt}] + messages,
             "options": {"num_predict": 512},
         }
@@ -104,6 +119,7 @@ class OllamaClient:
         payload = {
             "model": self.model,
             "stream": False,
+            "keep_alive": "10m",
             "format": "json",
             "options": {"temperature": 0},
             "messages": [{"role": "system", "content": system_prompt}] + messages
