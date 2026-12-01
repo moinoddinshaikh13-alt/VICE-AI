@@ -456,3 +456,14 @@ The Phase 1 CI test package is ready for a supervised Stage 7 session. **Stage 7
 The dedicated Applications workspace is implemented on PR #13. The `/apps` command now opens a filterable, scrollable in-app workspace instead of printing the discovery list into the chat transcript. Application launches continue through the existing proposal and PolicyBroker approval path; discovery itself is read-only.
 
 Two UI contract tests cover the dedicated workspace and preservation of the approval path. Both GitHub Actions runs for PR #13 passed all 13 jobs, including Linux and Windows Python validation, Android debug build, dependency/SBOM audits and Windows clean-install/package smoke. Target-Windows visual/runtime acceptance remains pending; this task is not marked fully accepted until that test is performed.
+
+
+## Integrated Phase 1–8 execution status — 2026-12-02
+
+The current user-defined 10-phase roadmap is now tracked in `docs/VICE_PHASE1_8_MASTER_EXECUTION.md`. The coordinated implementation target is Phases 1–8, plus three separate requirements: Electron desktop conversion, background operation, and Windows installation/packaging. The original architecture/wiring intent in `docs/VICE_MASTER.md` and operation-level history in `docs/VICE_TASKS.md` remain required inputs; the new execution map does not replace them.
+
+A dedicated branch, `feature/phase1-8-integrated-completion`, was created from PR #14 head. PR #14's final CI run (46763522616) completed successfully: all 13 jobs passed, including Linux/Windows Python matrix, SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOM and Windows clean-install/package. PR #14 remains an unmerged draft; no changes were made to `main`.
+
+Important integration finding: PR #9 (risk-based permission engine) is a sibling of the PR #10–#14 ancestry and is not yet integrated. It must be reconciled with the active PolicyBroker and all desktop/browser/voice/task actions. PRs #7–#14 remain open/unmerged at this checkpoint. Passing CI on a branch does not mean the branch is merged or hardware-accepted.
+
+Phases 1–8 are not declared complete. Current outstanding scope and acceptance gates are itemized in `docs/VICE_PHASE1_8_MASTER_EXECUTION.md`; detailed operation history remains in `docs/VICE_TASKS.md` and phase-specific documents.
