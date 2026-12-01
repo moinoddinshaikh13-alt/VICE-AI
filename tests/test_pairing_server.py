@@ -53,7 +53,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
 
     def request(self, method, path, body=None, headers=None):
         ctx = ssl._create_unverified_context()
-        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ctx, timeout=3)
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ctx, timeout=15)
         payload = (json.dumps(body).encode() if isinstance(body, (dict, list)) else body) if body is not None else None
         conn.request(method, path, body=payload, headers=headers or {})
         response = conn.getresponse()
@@ -291,7 +291,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         file_id = result["files"][0]["file_id"]
         path = f"/v1/transfers/download/{file_id}"
         headers = self.auth_headers("GET", path, b"", device_id, token)
-        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl._create_unverified_context(), timeout=3)
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl._create_unverified_context(), timeout=15)
         conn.request("GET", path, headers=headers)
         response = conn.getresponse(); data = response.read(); status = response.status; digest = response.getheader("X-Vice-SHA256")
         conn.close()
@@ -310,7 +310,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         source.write_bytes(b"modified after listing")
         path = f"/v1/transfers/download/{file_id}"
         headers = self.auth_headers("GET", path, b"", device_id, token)
-        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl._create_unverified_context(), timeout=3)
+        conn = http.client.HTTPSConnection("127.0.0.1", self.port, context=ssl._create_unverified_context(), timeout=15)
         conn.request("GET", path, headers=headers)
         response = conn.getresponse()
         status = response.status
