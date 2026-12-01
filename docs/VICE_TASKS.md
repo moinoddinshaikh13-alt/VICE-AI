@@ -588,7 +588,8 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 - [x] Add US English, UK English and Hindi (India) Piper voice profiles.
 - [x] Add discovery, preview, selection and persistent voice preferences in Settings.
 - [x] Add speaking-speed adjustment and persistence.
-- [x] Add spoken commands for voice selection, supported gender/accent presets, speed and default reset.
+- [x] Add Natural, Friendly, Professional and Calm delivery presets with saved preferences.
+- [x] Add spoken commands for voice selection, supported gender/accent presets, delivery style, speed and default reset.
 - [x] Add explicit optional Piper voice-pack installation; no silent model downloads.
 - [x] Add unit tests for voice catalogue, model-file completeness, install validation, command parsing and preference persistence.
 - [ ] Verify Piper installation/model download and audio playback on target Windows/Python 3.14 laptop.
