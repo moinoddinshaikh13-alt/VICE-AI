@@ -55,6 +55,9 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn("self._use_selected_voice", self.main_source)
         self.assertIn("def _handle_voice_command", self.main_source)
         self.assertIn("self.voice_rate_scale.bind", self.main_source)
+        self.assertIn("self.voice_style_selector = ttk.Combobox", self.main_source)
+        self.assertIn("def _save_voice_style", self.main_source)
+        self.assertIn("voice_language", self.main_source)
 
     def test_bottom_duplicate_presets_are_not_recreated(self):
         self.assertNotIn("presets = tk.Frame(controls", self.main_source)
