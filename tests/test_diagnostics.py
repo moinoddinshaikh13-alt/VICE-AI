@@ -115,8 +115,12 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
             data_dir = root / "ViceAI"
             data_dir.mkdir()
             db_path = data_dir / "vice.db"
-            with sqlite3.connect(db_path) as connection:
+            connection = sqlite3.connect(db_path)
+            try:
                 connection.execute("CREATE TABLE health_check (id INTEGER PRIMARY KEY)")
+                connection.commit()
+            finally:
+                connection.close()
             voice = {"checks": [], "listen": True, "wake_word": True, "speak": True}
 
             class FakeResponse:
@@ -173,6 +177,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
                 patch("vice.diagnostics.inspect_voice_setup", return_value=voice),
                 patch("vice.diagnostics.sys.platform", "win32"),
                 patch("vice.diagnostics.importlib.util.find_spec", return_value=object()),
+                patch("vice.diagnostics.shutil.which", return_value=None),
                 patch("vice.diagnostics.urllib.request.urlopen") as urlopen,
             ):
                 results = run_diagnostics()
