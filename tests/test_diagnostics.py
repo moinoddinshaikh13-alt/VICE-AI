@@ -1,6 +1,11 @@
 import unittest
 
-from vice.diagnostics import OPTIONAL_CAPABILITIES, _check, format_diagnostics
+from vice.diagnostics import (
+    OPTIONAL_CAPABILITIES,
+    _capability_is_optional,
+    _check,
+    format_diagnostics,
+)
 
 
 class LocalDiagnosticsReportTests(unittest.TestCase):
@@ -61,6 +66,20 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
     def test_all_optional_capabilities_have_explicit_module_mapping(self):
         self.assertEqual(len(OPTIONAL_CAPABILITIES), 10)
         self.assertTrue(all(item.get("module") for item in OPTIONAL_CAPABILITIES.values()))
+
+    def test_sqlcipher_is_required_only_when_encryption_is_enabled(self):
+        self.assertTrue(_capability_is_optional(
+            "SQLCipher database encryption", {"database_encryption_enabled": False}
+        ))
+        self.assertTrue(_capability_is_optional(
+            "SQLCipher database encryption", {}
+        ))
+        self.assertFalse(_capability_is_optional(
+            "SQLCipher database encryption", {"database_encryption_enabled": True}
+        ))
+        self.assertTrue(_capability_is_optional(
+            "Browser automation (playwright)", {"database_encryption_enabled": True}
+        ))
 
     def test_required_failures_remain_needs_attention(self):
         report = format_diagnostics([
