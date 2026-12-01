@@ -736,6 +736,11 @@ class ViceApp:
             if persist:
                 updates = dict(settings)
                 updates["voice_rate"] = rate
+                selected_language = str(profile.get("language", "English"))
+                updates["voice_language"] = (
+                    selected_language if selected_language in {"Hindi", "Malayalam", "Marathi", "Telugu"}
+                    else "auto"
+                )
                 save_config_updates(updates)
                 self.cfg.update(updates)
             self.voice_status_var.set(f"Active voice: {profile['display_name']}")
@@ -843,6 +848,15 @@ class ViceApp:
             self.voice_style_var.set(str(command.get("style", "natural")).title())
             self._save_voice_style()
             self._append("Vice", f"Speaking style set to {self.voice_style_var.get()}.")
+            return
+        if action == "language":
+            language = str(command.get("language", "")).strip()
+            profile = self.voice_manager.find_profile(language, profiles=self._voice_profiles)
+            if not profile:
+                self._append("Vice", f"I couldn't find an installed voice profile for {language}. Open Voice Settings to install one.")
+                return
+            self._activate_voice_profile(profile, persist=True, preview=False)
+            self._append("Vice", f"Voice language set to {language}. I'll answer in that language unless you ask for another.")
             return
         if action == "response_mode":
             self._set_response_mode(command.get("mode", "auto"))
@@ -1621,6 +1635,12 @@ class ViceApp:
                 "capabilities or completed actions. When facts are uncertain, state what is known and what "
                 "needs verification. For multi-step requests, organize the work and report partial failures honestly."
             )
+            selected_voice_language = str(self.cfg.get("voice_language", "auto")).strip()
+            if selected_voice_language.lower() not in {"", "auto", "english", "system language"}:
+                conversation_guidance += (
+                    f"\\n\\nThe selected voice language is {selected_voice_language}. "
+                    f"Answer in {selected_voice_language} unless the user explicitly requests another language."
+                )
             self.root.after(0, self._begin_stream_response)
             context_messages = trim_conversation_history(
                 recent_messages(24, self.pending_conversation_id),
