@@ -11,12 +11,13 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Explicit Think mode always prefers the configured reasoning model, even for short requests.
 - Missing optional fast/reasoning models fall back to an installed configured model; no model is downloaded automatically.
 - Existing streamed responses and natural-conversation guidance are retained.
+- Add a bounded, chronology-preserving recent-message window to avoid sending oversized conversation histories.
 - Expanded routing regression coverage for greetings, plan-related casual questions, complex tasks, explicit Think and missing models.
 
 ### Still requires validation or future work
 - Measure first-token latency and answer quality on the user's actual Ollama models and RTX 4050 laptop.
 - Validate all routing combinations against the user's installed Ollama version.
-- Improve long-conversation context compaction and memory relevance without losing important context.
+- Add model-generated summaries for conversations that exceed the recent-message window, and improve user-editable memory relevance without losing important context.
 - Add user-editable memory ranking/expiry and semantic/vector memory only after storage/deletion lifecycle review.
 - Proactive suggestions remain opt-in future work.
 
