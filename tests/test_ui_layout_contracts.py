@@ -1,0 +1,51 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class DesktopUILayoutContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.main_source = (ROOT / "main.py").read_text(encoding="utf-8")
+        cls.ui_source = (ROOT / "vice" / "jarvis_ui.py").read_text(encoding="utf-8")
+
+    def test_main_sidebar_is_minimal_and_new_chat_stays_in_chats(self):
+        self.assertIn('button(nav, "◎  VOICE CORE"', self.main_source)
+        self.assertIn('button(nav, "▤  CHATS"', self.main_source)
+        self.assertIn('button(nav, "⌘  QUICK TOOLS"', self.main_source)
+        self.assertNotIn('button(nav, "＋   NEW CHAT"', self.main_source)
+        self.assertIn('text="New chat"', self.main_source)
+
+    def test_response_panel_is_scrollable_and_animated(self):
+        self.assertIn("self.response_transcript = JarvisTranscript", self.main_source)
+        self.assertIn("def _animate_workspace_split", self.main_source)
+        self.assertIn('text="×"', self.main_source)
+        self.assertIn('text="← TOOLS"', self.main_source)
+        self.assertIn("def begin_batch(self)", self.ui_source)
+
+    def test_chat_history_uses_batched_rendering(self):
+        load_history = self.main_source.split("    def _load_history(self):", 1)[1].split(
+            "\n    def ", 1
+        )[0]
+        self.assertIn("self.chat.begin_batch()", load_history)
+        self.assertIn("self.chat.end_batch()", load_history)
+
+    def test_live_header_monitor_refreshes_every_second(self):
+        self.assertIn("self.header_metric_vars = {}", self.main_source)
+        self.assertIn("self.root.after(1000, self._poll_system_monitor)", self.main_source)
+        self.assertIn("REFRESHES EVERY 1 SECOND", self.main_source)
+
+    def test_quick_tools_results_are_discovered_off_the_ui_thread(self):
+        self.assertIn("def _finish_app_discovery", self.main_source)
+        self.assertIn('elif command == "/apps":', self.main_source)
+        self.assertIn('name="VICE-AppDiscovery"', self.main_source)
+
+    def test_bottom_duplicate_presets_are_not_recreated(self):
+        self.assertNotIn("presets = tk.Frame(controls", self.main_source)
+        self.assertIn('("/apps")', self.main_source)
+
+
+if __name__ == "__main__":
+    unittest.main()
