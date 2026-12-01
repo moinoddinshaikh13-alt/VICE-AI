@@ -146,10 +146,10 @@ class VoiceManager:
         return model_path
 
 
-    def find_profile(self, query: str) -> dict | None:
+    def find_profile(self, query: str, profiles=None) -> dict | None:
         """Find a profile by exact name, gender, language or supported accent."""
         value = str(query or "").strip().lower()
-        profiles = self.catalogue()
+        profiles = list(profiles) if profiles is not None else self.catalogue()
         aliases = {
             "female": "en_US-amy-medium",
             "female voice": "en_US-amy-medium",
@@ -197,22 +197,29 @@ class VoiceManager:
         )
 
     def resolve_selection(self, profile_id: str) -> dict:
-        profile = next((item for item in self.catalogue() if item["id"] == profile_id), None)
-        if not profile:
+        if not isinstance(profile_id, str):
             raise ValueError("Select a voice from the available VICE voice list.")
-        if not profile["installed"]:
-            raise ValueError("This Piper voice is not installed yet. Install it before selecting it.")
-        if profile["engine"] == "piper":
+        if profile_id.startswith("piper:"):
+            model_id = profile_id.split(":", 1)[1]
+            if model_id not in PIPER_VOICES:
+                raise ValueError("Unknown VICE Piper voice.")
+            if not self.is_piper_voice_installed(model_id):
+                raise ValueError("This Piper voice is not installed yet. Install it before selecting it.")
             return {
                 "voice_engine": "auto",
-                "piper_voice_id": profile["model_id"],
+                "piper_voice_id": model_id,
                 "voice_id": "",
             }
-        return {
-            "voice_engine": "windows",
-            "piper_voice_id": "",
-            "voice_id": profile["model_id"],
-        }
+        if profile_id.startswith("windows:"):
+            voice_id = profile_id.split(":", 1)[1]
+            if not voice_id or len(voice_id) > 1024 or any(char in voice_id for char in "\\r\\n"):
+                raise ValueError("The Windows voice identifier is invalid.")
+            return {
+                "voice_engine": "windows",
+                "piper_voice_id": "",
+                "voice_id": voice_id,
+            }
+        raise ValueError("Select a voice from the available VICE voice list.")
 
 
 def parse_voice_command(message: str):
