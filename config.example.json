@@ -14,6 +14,7 @@
   "voice_volume": 1.0,
   "voice_id": "",
   "voice_engine": "auto",
+  "voice_style": "natural",
   "piper_voice_id": "en_US-amy-medium",
   "response_mode": "auto",
   "conversation_context_chars": 24000,
