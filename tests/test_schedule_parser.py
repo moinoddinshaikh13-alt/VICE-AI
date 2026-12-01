@@ -18,7 +18,7 @@ class ScheduleParserTests(unittest.TestCase):
         hours = parse_schedule("in 2 hours", self.now)
         days = parse_schedule("in 1 day", self.now)
         self.assertEqual(datetime.fromisoformat(hours["due_at"]), datetime(2026, 12, 2, 4, 30, tzinfo=timezone.utc))
-        self.assertEqual(datetime.fromisoformat(days["due_at"]), datetime(2026, 12, 2, 2, 30, tzinfo=timezone.utc))
+        self.assertEqual(datetime.fromisoformat(days["due_at"]), datetime(2026, 12, 3, 2, 30, tzinfo=timezone.utc))
 
     def test_tomorrow_at_local_time(self):
         result = parse_schedule("tomorrow at 9am", self.now)
