@@ -29,3 +29,8 @@ Secure pairing and an initial authenticated PC-phone API are implemented. The AP
 
 ## Security boundaries
 No arbitrary command execution, no deletion or overwrite tools, no public network listener, no screenshot capture, no background microphone, no credentials storage.
+
+
+## Current execution roadmap linkage
+
+The original architecture and trust-boundary principles in this document remain authoritative and are not replaced by newer phase numbering. The current user-defined 10-phase execution structure and the coordinated Phase 1–8 delivery checklist are tracked in [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md). That map cross-references this original plan, the operation-level [VICE_TASKS.md](VICE_TASKS.md), and the current implementation record. Requirements and integration/wiring intent in the original plan must be preserved when mapped to the current roadmap.
