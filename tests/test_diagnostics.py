@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -98,6 +99,65 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertIn("install_security_extras.bat", report)
         self.assertIn("Encryption is already configured.", report)
         self.assertNotIn("Keep encryption OFF", report)
+
+    def test_healthy_local_setup_reports_core_checks_as_ok(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps({
+                "ollama_base_url": "http://127.0.0.1:11434",
+                "model": "qwen3:4b",
+                "system_prompt": "Test assistant",
+                "search_roots": [],
+                "database_encryption_enabled": False,
+            }), encoding="utf-8")
+            data_dir = root / "ViceAI"
+            data_dir.mkdir()
+            db_path = data_dir / "vice.db"
+            with sqlite3.connect(db_path) as connection:
+                connection.execute("CREATE TABLE health_check (id INTEGER PRIMARY KEY)")
+            voice = {"checks": [], "listen": True, "wake_word": True, "speak": True}
+
+            class FakeResponse:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *_args):
+                    return False
+
+                def read(self, _limit):
+                    return json.dumps({"models": [{"name": "qwen3:4b"}]}).encode("utf-8")
+
+            with (
+                patch("vice.diagnostics.CONFIG_PATH", config_path),
+                patch("vice.diagnostics.ROOT", root),
+                patch.dict("os.environ", {"LOCALAPPDATA": str(root)}),
+                patch("vice.diagnostics.inspect_voice_setup", return_value=voice),
+                patch("vice.diagnostics.sys.platform", "win32"),
+                patch("vice.diagnostics.importlib.util.find_spec", return_value=object()),
+                patch("vice.diagnostics.shutil.which", return_value="C:\\Tesseract\\tesseract.exe"),
+                patch("vice.diagnostics.database.connect_database", side_effect=sqlite3.connect),
+                patch("vice.diagnostics.urllib.request.urlopen", return_value=FakeResponse()),
+            ):
+                results = run_diagnostics()
+
+        by_name = {item["check"]: item for item in results}
+        for name in (
+            "Operating system",
+            "Python",
+            "Configuration",
+            "Ollama service",
+            "Selected model",
+            "Local database",
+            "System monitoring (psutil)",
+            "PDF reading (pypdf)",
+            "Word documents (python-docx)",
+            "Image OCR (pytesseract)",
+            "SQLCipher database encryption",
+            "Voice input and wake-word readiness",
+            "Voice output readiness",
+        ):
+            self.assertEqual(by_name[name]["status"], "OK", by_name[name])
 
     def test_invalid_json_root_is_reported_without_crashing_or_contacting_ollama(self):
         with tempfile.TemporaryDirectory() as directory:
