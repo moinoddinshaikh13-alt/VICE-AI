@@ -89,6 +89,7 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(parse_voice_command("enable think mode"), {"action": "response_mode", "mode": "think"})
         self.assertEqual(parse_voice_command("use an Indian accent"), {"action": "select", "query": "indian accent"})
         self.assertEqual(parse_voice_command("speak in a calm style"), {"action": "style", "style": "calm"})
+        self.assertEqual(parse_voice_command("use a friendly style"), {"action": "style", "style": "friendly"})
         self.assertEqual(parse_voice_command("speak in Marathi"), {"action": "language", "language": "marathi"})
         self.assertEqual(parse_voice_command("use a Telugu voice"), {"action": "language", "language": "telugu"})
         self.assertIsNone(parse_voice_command("Tell me about voice recognition systems."))
