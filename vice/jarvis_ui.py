@@ -19,6 +19,7 @@ class JarvisTranscript(tk.Frame):
         self.body = tk.Frame(self.canvas, background=background)
         self.window_id = self.canvas.create_window((0, 0), window=self.body, anchor="nw")
         self.body.bind("<Configure>", self._sync_scroll)
+        self.body.bind("<MouseWheel>", self._mousewheel)
         self.canvas.bind("<Configure>", self._resize_body)
         self.canvas.bind("<MouseWheel>", self._mousewheel)
 
@@ -56,6 +57,7 @@ class JarvisTranscript(tk.Frame):
                        bd=0, relief="flat", background="#0B1710", foreground="#E5F2E9",
                        insertbackground="#E5F2E9", font=("Segoe UI", 10), highlightthickness=0)
         text.pack(fill="both", expand=True)
+        text.bind("<MouseWheel>", self._mousewheel)
         self._stream_text = text
         if not self._batch_depth:
             self.canvas.yview_moveto(1.0)
@@ -93,6 +95,7 @@ class JarvisTranscript(tk.Frame):
                        bd=0, relief="flat", background=bubble_bg, foreground="#E5F2E9",
                        insertbackground="#E5F2E9", font=("Segoe UI", 10),
                        highlightthickness=0, spacing1=2, spacing3=3)
+        text.bind("<MouseWheel>", self._mousewheel)
         text.tag_configure("heading", foreground="#00FF88", font=("Segoe UI", 11, "bold"))
         text.tag_configure("bold", font=("Segoe UI", 10, "bold"))
         text.tag_configure("italic", font=("Segoe UI", 10, "italic"))
