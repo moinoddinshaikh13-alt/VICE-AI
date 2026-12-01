@@ -71,6 +71,8 @@ class ViceApp:
             self.cfg["ollama_base_url"], self.cfg["model"],
             self.cfg.get("request_timeout_seconds", 180)
         )
+        # Load the local model without blocking the desktop UI; this reduces cold-start delay.
+        threading.Thread(target=self.client.warmup, name="VICE-ModelWarmup", daemon=True).start()
         self.broker = PolicyBroker()
         self.planner = ConstrainedPlanner()
         self.active_model = self.client.model
