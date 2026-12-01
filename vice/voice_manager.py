@@ -40,6 +40,15 @@ PIPER_VOICES = {
 
 SAMPLE_TEXT = "Hello, I'm VICE. How can I help you today?"
 
+# These are delivery presets, not claims of emotional voice cloning.
+VOICE_STYLES = {
+    "natural": {"rate_multiplier": 1.00, "noise_scale": 0.667, "noise_w_scale": 0.80},
+    "friendly": {"rate_multiplier": 1.04, "noise_scale": 0.72, "noise_w_scale": 0.85},
+    "professional": {"rate_multiplier": 0.98, "noise_scale": 0.60, "noise_w_scale": 0.72},
+    "calm": {"rate_multiplier": 0.90, "noise_scale": 0.55, "noise_w_scale": 0.65},
+}
+
+
 
 def default_voice_directory() -> Path:
     local_app_data = os.environ.get("LOCALAPPDATA")
@@ -248,6 +257,9 @@ def parse_voice_command(message: str):
         return {"action": "rate_delta", "delta": -20}
     if re.fullmatch(r"(?:please\\s+)?(speak|talk) (?:a little )?faster", lower):
         return {"action": "rate_delta", "delta": 20}
+    style = re.fullmatch(r"(?:please\\s+)?(?:speak|talk) (?:in )?(natural|friendly|professional|calm)(?: style| tone)?", lower)
+    if style:
+        return {"action": "style", "style": style.group(1)}
     gender = re.fullmatch(r"(?:please\\s+)?(?:use|switch to|change to) (?:a )?(male|female) voice", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
