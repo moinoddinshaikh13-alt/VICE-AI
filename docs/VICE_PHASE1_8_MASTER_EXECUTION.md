@@ -123,7 +123,8 @@ Authoritative supporting records:
 - [x] Local calendar `.ics` and unsent email `.eml` export foundations.
 - [ ] Complete natural-language scheduled workflow parsing with timezone/DST handling, ambiguity clarification, bounded preview and explicit save/enable consent.
 - [ ] Implement persisted user-owned multi-step workflow definitions with bounded steps and approved operation allowlist.
-- [ ] Add edit, pause, resume, cancel, run-now, status and execution-history controls.
+- [x] Add edit, pause, resume, cancel and status controls for recurring reminders; paused reminders are excluded from due claims, edits require confirmation, and overdue schedules resume at now + interval rather than replaying missed occurrences.
+- [ ] Add run-now controls and richer multi-step workflow execution-history controls.
 - [ ] Add per-step execution-time approval, fresh target/state validation, durable run IDs, overlap prevention, idempotency and partial-completion handling.
 - [ ] Add opt-in Windows per-user background scheduler with pause-all, emergency-stop, status, uninstall cleanup and missed-run recovery without burst replay or privilege elevation.
 - [ ] Support safe execution when the VICE window is closed, with clear distinction between the app UI, background worker and startup lifecycle.
@@ -157,7 +158,7 @@ Authoritative supporting records:
 - PR #7 (voice-first UI/chat workspace), PR #8 (black/emerald UI), PR #10 (Quick/Auto/Think and voice catalogue), PR #11 (workflow recovery), PR #12 (Phases 4–6), PR #13 (Applications workspace) and PR #14 (responsive workspace) form the current ancestry leading to this branch.
 - PR #9 (risk-based permission engine) was a sibling branch based on the UI branch. Its requirements have now been deliberately reconciled into this active branch through `vice/permission_policy.py`, direct-user-request provenance checks, app-display-name resolution and regression tests. The implementation is safer than a blind cherry-pick: model output cannot self-authorize; browser clicks/typing, desktop input, mutations and unknown operations still require confirmation; all proposals remain subject to PolicyBroker. PR #9 itself remains open/unmerged.
 - All PRs #7–#14 remain open/unmerged at the time this map was created. Do not assume that a feature branch is part of the final release merely because its CI passed.
-- PR #13 and PR #14 automated validation passed. The integrated branch's latest full validation, [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244), completed **13/13 jobs successfully**: Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and CycloneDX SBOM, and Windows clean-install/package smoke. The checked Python jobs ran 418 tests (11 environment-dependent skips); the packaged-source regression suite and clean-install import/config smoke passed. Device acceptance remains separate.
+- PR #13 and PR #14 automated validation passed. The integrated branch's latest full validation, [run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911), completed **13/13 jobs successfully**: Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and CycloneDX SBOM, and Windows clean-install/package smoke. The checked Python jobs ran 425 tests (11 environment-dependent skips); the packaged-source regression suite and clean-install import/config smoke passed. Device acceptance remains separate.
 - The current branch starts from PR #14 head and is the integrated completion workspace. It is not a production/release branch.
 
 ## Completion definition

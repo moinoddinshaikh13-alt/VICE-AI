@@ -647,3 +647,16 @@ Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_E
 - [x] Latest integrated validation [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): 13/13 jobs passed; 418 tests, Windows security matrix, Android debug build, dependency/SBOM and Windows clean-install/package gates.
 - [ ] Validate battery-rate accuracy on the target HP Victus under real charging/discharging cycles.
 - [ ] Continue the remaining Phase 1–8 work and three separate requirements; this milestone does not declare any phase complete.
+
+
+## 0.83.0-dev — Recurring reminder lifecycle controls
+
+- [x] Add additive `paused_at` migration for existing recurring reminder databases.
+- [x] Add pause/resume operations and ensure paused reminders are excluded from due claims.
+- [x] Resume overdue reminders without burst-replaying missed occurrences.
+- [x] Add confirmed editing of reminder text, interval and next due time.
+- [x] Keep cancellation available for paused reminders and clear paused state on cancellation.
+- [x] Show paused/active/cancelled status in recurring reminder list.
+- [x] Add database migration, scheduling, edit validation and lifecycle regression tests.
+- [x] Validate latest integrated branch in [run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911): 13/13 jobs passed, including 425-test Linux/Windows validation, Android, dependency/SBOM and Windows clean-install/package gates.
+- [ ] Add run-now controls, persistent multi-step workflow definitions and background execution; Phase 8 remains incomplete.

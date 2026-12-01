@@ -489,3 +489,14 @@ Phases 1–8 are not declared complete. Current outstanding scope and acceptance
 ### CI evidence
 - [Run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): **13/13 jobs passed**, including 418-test Linux/Windows Python validation, real Windows SQLCipher/DPAPI/ACL tests, Android debug build, dependency audits/SBOM, Windows clean install and package generation.
 - `main` remains untouched. No user-device installation or physical Windows/Android acceptance has been performed.
+
+
+## Phase 8 recurring-reminder management checkpoint — 2026-12-02
+
+- Added pause, resume and edit operations for recurring local reminders, plus paused status in the reminder list.
+- Added additive `paused_at` migration for existing databases; older database files are upgraded without rebuilding the reminder table.
+- Paused reminders are not claimed as due. Resuming an overdue reminder schedules the next occurrence at resume time plus the repeat interval, preventing a burst of missed notifications.
+- Editing requires a confirmation preview; cancellation clears paused state and remains available for paused reminders.
+- Added migration, pause/resume, overdue recovery, edit validation and cancel-state regression tests.
+- [Run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911) passed 13/13 jobs, including 425-test Linux/Windows validation, Android debug build, dependency/SBOM and Windows clean-install/package smoke.
+- Still pending: run-now, persistent multi-step workflow definitions, execution-time approvals and background scheduler operation while VICE is closed.
