@@ -745,6 +745,11 @@ class ViceApp:
                 self.cfg.update(updates)
             self.voice_status_var.set(f"Active voice: {profile['display_name']}")
             self._append("Vice", f"Voice changed to {profile['display_name']}.")
+            if persist and updates.get("voice_language", "auto") != "auto":
+                self._append(
+                    "Vice",
+                    f"I'll answer in {updates['voice_language']} unless you explicitly request another language."
+                )
         except Exception as exc:
             self._append("Vice", f"Could not change voice: {exc}")
 
@@ -856,7 +861,6 @@ class ViceApp:
                 self._append("Vice", f"I couldn't find an installed voice profile for {language}. Open Voice Settings to install one.")
                 return
             self._activate_voice_profile(profile, persist=True, preview=False)
-            self._append("Vice", f"Voice language set to {language}. I'll answer in that language unless you ask for another.")
             return
         if action == "response_mode":
             self._set_response_mode(command.get("mode", "auto"))
