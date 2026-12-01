@@ -358,6 +358,8 @@ class ViceApp:
         response_head.pack(fill="x", padx=9, pady=(9, 5))
         tk.Label(response_head, text="VICE RESPONSE", bg="#0D2016",
                  fg="#7CF5BA", font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=8, pady=5)
+        ttk.Button(response_head, text="← QUICK TOOLS", style="Tool.TButton",
+                   command=self._show_quick_tools).pack(side="right", padx=4, pady=2)
         ttk.Button(response_head, text="×", style="Tool.TButton",
                    command=self._close_response_panel).pack(side="right", padx=3, pady=2)
         self.response_transcript = JarvisTranscript(self.response_panel, background="#08120C")
@@ -743,11 +745,18 @@ class ViceApp:
                 return "N/A" if value is None else f"{value:.0f}%"
             down_text = "--" if down is None else f"{down:.1f}"
             up_text = "--" if up is None else f"{up:.1f}"
-            self.header_metrics_var.set(
-                f"CPU {compact(values['cpu'])}   GPU {compact(values['gpu'])}   "
-                f"RAM {compact(values['ram'])}   VRAM {compact(values['vram'])}   "
-                f"↓ {down_text}  ↑ {up_text} Mbps"
-            )
+            if self.root.winfo_width() < 1100:
+                self.header_metrics_var.set(
+                    f"C {compact(values['cpu'])}  G {compact(values['gpu'])}  "
+                    f"R {compact(values['ram'])}  V {compact(values['vram'])}  "
+                    f"↓{down_text} ↑{up_text}"
+                )
+            else:
+                self.header_metrics_var.set(
+                    f"CPU {compact(values['cpu'])}   GPU {compact(values['gpu'])}   "
+                    f"RAM {compact(values['ram'])}   VRAM {compact(values['vram'])}   "
+                    f"↓ {down_text}  ↑ {up_text} Mbps"
+                )
 
         device = snapshot.get("device_name") or "Unknown device"
         hostname = snapshot.get("hostname") or "Unknown host"
