@@ -1050,6 +1050,8 @@ class ViceApp:
         if self.entry:
             self.entry.delete("1.0", "end")
         self.pending_user_request = message
+        if not (self.chat and self.chat_window and self.chat_window.winfo_exists()):
+            self.response_transcript.clear()
         self._append("You", message)
         add_message("user", message, self.pending_conversation_id)
         self._refresh_chat_list()
