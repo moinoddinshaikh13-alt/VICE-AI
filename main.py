@@ -62,7 +62,9 @@ class ViceApp:
         self.chat_window = None
         self.chat = None
         self.entry = None
+        self.send_btn = None
         self.chat_listbox = None
+        self.pending_conversation_id = self.current_conversation_id
         self.client = OllamaClient(
             self.cfg["ollama_base_url"], self.cfg["model"],
             self.cfg.get("request_timeout_seconds", 180)
@@ -199,9 +201,11 @@ class ViceApp:
     def _quick_command(self, command):
         if self.busy:
             return
-        self.entry.delete("1.0", "end")
-        self.entry.insert("1.0", command)
-        self._send()
+        self._send(command)
+
+    def _set_send_button_state(self, state):
+        if self.send_btn and self.send_btn.winfo_exists():
+            self.send_btn.configure(state=state)
 
     def _open_chats(self):
         if self.chat_window and self.chat_window.winfo_exists():
@@ -286,6 +290,8 @@ class ViceApp:
         items = getattr(self, "_chat_rows", [])
         if selection[0] >= len(items):
             return
+        if self.busy:
+            return
         self.current_conversation_id = items[selection[0]]["id"]
         self._load_history()
 
@@ -335,6 +341,7 @@ class ViceApp:
     def _send(self, message=None):
         if self.busy:
             return
+        self.pending_conversation_id = self.current_conversation_id
         if message is None:
             if not self.entry:
                 return
@@ -347,13 +354,13 @@ class ViceApp:
             self.entry.delete("1.0", "end")
         self.pending_user_request = message
         self._append("You", message)
-        add_message("user", message, self.current_conversation_id)
+        add_message("user", message, self.pending_conversation_id)
         self._refresh_chat_list()
         if message.startswith("/"):
             self._command(message)
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         if self._looks_like_browser_task(message):
             self.status.set("Planning browser workflow locally…")
             self._start_browser_workflow(message)
@@ -412,7 +419,7 @@ class ViceApp:
             if self.chat and self.chat_window and self.chat_window.winfo_exists():
                 self.root.after(0, self.chat.begin_stream_message)
             answer = self.client.chat_stream(
-                recent_messages(24, self.current_conversation_id),
+                recent_messages(24, self.pending_conversation_id),
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
                 + ("\n\n" + planner_note if planner_note else ""),
                 lambda chunk: self.root.after(0, self.chat.append_stream_message, chunk)
@@ -430,10 +437,10 @@ class ViceApp:
         else:
             self._append("Vice", answer)
         self.last_answer = answer
-        add_message("assistant", answer, self.current_conversation_id)
+        add_message("assistant", answer, self.pending_conversation_id)
         self._refresh_chat_list()
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         self.model_state_var.set(self.active_model)
         self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
@@ -445,14 +452,14 @@ class ViceApp:
     def _finish_unsupported_task(self, explanation):
         self._append("Vice", explanation or "I could not map that request to a supported safe action. No action was taken.")
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
     def _finish_task_plan(self, interpreted):
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set(f"Model: {self.active_model} · Plan ready")
         lines = []
         for index, step in enumerate(interpreted.steps, 1):
@@ -462,7 +469,7 @@ class ViceApp:
         summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
         summary += "\n\nNothing has happened yet. Each step will require its own approval."
         self._append("Vice", summary)
-        add_message("assistant", summary, self.current_conversation_id)
+        add_message("assistant", summary, self.pending_conversation_id)
         self._refresh_chat_list()
         try:
             self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
@@ -474,7 +481,7 @@ class ViceApp:
                 finish_workflow(self.active_workflow_id, "cancelled", "User cancelled before the first action.")
             self.active_workflow_id = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
             return
@@ -485,7 +492,7 @@ class ViceApp:
                     finish_workflow(self.active_workflow_id, "cancelled", "Emergency Stop interrupted the plan.")
                 self.active_workflow_id = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 return
             self._append("Vice", f"Executing plan step {index}/{len(interpreted.steps)}: {step.operation}")
             history_target = (
@@ -519,7 +526,7 @@ class ViceApp:
                     finish_workflow(self.active_workflow_id, "needs_attention", "Stopped at a rejected or failed step; inspect /task ID.")
                 self.active_workflow_id = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 self.status.set(f"Model: {self.active_model} · Local")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
@@ -531,7 +538,7 @@ class ViceApp:
             finish_workflow(self.active_workflow_id, "completed", "All approved plan steps completed.")
         self.active_workflow_id = None
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
@@ -1890,7 +1897,7 @@ New in 0.19.0:
             )
             self._append("Vice", f"Preparing a local summary of {Path(proposal.target).name}…")
             self.busy = True
-            self.send_btn.configure(state="disabled")
+            self._set_send_button_state("disabled")
             self.status.set("Summarizing locally…")
             def worker():
                 try:
@@ -1925,7 +1932,7 @@ New in 0.19.0:
             self.pending_summary_workflow_id = None
             self.pending_summary_target = ""
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
@@ -2020,7 +2027,7 @@ New in 0.19.0:
             run_id = begin_workflow(request, "browser_natural_language", max_steps=MAX_BROWSER_WORKFLOW_STEPS)
         except Exception as exc:
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self._append("Vice", f"Could not create browser task history: {exc}")
             return
         self.active_browser_workflow = {
@@ -2041,10 +2048,10 @@ New in 0.19.0:
             finish_workflow(workflow["run_id"], "cancelled", "Stopped by Emergency Stop.")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set("Inspecting page and planning next browser action…")
 
         def worker():
@@ -2072,7 +2079,7 @@ New in 0.19.0:
             finish_workflow(workflow["run_id"], "needs_attention", f"Browser planning failed: {error}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             self._append("Vice", f"Browser workflow paused. No new action was taken: {error}")
             if self.wake_enabled:
@@ -2085,7 +2092,7 @@ New in 0.19.0:
             self._append("Vice", f"Browser workflow completed: {summary}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
@@ -2096,7 +2103,7 @@ New in 0.19.0:
             self._append("Vice", f"Browser workflow needs your help: {summary}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
@@ -2147,7 +2154,7 @@ New in 0.19.0:
             self._append("Vice", f"Browser workflow paused: {exc}")
             self.active_browser_workflow = None
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self.status.set(f"Model: {self.active_model} · Local")
             if self.wake_enabled:
                 self.root.after(500, self._start_wakeword)
@@ -2179,7 +2186,7 @@ New in 0.19.0:
                 finish_workflow(run_id, "cancelled", "Emergency Stop blocked the pending browser action.")
                 self.active_browser_workflow = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
             self._append("Vice", "Emergency stop is active. Browser action was not started.")
             return
         approved = messagebox.askyesno(
@@ -2196,7 +2203,7 @@ New in 0.19.0:
                 finish_workflow(run_id, "cancelled", "User rejected a browser action.")
                 self.active_browser_workflow = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 self.status.set(f"Model: {self.active_model} · Local")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
@@ -2211,12 +2218,12 @@ New in 0.19.0:
                 finish_workflow(run_id, "needs_attention", f"Approval could not be consumed: {exc}")
                 self.active_browser_workflow = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 if self.wake_enabled:
                     self.root.after(500, self._start_wakeword)
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set("Browser action running…")
         future = self.browser_executor.submit(execute_approved, consumed, self.browser)
         result_kind = "browser_workflow_action" if self.active_browser_workflow else "action"
@@ -2235,7 +2242,7 @@ New in 0.19.0:
 
     def _finish_browser_future(self, result_kind, result, error):
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if error:
             self._append("Vice", f"Browser operation failed: {error}")
@@ -2303,7 +2310,7 @@ New in 0.19.0:
             self._append("Vice", "Emergency stop is active.")
             return
         self.busy = True
-        self.send_btn.configure(state="disabled")
+        self._set_send_button_state("disabled")
         self.status.set("Inspecting isolated browser page…")
         future = self.browser_executor.submit(self.browser.inspect)
         future.add_done_callback(lambda result: self._browser_future_done(result, "inspect"))
@@ -2377,7 +2384,7 @@ New in 0.19.0:
                     ):
                         return
                     self.busy = True
-                    self.send_btn.configure(state="disabled")
+                    self._set_send_button_state("disabled")
                     self.status.set("Clearing VICE browser profile…")
                     future = self.browser_executor.submit(self.browser.clear_persistent_profile)
                     future.add_done_callback(lambda result: self._browser_future_done(result, "action"))
@@ -2396,7 +2403,7 @@ New in 0.19.0:
                 )
             elif action == "status":
                 self.busy = True
-                self.send_btn.configure(state="disabled")
+                self._set_send_button_state("disabled")
                 self.status.set("Checking browser session…")
                 future = self.browser_executor.submit(self.browser.status)
                 future.add_done_callback(lambda result: self._browser_future_done(result, "status"))
@@ -2505,13 +2512,13 @@ New in 0.19.0:
         try:
             consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)
             self.busy = True
-            self.send_btn.configure(state="disabled")
+            self._set_send_button_state("disabled")
             self.status.set(f"Waiting for approved target window · {title}")
             future = self.desktop_worker.submit(execute_approved, consumed)
             future.add_done_callback(lambda result: self.root.after(0, self._desktop_action_done, result, title))
         except Exception as exc:
             self.busy = False
-            self.send_btn.configure(state="normal")
+            self._set_send_button_state("normal")
             self._append("Vice", f"Desktop action could not start: {exc}")
 
     def _desktop_action_done(self, future, title):
@@ -2522,7 +2529,7 @@ New in 0.19.0:
             log_event("desktop-worker", "failed", str(exc))
             self._append("Vice", f"{title} did not complete: {exc}")
         self.busy = False
-        self.send_btn.configure(state="normal")
+        self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
@@ -2564,7 +2571,7 @@ New in 0.19.0:
                     finish_workflow(self.active_workflow_id, "cancelled", "Emergency Stop interrupted the plan.")
                 self.active_workflow_id = None
                 self.busy = False
-                self.send_btn.configure(state="normal")
+                self._set_send_button_state("normal")
                 return
             self._append("Vice", f"Step {index}/{len(plan.steps)}: {step.description}")
             approved = self._propose_open(step.target)
