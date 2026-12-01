@@ -281,6 +281,8 @@ class ViceApp:
                kind="normal", padx=12, pady=10).pack(fill="x", pady=3)
         button(nav, "＋   NEW CHAT", self._new_chat_from_sidebar,
                kind="quiet", padx=12, pady=9).pack(fill="x", pady=3)
+        button(nav, "⌘   QUICK TOOLS", self._show_quick_tools,
+               kind="normal", padx=12, pady=9).pack(fill="x", pady=3)
 
         recent_header = tk.Frame(sidebar, bg=self.colors["sidebar"])
         self.sidebar_recent_header = recent_header
@@ -330,7 +332,8 @@ class ViceApp:
 
         self.sidebar_compact_frame = tk.Frame(sidebar, bg=self.colors["sidebar"])
         for icon, command in (("◎", self._show_voice_core), ("▤", self._open_chats),
-                              ("＋", self._new_chat_from_sidebar), ("▥", self._toggle_system_monitor)):
+                              ("＋", self._new_chat_from_sidebar), ("⌘", self._show_quick_tools),
+                              ("▥", self._toggle_system_monitor)):
             tk.Button(
                 self.sidebar_compact_frame, text=icon, command=command,
                 bg="#080e0a", fg="#00ff88", activebackground="#174d35",
@@ -598,6 +601,27 @@ class ViceApp:
         self._open_chats()
         self._new_conversation()
 
+    def _show_quick_tools(self):
+        menu = tk.Menu(
+            self.root, tearoff=False, bg="#0b120d", fg="#c8d8ce",
+            activebackground="#174d35", activeforeground="#00ff88",
+            borderwidth=1, relief="solid", font=("JetBrains Mono", 8)
+        )
+        actions = (
+            ("Applications", "/apps"), ("System overview", "/system"),
+            ("Storage", "/storage"), ("Battery", "/battery"),
+            ("Network", "/network"), ("Processes", "/processes"),
+            ("Reminders", "/reminders"), ("Backups", "/backups"),
+            ("Activity audit", "/audit"), ("Diagnostics", "/diagnostics"),
+            ("Security status", "/security"), ("Voice readiness", "/voice"),
+        )
+        for label, command in actions:
+            menu.add_command(label=label, command=lambda value=command: self._quick_command(value))
+        try:
+            menu.tk_popup(self.root.winfo_pointerx(), self.root.winfo_pointery())
+        finally:
+            menu.grab_release()
+
     def _select_recent_chat(self, _event=None):
         if self.busy or not hasattr(self, "recent_chat_listbox"):
             return
@@ -774,7 +798,7 @@ class ViceApp:
         if caption and hasattr(self, "hero_caption"):
             self.hero_caption.configure(text=caption)
         if hasattr(self, "pipeline_labels"):
-            active_index = {"idle": 0, "listening": 1, "thinking": 2, "speaking": 3}.get(mode, 0)
+            active_index = (0 if getattr(self, "wake_enabled", False) else -1) if mode == "idle" else {"listening": 1, "thinking": 2, "speaking": 3}.get(mode, -1)
             for index, label in enumerate(self.pipeline_labels):
                 active = index == active_index
                 label.configure(
@@ -2452,7 +2476,7 @@ New in 0.19.0:
             if hasattr(self, "wake_badge_var"):
                 self.wake_badge_var.set('●  WAKE WORD: "VICE" ACTIVE')
                 self.wake_badge.configure(fg="#00ff88", bg="#102018")
-            self._set_assistant_mode("listening", "WAKE WORD ACTIVE  ·  SAY VICE")
+            self._set_assistant_mode("idle", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
             self._append("Vice", "Wake-word listening is ON. Say 'Vice'. Audio is processed locally and not recorded to disk. Click Stop to release the microphone.")
         except Exception as exc:
