@@ -1,4 +1,4 @@
-"""Local VICE diagnostics. Checks configuration and optional capabilities without changing data."""
+"""Local VICE diagnostics. Checks setup locally and never uploads the report."""
 import importlib.util
 import json
 import os
@@ -231,6 +231,11 @@ def format_diagnostics(results):
     optional_missing = {
         item["check"] for item in results if item["status"] == "OPTIONAL"
     }
+    setup_needed = optional_missing | {
+        item["check"] for item in results
+        if item["check"] == "SQLCipher database encryption"
+        and item["status"] == "NEEDS ATTENTION"
+    }
     required_attention = sum(
         item["status"] == "NEEDS ATTENTION" for item in results
     )
@@ -246,10 +251,10 @@ def format_diagnostics(results):
         summary += " No required checks need attention."
     lines.append(summary)
 
-    if optional_missing:
-        lines.extend(["", "OPTIONAL SETUP", "Install only the capabilities you plan to use:"])
+    if setup_needed:
+        lines.extend(["", "CAPABILITY SETUP", "Install or repair only the capabilities you need:"])
         installers = {}
-        for label in optional_missing:
+        for label in setup_needed:
             capability = OPTIONAL_CAPABILITIES.get(label, {})
             installer = capability.get("installer")
             if installer:
@@ -261,11 +266,17 @@ def format_diagnostics(results):
                 "- OCR also requires the separate Tesseract OCR engine installed on Windows "
                 "and available on PATH."
             )
-        if "SQLCipher database encryption" in optional_missing:
-            lines.append(
-                "- SQLCipher installation does not enable database encryption. Keep encryption "
-                "OFF unless you have a verified backup and explicitly complete the migration."
-            )
+        if "SQLCipher database encryption" in setup_needed:
+            if "SQLCipher database encryption" in optional_missing:
+                lines.append(
+                    "- Installing SQLCipher does not enable database encryption. Keep encryption "
+                    "OFF unless you have a verified backup and explicitly complete the migration."
+                )
+            else:
+                lines.append(
+                    "- Encryption is already configured. Restore the SQLCipher driver and verify "
+                    "the existing key; do not disable encryption or start a new migration."
+                )
         if not installers:
             lines.append("- No installer is required for the missing optional items.")
     lines.extend(["", "Diagnostics are local; no report was uploaded."])
