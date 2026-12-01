@@ -41,9 +41,10 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     }.get(str(operation or "").strip().lower())
     if not verbs:
         return False
+    target_pattern = re.compile(r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])")
     clauses = re.split(r"\s+(?:and then|then|and)\s+|[,;]\s*", text)
     for clause in clauses:
-        if value in clause and re.search(verbs, clause):
+        if target_pattern.search(clause) and re.search(verbs, clause):
             if not re.search(r"\b(?:don't|do not|never)\b", clause):
                 return True
     return False

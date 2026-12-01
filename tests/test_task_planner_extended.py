@@ -36,6 +36,26 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Create Reports folder")
         self.assertEqual(result.steps[0].operation, "create_folder")
 
+    def test_open_app_accepts_discovered_application_display_names(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "open_app", "target": "Google Chrome",
+                       "destination": "", "reason": "Open requested browser"}],
+            "explanation": "Open Chrome"
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Open Google Chrome")
+        self.assertEqual(result.steps[0].target, "Google Chrome")
+
+    def test_open_app_rejects_paths_and_commands(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "open_app", "target": "C:/Windows/System32/calc.exe",
+                       "destination": "", "reason": "Open calculator"}],
+            "explanation": "Open calculator"
+        }
+        with self.assertRaises(ValueError):
+            NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Open calculator")
+
     def test_unsafe_keyboard_shortcut_is_rejected(self):
         payload = {
             "kind": "plan",

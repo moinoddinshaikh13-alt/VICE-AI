@@ -1826,7 +1826,7 @@ class ViceApp:
             reason = f" — {step.reason}" if step.reason else ""
             lines.append(f"{index}. {step.operation}: {step.target}{destination}{reason}")
         summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
-        summary += "\n\nNothing has happened yet. Each step will require its own approval."
+        summary += "\n\nDirectly requested low-impact actions can run immediately. File changes, desktop input, browser interactions and ambiguous actions pause for confirmation."
         self._append("Vice", summary)
         add_message("assistant", summary, self.pending_conversation_id)
         self._refresh_chat_list()
@@ -2178,7 +2178,7 @@ class ViceApp:
                 self.apps_status_var.set("Scanning installed applications…")
             else:
                 self.apps_status_var.set(
-                    f"{count} {suffix} found · every launch requires approval"
+                    f"{count} {suffix} found · launches use discovered apps and action policy"
                 )
 
     def _launch_discovered_application(self, name):
@@ -2190,7 +2190,7 @@ class ViceApp:
             if hasattr(self, "apps_status_var"):
                 self.apps_status_var.set("That application is no longer in the current discovery results. Refresh and try again.")
             return False
-        return self._propose_open(name)
+        return self._propose_open(name, explicitly_requested=True)
 
     def _close_applications(self):
         view = getattr(self, "applications_view", None)
@@ -3161,16 +3161,16 @@ class ViceApp:
         elif command == "/help":
             self._append("Vice", """Commands:
 /help — show commands
-Natural language — ask normally, e.g. “open Notepad”, “find my resume PDF”, “summarize this file”, or “copy A to B”. VICE previews a plan and asks approval for every action.
-/apps — list approved app aliases
-/open <app> — open allowlisted app (approval required)
+Natural language — ask normally, e.g. “open Notepad”, “find my resume PDF”, “summarize this file”, or “copy A to B”. VICE validates each planned action; directly requested low-impact read-only actions run without a second prompt, while changes and ambiguous actions require confirmation.
+/apps — browse discovered installed applications
+/open <app> — open an application from the discovered inventory; arbitrary commands are never executed
 /plan <steps> — plan sequential app launches (approval per step)
 /find <text> — search filenames in configured roots
-/read <full path> — read supported document (approval required)
+/read <full path> — read a supported document inside configured search roots (direct request; read-only)
 /summarize <full path> — summarize a supported document locally (approval required)
 /copy <source path> | <destination path> — copy file (approval required; no overwrite)
 /move <source path> | <destination path> — move file (approval required; no overwrite)
-/readweb <https://url> — read public webpage text (approval required; read-only)
+/readweb <https://url> — read bounded public webpage text (direct request; read-only)
 /browser — isolated browser workflow; each change needs approval
 /tasks — list task history; /task <id> — details; /recover <id> — safe recovery guidance
 /system, /storage, /battery, /processes, /network — read-only device intelligence; you can also ask “show my PC specs” or “how much storage is free?”

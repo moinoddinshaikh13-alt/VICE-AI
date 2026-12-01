@@ -48,6 +48,14 @@ class PermissionPolicyTests(unittest.TestCase):
             with self.subTest(operation=operation, request=request):
                 self.assertFalse(is_explicitly_requested(request, operation, target))
 
+    def test_target_matching_uses_word_boundaries(self):
+        self.assertFalse(is_explicitly_requested(
+            "Open Chromebook", "open_application", "Chrome"
+        ))
+        self.assertTrue(is_explicitly_requested(
+            "Open Chrome", "open_application", "Chrome"
+        ))
+
     def test_browser_clicks_and_desktop_input_remain_confirmed(self):
         for operation in ("browser_click", "browser_type", "desktop_type_text", "desktop_hotkey"):
             with self.subTest(operation=operation):
