@@ -42,6 +42,25 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn('elif command == "/apps":', self.main_source)
         self.assertIn('name="VICE-AppDiscovery"', self.main_source)
 
+    def test_applications_have_a_dedicated_scrollable_workspace(self):
+        self.assertIn("def _open_applications(self, loading=False):", self.main_source)
+        self.assertIn("self.apps_canvas = tk.Canvas(", self.main_source)
+        self.assertIn("self.apps_canvas.configure(yscrollcommand=apps_scrollbar.set)", self.main_source)
+        self.assertIn("self.apps_canvas.itemconfigure(", self.main_source)
+        self.assertIn('text="APPLICATIONS"', self.main_source)
+        self.assertIn('text="←  VOICE CORE"', self.main_source)
+        self.assertIn("def _close_applications(self):", self.main_source)
+
+    def test_application_launches_keep_existing_approval_path(self):
+        self.assertIn("def _launch_discovered_application(self, name):", self.main_source)
+        self.assertIn("return self._propose_open(name)", self.main_source)
+        self.assertIn("def _finish_app_discovery(self, apps, error=None):", self.main_source)
+        finish = self.main_source.split("    def _finish_app_discovery(self, apps, error=None):", 1)[1].split(
+            "\n    def ", 1
+        )[0]
+        self.assertIn("self._open_applications()", finish)
+        self.assertNotIn("self._append(\"Vice\", output)", finish)
+
     def test_quick_auto_and_think_modes_are_exposed(self):
         self.assertIn('label="Quick mode"', self.main_source)
         self.assertIn('label="Auto mode"', self.main_source)

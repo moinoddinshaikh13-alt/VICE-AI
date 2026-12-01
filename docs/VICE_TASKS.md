@@ -600,3 +600,16 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 - [ ] Implement Faster-Whisper streaming STT and Android voice/TTS separately.
 
 See docs/VOICE_SETTINGS.md, docs/PHASE2_3_STATUS.md and docs/PHASE2_3_ACCEPTANCE.md; run scripts/verify_phase2_3.ps1 for local automated verification.
+
+
+## 0.80.0-dev — Phase 1 Applications workspace
+
+- [x] Replace transcript-only `/apps` discovery output with a dedicated Applications workspace.
+- [x] Add filterable, vertically scrollable discovered-application cards and refresh/navigation controls.
+- [x] Keep every application launch on the existing proposal and PolicyBroker approval path; discovery never launches an app.
+- [x] Add UI contract coverage for workspace navigation, scrolling and approval preservation.
+- [x] GitHub Actions validation for PR #13: both push and pull-request runs passed all 13 jobs, including Linux/Windows Python matrix, Windows clean-install/package, Android debug build and dependency/SBOM audits.
+- [ ] Perform target-Windows visual/runtime acceptance for Applications discovery, filtering, resizing and approved app launch.
+
+PR: https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/13
+CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997 and https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761905405
