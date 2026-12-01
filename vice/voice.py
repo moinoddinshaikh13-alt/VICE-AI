@@ -120,6 +120,7 @@ class SpeechController:
         config_path = self.piper_models_dir / f"{self.piper_voice_id}.onnx.json"
         if not model_path.is_file() or not config_path.is_file():
             return False
+        pending_item = None
         try:
             import winsound
             from piper import PiperVoice, SynthesisConfig
@@ -131,8 +132,10 @@ class SpeechController:
                     continue
                 if self._shutdown.is_set():
                     break
+                pending_item = item
                 if self._stop_requested.is_set():
                     self._stop_requested.clear()
+                    pending_item = None
                     continue
                 temp_path = None
                 self._speaking.set()
@@ -173,8 +176,17 @@ class SpeechController:
                             self._on_finished()
                         except Exception:
                             pass
+                if self._stop_requested.is_set():
+                    self._stop_requested.clear()
+                pending_item = None
             return True
         except Exception:
+            # Preserve the in-flight utterance so the Windows fallback can speak it.
+            if pending_item and not self._shutdown.is_set() and not self._stop_requested.is_set():
+                try:
+                    self._queue.put_nowait(pending_item)
+                except queue.Full:
+                    pass
             # A broken or unavailable Piper install must never take speech output
             # down; the Windows voice engine remains the fallback.
             return False
