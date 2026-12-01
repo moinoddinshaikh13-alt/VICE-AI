@@ -596,7 +596,7 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 - [ ] Verify Piper installation/model download and audio playback on target Windows/Python 3.14 laptop.
 - [ ] Verify Windows TTS fallback, interruption, device loss/recovery, wake-word and microphone behavior.
 - [ ] Add a genuine Indian-English voice profile when a suitable installed system voice or licensed Piper model is available.
-- [ ] Implement pitch and speaking-style controls only when supported reliably by the selected engine.
+- [ ] Implement pitch controls if a selected engine exposes a reliable pitch API.
 - [ ] Implement Faster-Whisper streaming STT and Android voice/TTS separately.
 
 See docs/VOICE_SETTINGS.md and docs/PHASE2_3_STATUS.md for implementation details and acceptance gates.
