@@ -1452,6 +1452,23 @@ class ViceApp:
             self._append("Vice", f"Could not prepare {step.operation}: {exc}")
             return False
 
+    def _finish_app_discovery(self, apps, error=None):
+        self._apps_discovery_running = False
+        self.busy = False
+        self._set_send_button_state("normal")
+        self.status.set(f"Model: {self.active_model} · Local")
+        if error:
+            self._append("Vice", f"Application discovery failed: {error}")
+            return
+        self.discovered_apps = apps or {}
+        names = sorted(self.discovered_apps)
+        output = (
+            "Discovered applications (launch requires approval):\n"
+            + "\n".join(f"- {name}" for name in names)
+            if names else "No applications discovered."
+        )
+        self._append("Vice", output)
+
     def _command(self, message):
         parts = message.split(maxsplit=1)
         command = parts[0].lower()
@@ -2456,9 +2473,27 @@ New in 0.19.0:
 /exportdata <json path> — export memories and pending reminders
 /importdata <json path> — add validated data after confirmation""")
         elif command == "/apps":
-            apps = discover_applications()
-            self.discovered_apps = apps
-            self._append("Vice", "Discovered applications (launch requires approval):\n" + "\n".join(f"- {name}" for name in apps) if apps else "No applications discovered.")
+            if getattr(self, "_apps_discovery_running", False):
+                self._append("Vice", "Application discovery is already running.")
+                return
+            self._apps_discovery_running = True
+            self.busy = True
+            self._set_send_button_state("disabled")
+            self.status.set("Discovering installed applications…")
+            self._append("Vice", "Scanning installed applications. Launching any application will still require your approval.")
+
+            def worker():
+                try:
+                    apps = discover_applications()
+                    error = None
+                except Exception as exc:
+                    apps, error = {}, f"{type(exc).__name__}: {exc}"
+                try:
+                    self.root.after(0, self._finish_app_discovery, apps, error)
+                except Exception:
+                    self._apps_discovery_running = False
+
+            threading.Thread(target=worker, name="VICE-AppDiscovery", daemon=True).start()
         elif command == "/open":
             self._propose_open(arg)
         elif command == "/web":
