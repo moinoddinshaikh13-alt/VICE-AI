@@ -599,4 +599,4 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 - [ ] Implement pitch controls if a selected engine exposes a reliable pitch API.
 - [ ] Implement Faster-Whisper streaming STT and Android voice/TTS separately.
 
-See docs/VOICE_SETTINGS.md and docs/PHASE2_3_STATUS.md for implementation details and acceptance gates.
+See docs/VOICE_SETTINGS.md, docs/PHASE2_3_STATUS.md and docs/PHASE2_3_ACCEPTANCE.md; run scripts/verify_phase2_3.ps1 for local automated verification.
