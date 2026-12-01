@@ -1,4 +1,5 @@
 import threading
+import platform
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
