@@ -3316,19 +3316,19 @@ New in 0.19.0:
                 reminder_id, interval, next_due, content = [x.strip() for x in arg.split("|", 3)]
                 interval_value = int(interval)
                 preview = (
-                    f"Update recurring reminder #{reminder_id}?\\n\\n"
-                    f"Next due: {next_due}\\nRepeat interval: {interval_value} minutes\\n"
+                    f"Update recurring reminder #{reminder_id}?\n\n"
+                    f"Next due: {next_due}\nRepeat interval: {interval_value} minutes\n"
                     f"Text: {content[:500]}"
                 )
-                if not messagebox.askyesno("Confirm recurring reminder update", preview):
-                    self._append("Vice", "Recurring reminder was not changed.")
-                    return
-                if update_recurring_reminder(int(reminder_id), content, next_due, interval_value):
-                    self._append("Vice", f"Recurring reminder #{reminder_id} updated.")
+                if messagebox.askyesno("Confirm recurring reminder update", preview):
+                    if update_recurring_reminder(int(reminder_id), content, next_due, interval_value):
+                        self._append("Vice", f"Recurring reminder #{reminder_id} updated.")
+                    else:
+                        self._append("Vice", "Active recurring reminder not found.")
                 else:
-                    self._append("Vice", "Active recurring reminder not found.")
+                    self._append("Vice", "Recurring reminder was not changed.")
             except Exception as exc:
-                self._append("Vice", f"Usage: /editrepeat id | minutes | next_due_iso_with_timezone | reminder text\\n{exc}")
+                self._append("Vice", f"Usage: /editrepeat id | minutes | next_due_iso_with_timezone | reminder text\n{exc}")
         elif command == "/cancelrepeat":
             try: self._append("Vice", "Recurring reminder cancelled." if cancel_recurring_reminder(int(arg.strip())) else "Active recurring reminder not found.")
             except Exception: self._append("Vice", "Usage: /cancelrepeat <id>")
