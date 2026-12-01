@@ -142,7 +142,17 @@ class SpeechController:
                     with __import__("wave").open(str(temp_path), "wb") as wav_file:
                         voice.synthesize_wav(item, wav_file, syn_config=synthesis)
                     if not self._shutdown.is_set() and not self._stop_requested.is_set():
-                        winsound.PlaySound(str(temp_path), winsound.SND_FILENAME)
+                        with __import__("wave").open(str(temp_path), "rb") as wav_file:
+                            duration = wav_file.getnframes() / max(1, wav_file.getframerate())
+                        winsound.PlaySound(
+                            str(temp_path), winsound.SND_FILENAME | winsound.SND_ASYNC
+                        )
+                        deadline = time.monotonic() + duration + 0.25
+                        while (time.monotonic() < deadline
+                               and not self._shutdown.is_set()
+                               and not self._stop_requested.is_set()):
+                            time.sleep(0.02)
+                        winsound.PlaySound(None, winsound.SND_PURGE)
                 finally:
                     self._speaking.clear()
                     if temp_path:
