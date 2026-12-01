@@ -23,7 +23,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertIn("[OPTIONAL] SQLCipher database encryption", report)
         self.assertIn("1/3 checks OK.", report)
         self.assertIn("2 optional capability/capabilities not ready.", report)
-        self.assertIn("0 required checks need attention.", report)
+        self.assertIn("No required checks need attention.", report)
         self.assertNotIn("[NEEDS ATTENTION] Desktop keyboard automation", report)
 
     def test_report_groups_missing_features_by_existing_installers(self):
