@@ -215,7 +215,7 @@ class ViceApp:
         tk.Label(brand, text="VOICE-ACTIVATED WORKSPACE", bg="#0b120d", fg="#71877a",
                  font=("JetBrains Mono", 7)).pack(anchor="w")
 
-        self.wake_badge_var = tk.StringVar(value='●  WAKE WORD: "VICE" OFF')
+        self.wake_badge_var = tk.StringVar(value="● WAKE: OFF")
         self.wake_badge = tk.Label(header_left, textvariable=self.wake_badge_var,
                                    bg="#102018", fg="#9ba99f", padx=9, pady=5,
                                    font=("JetBrains Mono", 7, "bold"))
@@ -225,14 +225,14 @@ class ViceApp:
 
         header_right = tk.Frame(header, bg="#0b120d")
         header_right.pack(side="right", fill="y", padx=(5, 12))
-        button(header_right, "▥ MONITOR", self._toggle_system_monitor,
+        button(header_right, "MONITOR", self._toggle_system_monitor,
                kind="quiet", padx=9, pady=7).pack(side="left", padx=3, pady=9)
         button(header_right, "⚙", self._toggle_device_drawer,
                kind="quiet", padx=10, pady=7).pack(side="left", padx=3, pady=9)
 
         self.model_selector = ttk.Combobox(
             header_right, textvariable=self.model_selector_var,
-            values=[self.active_model], width=15, state="readonly",
+            values=[self.active_model], width=10, state="readonly",
             style="Model.TCombobox"
         )
         self.model_selector.pack(side="left", padx=4, pady=12)
@@ -2504,7 +2504,7 @@ New in 0.19.0:
             self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
             self.wake_state_var.set("OFF")
             if hasattr(self, "wake_badge_var"):
-                self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
+                self.wake_badge_var.set("● WAKE: OFF")
                 self.wake_badge.configure(fg="#91a69a", bg="#102018")
             self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
             self.status.set("Wake word OFF · microphone released")
@@ -2525,7 +2525,7 @@ New in 0.19.0:
             self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
             self.wake_state_var.set("ACTIVE")
             if hasattr(self, "wake_badge_var"):
-                self.wake_badge_var.set('●  WAKE WORD: "VICE" ACTIVE')
+                self.wake_badge_var.set("● WAKE: ON")
                 self.wake_badge.configure(fg="#00ff88", bg="#102018")
             self._set_assistant_mode("idle", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
