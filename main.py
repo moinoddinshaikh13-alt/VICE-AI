@@ -220,8 +220,7 @@ class ViceApp:
                                    bg="#102018", fg="#9ba99f", padx=9, pady=5,
                                    font=("JetBrains Mono", 7, "bold"))
         self.wake_badge.pack(side="left", padx=(4, 0), pady=13)
-        self.wake_badge.configure(cursor="hand2")
-        self.wake_badge.bind("<Button-1>", lambda _event: self._toggle_wakeword())
+        # Status only; wake-word controls live in the device/settings drawer.
 
         header_right = tk.Frame(header, bg="#0b120d")
         header_right.pack(side="right", fill="y", padx=(5, 12))
