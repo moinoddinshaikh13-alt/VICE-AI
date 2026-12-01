@@ -139,7 +139,7 @@ class JarvisOrb(tk.Canvas):
         cx, cy = w / 2, h / 2 - 5
         color = self.COLORS[self.mode]
         pulse = (self.phase % 40) / 40
-        radius = 57 + (8 * pulse if self.mode != "idle" else 2 * pulse)
+        radius = 90 + (8 * pulse if self.mode != "idle" else 2 * pulse)
 
         # Dark core with layered emerald reactor rings.
         for r, width, shade in (
@@ -173,7 +173,11 @@ class JarvisOrb(tk.Canvas):
         self.create_oval(cx-19, cy-19, cx+19, cy+19,
                          fill="#07150D", outline="#00FF88", width=2)
         self.create_oval(cx-7, cy-7, cx+7, cy+7, fill=color, outline="")
-        self.create_text(cx, cy + 108, text=self.mode.upper(), fill="#9BFFC7",
+        self.create_text(cx, cy-5, text="VICE", fill="#E5F2E9",
+                         font=("JetBrains Mono", 11, "bold"))
+        self.create_text(cx, cy+13, text="LOCAL AI", fill="#00FF88",
+                         font=("JetBrains Mono", 6, "bold"))
+        self.create_text(cx, cy + 119, text=self.mode.upper(), fill="#9BFFC7",
                          font=("Segoe UI", 8, "bold"))
 
 
