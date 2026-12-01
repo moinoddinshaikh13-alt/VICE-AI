@@ -64,6 +64,41 @@ class OllamaClient:
         except (KeyError, ValueError) as exc:
             raise OllamaError("Ollama returned an unexpected response.") from exc
 
+    def chat_stream(self, messages, system_prompt, on_chunk):
+        """Stream local Ollama tokens so the UI can show the first words immediately."""
+        payload = {
+            "model": self.model,
+            "stream": True,
+            "messages": [{"role": "system", "content": system_prompt}] + messages,
+            "options": {"num_predict": 512},
+        }
+        parts = []
+        try:
+            with self.session.post(
+                self.base_url + "/api/chat", json=payload, timeout=self.timeout, stream=True
+            ) as response:
+                response.raise_for_status()
+                for line in response.iter_lines(decode_unicode=True):
+                    if not line:
+                        continue
+                    try:
+                        item = __import__("json").loads(line)
+                    except (TypeError, ValueError):
+                        continue
+                    message = item.get("message") or {}
+                    chunk = message.get("content") or ""
+                    if chunk:
+                        parts.append(chunk)
+                        on_chunk(chunk)
+                    if item.get("done"):
+                        break
+            return "".join(parts)
+        except requests.RequestException as exc:
+            raise OllamaError(
+                "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
+                f"Technical detail: {exc}"
+            ) from exc
+
     def chat_json(self, messages, system_prompt):
         """Ask the local Ollama model for JSON. The caller must validate every field."""
         payload = {
