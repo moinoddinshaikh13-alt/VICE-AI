@@ -301,6 +301,8 @@ class ViceApp:
         self._load_history()
 
     def _new_conversation(self):
+        if self.busy:
+            return
         self.current_conversation_id = database.create_conversation()
         if self.chat:
             self.chat.clear()
@@ -309,6 +311,8 @@ class ViceApp:
             self.entry.focus_set()
 
     def _rename_chat(self):
+        if self.busy:
+            return
         if not self.chat_listbox:
             return
         selection = self.chat_listbox.curselection()
@@ -320,6 +324,8 @@ class ViceApp:
             self._refresh_chat_list()
 
     def _delete_chat(self):
+        if self.busy:
+            return
         if not self.chat_listbox:
             return
         selection = self.chat_listbox.curselection()
