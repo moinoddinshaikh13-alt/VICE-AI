@@ -572,8 +572,9 @@ Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/461
 
 ### Phase 2 — Conversational intelligence
 - [x] Retain natural conversation guidance and streamed responses.
-- [x] Keep short everyday requests on the configured fast model.
-- [x] Route complex requests to an installed reasoning model when available.
+- [x] Add three response modes: Quick always uses the fast model, Auto routes by request complexity, and Think always prefers the reasoning model.
+- [x] Keep short everyday requests on the configured fast model in Auto mode.
+- [x] Route complex requests to an installed reasoning model and enable extended thinking in Auto mode.
 - [x] Make explicit Think mode select the reasoning model even for short requests.
 - [x] Fall back safely when optional fast/reasoning models are not installed; never download a model automatically.
 - [x] Add routing tests for quick requests, ambiguous casual wording, complex tasks, explicit Think and model fallback.
