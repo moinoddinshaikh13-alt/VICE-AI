@@ -301,7 +301,7 @@ def parse_voice_command(message: str):
         return {"action": "rate_delta", "delta": -20}
     if re.fullmatch(r"(?:please\s+)?(speak|talk) (?:a little )?faster", lower):
         return {"action": "rate_delta", "delta": 20}
-    style = re.fullmatch(r"(?:please\s+)?(?:speak|talk) (?:in )?(?:a )?(natural|friendly|professional|calm)(?: style| tone)?", lower)
+    style = re.fullmatch(r"(?:please\s+)?(?:speak|talk|use|switch to) (?:in )?(?:a )?(natural|friendly|professional|calm)(?: style| tone)?", lower)
     if style:
         return {"action": "style", "style": style.group(1)}
     language = re.fullmatch(r"(?:please\s+)?(?:use|speak in|switch to) (?:a )?(hindi|malayalam|marathi|telugu)(?: voice| language)?", lower)
