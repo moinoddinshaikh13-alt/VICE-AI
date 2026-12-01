@@ -37,7 +37,7 @@ def create_backup(destination=None):
             "created_at": datetime.now(timezone.utc).isoformat(),
             "database": "vice.db",
             "config": "config.json",
-            "security_note": "Paired-device records excluded. This archive may still contain personal chat, memories, reminders and task history; keep it private."
+            "security_note": "Paired-device records excluded. This archive may still contain personal chat, memories, reminders, local device history and task history; keep it private."
         }
         with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(snapshot, "vice.db")
@@ -99,7 +99,9 @@ def _validate_backup_database(path):
         raise ValueError("Backup database contains unsupported schema objects.")
     # Conversation history became a first-class table in the voice-first Chats update.
     # Keep it optional so older backups remain restorable and are migrated by initialize().
-    allowed_tables = required | {"conversations", "recurring_reminders", "request_nonces"}
+    allowed_tables = required | {
+        "conversations", "recurring_reminders", "request_nonces", "battery_samples"
+    }
     if not tables.issubset(allowed_tables):
         raise ValueError("Backup database contains unknown tables; restore was refused.")
 

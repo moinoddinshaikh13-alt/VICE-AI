@@ -52,8 +52,15 @@ class BackupRestoreTests(unittest.TestCase):
         staged.unlink()
 
 
-    def test_current_conversation_schema_is_accepted(self):
-        # database.initialize() in setUp creates the current schema, including conversations.
+    def test_current_conversation_and_device_history_schema_is_accepted(self):
+        # database.initialize() creates current additive tables; the backup validator
+        # accepts them while retaining compatibility with older backups.
+        with closing(sqlite3.connect(self.db)) as db:
+            tables = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()}
+        self.assertIn("conversations", tables)
+        self.assertIn("battery_samples", tables)
         _validate_backup_database(self.db)
 
     def test_unknown_application_table_is_still_rejected(self):
