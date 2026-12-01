@@ -470,6 +470,7 @@ class ViceApp:
         device_card.pack(fill="x", pady=(0, 12))
         self.device_info_vars = {
             "device": tk.StringVar(value="Detecting..."),
+            "hostname": tk.StringVar(value="--"),
             "os": tk.StringVar(value="--"),
             "cpu": tk.StringVar(value="--"),
             "gpu": tk.StringVar(value="--"),
@@ -480,7 +481,7 @@ class ViceApp:
         tk.Label(device_card, textvariable=self.device_info_vars["device"],
                  bg="#0b120d", fg="#e5f2e9", font=("Segoe UI", 10, "bold"),
                  wraplength=250, justify="left").pack(anchor="w", padx=11, pady=(10, 8))
-        for key, title in (("os", "OPERATING SYSTEM"), ("cpu", "PROCESSOR"),
+        for key, title in (("hostname", "HOSTNAME"), ("os", "OPERATING SYSTEM"), ("cpu", "PROCESSOR"),
                            ("gpu", "GRAPHICS"), ("ram", "SYSTEM RAM"),
                            ("vram", "GPU MEMORY"), ("python", "PYTHON")):
             row = tk.Frame(device_card, bg="#0b120d")
@@ -772,6 +773,7 @@ class ViceApp:
         self.monitor_status_var.set("LIVE  ·  REFRESHES EVERY 2.5 SECONDS")
 
         device = snapshot.get("device_name") or "Unknown device"
+        hostname = snapshot.get("hostname") or "Unknown host"
         os_name = snapshot.get("os_name") or "Unknown OS"
         cpu_name = snapshot.get("cpu_name") or "Not reported"
         gpu_name = snapshot.get("gpu_name") or "GPU telemetry unavailable"
@@ -782,6 +784,7 @@ class ViceApp:
 
         self.device_badge_var.set(f"{device}  ·  {gpu_name}")
         self.device_info_vars["device"].set(device)
+        self.device_info_vars["hostname"].set(hostname)
         self.device_info_vars["os"].set(os_name)
         self.device_info_vars["cpu"].set(cpu_name)
         self.device_info_vars["gpu"].set(gpu_name)
