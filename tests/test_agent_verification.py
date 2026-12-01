@@ -26,7 +26,7 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             destination = root / "copy.txt"
             source.write_bytes(b"VICE copy verification")
             result = execute_approved(self.proposal("copy_file", source, source, destination))
-            self.assertIn("copy and basic verification passed", result)
+            self.assertIn("copied and basic verification passed", result)
             self.assertEqual(destination.read_bytes(), source.read_bytes())
             self.assertEqual(hashlib.sha256(destination.read_bytes()).digest(),
                              hashlib.sha256(source.read_bytes()).digest())
@@ -67,7 +67,7 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             destination = root / "moved.txt"
             source.write_bytes(b"VICE move verification")
             result = execute_approved(self.proposal("move_file", source, source, destination))
-            self.assertIn("move and basic verification passed", result)
+            self.assertIn("moved and basic verification passed", result)
             self.assertFalse(source.exists())
             self.assertEqual(destination.read_bytes(), b"VICE move verification")
 
@@ -78,7 +78,7 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             destination = root / "after.txt"
             source.write_bytes(b"VICE rename verification")
             result = execute_approved(self.proposal("rename_file", source, source, destination))
-            self.assertIn("renamed file and basic verification passed", result)
+            self.assertIn("File renamed and basic verification passed", result)
             self.assertFalse(source.exists())
             self.assertEqual(destination.read_bytes(), b"VICE rename verification")
 
