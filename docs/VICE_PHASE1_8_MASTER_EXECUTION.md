@@ -32,6 +32,7 @@ Authoritative supporting records:
 8. Update this map, `VICE_TASKS.md`, `VICE_CURRENT_STATE.md` and the relevant original detailed plan after each completed task group with implementation, tests, status and remaining acceptance. Do not mark a feature complete from source presence alone.
 9. Keep an explicit regression ledger for every historical bug, user-reported defect, failed test and previously broken feature. A fix is not complete until a regression test or documented hardware acceptance proves it.
 10. Do not install software on the user's Windows PC or Android phone until the user explicitly starts the supervised installation/acceptance stage.
+11. Each GitHub Actions run has a unique concurrency group so a later push cannot supersede an active or pending validation run. Batch related commits to avoid redundant full-matrix runs.
 
 ## Current 10-phase roadmap — exact user-defined order
 
@@ -44,7 +45,7 @@ Authoritative supporting records:
 - [x] Responsive sidebar and resize-aware Orb/response split implemented on PR #14.
 - [ ] Run full GUI/runtime acceptance on target Windows laptop: application discovery/filter/launch, narrow/wide resizing, response split, long transcripts and no overlap.
 - [ ] Complete remaining historical UI/UX defect ledger: chat/history freezing and long-history rendering; sidebar navigation and chat controls; Orb idle/active transitions; system vitals refresh and accuracy; bottom-bar duplication/clutter; response panel scroll/close; half-screen and minimum-window layouts.
-- [ ] Complete battery estimate history/rate calculation and truthful calculating/unavailable states; preserve rejection of implausible OS estimates.
+- [x] Add bounded local battery history (five-minute same-state sampling throttle, seven-day/500-sample retention), charge/discharge rate estimates, truthful calculating/unavailable states and a historical remaining-time fallback when Windows has no reliable estimate; preserve rejection of implausible OS estimates. Samples are collected when the user requests `/battery`; background sampling remains a separate enhancement.
 - [ ] Complete Vosk model, microphone permission/device readiness, wake-word and speech setup validation on target hardware.
 - [ ] Verify Python 3.11–3.14 support, clean install, dependency integrity, packaging, SQLCipher/DPAPI/ACL behavior, encryption migration/rollback, backup/recovery/key rotation and database integrity.
 - [ ] Close remaining security/privacy defects: permissions, audit visibility, retention/deletion coverage, TLS/private-key ACL, browser DNS-rebinding/TOCTOU review, LAN/firewall validation, sensitive-data/log handling and independent security review.
@@ -86,8 +87,8 @@ Authoritative supporting records:
 
 - [x] Internal commands for Voice Core, Chats, settings and Quick/Think/Auto foundations.
 - [ ] Make VICE reliably control its own interface: navigate workspaces, open/close panels, manage chats, change settings/modes/voices, control listening/speaking and report state.
-- [ ] Integrate PR #9 risk-based permission engine into the active Phase 1–8 branch and all applicable internal/external action paths.
-- [ ] Centralize policy decisions, approval fingerprints, expiry, one-time use, audit evidence and emergency stop; ensure low-risk/read-only actions do not trigger unnecessary prompts while sensitive or destructive actions remain protected.
+- [x] Reconcile PR #9's risk-based permission engine into the active Phase 1–8 branch with provenance-aware direct-action checks; do not blindly cherry-pick the sibling branch.
+- [x] Keep action proposals on PolicyBroker with approval fingerprints, expiry, one-time use, audit evidence and Emergency Stop. Directly requested low-impact read-only actions may skip a redundant second dialog; mutations, desktop input, browser interactions, external submissions, ambiguous targets and unknown operations still require confirmation.
 - [ ] Add a permission/status dashboard and clear user-visible explanation of why an action requires approval.
 - [ ] Test voice-driven self-control, UI race conditions, stale controls, focus changes, emergency stop and attempts to bypass policy.
 
@@ -154,9 +155,9 @@ Authoritative supporting records:
 ## Integration and branch reconciliation ledger
 
 - PR #7 (voice-first UI/chat workspace), PR #8 (black/emerald UI), PR #10 (Quick/Auto/Think and voice catalogue), PR #11 (workflow recovery), PR #12 (Phases 4–6), PR #13 (Applications workspace) and PR #14 (responsive workspace) form the current ancestry leading to this branch.
-- PR #9 (risk-based permission engine) is a sibling branch based on the UI branch and is **not integrated into the PR #12–#14 ancestry**. Its changes must be reviewed and integrated deliberately; do not drop or overwrite it.
+- PR #9 (risk-based permission engine) was a sibling branch based on the UI branch. Its requirements have now been deliberately reconciled into this active branch through `vice/permission_policy.py`, direct-user-request provenance checks, app-display-name resolution and regression tests. The implementation is safer than a blind cherry-pick: model output cannot self-authorize; browser clicks/typing, desktop input, mutations and unknown operations still require confirmation; all proposals remain subject to PolicyBroker. PR #9 itself remains open/unmerged.
 - All PRs #7–#14 remain open/unmerged at the time this map was created. Do not assume that a feature branch is part of the final release merely because its CI passed.
-- PR #13 and PR #14 automated validation passed. PR #14's final run included 399 tests in the checked Python job, Windows/Python matrix, Android debug build, Linux/Windows dependency/SBOM and Windows clean-install/package job. Device acceptance remains separate.
+- PR #13 and PR #14 automated validation passed. The integrated branch's latest full validation, [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244), completed **13/13 jobs successfully**: Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and CycloneDX SBOM, and Windows clean-install/package smoke. The checked Python jobs ran 418 tests (11 environment-dependent skips); the packaged-source regression suite and clean-install import/config smoke passed. Device acceptance remains separate.
 - The current branch starts from PR #14 head and is the integrated completion workspace. It is not a production/release branch.
 
 ## Completion definition

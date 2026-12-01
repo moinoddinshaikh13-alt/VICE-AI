@@ -34,3 +34,10 @@ No arbitrary command execution, no deletion or overwrite tools, no public networ
 ## Current execution roadmap linkage
 
 The original architecture and trust-boundary principles in this document remain authoritative and are not replaced by newer phase numbering. The current user-defined 10-phase execution structure and the coordinated Phase 1–8 delivery checklist are tracked in [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md). That map cross-references this original plan, the operation-level [VICE_TASKS.md](VICE_TASKS.md), and the current implementation record. Requirements and integration/wiring intent in the original plan must be preserved when mapped to the current roadmap.
+
+
+## Current integration checkpoint — 2026-12-02
+
+The original architecture and trust-boundary principles above remain authoritative. The current 10-phase execution order and full requirement mapping are maintained in `VICE_PHASE1_8_MASTER_EXECUTION.md`; this document is not replaced by that map.
+
+The integrated Phase 1–8 branch has reconciled the PR #9 permission-policy requirements and added bounded local battery history with privacy deletion and backup compatibility. These changes are validated by [GitHub Actions run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244), 13/13 jobs passed. This is a development checkpoint only: Phases 1–8, Electron conversion, background operation, Windows installer lifecycle and physical-device acceptance are not declared complete. The `main` branch remains untouched.

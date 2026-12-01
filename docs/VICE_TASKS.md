@@ -629,3 +629,21 @@ CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997 an
 Execution branch: `feature/phase1-8-integrated-completion` (based on PR #14 head `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1`).
 PR #14 CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46763522616
 Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md)
+
+
+## 0.82.0-dev — Integrated permission policy and battery history
+
+- [x] Reconcile PR #9 risk-based permission requirements into the integrated branch without blind cherry-picking.
+- [x] Default unknown actions to confirmation; require direct user-request provenance before skipping a second dialog for low-impact read-only operations.
+- [x] Preserve PolicyBroker one-use approval, fingerprint, expiry, audit and Emergency Stop enforcement for all proposals.
+- [x] Keep file mutations, desktop input, browser interactions, external submissions and unknown actions confirmation-gated.
+- [x] Allow short installed-application display names, resolved only against discovered app inventory; reject paths/commands and never execute model-supplied shell text.
+- [x] Add permission-policy, task-planner and UI contract regression tests.
+- [x] Add additive local `battery_samples` storage with five-minute sampling throttle, seven-day/500-row retention, charge/discharge rate and bounded remaining-time fallback.
+- [x] Expose battery-history inventory and confirmed `/delete-data device-history` deletion.
+- [x] Keep new battery history compatible with plaintext/encrypted backup validation and legacy backups.
+- [x] Fix Android Gradle retry handling under Bash `errexit`.
+- [x] Give each GitHub Actions run a unique concurrency group so active and pending runs are not automatically superseded.
+- [x] Latest integrated validation [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): 13/13 jobs passed; 418 tests, Windows security matrix, Android debug build, dependency/SBOM and Windows clean-install/package gates.
+- [ ] Validate battery-rate accuracy on the target HP Victus under real charging/discharging cycles.
+- [ ] Continue the remaining Phase 1–8 work and three separate requirements; this milestone does not declare any phase complete.

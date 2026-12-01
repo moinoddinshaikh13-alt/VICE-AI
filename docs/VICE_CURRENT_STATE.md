@@ -467,3 +467,25 @@ A dedicated branch, `feature/phase1-8-integrated-completion`, was created from P
 Important integration finding: PR #9 (risk-based permission engine) is a sibling of the PR #10–#14 ancestry and is not yet integrated. It must be reconciled with the active PolicyBroker and all desktop/browser/voice/task actions. PRs #7–#14 remain open/unmerged at this checkpoint. Passing CI on a branch does not mean the branch is merged or hardware-accepted.
 
 Phases 1–8 are not declared complete. Current outstanding scope and acceptance gates are itemized in `docs/VICE_PHASE1_8_MASTER_EXECUTION.md`; detailed operation history remains in `docs/VICE_TASKS.md` and phase-specific documents.
+
+
+## Integrated Phase 1/5 implementation checkpoint — 2026-12-02
+
+### Phase 5 — risk-based action permissions
+- Reconciled PR #9's sibling-branch requirements into `feature/phase1-8-integrated-completion`; PR #9 remains open/unmerged and no PR was merged.
+- Added fail-closed permission classification: only a small set of low-impact operations can avoid a second confirmation, and only when the operation and target are grounded in the user's own current request.
+- Model output, web/document content and inferred targets cannot grant authorization. File mutations, desktop typing/shortcuts, browser clicks/typing/submissions and unknown actions remain confirmation-gated.
+- Every proposal still passes through PolicyBroker approval consumption, fingerprint/expiry checks, audit and Emergency Stop.
+- Added discovered application display-name support while keeping launch resolution restricted to the local application inventory; no model-supplied shell command is executed.
+
+### Phase 1 — battery history and privacy
+- Added an additive `battery_samples` table in the existing local database (therefore covered by SQLCipher when database encryption is enabled).
+- `/battery` records a sample with a five-minute same-power-state throttle; history is bounded to seven days and 500 rows.
+- Reports charge/discharge percent per hour after sufficient same-state history and can estimate remaining time from local history if Windows reports no reliable estimate.
+- Invalid sensor values and missing database history are reported as unavailable; first/insufficient history is reported as calculating, not fabricated.
+- Added data-inventory visibility and confirmed deletion via `/delete-data device-history`.
+- Added backup schema compatibility: new backups may include `battery_samples`; older backups without it remain restorable.
+
+### CI evidence
+- [Run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): **13/13 jobs passed**, including 418-test Linux/Windows Python validation, real Windows SQLCipher/DPAPI/ACL tests, Android debug build, dependency audits/SBOM, Windows clean install and package generation.
+- `main` remains untouched. No user-device installation or physical Windows/Android acceptance has been performed.

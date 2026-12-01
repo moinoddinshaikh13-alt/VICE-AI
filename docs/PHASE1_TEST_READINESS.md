@@ -52,3 +52,12 @@ The Phase 1 package contains the clean source archive, Android debug APK, depend
 - UI contract tests cover workspace structure and approval preservation.
 - Both PR validation runs passed all 13 jobs: [push run](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997) and [pull-request run](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761905405).
 - Target Windows visual/runtime acceptance is still required for resize behavior, live discovery/filtering and approved app launch.
+
+
+## Integrated Phase 1 battery-history and CI checkpoint — 2026-12-02
+
+- [x] Additive battery history table, bounded retention, five-minute sample throttle, charge/discharge rate and historical remaining-time fallback.
+- [x] Truthful calculating/unavailable states and invalid sensor rejection.
+- [x] Battery history included in data inventory, category-scoped deletion and backup schema allowlist; legacy backups remain supported.
+- [x] Integrated CI [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): 13/13 jobs passed, including 418-test Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOM and Windows clean-install/package smoke.
+- [ ] Verify battery-rate accuracy over real charge/discharge cycles on the target Windows laptop; this requires physical-device acceptance.
