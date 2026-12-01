@@ -228,7 +228,7 @@ def parse_voice_command(message: str):
         return {"action": "rate_delta", "delta": -20}
     if re.search(r"\b(speak|talk) (?:a little )?faster\b", lower):
         return {"action": "rate_delta", "delta": 20}
-    gender = re.search(r"\b(?:use|switch to|change to) (male|female) voice\b", lower)
+    gender = re.search(r"\b(?:use|switch to|change to) (?:a )?(male|female) voice\b", lower)
     if gender:
         return {"action": "select", "query": gender.group(1)}
     accent = re.search(r"\b(?:use|speak in|switch to|change to) (indian|british|american) (?:english )?accent\b", lower)
