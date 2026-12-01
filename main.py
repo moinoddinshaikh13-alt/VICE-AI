@@ -1108,6 +1108,8 @@ class ViceApp:
         self.last_answer = answer
         add_message("assistant", answer, self.pending_conversation_id)
         self._refresh_chat_list()
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self._load_history()
         self.busy = False
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · Local")
