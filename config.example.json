@@ -13,6 +13,8 @@
   "voice_rate": 175,
   "voice_volume": 1.0,
   "voice_id": "",
+  "voice_engine": "auto",
+  "piper_voice_id": "en_US-amy-medium",
   "fast_model": "qwen3:4b",
   "reasoning_model": "qwen3:4b",
   "semantic_memory_enabled": false,
