@@ -377,7 +377,7 @@ class ViceApp:
         self.response_title_var = tk.StringVar(value="VICE RESPONSE")
         tk.Label(response_head, textvariable=self.response_title_var, bg="#0D2016",
                  fg="#7CF5BA", font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=8, pady=5)
-        ttk.Button(response_head, text="← QUICK TOOLS", style="Tool.TButton",
+        ttk.Button(response_head, text="← TOOLS", style="Tool.TButton",
                    command=self._show_quick_tools).pack(side="right", padx=4, pady=2)
         ttk.Button(response_head, text="×", style="Tool.TButton",
                    command=self._close_response_panel).pack(side="right", padx=3, pady=2)
@@ -876,6 +876,8 @@ class ViceApp:
         if getattr(self, "chat_window", None) and self.chat_window and self.chat_window.winfo_exists():
             return
         if getattr(self, "response_panel_dismissed", False):
+            return
+        if self.response_panel_visible and self._split_progress >= 1.0 and self._split_animation_after is None:
             return
         self.response_panel_visible = True
         self._animate_workspace_split(1.0)
