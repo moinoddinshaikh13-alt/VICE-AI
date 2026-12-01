@@ -15,6 +15,13 @@ DIRECT_USER_ACTIONS = frozenset({
     "desktop_type_text",
     "desktop_hotkey",
     "create_folder",
+    # Browser actions that are safe by construction: navigation to a user-
+    # requested URL, inspected non-sensitive links/buttons, non-sensitive
+    # field entry without submission, and verified public search forms.
+    "browser_navigate",
+    "browser_click",
+    "browser_type",
+    "browser_search",
 })
 
 # These operations change or remove existing user data and must keep an
