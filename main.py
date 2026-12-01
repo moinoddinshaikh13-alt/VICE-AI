@@ -570,6 +570,15 @@ class ViceApp:
         self._refresh_model_options()
         self._monitor_after_id = self.root.after(1000, self._poll_system_monitor)
 
+    def _set_wake_badge(self, enabled):
+        if not hasattr(self, "wake_badge_var"):
+            return
+        compact = self.root.winfo_width() < 900
+        if compact:
+            self.wake_badge_var.set("WAKE ON" if enabled else "WAKE OFF")
+        else:
+            self.wake_badge_var.set("● WAKE: ON" if enabled else "● WAKE: OFF")
+
     def _adapt_header_to_window(self, event):
         if getattr(event, "widget", None) is not self.root:
             return
@@ -577,7 +586,7 @@ class ViceApp:
         if narrow:
             if self.brand_tagline.winfo_manager():
                 self.brand_tagline.pack_forget()
-            self.wake_badge_var.set("WAKE")
+            self._set_wake_badge(getattr(self, "wake_enabled", False))
             if self.header_network_label.winfo_manager():
                 self.header_network_label.pack_forget()
             for bar in self.header_metric_bars.values():
@@ -587,9 +596,7 @@ class ViceApp:
         else:
             if not self.brand_tagline.winfo_manager():
                 self.brand_tagline.pack(anchor="w")
-            self.wake_badge_var.set(
-                "● WAKE: ON" if getattr(self, "wake_enabled", False) else "● WAKE: OFF"
-            )
+            self._set_wake_badge(getattr(self, "wake_enabled", False))
             if not self.header_network_label.winfo_manager():
                 self.header_network_label.pack(side="left", padx=2)
             for bar in self.header_metric_bars.values():
@@ -2585,7 +2592,7 @@ New in 0.19.0:
             self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
             self.wake_state_var.set("OFF")
             if hasattr(self, "wake_badge_var"):
-                self.wake_badge_var.set("● WAKE: OFF")
+                self._set_wake_badge(False)
                 self.wake_badge.configure(fg="#91a69a", bg="#102018")
             self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
             self.status.set("Wake word OFF · microphone released")
@@ -2606,7 +2613,7 @@ New in 0.19.0:
             self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
             self.wake_state_var.set("ACTIVE")
             if hasattr(self, "wake_badge_var"):
-                self.wake_badge_var.set("● WAKE: ON")
+                self._set_wake_badge(True)
                 self.wake_badge.configure(fg="#00ff88", bg="#102018")
             self._set_assistant_mode("idle", "WAKE WORD ACTIVE  ·  SAY VICE")
             self.status.set("Wake word ON · microphone listening")
