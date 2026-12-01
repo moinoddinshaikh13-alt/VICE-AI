@@ -72,6 +72,8 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(parse_voice_command("speak a little slower"), {"action": "rate_delta", "delta": -20})
         self.assertEqual(parse_voice_command("set speaking speed to 190"), {"action": "rate", "rate": 190})
         self.assertEqual(parse_voice_command("restore the default voice"), {"action": "default"})
+        self.assertEqual(parse_voice_command("switch to quick mode"), {"action": "response_mode", "mode": "quick"})
+        self.assertEqual(parse_voice_command("enable think mode"), {"action": "response_mode", "mode": "think"})
         self.assertIsNone(parse_voice_command("Tell me about voice recognition systems."))
 
     def test_indian_english_is_not_misrepresented_as_hindi(self):
