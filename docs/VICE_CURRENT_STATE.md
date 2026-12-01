@@ -500,3 +500,12 @@ Phases 1–8 are not declared complete. Current outstanding scope and acceptance
 - Added migration, pause/resume, overdue recovery, edit validation and cancel-state regression tests.
 - [Run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911) passed 13/13 jobs, including 425-test Linux/Windows validation, Android debug build, dependency/SBOM and Windows clean-install/package smoke.
 - Still pending: run-now, persistent multi-step workflow definitions, execution-time approvals and background scheduler operation while VICE is closed.
+
+
+## BUG-011 — chat creation, deletion and sidebar synchronisation audit — 2026-12-02
+
+- Reproduced the ambiguity in code: `create_conversation()` defaults every empty conversation to the identical `New chat` title until its first user message is saved. Multiple empty chats therefore look identical in the Chats list.
+- The desktop `_delete_chat()` handler deletes by the selected row's stored conversation ID, but ignores the boolean result from `database.delete_conversation()`. It then refreshes the list without distinguishing a successful deletion from a no-op/failure.
+- `_refresh_chat_list()` does rebuild the visible Listbox from `database.list_conversations()`, and database deletion is implemented as a parameterized `DELETE` with foreign-key cascade enabled by the database context. This means the repository code does not yet prove why a successfully deleted row would remain visible; the exact visual symptom still needs a Windows GUI reproduction.
+- Existing `tests/test_conversations.py` covers isolation, rename and deletion of one conversation at the database layer only. It does not cover multiple empty chats, repeated deletions, deletion of active versus inactive chats, UI list refresh, or restart persistence.
+- Status: **identified; not fixed or hardware-verified**. Required remediation: unique display titles for empty chats, explicit handling of delete success/failure, deterministic selection refresh, and regression tests for multiple-chat deletion and UI synchronisation. Do not claim the visible stale-row symptom is fixed until the Windows UI test passes.
