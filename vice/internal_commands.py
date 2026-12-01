@@ -30,7 +30,7 @@ def parse_internal_command(request: str):
     for pattern in _RENAMERS:
         match = pattern.match(text)
         if match:
-            title = match.group(1).strip().strip("\"' .")
+            title = (match.group(1) or "").strip().strip("\\\"' .")
             return InternalCommand("rename_chat", title[:100]) if title else InternalCommand("rename_chat")
 
     rules = (
