@@ -5,6 +5,7 @@ This section tracks the conversational-intelligence and voice-first phases from 
 ## Phase 2 — Conversational intelligence
 
 ### Implemented in this branch
+- Three response modes: Quick always uses the fast model, Auto routes by request complexity, and Think always prefers the reasoning model.
 - Quick-first model selection: everyday requests prefer the configured fast local model.
 - Conservative automatic reasoning-model routing for longer or explicitly complex requests.
 - Explicit Think mode always prefers the configured reasoning model, even for short requests.
@@ -39,6 +40,7 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Verify Piper playback, voice switching while speaking, Windows fallback, audio-device loss/recovery, wake-word interruption/rearming and microphone permissions on the target PC.
 - Verify Piper installation on the target Python version and measure CPU/GPU use and response latency.
 - Voice model files are downloaded separately from source code. Review each upstream model card/license before redistribution.
+- The Piper Python package is GPL-3.0-or-later; review its package license before redistributing VICE with Piper bundled.
 
 ## Verification rule
 
