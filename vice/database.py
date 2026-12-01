@@ -458,7 +458,7 @@ def data_inventory():
     from pathlib import Path
     path = database_path()
     tables = (
-        "messages", "audit_events", "paired_devices", "request_nonces",
+        "messages", "conversations", "audit_events", "paired_devices", "request_nonces",
         "user_memories", "reminders", "recurring_reminders", "task_runs", "task_steps",
     )
     counts = {}
