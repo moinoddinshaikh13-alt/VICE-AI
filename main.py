@@ -14,7 +14,7 @@ from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest, looks_like_action_request
 from vice.apps import discover_applications
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
-from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_STYLES
+from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
@@ -821,7 +821,7 @@ class ViceApp:
         )
         self._preview_speech = controller
         self.voice_status_var.set(f"Previewing {profile['display_name']}...")
-        controller.speak(SAMPLE_TEXT)
+        controller.speak(VOICE_SAMPLE_TEXTS.get(profile.get("language", "English"), SAMPLE_TEXT))
 
     def _finish_voice_preview(self, controller):
         if getattr(self, "_preview_speech", None) is controller:
