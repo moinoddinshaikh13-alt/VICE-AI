@@ -348,11 +348,10 @@ class ViceApp:
         self.stage = stage
         stage.grid_rowconfigure(0, weight=1)
         stage.grid_columnconfigure(0, weight=1)
-        stage.grid_columnconfigure(1, weight=0)
 
         hero = tk.Frame(stage, bg="#050806", highlightthickness=1,
                         highlightbackground="#174d35")
-        hero.grid(row=0, column=0, columnspan=2, sticky="nsew")
+        hero.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.hero = hero
         self.orb = JarvisOrb(hero, background="#050806")
         self.orb.pack(fill="both", expand=True, padx=8, pady=(5, 0))
@@ -376,9 +375,11 @@ class ViceApp:
                    command=self._close_response_panel).pack(side="right", padx=3, pady=2)
         self.response_transcript = JarvisTranscript(self.response_panel, background="#08120C")
         self.response_transcript.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.response_panel.grid_remove()
+        self.response_panel.place_forget()
         self.response_panel_visible = False
         self.response_panel_dismissed = False
+        self._split_progress = 0.0
+        self._split_animation_after = None
 
         self.live_activity_var = tk.StringVar(value='Say "VICE" followed by your task, or press Listen.')
         self.action_confirm_var = tk.StringVar(value="READY")
@@ -783,26 +784,51 @@ class ViceApp:
             f"{vram_used:.0f} / {vram_total:.0f} MB" if vram_used is not None and vram_total else "Unavailable"
         )
 
+    def _animate_workspace_split(self, target):
+        if self._split_animation_after is not None:
+            try:
+                self.root.after_cancel(self._split_animation_after)
+            except tk.TclError:
+                pass
+            self._split_animation_after = None
+        start = self._split_progress
+        steps = 9
+
+        def frame(index):
+            progress = start + (target - start) * (index / steps)
+            self._split_progress = progress
+            left_width = 1.0 - (0.5 * progress)
+            right_x = left_width
+            right_width = 0.5 * progress
+            self.hero.place_configure(relx=0, rely=0, relwidth=left_width, relheight=1)
+            if progress > 0 or target > 0:
+                self.response_panel.place(
+                    relx=right_x, rely=0, relwidth=right_width, relheight=1,
+                    x=8 if progress > 0 else 0
+                )
+                self.response_panel.lift()
+            if index < steps:
+                self._split_animation_after = self.root.after(18, frame, index + 1)
+            else:
+                self._split_animation_after = None
+                self._split_progress = target
+                if target == 0:
+                    self.response_panel.place_forget()
+                    self.response_panel_visible = False
+
+        frame(0)
+
     def _show_response_panel(self):
         if getattr(self, "chat_window", None) and self.chat_window and self.chat_window.winfo_exists():
             return
         if getattr(self, "response_panel_dismissed", False):
             return
-        if not getattr(self, "response_panel_visible", False):
-            self.hero.grid_configure(column=0, columnspan=1)
-            self.stage.grid_columnconfigure(0, weight=1)
-            self.stage.grid_columnconfigure(1, weight=1)
-            self.response_panel.grid(row=0, column=1, sticky="nsew", padx=(8, 0))
-            self.response_panel_visible = True
-            self.response_panel.lift()
+        self.response_panel_visible = True
+        self._animate_workspace_split(1.0)
 
     def _hide_response_panel(self):
-        if getattr(self, "response_panel_visible", False):
-            self.response_panel.grid_remove()
-            self.hero.grid_configure(column=0, columnspan=2)
-            self.stage.grid_columnconfigure(0, weight=1)
-            self.stage.grid_columnconfigure(1, weight=0)
-            self.response_panel_visible = False
+        if getattr(self, "response_panel_visible", False) or self._split_progress > 0:
+            self._animate_workspace_split(0.0)
 
     def _close_response_panel(self):
         self.response_panel_dismissed = True
