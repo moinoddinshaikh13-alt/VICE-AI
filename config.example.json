@@ -15,6 +15,7 @@
   "voice_id": "",
   "voice_engine": "auto",
   "piper_voice_id": "en_US-amy-medium",
+  "response_mode": "auto",
   "fast_model": "qwen3:4b",
   "reasoning_model": "qwen3:4b",
   "semantic_memory_enabled": false,
