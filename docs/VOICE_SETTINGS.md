@@ -46,6 +46,8 @@ This section tracks the conversational-intelligence and voice-first phases from 
 - Verify Piper playback, voice switching while speaking, Windows fallback, audio-device loss/recovery, wake-word interruption/rearming and microphone permissions on the target PC.
 - Verify Piper installation on the target Python version and measure CPU/GPU use and response latency.
 - Voice model files are downloaded separately from source code. Review each upstream model card/license before redistribution.
+- Upstream catalogue: https://github.com/hawkhai/piper-tts/blob/main/docs/VOICES.md
+- Model repository and per-voice cards: https://huggingface.co/rhasspy/piper-voices
 - The Piper Python package is GPL-3.0-or-later; review its package license before redistributing VICE with Piper bundled.
 
 ## Verification rule
