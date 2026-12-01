@@ -18,6 +18,7 @@ from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, V
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
+from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
 from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows
 from vice.workflow_recovery import assess_workflow_recovery
@@ -3081,11 +3082,30 @@ New in 0.19.0:
             except Exception: self._append("Vice", "Usage: /cancelrepeat <id>")
         elif command == "/remind":
             try:
-                due, content = [x.strip() for x in arg.split("|", 1)]
+                schedule_text, content = [x.strip() for x in arg.split("|", 1)]
+                if not content:
+                    raise ValueError("Reminder text cannot be empty.")
+                schedule = parse_schedule(schedule_text)
+                due = schedule["due_at"]
+                preview = (
+                    f"Save this local reminder?\n\n"
+                    f"When: {schedule['local_display']}\n"
+                    f"Timezone: {schedule['timezone']}\n"
+                    f"Reminder: {content[:500]}\n\n"
+                    "VICE will notify you while the desktop app is running."
+                )
+                if not messagebox.askyesno("Confirm reminder", preview):
+                    self._append("Vice", "Reminder was not saved.")
+                    return
                 rid = add_reminder(content, due)
-                self._append("Vice", f"Reminder #{rid} saved locally for {due}.")
+                self._append("Vice", f"Reminder #{rid} saved locally for {schedule['local_display']}.")
             except Exception as exc:
-                self._append("Vice", f"Usage: /remind 2026-11-28T09:00:00+05:30 | Submit assignment\n{exc}")
+                self._append(
+                    "Vice",
+                    "Usage: /remind in 20 minutes | Submit assignment\n"
+                    "Or: /remind tomorrow at 9am | Submit assignment\n"
+                    "Or use an ISO date/time with timezone offset.\n" + str(exc)
+                )
         elif command == "/reminders":
             items = list_reminders()
             self._append("Vice", "\n".join(f"#{x['id']} [{x['status']}] {x['due_at']} — {x['content']}" for x in items) if items else "No reminders.")
