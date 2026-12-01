@@ -292,9 +292,12 @@ class ViceApp:
         )
         self.think_menu_entry = more_menu
         self.response_mode_var = tk.StringVar(value=self.response_mode)
-        more_menu.add_command(label="Quick mode", command=lambda: self._set_response_mode("quick"))
-        more_menu.add_command(label="Auto mode", command=lambda: self._set_response_mode("auto"))
-        more_menu.add_command(label="Think mode", command=lambda: self._set_response_mode("think"))
+        more_menu.add_radiobutton(label="Quick mode", variable=self.response_mode_var, value="quick",
+                                  command=lambda: self._set_response_mode("quick"))
+        more_menu.add_radiobutton(label="Auto mode", variable=self.response_mode_var, value="auto",
+                                  command=lambda: self._set_response_mode("auto"))
+        more_menu.add_radiobutton(label="Think mode", variable=self.response_mode_var, value="think",
+                                  command=lambda: self._set_response_mode("think"))
         more_menu.add_command(label="Unload VRAM (planned)",
             command=lambda: self._show_coming_soon("VRAM/model unloading"))
         button(header_right, "⋯", lambda: more_menu.tk_popup(
