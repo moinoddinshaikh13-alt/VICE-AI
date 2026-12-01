@@ -571,22 +571,219 @@ class ViceApp:
         self._monitor_after_id = self.root.after(900, self._poll_system_monitor)
 
     def _toggle_sidebar(self):
-        if self.sidebar.winfo_width() > 100:
+        if not self.sidebar_collapsed:
+            self.sidebar_nav.pack_forget()
+            self.sidebar_recent_header.pack_forget()
+            self.sidebar_recent_wrap.pack_forget()
+            self.sidebar_toggles.pack_forget()
             self.sidebar.configure(width=72)
-            self.sidebar.grid_propagate(False)
-            for child in self.sidebar.winfo_children():
-                if child.winfo_exists():
-                    child.grid_remove() if child.winfo_manager() == "grid" else None
+            self.sidebar_compact_frame.pack(fill="both", expand=True, pady=12)
             self.sidebar_collapsed = True
-            self._show_coming_soon("Sidebar expansion")
         else:
+            self.sidebar_compact_frame.pack_forget()
             self.sidebar.configure(width=238)
+            self.sidebar_toggles.pack(fill="x", side="bottom", padx=9, pady=10)
+            self.sidebar_nav.pack(fill="x", padx=12, pady=(16, 8))
+            self.sidebar_recent_header.pack(fill="x", padx=14, pady=(15, 5))
+            self.sidebar_recent_wrap.pack(fill="both", expand=True, padx=10, pady=(0, 8))
             self.sidebar_collapsed = False
-            self._show_coming_soon("Sidebar layout refresh")
 
-    def _set_assistant_mode(self,mode,caption=None):
-        if hasattr(self,"orb"): self.orb.set_mode(mode)
-        if caption and hasattr(self,"hero_caption"): self.hero_caption.configure(text=caption)
+    def _show_voice_core(self):
+        if hasattr(self, "status"):
+            self.status.set(f"● LOCAL  ·  {self.active_model}")
+        if self.chat_window and self.chat_window.winfo_exists():
+            self.chat_window.lift()
+
+    def _new_chat_from_sidebar(self):
+        self._open_chats()
+        self._new_conversation()
+
+    def _select_recent_chat(self, _event=None):
+        if self.busy or not hasattr(self, "recent_chat_listbox"):
+            return
+        selection = self.recent_chat_listbox.curselection()
+        items = getattr(self, "_recent_chat_rows", [])
+        if not selection or selection[0] >= len(items):
+            return
+        self.current_conversation_id = items[selection[0]]["id"]
+        self._open_chats()
+        self._refresh_chat_list()
+        self._load_history()
+
+    def _submit_voice_command(self):
+        if not hasattr(self, "voice_command_entry"):
+            return
+        message = self.voice_command_entry.get().strip()
+        if not message:
+            return
+        self.voice_command_entry.delete(0, "end")
+        self._send(message)
+
+    def _show_coming_soon(self, feature):
+        message = f"{feature} is visible in the VICE workspace; its runtime integration is planned."
+        if hasattr(self, "status"):
+            self.status.set("UI READY  ·  INTEGRATION PENDING")
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set(message)
+
+    def _toggle_system_monitor(self):
+        self.monitor_visible = not self.monitor_visible
+        if self.monitor_visible:
+            self.monitor_panel.place(relx=1.0, x=-14, y=12, anchor="ne")
+            self.monitor_panel.lift()
+        else:
+            self.monitor_panel.place_forget()
+
+    def _toggle_device_drawer(self):
+        self.drawer_visible = not getattr(self, "drawer_visible", False)
+        if self.drawer_visible:
+            self.right_drawer.grid()
+            self.right_drawer.tkraise()
+        else:
+            self.right_drawer.grid_remove()
+
+    def _refresh_model_options(self):
+        if getattr(self, "_model_refresh_running", False):
+            return
+        self._model_refresh_running = True
+
+        def worker():
+            try:
+                models = self.client.available_models()
+            except Exception:
+                models = set()
+            try:
+                self.root.after(0, self._apply_model_options, models)
+            except Exception:
+                self._model_refresh_running = False
+
+        threading.Thread(target=worker, name="VICE-ModelList", daemon=True).start()
+
+    def _apply_model_options(self, models):
+        self._model_refresh_running = False
+        if not self.root.winfo_exists():
+            return
+        models = {str(model) for model in (models or set()) if str(model).strip()}
+        self.available_models = models
+        if models:
+            values = sorted(models)
+            if self.active_model not in values:
+                values.insert(0, self.active_model)
+            self.model_selector.configure(values=values)
+            self.ollama_status_var.set(f"OLLAMA CONNECTED  ·  {len(models)} LOCAL MODELS")
+        else:
+            self.model_selector.configure(values=[self.active_model])
+            self.ollama_status_var.set("OLLAMA NOT REACHABLE  ·  CHECK LOCAL SERVICE")
+        self.model_selector_var.set(self.active_model)
+
+    def _on_model_selected(self, _event=None):
+        selected = self.model_selector_var.get().strip()
+        if self.busy:
+            self.model_selector_var.set(self.active_model)
+            self._show_coming_soon("Model switching while a response is running")
+            return
+        if selected not in self.available_models:
+            self.model_selector_var.set(self.active_model)
+            self._show_coming_soon("The selected model is not installed locally")
+            return
+        self.client.model = selected
+        self.active_model = selected
+        self.model_state_var.set(selected)
+        self.status.set(f"● LOCAL  ·  {selected}")
+        self._show_coming_soon(f"Model changed to {selected}")
+
+    def _poll_system_monitor(self):
+        if not getattr(self, "_monitor_worker_running", False):
+            self._monitor_worker_running = True
+
+            def worker():
+                try:
+                    snapshot = self.system_monitor.snapshot()
+                except Exception as exc:
+                    snapshot = {"error": type(exc).__name__}
+                try:
+                    self.root.after(0, self._apply_system_snapshot, snapshot)
+                except Exception:
+                    self._monitor_worker_running = False
+
+            threading.Thread(target=worker, name="VICE-SystemMonitor", daemon=True).start()
+        try:
+            self._monitor_after_id = self.root.after(2500, self._poll_system_monitor)
+        except tk.TclError:
+            self._monitor_after_id = None
+
+    def _apply_system_snapshot(self, snapshot):
+        self._monitor_worker_running = False
+        if not self.root.winfo_exists():
+            return
+        if not isinstance(snapshot, dict):
+            return
+        self._last_system_snapshot = snapshot
+        if snapshot.get("error"):
+            self.monitor_status_var.set(f"METRICS UNAVAILABLE  ·  {snapshot['error']}")
+            return
+
+        def percent(value):
+            return None if value is None else max(0.0, min(100.0, float(value)))
+
+        def display_percent(value):
+            return "N/A" if value is None else f"{value:.0f}%"
+
+        values = {
+            "cpu": percent(snapshot.get("cpu_percent")),
+            "gpu": percent(snapshot.get("gpu_percent")),
+            "ram": percent(snapshot.get("ram_percent")),
+            "vram": percent(snapshot.get("vram_percent")),
+        }
+        for key, value in values.items():
+            self.monitor_vars[key].set(display_percent(value))
+            self.monitor_bars[key].configure(value=value or 0)
+
+        down = snapshot.get("download_mbps")
+        up = snapshot.get("upload_mbps")
+        if down is None or up is None:
+            self.network_var.set("↓ Sampling...     ↑ Sampling...")
+        else:
+            self.network_var.set(f"↓ {down:.1f} Mbps     ↑ {up:.1f} Mbps")
+        self.monitor_status_var.set("LIVE  ·  REFRESHES EVERY 2.5 SECONDS")
+
+        device = snapshot.get("device_name") or "Unknown device"
+        os_name = snapshot.get("os_name") or "Unknown OS"
+        cpu_name = snapshot.get("cpu_name") or "Not reported"
+        gpu_name = snapshot.get("gpu_name") or "GPU telemetry unavailable"
+        ram_total = snapshot.get("ram_total_gb")
+        ram_used = snapshot.get("ram_used_gb")
+        vram_total = snapshot.get("vram_total_mb")
+        vram_used = snapshot.get("vram_used_mb")
+
+        self.device_badge_var.set(f"{device}  ·  {gpu_name}")
+        self.device_info_vars["device"].set(device)
+        self.device_info_vars["os"].set(os_name)
+        self.device_info_vars["cpu"].set(cpu_name)
+        self.device_info_vars["gpu"].set(gpu_name)
+        self.device_info_vars["ram"].set(
+            f"{ram_used:.1f} / {ram_total:.1f} GB" if ram_used is not None and ram_total else "Unavailable"
+        )
+        self.device_info_vars["vram"].set(
+            f"{vram_used:.0f} / {vram_total:.0f} MB" if vram_used is not None and vram_total else "Unavailable"
+        )
+
+    def _set_assistant_mode(self, mode, caption=None):
+        if hasattr(self, "orb"):
+            self.orb.set_mode(mode)
+        if caption and hasattr(self, "hero_caption"):
+            self.hero_caption.configure(text=caption)
+        if hasattr(self, "pipeline_labels"):
+            active_index = {"idle": 0, "listening": 1, "thinking": 2, "speaking": 3}.get(mode, 0)
+            for index, label in enumerate(self.pipeline_labels):
+                active = index == active_index
+                label.configure(
+                    bg="#103b29" if active else "#101a13",
+                    fg="#00ff88" if active else "#81958a",
+                    highlightbackground="#00ff88" if active else "#172b1e",
+                )
+        if hasattr(self, "action_confirm_var"):
+            self.action_confirm_var.set(mode.upper())
 
     def _quick_command(self, command):
         if self.busy:
