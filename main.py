@@ -212,8 +212,10 @@ class ViceApp:
         brand.pack(side="left", padx=(7, 12), pady=7)
         tk.Label(brand, text="VICE AI", bg="#0b120d", fg="#f0fff5",
                  font=("JetBrains Mono", 12, "bold")).pack(anchor="w")
-        tk.Label(brand, text="VOICE-ACTIVATED WORKSPACE", bg="#0b120d", fg="#71877a",
-                 font=("JetBrains Mono", 7)).pack(anchor="w")
+        self.brand_tagline = tk.Label(brand, text="VOICE-ACTIVATED WORKSPACE",
+                                        bg="#0b120d", fg="#71877a",
+                                        font=("JetBrains Mono", 7))
+        self.brand_tagline.pack(anchor="w")
 
         self.wake_badge_var = tk.StringVar(value="● WAKE: OFF")
         self.wake_badge = tk.Label(header_left, textvariable=self.wake_badge_var,
@@ -246,10 +248,12 @@ class ViceApp:
         metrics.pack(side="left", fill="both", expand=True, padx=5)
         self.header_metric_vars = {}
         self.header_metric_bars = {}
+        self.header_metric_cards = []
         for key, title in (("cpu", "CPU"), ("gpu", "GPU"), ("ram", "RAM"), ("vram", "VRAM")):
             card = tk.Frame(metrics, bg="#101a13", highlightthickness=1,
                             highlightbackground="#174d35")
             card.pack(side="left", fill="y", padx=2, pady=7)
+            self.header_metric_cards.append(card)
             value_var = tk.StringVar(value="--")
             self.header_metric_vars[key] = value_var
             line = tk.Frame(card, bg="#101a13")
@@ -263,9 +267,12 @@ class ViceApp:
             bar.pack(fill="x", padx=5, pady=(1, 4))
             self.header_metric_bars[key] = bar
         self.header_network_var = tk.StringVar(value="↓ --  ↑ --")
-        tk.Label(metrics, textvariable=self.header_network_var, bg="#0b120d",
-                 fg="#9bffc7", font=("JetBrains Mono", 7, "bold"),
-                 padx=4).pack(side="left", padx=2)
+        self.header_network_label = tk.Label(
+            metrics, textvariable=self.header_network_var, bg="#0b120d",
+            fg="#9bffc7", font=("JetBrains Mono", 7, "bold"), padx=4
+        )
+        self.header_network_label.pack(side="left", padx=2)
+        self.root.bind("<Configure>", self._adapt_header_to_window, add="+")
         more_menu = tk.Menu(
             self.root, tearoff=False, bg="#0b120d", fg="#c8d8ce",
             activebackground="#174d35", activeforeground="#00ff88",
@@ -562,6 +569,33 @@ class ViceApp:
         self._refresh_chat_list()
         self._refresh_model_options()
         self._monitor_after_id = self.root.after(1000, self._poll_system_monitor)
+
+    def _adapt_header_to_window(self, event):
+        if getattr(event, "widget", None) is not self.root:
+            return
+        narrow = event.width < 900
+        if narrow:
+            if self.brand_tagline.winfo_manager():
+                self.brand_tagline.pack_forget()
+            self.wake_badge_var.set("WAKE")
+            if self.header_network_label.winfo_manager():
+                self.header_network_label.pack_forget()
+            for bar in self.header_metric_bars.values():
+                bar.configure(length=32)
+            for card in self.header_metric_cards:
+                card.pack_configure(padx=1)
+        else:
+            if not self.brand_tagline.winfo_manager():
+                self.brand_tagline.pack(anchor="w")
+            self.wake_badge_var.set(
+                "● WAKE: ON" if getattr(self, "wake_enabled", False) else "● WAKE: OFF"
+            )
+            if not self.header_network_label.winfo_manager():
+                self.header_network_label.pack(side="left", padx=2)
+            for bar in self.header_metric_bars.values():
+                bar.configure(length=48)
+            for card in self.header_metric_cards:
+                card.pack_configure(padx=2)
 
     def _toggle_sidebar(self):
         if not self.sidebar_collapsed:
