@@ -1196,10 +1196,15 @@ class ViceApp:
         if self.entry:
             self.entry.delete("1.0", "end")
         self.pending_user_request = message
+        if not (self.chat and self.chat_window and self.chat_window.winfo_exists()):
+            self.response_transcript.clear()
+        self._append("You", message)
+        add_message("user", message, self.pending_conversation_id)
+        self._refresh_chat_list()
         if getattr(self, "_pending_chat_rename", False):
             self._pending_chat_rename = False
             title = message.strip().strip('"\\' ')
-            title = re.sub(r"^(?:call it|name it|title it)\\s+", "", title, flags=re.I).strip()
+            title = re.sub(r"^(?:call it|name it|title it)\s+", "", title, flags=re.I).strip()
             if title:
                 try:
                     if database.rename_conversation(self.current_conversation_id, title[:100]):
@@ -1216,11 +1221,6 @@ class ViceApp:
         if internal:
             self._handle_internal_command(internal)
             return
-        if not (self.chat and self.chat_window and self.chat_window.winfo_exists()):
-            self.response_transcript.clear()
-        self._append("You", message)
-        add_message("user", message, self.pending_conversation_id)
-        self._refresh_chat_list()
         if message.startswith("/"):
             self._command(message)
             return
