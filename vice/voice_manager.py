@@ -232,7 +232,8 @@ class VoiceManager:
                  if item["engine"] == "windows"
                  and ("india" in item["display_name"].lower()
                       or "indian" in item["display_name"].lower()
-                      or "en-in" in item.get("language", "").lower())),
+                      or "en-in" in item.get("language", "").lower()
+                      or "heera" in item["display_name"].lower())),
                 None,
             )
         if "indian" in value and "accent" in value:
