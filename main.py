@@ -364,7 +364,8 @@ class ViceApp:
         self.orb.pack(fill="both", expand=True, padx=8, pady=(5, 0))
         self.hero_caption = tk.Label(
             hero, text='VICE IS READY  ·  SAY "VICE" OR PRESS LISTEN',
-            bg="#050806", fg="#79dba5", font=("JetBrains Mono", 8, "bold")
+            bg="#050806", fg="#79dba5", font=("JetBrains Mono", 8, "bold"),
+            justify="center", wraplength=520
         )
         self.hero_caption.pack(pady=(0, 9))
 
@@ -855,6 +856,9 @@ class ViceApp:
             right_x = left_width
             right_width = 0.5 * progress
             self.hero.place_configure(relx=0, rely=0, relwidth=left_width, relheight=1)
+            self.hero_caption.configure(
+                wraplength=max(180, int(self.stage.winfo_width() * left_width - 28))
+            )
             if progress > 0 or target > 0:
                 self.response_panel.place(
                     relx=right_x, rely=0, relwidth=right_width, relheight=1,
