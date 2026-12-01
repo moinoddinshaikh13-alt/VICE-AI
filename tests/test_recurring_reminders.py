@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -84,7 +85,7 @@ class RecurringReminderControlsTests(unittest.TestCase):
 
     def test_initialize_adds_paused_at_to_legacy_recurring_table(self):
         legacy_path = Path(self.temp.name) / "legacy.db"
-        with sqlite3.connect(legacy_path) as db:
+        with closing(sqlite3.connect(legacy_path)) as db:
             db.execute("""
                 CREATE TABLE recurring_reminders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -96,9 +97,10 @@ class RecurringReminderControlsTests(unittest.TestCase):
                     last_delivered_at TEXT
                 )
             """)
+            db.commit()
         with patch.object(database, "database_path", return_value=legacy_path):
             database.initialize()
-            with sqlite3.connect(legacy_path) as db:
+            with closing(sqlite3.connect(legacy_path)) as db:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(recurring_reminders)")}
         self.assertIn("paused_at", columns)
 
