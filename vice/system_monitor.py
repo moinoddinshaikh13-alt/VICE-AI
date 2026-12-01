@@ -118,7 +118,8 @@ class SystemMonitor:
         """Return current device identity, CPU/RAM/GPU and network-rate values."""
         p = self._psutil
         result = {
-            "device_name": self._device_name(),\n            "hostname": platform.node() or "Unknown host",
+            "device_name": self._device_name(),
+            "hostname": platform.node() or "Unknown host",
             "os_name": f"{platform.system()} {platform.release()}".strip(),
             "cpu_name": self._cpu_name(),
             "cpu_cores": os.cpu_count(),
