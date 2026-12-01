@@ -36,7 +36,9 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
         "open_application": r"\b(?:open|launch|start)\b",
         "search_files": r"\b(?:find|search(?:\s+for)?|locate)\b",
         "read_file": r"\bread\b",
+        "open_url": r"\b(?:open|visit|go to|navigate to)\b",
         "browser_open_url": r"\b(?:open|visit|go to|navigate to)\b",
+        "read_public_webpage": r"\b(?:read|fetch)\b",
         "browser_read_page": r"\b(?:read|fetch)\b",
     }.get(str(operation or "").strip().lower())
     if not verbs:

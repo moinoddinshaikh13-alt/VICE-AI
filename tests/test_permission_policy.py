@@ -29,6 +29,8 @@ class PermissionPolicyTests(unittest.TestCase):
             ("Please open Notepad", "open_application", "Notepad"),
             ("Find my resume PDF", "search_files", "resume"),
             ("Read C:/Users/Test/notes.txt", "read_file", "C:/Users/Test/notes.txt"),
+            ("Open https://example.com", "open_url", "https://example.com"),
+            ("Fetch https://example.com", "read_public_webpage", "https://example.com"),
             ("Open https://example.com", "browser_open_url", "https://example.com"),
             ("Fetch https://example.com", "browser_read_page", "https://example.com"),
         )
