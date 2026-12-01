@@ -168,6 +168,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
             with (
                 patch("vice.diagnostics.CONFIG_PATH", config_path),
                 patch("vice.diagnostics.ROOT", root),
+                patch.dict("os.environ", {"LOCALAPPDATA": str(root)}),
                 patch("vice.diagnostics.inspect_voice_setup", return_value=voice),
                 patch("vice.diagnostics.sys.platform", "win32"),
                 patch("vice.diagnostics.importlib.util.find_spec", return_value=object()),
