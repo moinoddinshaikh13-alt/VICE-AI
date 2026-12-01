@@ -847,7 +847,9 @@ class ViceApp:
         steps = 9
 
         def frame(index):
-            progress = start + (target - start) * (index / steps)
+            fraction = index / steps
+            eased = 1 - ((1 - fraction) ** 3)
+            progress = start + (target - start) * eased
             self._split_progress = progress
             left_width = 1.0 - (0.5 * progress)
             right_x = left_width
