@@ -65,6 +65,8 @@ class ViceApp:
         self.send_btn = None
         self.chat_listbox = None
         self.pending_conversation_id = self.current_conversation_id
+        self._stream_buffer = ""
+        self._streaming_active = False
         self.client = OllamaClient(
             self.cfg["ollama_base_url"], self.cfg["model"],
             self.cfg.get("request_timeout_seconds", 180)
@@ -416,23 +418,38 @@ class ViceApp:
                 "requires an available internet/search capability; never pretend to have checked live data. "
                 "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools."
             )
-            if self.chat and self.chat_window and self.chat_window.winfo_exists():
-                self.root.after(0, self.chat.begin_stream_message)
+            self.root.after(0, self._begin_stream_response)
             answer = self.client.chat_stream(
                 recent_messages(24, self.pending_conversation_id),
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
                 + ("\n\n" + planner_note if planner_note else ""),
-                lambda chunk: self.root.after(0, self.chat.append_stream_message, chunk)
-                if self.chat and self.chat_window and self.chat_window.winfo_exists() else None,
+                lambda chunk: self.root.after(0, self._receive_stream_chunk, chunk),
             )
             self.root.after(0, self._finish_answer, answer, True)
         except Exception as exc:
             self.root.after(0, self._finish_answer, f"I couldn't safely interpret that request. No action was taken. {exc}")
 
+    def _begin_stream_response(self):
+        self._stream_buffer = ""
+        self._streaming_active = True
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self.chat.begin_stream_message()
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set("VICE is thinking...")
+
+    def _receive_stream_chunk(self, chunk):
+        self._stream_buffer += str(chunk)
+        if self.chat and self.chat_window and self.chat_window.winfo_exists():
+            self.chat.append_stream_message(chunk)
+        if hasattr(self, "live_activity_var"):
+            self.live_activity_var.set("VICE: " + self._stream_buffer[-1200:])
+
     def _finish_answer(self, answer, already_displayed=False):
-        if already_displayed and self.chat and self.chat_window and self.chat_window.winfo_exists():
-            self.chat.finish_stream_message()
-            if answer:
+        if self._streaming_active:
+            if self.chat and self.chat_window and self.chat_window.winfo_exists():
+                self.chat.finish_stream_message()
+            self._streaming_active = False
+            if not already_displayed:
                 self._append("Vice", answer)
         else:
             self._append("Vice", answer)
@@ -1914,7 +1931,8 @@ New in 0.19.0:
     def _finish_summary(self, answer):
         self._append("Vice", answer)
         self.last_answer = answer
-        add_message("assistant", answer)
+        add_message("assistant", answer, self.pending_conversation_id)
+        self._refresh_chat_list()
         if self.pending_summary_workflow_id:
             summary_failed = answer.startswith(("Could not reach Ollama", "Ollama returned"))
             record_step(
