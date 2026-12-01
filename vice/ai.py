@@ -85,11 +85,12 @@ class OllamaClient:
         except (requests.RequestException, ValueError, TypeError, AttributeError):
             return set()
 
-    def chat(self, messages, system_prompt):
+    def chat(self, messages, system_prompt, think=False):
         payload = {
             "model": self.model,
             "stream": False,
             "keep_alive": "10m",
+            "think": bool(think),
             "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages
         }
         try:
@@ -107,14 +108,15 @@ class OllamaClient:
         except (KeyError, ValueError) as exc:
             raise OllamaError("Ollama returned an unexpected response.") from exc
 
-    def chat_stream(self, messages, system_prompt, on_chunk):
+    def chat_stream(self, messages, system_prompt, on_chunk, think=False):
         """Stream local Ollama tokens so the UI can show the first words immediately."""
         payload = {
             "model": self.model,
             "stream": True,
             "keep_alive": "10m",
+            "think": bool(think),
             "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages,
-            "options": {"num_predict": 512},
+            "options": {"num_predict": 1024 if think else 512},
         }
         parts = []
         try:
