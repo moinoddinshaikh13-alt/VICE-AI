@@ -587,18 +587,20 @@ class ViceApp:
             if self.brand_tagline.winfo_manager():
                 self.brand_tagline.pack_forget()
             self._set_wake_badge(getattr(self, "wake_enabled", False))
-            if self.header_network_label.winfo_manager():
-                self.header_network_label.pack_forget()
+            self.header_network_label.configure(
+                font=("JetBrains Mono", 6, "bold"), padx=1
+            )
             for bar in self.header_metric_bars.values():
-                bar.configure(length=32)
+                bar.configure(length=24)
             for card in self.header_metric_cards:
-                card.pack_configure(padx=1)
+                card.pack_configure(padx=0)
         else:
             if not self.brand_tagline.winfo_manager():
                 self.brand_tagline.pack(anchor="w")
             self._set_wake_badge(getattr(self, "wake_enabled", False))
-            if not self.header_network_label.winfo_manager():
-                self.header_network_label.pack(side="left", padx=2)
+            self.header_network_label.configure(
+                font=("JetBrains Mono", 7, "bold"), padx=4
+            )
             for bar in self.header_metric_bars.values():
                 bar.configure(length=48)
             for card in self.header_metric_cards:
