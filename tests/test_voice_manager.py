@@ -98,8 +98,9 @@ class VoiceManagerTests(unittest.TestCase):
     def test_indian_english_is_not_misrepresented_as_hindi(self):
         with tempfile.TemporaryDirectory() as root:
             manager = VoiceManager(root)
-            self.assertIsNone(manager.find_profile("Indian accent"))
-            hindi = manager.find_profile("Hindi")
+            with patch.object(manager, "_windows_voices", return_value=[]):
+                self.assertIsNone(manager.find_profile("Indian accent"))
+                hindi = manager.find_profile("Hindi")
         self.assertEqual(hindi["language"], "Hindi")
 
     def test_indian_language_aliases_resolve_to_the_correct_language(self):
