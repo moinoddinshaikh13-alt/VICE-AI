@@ -613,3 +613,19 @@ See docs/VOICE_SETTINGS.md, docs/PHASE2_3_STATUS.md and docs/PHASE2_3_ACCEPTANCE
 
 PR: https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/13
 CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997 and https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761905405
+
+
+## 0.81.0-dev — Integrated Phase 1–8 completion workstream
+
+- [x] Create a dedicated integrated completion branch from PR #14 head: `feature/phase1-8-integrated-completion`.
+- [x] Establish `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` with the exact current 10-phase roadmap order, full Phase 1–8 execution scope, the three separate requirements (Electron, background operation, Windows installation/packaging), integration ledger and completion gates.
+- [x] Confirm PR #14's final GitHub Actions run completed successfully, including all 13 jobs: Python Linux/Windows matrix, SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOM, Windows clean-install and package gate.
+- [x] Record that PR #9's risk-based permission engine is a sibling branch and is not included in the PR #12–#14 ancestry; deliberate integration is required.
+- [ ] Reconcile every original-plan requirement and every historical task/bug into the current 10-phase roadmap; do not drop or silently narrow requirements.
+- [ ] Integrate and regression-test all open PR work (#7–#14), including PR #9 permission controls, without overwriting working features.
+- [ ] Complete implementation and integrated validation for Phases 1–8 and all three separate requirements.
+- [ ] Complete supervised Windows/Android device acceptance and independent security review before release claims.
+
+Execution branch: `feature/phase1-8-integrated-completion` (based on PR #14 head `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1`).
+PR #14 CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46763522616
+Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md)
