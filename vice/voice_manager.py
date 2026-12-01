@@ -68,6 +68,14 @@ PIPER_VOICES = {
 }
 
 SAMPLE_TEXT = "Hello, I'm VICE. How can I help you today?"
+VOICE_SAMPLE_TEXTS = {
+    "English": SAMPLE_TEXT,
+    "Hindi": "नमस्ते, मैं VICE हूँ। आज मैं आपकी कैसे मदद कर सकता हूँ?",
+    "Malayalam": "നമസ്കാരം, ഞാൻ VICE ആണ്. ഇന്ന് നിങ്ങളെ എങ്ങനെ സഹായിക്കാം?",
+    "Marathi": "नमस्कार, मी VICE आहे. आज मी तुम्हाला कशी मदत करू शकतो?",
+    "Telugu": "నమస్కారం, నేను VICE. ఈ రోజు మీకు ఎలా సహాయం చేయగలను?",
+}
+
 
 # These are delivery presets, not claims of emotional voice cloning.
 VOICE_STYLES = {
