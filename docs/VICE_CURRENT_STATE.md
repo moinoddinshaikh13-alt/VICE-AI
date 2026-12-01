@@ -449,3 +449,10 @@ The Android Gradle debug build and JVM unit tests passed. Linux and Windows pip-
 The SQLCipher encrypted-backup path now supports the actual pinned sqlcipher3 driver without writing a plaintext snapshot file: it copies schema/data into a standard SQLite in-memory database and serializes that memory image. Sensitive paired-device and replay-nonce rows are excluded while required table definitions are retained.
 
 The Phase 1 CI test package is ready for a supervised Stage 7 session. **Stage 7 has not been performed**: no installation on the user's Windows PC, no physical Android pairing, no hardware acceptance, and no independent security review. Database encryption remains OFF by default; do not run `/encryptdb` on a personal live database before the supervised disposable-copy test.
+
+
+## 0.80.0-dev — Phase 1 Applications workspace
+
+The dedicated Applications workspace is implemented on PR #13. The `/apps` command now opens a filterable, scrollable in-app workspace instead of printing the discovery list into the chat transcript. Application launches continue through the existing proposal and PolicyBroker approval path; discovery itself is read-only.
+
+Two UI contract tests cover the dedicated workspace and preservation of the approval path. Both GitHub Actions runs for PR #13 passed all 13 jobs, including Linux and Windows Python validation, Android debug build, dependency/SBOM audits and Windows clean-install/package smoke. Target-Windows visual/runtime acceptance remains pending; this task is not marked fully accepted until that test is performed.
