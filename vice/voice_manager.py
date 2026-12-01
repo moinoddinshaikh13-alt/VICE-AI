@@ -6,6 +6,7 @@ unless install_voice() is explicitly called by the user.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -144,6 +145,57 @@ class VoiceManager:
             raise RuntimeError("Piper did not install the complete voice model and configuration.")
         return model_path
 
+
+    def find_profile(self, query: str) -> dict | None:
+        """Find a profile by exact name, gender, language or supported accent."""
+        value = str(query or "").strip().lower()
+        profiles = self.catalogue()
+        aliases = {
+            "female": "en_US-amy-medium",
+            "female voice": "en_US-amy-medium",
+            "male": "en_US-ryan-medium",
+            "male voice": "en_US-ryan-medium",
+            "american": "en_US-amy-medium",
+            "american accent": "en_US-amy-medium",
+            "british": "en_GB-alba-medium",
+            "british accent": "en_GB-alba-medium",
+            "hindi": "hi_IN-priyamvada-medium",
+        }
+        preferred = aliases.get(value)
+        if preferred:
+            target = f"piper:{preferred}"
+            return next((item for item in profiles if item["id"] == target), None)
+        exact = next(
+            (item for item in profiles if value in {
+                str(item.get("id", "")).lower(),
+                str(item.get("model_id", "")).lower(),
+                str(item.get("name", "")).lower(),
+                str(item.get("display_name", "")).lower(),
+            }),
+            None,
+        )
+        if exact:
+            return exact
+        if "indian" in value and "english" in value:
+            return next(
+                (item for item in profiles
+                 if item["engine"] == "windows"
+                 and ("india" in item["display_name"].lower()
+                      or "indian" in item["display_name"].lower()
+                      or "en-in" in item.get("language", "").lower())),
+                None,
+            )
+        if "indian" in value and "accent" in value:
+            # Piper's India voices in this catalogue speak Hindi, not Indian-accented English.
+            return None
+        return next(
+            (item for item in profiles
+             if value in str(item.get("accent", "")).lower()
+             or value in str(item.get("gender", "")).lower()
+             or value in str(item.get("language", "")).lower()),
+            None,
+        )
+
     def resolve_selection(self, profile_id: str) -> dict:
         profile = next((item for item in self.catalogue() if item["id"] == profile_id), None)
         if not profile:
@@ -161,3 +213,28 @@ class VoiceManager:
             "piper_voice_id": "",
             "voice_id": profile["model_id"],
         }
+
+
+def parse_voice_command(message: str):
+    """Parse only explicit voice-control phrases; ordinary chat is left untouched."""
+    text = str(message or "").strip()
+    lower = text.lower()
+    if re.search(r"\\b(restore|reset|use) (?:the )?(?:default|original) voice\\b", lower):
+        return {"action": "default"}
+    speed = re.search(r"\\bset (?:the )?(?:speaking )?speed to (\\d{2,3})\\b", lower)
+    if speed:
+        return {"action": "rate", "rate": int(speed.group(1))}
+    if re.search(r"\\b(speak|talk) (?:a little )?slower\\b", lower):
+        return {"action": "rate_delta", "delta": -20}
+    if re.search(r"\\b(speak|talk) (?:a little )?faster\\b", lower):
+        return {"action": "rate_delta", "delta": 20}
+    gender = re.search(r"\\b(?:use|switch to|change to) (male|female) voice\\b", lower)
+    if gender:
+        return {"action": "select", "query": gender.group(1)}
+    accent = re.search(r"\\b(?:use|speak in|switch to|change to) (indian|british|american) (?:english )?accent\\b", lower)
+    if accent:
+        return {"action": "select", "query": accent.group(1) + " accent"}
+    voice = re.search(r"\\b(?:change|switch|set|use) (?:your )?voice (?:to|as) (.+)$", text, re.I)
+    if voice:
+        return {"action": "select", "query": voice.group(1).strip(" .!?")}
+    return None
