@@ -42,7 +42,8 @@ def parse_internal_command(request: str):
         (r"^(?:please\s+)?(?:stop|cancel|mute)\s+(?:speaking|speech|voice output)$", "stop_speech"),
         (r"^(?:please\s+)?(?:enable|turn on|switch to)\s+(?:think|think mode|deep thinking)$", "think_on"),
         (r"^(?:please\s+)?(?:disable|turn off|switch to)\s+(?:think|think mode|deep thinking)$", "think_off"),
-        (r"^(?:please\s+)?(?:use|switch to|give me)\s+(?:quick|quick mode|fast mode)\s+(?:answers?)?$", "think_off"),
+        (r"^(?:please\s+)?(?:use|switch to|give me)\s+(?:quick|quick mode|fast mode)\s+(?:answers?)?$", "quick_on"),
+        (r"^(?:please\s+)?(?:use|switch to|enable)\s+(?:auto|auto mode|automatic mode)$", "auto_on"),
     )
     for pattern, action in rules:
         if re.match(pattern, text, re.I):
