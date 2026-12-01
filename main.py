@@ -690,7 +690,7 @@ class ViceApp:
         self.active_model = selected
         self.model_state_var.set(selected)
         self.status.set(f"● LOCAL  ·  {selected}")
-        self._show_coming_soon(f"Model changed to {selected}")
+        self.live_activity_var.set(f"Active local model changed to {selected}.")
 
     def _poll_system_monitor(self):
         if not getattr(self, "_monitor_worker_running", False):
@@ -2430,6 +2430,8 @@ New in 0.19.0:
             self.wake_state_var.set("OFF")
             if hasattr(self, "wake_badge_var"):
                 self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
+                self.wake_badge.configure(fg="#91a69a", bg="#102018")
+            self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
             self.status.set("Wake word OFF · microphone released")
             self._append("Vice", "Wake-word listening stopped. Microphone released.")
             return
@@ -2476,7 +2478,6 @@ New in 0.19.0:
             self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
             self.wake_badge.configure(fg="#91a69a", bg="#102018")
         self.status.set("Wake word OFF · microphone released")
-        self.wake_state_var.set("OFF")
         self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
         self._append("Vice", f"Wake-word listener stopped because of an audio/model error: {error}")
 
