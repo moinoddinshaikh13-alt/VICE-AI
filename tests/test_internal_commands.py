@@ -14,7 +14,9 @@ class InternalCommandTests(unittest.TestCase):
             "open settings": "open_settings",
             "stop speaking": "stop_speech",
             "switch to think mode": "think_on",
-            "give me quick answers": "think_off",
+            "give me quick answers": "quick_on",
+            "use quick mode": "quick_on",
+            "switch to auto mode": "auto_on",
         }
         for phrase, expected in cases.items():
             with self.subTest(phrase=phrase):
