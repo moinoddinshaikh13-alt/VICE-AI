@@ -14,7 +14,7 @@ from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest, looks_like_action_request
 from vice.apps import discover_applications
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
-from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT
+from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_STYLES
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder
@@ -99,6 +99,7 @@ class ViceApp:
             engine_mode=self.cfg.get("voice_engine", "auto"),
             piper_voice_id=self.cfg.get("piper_voice_id", "en_US-amy-medium"),
             piper_models_dir=self.voice_manager.voices_dir,
+            style=self.cfg.get("voice_style", "natural"),
         )
         self.browser = BrowserAutomation()
         self.browser_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vice-browser")
@@ -536,6 +537,16 @@ class ViceApp:
         )
         self.voice_rate_scale.pack(fill="x", padx=7, pady=(0, 3))
         self.voice_rate_scale.bind("<ButtonRelease-1>", self._save_voice_rate)
+        tk.Label(voice_card, text="SPEAKING STYLE", bg="#0b120d", fg="#71877a",
+                 font=("JetBrains Mono", 7)).pack(anchor="w", padx=9, pady=(4, 2))
+        self.voice_style_var = tk.StringVar(value=str(self.cfg.get("voice_style", "natural")).title())
+        self.voice_style_selector = ttk.Combobox(
+            voice_card, textvariable=self.voice_style_var,
+            values=("Natural", "Friendly", "Professional", "Calm"),
+            state="readonly", style="Model.TCombobox", width=31
+        )
+        self.voice_style_selector.pack(fill="x", padx=8, pady=(0, 6))
+        self.voice_style_selector.bind("<<ComboboxSelected>>", self._save_voice_style)
         self.voice_status_var = tk.StringVar(value="Discovering installed voices...")
         tk.Label(voice_card, textvariable=self.voice_status_var, bg="#0b120d",
                  fg="#71877a", font=("Segoe UI", 7), wraplength=250,
@@ -719,6 +730,7 @@ class ViceApp:
                 rate=rate,
                 volume=self.cfg.get("voice_volume", 1.0),
                 piper_models_dir=self.voice_manager.voices_dir,
+                style=self.cfg.get("voice_style", "natural"),
                 **settings,
             )
             if persist:
@@ -756,6 +768,7 @@ class ViceApp:
             engine_mode=settings["voice_engine"],
             piper_voice_id=settings["piper_voice_id"],
             piper_models_dir=self.voice_manager.voices_dir,
+            style=self.cfg.get("voice_style", "natural"),
             on_finished=lambda: self.root.after(0, self._finish_voice_preview, controller),
         )
         self._preview_speech = controller
@@ -794,6 +807,7 @@ class ViceApp:
                 engine_mode=self.cfg.get("voice_engine", "auto"),
                 piper_voice_id=self.cfg.get("piper_voice_id", "en_US-amy-medium"),
                 piper_models_dir=self.voice_manager.voices_dir,
+                style=self.cfg.get("voice_style", "natural"),
             )
             save_config_updates({"voice_rate": rate})
             self.cfg["voice_rate"] = rate
@@ -801,8 +815,35 @@ class ViceApp:
         except Exception as exc:
             self._append("Vice", f"Could not update speaking speed: {exc}")
 
+
+    def _save_voice_style(self, _event=None):
+        style = str(self.voice_style_var.get()).strip().lower()
+        if style not in VOICE_STYLES:
+            style = "natural"
+        try:
+            self.speech.update_settings(
+                rate=int(self.voice_rate_var.get()),
+                volume=self.cfg.get("voice_volume", 1.0),
+                voice_id=self.cfg.get("voice_id", ""),
+                engine_mode=self.cfg.get("voice_engine", "auto"),
+                piper_voice_id=self.cfg.get("piper_voice_id", "en_US-amy-medium"),
+                piper_models_dir=self.voice_manager.voices_dir,
+                style=style,
+            )
+            save_config_updates({"voice_style": style})
+            self.cfg["voice_style"] = style
+            self.voice_style_var.set(style.title())
+            self.voice_status_var.set(f"Speaking style saved: {style.title()}.")
+        except Exception as exc:
+            self._append("Vice", f"Could not update speaking style: {exc}")
+
     def _handle_voice_command(self, command):
         action = command.get("action")
+        if action == "style":
+            self.voice_style_var.set(str(command.get("style", "natural")).title())
+            self._save_voice_style()
+            self._append("Vice", f"Speaking style set to {self.voice_style_var.get()}.")
+            return
         if action == "response_mode":
             self._set_response_mode(command.get("mode", "auto"))
             self._append("Vice", f"{self.response_mode.title()} response mode enabled.")
@@ -820,13 +861,15 @@ class ViceApp:
                 "voice_engine": "auto",
                 "piper_voice_id": "en_US-amy-medium",
                 "voice_id": "",
+                "voice_style": "natural",
             }
             try:
                 self.speech.update_settings(
                     rate=int(self.cfg.get("voice_rate", 175)),
                     volume=self.cfg.get("voice_volume", 1.0),
                     piper_models_dir=self.voice_manager.voices_dir,
-                    **settings,
+                    style="natural",
+                    **{key: value for key, value in settings.items() if key != "voice_style"},
                 )
                 save_config_updates(settings)
                 self.cfg.update(settings)
