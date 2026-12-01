@@ -127,7 +127,7 @@ class ViceApp:
         shell=ttk.Frame(self.root,style="App.TFrame"); shell.pack(fill="both",expand=True)
         sidebar=ttk.Frame(shell,style="Sidebar.TFrame",padding=(15,18)); sidebar.pack(side="left",fill="y")
         sidebar.configure(width=205); sidebar.pack_propagate(False)
-        ttk.Label(sidebar,text="J.A.R.V.I.S",style="Brand.TLabel").pack(anchor="w")
+        ttk.Label(sidebar,text="VICE",style="Brand.TLabel").pack(anchor="w")
         ttk.Label(sidebar,text="VICE • LOCAL AI COMPANION",style="Tagline.TLabel").pack(anchor="w",pady=(2,24))
         ttk.Label(sidebar,text="WORKSPACE",style="Section.TLabel").pack(anchor="w",pady=(0,7))
         ttk.Button(sidebar,text="✦   New topic",style="Sidebar.TButton",command=self._new_conversation).pack(fill="x",pady=2)
@@ -144,7 +144,7 @@ class ViceApp:
         main=ttk.Frame(shell,style="App.TFrame",padding=(18,13,18,12)); main.pack(side="left",fill="both",expand=True)
         header=ttk.Frame(main,style="Topbar.TFrame"); header.pack(fill="x",pady=(0,5))
         title_area=ttk.Frame(header,style="Topbar.TFrame"); title_area.pack(side="left",fill="x",expand=True)
-        ttk.Label(title_area,text="J.A.R.V.I.S  /  PERSONAL ASSISTANT",style="Heading.TLabel").pack(anchor="w")
+        ttk.Label(title_area,text="VICE  /  PERSONAL ASSISTANT",style="Heading.TLabel").pack(anchor="w")
         ttk.Label(title_area,text="Conversational intelligence • Running locally on this device",style="Muted.TLabel").pack(anchor="w",pady=(2,0))
         self.status=tk.StringVar(value=f"● ONLINE  ·  {self.active_model}")
         ttk.Label(header,textvariable=self.status,style="Muted.TLabel").pack(side="left",padx=10)
@@ -272,7 +272,13 @@ class ViceApp:
                 "\n\nUnderstand informal wording, common spelling mistakes, missing punctuation, "
                 "and short follow-up messages using the conversation context. Do not criticize typos. "
                 "If the intended meaning is uncertain, ask one concise clarifying question. "
-                "Never claim to have performed a computer action unless the application confirms it."
+                "Never claim to have performed a computer action unless the application confirms it. "
+                "For ordinary general-knowledge, educational, science, history, programming, and technical "
+                "questions, answer directly from your learned knowledge even when the device is offline. "
+                "Do not refuse merely because internet access is unavailable. Be clear when information may "
+                "be outdated or uncertain. For genuinely time-sensitive questions, say that live verification "
+                "requires an available internet/search capability; never pretend to have checked live data. "
+                "Do not redirect ordinary knowledge questions to battery, storage, or other local system tools."
             )
             answer = self.client.chat(
                 recent_messages(24),
