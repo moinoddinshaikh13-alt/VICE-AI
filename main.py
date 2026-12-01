@@ -1206,7 +1206,7 @@ class ViceApp:
         self._refresh_chat_list()
         if getattr(self, "_pending_chat_rename", False):
             self._pending_chat_rename = False
-            title = message.strip().strip('"\\' ')
+            title = message.strip().strip(chr(34) + "' ")
             title = re.sub(r"^(?:call it|name it|title it)\s+", "", title, flags=re.I).strip()
             if title:
                 try:
