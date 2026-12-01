@@ -703,7 +703,10 @@ class ViceApp:
                 labels[0] if labels else "",
             )
         self.voice_choice_var.set(selected or "No local voices detected")
-        installed = sum(1 for item in self._voice_profiles if item["installed"])
+        installed = sum(
+            1 for item in self._voice_profiles
+            if item["installed"] and (item["engine"] != "piper" or item.get("runtime_available", False))
+        )
         configured_profile = next(
             (item for item in self._voice_profiles if item["id"] == configured_id),
             None,
