@@ -21,6 +21,7 @@ from vice.automation import add_reminder, due_reminders, list_reminders, cancel_
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
 from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows
 from vice.workflow_recovery import assess_workflow_recovery
+from vice.workflow_retry import recovery_guidance
 from vice.windows_control import active_window_title
 from vice.desktop_worker import DesktopActionWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
@@ -3877,6 +3878,12 @@ New in 0.19.0:
                     f"- Step #{step['id']} {step['operation']}: {step['target']} [{step['status']}]"
                     for step in assessment["unknown"]
                 )
+            review_steps = assessment["uncertain"] + assessment["failed"] + assessment["unknown"]
+            if review_steps:
+                lines.append("Safe recovery guidance:")
+                for step in review_steps:
+                    guidance = recovery_guidance(step["operation"])
+                    lines.append(f"- Step #{step['id']}: {guidance['message']}")
             lines.extend([
                 "",
                 "VICE will not automatically replay any previous action. Verify the current state first, then issue a fresh request. Every repeated action requires a new approval.",
