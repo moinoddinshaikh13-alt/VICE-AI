@@ -228,6 +228,9 @@ def parse_voice_command(message: str):
     lower = text.lower()
     if re.search(r"\b(restore|reset|use) (?:the )?(?:default|original) voice\b", lower):
         return {"action": "default"}
+    mode = re.search(r"\\b(?:use|switch to|enable) (quick|auto|think) mode\\b", lower)
+    if mode:
+        return {"action": "response_mode", "mode": mode.group(1)}
     speed = re.search(r"\bset (?:the )?(?:speaking )?speed to (\d{2,3})\b", lower)
     if speed:
         return {"action": "rate", "rate": int(speed.group(1))}
