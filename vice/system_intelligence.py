@@ -8,7 +8,9 @@ import platform
 import shutil
 import socket
 import time
+from datetime import datetime, timezone
 from pathlib import Path
+from . import database
 
 
 def _psutil():
@@ -136,6 +138,49 @@ def _battery_remaining_text(seconds_left, psutil_module):
     return _duration(seconds)
 
 
+def calculate_battery_rate(samples, power_plugged, min_interval_seconds=300, max_interval_seconds=21600):
+    """Estimate charge/discharge percent per hour from same-state local samples."""
+    if not isinstance(power_plugged, bool) or not isinstance(samples, (list, tuple)) or len(samples) < 2:
+        return None
+    try:
+        current = samples[0]
+        current_at = datetime.fromisoformat(str(current["sampled_at"]).replace("Z", "+00:00"))
+        current_percent = float(current["percent"])
+        if current_at.tzinfo is None or current_at.utcoffset() is None:
+            return None
+        if not 0 <= current_percent <= 100:
+            return None
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    for previous in samples[1:]:
+        if not isinstance(previous, dict) or previous.get("power_plugged") is not power_plugged:
+            continue
+        try:
+            previous_at = datetime.fromisoformat(str(previous["sampled_at"]).replace("Z", "+00:00"))
+            previous_percent = float(previous["percent"])
+            if previous_at.tzinfo is None or previous_at.utcoffset() is None or not 0 <= previous_percent <= 100:
+                continue
+            elapsed = (current_at - previous_at).total_seconds()
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if not min_interval_seconds <= elapsed <= max_interval_seconds:
+            continue
+        change = current_percent - previous_percent if power_plugged else previous_percent - current_percent
+        if change <= 0.2:
+            continue
+        rate = change / (elapsed / 3600.0)
+        if 0.1 <= rate <= 100:
+            return rate
+    return None
+
+
+def _battery_rate_text(rate, power_plugged):
+    if rate is None:
+        return "Rate: calculating (VICE needs at least five minutes of matching power-state history)"
+    label = "Charge" if power_plugged else "Discharge"
+    return f"{label} rate: {rate:.1f}% per hour"
+
+
 def battery_report():
     p = _psutil()
     if not p:
@@ -146,9 +191,36 @@ def battery_report():
         return f"Battery sensor unavailable: {type(exc).__name__}"
     if battery is None:
         return "No battery detected (this is normal on many desktop PCs)."
-    state = "charging" if battery.power_plugged else "discharging"
+    power_plugged = bool(battery.power_plugged)
+    state = "charging" if power_plugged else "discharging"
     remaining = _battery_remaining_text(getattr(battery, "secsleft", None), p)
-    return f"Battery: {battery.percent:.0f}%\nPower: {state}\nEstimated remaining: {remaining}"
+    now = datetime.now(timezone.utc)
+    current_sample = {
+        "sampled_at": now.isoformat(),
+        "percent": float(battery.percent),
+        "power_plugged": power_plugged,
+    }
+    try:
+        database.record_battery_sample(
+            current_sample["percent"], power_plugged, sampled_at=now
+        )
+        history = database.battery_samples(limit=24)
+        if history and history[0]["sampled_at"] == current_sample["sampled_at"]:
+            history[0] = current_sample
+        else:
+            history.insert(0, current_sample)
+        rate = calculate_battery_rate(history, power_plugged)
+    except Exception:
+        rate = None
+    rate_text = _battery_rate_text(rate, power_plugged)
+    if not power_plugged and rate and remaining.startswith("unknown"):
+        estimate_seconds = int(float(battery.percent) / rate * 3600)
+        if 0 < estimate_seconds <= 7 * 24 * 60 * 60:
+            remaining = _duration(estimate_seconds) + " (based on local history)"
+    return (
+        f"Battery: {battery.percent:.0f}%\nPower: {state}\n"
+        f"Estimated remaining: {remaining}\n{rate_text}"
+    )
 
 
 def network_report():

@@ -114,6 +114,13 @@ def initialize():
             created_at TEXT NOT NULL,
             last_delivered_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS battery_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sampled_at TEXT NOT NULL,
+            percent REAL NOT NULL CHECK(percent >= 0 AND percent <= 100),
+            power_plugged INTEGER NOT NULL CHECK(power_plugged IN (0,1))
+        );
+        CREATE INDEX IF NOT EXISTS idx_battery_samples_sampled_at ON battery_samples(sampled_at);
         CREATE TABLE IF NOT EXISTS task_runs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             description TEXT NOT NULL,
@@ -397,6 +404,77 @@ def cancel_recurring_reminder(reminder_id):
         return cur.rowcount > 0
 
 
+def record_battery_sample(percent, power_plugged, sampled_at=None):
+    """Persist a bounded, low-sensitivity battery reading for local rate estimates.
+
+    Samples are throttled to one per five minutes for a stable power state.
+    A charging/discharging transition is recorded immediately.
+    """
+    import math
+    try:
+        value = float(percent)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Battery percentage must be numeric.") from exc
+    if not math.isfinite(value) or not 0 <= value <= 100:
+        raise ValueError("Battery percentage must be between 0 and 100.")
+    if not isinstance(power_plugged, bool):
+        raise ValueError("Battery power state must be boolean.")
+    if sampled_at is None:
+        moment = datetime.now(timezone.utc)
+    elif isinstance(sampled_at, datetime):
+        moment = sampled_at
+    else:
+        try:
+            moment = datetime.fromisoformat(str(sampled_at).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Battery sample time must be an ISO date/time.") from exc
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("Battery sample time must include a timezone.")
+    moment = moment.astimezone(timezone.utc)
+    timestamp = moment.isoformat()
+    with _db() as db:
+        previous = db.execute(
+            "SELECT sampled_at, power_plugged FROM battery_samples ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if previous:
+            previous_at = datetime.fromisoformat(previous[0].replace("Z", "+00:00"))
+            elapsed = (moment - previous_at).total_seconds()
+            if elapsed < 0:
+                return False
+            same_state = bool(previous[1]) == power_plugged
+            if same_state and elapsed < 300:
+                return False
+        db.execute(
+            "INSERT INTO battery_samples(sampled_at,percent,power_plugged) VALUES(?,?,?)",
+            (timestamp, value, int(power_plugged))
+        )
+        cutoff = (moment - timedelta(days=7)).isoformat()
+        db.execute("DELETE FROM battery_samples WHERE sampled_at < ?", (cutoff,))
+        db.execute(
+            "DELETE FROM battery_samples WHERE id NOT IN "
+            "(SELECT id FROM battery_samples ORDER BY id DESC LIMIT 500)"
+        )
+    return True
+
+
+def battery_samples(limit=24):
+    if isinstance(limit, bool):
+        raise ValueError("Battery history limit must be an integer.")
+    try:
+        count = max(1, min(int(limit), 500))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Battery history limit must be an integer.") from exc
+    with _db() as db:
+        rows = db.execute(
+            "SELECT sampled_at,percent,power_plugged FROM battery_samples "
+            "ORDER BY sampled_at DESC,id DESC LIMIT ?", (count,)
+        ).fetchall()
+    return [
+        {"sampled_at": row[0], "percent": float(row[1]), "power_plugged": bool(row[2])}
+        for row in rows
+    ]
+
+
 def claim_due_recurring_reminders(now_iso):
     now = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
     claimed = []
@@ -450,6 +528,7 @@ _DATA_TABLES = {
     "memories": ("user_memories",),
     "reminders": ("reminders", "recurring_reminders"),
     "paired-devices": ("paired_devices", "request_nonces"),
+    "device-history": ("battery_samples",),
 }
 
 
@@ -459,7 +538,7 @@ def data_inventory():
     path = database_path()
     tables = (
         "messages", "conversations", "audit_events", "paired_devices", "request_nonces",
-        "user_memories", "reminders", "recurring_reminders", "task_runs", "task_steps",
+        "user_memories", "reminders", "recurring_reminders", "battery_samples", "task_runs", "task_steps",
     )
     counts = {}
     with _db() as db:
@@ -483,7 +562,7 @@ def data_inventory():
 def delete_data(category):
     """Delete one explicit VICE data category; never delete the database or config file."""
     if category not in _DATA_TABLES:
-        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices.")
+        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices, device-history.")
     deleted = {}
     with _db() as db:
         for table in _DATA_TABLES[category]:
