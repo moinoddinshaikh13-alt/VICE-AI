@@ -670,8 +670,8 @@ Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_E
 - [x] Clear old Listbox selection before selecting the current conversation; scroll the selected row into view.
 - [x] Add database regression tests for four empty chats, unique display labels, automatic title generation, repeated deletions, message cascade and database reinitialization.
 - [x] Add UI source-contract regression checks for deletion-result handling and sidebar resynchronization.
-- [ ] Run the complete GitHub Actions matrix and fix any failures.
+- [x] Run the complete GitHub Actions matrix: [run #683](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46846320192), 13/13 jobs passed on `fc33aeceb99761715e3959f07cec19571ac13853`.
 - [ ] Perform target-Windows GUI acceptance: create four empty chats, delete active/inactive chats in sequence, test stale selection, restart VICE, and verify deleted rows do not return.
-- [ ] Do not mark BUG-011 fully accepted until CI and target-Windows GUI acceptance pass.
+- [ ] Do not mark BUG-011 fully accepted until target-Windows GUI acceptance passes.
 
 Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop deletion and selection), `aa2ba67` (conversation regression tests), `59b4995` (UI contract tests).
