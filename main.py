@@ -1635,7 +1635,7 @@ class ViceApp:
             self._refresh_chat_list()
             messagebox.showerror(
                 "Delete failed",
-                f"VICE couldn't delete '{label}'. The chat was not confirmed deleted.\\n{exc}",
+                f"VICE couldn't delete '{label}'. The chat was not confirmed deleted.\n{exc}",
                 parent=self.chat_window,
             )
             return
