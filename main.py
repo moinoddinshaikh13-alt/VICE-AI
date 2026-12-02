@@ -1666,7 +1666,7 @@ class ViceApp:
                 self._refresh_chat_list()
                 messagebox.showerror(
                     "Chat deleted",
-                    f"The chat was deleted, but VICE couldn't select or create the next chat.\\n{exc}",
+                    f"The chat was deleted, but VICE couldn't select or create the next chat.\n{exc}",
                     parent=self.chat_window,
                 )
                 return
