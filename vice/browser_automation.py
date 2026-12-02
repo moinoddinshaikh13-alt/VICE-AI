@@ -12,6 +12,7 @@ import json
 import threading
 
 from .browser import validate_public_url
+from .pinned_proxy import PinnedHTTPProxy
 
 MAX_NAVIGATIONS = 20
 MAX_REDIRECTS = 5
@@ -44,6 +45,7 @@ class BrowserAutomation:
         self._current_url = ""
         self._typed_data_entered = False
         self._approved_navigation = False
+        self._network_proxy = None
 
     def _load_persistence_preference(self):
         try:
@@ -167,25 +169,41 @@ class BrowserAutomation:
             self._navigation_count = navigation_count
         self._load_playwright()
         chromium = self._playwright.chromium
-        if self._persistent:
-            self._profile_path.mkdir(parents=True, exist_ok=True)
-            self._context = chromium.launch_persistent_context(
-                str(self._profile_path),
-                headless=False,
-                accept_downloads=False,
-                ignore_https_errors=False,
-                service_workers="block",
-                viewport={"width": 1280, "height": 850},
-            )
-            self._browser = None
-        else:
-            self._browser = chromium.launch(headless=False)
-            self._context = self._browser.new_context(
-                accept_downloads=False,
-                ignore_https_errors=False,
-                service_workers="block",
-                viewport={"width": 1280, "height": 850},
-            )
+        self._network_proxy = PinnedHTTPProxy()
+        proxy = {"server": self._network_proxy.start(), "bypass": ""}
+        browser_args = [
+            "--disable-quic",
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        ]
+        try:
+            if self._persistent:
+                self._profile_path.mkdir(parents=True, exist_ok=True)
+                self._context = chromium.launch_persistent_context(
+                    str(self._profile_path),
+                    headless=False,
+                    accept_downloads=False,
+                    ignore_https_errors=False,
+                    service_workers="block",
+                    viewport={"width": 1280, "height": 850},
+                    proxy=proxy,
+                    args=browser_args,
+                )
+                self._browser = None
+            else:
+                self._browser = chromium.launch(
+                    headless=False, proxy=proxy, args=browser_args
+                )
+                self._context = self._browser.new_context(
+                    accept_downloads=False,
+                    ignore_https_errors=False,
+                    service_workers="block",
+                    viewport={"width": 1280, "height": 850},
+                )
+        except Exception:
+            if self._network_proxy is not None:
+                self._network_proxy.stop()
+                self._network_proxy = None
+            raise
         self._context.route("**/*", self._guard_route)
         self._context.add_init_script("""
             (() => {
@@ -559,6 +577,10 @@ class BrowserAutomation:
                 self._context = None
                 self._page = None
                 self._browser = None
+                proxy = self._network_proxy
+                self._network_proxy = None
+                if proxy is not None:
+                    proxy.stop()
             self._inventory.clear()
             self._current_url = ""
             self._typed_data_entered = False
