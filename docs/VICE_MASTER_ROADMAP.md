@@ -2,9 +2,9 @@
 
 **Audit date:** 2026-12-02  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited code HEAD:** `fce71164ddeb9f2b761dbd518834696924ea9b77`  
+**Audited code HEAD:** `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest CI evidence:** [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121) — both 13/13 jobs successful on `fce71164ddeb9f2b761dbd518834696924ea9b77`  
+**Latest successful CI evidence:** [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121) — both 13/13 jobs passed on `fce71164ddeb9f2b761dbd518834696924ea9b77`. Newer browser-proxy changes at `b14f259d3db9cb4638f90f74376f91cbfc41c3c0` are awaiting CI in [push run #733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [PR run #734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066), currently queued.  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
 This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
@@ -15,7 +15,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** repository/source/documentation review was followed by fresh GitHub Actions push and pull-request validation on the audited branch HEAD. Both workflows completed with 13/13 jobs successful. The clean-install/package job ran the 435-test regression suite, exercised the installer in a disposable Windows runner directory, and uploaded the package plus checksum. These automated checks do not replace target-PC GUI/audio acceptance, physical Android testing, or independent security review.
+**Verification boundary:** the preceding branch head passed fresh push and pull-request CI with 13/13 jobs each. Subsequent source changes add a DNS-pinned proxy to Playwright browser automation and new proxy regression tests. Their latest push and pull-request workflows are queued, not yet verified. The earlier 435-test clean-install/package result does not validate these newer changes. Target-PC GUI/audio acceptance, physical Android testing, and independent security review also remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
@@ -46,7 +46,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [x] Privacy inventory and category-scoped deletion foundations, bounded audit review, dependency lock/audit/SBOM pipeline, clean-install smoke and evidence-bearing package generation exist.
 - [~] Target-Windows acceptance: GUI, chat lifecycle, app discovery/filter/launch, voice setup, battery accuracy, system telemetry, wireless controls, displays, backups/recovery and install/upgrade behavior.
 - [~] Review and reconcile the historical UI defect ledger against actual target-laptop behavior; do not reopen already fixed defects without new reproduction evidence.
-- [ ] Resolve the browser DNS-rebinding/TOCTOU residual risk so the actual connection is pinned to the validated destination.
+- [~] **Browser DNS-rebinding/TOCTOU mitigation:** the direct public-page reader already pins sockets to validated numeric IPs. A new loopback HTTP/CONNECT proxy now applies the same connection-time pinning to Playwright browser traffic, with tests for numeric-IP connection, private-target rejection, HTTP framing and proxy wiring. Latest CI for this addition is queued; Windows browser acceptance and independent security review remain pending.
 - [ ] Complete target firewall/LAN exposure review and independent security assessment.
 - [ ] Review retention/deletion completeness across databases, backups, logs, browser profile, exports and Android-local data.
 - [ ] Final integrated regression/skip review after all code work is complete; the current CI pass is evidence for this HEAD, not a permanent guarantee.
