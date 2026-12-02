@@ -502,10 +502,22 @@ Phases 1–8 are not declared complete. Current outstanding scope and acceptance
 - Still pending: run-now, persistent multi-step workflow definitions, execution-time approvals and background scheduler operation while VICE is closed.
 
 
-## BUG-011 — chat creation, deletion and sidebar synchronisation audit — 2026-12-02
+## BUG-011 — chat creation, deletion and sidebar synchronisation — 2026-12-02
 
-- Reproduced the ambiguity in code: `create_conversation()` defaults every empty conversation to the identical `New chat` title until its first user message is saved. Multiple empty chats therefore look identical in the Chats list.
-- The desktop `_delete_chat()` handler deletes by the selected row's stored conversation ID, but ignores the boolean result from `database.delete_conversation()`. It then refreshes the list without distinguishing a successful deletion from a no-op/failure.
-- `_refresh_chat_list()` does rebuild the visible Listbox from `database.list_conversations()`, and database deletion is implemented as a parameterized `DELETE` with foreign-key cascade enabled by the database context. This means the repository code does not yet prove why a successfully deleted row would remain visible; the exact visual symptom still needs a Windows GUI reproduction.
-- Existing `tests/test_conversations.py` covers isolation, rename and deletion of one conversation at the database layer only. It does not cover multiple empty chats, repeated deletions, deletion of active versus inactive chats, UI list refresh, or restart persistence.
-- Status: **identified; not fixed or hardware-verified**. Required remediation: unique display titles for empty chats, explicit handling of delete success/failure, deterministic selection refresh, and regression tests for multiple-chat deletion and UI synchronisation. Do not claim the visible stale-row symptom is fixed until the Windows UI test passes.
+### Confirmed defects
+- Empty chats previously shared the same visible `New chat` title.
+- The desktop deletion handler ignored the boolean result returned by `database.delete_conversation()`.
+- The sidebar refresh did not explicitly clear an obsolete Listbox selection before applying the current chat selection.
+- Existing tests covered only one database-level deletion and did not exercise multiple empty chats or repeated deletion.
+
+### Implemented on `feature/phase1-8-integrated-completion`
+- `vice/database.py` now supplies a distinct display-only label `New chat #ID` for empty default-title conversations. Persisted titles remain unchanged, so the existing first-user-message auto-title behavior is preserved. No schema change.
+- `main.py` now handles deletion exceptions and false results, refreshes stale rows without claiming success, clears prior selection, scrolls the active row into view, and selects the newest remaining chat after deleting the active chat. Deleting an inactive chat preserves the current chat. Deleting the last chat creates a fresh empty conversation.
+- `tests/test_conversations.py` now covers four empty chats, unique display labels, automatic title generation, repeated deletion, message cascade and database reinitialization.
+- `tests/test_ui_layout_contracts.py` now checks delete-result handling and sidebar selection synchronization.
+
+### Validation status
+- Source changes and regression tests are committed on the integrated development branch.
+- GitHub Actions validation: **pending**.
+- Actual Windows GUI reproduction/acceptance: **pending**.
+- Status: **implemented; automated and hardware verification pending**. Do not mark BUG-011 fully fixed until the full CI matrix passes and the user confirms that multiple-chat deletion works correctly on the target Windows laptop.
