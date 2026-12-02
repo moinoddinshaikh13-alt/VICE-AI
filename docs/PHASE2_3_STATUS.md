@@ -8,7 +8,7 @@ Target-device procedure: [docs/PHASE2_3_ACCEPTANCE.md](PHASE2_3_ACCEPTANCE.md)
 
 ## Phase 2 — Conversational intelligence
 
-<badge>PARTIAL — CI PASS, DEVICE ACCEPTANCE PENDING</badge>
+**Status: PARTIAL — CI PASSED; DEVICE ACCEPTANCE PENDING**
 
 Implemented in source with automated coverage:
 - Local Ollama streamed chat.
@@ -25,7 +25,7 @@ Still required:
 
 ## Phase 3 — Voice-first experience
 
-<badge>PARTIAL — SOURCE FOUNDATIONS, DEVICE ACCEPTANCE PENDING</badge>
+**Status: PARTIAL — SOURCE FOUNDATIONS; DEVICE ACCEPTANCE PENDING**
 
 Implemented in source with automated coverage:
 - Vosk push-to-talk and opt-in wake-word listener foundations.
