@@ -41,7 +41,8 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 - Kotlin/Compose companion with authenticated pairing foundations, TLS pinning, Android Keystore token protection, HMAC signing and replay protection.
 - Authenticated PC chat, app discovery/approved launch, emergency stop/resume, reports and bounded file-transfer foundations.
-- Android debug build and JVM tests passed in the latest CI run.
+- Android debug build and JVM tests passed in the latest successful PR validation (run #705) before the Maven mirror change.
+- A later push validation (run #704) hit Maven Central HTTP 429 while resolving JUnit 4.13.2; this was a repository throttling failure, not a reported Kotlin compilation error. `android/settings.gradle.kts` now places Google's Maven Central mirror before Maven Central as a fallback. This mirror change still requires a fresh CI run to verify.
 - Physical phone pairing, transfer, notification and lifecycle acceptance remains pending. Advanced phone-side voice, camera, notification forwarding and cross-device memory/settings sync are not complete.
 
 ## Automated verification evidence
