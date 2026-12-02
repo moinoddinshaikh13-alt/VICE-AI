@@ -1,10 +1,10 @@
 # VICE Phase 1 — test-ready release gate
 
-Current development baseline: **0.78.1-dev**.
+Current integrated development head: `3d6778daaa8498308ccb413b1814ea669e9a7418` (0.85.0-dev workstream).
 
 ## CI gate — passed
 
-Latest successful workflow: [Run #46145862223](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46145862223), commit `e6691c7e8a78878ea74b9298a5327e1cfbd652a8`.
+Latest successful workflow on the audited integrated code head: [Run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), commit `3d6778daaa8498308ccb413b1814ea669e9a7418` — **13/13 jobs passed**. This includes the Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency lock/audit/SBOM, and Windows clean-install/package smoke.
 
 - Linux Python 3.11, 3.12, 3.13 and 3.14: **274 tests passed in each job**.
 - Windows Python 3.14 core compatibility: **274 tests passed**.
@@ -77,5 +77,5 @@ The Phase 1 package contains the clean source archive, Android debug APK, depend
 
 - [x] BUG-012 source fix and regression tests added for clipped long messages in batched history rendering.
 - [x] BUG-013 source fix and regression tests added for stale Chats/recent-chat selection while VICE is busy.
-- [ ] Full GitHub Actions matrix on the final code/documentation head.
+- [x] Full GitHub Actions matrix on the audited code head: [run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs passed.
 - [ ] Manual target-Windows GUI acceptance for long wrapped messages, transcript scrolling and chat selection attempts during active responses.
