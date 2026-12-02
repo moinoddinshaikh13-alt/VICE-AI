@@ -518,6 +518,6 @@ Phases 1–8 are not declared complete. Current outstanding scope and acceptance
 
 ### Validation status
 - Source changes and regression tests are committed on the integrated development branch.
-- GitHub Actions validation: **pending**.
-- Actual Windows GUI reproduction/acceptance: **pending**.
-- Status: **implemented; automated and hardware verification pending**. Do not mark BUG-011 fully fixed until the full CI matrix passes and the user confirms that multiple-chat deletion works correctly on the target Windows laptop.
+- GitHub Actions validation: **passed** — [run #683](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46846320192), 13/13 jobs successful on commit `fc33aeceb99761715e3959f07cec19571ac13853`.
+- Actual Windows GUI reproduction/acceptance: **pending** — the target laptop has not yet been exercised.
+- Status: **implementation and CI passed; target-device acceptance pending**. Do not mark BUG-011 fully accepted until the user confirms multiple-chat creation/deletion, immediate sidebar selection and persistence after restart on the target Windows laptop.
