@@ -200,6 +200,12 @@ class BrowserAutomation:
                     viewport={"width": 1280, "height": 850},
                 )
         except Exception:
+            if self._browser is not None:
+                try:
+                    self._browser.close()
+                except Exception:
+                    pass
+                self._browser = None
             if self._network_proxy is not None:
                 self._network_proxy.stop()
                 self._network_proxy = None
