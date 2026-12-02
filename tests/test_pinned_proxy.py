@@ -1,4 +1,6 @@
+import os
 import socket
+import tempfile
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -11,6 +13,16 @@ def read_until(sock, marker, limit=8192):
     data = bytearray()
     while marker not in data and len(data) < limit:
         chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data.extend(chunk)
+    return bytes(data)
+
+
+def recv_exact(sock, size):
+    data = bytearray()
+    while len(data) < size:
+        chunk = sock.recv(size - len(data))
         if not chunk:
             break
         data.extend(chunk)
@@ -70,9 +82,9 @@ class PinnedHTTPProxyTests(unittest.TestCase):
             self.assertIn(b"200 Connection Established", response)
             connect.assert_called_once_with(("93.184.216.34", 443), timeout=12)
             client.sendall(b"client-tls-data")
-            self.assertEqual(upstream_peer.recv(64), b"client-tls-data")
+            self.assertEqual(recv_exact(upstream_peer, len(b"client-tls-data")), b"client-tls-data")
             upstream_peer.sendall(b"server-tls-data")
-            self.assertEqual(client.recv(64), b"server-tls-data")
+            self.assertEqual(recv_exact(client, len(b"server-tls-data")), b"server-tls-data")
 
     def test_private_destination_is_rejected_before_socket_connect(self):
         client = self._client()
@@ -149,20 +161,21 @@ class _FakeChromium:
 
 class BrowserProxyIntegrationTests(unittest.TestCase):
     def test_playwright_is_launched_with_pinned_loopback_proxy(self):
-        automation = BrowserAutomation()
-        chromium = _FakeChromium()
-        automation._playwright = SimpleNamespace(chromium=chromium)
-        try:
-            automation._ensure_browser()
-            self.assertTrue(chromium.launch_kwargs["proxy"]["server"].startswith("http://127.0.0.1:"))
-            self.assertEqual(chromium.launch_kwargs["proxy"]["bypass"], "")
-            self.assertIn("--disable-quic", chromium.launch_kwargs["args"])
-            self.assertIn(
-                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                chromium.launch_kwargs["args"],
-            )
-        finally:
-            automation.close()
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"LOCALAPPDATA": temp}):
+            automation = BrowserAutomation()
+            chromium = _FakeChromium()
+            automation._playwright = SimpleNamespace(chromium=chromium)
+            try:
+                automation._ensure_browser()
+                self.assertTrue(chromium.launch_kwargs["proxy"]["server"].startswith("http://127.0.0.1:"))
+                self.assertEqual(chromium.launch_kwargs["proxy"]["bypass"], "")
+                self.assertIn("--disable-quic", chromium.launch_kwargs["args"])
+                self.assertIn(
+                    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                    chromium.launch_kwargs["args"],
+                )
+            finally:
+                automation.close()
 
 
 if __name__ == "__main__":
