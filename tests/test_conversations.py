@@ -37,6 +37,42 @@ class ConversationStoreTests(unittest.TestCase):
         self.assertTrue(database.delete_conversation(second))
         self.assertEqual(database.recent_messages(20, second), [])
 
+    def test_multiple_empty_chats_have_distinct_display_titles(self):
+        conversation_ids = [database.create_conversation() for _ in range(4)]
+        chats = database.list_conversations()
+        empty_chats = [chat for chat in chats if chat["id"] in conversation_ids]
+
+        self.assertEqual(len(empty_chats), 4)
+        self.assertEqual(len({chat["display_title"] for chat in empty_chats}), 4)
+        self.assertTrue(all(chat["title"] == "New chat" for chat in empty_chats))
+        self.assertTrue(all(chat["display_title"].startswith("New chat #") for chat in empty_chats))
+
+        # Preserve the existing automatic title-on-first-user-message behavior.
+        first_id = conversation_ids[0]
+        database.add_message("user", "A useful conversation title", first_id)
+        first = next(chat for chat in database.list_conversations() if chat["id"] == first_id)
+        self.assertEqual(first["title"], "A useful conversation title")
+        self.assertEqual(first["display_title"], "A useful conversation title")
+
+    def test_repeated_deletion_of_multiple_chats_is_truthful_and_persistent(self):
+        conversation_ids = [database.create_conversation() for _ in range(4)]
+        for conversation_id in conversation_ids:
+            database.add_message("user", f"Message for {conversation_id}", conversation_id)
+
+        for conversation_id in conversation_ids:
+            self.assertTrue(database.delete_conversation(conversation_id))
+            self.assertFalse(database.delete_conversation(conversation_id))
+            self.assertNotIn(
+                conversation_id,
+                [chat["id"] for chat in database.list_conversations()],
+            )
+            self.assertEqual(database.recent_messages(20, conversation_id), [])
+
+        # Reopening the database must not resurrect deleted conversations.
+        database.initialize()
+        remaining_ids = [chat["id"] for chat in database.list_conversations()]
+        self.assertTrue(set(conversation_ids).isdisjoint(remaining_ids))
+
     def test_legacy_flat_history_is_preserved_in_one_conversation(self):
         with tempfile.TemporaryDirectory() as root:
             legacy_path = Path(root) / "legacy.db"
