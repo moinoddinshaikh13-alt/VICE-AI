@@ -92,6 +92,14 @@ class PinnedHTTPProxy:
                     authority = self.path.strip()
                     if not authority or len(authority) > 260 or "@" in authority or "/" in authority or "\\" in authority:
                         raise UnsafePublicURL("Invalid CONNECT authority.")
+                    parsed_authority = urlsplit("https://" + authority + "/")
+                    if (
+                        parsed_authority.netloc != authority
+                        or parsed_authority.path != "/"
+                        or parsed_authority.query
+                        or parsed_authority.fragment
+                    ):
+                        raise UnsafePublicURL("Invalid CONNECT authority.")
                     safe, host, port, addresses = self._target("https://" + authority + "/")
                     if port != 443:
                         raise UnsafePublicURL("Only public HTTPS CONNECT on port 443 is allowed.")
