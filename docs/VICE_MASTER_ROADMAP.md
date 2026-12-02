@@ -1,0 +1,287 @@
+# VICE Master Roadmap — Repository Audit Checklist
+
+**Audit date:** 2026-12-02  
+**Audited branch:** `feature/phase1-8-integrated-completion`  
+**Audited HEAD:** `3d6778daaa8498308ccb413b1814ea669e9a7418`  
+**PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
+**Latest existing CI evidence:** [Run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020) — 13/13 jobs successful  
+**Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
+
+This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
+
+## Status legend
+
+- [x] **Implemented + automated evidence:** the current branch contains the implementation and relevant automated coverage; the latest applicable CI run passed. This does not imply target-device acceptance.
+- [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
+- [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
+
+**Audit boundary:** this was a repository/source/documentation audit only. No local tests, builds, GitHub Actions jobs, reruns, installations, or device tests were started for this audit. Existing CI evidence was read, not rerun.
+
+**Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
+
+---
+
+## Phase 1 — Repairs, security and verification
+
+### Historical UI defects BUG-001 to BUG-010
+
+- [~] **BUG-001 — chat freezing/flicker:** batched history rendering and off-UI-thread application discovery exist, and history uses batching. No target-Windows long-history/freeze performance acceptance is recorded.
+- [~] **BUG-002 — incorrect sidebar:** minimal workspace navigation, active-chat restoration while busy, and responsive sidebar behavior are implemented with source-contract tests. Actual GUI interaction acceptance remains pending.
+- [~] **BUG-003 — half-screen/responsive layout:** responsive sidebar collapse and resize-aware Orb/response split are implemented with contract tests. Real narrow, half-screen and minimum-window behavior remains unverified on the HP Victus.
+- [~] **BUG-004 — missing/incomplete Vosk model:** setup script detects an incomplete model, removes it and downloads/validates required model files; readiness tests cover missing model/microphone conditions. Actual model installation, microphone permission and wake-word acceptance remain pending.
+- [~] **BUG-005 — outdated/overlapping Neural Voice Orb:** a state-aware animated Orb and responsive workspace split exist. Target-laptop visual acceptance remains pending.
+- [x] **BUG-006 — top-bar/system monitor:** live CPU/GPU/RAM/VRAM/network metrics and a one-second refresh loop exist; UI contract and system-monitor tests cover the refresh/provider behavior. Actual telemetry accuracy on the target laptop remains a device-acceptance item.
+- [x] **BUG-007 — Applications workspace:** dedicated filterable, scrollable Applications workspace, refresh/back navigation and approval-gated launching are implemented and covered by UI contract tests. Target-Windows visual/launch acceptance remains pending.
+- [x] **BUG-008 — absurd battery estimate:** bounded battery history, rate estimation, truthful calculating/unavailable states and implausible-value rejection are implemented with tests. Real charge/discharge-cycle accuracy remains pending on the laptop.
+- [x] **BUG-009 — Orb/response overlap:** animated Orb/response split, response transcript scrolling and close control are implemented and covered by UI contract tests. Actual visual acceptance at target resolutions remains pending.
+- [~] **BUG-010 — bottom-bar clutter:** duplicate bottom presets were removed and a regression contract test exists; full usability/accessibility review of all relocated controls remains pending.
+
+### Additional regressions and security
+
+- [x] **BUG-011 — chat creation/deletion/sidebar synchronization:** distinct display-only labels, checked deletion results, stale-selection clearing, active-chat fallback, cascade/restart tests and UI contract coverage are implemented. CI passed on the integrated branch.
+- [x] **BUG-012 — clipped long messages:** batched transcript layout measures wrapped text widgets and expands them before updating the scroll region; regression tests exist.
+- [x] **BUG-013 — wrong chat highlight while busy:** active chat selection is restored in both Chats and recent-chat lists; regression tests exist.
+- [x] Risk-based permission policy integrated into the active branch; unknown actions default to confirmation, direct-request provenance is checked, approvals remain single-use/fingerprinted/expiring, and Emergency Stop is retained.
+- [x] SQLCipher backend, DPAPI-backed master-key storage, encrypted backup/restore, staged key rotation and recovery journal have implementation and integration/unit coverage; CI exercises real Windows SQLCipher/DPAPI/ACL paths on disposable data.
+- [x] Privacy inventory and category-scoped deletion foundations, bounded audit review, dependency lock/audit/SBOM pipeline, clean-install smoke and evidence-bearing package generation exist.
+- [~] Target-Windows acceptance: GUI, chat lifecycle, app discovery/filter/launch, voice setup, battery accuracy, system telemetry, wireless controls, displays, backups/recovery and install/upgrade behavior.
+- [~] Review and reconcile the historical UI defect ledger against actual target-laptop behavior; do not reopen already fixed defects without new reproduction evidence.
+- [ ] Resolve the browser DNS-rebinding/TOCTOU residual risk so the actual connection is pinned to the validated destination.
+- [ ] Complete target firewall/LAN exposure review and independent security assessment.
+- [ ] Review retention/deletion completeness across databases, backups, logs, browser profile, exports and Android-local data.
+- [ ] Final integrated regression/skip review after all code work is complete; the current CI pass is evidence for this HEAD, not a permanent guarantee.
+
+**Phase 1 status: NOT CLOSED.** Most listed source fixes and CI gates are present. Remaining work is primarily target-device acceptance, residual security review and any defects found during that acceptance.
+
+---
+
+## Phase 2 — Conversational intelligence
+
+- [x] Local Ollama chat and streamed responses.
+- [x] Natural-conversation guidance and separation of ordinary chat from action planning.
+- [x] Quick / Auto / Think routing foundations, configured fast/reasoning model selection and safe missing-model fallback.
+- [x] Bounded, chronology-preserving recent conversation context.
+- [x] Automated tests for streaming, conversation guidance, context trimming and model routing.
+- [~] Validate answer quality, first-token latency, routing and GPU/VRAM behavior using the user's actual local Ollama models on the HP Victus.
+- [~] Expand tests for ambiguity, malformed/partial model output, truthful action reporting and difficult follow-up cases.
+- [ ] Add model-generated long-conversation summaries with chronology preservation and user-visible controls.
+- [ ] Complete adversarial prompt-injection/untrusted-content testing across chat, documents, web pages and task plans.
+
+**Phase 2 status: PARTIALLY IMPLEMENTED.** Core chat/routing/context foundations and tests exist; model-quality acceptance and long-history summaries remain.
+
+---
+
+## Phase 3 — Voice-first experience
+
+- [x] Windows push-to-talk and local speech-to-text foundation using Vosk.
+- [x] Opt-in wake-word listener with visible state and rearming foundation.
+- [x] Local queued TTS, Stop Speech and speech-completion handling.
+- [x] Modular Voice Manager, Piper-first synthesis and Windows TTS fallback.
+- [x] Voice discovery, preview, explicit selection and persisted engine/voice/speed/style preferences.
+- [x] English US/UK and Hindi, Malayalam, Marathi and Telugu voice catalogue foundations; spoken voice-setting commands.
+- [x] Automated tests for voice readiness, incomplete Vosk models, wake-word parsing, voice catalogue, fallback and preference handling.
+- [~] Install and validate Vosk/Piper on the target Windows laptop; verify microphone permissions and real audio devices.
+- [~] Validate wake-word accuracy/false triggers, speech interruption, device disconnect/reconnect, TTS driver recovery and voice switching during playback.
+- [ ] Implement optional local streaming/partial STT (for example Faster-Whisper behind an adapter) while retaining Vosk fallback and explicit model-install consent.
+- [ ] Complete robust barge-in/continuous turn-taking and ensure listening, thinking, speaking and interrupted states cannot race.
+- [ ] Validate multilingual recognition and mixed-language/language-switch behavior on-device.
+- [ ] Add pitch control only if a selected engine exposes a reliable supported API; do not simulate unsupported pitch control.
+
+**Phase 3 status: PARTIALLY IMPLEMENTED.** TTS/voice selection and Vosk foundations exist; real audio acceptance and advanced STT/turn-taking remain.
+
+---
+
+## Phase 4 — Self-control and advanced computer use
+
+- [x] Internal command parser and foundations for Voice Core, Chats, workspace navigation, chat rename and response-mode controls.
+- [x] PolicyBroker and provenance-aware permission checks integrated; unknown/mutating/browser/desktop-input actions remain confirmation-gated.
+- [x] Application discovery and explicit approved app launching.
+- [x] Bounded file search/read/preview/summarization, copy/move/rename/folder creation/Recycle Bin, batch operations and safe archive/download foundations.
+- [x] Isolated Playwright browser context, bounded inspection and individually approved navigation/click/text-entry/search actions.
+- [x] Screenshot/OCR and local vision foundations.
+- [x] Task history and review-only recovery foundations; no blind replay.
+- [~] Complete reliable voice/chat control of VICE itself: workspace/panel navigation, chat lifecycle, settings, modes, voices, listening/speaking and truthful state reporting.
+- [~] Add a user-facing permission/status dashboard and clear explanations for approval prompts.
+- [~] Add operation-specific postcondition evidence for app launch, browser, desktop/window and file actions.
+- [~] Complete stale workflow detection and safe recovery proposals using fresh state checks.
+- [ ] Resolve browser DNS-rebinding/TOCTOU risk and complete prompt-injection, redirect, download and sensitive-field security review.
+- [ ] Validate actual Windows focus/keyboard behavior and every supported app/browser/file workflow on the target PC.
+
+**Phase 4 status: PARTIALLY IMPLEMENTED.** Broad computer-use foundations exist, but complete self-control, operation evidence, security review and device acceptance remain.
+
+---
+
+## Phase 5 — Memory and personalization
+
+- [x] Explicit local memory create/list/search/delete-one/delete-all foundations.
+- [x] Lexical recall of explicitly saved memories.
+- [x] Optional local-model relevance reranking foundation (not a vector database).
+- [x] Privacy inventory and category-scoped deletion foundations.
+- [~] Improve user-visible memory review, correction and control flows.
+- [ ] Implement durable local semantic/vector memory only after encryption, deletion, export, backup and retention lifecycle are designed.
+- [ ] Add long-term conversation/project summaries and reliable cross-session recall.
+- [ ] Add user-editable categories, ranking, expiry and provenance.
+- [ ] Test deletion across database, indexes, summaries, backups and exports.
+- [ ] Preserve explicit opt-in; no hidden automatic memory capture or silent storage of sensitive data.
+
+**Phase 5 status: PARTIALLY IMPLEMENTED.** Explicit local memory and lexical/reranked retrieval exist; semantic/vector memory and full lifecycle controls do not.
+
+---
+
+## Phase 6 — Task execution and productivity
+
+- [x] Constrained local-model task planning with validated allowlisted operations.
+- [x] Per-action approval, task history and review-only recovery foundations.
+- [x] One-time reminders and recurring reminders.
+- [x] Recurring reminder list/cancel/pause/resume/edit/status controls; edits require confirmation and overdue reminders do not burst-replay.
+- [x] Natural-language one-time schedule parser with explicit-offset ISO support and confirmation preview.
+- [x] Local calendar `.ics` and unsent email `.eml` export.
+- [x] Workflow checkpoint storage, recovery classification and conservative retry guidance.
+- [~] Expand timezone/IANA/DST and recurring schedule parsing; current parser is not a complete scheduled-workflow engine.
+- [ ] Persist user-owned multi-step workflow definitions with bounded steps and approved operation allowlist.
+- [ ] Add run-now, richer execution history, per-step execution-time approval, fresh target validation, durable run IDs and overlap/idempotency controls.
+- [ ] Add opt-in background scheduler with pause-all, Emergency Stop, missed-run recovery and safe operation while the main window is closed.
+- [ ] Improve document creation/editing with previews, bounded inputs and no-overwrite defaults.
+- [ ] Add email/calendar/application provider integrations only after OAuth scope minimization, encrypted token storage, revocation, audit and explicit send/write approval.
+- [ ] Test sleep/resume, restart, timezone/DST/clock changes, network loss, partial writes, cancellation and crash recovery.
+
+**Phase 6 status: PARTIALLY IMPLEMENTED.** Reminders, exports and workflow/recovery foundations exist; durable multi-step scheduled workflows and integrations remain.
+
+---
+
+## Phase 7 — Research and knowledge
+
+- [x] Read bounded public web pages through validated HTTP(S) retrieval.
+- [x] Isolated browser workflows with bounded page inspection and approved browser actions.
+- [x] Read/extract supported text, PDF, DOCX and optional XLSX documents.
+- [x] Local-model summarization of user-approved document text.
+- [x] Screenshot/OCR and optional local image/vision analysis foundations.
+- [~] Expand multi-source research orchestration and source-quality evaluation.
+- [ ] Add source citations and verifiable references to research answers.
+- [ ] Build a local knowledge base over user-approved documents with indexing, retrieval and refresh controls.
+- [ ] Implement RAG with explicit source grounding, document provenance and deletion/update lifecycle.
+- [ ] Add research synthesis/comparison workflows that distinguish sourced facts from model inference.
+
+**Phase 7 status: FOUNDATIONS ONLY.** Web retrieval, browser automation and document extraction exist; citation-backed multi-source research and a durable RAG knowledge base are not present in the audited branch.
+
+---
+
+## Phase 8 — Windows system control
+
+- [x] Read-only system/resource/storage/process/network/battery reporting.
+- [x] Live CPU/GPU/RAM/VRAM/network monitor foundations with one-second refresh and unavailable-state handling.
+- [x] Battery history, charge/discharge rate and guarded remaining-time fallback.
+- [x] Approved volume and brightness controls.
+- [x] Window inventory/actions and multi-monitor layout foundations.
+- [x] Wi-Fi saved-profile controls and Bluetooth device enable/disable foundations.
+- [x] Screenshot/OCR/local vision, file inventory, duplicate scan, batch file operations and safe downloads.
+- [x] Windows notifications and application monitoring foundations.
+- [x] Relevant automated tests exist for system monitor, battery history, wireless controls, window layouts, notifications, file operations and app monitoring.
+- [~] Validate real Wi-Fi/Bluetooth adapters, volume/brightness, GPU/VRAM telemetry, battery cycles, notifications, app monitoring and multi-monitor/mixed-DPI behavior on the HP Victus.
+- [~] Verify every system-changing operation's approval and postcondition on actual Windows 11.
+- [ ] Close any hardware-specific defects discovered during acceptance.
+
+**Phase 8 status: IMPLEMENTED FOUNDATIONS; DEVICE ACCEPTANCE PENDING.**
+
+---
+
+## Phase 9 — Android companion and ecosystem
+
+- [x] Kotlin/Jetpack Compose Android companion source.
+- [x] Secure pairing foundations, TLS certificate pinning, Android Keystore token protection, HMAC request signing, replay protection and device revocation.
+- [x] Authenticated PC chat, app discovery, approved PC app launch, emergency stop/resume and PC system/storage reports.
+- [x] Bounded phone-to-PC upload and PC-to-phone shared-folder download with hashes and no-overwrite behavior.
+- [x] Local Android app discovery/status and opt-in local notification history.
+- [x] Optional Android on-device speech transcription and explicit offline system-TTS Speak/Stop controls.
+- [x] Android debug build and JVM signing tests pass in the existing CI matrix.
+- [~] Physical Android pairing, approval, transfer, revocation, notification and lifecycle acceptance remains pending.
+- [ ] Add user-controlled notification forwarding/mirroring to the PC if retained in the approved scope.
+- [ ] Complete Android voice assistant/foreground-service experience, wake-word and lifecycle behavior within Android platform rules.
+- [ ] Add phone camera integration if retained in the approved scope.
+- [ ] Implement and test approved cross-device settings/memory/context synchronization.
+- [ ] Expand remote operations only through the same authenticated allowlist and approval model.
+
+**Phase 9 status: PARTIALLY IMPLEMENTED.** Companion foundations and CI build exist; physical-device acceptance and broader ecosystem features remain.
+
+---
+
+## Phase 10 — Reliability and final release
+
+- [x] Automated validation workflow across Linux/Windows Python 3.11–3.14.
+- [x] Windows SQLCipher/DPAPI/ACL test jobs.
+- [x] Android debug build/JVM test job.
+- [x] Dependency lock, vulnerability audit and CycloneDX SBOM jobs.
+- [x] Windows clean-install smoke and source/APK package generation with manifest/checksum.
+- [x] Backup/restore, encrypted backup, staged key rotation and recovery foundations with automated tests.
+- [x] Diagnostics, bounded logs, audit review and emergency-stop foundations.
+- [~] Target Windows 10/11 installation, upgrade, repair, rollback, uninstall and reinstall acceptance.
+- [~] Target hardware performance, stability, long-session, restart, device-loss, disk-full and network-loss acceptance.
+- [ ] Independent security review and remediation of findings.
+- [ ] Final end-to-end regression across Windows, Android and browser/security workflows.
+- [ ] Finalize release notes, support/upgrade policy and recovery instructions.
+- [ ] Produce and sign the stable release artifacts when signing infrastructure is available.
+- [ ] Declare VICE 1.0/release-ready only after all required acceptance evidence is recorded.
+
+**Phase 10 status: PARTIALLY IMPLEMENTED.** The CI/package/security engineering foundation is substantial; final reliability, independent review and release acceptance remain.
+
+---
+
+## Three separate requirements — not phases
+
+### A. Electron desktop conversion
+
+- [ ] Electron application scaffold and secure Python/backend bridge.
+- [ ] Reuse the approved HTML/CSS/JavaScript/Tailwind frontend.
+- [ ] Preserve local Ollama, chat history, workflows and PolicyBroker approval boundaries.
+- [ ] Validate Electron process lifecycle, navigation isolation, IPC security and Windows packaging.
+
+**Audit finding:** no Electron scaffold or HTML/CSS/JavaScript frontend files were found in the audited branch; the checked-in desktop UI is Tkinter. The approved web frontend must be located or added before conversion can be marked started.
+
+### B. Background operation
+
+- [x] Opt-in current-user Windows startup registration foundation exists; startup is disabled by default.
+- [ ] System tray and minimize-to-tray behavior.
+- [ ] Visible running/listening/background status and user controls.
+- [ ] Coordinate safe background execution with the Phase 6 scheduler.
+- [ ] Crash recovery, shutdown handling, Emergency Stop and clean uninstall.
+
+**Audit finding:** opt-in startup is not equivalent to a tray application or a background task scheduler. Those remain unimplemented.
+
+### C. Windows installer and packaging
+
+- [x] Launcher/Python selection and optional dependency setup scripts.
+- [x] Clean install-only smoke mode.
+- [x] Source/APK package generation, exclusions for secrets/runtime data, manifest and SHA-256 checksum.
+- [x] Existing CI package gate passed in run #699.
+- [ ] Polished installer with shortcuts, first-run setup and optional components.
+- [ ] Upgrade, repair, rollback, uninstall and reinstall flows preserving user data.
+- [ ] Validate lifecycle on target Windows 10/11.
+- [ ] Release signing when infrastructure is available.
+
+**Audit finding:** package generation and clean-install smoke exist; a polished end-user installer and full lifecycle validation do not.
+
+---
+
+## Repository and CI audit notes
+
+- Audited branch HEAD: `3d6778daaa8498308ccb413b1814ea669e9a7418`.
+- PR #15 is open/draft/unmerged; no merge was performed.
+- `main` remains at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
+- Existing run #699 completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python matrix; Windows SQLCipher/DPAPI/ACL; dependency lock/audit/SBOM; Windows clean-install/package.
+- PR #15 description and `docs/PHASE1_TEST_READINESS.md` contain stale statements saying the latest head is awaiting CI. Run #699 supersedes those statements.
+- `docs/VICE_CURRENT_STATE.md` still identifies itself as version 0.78.0-dev / last updated 2026-11-27 and contains older verification claims; it must be reconciled before release.
+- `docs/SECURITY_AUDIT.md` is explicitly a 0.53.0-dev static snapshot. Some findings are superseded by later code (for example persistent nonce storage and SQLCipher/encrypted-backup work); it must be refreshed, not treated as the current security verdict.
+- `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` is an integration execution map with a different Phase 1–8 numbering and only partial coverage of the preferred 10-phase order. Use this file as the master phase checklist and keep the old map as implementation history until it is reconciled.
+- No new tests, builds, installs, or GitHub Actions jobs were run for this audit.
+
+## Immediate remaining-work order
+
+1. Finish Phase 1 target-Windows acceptance and residual security review; fix only reproduced defects.
+2. Run the already-authored Phase 2/3 acceptance procedure on the target laptop after the user starts the supervised test stage.
+3. Complete Phase 4/6 postcondition, self-control and workflow gaps.
+4. Implement the missing Phase 5 semantic-memory lifecycle and Phase 7 research/RAG/citation capabilities.
+5. Complete Phase 8 Windows hardware acceptance and Phase 9 physical Android acceptance.
+6. Complete Phase 10 independent review, reliability and final release gates.
+7. Handle Electron, tray/background and polished installer as the three separate requirements.
+
+Do not restart completed checklist items. Reopen an item only when new evidence demonstrates a regression or a previously untested acceptance requirement fails.
