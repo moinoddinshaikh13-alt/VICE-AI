@@ -17,8 +17,6 @@ from .safe_http import UnsafePublicURL, validate_public_url
 
 CONNECT_TIMEOUT_SECONDS = 12
 SOCKET_IDLE_TIMEOUT_SECONDS = 120
-MAX_HEADER_COUNT = 100
-MAX_HEADER_BYTES = 65536
 _ALLOWED_METHODS = {"GET", "HEAD", "OPTIONS"}
 _HOP_BY_HOP = {
     "connection", "proxy-connection", "proxy-authorization",
@@ -170,6 +168,7 @@ class PinnedHTTPProxy:
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
         self._thread = None
+        self._closed = False
 
     @property
     def proxy_url(self):
@@ -177,6 +176,8 @@ class PinnedHTTPProxy:
         return f"http://{host}:{port}"
 
     def start(self):
+        if self._closed:
+            raise RuntimeError("Pinned browser proxy has already been stopped.")
         if self._thread is None:
             self._thread = threading.Thread(
                 target=self._server.serve_forever,
@@ -188,8 +189,11 @@ class PinnedHTTPProxy:
         return self.proxy_url
 
     def stop(self):
+        if self._closed:
+            return
         if self._thread is not None:
             self._server.shutdown()
-            self._server.server_close()
             self._thread.join(timeout=3)
             self._thread = None
+        self._server.server_close()
+        self._closed = True
