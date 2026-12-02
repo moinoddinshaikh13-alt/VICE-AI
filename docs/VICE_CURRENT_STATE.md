@@ -30,6 +30,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 ### Actions, privacy and security foundations
 
 - Risk-based permission checks and PolicyBroker approval for state-changing, external, browser and desktop-input actions.
+- Direct public-page retrieval pins connections to validated numeric IPs. Playwright browser automation now uses a loopback HTTP/CONNECT proxy that revalidates DNS and connects to numeric public IPs; it blocks request bodies/mutating methods and disables QUIC/non-proxied WebRTC UDP. New proxy tests cover HTTP forwarding, HTTPS CONNECT tunnelling, private-address rejection, ambiguous request framing and Playwright proxy configuration.
 - App discovery and launch proposals; bounded file, browser, window and Windows-system operations.
 - Emergency Stop, task history and conservative recovery foundations.
 - Optional SQLCipher database encryption, DPAPI-backed key storage, encrypted backup/restore and staged key rotation. Database encryption remains OFF by default.
@@ -46,9 +47,9 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-The latest successful GitHub Actions validations are [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), both on commit `fce71164ddeb9f2b761dbd518834696924ea9b77`. **Both passed all 13/13 jobs.** The matrix covered Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build and JVM tests, Linux/Windows dependency audit and SBOM, and Windows clean-install/package smoke.
+The latest fully successful baseline validations are [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), both on commit `fce71164ddeb9f2b761dbd518834696924ea9b77`; **both passed all 13/13 jobs**. The PR run generated the [Phase 1 package and checksum](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358/artifacts/15596643736). Its clean-install/package job ran 435 regression tests, exercised the installer in a disposable Windows runner directory, and uploaded the archive plus SHA-256 sidecar.
 
-The PR run generated the Phase 1 test package and checksum: [download artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358/artifacts/15596643736). The package job ran 435 regression tests, exercised the installer in a disposable Windows runner directory, and uploaded the archive plus SHA-256 sidecar. Automated CI does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
+The current branch head `b14f259d3db9cb4638f90f74376f91cbfc41c3c0` adds the Playwright DNS-pinned proxy and regression tests. Its [push run #733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [PR run #734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) are queued, so the new source changes are **not yet CI-verified**. Automated CI also does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
 
 ## What is not complete
 
