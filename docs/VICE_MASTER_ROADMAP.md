@@ -2,9 +2,9 @@
 
 **Audit date:** 2026-12-02  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited code HEAD:** `3d6778daaa8498308ccb413b1814ea669e9a7418`  
+**Audited code HEAD:** `fce71164ddeb9f2b761dbd518834696924ea9b77`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest existing CI evidence:** [Run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020) — 13/13 jobs successful  
+**Latest CI evidence:** [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121) — both 13/13 jobs successful on `fce71164ddeb9f2b761dbd518834696924ea9b77`  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
 This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
@@ -15,7 +15,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Audit boundary:** this was a repository/source/documentation audit only. No local tests, builds, GitHub Actions jobs, reruns, installations, or device tests were started for this audit. The three commits created during this audit update documentation only and use `[skip ci]`; no source code changed after the CI-validated code HEAD. Existing CI evidence was read, not rerun.
+**Verification boundary:** repository/source/documentation review was followed by fresh GitHub Actions push and pull-request validation on the audited branch HEAD. Both workflows completed with 13/13 jobs successful. The clean-install/package job ran the 435-test regression suite, exercised the installer in a disposable Windows runner directory, and uploaded the package plus checksum. These automated checks do not replace target-PC GUI/audio acceptance, physical Android testing, or independent security review.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
