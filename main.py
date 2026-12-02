@@ -1450,16 +1450,25 @@ class ViceApp:
     def _refresh_chat_list(self):
         items = database.list_conversations()
         self._recent_chat_rows = items
+        self._chat_rows = items
         if not self.chat_listbox or not self.chat_listbox.winfo_exists():
             return
-        self._chat_rows = items
         self.chat_listbox.delete(0, "end")
         for item in items:
-            self.chat_listbox.insert("end", item["title"][:36])
-        selected = next((i for i, item in enumerate(items) if item["id"] == self.current_conversation_id), None)
+            label = item.get("display_title", item["title"])
+            self.chat_listbox.insert("end", label[:36])
+        # Clear the old selection before applying the current conversation. This
+        # prevents a deleted row's former index from appearing selected.
+        self.chat_listbox.selection_clear(0, "end")
+        selected = next(
+            (i for i, item in enumerate(items)
+             if item["id"] == self.current_conversation_id),
+            None,
+        )
         if selected is not None:
             self.chat_listbox.selection_set(selected)
             self.chat_listbox.activate(selected)
+            self.chat_listbox.see(selected)
 
     def _load_history(self):
         if not self.chat:
@@ -1607,14 +1616,61 @@ class ViceApp:
         selection = self.chat_listbox.curselection()
         if not selection:
             return
-        item = self._chat_rows[selection[0]]
-        if not messagebox.askyesno("Delete chat", f"Delete '{item['title']}' and its messages? This cannot be undone.", parent=self.chat_window):
+        rows = getattr(self, "_chat_rows", [])
+        if selection[0] >= len(rows):
+            self._refresh_chat_list()
             return
-        database.delete_conversation(item["id"])
+        item = rows[selection[0]]
+        label = item.get("display_title", item["title"])
+        if not messagebox.askyesno(
+            "Delete chat",
+            f"Delete '{label}' and its messages? This cannot be undone.",
+            parent=self.chat_window,
+        ):
+            return
+
+        try:
+            deleted = database.delete_conversation(item["id"])
+        except Exception as exc:
+            self._refresh_chat_list()
+            messagebox.showerror(
+                "Delete failed",
+                f"VICE couldn't delete '{label}'. The chat was not confirmed deleted.\\n{exc}",
+                parent=self.chat_window,
+            )
+            return
+
+        if not deleted:
+            # The selected row may have become stale (or the database rejected
+            # the deletion). Rebuild from storage and never pretend it succeeded.
+            self._refresh_chat_list()
+            messagebox.showwarning(
+                "Chat not deleted",
+                f"'{label}' no longer exists or could not be deleted. The chat list has been refreshed.",
+                parent=self.chat_window,
+            )
+            return
+
         if item["id"] == self.current_conversation_id:
-            self.current_conversation_id = database.create_conversation()
-            if self.chat:
-                self.chat.clear()
+            try:
+                remaining = database.list_conversations()
+                if remaining:
+                    # list_conversations is newest-first; keep a valid chat active.
+                    self.current_conversation_id = remaining[0]["id"]
+                else:
+                    # Keep VICE ready for the next message after deleting the last chat.
+                    self.current_conversation_id = database.create_conversation()
+                if self.chat:
+                    self.chat.clear()
+            except Exception as exc:
+                self._refresh_chat_list()
+                messagebox.showerror(
+                    "Chat deleted",
+                    f"The chat was deleted, but VICE couldn't select or create the next chat.\\n{exc}",
+                    parent=self.chat_window,
+                )
+                return
+
         self._refresh_chat_list()
         self._load_history()
 
