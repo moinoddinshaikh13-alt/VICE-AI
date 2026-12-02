@@ -108,6 +108,20 @@ class PinnedHTTPProxyTests(unittest.TestCase):
             validate.assert_not_called()
 
 
+    def test_proxy_rejects_ambiguous_request_framing(self):
+        client = self._client()
+        self.addCleanup(client.close)
+        with patch("vice.pinned_proxy.validate_public_url") as validate:
+            client.sendall(
+                b"GET http://example.test/ HTTP/1.1\\r\\n"
+                b"Host: example.test\\r\\n"
+                b"Content-Length: 0\\r\\nContent-Length: 4\\r\\n\\r\\n"
+            )
+            response = read_until(client, b"\\r\\n\\r\\n")
+            self.assertIn(b"400", response)
+            validate.assert_not_called()
+
+
 class _FakePage:
     def is_closed(self):
         return False
