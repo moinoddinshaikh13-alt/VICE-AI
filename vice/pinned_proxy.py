@@ -92,7 +92,7 @@ class PinnedHTTPProxy:
                 upstream = None
                 try:
                     authority = self.path.strip()
-                    if not authority or len(authority) > 260 or "@" in authority or "/" in authority or "\\\\" in authority:
+                    if not authority or len(authority) > 260 or "@" in authority or "/" in authority or "\\" in authority:
                         raise UnsafePublicURL("Invalid CONNECT authority.")
                     safe, host, port, addresses = self._target("https://" + authority + "/")
                     if port != 443:
@@ -128,7 +128,7 @@ class PinnedHTTPProxy:
                     path = parsed.path or "/"
                     if parsed.query:
                         path += "?" + parsed.query
-                    request = [f"{self.command.upper()} {path} {self.request_version}\\r\\n"]
+                    request = [f"{self.command.upper()} {path} {self.request_version}\r\n"]
                     connection_tokens = set()
                     for value in self.headers.get_all("Connection", []):
                         connection_tokens.update(
@@ -138,11 +138,11 @@ class PinnedHTTPProxy:
                         lowered = name.lower()
                         if lowered in _HOP_BY_HOP or lowered == "host" or lowered in connection_tokens:
                             continue
-                        if any(char in value for char in "\\r\\n\\x00"):
+                        if any(char in value for char in "\r\n\x00"):
                             raise ValueError("Invalid request header.")
-                        request.append(f"{name}: {value}\\r\\n")
-                    request.append(f"Host: {parsed.netloc}\\r\\n")
-                    request.append("Connection: close\\r\\n\\r\\n")
+                        request.append(f"{name}: {value}\r\n")
+                    request.append(f"Host: {parsed.netloc}\r\n")
+                    request.append("Connection: close\r\n\r\n")
                     upstream.sendall("".join(request).encode("iso-8859-1"))
                     self.close_connection = True
                     upstream.settimeout(SOCKET_IDLE_TIMEOUT_SECONDS)
