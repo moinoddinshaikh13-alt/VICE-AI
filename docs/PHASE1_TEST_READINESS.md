@@ -1,14 +1,14 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development head: `3d6778daaa8498308ccb413b1814ea669e9a7418` (0.85.0-dev workstream).
+Current integrated development head: `fce71164ddeb9f2b761dbd518834696924ea9b77` (0.85.0-dev workstream).
 
 ## CI gate — passed
 
-Latest successful workflow on the audited integrated code head: [Run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), commit `3d6778daaa8498308ccb413b1814ea669e9a7418` — **13/13 jobs passed**. This includes the Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency lock/audit/SBOM, and Windows clean-install/package smoke.
+Latest successful workflows on the current integrated head: [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), commit `fce71164ddeb9f2b761dbd518834696924ea9b77` — **both 13/13 jobs passed**. The full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL, Android debug build/JVM tests, Linux/Windows dependency audit/SBOM, and Windows clean-install/package gate all passed.
 
-- Linux Python 3.11, 3.12, 3.13 and 3.14: **274 tests passed in each job**.
-- Windows Python 3.14 core compatibility: **274 tests passed**.
-- Windows Python 3.11, 3.12, 3.13 and 3.14 with real SQLCipher/DPAPI/ACL: **274 tests passed in each job**.
+- The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12.
+- Windows package validation exercised the installer in a disposable runner directory, generated the clean source + Android APK package, and uploaded the archive and SHA-256 sidecar.
+- The earlier runs #706/#707 failed on the preceding commit due to the stale version assertion; that assertion now reads the version from `VERSION.txt`, and the later runs #708/#709 passed.
 - Real SQLCipher migration, encrypted backup/restore, wrong-key rejection, key rotation and recovery exercised on disposable databases.
 - Encrypted backup integration verifies paired-device and request-nonce rows are removed while required table definitions remain.
 - Android Gradle debug APK build and JVM unit tests: passed.
