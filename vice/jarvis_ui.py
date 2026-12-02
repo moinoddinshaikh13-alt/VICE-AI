@@ -4,6 +4,13 @@ import tkinter as tk
 from tkinter import ttk
 
 
+def _fit_text_widget_height(widget):
+    """Expand a wrapped message Text widget to its full rendered content height."""
+    display_lines = widget.count("1.0", "end", "displaylines")
+    lines = max(1, int(display_lines[0] if display_lines else 1))
+    widget.configure(height=lines)
+
+
 class JarvisTranscript(tk.Frame):
     """Scrollable transcript; supports batched history rendering to keep Tk responsive."""
     def __init__(self, master, background="#050806", **kwargs):
@@ -41,6 +48,14 @@ class JarvisTranscript(tk.Frame):
         if self._batch_depth:
             self._batch_depth -= 1
         if not self._batch_depth:
+            # First let Tk calculate wrapped line counts at the final widget width.
+            self.update_idletasks()
+            for row in self.body.winfo_children():
+                for bubble in row.winfo_children():
+                    for widget in bubble.winfo_children():
+                        if isinstance(widget, tk.Text) and widget.winfo_exists():
+                            _fit_text_widget_height(widget)
+            # Recalculate the canvas after expanding every batched message widget.
             self.update_idletasks()
             self.canvas.configure(scrollregion=self.canvas.bbox("all"))
             self.canvas.yview_moveto(1.0)
@@ -109,9 +124,7 @@ class JarvisTranscript(tk.Frame):
         text.pack(fill="both", expand=True)
         if not self._batch_depth:
             self.update_idletasks()
-            display_lines = text.count("1.0", "end", "displaylines")
-            lines = max(1, int(display_lines[0] if display_lines else 1))
-            text.configure(height=lines)
+            _fit_text_widget_height(text)
             self.canvas.configure(scrollregion=self.canvas.bbox("all"))
             self.canvas.yview_moveto(1.0)
 
