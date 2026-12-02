@@ -41,15 +41,14 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 - Kotlin/Compose companion with authenticated pairing foundations, TLS pinning, Android Keystore token protection, HMAC signing and replay protection.
 - Authenticated PC chat, app discovery/approved launch, emergency stop/resume, reports and bounded file-transfer foundations.
-- Android debug build and JVM tests passed in the latest successful PR validation (run #705) before the Maven mirror change.
-- A later push validation (run #704) hit Maven Central HTTP 429 while resolving JUnit 4.13.2; this was a repository throttling failure, not a reported Kotlin compilation error. `android/settings.gradle.kts` now places Google's Maven Central mirror before Maven Central as a fallback. This mirror change still requires a fresh CI run to verify.
+- Android debug build and JVM unit tests passed after adding Google's Maven Central mirror fallback. The earlier HTTP 429 and stale package-version assertion were corrected and verified by fresh runs #708 and #709.
 - Physical phone pairing, transfer, notification and lifecycle acceptance remains pending. Advanced phone-side voice, camera, notification forwarding and cross-device memory/settings sync are not complete.
 
 ## Automated verification evidence
 
-The latest successful GitHub Actions workflow for the audited application-code commit is [run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), code commit `3d6778daaa8498308ccb413b1814ea669e9a7418`. All 13 of 13 jobs passed. The matrix covered Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build and JVM tests, dependency lock/audit/SBOM, and Windows clean-install/package smoke.
+The latest successful GitHub Actions validations are [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), both on commit `fce71164ddeb9f2b761dbd518834696924ea9b77`. **Both passed all 13/13 jobs.** The matrix covered Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build and JVM tests, Linux/Windows dependency audit and SBOM, and Windows clean-install/package smoke.
 
-The run produced the Phase 1 test-package artifact. Its source archive checksum is recorded inside the artifact. The package is based on the validated application-code commit above; subsequent branch changes were documentation-only. Automated CI does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
+The PR run generated the Phase 1 test package and checksum: [download artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358/artifacts/15596643736). The package job ran 435 regression tests, exercised the installer in a disposable Windows runner directory, and uploaded the archive plus SHA-256 sidecar. Automated CI does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
 
 ## What is not complete
 
