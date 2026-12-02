@@ -1,14 +1,15 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development head: `fce71164ddeb9f2b761dbd518834696924ea9b77` (0.85.0-dev workstream).
+Current integrated development head: `b14f259d3db9cb4638f90f74376f91cbfc41c3c0` (0.85.0-dev workstream).
 
 ## CI gate — passed
 
-Latest successful workflows on the current integrated head: [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), commit `fce71164ddeb9f2b761dbd518834696924ea9b77` — **both 13/13 jobs passed**. The full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL, Android debug build/JVM tests, Linux/Windows dependency audit/SBOM, and Windows clean-install/package gate all passed.
+Latest successful baseline workflows: [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), commit `fce71164ddeb9f2b761dbd518834696924ea9b77` — **both 13/13 jobs passed**. The full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL, Android debug build/JVM tests, Linux/Windows dependency audit/SBOM, and Windows clean-install/package gate all passed.
 
-- The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12.
-- Windows package validation exercised the installer in a disposable runner directory, generated the clean source + Android APK package, and uploaded the archive and SHA-256 sidecar.
-- The earlier runs #706/#707 failed on the preceding commit due to the stale version assertion; that assertion now reads the version from `VERSION.txt`, and the later runs #708/#709 passed.
+- The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12 and exercised the installer in a disposable runner directory.
+- The package archive and SHA-256 sidecar were uploaded successfully.
+- The earlier runs #706/#707 failed on the preceding commit due to the stale version assertion; the assertion now reads the version from `VERSION.txt`, and runs #708/#709 passed.
+- New Playwright DNS-pinned proxy code and tests are present at current head `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`. Current [push run #733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [PR run #734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) remain queued; do not treat this new change as passed until those workflows complete.
 - Real SQLCipher migration, encrypted backup/restore, wrong-key rejection, key rotation and recovery exercised on disposable databases.
 - Encrypted backup integration verifies paired-device and request-nonce rows are removed while required table definitions remain.
 - Android Gradle debug APK build and JVM unit tests: passed.
