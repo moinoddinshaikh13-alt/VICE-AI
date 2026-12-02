@@ -61,3 +61,13 @@ The Phase 1 package contains the clean source archive, Android debug APK, depend
 - [x] Battery history included in data inventory, category-scoped deletion and backup schema allowlist; legacy backups remain supported.
 - [x] Integrated CI [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): 13/13 jobs passed, including 418-test Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOM and Windows clean-install/package smoke.
 - [ ] Verify battery-rate accuracy over real charge/discharge cycles on the target Windows laptop; this requires physical-device acceptance.
+
+
+## BUG-011 — chat creation/deletion regression gate — 2026-12-02
+
+- [x] Distinguish empty chats in the visible list using stable conversation IDs without changing the stored title or database schema.
+- [x] Verify deletion success/failure and exceptions; refresh stale rows without reporting false success.
+- [x] Resynchronize the active conversation and Listbox selection after deleting active or inactive chats.
+- [x] Add automated coverage for multiple empty chats, repeated deletion, cascade behavior and database reinitialization.
+- [ ] Run all Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android, dependency/SBOM and clean-install/package jobs on the final documentation/code head.
+- [ ] Perform the manual Windows GUI acceptance sequence on the HP Victus. CI cannot validate Tkinter visual state or the user's persistent local database.
