@@ -18,6 +18,13 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertNotIn('button(nav, "＋   NEW CHAT"', self.main_source)
         self.assertIn('text="+  New chat"', self.main_source)
 
+    def test_chat_lifecycle_checks_delete_result_and_resynchronizes_selection(self):
+        self.assertIn('label = item.get("display_title", item["title"])', self.main_source)
+        self.assertIn("self.chat_listbox.selection_clear(0, \"end\")", self.main_source)
+        self.assertIn("if not deleted:", self.main_source)
+        self.assertIn("database.list_conversations()", self.main_source)
+        self.assertIn("self.chat_listbox.see(selected)", self.main_source)
+
     def test_response_panel_is_scrollable_and_animated(self):
         self.assertIn("self.response_transcript = JarvisTranscript", self.main_source)
         self.assertIn("def _animate_workspace_split", self.main_source)
