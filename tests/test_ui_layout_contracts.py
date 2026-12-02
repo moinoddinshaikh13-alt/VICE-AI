@@ -106,6 +106,25 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn('("Applications", "/apps")', self.main_source)
         self.assertIn('("Reminders", "/reminders")', self.main_source)
 
+    def test_busy_chat_selection_is_restored_to_active_conversation(self):
+        select_chat = self.main_source.split("    def _select_chat(self, _event=None):", 1)[1].split(
+            "\\n    def ", 1
+        )[0]
+        busy_branch = select_chat.split("if self.busy:", 1)[1].split(
+            "self.current_conversation_id", 1
+        )[0]
+        self.assertIn("self._refresh_chat_list()", busy_branch)
+
+    def test_busy_recent_chat_selection_is_restored(self):
+        self.assertIn("def _restore_recent_chat_selection(self):", self.main_source)
+        select_recent = self.main_source.split(
+            "    def _select_recent_chat(self, _event=None):", 1
+        )[1].split("\\n    def ", 1)[0]
+        busy_branch = select_recent.split("if self.busy:", 1)[1].split(
+            "selection = self.recent_chat_listbox.curselection()", 1
+        )[0]
+        self.assertIn("self._restore_recent_chat_selection()", busy_branch)
+
 
 if __name__ == "__main__":
     unittest.main()
