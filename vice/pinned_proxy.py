@@ -127,9 +127,14 @@ class PinnedHTTPProxy:
                     if self.command.upper() not in _ALLOWED_METHODS:
                         self._send_proxy_error(405, "HTTP method is not allowed by VICE.")
                         return
-                    length = self.headers.get("Content-Length", "0")
-                    if length not in {"", "0"} or self.headers.get("Transfer-Encoding"):
-                        self._send_proxy_error(400, "Request bodies are not allowed.")
+                    content_lengths = self.headers.get_all("Content-Length", [])
+                    if (
+                        len(content_lengths) > 1
+                        or any(value.strip() not in {"", "0"} for value in content_lengths)
+                        or self.headers.get_all("Transfer-Encoding")
+                        or self.headers.get_all("Expect")
+                    ):
+                        self._send_proxy_error(400, "Request bodies and ambiguous framing are not allowed.")
                         return
                     safe, host, port, addresses = self._target(self.path)
                     parsed = urlsplit(safe)
