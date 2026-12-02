@@ -521,3 +521,18 @@ Phases 1–8 are not declared complete. Current outstanding scope and acceptance
 - GitHub Actions validation: **passed** — [run #683](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46846320192), 13/13 jobs successful on commit `fc33aeceb99761715e3959f07cec19571ac13853`.
 - Actual Windows GUI reproduction/acceptance: **pending** — the target laptop has not yet been exercised.
 - Status: **implementation and CI passed; target-device acceptance pending**. Do not mark BUG-011 fully accepted until the user confirms multiple-chat creation/deletion, immediate sidebar selection and persistence after restart on the target Windows laptop.
+
+
+## Phase 1 UI regression audit — 2026-12-02
+
+### BUG-012 — clipped long messages during batched history rendering
+- Confirmed: `JarvisTranscript.add_message()` skipped Text-widget height measurement while a batch was active, and `end_batch()` previously recalculated only the outer canvas scroll region. Batched history could therefore leave long wrapped messages clipped inside default-height Text widgets.
+- Fixed in `vice/jarvis_ui.py`: after Tk lays out wrapped text at the final width, `end_batch()` measures every message Text widget, expands it to its full display-line count, then recalculates the scroll region. The non-batched path uses the same helper.
+- Added `tests/test_transcript_layout.py` for long and zero-line sizing plus the batch flush contract.
+- Validation on the new code head: **pending GitHub Actions**. Target-Windows visual acceptance remains pending.
+
+### BUG-013 — false chat selection while VICE is busy
+- Confirmed: a Tk Listbox changes its visual selection before the selection callback runs; the callback returned immediately while `self.busy`, leaving a different chat highlighted even though the active conversation and transcript had not changed.
+- Fixed in `main.py`: the Chats list refreshes its selection from the actual active conversation when a selection event occurs during a response. The recent-chat list now explicitly restores its active row as well.
+- Added source-contract regression tests for both busy-state paths in `tests/test_ui_layout_contracts.py`.
+- Validation on the new code head: **pending GitHub Actions**. Target-Windows interaction acceptance remains pending.

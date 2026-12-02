@@ -71,3 +71,11 @@ The Phase 1 package contains the clean source archive, Android debug APK, depend
 - [x] Add automated coverage for multiple empty chats, repeated deletion, cascade behavior and database reinitialization.
 - [x] Run all Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android, dependency/SBOM and clean-install/package jobs: [run #683](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46846320192), 13/13 jobs passed on commit `fc33aeceb99761715e3959f07cec19571ac13853`.
 - [ ] Perform the manual Windows GUI acceptance sequence on the HP Victus. CI cannot validate Tkinter visual state or the user's persistent local database.
+
+
+## Phase 1 UI regression additions — 2026-12-02
+
+- [x] BUG-012 source fix and regression tests added for clipped long messages in batched history rendering.
+- [x] BUG-013 source fix and regression tests added for stale Chats/recent-chat selection while VICE is busy.
+- [ ] Full GitHub Actions matrix on the final code/documentation head.
+- [ ] Manual target-Windows GUI acceptance for long wrapped messages, transcript scrolling and chat selection attempts during active responses.

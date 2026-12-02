@@ -675,3 +675,14 @@ Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_E
 - [ ] Do not mark BUG-011 fully accepted until target-Windows GUI acceptance passes.
 
 Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop deletion and selection), `aa2ba67` (conversation regression tests), `59b4995` (UI contract tests).
+
+
+## 0.85.0-dev — Phase 1 transcript and busy-selection regressions
+
+- [x] Expand batched transcript message widgets to their full wrapped content height before updating the scroll region.
+- [x] Reuse the same text-height helper for ordinary non-batched message insertion.
+- [x] Restore active chat selection when a Chats Listbox selection event occurs while VICE is busy.
+- [x] Restore active recent-chat selection during a busy response.
+- [x] Add regression coverage for transcript sizing and both busy-selection paths.
+- [ ] Run the complete GitHub Actions matrix on the final code/documentation head.
+- [ ] Verify long multi-page transcripts, scroll position, chat switching while streaming and sidebar selection on the target Windows laptop.
