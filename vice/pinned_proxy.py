@@ -110,6 +110,9 @@ class PinnedHTTPProxy:
                         upstream.close()
                     self._send_proxy_error(502, type(exc).__name__)
 
+            def _reject_method(self):
+                self._send_proxy_error(405, "HTTP method is not allowed by VICE.")
+
             def _forward_http(self):
                 upstream = None
                 try:
@@ -164,6 +167,11 @@ class PinnedHTTPProxy:
             do_GET = _forward_http
             do_HEAD = _forward_http
             do_OPTIONS = _forward_http
+            do_POST = _reject_method
+            do_PUT = _reject_method
+            do_PATCH = _reject_method
+            do_DELETE = _reject_method
+            do_TRACE = _reject_method
 
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self._server.daemon_threads = True
