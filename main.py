@@ -1068,8 +1068,27 @@ class ViceApp:
         finally:
             menu.grab_release()
 
+    def _restore_recent_chat_selection(self):
+        box = getattr(self, "recent_chat_listbox", None)
+        if not box or not box.winfo_exists():
+            return
+        box.selection_clear(0, "end")
+        items = getattr(self, "_recent_chat_rows", [])
+        selected = next(
+            (i for i, item in enumerate(items)
+             if item["id"] == self.current_conversation_id),
+            None,
+        )
+        if selected is not None:
+            box.selection_set(selected)
+            box.activate(selected)
+            box.see(selected)
+
     def _select_recent_chat(self, _event=None):
-        if self.busy or not getattr(self, "recent_chat_listbox", None):
+        if not getattr(self, "recent_chat_listbox", None):
+            return
+        if self.busy:
+            self._restore_recent_chat_selection()
             return
         selection = self.recent_chat_listbox.curselection()
         items = getattr(self, "_recent_chat_rows", [])
@@ -1494,6 +1513,9 @@ class ViceApp:
         if selection[0] >= len(items):
             return
         if self.busy:
+            # A Listbox click changes its visual selection before this callback.
+            # Restore the persisted active chat so the highlight cannot lie.
+            self._refresh_chat_list()
             return
         self.current_conversation_id = items[selection[0]]["id"]
         self._load_history()
