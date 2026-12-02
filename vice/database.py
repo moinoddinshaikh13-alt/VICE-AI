@@ -182,8 +182,27 @@ def list_conversations():
             "FROM conversations c LEFT JOIN messages m ON m.conversation_id=c.id "
             "GROUP BY c.id ORDER BY c.updated_at DESC,c.id DESC"
         ).fetchall()
-    return [{"id": int(r[0]), "title": r[1], "created_at": r[2],
-             "updated_at": r[3], "message_count": int(r[4])} for r in rows]
+    conversations = []
+    for row in rows:
+        conversation_id = int(row[0])
+        title = str(row[1])
+        message_count = int(row[4])
+        # Keep the persisted title unchanged so the first user message can still
+        # become the automatic title. Only the empty-chat label is disambiguated.
+        display_title = (
+            f"New chat #{conversation_id}"
+            if title == "New chat" and message_count == 0
+            else title
+        )
+        conversations.append({
+            "id": conversation_id,
+            "title": title,
+            "display_title": display_title,
+            "created_at": row[2],
+            "updated_at": row[3],
+            "message_count": message_count,
+        })
+    return conversations
 
 
 def rename_conversation(conversation_id, title):
