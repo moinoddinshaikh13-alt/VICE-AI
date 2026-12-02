@@ -660,3 +660,18 @@ Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_E
 - [x] Add database migration, scheduling, edit validation and lifecycle regression tests.
 - [x] Validate latest integrated branch in [run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911): 13/13 jobs passed, including 425-test Linux/Windows validation, Android, dependency/SBOM and Windows clean-install/package gates.
 - [ ] Add run-now controls, persistent multi-step workflow definitions and background execution; Phase 8 remains incomplete.
+
+
+## 0.84.0-dev — BUG-011 chat lifecycle and sidebar synchronisation
+
+- [x] Give empty default-title chats distinct stable display labels ("New chat #ID") without changing persisted titles or the existing automatic title-on-first-message behavior.
+- [x] Check the boolean result of deleting the selected conversation; handle database exceptions and stale selections without claiming success.
+- [x] After deletion, preserve the active chat when deleting an inactive chat; when deleting the active chat, select the newest remaining conversation or create a fresh one if none remain.
+- [x] Clear old Listbox selection before selecting the current conversation; scroll the selected row into view.
+- [x] Add database regression tests for four empty chats, unique display labels, automatic title generation, repeated deletions, message cascade and database reinitialization.
+- [x] Add UI source-contract regression checks for deletion-result handling and sidebar resynchronization.
+- [ ] Run the complete GitHub Actions matrix and fix any failures.
+- [ ] Perform target-Windows GUI acceptance: create four empty chats, delete active/inactive chats in sequence, test stale selection, restart VICE, and verify deleted rows do not return.
+- [ ] Do not mark BUG-011 fully accepted until CI and target-Windows GUI acceptance pass.
+
+Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop deletion and selection), `aa2ba67` (conversation regression tests), `59b4995` (UI contract tests).
