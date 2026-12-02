@@ -1,10 +1,10 @@
 # VICE AI — Windows Assistant + Android Companion Foundation
 
-## Current development snapshot — 0.78.0-dev
+## Current development snapshot — 0.85.0-dev
 
-VICE includes a Windows desktop assistant, an Android companion, local Ollama chat, approved Windows actions, file/browser workflows, system intelligence, voice foundations, encrypted backup/recovery and optional SQLCipher encryption. The 0.78.1-dev Phase 1 test package has passed the Linux/Windows CI matrix, real SQLCipher migration/backup/restore/key-rotation tests, Android debug build, dependency audits and Windows installer smoke. Database encryption remains OFF by default; physical target-device acceptance and independent security review are still pending. The newest local action-audit events can be reviewed with `/audit [1-200]`.
+VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, and backup/security foundations. The latest application-code commit `3d6778daaa8498308ccb413b1814ea669e9a7418` passed GitHub Actions run [#699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs. The run produced a Phase 1 source + Android debug APK test package. Database encryption remains OFF by default.
 
-This is a supervised Phase 1 development/test package, not a stable production release. Automated Linux and Windows Python tests (including real SQLCipher/DPAPI/ACL), Android Gradle build/unit tests, Linux and Windows dependency audits/SBOMs, and the clean Windows install-only smoke all passed in GitHub Actions. Physical Windows hardware/GUI acceptance, Android emulator/phone integration and independent security review remain open. Stage 7 device installation has not been performed. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_TASKS.md`, `docs/SECURITY_AUDIT_0.78.1.md`, `docs/TEST_RESULTS_0.78.1.md` and `docs/PHASE1_TEST_READINESS.md`.
+This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
 
 This repository is a **safe, runnable foundation**, not a claim that the entire long-term vision is finished.
@@ -54,7 +54,7 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Unit tests for policy/approval primitives.
 
 ## Important limitations
-- VICE 0.78.1-dev is a Phase 1 test package. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
+- VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
 - The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
 - The desktop UI uses Tkinter to avoid a heavy UI dependency in the first milestone.
@@ -97,7 +97,6 @@ Keep the PC and phone on a trusted private network. Do not allow the Python serv
 - The Android emergency stop blocks companion-API actions only. The desktop app has a separate emergency-stop state.
 - Phone-to-PC uploads are limited to 25 MB and saved under `Documents\\ViceTransfers`; the PC does not open or execute uploaded files.
 - PC-to-phone downloads are limited to 25 MB and restricted to manually placed regular files in `Documents\\ViceShare`; arbitrary paths, remote file reads/deletes, shell commands and remote desktop are not exposed.
-
 
 ### New in 0.8.0 — six requested expansion areas
 
@@ -197,8 +196,7 @@ Run `install_desktop.bat` to install optional Windows desktop controls. Supporte
 /rename "C:\\Users\\you\\Documents\\old.txt" | new.txt
 /recycle "C:\\Users\\you\\Documents\\old.txt"
 /type exact text to type
-/hotkey ctrl+f
-```
+/hotkey ctrl+f```
 VICE checks the focused window title at approval time and again immediately before typing or sending a shortcut. Shortcuts are restricted to an explicit allowlist. File actions are restricted to configured search roots; rename refuses overwrites; `/recycle` moves a regular file to the Windows Recycle Bin, not permanent deletion. Arbitrary shell commands, PowerShell, scripts, unrestricted mouse control and permanent deletion are not provided.
 
 XLSX workbook text extraction is optional. Run `install_document_extras.bat`. Extraction is read-only and bounded to 10 MB per file, up to 10 sheets, 500 rows per sheet and 50 columns per row, with the existing text-output cap.
@@ -297,7 +295,6 @@ VICE does not retrieve saved Wi-Fi passwords. These controls have mocked tests o
 
 
 ### Multi-monitor window layouts (0.62.0-dev)
-
 - `/monitors` lists Windows monitor work areas.
 - `/tile exact window title | left|right|top-left|top-right|bottom-left|bottom-right|center | monitor number` arranges one exact visible window after confirmation.
 - Duplicate window titles are refused. Mixed-DPI and real Windows monitor testing is still required.
@@ -397,7 +394,6 @@ The desktop command `/audit [1-200]` now displays recent persistent action-audit
 ### Local model setup helper
 
 `setup_model.bat` reads the model name from `config.json`, validates the name, checks whether Ollama is responding and whether that exact model is installed, then asks before running `ollama pull`. It does not send prompts to a cloud service and does not change your model configuration.
-
 
 ### 0.75.0-dev — automated platform validation
 
