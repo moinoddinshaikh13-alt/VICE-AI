@@ -42,15 +42,15 @@ class PinnedHTTPProxyTests(unittest.TestCase):
             return_value=("http://example.test/docs?q=1", "example.test", 80, ["93.184.216.34"]),
         ), patch("vice.pinned_proxy.socket.create_connection", return_value=upstream) as connect:
             client.sendall(
-                b"GET http://example.test/docs?q=1 HTTP/1.1\\r\\n"
-                b"Host: attacker.invalid\\r\\nConnection: keep-alive\\r\\n\\r\\n"
+                b"GET http://example.test/docs?q=1 HTTP/1.1\r\n"
+                b"Host: attacker.invalid\r\nConnection: keep-alive\r\n\r\n"
             )
-            forwarded = read_until(upstream_peer, b"\\r\\n\\r\\n")
+            forwarded = read_until(upstream_peer, b"\r\n\r\n")
             self.assertIn(b"GET /docs?q=1 HTTP/1.1", forwarded)
             self.assertIn(b"Host: example.test", forwarded)
             self.assertNotIn(b"attacker.invalid", forwarded)
             connect.assert_called_once_with(("93.184.216.34", 80), timeout=12)
-            upstream_peer.sendall(b"HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\nConnection: close\\r\\n\\r\\nok")
+            upstream_peer.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
             upstream_peer.shutdown(socket.SHUT_WR)
             response = read_until(client, b"ok")
             self.assertIn(b"200 OK", response)
@@ -65,8 +65,8 @@ class PinnedHTTPProxyTests(unittest.TestCase):
             "vice.pinned_proxy.validate_public_url",
             return_value=("https://example.test/", "example.test", 443, ["93.184.216.34"]),
         ), patch("vice.pinned_proxy.socket.create_connection", return_value=upstream) as connect:
-            client.sendall(b"CONNECT example.test:443 HTTP/1.1\\r\\nHost: example.test:443\\r\\n\\r\\n")
-            response = read_until(client, b"\\r\\n\\r\\n")
+            client.sendall(b"CONNECT example.test:443 HTTP/1.1\r\nHost: example.test:443\r\n\r\n")
+            response = read_until(client, b"\r\n\r\n")
             self.assertIn(b"200 Connection Established", response)
             connect.assert_called_once_with(("93.184.216.34", 443), timeout=12)
             client.sendall(b"client-tls-data")
@@ -81,8 +81,8 @@ class PinnedHTTPProxyTests(unittest.TestCase):
             "vice.pinned_proxy.validate_public_url",
             side_effect=UnsafePublicURL("private address blocked"),
         ), patch("vice.pinned_proxy.socket.create_connection") as connect:
-            client.sendall(b"CONNECT 127.0.0.1:443 HTTP/1.1\\r\\nHost: 127.0.0.1:443\\r\\n\\r\\n")
-            response = read_until(client, b"\\r\\n\\r\\n")
+            client.sendall(b"CONNECT 127.0.0.1:443 HTTP/1.1\r\nHost: 127.0.0.1:443\r\n\r\n")
+            response = read_until(client, b"\r\n\r\n")
             self.assertIn(b"403", response)
             connect.assert_not_called()
 
@@ -90,8 +90,8 @@ class PinnedHTTPProxyTests(unittest.TestCase):
         client = self._client()
         self.addCleanup(client.close)
         with patch("vice.pinned_proxy.validate_public_url") as validate:
-            client.sendall(b"POST http://example.test/ HTTP/1.1\\r\\nHost: example.test\\r\\n\\r\\n")
-            response = read_until(client, b"\\r\\n\\r\\n")
+            client.sendall(b"POST http://example.test/ HTTP/1.1\r\nHost: example.test\r\n\r\n")
+            response = read_until(client, b"\r\n\r\n")
             self.assertIn(b"405", response)
             validate.assert_not_called()
 
