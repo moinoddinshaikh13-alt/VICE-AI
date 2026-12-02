@@ -55,11 +55,18 @@ def _db():
 def initialize():
     with _db() as db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS conversations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             role TEXT NOT NULL CHECK(role IN ('user','assistant','system')),
             content TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE
         );
         CREATE TABLE IF NOT EXISTS audit_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -107,6 +114,13 @@ def initialize():
             created_at TEXT NOT NULL,
             last_delivered_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS battery_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sampled_at TEXT NOT NULL,
+            percent REAL NOT NULL CHECK(percent >= 0 AND percent <= 100),
+            power_plugged INTEGER NOT NULL CHECK(power_plugged IN (0,1))
+        );
+        CREATE INDEX IF NOT EXISTS idx_battery_samples_sampled_at ON battery_samples(sampled_at);
         CREATE TABLE IF NOT EXISTS task_runs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             description TEXT NOT NULL,
@@ -128,19 +142,136 @@ def initialize():
             created_at TEXT NOT NULL
         );
         """)
+        recurring_columns = {row[1] for row in db.execute("PRAGMA table_info(recurring_reminders)").fetchall()}
+        if "paused_at" not in recurring_columns:
+            db.execute("ALTER TABLE recurring_reminders ADD COLUMN paused_at TEXT")
+        columns = {row[1] for row in db.execute("PRAGMA table_info(messages)").fetchall()}
+        if "conversation_id" not in columns:
+            db.execute("ALTER TABLE messages ADD COLUMN conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE")
+        existing = db.execute("SELECT id FROM conversations ORDER BY id LIMIT 1").fetchone()
+        if existing is None:
+            now = datetime.now(timezone.utc).isoformat()
+            old_messages = int(db.execute("SELECT COUNT(*) FROM messages").fetchone()[0])
+            title = "Previous conversations" if old_messages else "New chat"
+            cursor = db.execute(
+                "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+                (title, now, now),
+            )
+            existing_id = cursor.lastrowid
+            db.execute("UPDATE messages SET conversation_id=? WHERE conversation_id IS NULL", (existing_id,))
+        else:
+            existing_id = existing[0]
+            db.execute("UPDATE messages SET conversation_id=? WHERE conversation_id IS NULL", (existing_id,))
 
-def add_message(role, content):
+
+def create_conversation(title="New chat"):
+    title = str(title or "New chat").strip()[:100] or "New chat"
+    now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
-        db.execute(
-            "INSERT INTO messages(role,content,created_at) VALUES(?,?,?)",
-            (role, content, datetime.now(timezone.utc).isoformat())
+        cursor = db.execute(
+            "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+            (title, now, now),
         )
+        return int(cursor.lastrowid)
 
-def recent_messages(limit=30):
+
+def list_conversations():
     with _db() as db:
         rows = db.execute(
-            "SELECT role,content FROM messages ORDER BY id DESC LIMIT ?", (limit,)
+            "SELECT c.id,c.title,c.created_at,c.updated_at,COUNT(m.id) "
+            "FROM conversations c LEFT JOIN messages m ON m.conversation_id=c.id "
+            "GROUP BY c.id ORDER BY c.updated_at DESC,c.id DESC"
         ).fetchall()
+    conversations = []
+    for row in rows:
+        conversation_id = int(row[0])
+        title = str(row[1])
+        message_count = int(row[4])
+        # Keep the persisted title unchanged so the first user message can still
+        # become the automatic title. Only the empty-chat label is disambiguated.
+        display_title = (
+            f"New chat #{conversation_id}"
+            if title == "New chat" and message_count == 0
+            else title
+        )
+        conversations.append({
+            "id": conversation_id,
+            "title": title,
+            "display_title": display_title,
+            "created_at": row[2],
+            "updated_at": row[3],
+            "message_count": message_count,
+        })
+    return conversations
+
+
+def rename_conversation(conversation_id, title):
+    title = str(title or "").strip()
+    if not title or len(title) > 100:
+        raise ValueError("Chat title must contain 1 to 100 characters.")
+    with _db() as db:
+        cursor = db.execute(
+            "UPDATE conversations SET title=?,updated_at=? WHERE id=?",
+            (title, datetime.now(timezone.utc).isoformat(), int(conversation_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_conversation(conversation_id):
+    with _db() as db:
+        cursor = db.execute("DELETE FROM conversations WHERE id=?", (int(conversation_id),))
+        return cursor.rowcount == 1
+
+
+def get_or_create_conversation():
+    with _db() as db:
+        row = db.execute("SELECT id FROM conversations ORDER BY updated_at DESC,id DESC LIMIT 1").fetchone()
+        if row:
+            return int(row[0])
+        now = datetime.now(timezone.utc).isoformat()
+        cursor = db.execute(
+            "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+            ("New chat", now, now),
+        )
+        return int(cursor.lastrowid)
+
+
+def add_message(role, content, conversation_id=None):
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        if conversation_id is None:
+            row = db.execute("SELECT id FROM conversations ORDER BY updated_at DESC,id DESC LIMIT 1").fetchone()
+            if row is None:
+                cursor = db.execute(
+                    "INSERT INTO conversations(title,created_at,updated_at) VALUES(?,?,?)",
+                    ("New chat", now, now),
+                )
+                conversation_id = cursor.lastrowid
+            else:
+                conversation_id = row[0]
+        db.execute(
+            "INSERT INTO messages(role,content,created_at,conversation_id) VALUES(?,?,?,?)",
+            (role, content, now, int(conversation_id))
+        )
+        db.execute("UPDATE conversations SET updated_at=? WHERE id=?", (now, int(conversation_id)))
+        if role == "user":
+            row = db.execute("SELECT title FROM conversations WHERE id=?", (int(conversation_id),)).fetchone()
+            if row and row[0] == "New chat":
+                title = str(content).strip().replace("\\n", " ")[:48] or "New chat"
+                db.execute("UPDATE conversations SET title=? WHERE id=?", (title, int(conversation_id)))
+
+
+def recent_messages(limit=30, conversation_id=None):
+    with _db() as db:
+        if conversation_id is None:
+            rows = db.execute(
+                "SELECT role,content FROM messages ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        else:
+            rows = db.execute(
+                "SELECT role,content FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
+                (int(conversation_id), limit),
+            ).fetchall()
     return [{"role": r, "content": c} for r, c in reversed(rows)]
 
 def log_event(action_id, event, details):
@@ -285,28 +416,168 @@ def add_recurring_reminder(content, next_due_at, interval_minutes):
 
 def list_recurring_reminders():
     with _db() as db:
-        rows = db.execute("SELECT id,content,next_due_at,interval_minutes,status,last_delivered_at FROM recurring_reminders ORDER BY next_due_at").fetchall()
-    return [{"id":r[0],"content":r[1],"next_due_at":r[2],"interval_minutes":r[3],"status":r[4],"last_delivered_at":r[5]} for r in rows]
+        rows = db.execute(
+            "SELECT id,content,next_due_at,interval_minutes,status,last_delivered_at,paused_at "
+            "FROM recurring_reminders ORDER BY next_due_at"
+        ).fetchall()
+    return [
+        {"id": r[0], "content": r[1], "next_due_at": r[2],
+         "interval_minutes": r[3], "status": r[4], "last_delivered_at": r[5],
+         "paused_at": r[6], "paused": r[6] is not None}
+        for r in rows
+    ]
+
+
+def pause_recurring_reminder(reminder_id):
+    with _db() as db:
+        cur = db.execute(
+            "UPDATE recurring_reminders SET paused_at=? "
+            "WHERE id=? AND status='active' AND paused_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), int(reminder_id)),
+        )
+        return cur.rowcount > 0
+
+
+def resume_recurring_reminder(reminder_id, now=None):
+    moment = now or datetime.now(timezone.utc)
+    if not isinstance(moment, datetime) or moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("Resume time must be timezone-aware.")
+    moment = moment.astimezone(timezone.utc)
+    with _db() as db:
+        row = db.execute(
+            "SELECT next_due_at,interval_minutes,status,paused_at "
+            "FROM recurring_reminders WHERE id=?", (int(reminder_id),)
+        ).fetchone()
+        if not row or row[2] != "active" or row[3] is None:
+            return False
+        due = datetime.fromisoformat(row[0].replace("Z", "+00:00"))
+        if due <= moment:
+            # Do not replay every missed occurrence after a long pause.
+            due = moment + timedelta(minutes=int(row[1]))
+        cur = db.execute(
+            "UPDATE recurring_reminders SET paused_at=NULL,next_due_at=? "
+            "WHERE id=? AND status='active' AND paused_at IS NOT NULL",
+            (due.astimezone(timezone.utc).isoformat(), int(reminder_id)),
+        )
+        return cur.rowcount > 0
+
+
+def update_recurring_reminder(reminder_id, content, next_due_at, interval_minutes):
+    message = str(content or "").strip()
+    if not message or len(message) > 500:
+        raise ValueError("Reminder text must contain 1–500 characters.")
+    if isinstance(interval_minutes, bool):
+        raise ValueError("Repeat interval must be an integer.")
+    try:
+        interval = int(interval_minutes)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Repeat interval must be an integer.") from exc
+    if not 1 <= interval <= 525600:
+        raise ValueError("Repeat interval must be between 1 minute and 365 days.")
+    try:
+        due = datetime.fromisoformat(str(next_due_at).replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Next reminder time must be ISO date/time with timezone offset.") from exc
+    if due.tzinfo is None or due.utcoffset() is None or due <= datetime.now(timezone.utc):
+        raise ValueError("Next reminder time must be in the future and include a timezone offset.")
+    with _db() as db:
+        cur = db.execute(
+            "UPDATE recurring_reminders SET content=?,next_due_at=?,interval_minutes=? "
+            "WHERE id=? AND status='active'",
+            (message, due.astimezone(timezone.utc).isoformat(), interval, int(reminder_id)),
+        )
+        return cur.rowcount > 0
 
 
 def cancel_recurring_reminder(reminder_id):
     with _db() as db:
-        cur = db.execute("UPDATE recurring_reminders SET status='cancelled' WHERE id=? AND status='active'", (int(reminder_id),))
+        cur = db.execute("UPDATE recurring_reminders SET status='cancelled',paused_at=NULL WHERE id=? AND status='active'", (int(reminder_id),))
         return cur.rowcount > 0
+
+
+def record_battery_sample(percent, power_plugged, sampled_at=None):
+    """Persist a bounded, low-sensitivity battery reading for local rate estimates.
+
+    Samples are throttled to one per five minutes for a stable power state.
+    A charging/discharging transition is recorded immediately.
+    """
+    import math
+    try:
+        value = float(percent)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Battery percentage must be numeric.") from exc
+    if not math.isfinite(value) or not 0 <= value <= 100:
+        raise ValueError("Battery percentage must be between 0 and 100.")
+    if not isinstance(power_plugged, bool):
+        raise ValueError("Battery power state must be boolean.")
+    if sampled_at is None:
+        moment = datetime.now(timezone.utc)
+    elif isinstance(sampled_at, datetime):
+        moment = sampled_at
+    else:
+        try:
+            moment = datetime.fromisoformat(str(sampled_at).replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Battery sample time must be an ISO date/time.") from exc
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("Battery sample time must include a timezone.")
+    moment = moment.astimezone(timezone.utc)
+    timestamp = moment.isoformat()
+    with _db() as db:
+        previous = db.execute(
+            "SELECT sampled_at, power_plugged FROM battery_samples ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if previous:
+            previous_at = datetime.fromisoformat(previous[0].replace("Z", "+00:00"))
+            elapsed = (moment - previous_at).total_seconds()
+            if elapsed < 0:
+                return False
+            same_state = bool(previous[1]) == power_plugged
+            if same_state and elapsed < 300:
+                return False
+        db.execute(
+            "INSERT INTO battery_samples(sampled_at,percent,power_plugged) VALUES(?,?,?)",
+            (timestamp, value, int(power_plugged))
+        )
+        cutoff = (moment - timedelta(days=7)).isoformat()
+        db.execute("DELETE FROM battery_samples WHERE sampled_at < ?", (cutoff,))
+        db.execute(
+            "DELETE FROM battery_samples WHERE id NOT IN "
+            "(SELECT id FROM battery_samples ORDER BY id DESC LIMIT 500)"
+        )
+    return True
+
+
+def battery_samples(limit=24):
+    if isinstance(limit, bool):
+        raise ValueError("Battery history limit must be an integer.")
+    try:
+        count = max(1, min(int(limit), 500))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Battery history limit must be an integer.") from exc
+    with _db() as db:
+        rows = db.execute(
+            "SELECT sampled_at,percent,power_plugged FROM battery_samples "
+            "ORDER BY sampled_at DESC,id DESC LIMIT ?", (count,)
+        ).fetchall()
+    return [
+        {"sampled_at": row[0], "percent": float(row[1]), "power_plugged": bool(row[2])}
+        for row in rows
+    ]
 
 
 def claim_due_recurring_reminders(now_iso):
     now = datetime.fromisoformat(now_iso.replace("Z", "+00:00"))
     claimed = []
     with _db() as db:
-        rows = db.execute("SELECT id,content,next_due_at,interval_minutes FROM recurring_reminders WHERE status='active' AND next_due_at<=? ORDER BY next_due_at", (now_iso,)).fetchall()
+        rows = db.execute("SELECT id,content,next_due_at,interval_minutes FROM recurring_reminders WHERE status='active' AND paused_at IS NULL AND next_due_at<=? ORDER BY next_due_at", (now_iso,)).fetchall()
         for rid, content, due_text, interval in rows:
             due = datetime.fromisoformat(due_text.replace("Z", "+00:00"))
             # Skip missed occurrences instead of flooding the user after a long app shutdown.
             if due <= now:
                 missed = int((now - due).total_seconds() // (interval * 60)) + 1
                 due = due + timedelta(minutes=interval * missed)
-            db.execute("UPDATE recurring_reminders SET next_due_at=?,last_delivered_at=? WHERE id=? AND status='active'",
+            db.execute("UPDATE recurring_reminders SET next_due_at=?,last_delivered_at=? WHERE id=? AND status='active' AND paused_at IS NULL",
                        (due.astimezone(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat(), rid))
             claimed.append({"id":rid,"content":content,"previous_due_at":due_text,"next_due_at":due.isoformat()})
     return claimed
@@ -342,12 +613,13 @@ def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=1
 
 
 _DATA_TABLES = {
-    "chat": ("messages",),
+    "chat": ("messages", "conversations"),
     "audit": ("audit_events",),
     "tasks": ("task_runs",),
     "memories": ("user_memories",),
     "reminders": ("reminders", "recurring_reminders"),
     "paired-devices": ("paired_devices", "request_nonces"),
+    "device-history": ("battery_samples",),
 }
 
 
@@ -356,8 +628,8 @@ def data_inventory():
     from pathlib import Path
     path = database_path()
     tables = (
-        "messages", "audit_events", "paired_devices", "request_nonces",
-        "user_memories", "reminders", "recurring_reminders", "task_runs", "task_steps",
+        "messages", "conversations", "audit_events", "paired_devices", "request_nonces",
+        "user_memories", "reminders", "recurring_reminders", "battery_samples", "task_runs", "task_steps",
     )
     counts = {}
     with _db() as db:
@@ -381,7 +653,7 @@ def data_inventory():
 def delete_data(category):
     """Delete one explicit VICE data category; never delete the database or config file."""
     if category not in _DATA_TABLES:
-        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices.")
+        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices, device-history.")
     deleted = {}
     with _db() as db:
         for table in _DATA_TABLES[category]:

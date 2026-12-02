@@ -1,0 +1,26 @@
+import json
+import unittest
+from vice.wakeword import _has_wake_word
+
+
+class WakeWordResultTests(unittest.TestCase):
+    def test_detects_confident_exact_wake_word(self):
+        self.assertTrue(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.91}]})))
+
+    def test_rejects_low_confidence_wake_word(self):
+        self.assertFalse(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.31}]})))
+
+    def test_rejects_unrelated_speech_and_substrings(self):
+        self.assertFalse(_has_wake_word(json.dumps({"text":"device"})))
+        self.assertFalse(_has_wake_word(json.dumps({"text":"hello there"})))
+
+    def test_exact_word_matching_is_case_insensitive(self):
+        self.assertTrue(_has_wake_word(json.dumps({"text":"Hello VICE"})))
+
+    def test_invalid_payload_is_safe(self):
+        self.assertFalse(_has_wake_word(""))
+        self.assertFalse(_has_wake_word("not json"))
+
+
+if __name__ == "__main__":
+    unittest.main()

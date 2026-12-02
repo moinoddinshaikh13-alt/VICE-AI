@@ -1,10 +1,10 @@
 # VICE AI — Windows Assistant + Android Companion Foundation
 
-## Current development snapshot — 0.78.0-dev
+## Current development snapshot — 0.85.0-dev
 
-VICE includes a Windows desktop assistant, a secure Android companion foundation, local Ollama chat, individually approved Windows actions, file and browser workflows, system intelligence, voice foundations, encrypted backup/recovery tooling and optional SQLCipher database encryption. **Database encryption is OFF by default and the real SQLCipher migration path has not yet been validated on Windows.** The newest local action-audit events can be reviewed with `/audit [1-200]`.
+VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, and backup/security foundations. The latest application-code commit `3d6778daaa8498308ccb413b1814ea669e9a7418` passed GitHub Actions run [#699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs. The run produced a Phase 1 source + Android debug APK test package. Database encryption remains OFF by default.
 
-This is a development snapshot, not a stable release. Python automated tests pass, but Windows hardware/GUI acceptance, real SQLCipher validation, dependency vulnerability/SBOM checks, Android build/device tests and independent security review remain open. 0.78.0-dev also fixes the Android PC-to-phone download HMAC canonicalization and adds a shared cross-language protocol test vector. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_TASKS.md`, `docs/SECURITY_AUDIT_0.78.0.md`, `docs/TEST_RESULTS_0.78.0.md` and `docs/PHASE1_TEST_READINESS.md`.
+This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
 
 This repository is a **safe, runnable foundation**, not a claim that the entire long-term vision is finished.
@@ -12,20 +12,20 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Requirements
 - Windows 10/11 (Windows 11 recommended)
-- Python 3.10–3.14
+- Python 3.11–3.14 with Tcl/Tk support (the launcher verifies this before startup)
 - Ollama installed separately
 - A model pulled in Ollama (the configured default is `qwen3:4b`)
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
 
 ## Windows quick start
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
-2. Install Python 3.10 or newer.
+2. Install one or more supported Python versions from 3.11 through 3.14 with Tcl/Tk support. VICE will choose the newest one whose Tkinter/Tcl DLLs load successfully.
 3. Install Ollama and ensure it is running.
 4. Install and start Ollama.
-5. Double-click `install_and_run.bat`; it verifies Python 3.10–3.14, creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
+5. Double-click `install_and_run.bat`; it checks Tkinter/Tcl DLL loading and selects the newest working supported Python 3.11–3.14 interpreter (falling back to an older installed version if Windows blocks a DLL), creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
 6. If you skipped model setup or Ollama was not running, start Ollama and run `setup_model.bat` later.
 
-The launcher creates `.venv`, installs the pinned dependencies (including TLS support), checks the local Ollama model without downloading it silently, and starts Vice.
+The launcher creates `.venv`, installs the pinned dependencies (including TLS support), checks the local Ollama model without downloading it silently, and starts VICE. It also verifies that Tkinter and its Tcl runtime can load before installing dependencies. If an existing `.venv` cannot load Tcl/Tk, it is preserved under a `.venv-incompatible-*` name before a fresh environment is created; it is never silently deleted.
 If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
@@ -54,7 +54,7 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Unit tests for policy/approval primitives.
 
 ## Important limitations
-- VICE 0.78.0-dev is a development snapshot, not a production-ready release. Phase 1–6 foundations are implemented, but SQLCipher validation, key lifecycle, dependency auditing, Windows/Android host tests and independent review remain open. Natural-language planning is limited to documented operations; browser workflows are constrained to individually approved actions; Windows controls are allowlisted; Android phone-side controls are local and limited. It is not unrestricted/general-purpose tool calling or remote desktop.
+- VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
 - The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
 - The desktop UI uses Tkinter to avoid a heavy UI dependency in the first milestone.
@@ -97,7 +97,6 @@ Keep the PC and phone on a trusted private network. Do not allow the Python serv
 - The Android emergency stop blocks companion-API actions only. The desktop app has a separate emergency-stop state.
 - Phone-to-PC uploads are limited to 25 MB and saved under `Documents\\ViceTransfers`; the PC does not open or execute uploaded files.
 - PC-to-phone downloads are limited to 25 MB and restricted to manually placed regular files in `Documents\\ViceShare`; arbitrary paths, remote file reads/deletes, shell commands and remote desktop are not exposed.
-
 
 ### New in 0.8.0 — six requested expansion areas
 
@@ -197,8 +196,7 @@ Run `install_desktop.bat` to install optional Windows desktop controls. Supporte
 /rename "C:\\Users\\you\\Documents\\old.txt" | new.txt
 /recycle "C:\\Users\\you\\Documents\\old.txt"
 /type exact text to type
-/hotkey ctrl+f
-```
+/hotkey ctrl+f```
 VICE checks the focused window title at approval time and again immediately before typing or sending a shortcut. Shortcuts are restricted to an explicit allowlist. File actions are restricted to configured search roots; rename refuses overwrites; `/recycle` moves a regular file to the Windows Recycle Bin, not permanent deletion. Arbitrary shell commands, PowerShell, scripts, unrestricted mouse control and permanent deletion are not provided.
 
 XLSX workbook text extraction is optional. Run `install_document_extras.bat`. Extraction is read-only and bounded to 10 MB per file, up to 10 sheets, 500 rows per sheet and 50 columns per row, with the existing text-output cap.
@@ -297,7 +295,6 @@ VICE does not retrieve saved Wi-Fi passwords. These controls have mocked tests o
 
 
 ### Multi-monitor window layouts (0.62.0-dev)
-
 - `/monitors` lists Windows monitor work areas.
 - `/tile exact window title | left|right|top-left|top-right|bottom-left|bottom-right|center | monitor number` arranges one exact visible window after confirmation.
 - Duplicate window titles are refused. Mixed-DPI and real Windows monitor testing is still required.
@@ -361,7 +358,7 @@ VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS
 5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use `/securebackup` and `/restoresafebackup`.
 6. `/rotatekey` creates and authenticates a pre-rotation encrypted backup, rekeys a staged database copy, verifies it, then atomically swaps the database and protected key. An encrypted DPAPI-protected journal allows startup to finish or roll back an interrupted swap. A new separately protected recovery file is required.
 
-**Do not run `/encryptdb` until the actual SQLCipher wheel and migration/restore path have been validated on Windows.** The build environment could only run mocked SQLCipher tests. `database_encryption_enabled` is false by default.
+Windows CI now exercises the pinned real `sqlcipher3==0.6.5` driver on Python 3.11–3.14, including migration, encrypted backup/restore, wrong-key rejection and key rotation/recovery on disposable databases. This validates the runner environment, not the user's own live database or hardware. Keep `database_encryption_enabled` false by default; do not run `/encryptdb` on a personal live database before the separately approved Stage 7 acceptance session.
 
 
 ### VICE privacy inventory and deletion (0.71.0-dev)
@@ -379,7 +376,7 @@ VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS
 - SQLCipher and Winotify remain optional and use their own requirements files.
 - `lock_dependencies.bat` generates a full `uv.lock` when package-index access is available.
 - `audit_dependencies.bat` runs pip-audit and generates CycloneDX SBOM plus JSON vulnerability report.
-- The current build environment could not resolve PyPI, so no full lock, SBOM or audit result is included. The 0.78.0-dev CI workflow will resolve all declared optional extras and generate these reports on a network-enabled runner. Do not infer that dependencies have passed a vulnerability scan.
+- GitHub Actions generated the universal `uv.lock`, Linux/Windows resolved requirement sets, pip-audit reports and CycloneDX SBOMs. The final reports contained zero known vulnerability findings across 61 Linux and 64 Windows dependency records. This is dependency scanning, not an independent source-code security review.
 
 
 ### Image preview and batch move (0.73.0-dev)
@@ -398,7 +395,6 @@ The desktop command `/audit [1-200]` now displays recent persistent action-audit
 
 `setup_model.bat` reads the model name from `config.json`, validates the name, checks whether Ollama is responding and whether that exact model is installed, then asks before running `ollama pull`. It does not send prompts to a cloud service and does not change your model configuration.
 
-
 ### 0.75.0-dev — automated platform validation
 
 The `.github/workflows/validation.yml` workflow is prepared to run Linux and Windows Python regression tests, real SQLCipher migration/key-rotation checks, Windows DPAPI/ACL checks, dependency locking plus pip-audit/SBOM generation, an Android debug APK build and unit tests, then a clean Windows installer smoke test and gated package creation. It has not yet executed because this workspace is not connected to a GitHub repository. The local Python suite reports 263 passed, 0 failed and 9 skipped; seven skips require the real SQLCipher driver and two require Windows APIs. The pure Kotlin signing helper compiled separately and passed the shared Python HMAC vector. This source snapshot is still not an install-ready test release.
@@ -412,3 +408,15 @@ The `.github/workflows/validation.yml` workflow is prepared to run Linux and Win
 - Added a clean release packager that excludes runtime config, databases, keys, certificates, logs, browser state, caches and local model files. It can include a CI-built Android debug APK and generates a SHA-256 manifest/checksum.
 - The Windows installer now creates `config.json` from `config.example.json` only when no existing config is present. CI can exercise the installer without launching VICE or downloading an Ollama model.
 - Fixed test dependency installation and the CI `uv lock` invocation. Full remote CI and dependency audit remain unrun.
+
+
+### 0.78.1-dev — Phase 1 CI-verified test package
+
+- Minimum supported Python is 3.11; CI covers Python 3.11–3.14 on Linux and Windows.
+- Fixed Windows SQLite file-handle cleanup and backup test-fixture transaction handling.
+- Fixed path canonicalization in Windows backup/key-rotation tests and made the installer select an explicit supported Python interpreter.
+- Added a real SQLCipher in-memory backup snapshot path for drivers without `serialize()` or `backup()`; schema, rows, indexes, triggers, views, row identifiers and autoincrement state are copied into a standard SQLite memory database. No plaintext database snapshot is written to disk.
+- Added real-driver encrypted backup/restore tests, including removal of paired-device and request-nonce rows while retaining required table definitions.
+- GitHub Actions passed all 274-test Python jobs on Linux and Windows, the real SQLCipher/DPAPI/ACL matrix, Android debug build/unit tests, both dependency audits/SBOMs, and Windows install-only smoke/package validation.
+- The Phase 1 source + APK package is checksum-verified and excludes runtime configuration, databases, keys, logs and browser profiles.
+- Still pending: Stage 7 physical Windows/Android acceptance and independent security review. Database encryption remains OFF by default.

@@ -1,26 +1,81 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+
 if not exist ".venv\Scripts\python.exe" (
   echo Run install_and_run.bat once before setting up voice.
   pause
   exit /b 1
 )
+
 ".venv\Scripts\python.exe" -m pip install -r voice-requirements.txt
 if errorlevel 1 goto fail
-if not exist "models\vosk-model-small-en-us-0.15" (
-  mkdir models 2>nul
-  echo Downloading the offline English speech model. This requires internet once.
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip' -OutFile 'models\vosk-model.zip'"
-  if errorlevel 1 goto fail
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Force 'models\vosk-model.zip' 'models'"
-  if errorlevel 1 goto fail
-  del "models\vosk-model.zip"
+
+set "VOICE_DIR=%LOCALAPPDATA%\ViceAI\voices"
+if "%LOCALAPPDATA%"=="" set "VOICE_DIR=models\piper"
+if not exist "%VOICE_DIR%" mkdir "%VOICE_DIR%"
+
+echo.
+echo VICE can install six optional offline neural voices (English US/UK and Hindi).
+echo Each voice model uses additional disk space and requires an internet connection once.
+set /p "INSTALL_PIPER=Install Piper and download the optional voice pack now? [Y/N]: "
+if /I not "%INSTALL_PIPER%"=="Y" goto skip_piper
+
+".venv\Scripts\python.exe" -m pip install -r piper-requirements.txt
+if errorlevel 1 (
+  echo Warning: Piper could not be installed. Continuing with Windows TTS.
+  goto piper_done
 )
-echo Offline voice components installed. Restart Vice.
+
+set "PIPER_FAILED="
+for %%V in (en_US-amy-medium en_US-ryan-medium en_GB-alba-medium en_GB-alan-medium hi_IN-pratham-medium hi_IN-priyamvada-medium) do (
+  echo Installing voice %%V...
+  ".venv\Scripts\python.exe" -m piper.download_voices %%V --download-dir "%VOICE_DIR%"
+  if errorlevel 1 set "PIPER_FAILED=1"
+)
+if defined PIPER_FAILED echo Warning: One or more Piper voices failed to download. Installed voices remain usable.
+if not defined PIPER_FAILED echo Piper voice pack installed in "%VOICE_DIR%".
+goto piper_done
+
+:skip_piper
+echo Piper installation skipped. Windows TTS remains available as a fallback.
+
+:piper_done
+set "MODEL_DIR=models\vosk-model-small-en-us-0.15"
+set "MODEL_ARCHIVE=models\vosk-model.zip"
+
+rem A directory alone does not prove that the Vosk model extracted completely.
+if exist "%MODEL_DIR%\am\final.mdl" if exist "%MODEL_DIR%\conf\model.conf" if exist "%MODEL_DIR%\graph\words.txt" goto ready
+
+echo Vosk model is missing or incomplete. Preparing a clean model download.
+if exist "%MODEL_DIR%" rmdir /s /q "%MODEL_DIR%"
+if exist "%MODEL_ARCHIVE%" del /q "%MODEL_ARCHIVE%"
+if not exist "models" mkdir "models"
+
+echo Downloading the offline English speech model. This requires internet once.
+powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip' -OutFile 'models\vosk-model.zip'"
+if errorlevel 1 goto fail
+powershell -NoProfile -Command "Expand-Archive -LiteralPath 'models\vosk-model.zip' -DestinationPath 'models' -Force"
+if errorlevel 1 goto fail
+if exist "%MODEL_ARCHIVE%" del /q "%MODEL_ARCHIVE%"
+
+if not exist "%MODEL_DIR%\am\final.mdl" goto incomplete
+if not exist "%MODEL_DIR%\conf\model.conf" goto incomplete
+if not exist "%MODEL_DIR%\graph\words.txt" goto incomplete
+
+:ready
+echo Offline speech recognition is installed. Piper voices are available when downloaded.
+echo Restart VICE, open Settings, and choose Voice to preview and select a voice.
+echo Wake-word listening remains opt-in; enable it only when you want VICE to listen.
 pause
 exit /b 0
+
+:incomplete
+echo The downloaded Vosk archive did not contain the expected model files.
+if exist "%MODEL_DIR%" rmdir /s /q "%MODEL_DIR%"
+goto fail
+
 :fail
-echo Voice setup failed. Check internet, microphone permissions and Python compatibility.
+echo Voice setup did not complete. Check internet access, microphone permissions and Python compatibility.
 pause
 exit /b 1

@@ -23,10 +23,11 @@ class DependencyPinTests(unittest.TestCase):
         self.assertIn("pypdf==7.2.0", pins)
         self.assertIn("python-docx==1.2.0", pins)
         self.assertIn("cryptography==50.0.2", pins)
+        self.assertIn("psutil==7.2.2", pins)
 
     def test_system_dependencies_are_exactly_pinned(self):
         pins = self._pins("system-requirements-pinned.txt")
-        self.assertIn("psutil==7.2.2", pins)
+        self.assertNotIn("psutil==7.2.2", pins)
         self.assertIn("Pillow==13.0.0", pins)
 
     def test_optional_security_and_notification_dependencies_are_pinned(self):

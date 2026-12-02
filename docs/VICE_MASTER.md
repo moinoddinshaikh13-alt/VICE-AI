@@ -29,3 +29,15 @@ Secure pairing and an initial authenticated PC-phone API are implemented. The AP
 
 ## Security boundaries
 No arbitrary command execution, no deletion or overwrite tools, no public network listener, no screenshot capture, no background microphone, no credentials storage.
+
+## Current execution roadmap linkage
+
+The user's preferred ten-phase roadmap and the three separate requirements are tracked in [VICE_MASTER_ROADMAP.md](VICE_MASTER_ROADMAP.md). That file is the canonical phase checklist and records repository evidence, implementation status, automated-test/CI evidence, device acceptance still required, and release blockers.
+
+The original architecture and trust-boundary principles in this document remain authoritative. The historical operation-level checklist in [VICE_TASKS.md](VICE_TASKS.md), implementation notes in [VICE_CURRENT_STATE.md](VICE_CURRENT_STATE.md), and the coordinated branch integration map in [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md) remain supporting records. The Phase 1–8 integration map has a different phase grouping/order; do not use its phase labels to replace the user's preferred ten-phase order.
+
+## Integrated branch checkpoint — 2026-12-02
+
+The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The latest existing CI run on the audited code head is [run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), with all 13 jobs successful. This does not constitute Windows/Android physical-device acceptance or an independent security review.
+
+The `main` branch remains untouched. No PR merge is authorized by this document.

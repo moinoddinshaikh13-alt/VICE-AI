@@ -5,6 +5,12 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  # Give every workflow run its own group. Later pushes must not cancel either
+  # an active run or an older pending run; related edits should still be batched.
+  group: ${{ github.workflow }}-${{ github.run_id }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -15,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -57,6 +63,8 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r security-requirements.txt
+      - name: Verify native Tkinter and Tcl runtime
+        run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run complete regression and real-driver tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
@@ -76,6 +84,8 @@ jobs:
             requirements-test.txt
       - name: Install core dependencies
         run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
+      - name: Verify native Tkinter and Tcl runtime
+        run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run Python regression and Windows API smoke tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
@@ -167,9 +177,28 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build debug APK and run Android unit tests
+      - name: Build debug APK and run Android unit tests (retry transient repository throttling)
         working-directory: android
-        run: gradle --no-daemon assembleDebug testDebugUnitTest
+        shell: bash
+        run: |
+          # Maven Central can temporarily return HTTP 429 during hosted-runner
+          # dependency resolution. Retry the same deterministic build with
+          # bounded backoff; real compilation/test failures still fail the job.
+          for attempt in 1 2 3; do
+            echo "Android build/test attempt ${attempt}/3"
+            if gradle --no-daemon assembleDebug testDebugUnitTest; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              delay=$((attempt * 20))
+              echo "Gradle failed (exit ${status}); retrying in ${delay}s for transient repository/network errors."
+              sleep "${delay}"
+            fi
+          done
+          echo "Android build/tests failed after 3 attempts."
+          exit 1
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -223,7 +252,7 @@ jobs:
           Expand-Archive -LiteralPath $packagePath -DestinationPath $installRoot
           Push-Location $installRoot
           try {
-            $env:PY_PYTHON = "3.12"
+            $env:VICE_PYTHON_VERSION = "3.12"
             $env:VICE_INSTALL_ONLY = "1"
             cmd.exe /c install_and_run.bat
             if ($LASTEXITCODE -ne 0) { throw "VICE installer smoke test failed." }

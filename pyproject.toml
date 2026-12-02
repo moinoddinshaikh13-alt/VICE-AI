@@ -2,17 +2,17 @@
 name = "vice-ai"
 version = "0.78.0.dev0"
 description = "Local-first Windows and Android personal assistant"
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.11,<3.15"
 dependencies = [
   "requests==2.34.2",
   "pypdf==7.2.0",
   "python-docx==1.2.0",
   "cryptography==50.0.2",
+  "psutil==7.2.2",
 ]
 
 [project.optional-dependencies]
 system = [
-  "psutil==7.2.2",
   "pycaw==20260927",
   "screen-brightness-control==0.27.2",
   "Pillow==13.0.0",

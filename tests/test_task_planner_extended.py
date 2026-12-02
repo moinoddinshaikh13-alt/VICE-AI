@@ -1,5 +1,5 @@
 import unittest
-from vice.task_planner import NaturalLanguageTaskPlanner
+from vice.task_planner import NaturalLanguageTaskPlanner, looks_like_action_request
 
 
 class FakeClient:
@@ -10,6 +10,22 @@ class FakeClient:
 
 
 class ExtendedTaskPlannerTests(unittest.TestCase):
+
+    def test_simple_conversation_skips_action_planner(self):
+        self.assertFalse(looks_like_action_request("what is machine learning"))
+        self.assertFalse(looks_like_action_request("explain how to open Notepad"))
+        self.assertFalse(looks_like_action_request("tell me about computer networks"))
+
+    def test_clear_action_requests_enter_the_planner(self):
+        self.assertTrue(looks_like_action_request("please open notepad"))
+        self.assertTrue(looks_like_action_request("Could you please find my resume PDF"))
+        self.assertTrue(looks_like_action_request("I want to copy this file"))
+
+    def test_misspelled_action_word_falls_back_to_safe_chat(self):
+        # A typo must not trigger an uncertain computer action. The chat model
+        # receives it directly and can infer the intended wording conversationally.
+        self.assertFalse(looks_like_action_request("opne notepad"))
+
     def test_folder_creation_plan_is_supported(self):
         payload = {
             "kind": "plan",
@@ -19,6 +35,26 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         }
         result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Create Reports folder")
         self.assertEqual(result.steps[0].operation, "create_folder")
+
+    def test_open_app_accepts_discovered_application_display_names(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "open_app", "target": "Google Chrome",
+                       "destination": "", "reason": "Open requested browser"}],
+            "explanation": "Open Chrome"
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Open Google Chrome")
+        self.assertEqual(result.steps[0].target, "Google Chrome")
+
+    def test_open_app_rejects_paths_and_commands(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "open_app", "target": "C:/Windows/System32/calc.exe",
+                       "destination": "", "reason": "Open calculator"}],
+            "explanation": "Open calculator"
+        }
+        with self.assertRaises(ValueError):
+            NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Open calculator")
 
     def test_unsafe_keyboard_shortcut_is_rejected(self):
         payload = {

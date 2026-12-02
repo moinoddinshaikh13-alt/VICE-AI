@@ -1,0 +1,68 @@
+import unittest
+
+from vice.permission_policy import (
+    CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS,
+    is_explicitly_requested, requires_confirmation,
+)
+
+
+class PermissionPolicyTests(unittest.TestCase):
+    def test_direct_user_actions_can_skip_only_the_second_dialog(self):
+        for operation in DIRECT_USER_ACTIONS:
+            with self.subTest(operation=operation):
+                self.assertFalse(requires_confirmation(operation, explicitly_requested=True))
+                self.assertTrue(requires_confirmation(operation))
+
+    def test_state_changing_and_external_actions_always_require_confirmation(self):
+        for operation in CONFIRMATION_REQUIRED:
+            with self.subTest(operation=operation):
+                self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+
+    def test_unknown_actions_default_to_confirmation(self):
+        for operation in ("send_email", "make_payment", "browser_allow_domain",
+                          "browser_submit_form", "browser_download", "unknown_action"):
+            with self.subTest(operation=operation):
+                self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+
+    def test_exact_user_request_provenance_for_low_risk_operations(self):
+        cases = (
+            ("Please open Notepad", "open_application", "Notepad"),
+            ("Find my resume PDF", "search_files", "resume"),
+            ("Read C:/Users/Test/notes.txt", "read_file", "C:/Users/Test/notes.txt"),
+            ("Open https://example.com", "open_url", "https://example.com"),
+            ("Fetch https://example.com", "read_public_webpage", "https://example.com"),
+            ("Open https://example.com", "browser_open_url", "https://example.com"),
+            ("Fetch https://example.com", "browser_read_page", "https://example.com"),
+        )
+        for request, operation, target in cases:
+            with self.subTest(operation=operation, request=request):
+                self.assertTrue(is_explicitly_requested(request, operation, target))
+
+    def test_inferred_or_ambiguous_targets_do_not_inherit_user_authorization(self):
+        cases = (
+            ("How do I open Notepad?", "open_application", "Notepad"),
+            ("Don't open Notepad", "open_application", "Notepad"),
+            ("Open Notepad then explain Chrome", "open_application", "Chrome"),
+            ("Find my resume", "search_files", "tax return"),
+            ("Tell me about https://example.com", "browser_open_url", "https://example.com"),
+        )
+        for request, operation, target in cases:
+            with self.subTest(operation=operation, request=request):
+                self.assertFalse(is_explicitly_requested(request, operation, target))
+
+    def test_target_matching_uses_word_boundaries(self):
+        self.assertFalse(is_explicitly_requested(
+            "Open Chromebook", "open_application", "Chrome"
+        ))
+        self.assertTrue(is_explicitly_requested(
+            "Open Chrome", "open_application", "Chrome"
+        ))
+
+    def test_browser_clicks_and_desktop_input_remain_confirmed(self):
+        for operation in ("browser_click", "browser_type", "desktop_type_text", "desktop_hotkey"):
+            with self.subTest(operation=operation):
+                self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -56,7 +56,6 @@ class FakeConnection:
         self.closed = True
 
 
-
 def make_authenticated_vice_backup(passphrase):
     db = sqlite3.connect(":memory:")
     db.execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, content TEXT)")
@@ -142,7 +141,6 @@ class KeyRotationTests(unittest.TestCase):
         self.assertEqual(result, "recovered-before-database-swap")
         self.assertFalse(self.journal.exists())
 
-
     def test_rotation_rejects_authenticated_non_vice_backup_payload(self):
         backup_pass = "a separate backup passphrase"
         backup = self.root / "not-a-vice-backup.vicebackup"
@@ -158,21 +156,25 @@ class KeyRotationTests(unittest.TestCase):
         recovery = self.root / "new-master-key.vicekey"
         calls = []
         stage_old_calls = 0
+        database_path = self.db.resolve()
+        stage_path = self.stage.resolve()
 
         def fake_connect(path, key):
             nonlocal stage_old_calls
-            path = Path(path)
+            # Production resolves paths before opening them. Normalize the mock
+            # inputs identically so Windows short/long path aliases compare equal.
+            path = Path(path).resolve()
             calls.append((path.name, key))
-            if path == self.db and key == self.old_key:
+            if path == database_path and key == self.old_key:
                 return FakeConnection(path)
-            if path == self.stage and key == self.old_key:
+            if path == stage_path and key == self.old_key:
                 stage_old_calls += 1
                 if stage_old_calls == 1:
                     return FakeConnection(path, b"encrypted-with-new-key")
                 raise ValueError("old key rejected")
-            if path == self.stage and key == self.new_key:
+            if path == stage_path and key == self.new_key:
                 return FakeConnection(path)
-            if path == self.db and key == self.new_key:
+            if path == database_path and key == self.new_key:
                 return FakeConnection(path)
             raise ValueError("wrong key")
 
