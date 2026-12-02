@@ -46,3 +46,8 @@ The integrated Phase 1–8 branch has reconciled the PR #9 permission-policy req
 ## Phase 8 reminder-management implementation checkpoint — 2026-12-02
 
 Recurring reminder lifecycle controls now include pause, resume, confirmed edit, cancellation and status display. The additive `paused_at` migration preserves existing reminder rows; overdue reminders do not burst-replay after resume. This work is validated by [integrated CI run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911), 13/13 jobs passed. Multi-step workflow definitions, run-now, background scheduling and physical-device acceptance remain outstanding; no phase-completion claim is made.
+
+
+## Phase 1 BUG-011 — chat lifecycle repair checkpoint — 2026-12-02
+
+The integrated Phase 1–8 branch now distinguishes empty chat rows using stable conversation IDs, checks the database deletion result before reporting success, clears stale sidebar selection, and selects a valid remaining conversation after deletion. The database schema and persisted default title are unchanged; automatic title generation on the first user message is preserved. Regression coverage has been added for multiple empty chats, repeated deletions, cascade deletion and restart persistence. CI and target-Windows GUI acceptance are pending; this is not yet a completed Phase 1 acceptance gate.
