@@ -1,6 +1,6 @@
 # VICE Master Roadmap — Repository Audit Checklist
 
-**Audit date:** 2026-12-02  
+**Audit date:** 2026-12-06  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
 **Audited code HEAD:** `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
@@ -15,7 +15,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the preceding branch head passed fresh push and pull-request CI with 13/13 jobs each. Subsequent source changes add a DNS-pinned proxy to Playwright browser automation and new proxy regression tests. Their latest push and pull-request workflows are queued, not yet verified. The earlier 435-test clean-install/package result does not validate these newer changes. Target-PC GUI/audio acceptance, physical Android testing, and independent security review also remain separate gates.
+**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy plus the 2026-12-06 Windows UI/app-launch and Faster-Whisper/Vosk voice sync. Push CI run #735 for source commit `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` is in progress; 12/13 jobs have completed successfully and the final Windows clean-install/package smoke job is running. Earlier 13/13 runs apply to earlier commits. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
@@ -73,7 +73,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 
 ## Phase 3 — Voice-first experience
 
-- [x] Windows push-to-talk and local speech-to-text foundation using Vosk.
+- [x] Faster-Whisper push-to-talk adapter (preferred) with Vosk fallback; Vosk opt-in wake-word listener.
 - [x] Opt-in wake-word listener with visible state and rearming foundation.
 - [x] Local queued TTS, Stop Speech and speech-completion handling.
 - [x] Modular Voice Manager, Piper-first synthesis and Windows TTS fallback.
@@ -82,12 +82,14 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [x] Automated tests for voice readiness, incomplete Vosk models, wake-word parsing, voice catalogue, fallback and preference handling.
 - [~] Install and validate Vosk/Piper on the target Windows laptop; verify microphone permissions and real audio devices.
 - [~] Validate wake-word accuracy/false triggers, speech interruption, device disconnect/reconnect, TTS driver recovery and voice switching during playback.
-- [ ] Implement optional local streaming/partial STT (for example Faster-Whisper behind an adapter) while retaining Vosk fallback and explicit model-install consent.
+- [x] Add cached Faster-Whisper push-to-talk with language/prompt configuration and CUDA-to-CPU fallback while retaining Vosk fallback.
+- [x] Inspect partial Vosk wake-word hypotheses as well as final results.
+- [~] Continuous streaming STT, streaming turn-taking, first-use model-download consent UX and target-device multilingual/accuracy acceptance remain open.
 - [ ] Complete robust barge-in/continuous turn-taking and ensure listening, thinking, speaking and interrupted states cannot race.
 - [ ] Validate multilingual recognition and mixed-language/language-switch behavior on-device.
 - [ ] Add pitch control only if a selected engine exposes a reliable supported API; do not simulate unsupported pitch control.
 
-**Phase 3 status: PARTIALLY IMPLEMENTED.** TTS/voice selection and Vosk foundations exist; real audio acceptance and advanced STT/turn-taking remain.
+**Phase 3 status: PARTIALLY IMPLEMENTED.** Faster-Whisper/Vosk recognition, wake-word and TTS foundations exist; target-device audio acceptance, continuous streaming/turn-taking, recovery and multilingual accuracy remain.
 
 ---
 

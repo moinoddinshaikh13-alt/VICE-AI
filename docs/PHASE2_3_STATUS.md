@@ -1,6 +1,6 @@
 # Phase 2 and Phase 3 status
 
-Last reviewed: 2026-12-02
+Last reviewed: 2026-12-06
 Development snapshot: 0.85.0-dev
 Canonical roadmap: [docs/VICE_MASTER_ROADMAP.md](VICE_MASTER_ROADMAP.md)
 Voice setup and catalogue: [docs/VOICE_SETTINGS.md](VOICE_SETTINGS.md)
@@ -28,19 +28,21 @@ Still required:
 **Status: PARTIAL — SOURCE FOUNDATIONS; DEVICE ACCEPTANCE PENDING**
 
 Implemented in source with automated coverage:
-- Vosk push-to-talk and opt-in wake-word listener foundations.
+- Faster-Whisper preferred push-to-talk, Vosk fallback recognition and opt-in Vosk wake-word listener.
 - Local queued TTS, Stop Speech and speech-completion handling.
 - Piper-first voice manager with Windows TTS fallback.
 - Voice discovery, preview, selection and persisted engine/voice/speed/style preferences.
 - English US/UK and Hindi, Malayalam, Marathi and Telugu profile foundations.
-- Voice setup/readiness checks and tests for missing packages, incomplete Vosk model files, fallback and preference handling.
+- Voice setup/readiness checks and tests for Faster-Whisper selection, missing packages, incomplete Vosk model files, wake-word partial results, fallback and preference handling.
 
 Still required:
-- Run `setup_voice_model.bat` on the target Windows laptop and explicitly choose any optional model downloads.
+- Run `setup_voice_model.bat` on the target Windows laptop; verify the Faster-Whisper model's first-use download and Vosk wake-word model installation.
+- Verify CUDA inference and CPU fallback on the target RTX 4050; measure real microphone accuracy and latency.
 - Verify real microphone permissions, selected voices, audio output and Windows TTS fallback.
+- Verify “open notepad” launches only after the normal approval path, and make “open settings” clarify VICE Settings versus Windows Settings.
 - Test wake-word false triggers/accuracy, speech interruption, barge-in, device disconnect/reconnect and recovery.
 - Validate multilingual recognition and mixed-language behavior.
-- Optional streaming/partial STT (such as Faster Whisper) is not implemented.
+- Faster-Whisper push-to-talk adapter is implemented; continuous streaming STT, streaming turn-taking and barge-in remain future work.
 
 ## CI evidence
 

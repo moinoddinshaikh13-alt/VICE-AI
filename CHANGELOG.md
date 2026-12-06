@@ -1,3 +1,16 @@
+## 0.85.0-dev — Windows integration and voice recognition sync (2026-12-06)
+
+- Integrated Faster-Whisper as the preferred local push-to-talk recognizer, with cached model loading, language/initial-prompt settings, Windows NVIDIA pip-DLL discovery, CUDA-to-CPU fallback and Vosk fallback.
+- Improved the opt-in Vosk wake-word listener to inspect partial hypotheses as well as final results.
+- Integrated the exact-name direct app-launch route for unambiguous application requests while preserving PolicyBroker approval and the existing allowlist.
+- Synced the latest response-panel idle behavior and chat Rename/Delete control placement.
+- Added regression coverage for Faster-Whisper readiness/transcription selection, partial wake-word results and exact app-launch matching.
+- Updated the optional voice requirements, example configuration, setup documentation, current-state/acceptance records and runtime-data .gitignore exclusions.
+- No database schema, user database, runtime config, Piper/Windows TTS implementation or permission policy changes.
+- Focused isolated tests: 13 voice/wake-word tests and 10 app-launch planner tests passed. The user also reported Windows Python 3.12 compilation, voice tests, pip check and VICE launch passed.
+- Integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`. GitHub Actions run #735 is in progress; 12/13 jobs have completed successfully, with the final Windows clean-install/package smoke job running.
+- Target Windows action-launch/wake-word acceptance, microphone recovery and ambiguous “open settings” routing remain open.
+
 ## 0.78.0-dev — authenticated key rotation and release evidence
 
 - Strengthened master-key rotation to authenticate and structurally validate the encrypted VICE backup ZIP before a staged database rekey.

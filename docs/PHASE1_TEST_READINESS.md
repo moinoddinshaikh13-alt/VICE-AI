@@ -1,6 +1,6 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development head: `b14f259d3db9cb4638f90f74376f91cbfc41c3c0` (0.85.0-dev workstream).
+Current integrated development head: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` (0.85.0-dev workstream).
 
 ## CI gate — passed
 
@@ -80,3 +80,13 @@ The Phase 1 package contains the clean source archive, Android debug APK, depend
 - [x] BUG-013 source fix and regression tests added for stale Chats/recent-chat selection while VICE is busy.
 - [x] Full GitHub Actions matrix on the audited code head: [run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs passed.
 - [ ] Manual target-Windows GUI acceptance for long wrapped messages, transcript scrolling and chat selection attempts during active responses.
+
+
+## Windows integration and voice sync — 2026-12-06
+
+- Synced the exact-name direct application launch routing fix and its task-planner regression tests.
+- Synced the response-panel idle behavior and chat Rename/Delete control placement from the latest reviewed Windows main.py.
+- Synced Faster-Whisper push-to-talk, CUDA/CPU fallback, Vosk fallback and partial-result wake-word handling.
+- Focused tests: 13 voice/wake-word tests and 10 task-planner tests passed in the isolated validation environment. The user reported the Windows Python 3.12 compile, voice tests and pip check passed, and VICE opened successfully.
+- GitHub Actions run #735 is in progress; 12/13 jobs have completed successfully. The final Windows clean-install/package smoke job is running.
+- [ ] Complete live Windows acceptance for Notepad launch/postcondition, chat UI controls, wake-word accuracy, microphone recovery and ambiguous “open settings” clarification.
