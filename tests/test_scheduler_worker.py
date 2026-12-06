@@ -76,6 +76,23 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
         queue.assert_called_once_with(configs[0])
         lock.close.assert_called_once()
 
+    @unittest.skipUnless(__import__("os").name == "nt", "Windows file locking only")
+    def test_worker_lock_prevents_a_second_instance_and_releases_on_close(self):
+        import tempfile
+        from pathlib import Path
+        from vice.scheduler_worker import _acquire_single_instance_lock
+        with tempfile.TemporaryDirectory() as directory, \
+             patch("vice.scheduler_worker.database_path", return_value=Path(directory) / "vice.db"), \
+             patch("vice.scheduler_worker.sys.platform", "win32"):
+            first = _acquire_single_instance_lock()
+            self.assertIsNotNone(first)
+            second = _acquire_single_instance_lock()
+            self.assertIsNone(second)
+            first.close()
+            third = _acquire_single_instance_lock()
+            self.assertIsNotNone(third)
+            third.close()
+
     def test_run_forever_exits_when_user_disables_background_mode(self):
         from vice.scheduler_worker import run_forever
         lock = Mock()
