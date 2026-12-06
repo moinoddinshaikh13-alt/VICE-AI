@@ -21,7 +21,7 @@ class WindowsControlPolicyTests(unittest.TestCase):
         identity = {"title": "Untitled - Notepad", "hwnd": 100, "pid": 200}
         with patch("vice.windows_control.active_window_identity", return_value=identity):
             self.assertEqual(
-                _require_active_window("Untitled - Notepad", 100, 200, timeout_seconds=0),
+                _require_active_window("Untitled - Notepad", timeout_seconds=0, expected_hwnd=100, expected_pid=200),
                 "Untitled - Notepad",
             )
 
@@ -31,7 +31,8 @@ class WindowsControlPolicyTests(unittest.TestCase):
             with patch("vice.windows_control.time.monotonic", side_effect=[0, 1]):
                 with self.assertRaisesRegex(PermissionError, "exact approved"):
                     _require_active_window(
-                        "Untitled - Notepad", 100, 200, timeout_seconds=0
+                        "Untitled - Notepad", timeout_seconds=0,
+                        expected_hwnd=100, expected_pid=200
                     )
 
     def test_same_title_but_different_process_is_rejected(self):

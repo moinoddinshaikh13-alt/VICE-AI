@@ -159,8 +159,8 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(value) > 500 or proposal.target != expected_title:
             raise PermissionError("Desktop typing proposal is invalid.")
         result = type_text(
-            value, expected_title, expected_hwnd, expected_pid,
-            cancel_event=cancel_event
+            value, expected_title, cancel_event=cancel_event,
+            expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
         database.log_event(proposal.action_id, "executed", f"typed {len(value)} characters into focused window")
         return result
@@ -179,8 +179,8 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if proposal.target != expected_title:
             raise PermissionError("Desktop shortcut target window is invalid.")
         result = press_hotkey(
-            keys, expected_title, expected_hwnd, expected_pid,
-            cancel_event=cancel_event
+            keys, expected_title, cancel_event=cancel_event,
+            expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
         database.log_event(proposal.action_id, "executed", result)
         return result

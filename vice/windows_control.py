@@ -72,8 +72,8 @@ def active_window_title():
 
 
 def _require_active_window(
-    expected_title, expected_hwnd=None, expected_pid=None,
-    timeout_seconds=15, cancel_event=None
+    expected_title, timeout_seconds=15, cancel_event=None, *,
+    expected_hwnd=None, expected_pid=None
 ):
     """Wait for the exact approved foreground window identity, not just its title."""
     if expected_title == "Unsupported platform":
@@ -121,13 +121,16 @@ def _require_active_window(
             time.sleep(0.25)
 
 
-def type_text(text, expected_title, expected_hwnd=None, expected_pid=None, cancel_event=None):
+def type_text(text, expected_title, cancel_event=None, *, expected_hwnd=None, expected_pid=None):
     value = str(text)
     if not value or len(value) > 500:
         raise ValueError("Desktop text must contain 1–500 characters.")
     if not value.isascii():
         raise ValueError("This keyboard adapter currently supports ASCII text only; non-ASCII text was not typed.")
-    _require_active_window(expected_title, expected_hwnd, expected_pid, cancel_event=cancel_event)
+    _require_active_window(
+        expected_title, cancel_event=cancel_event,
+        expected_hwnd=expected_hwnd, expected_pid=expected_pid
+    )
     gui = _pyautogui()
     _require_active_window(expected_title, expected_hwnd, expected_pid, cancel_event=cancel_event)
     if cancel_event is not None and cancel_event.is_set():
@@ -136,7 +139,7 @@ def type_text(text, expected_title, expected_hwnd=None, expected_pid=None, cance
     return f"Typed {len(value)} characters into the currently focused window. No Enter key was sent."
 
 
-def press_hotkey(keys, expected_title, expected_hwnd=None, expected_pid=None, cancel_event=None):
+def press_hotkey(keys, expected_title, cancel_event=None, *, expected_hwnd=None, expected_pid=None):
     normalized = tuple(str(key).lower().strip() for key in keys)
     if normalized not in ALLOWED_HOTKEYS:
         raise PermissionError("That keyboard shortcut is not in VICE's safe shortcut allowlist.")
