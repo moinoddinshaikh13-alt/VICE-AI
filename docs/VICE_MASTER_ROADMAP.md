@@ -2,10 +2,10 @@
 
 **Audit date:** 2026-12-06  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited application-code commit:** `617421aeff682d84276d47173c56f947fe9ebefe`  
+**Audited application-code commit:** `09a13886fc326c44d52959fb8603121cf69d252a`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest successful CI evidence:** push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) both passed **13/13 jobs** on application-code commit `617421aeff682d84276d47173c56f947fe9ebefe`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the Phase 1 source + Android debug APK test package.  
-**Latest code change:** the December 6 regression batch adds adaptive voice activity capture, wake-listener readiness reporting, typo-tolerant app resolution, expanded Windows app discovery, system-location launch targets and mouse-wheel routing. ShellExecute window appearance remains explicitly unverified.  
+**Latest successful CI evidence:** push run [#847](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658790558) and PR run [#846](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658786070) both passed **13/13 jobs** on commit `09a13886fc326c44d52959fb8603121cf69d252a`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs, and Windows clean-install/package smoke. The PR run produced the Phase 1 source + Android debug APK test package.  
+**Latest code change:** after the December 6 application/voice/scroll batch, the branch adds exact foreground-window identity binding for desktop-input approvals, risk-specific approval explanations and a Permissions & Safety status view, workflow result evidence, source-anchored document citations, editable memory records, verified Windows window/brightness postconditions, safer Steam game discovery, and persisted approval-gated scheduled workflow definitions. ShellExecute launches without a process handle remain explicitly unverified.  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
 This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
@@ -42,7 +42,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-06.md). The current source batch:
 - [x] Maps plain “open settings” to Windows Settings and “open VICE settings” to the internal settings drawer; adds Recycle Bin and common shell locations.
 - [x] Adds conservative fuzzy matching for misspelled action verbs, app names and partially transcribed multiword targets; ambiguous matches are rejected.
-- [x] Expands app discovery across Start Menu shortcuts, Windows packaged-app registration and installed-program registry entries; caches and pre-warms the inventory.
+- [x] Expands app discovery across Start Menu shortcuts, Windows packaged-app registration, installed-program registry entries and validated local Steam libraries; caches and pre-warms the inventory.
 - [x] Replaces fixed seven-second push-to-talk recording with adaptive RMS VAD, pre-roll, silence hangover and a bounded maximum duration.
 - [x] Reports wake-word ACTIVE only after the microphone stream opens.
 - [x] Routes mouse-wheel input to Applications, the settings drawer and nested chat transcripts.
@@ -119,13 +119,14 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Screenshot/OCR and local vision foundations.
 - [x] Task history and review-only recovery foundations; no blind replay.
 - [~] Complete reliable voice/chat control of VICE itself: workspace/panel navigation, chat lifecycle, settings, modes, voices, listening/speaking and truthful state reporting.
-- [~] Add a user-facing permission/status dashboard and clear explanations for approval prompts.
+- [x] Add a read-only Permissions & Safety status view, bounded pending-approval metadata, and risk-specific explanations in approval prompts; status view cannot approve or execute actions.
+- [x] Bind desktop typing/hotkey proposals to the exact foreground window title, HWND and PID; reject stale or mismatched window identity before sending input.
 - [~] Add operation-specific postcondition evidence for app launch, browser, desktop/window and file actions.
 - [~] Complete stale workflow detection and safe recovery proposals using fresh state checks.
 - [ ] Resolve browser DNS-rebinding/TOCTOU risk and complete prompt-injection, redirect, download and sensitive-field security review.
 - [ ] Validate actual Windows focus/keyboard behavior and every supported app/browser/file workflow on the target PC.
 
-**Phase 4 status: PARTIALLY IMPLEMENTED.** Broad computer-use foundations exist, but complete self-control, operation evidence, security review and device acceptance remain.
+**Phase 4 status: PARTIALLY IMPLEMENTED.** Broad computer-use foundations, permission status/explanations and exact-window-bound desktop-input approvals exist. Complete self-control, operation-specific evidence across all adapters, security review and device acceptance remain.
 
 ---
 
@@ -135,14 +136,15 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Lexical recall of explicitly saved memories.
 - [x] Optional local-model relevance reranking foundation (not a vector database).
 - [x] Privacy inventory and category-scoped deletion foundations.
-- [~] Improve user-visible memory review, correction and control flows.
+- [x] Add explicit memory edit/content correction and category update, with `/memories`, `/edit-memory`, `/forget` and `/recall` commands and regression tests.
+- [~] Improve broader user-visible memory review, correction and control flows; current controls are command-driven rather than a dedicated visual memory manager.
 - [ ] Implement durable local semantic/vector memory only after encryption, deletion, export, backup and retention lifecycle are designed.
 - [ ] Add long-term conversation/project summaries and reliable cross-session recall.
 - [ ] Add user-editable categories, ranking, expiry and provenance.
 - [ ] Test deletion across database, indexes, summaries, backups and exports.
 - [ ] Preserve explicit opt-in; no hidden automatic memory capture or silent storage of sensitive data.
 
-**Phase 5 status: PARTIALLY IMPLEMENTED.** Explicit local memory and lexical/reranked retrieval exist; semantic/vector memory and full lifecycle controls do not.
+**Phase 5 status: PARTIALLY IMPLEMENTED.** Explicit local memory CRUD, edit/category correction, lexical recall and optional local-model reranking exist. A dedicated visual memory manager, semantic/vector index and full lifecycle controls do not.
 
 ---
 
@@ -156,14 +158,18 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Local calendar `.ics` and unsent email `.eml` export.
 - [x] Workflow checkpoint storage, recovery classification and conservative retry guidance.
 - [~] Expand timezone/IANA/DST and recurring schedule parsing; current parser is not a complete scheduled-workflow engine.
-- [ ] Persist user-owned multi-step workflow definitions with bounded steps and approved operation allowlist.
+- [x] Persist user-owned workflow definitions with 1–5 bounded steps and a strict allowlist; unsupported/sensitive operations and unknown fields are rejected.
+- [x] Add manual, one-time and interval schedules; saved definitions start disabled and require explicit enablement.
+- [x] Add a foreground scheduler that queues due workflows for user approval, then retains per-step PolicyBroker approvals; overdue intervals skip missed occurrences rather than burst-running.
+- [x] Add `/workflow create|list|show|run|schedule|enable|pause|delete|scheduler|pause-all|resume-all|due` command controls and workflow history linkage.
+- [~] Complete background scheduling while the main window is closed, explicit overlap/idempotency guarantees for manual and scheduled runs, IANA timezone/DST handling and broader execution-history controls.
 - [ ] Add run-now, richer execution history, per-step execution-time approval, fresh target validation, durable run IDs and overlap/idempotency controls.
 - [ ] Add opt-in background scheduler with pause-all, Emergency Stop, missed-run recovery and safe operation while the main window is closed.
 - [ ] Improve document creation/editing with previews, bounded inputs and no-overwrite defaults.
 - [ ] Add email/calendar/application provider integrations only after OAuth scope minimization, encrypted token storage, revocation, audit and explicit send/write approval.
 - [ ] Test sleep/resume, restart, timezone/DST/clock changes, network loss, partial writes, cancellation and crash recovery.
 
-**Phase 6 status: PARTIALLY IMPLEMENTED.** Reminders, exports and workflow/recovery foundations exist; durable multi-step scheduled workflows and integrations remain.
+**Phase 6 status: PARTIALLY IMPLEMENTED.** Persisted bounded workflow definitions, manual/one-time/interval scheduling, foreground due-queueing and approval-gated run-now are implemented with tests. Background execution while the UI is closed, timezone/DST completeness, full overlap/idempotency guarantees, richer recovery and external integrations remain.
 
 ---
 
@@ -174,13 +180,14 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Read/extract supported text, PDF, DOCX and optional XLSX documents.
 - [x] Local-model summarization of user-approved document text.
 - [x] Screenshot/OCR and optional local image/vision analysis foundations.
-- [~] Expand multi-source research orchestration and source-quality evaluation.
-- [ ] Add source citations and verifiable references to research answers.
+- [x] Add stable source anchors for supported local documents (PDF pages, DOCX paragraphs/tables, XLSX sheets/rows and text lines) and remove citation-like labels that do not exist in the extracted source during local document summaries.
+- [~] Expand multi-source web research orchestration and source-quality evaluation; document-source anchors are not yet web citations.
+- [ ] Add source citations and verifiable references to multi-source web research answers; current citation validation covers supported local-document anchors only.
 - [ ] Build a local knowledge base over user-approved documents with indexing, retrieval and refresh controls.
 - [ ] Implement RAG with explicit source grounding, document provenance and deletion/update lifecycle.
 - [ ] Add research synthesis/comparison workflows that distinguish sourced facts from model inference.
 
-**Phase 7 status: FOUNDATIONS ONLY.** Web retrieval, browser automation and document extraction exist; citation-backed multi-source research and a durable RAG knowledge base are not present in the audited branch.
+**Phase 7 status: FOUNDATIONS ONLY.** Web retrieval, browser automation, document extraction and local-document source-anchor validation exist. Citation-backed multi-source web research, local indexing and durable RAG are not present.
 
 ---
 
@@ -196,10 +203,10 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Windows notifications and application monitoring foundations.
 - [x] Relevant automated tests exist for system monitor, battery history, wireless controls, window layouts, notifications, file operations and app monitoring.
 - [~] Validate real Wi-Fi/Bluetooth adapters, volume/brightness, GPU/VRAM telemetry, battery cycles, notifications, app monitoring and multi-monitor/mixed-DPI behavior on the HP Victus.
-- [~] Verify every system-changing operation's approval and postcondition on actual Windows 11.
+- [~] Verify every system-changing operation's approval and postcondition on actual Windows 11; source-level postcondition checks now cover selected window and brightness operations, but device acceptance is outstanding.
 - [ ] Close any hardware-specific defects discovered during acceptance.
 
-**Phase 8 status: IMPLEMENTED FOUNDATIONS; DEVICE ACCEPTANCE PENDING.**
+**Phase 8 status: IMPLEMENTED FOUNDATIONS; DEVICE ACCEPTANCE PENDING.** Selected window/brightness postconditions have source-level verification and regression coverage; real adapter, mixed-DPI, battery-cycle and hardware behavior still requires target-PC acceptance.
 
 ---
 
@@ -270,7 +277,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Launcher/Python selection and optional dependency setup scripts.
 - [x] Clean install-only smoke mode.
 - [x] Source/APK package generation, exclusions for secrets/runtime data, manifest and SHA-256 checksum.
-- [x] Existing CI package gate passed in run #699; the latest integrated source/package gate passed in runs #768 and #769 (13/13 jobs each).
+- [x] Existing CI package gate passed in run #699; the latest integrated source/package gate passed in runs #846 and #847 (13/13 jobs each).
 - [ ] Polished installer with shortcuts, first-run setup and optional components.
 - [ ] Upgrade, repair, rollback, uninstall and reinstall flows preserving user data.
 - [ ] Validate lifecycle on target Windows 10/11.
@@ -282,7 +289,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ## Repository and CI audit notes
 
-- Audited branch: `feature/phase1-8-integrated-completion`; audited application-code commit: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; current branch state is tracked by PR #15.
+- Audited branch: `feature/phase1-8-integrated-completion`; audited application-code commit: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; current branch state is tracked by PR #15. The latest CI evidence for HEAD `09a13886fc326c44d52959fb8603121cf69d252a` is push run #847 and PR run #846, both 13/13 jobs successful.
 - PR #15 is open/draft/unmerged; no merge was performed.
 - `main` remains at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 - Latest application-code validation runs #768 (PR) and #769 (push) both completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python 3.11–3.14 matrix; Windows SQLCipher/DPAPI/ACL; dependency audits/SBOMs; Windows clean-install/package.

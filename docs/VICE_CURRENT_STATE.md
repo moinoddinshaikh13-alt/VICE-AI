@@ -1,6 +1,6 @@
 # VICE current development state
 
-Last updated: 2026-12-06
+Last updated: 2026-12-06 (audited at commit `09a13886fc326c44d52959fb8603121cf69d252a`)
 Version: 0.85.0-dev
 Development branch: `feature/phase1-8-integrated-completion`
 
@@ -16,7 +16,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Bounded recent conversation context that preserves message chronology.
 - Chat creation, distinct display labels for empty chats, checked deletion, active-chat fallback and sidebar resynchronization.
 - Transcript sizing for long wrapped messages and protection against stale chat selection while a response is active.
-- Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching. Inventory now combines Start Menu shortcuts, registered packaged apps and uninstall-registry entries with valid executable icons; results are cached and warmed in the background. Windows Settings, Recycle Bin and common shell locations have explicit launch targets.
+- Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching. Inventory combines Start Menu shortcuts, registered packaged apps, uninstall-registry entries and validated local Steam libraries; results are cached and warmed in the background. Windows Settings, Recycle Bin and common shell locations have explicit launch targets. App discovery breadth still needs acceptance against the user's actual installed applications.
 - Live CPU/GPU/RAM/VRAM/network telemetry with one-second UI refresh; system, storage, battery, process and network reports.
 - Voice Core, Chats, Applications, settings and utility workflows remain within the existing desktop application.
 
@@ -28,7 +28,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Local queued speech output, Stop Speech, Piper voice catalogue/selection and Windows TTS fallback are preserved; this upgrade does not change TTS or voice selection.
 - Python 3.12 is the recommended Windows environment for the tested CUDA/DLL path. Other supported environments may use CPU fallback when compatible dependencies are available.
 - Direct application launch resolution now tolerates conservative action-verb and app-name typos, partial multiword transcripts and common natural-language references while rejecting ambiguous matches. Voice commands with a leading “Hey VICE” prefix are normalized before action routing. The existing PolicyBroker path remains in force.
-- Spawned application processes now receive a bounded startup-window survival check. A process that exits during the window is reported as not surviving startup; Windows shortcut launches through ShellExecute return an explicit unverified result when no process handle is available. Five regression tests cover the helper.
+- Spawned application processes now receive a bounded startup-window survival check. A process that exits during the window is reported as not surviving startup; Windows shortcut launches through ShellExecute return an explicit unverified result when no process handle is available. Window and brightness system controls have source-level postcondition checks. Desktop typing/hotkey approvals are bound to the exact foreground title, HWND and PID.
 - Earlier user-reported local checks covered Python compilation, voice unit tests, `pip check` and Faster-Whisper GPU inference on the HP Victus RTX 4050. The December 2 `aites5` archive is older than the current branch; its earlier global-Python `cryptography` error was not evidence of a missing package in that archive's `.venv`. The latest branch now maps plain “open settings” to Windows Settings and “open VICE settings” to the internal VICE settings drawer; target-PC verification remains pending.
 - Still pending: actual Windows app launch/window postconditions, wake-word detection accuracy, microphone disconnect/recovery, VAD tuning in room noise, voice playback/interruption, multilingual acceptance and live app inventory checks for WhatsApp/EA SPORTS FC 26.
 
@@ -37,9 +37,9 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Risk-based permission checks and PolicyBroker approval for state-changing, external, browser and desktop-input actions.
 - Direct public-page retrieval pins connections to validated numeric IPs. Playwright browser automation now uses a loopback HTTP/CONNECT proxy that revalidates DNS and connects to numeric public IPs; it blocks request bodies/mutating methods and disables QUIC/non-proxied WebRTC UDP. New proxy tests cover HTTP forwarding, HTTPS CONNECT tunnelling, private-address rejection, ambiguous request framing and Playwright proxy configuration.
 - App discovery and launch proposals; bounded file, browser, window and Windows-system operations.
-- Emergency Stop, task history and conservative recovery foundations.
+- Emergency Stop, task history and conservative recovery foundations. The Quick Tools menu includes a read-only Permissions & Safety view with pending approval metadata; approval prompts explain operation-specific risk.
 - Optional SQLCipher database encryption, DPAPI-backed key storage, encrypted backup/restore and staged key rotation. Database encryption remains OFF by default.
-- Privacy inventory/deletion foundations, bounded audit review, dependency lock/audit/SBOM pipeline and package exclusions for runtime data and credentials.
+- Privacy inventory/deletion foundations, bounded audit review, dependency lock/audit/SBOM pipeline and package exclusions for runtime data and credentials. Explicit local memories can be edited and recategorized; saved workflow definitions support 1–5 allowlisted steps, manual/one-time/interval schedules, and foreground due-workflow approval. Document summaries now validate source anchors extracted from PDF/DOCX/XLSX/text inputs.
 
 These controls have automated coverage, but they are not a substitute for an independent security review or target-device acceptance.
 
@@ -52,7 +52,7 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-The latest application-code commit is `617421aeff682d84276d47173c56f947fe9ebefe`. Both push validation [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR validation [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) completed successfully with **13/13 jobs passed each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the [Phase 1 source + Android debug APK package](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900/artifacts/15988377656). The latest code changes include adaptive voice activity capture, wake-listener readiness reporting, typo-tolerant action/app resolution, expanded Windows app discovery, explicit system-location launching and mouse-wheel routing. The CI package gate also exercised the Windows installer in a disposable runner directory. The current development branch is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15), which remains open and unmerged. Automated CI still does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
+The latest application-code commit is `09a13886fc326c44d52959fb8603121cf69d252a`. Both push validation [#847](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658790558) and PR validation [#846](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658786070) completed successfully with **13/13 jobs passed each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the [Phase 1 source + Android debug APK package](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900/artifacts/15988377656). The latest code changes additionally include exact-window-bound desktop-input approvals, risk-specific permission explanations and a status view, workflow result evidence, local-document citation anchors, editable memory records, window/brightness postcondition checks, validated Steam game discovery, and persisted approval-gated scheduled workflow definitions. The CI package gate also exercised the Windows installer in a disposable runner directory. The current development branch is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15), which remains open and unmerged. Automated CI still does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
 
 ## What is not complete
 
@@ -60,9 +60,9 @@ The latest application-code commit is `617421aeff682d84276d47173c56f947fe9ebefe`
 - Confirm the explicit destination convention on-device: “open settings” opens Windows Settings; “open VICE settings” opens VICE's internal settings drawer.
 - Phase 2/3 acceptance with the user's actual Ollama models, GPU/VRAM, microphone, speakers, Vosk and selected TTS voices.
 - Residual browser DNS-rebinding/TOCTOU review, LAN/firewall review, retention/deletion review and independent security assessment.
-- Full self-control/status dashboard, operation-specific postcondition evidence and durable multi-step workflow execution.
-- Semantic/vector memory and complete deletion lifecycle; citation-backed research, local knowledge base and RAG.
-- Complete background scheduler, system tray and crash/shutdown lifecycle.
+- Complete self-control across all panels/settings, operation-specific postcondition evidence for every adapter, and background scheduling while the main window is closed. Saved multi-step workflow definitions and foreground approval-gated scheduling now exist.
+- Semantic/vector memory and complete deletion lifecycle; citation-backed multi-source web research, local knowledge base and RAG. Current source citations validate local document anchors only.
+- Background scheduler that survives main-window closure, system tray and crash/shutdown lifecycle. Current scheduled-workflow polling is tied to the running desktop UI.
 - Physical Android acceptance and optional broader companion features.
 - Electron conversion. The audited desktop UI remains Tkinter; Electron is not part of this test package.
 - Polished Windows installer with upgrade/repair/rollback/uninstall and signed release artifacts.
