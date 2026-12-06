@@ -2,10 +2,10 @@
 
 **Audit date:** 2026-12-06  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited application-code commit:** `09a13886fc326c44d52959fb8603121cf69d252a`  
+**Audited branch HEAD:** `5811f7dfa6d7dcb3ea145edf3d4c862099de4019` (application changes `e39a7b7`–`a17c1c8`, regression tests through `5811f7d`)  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest successful CI evidence:** push run [#847](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658790558) and PR run [#846](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658786070) both passed **13/13 jobs** on commit `09a13886fc326c44d52959fb8603121cf69d252a`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs, and Windows clean-install/package smoke. The PR run produced the Phase 1 source + Android debug APK test package.  
-**Latest code change:** after the December 6 application/voice/scroll batch, the branch adds exact foreground-window identity binding for desktop-input approvals, risk-specific approval explanations and a Permissions & Safety status view, workflow result evidence, source-anchored document citations, editable memory records, verified Windows window/brightness postconditions, safer Steam game discovery, and persisted approval-gated scheduled workflow definitions. ShellExecute launches without a process handle remain explicitly unverified.  
+**Latest fully successful baseline CI:** run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed **13/13 jobs** on `bc16e92219cc4fd8761e73548aaf61a802942d0a`. The later workflow-history reliability changes at branch HEAD `5811f7dfa6d7dcb3ea145edf3d4c862099de4019` are awaiting their new push/PR validation runs [#890](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47677610714) and [#891](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47677615955); do not treat those as passed until GitHub reports completion. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs, and Windows clean-install/package smoke.  
+**Latest code change:** after the December 6 application/voice/scroll batch, the branch adds exact foreground-window identity binding for desktop-input approvals, risk-specific approval explanations and a Permissions & Safety status view, workflow result evidence, source-anchored document citations, editable memory records, selected Windows window/brightness postconditions, safer Steam game discovery, persisted approval-gated workflow definitions, an opt-in Windows background queue worker, and IANA/DST-aware relative schedule parsing. New reliability work makes saved-workflow run creation and scheduled-approval consumption one database transaction and stops task execution when its run record cannot be created. ShellExecute launches without a process handle remain explicitly unverified.  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
 This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
@@ -80,10 +80,10 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Automated tests for streaming, conversation guidance, context trimming and model routing.
 - [~] Validate answer quality, first-token latency, routing and GPU/VRAM behavior using the user's actual local Ollama models on the HP Victus.
 - [~] Expand tests for ambiguity, malformed/partial model output, truthful action reporting and difficult follow-up cases.
-- [ ] Add model-generated long-conversation summaries with chronology preservation and user-visible controls.
+- [~] Model-generated long-conversation summaries with chronology preservation and `/summary` user controls exist; summaries are process-local, regenerated after restart, and are not yet durable/user-editable.
 - [ ] Complete adversarial prompt-injection/untrusted-content testing across chat, documents, web pages and task plans.
 
-**Phase 2 status: PARTIALLY IMPLEMENTED.** Core chat/routing/context foundations and tests exist; model-quality acceptance and long-history summaries remain.
+**Phase 2 status: PARTIALLY IMPLEMENTED.** Core chat/routing/context foundations and tests exist, including opt-in incremental local-model summaries and recent-message preservation. Model-quality acceptance, durable/user-editable summaries and adversarial untrusted-content testing remain.
 
 ---
 
@@ -157,19 +157,19 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Natural-language one-time schedule parser with explicit-offset ISO support and confirmation preview.
 - [x] Local calendar `.ics` and unsent email `.eml` export.
 - [x] Workflow checkpoint storage, recovery classification and conservative retry guidance.
-- [~] Expand timezone/IANA/DST and recurring schedule parsing; current parser is not a complete scheduled-workflow engine.
+- [~] Reminder parsing now supports explicit IANA zones and rejects ambiguous/nonexistent DST wall times; saved workflow schedules still require explicit-offset ISO timestamps, and recurring schedule semantics remain interval-based.
 - [x] Persist user-owned workflow definitions with 1–5 bounded steps and a strict allowlist; unsupported/sensitive operations and unknown fields are rejected.
 - [x] Add manual, one-time and interval schedules; saved definitions start disabled and require explicit enablement.
 - [x] Add a foreground scheduler that queues due workflows for user approval, then retains per-step PolicyBroker approvals; overdue intervals skip missed occurrences rather than burst-running.
 - [x] Add `/workflow create|list|show|run|schedule|enable|pause|delete|scheduler|pause-all|resume-all|due` command controls and workflow history linkage.
-- [~] Complete background scheduling while the main window is closed, explicit overlap/idempotency guarantees for manual and scheduled runs, IANA timezone/DST handling and broader execution-history controls.
-- [ ] Add run-now, richer execution history, per-step execution-time approval, fresh target validation, durable run IDs and overlap/idempotency controls.
-- [ ] Add opt-in background scheduler with pause-all, Emergency Stop, missed-run recovery and safe operation while the main window is closed.
+- [~] Background queue worker can start at Windows sign-in and persist due approvals while the main window is closed; it never executes actions. Manual-vs-scheduled cross-process overlap/idempotency, full workflow timezone/DST expressions and sleep/resume/clock-change acceptance remain.
+- [x] Add `/workflow run id` run-now, task-run IDs/history linkage, per-step PolicyBroker approval and atomic saved-definition run/approval state update.
+- [x] Add opt-in current-user Windows background queue worker, startup registration, single-instance mutex, pause/master switches, non-sensitive due notifications and restart-persistent approval queue. Worker never executes actions; reopening VICE and approving each step is mandatory.
 - [ ] Improve document creation/editing with previews, bounded inputs and no-overwrite defaults.
 - [ ] Add email/calendar/application provider integrations only after OAuth scope minimization, encrypted token storage, revocation, audit and explicit send/write approval.
 - [ ] Test sleep/resume, restart, timezone/DST/clock changes, network loss, partial writes, cancellation and crash recovery.
 
-**Phase 6 status: PARTIALLY IMPLEMENTED.** Persisted bounded workflow definitions, manual/one-time/interval scheduling, foreground due-queueing and approval-gated run-now are implemented with tests. Background execution while the UI is closed, timezone/DST completeness, full overlap/idempotency guarantees, richer recovery and external integrations remain.
+**Phase 6 status: PARTIALLY IMPLEMENTED.** Persisted bounded workflow definitions, manual/one-time/interval scheduling, foreground and opt-in background due-queueing, approval-gated run-now, per-step PolicyBroker checks, task-run IDs and atomic scheduled-approval consumption exist. The background worker only queues approvals; it does not execute actions. Cross-process overlap/idempotency, workflow-specific IANA schedule input, full recovery/device lifecycle acceptance and external integrations remain.
 
 ---
 
@@ -297,13 +297,13 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - `docs/VICE_CURRENT_STATE.md` is version 0.85.0-dev and was updated 2026-12-06; its current CI evidence is recorded in the automated-verification section above.
 - `docs/SECURITY_AUDIT.md` is explicitly a 0.53.0-dev static snapshot. Some findings are superseded by later code (for example persistent nonce storage and SQLCipher/encrypted-backup work); it must be refreshed, not treated as the current security verdict.
 - `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` is an integration execution map with a different Phase 1–8 numbering and only partial coverage of the preferred 10-phase order. Use this file as the master phase checklist and keep the old map as implementation history until it is reconciled.
-- Repository audit cross-checked the December 2–6 run sequence (#606–#769), current branch tree and successful runs #768–#769. Documentation-only commits after application-code commit `617421a` refresh the README, roadmap, current-state record, defect register and execution map. Target-Windows, physical-Android and independent-security acceptance remain separate.
+- Repository audit rechecked the current branch tree through `5811f7dfa6d7dcb3ea145edf3d4c862099de4019`. The latest successful full matrix remains run #883 on the preceding commit; runs #890/#891 validate the new atomic workflow-history changes and must be checked before treating the current HEAD as CI-green. Target-Windows, physical-Android and independent-security acceptance remain separate.
 
 ## Immediate remaining-work order
 
 1. Finish Phase 1 target-Windows acceptance and residual security review; fix only reproduced defects.
 2. Run the already-authored Phase 2/3 acceptance procedure on the target laptop after the user starts the supervised test stage.
-3. Complete Phase 4/6 postcondition, self-control and workflow gaps.
+3. Complete Phase 4/6 operation postconditions, self-control, cross-process workflow idempotency and target-device acceptance.
 4. Implement the missing Phase 5 semantic-memory lifecycle and Phase 7 research/RAG/citation capabilities.
 5. Complete Phase 8 Windows hardware acceptance and Phase 9 physical Android acceptance.
 6. Complete Phase 10 independent review, reliability and final release gates.
