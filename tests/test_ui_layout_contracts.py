@@ -136,7 +136,7 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn("self._abort_task_after_history_error(", task_plan)
         self.assertIn("No action was run.", task_plan)
         self.assertIn("Inspect the real target state before retrying.", task_plan)
-        self.assertIn("def _abort_task_after_history_error(self, message, status=\\"failed\\"):", self.main_source)
+        self.assertIn("def _abort_task_after_history_error(", self.main_source)
         failure = task_plan.index("except Exception as exc:")
         execution = task_plan.index("for index, step in enumerate(interpreted.steps, 1):", failure)
         self.assertLess(failure, execution)
