@@ -16,12 +16,13 @@ Implemented in source with automated coverage:
 - Safe fallback when optional models are not installed; no silent model downloads.
 - Bounded, chronology-preserving recent conversation context.
 - Tests for routing, context trimming, streaming and ordinary conversation/action separation.
+- Optional incremental local-model long-conversation summaries with chronology preservation, recent messages kept verbatim and `/summary` on/off/status/show/clear controls. The summary cache is process-local and regenerated after restart.
 
 Still required:
 - Run the acceptance procedure with the actual Ollama models installed on the HP Victus.
 - Measure first-token latency and answer quality in Quick, Auto and Think modes.
 - Validate GPU/VRAM behavior, model fallback, malformed/partial outputs and difficult follow-ups.
-- Add user-controlled long-conversation summaries and complete adversarial prompt-injection testing.
+- Validate summary quality/latency with the user's local model and complete adversarial prompt-injection testing across chat, documents, web pages and task plans. Durable/user-editable summary storage remains open.
 
 ## Phase 3 — Voice-first experience
 
@@ -46,7 +47,7 @@ Still required:
 
 ## CI evidence
 
-The latest integrated application-code commit, `617421aeff682d84276d47173c56f947fe9ebefe`, passed push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900), both 13/13 jobs. This validates the automated runner matrix, not the user's local model quality or physical audio devices.
+The latest previously verified full matrix [run #883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed 13/13 jobs on the preceding commit. The current application/test HEAD `efef62fae1b00b7aec8608af931fa1bccb1d6d51` is awaiting validation in runs [#898](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678095919) and [#899](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678102680). This validates the automated runner matrix when complete, not the user's local model quality or physical audio devices.
 
 ## Acceptance rule
 
