@@ -30,6 +30,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
                 "workflow_scheduler_background_enabled": True,
                 "workflow_scheduler_enabled": True,
                 "workflow_scheduler_paused": False,
+                "windows_notifications_enabled": True,
             })
         self.assertEqual(result, due)
         claim.assert_called_once()
@@ -38,6 +39,18 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
         self.assertIn("1 saved workflow(s)", message)
         self.assertNotIn("Private workflow", message)
         self.assertNotIn("secret.pdf", message)
+
+    def test_background_worker_respects_notifications_opt_in(self):
+        due = [{"id": 2, "name": "Private", "steps": []}]
+        with patch("vice.scheduler_worker.claim_due_workflows", return_value=due), \
+             patch("vice.scheduler_worker.show_windows_toast") as toast:
+            result = queue_due_workflows({
+                "workflow_scheduler_background_enabled": True,
+                "workflow_scheduler_enabled": True,
+                "windows_notifications_enabled": False,
+            })
+        self.assertEqual(result, due)
+        toast.assert_not_called()
 
     def test_no_due_workflows_does_not_show_notification(self):
         with patch("vice.scheduler_worker.claim_due_workflows", return_value=[]), \

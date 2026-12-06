@@ -2588,6 +2588,8 @@ class ViceApp:
                         try:
                             registered = scheduler_worker_status()["enabled"]
                             detail = "registered to start at sign-in" if registered else "not registered"
+                            if self.background_scheduler_start_error:
+                                detail += f"; last start failed ({self.background_scheduler_start_error})"
                         except Exception as exc:
                             detail = f"Windows background worker unavailable ({type(exc).__name__})"
                         self._append(
@@ -2614,11 +2616,14 @@ class ViceApp:
                                 self.background_scheduler_start_error = ""
                                 self._append(
                                     "Vice",
-                                    "Background workflow queue enabled for this Windows account. It can queue due items while VICE is closed; actions still wait for your approval when you reopen VICE."
+                                    "Background workflow queue enabled for this Windows account. Use /workflow scheduler on to activate schedule checks. Due items can be queued while VICE is closed; actions still wait for your approval when you reopen VICE."
                                 )
                             except Exception:
-                                save_config_updates({"workflow_scheduler_background_enabled": False})
                                 self.cfg["workflow_scheduler_background_enabled"] = False
+                                try:
+                                    save_config_updates({"workflow_scheduler_background_enabled": False})
+                                except Exception:
+                                    pass
                                 if registered:
                                     try:
                                         disable_scheduler_worker()
