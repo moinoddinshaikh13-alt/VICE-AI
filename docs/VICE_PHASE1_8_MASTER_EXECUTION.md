@@ -3,8 +3,8 @@
 **Status:** Integrated completion workstream — active  
 **Baseline:** `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1` (PR #14 head)  
 **Execution branch:** `feature/phase1-8-integrated-completion`  
-**Latest application/test commit:** `efef62fae1b00b7aec8608af931fa1bccb1d6d51`  
-**Latest fully successful baseline:** run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed 13/13 jobs on `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Validation of the latest workflow-history fixes is pending in push run [#898](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678095919) and PR run [#899](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678102680); do not mark the current code head green until both finish. PR #15 remains open and unmerged.  
+**Latest application/test commit:** `0e3af459c25d18b0c255a6e983bd2f74bc68f15a`  
+**Latest fully successful baseline:** run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed 13/13 jobs on `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Validation of the latest workflow-history fixes is pending in push run [#900](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678545873) and PR run [#901](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678550670); do not mark the current code head green until both finish. PR #15 remains open and unmerged.  
 **Main branch:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; must remain untouched until the user explicitly authorizes a merge.
 
 ## Purpose and source-of-truth rules
@@ -184,7 +184,7 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - PR #7 (voice-first UI/chat workspace), PR #8 (black/emerald UI), PR #10 (Quick/Auto/Think and voice catalogue), PR #11 (workflow recovery), PR #12 (Phases 4–6), PR #13 (Applications workspace) and PR #14 (responsive workspace) form the current ancestry leading to this branch.
 - PR #9 (risk-based permission engine) was a sibling branch based on the UI branch. Its requirements have now been deliberately reconciled into this active branch through `vice/permission_policy.py`, direct-user-request provenance checks, app-display-name resolution and regression tests. The implementation is safer than a blind cherry-pick: model output cannot self-authorize; browser clicks/typing, desktop input, mutations and unknown operations still require confirmation; all proposals remain subject to PolicyBroker. PR #9 itself remains open/unmerged.
 - PR #15 remains open, draft and unmerged. Earlier PRs #7–#14 are historical integration inputs; their current review state is not treated as a release criterion. Do not assume a feature branch is part of the final release merely because its CI passed.
-- PR #13 and PR #14 automated validation passed. The latest fully successful full matrix is run #883 (13/13 jobs) on commit `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Current application/test HEAD is `efef62fae1b00b7aec8608af931fa1bccb1d6d51`; push/PR runs #898/#899 are pending. The latest changes add atomic saved-workflow run/approval transitions and fail-closed execution-history handling. Device acceptance remains separate.
+- PR #13 and PR #14 automated validation passed. The latest fully successful full matrix is run #883 (13/13 jobs) on commit `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Current application/test HEAD is `0e3af459c25d18b0c255a6e983bd2f74bc68f15a`; push/PR runs #898/#899 are pending. The latest changes add atomic saved-workflow run/approval transitions and fail-closed execution-history handling. Device acceptance remains separate.
 - The current branch is the integrated completion workspace tracked by PR #15. It remains a supervised development branch, not a production/release branch.
 
 ## Completion definition
