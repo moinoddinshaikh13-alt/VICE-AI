@@ -47,8 +47,10 @@ def _acquire_single_instance_lock():
             ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p
         ]
         kernel32.CreateMutexW.restype = ctypes.c_void_p
+        kernel32.SetLastError.argtypes = [ctypes.c_ulong]
         kernel32.GetLastError.restype = ctypes.c_ulong
         kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.SetLastError(0)
         handle = kernel32.CreateMutexW(
             None, False, r"Local\VICE.WorkflowScheduler.v1"
         )

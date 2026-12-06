@@ -82,6 +82,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
         from vice.scheduler_worker import _acquire_single_instance_lock
         kernel32 = SimpleNamespace(
             CreateMutexW=Mock(return_value=1234),
+            SetLastError=Mock(),
             GetLastError=Mock(return_value=183),
             CloseHandle=Mock(),
         )
@@ -95,6 +96,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
         from vice.scheduler_worker import _acquire_single_instance_lock, _release_single_instance_lock
         kernel32 = SimpleNamespace(
             CreateMutexW=Mock(return_value=4321),
+            SetLastError=Mock(),
             GetLastError=Mock(return_value=0),
             CloseHandle=Mock(),
         )
