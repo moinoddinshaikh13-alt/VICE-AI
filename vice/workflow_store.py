@@ -368,6 +368,40 @@ def decline_due_workflow(definition_id):
         return cursor.rowcount == 1
 
 
+
+def begin_saved_workflow(definition_id, description, source="saved_workflow",
+                         max_steps=8, require_pending_approval=False):
+    """Create a run and consume its saved-definition approval in one transaction.
+
+    If the definition is missing, or a scheduled approval is no longer pending,
+    the run insert is rolled back and callers must not execute any steps.
+    """
+    text = str(description).strip()
+    if not text or len(text) > 2000:
+        raise ValueError("Workflow description must contain 1–2000 characters.")
+    if not isinstance(require_pending_approval, bool):
+        raise ValueError("Pending-approval requirement must be boolean.")
+    now = _now()
+    with database._db() as db:
+        cur = db.execute(
+            """INSERT INTO task_runs(description,source,status,created_at,updated_at,max_steps)
+               VALUES(?,?, 'running', ?, ?, ?)""",
+            (text, str(source)[:40], now, now, int(max_steps))
+        )
+        run_id = int(cur.lastrowid)
+        approval_clause = " AND pending_approval=1" if require_pending_approval else ""
+        updated = db.execute(
+            """UPDATE workflow_definitions
+               SET pending_approval=0,last_run_at=?,last_run_id=?,updated_at=?
+               WHERE id=?""" + approval_clause,
+            (now, run_id, now, int(definition_id)),
+        )
+        if updated.rowcount != 1:
+            raise ValueError(
+                "Saved workflow is missing or its scheduled approval is no longer pending."
+            )
+        return run_id
+
 def mark_workflow_definition_run(definition_id, run_id):
     with database._db() as db:
         cursor = db.execute(
