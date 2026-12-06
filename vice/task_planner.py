@@ -166,10 +166,13 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         elif target_compact == "fc26" and "fc26" in name_compact:
             score = 0.94
         elif (target_tokens and len(target_tokens) <= len(name_tokens)
-              and all(
-                  len(token) >= 4
-                  and name_tokens[-len(target_tokens) + offset].startswith(token)
-                  for offset, token in enumerate(target_tokens)
+              and any(
+                  all(
+                      len(token) >= 4
+                      and name_tokens[start + offset].startswith(token)
+                      for offset, token in enumerate(target_tokens)
+                  )
+                  for start in range(len(name_tokens) - len(target_tokens) + 1)
               )):
             # Partial ASR tokens may still identify a unique installed app.
             # Prefix matching is deliberately limited to four-character tokens.
