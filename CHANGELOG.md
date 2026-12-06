@@ -6,6 +6,7 @@
 - Synced the latest response-panel idle behavior and chat Rename/Delete control placement.
 - Added regression coverage for Faster-Whisper readiness/transcription selection, partial wake-word results and exact app-launch matching.
 - Updated the optional voice requirements, example configuration, setup documentation, current-state/acceptance records and runtime-data .gitignore exclusions.
+- Set the example Quick-mode model to `qwen3:4b-instruct-2507-q4_K_M` while retaining `qwen3:4b` for reasoning; documented that the optional fast model must already be installed in Ollama.
 - No database schema, user database, runtime config, Piper/Windows TTS implementation or permission policy changes.
 - Focused isolated tests: 13 voice/wake-word tests and 10 app-launch planner tests passed. The user also reported Windows Python 3.12 compilation, voice tests, pip check and VICE launch passed.
 - Integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`. GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed **13/13 jobs**, including Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android debug build/tests, Linux/Windows dependency audit/SBOM, and the Windows clean-install/package smoke. The source + Android APK test package and checksum were uploaded.
