@@ -1,0 +1,62 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.ensure_shared_environment import dependency_fingerprint, environment_key, ensure_environment
+
+class SharedEnvironmentFingerprintTests(unittest.TestCase):
+    def test_fingerprint_includes_optional_dependency_manifests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements.txt").write_text("requests==2.34.2\n", encoding="utf-8")
+            optional = root / "voice-requirements.txt"
+            optional.write_text("vosk==0.3.45\n", encoding="utf-8")
+            before = dependency_fingerprint(root)
+            optional.write_text("vosk==0.3.46\n", encoding="utf-8")
+            self.assertNotEqual(before, dependency_fingerprint(root))
+
+    def test_environment_key_changes_when_dependency_manifest_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            requirements = root / "requirements.txt"
+            requirements.write_text("requests==2.34.2\n", encoding="utf-8")
+            first = environment_key(root, Path(os.__file__))
+            requirements.write_text("requests==2.34.3\n", encoding="utf-8")
+            second = environment_key(root, Path(os.__file__))
+            self.assertNotEqual(first, second)
+
+    def test_missing_core_manifest_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(FileNotFoundError):
+                dependency_fingerprint(Path(directory))
+
+@unittest.skipUnless(os.name == "nt", "Windows junction integration test")
+class SharedEnvironmentWindowsTests(unittest.TestCase):
+    def test_reuse_and_dependency_change_preserve_previous_environment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "VICE"
+            local = Path(directory) / "LocalAppData"
+            root.mkdir()
+            requirements = root / "requirements.txt"
+            requirements.write_text("# empty test requirements\n", encoding="utf-8")
+
+            first_python = ensure_environment(root, local)
+            first_target = (root / ".venv").resolve(strict=True)
+            self.assertTrue(first_python.is_file())
+
+            second_python = ensure_environment(root, local)
+            second_target = (root / ".venv").resolve(strict=True)
+            self.assertEqual(first_target, second_target)
+            self.assertTrue(second_python.is_file())
+
+            requirements.write_text("# changed dependency manifest\n", encoding="utf-8")
+            third_python = ensure_environment(root, local)
+            third_target = (root / ".venv").resolve(strict=True)
+            self.assertNotEqual(first_target, third_target)
+            self.assertTrue(first_target.is_dir(), "Older shared environment must be retained.")
+            self.assertTrue(first_python.is_file())
+            self.assertTrue(third_python.is_file())
+
+if __name__ == "__main__":
+    unittest.main()

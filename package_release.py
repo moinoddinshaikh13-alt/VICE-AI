@@ -28,6 +28,7 @@ EXCLUDED_SUFFIXES = {
 REQUIRED = {
     "VERSION.txt", "README.md", "LICENSE", "main.py", "config.example.json",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt",
+    "scripts/ensure_shared_environment.py",
     "android/app/build.gradle.kts",
     "android/app/src/main/java/com/viceai/app/MainActivity.kt",
     "android/app/src/main/java/com/viceai/app/VicePairingClient.kt",

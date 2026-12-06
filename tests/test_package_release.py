@@ -45,6 +45,7 @@ class PackageReleaseTests(unittest.TestCase):
                 names = set(archive.namelist())
                 self.assertNotIn("config.json", names)
                 self.assertIn("config.example.json", names)
+                self.assertIn("scripts/ensure_shared_environment.py", names)
                 self.assertIn("android-artifacts/VICE-Android-debug.apk", names)
                 self.assertIn("release-evidence/uv.lock", names)
                 manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))

@@ -54,8 +54,8 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem Keep a working existing environment. If its Python/Tk runtime is broken,
-rem preserve it under a backup name and create a fresh environment instead.
+rem Preserve a working legacy environment. New package folders reuse a shared,
+rem dependency-versioned environment through a .venv directory junction.
 if exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')" >nul 2>nul
   if errorlevel 1 (
@@ -68,34 +68,24 @@ if exist ".venv\Scripts\python.exe" (
       exit /b 1
     )
     echo Existing environment preserved under .venv-incompatible-*.
-    echo A fresh environment will be created with the working interpreter.
   )
 )
 
+%PYTHON_LAUNCHER% scripts\ensure_shared_environment.py --project-root "%CD%"
+if errorlevel 1 (
+  echo Could not prepare the VICE Python environment. See docs\TROUBLESHOOTING.md
+  pause
+  exit /b 1
+)
 if not exist ".venv\Scripts\python.exe" (
-  %PYTHON_LAUNCHER% -m venv .venv
-  if errorlevel 1 (
-    echo Could not create virtual environment.
-    pause
-    exit /b 1
-  )
+  echo VICE Python environment is missing its interpreter after setup.
+  pause
+  exit /b 1
 )
 ".venv\Scripts\python.exe" -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')"
 if errorlevel 1 (
-  echo The VICE virtual environment cannot load Tkinter/Tcl.
-  echo Check the Python installation and Windows App Control policy. No application files were changed.
-  pause
-  exit /b 1
-)
-".venv\Scripts\python.exe" -m pip install --upgrade pip
-if errorlevel 1 (
-  echo Could not upgrade pip. See docs\TROUBLESHOOTING.md
-  pause
-  exit /b 1
-)
-".venv\Scripts\python.exe" -m pip install -r requirements.txt
-if errorlevel 1 (
-  echo Dependency installation failed. See docs\TROUBLESHOOTING.md
+  echo The VICE environment cannot load Tkinter/Tcl.
+  echo Check the Python installation and Windows App Control policy.
   pause
   exit /b 1
 )
@@ -113,7 +103,7 @@ if not exist "config.json" (
   )
 )
 if "%VICE_INSTALL_ONLY%"=="1" (
-  echo VICE dependencies and first-run configuration are installed.
+  echo VICE dependencies and first-run configuration are ready.
   echo Tkinter/Tcl startup check passed.
   echo Installer smoke-test mode requested; the app and model setup were not launched.
   endlocal
