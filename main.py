@@ -1,4 +1,5 @@
 import threading
+import json
 import platform
 from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
@@ -25,7 +26,7 @@ from vice.memory import remember, list_memories, forget, clear_all, search_memor
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
-from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result
+from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, claim_due_workflows, list_pending_workflows, decline_due_workflow, mark_workflow_definition_run
 from vice.workflow_recovery import assess_workflow_recovery
 from vice.workflow_retry import recovery_guidance
 from vice.windows_control import active_window_title
@@ -98,6 +99,7 @@ class ViceApp:
         self.task_planner = NaturalLanguageTaskPlanner(self.client)
         self.browser_planner = BrowserWorkflowPlanner(self.client)
         self.active_workflow_id = None
+        self.pending_workflow_definition_id = None
         self.pending_summary_workflow_id = None
         self.active_browser_workflow = None
         self.speech = SpeechController(
@@ -2032,8 +2034,12 @@ class ViceApp:
         self._append("Vice", summary)
         add_message("assistant", summary, self.pending_conversation_id)
         self._refresh_chat_list()
+        definition_id = self.pending_workflow_definition_id
+        self.pending_workflow_definition_id = None
         try:
             self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
+            if definition_id is not None:
+                mark_workflow_definition_run(definition_id, self.active_workflow_id)
         except Exception:
             self.active_workflow_id = None
         # The plan summary is informational. Each operation is independently
@@ -2504,6 +2510,91 @@ class ViceApp:
             items = list_workflows()
             lines = [f"#{item['id']} [{item['status']}] {item['description']}" for item in items]
             self._append("Vice", "\\n".join(lines) if lines else "No task history yet.")
+        elif command == "/workflow":
+            try:
+                parts = arg.strip().split(None, 1)
+                action = parts[0].lower() if parts else "list"
+                value = parts[1].strip() if len(parts) > 1 else ""
+                if action == "create":
+                    fields = [item.strip() for item in value.split("|", 2)]
+                    if len(fields) != 3:
+                        raise ValueError("Use /workflow create name | description | JSON steps.")
+                    workflow_id = create_workflow_definition(fields[0], fields[1], fields[2])
+                    self._append("Vice", f"Saved workflow definition #{workflow_id} as a disabled draft. Schedule and enable it explicitly.")
+                elif action == "list":
+                    items = list_workflow_definitions()
+                    self._append("Vice", "\\n".join(
+                        f"#{item['id']} [{'enabled' if item['enabled'] else 'disabled'}] "
+                        f"{item['schedule_type']} — {item['name']} — {item['description']}"
+                        for item in items
+                    ) if items else "No saved workflows.")
+                elif action == "show":
+                    item = get_workflow_definition(int(value))
+                    if not item:
+                        self._append("Vice", "Workflow definition not found.")
+                    else:
+                        steps = "\\n".join(
+                            f"{index}. {step['operation']}: {step['target']}"
+                            + (f" → {step['destination']}" if step['destination'] else "")
+                            for index, step in enumerate(item["steps"], 1)
+                        )
+                        self._append("Vice", f"Workflow #{item['id']}: {item['name']}\\n{item['description']}\\nSchedule: {item['schedule_type']} · next: {item['next_run_at'] or 'manual'} · enabled: {item['enabled']}\\n\\n{steps}")
+                elif action == "schedule":
+                    fields = [item.strip() for item in value.split("|")]
+                    if len(fields) == 3 and fields[1].lower() == "once":
+                        changed = set_workflow_schedule(int(fields[0]), "once", fields[2])
+                    elif len(fields) == 4 and fields[1].lower() == "interval":
+                        changed = set_workflow_schedule(int(fields[0]), "interval", fields[3], int(fields[2]))
+                    else:
+                        raise ValueError("Use /workflow schedule id | once | ISO-time-with-offset, or id | interval | minutes | ISO-time-with-offset.")
+                    self._append("Vice", "Schedule saved disabled; use /workflow enable id when ready." if changed else "Workflow definition not found.")
+                elif action == "enable":
+                    changed = set_workflow_enabled(int(value), True)
+                    self._append("Vice", "Scheduled workflow enabled. It will queue for your approval when due." if changed else "Workflow definition not found.")
+                elif action == "pause":
+                    changed = set_workflow_enabled(int(value), False)
+                    self._append("Vice", "Scheduled workflow paused." if changed else "Workflow definition not found.")
+                elif action == "delete":
+                    workflow_id = int(value)
+                    if messagebox.askyesno("Delete saved workflow", f"Permanently delete workflow definition #{workflow_id}? Task run history is retained."):
+                        self._append("Vice", "Workflow definition deleted." if delete_workflow_definition(workflow_id) else "Workflow definition not found.")
+                    else:
+                        self._append("Vice", "Workflow deletion cancelled.")
+                elif action == "run":
+                    item = get_workflow_definition(int(value))
+                    if not item:
+                        self._append("Vice", "Workflow definition not found.")
+                    else:
+                        self.pending_workflow_definition_id = item["id"]
+                        self.pending_user_request = f"Saved workflow: {item['name']} — {item['description']}"
+                        interpreted = InterpretedRequest(
+                            kind="plan",
+                            steps=tuple(TaskStep(**step) for step in item["steps"]),
+                            explanation=item["description"],
+                        )
+                        self._finish_task_plan(interpreted)
+                elif action == "scheduler":
+                    mode = value.lower()
+                    if mode not in {"on", "off"}:
+                        raise ValueError("Use /workflow scheduler on or off.")
+                    self.cfg["workflow_scheduler_enabled"] = mode == "on"
+                    save_config_updates({"workflow_scheduler_enabled": mode == "on"})
+                    self._append("Vice", f"Workflow scheduler {'enabled' if mode == 'on' else 'disabled'}. Due workflows still require your approval.")
+                elif action in {"pause-all", "resume-all"}:
+                    paused = action == "pause-all"
+                    self.cfg["workflow_scheduler_paused"] = paused
+                    save_config_updates({"workflow_scheduler_paused": paused})
+                    self._append("Vice", "All scheduled workflows paused." if paused else "Scheduled workflow scheduler resumed.")
+                elif action == "due":
+                    items = list_pending_workflows()
+                    self._append("Vice", "\\n".join(
+                        f"#{item['id']} {item['name']} — awaiting your approval"
+                        for item in items
+                    ) if items else "No scheduled workflows are awaiting approval.")
+                else:
+                    self._append("Vice", "Workflow commands: create, list, show id, run id, schedule, enable id, pause id, delete id, scheduler on|off, pause-all, resume-all, due.")
+            except Exception as exc:
+                self._append("Vice", f"Workflow command not completed: {type(exc).__name__}: {exc}")
         elif command == "/task":
             self._show_task_history(arg)
         elif command == "/recover":
@@ -3474,6 +3565,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /readweb <https://url> — read bounded public webpage text (direct request; read-only)
 /browser — isolated browser workflow; each change needs approval
 /tasks — list task history; /task <id> — details; /recover <id> — safe recovery guidance
+/workflow create name | description | JSON-steps; list; show id; run id; schedule; enable; pause; delete; scheduler on|off; pause-all; resume-all
 /summary on|off|status|show|clear — optional local summaries of older conversation history
 /system, /storage, /battery, /processes, /network — read-only device intelligence; you can also ask “show my PC specs” or “how much storage is free?”
 /wifi status|profiles|connect <saved profile>|disconnect — approved Wi-Fi actions; saved passwords are never shown
@@ -3748,8 +3840,45 @@ New in 0.19.0:
                 self.root.bell()
         except Exception as exc:
             self._append("Vice", f"Reminder service error: {exc}")
+        try:
+            self._poll_scheduled_workflows()
+        except Exception as exc:
+            self._append("Vice", f"Scheduled workflow check failed safely: {type(exc).__name__}: {exc}")
         finally:
             self.root.after(10000, self._poll_reminders)
+
+    def _poll_scheduled_workflows(self):
+        if (
+            not self.cfg.get("workflow_scheduler_enabled", False)
+            or self.cfg.get("workflow_scheduler_paused", False)
+            or self.busy
+            or self.broker.emergency_stopped
+        ):
+            return
+        due = claim_due_workflows(limit=5)
+        for item in due:
+            if self.busy:
+                return
+            preview = (
+                f"Scheduled workflow is due: {item['name']}\n\n"
+                f"{item['description']}\n\n"
+                f"Steps: {len(item['steps'])}\n"
+                "VICE will ask separately before every state-changing action. "
+                "No step runs unless you approve it now."
+            )
+            if not messagebox.askyesno("Scheduled workflow approval", preview):
+                decline_due_workflow(item["id"])
+                self._append("Vice", f"Scheduled workflow '{item['name']}' was declined; no actions were run.")
+                continue
+            self.pending_workflow_definition_id = item["id"]
+            self.pending_user_request = f"Scheduled workflow: {item['name']} — {item['description']}"
+            interpreted = InterpretedRequest(
+                kind="plan",
+                steps=tuple(TaskStep(**step) for step in item["steps"]),
+                explanation=item["description"],
+            )
+            self._finish_task_plan(interpreted)
+            return
 
     def _toggle_wakeword(self):
         if self.wake_enabled:
