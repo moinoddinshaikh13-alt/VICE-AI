@@ -8,7 +8,7 @@
 - Updated the optional voice requirements, example configuration, setup documentation, current-state/acceptance records and runtime-data .gitignore exclusions.
 - No database schema, user database, runtime config, Piper/Windows TTS implementation or permission policy changes.
 - Focused isolated tests: 13 voice/wake-word tests and 10 app-launch planner tests passed. The user also reported Windows Python 3.12 compilation, voice tests, pip check and VICE launch passed.
-- Integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`. GitHub Actions run #735 is in progress; 12/13 jobs have completed successfully, with the final Windows clean-install/package smoke job running.
+- Integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`. GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed **13/13 jobs**, including Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android debug build/tests, Linux/Windows dependency audit/SBOM, and the Windows clean-install/package smoke. The source + Android APK test package and checksum were uploaded.
 - Target Windows action-launch/wake-word acceptance, microphone recovery and ambiguous “open settings” routing remain open.
 
 ## 0.78.0-dev — authenticated key rotation and release evidence

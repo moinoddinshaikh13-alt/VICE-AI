@@ -15,7 +15,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy plus the 2026-12-06 Windows UI/app-launch and Faster-Whisper/Vosk voice sync. Push CI run #735 for source commit `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` is in progress; 12/13 jobs have completed successfully and the final Windows clean-install/package smoke job is running. Earlier 13/13 runs apply to earlier commits. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
+**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy plus the 2026-12-06 Windows UI/app-launch and Faster-Whisper/Vosk voice sync. Push CI run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) for source commit `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` passed 13/13 jobs, including Windows clean-install/package smoke. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 

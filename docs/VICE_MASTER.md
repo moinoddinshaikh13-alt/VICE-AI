@@ -38,6 +38,6 @@ The original architecture and trust-boundary principles in this document remain 
 
 ## Integrated branch checkpoint — 2026-12-06
 
-The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The latest integrated source commit is `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`; GitHub Actions run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) is in progress with 12/13 jobs complete successfully and the final Windows clean-install/package smoke job still running. `main` remains untouched. This does not constitute Windows/Android physical-device acceptance or an independent security review.
+The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The latest integrated source commit is `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`; GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed 13/13 jobs, including the Windows clean-install/package smoke. The source + Android APK test package and checksum were uploaded. `main` remains untouched. This does not constitute Windows/Android physical-device acceptance or an independent security review.
 
 The `main` branch remains untouched. No PR merge is authorized by this document.
