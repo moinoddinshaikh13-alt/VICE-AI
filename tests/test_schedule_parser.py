@@ -36,6 +36,18 @@ class ScheduleParserTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_schedule("2026-12-04T09:00:00", self.now)
 
+    def test_relative_day_is_elapsed_duration_across_spring_forward(self):
+        now = datetime(2026, 3, 7, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+        result = parse_schedule("in 1 day", now)
+        self.assertEqual(result["due_at"], "2026-03-08T17:00:00+00:00")
+        self.assertEqual(result["utc_offset"], "-0400")
+
+    def test_relative_hour_can_cross_fall_back_fold(self):
+        now = datetime(2026, 11, 1, 1, 30, tzinfo=ZoneInfo("America/New_York"), fold=0)
+        result = parse_schedule("in 1 hour", now)
+        self.assertEqual(result["due_at"], "2026-11-01T06:30:00+00:00")
+        self.assertEqual(result["utc_offset"], "-0500")
+
     def test_explicit_iana_timezone_uses_dst_rules(self):
         now = datetime(2026, 3, 7, 12, 0, tzinfo=ZoneInfo("America/New_York"))
         result = parse_schedule("tomorrow at 9am America/New_York", now)
