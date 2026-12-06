@@ -126,5 +126,23 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn("self._restore_recent_chat_selection()", busy_branch)
 
 
+    def test_task_execution_stops_if_durable_run_record_cannot_be_created(self):
+        task_plan = self.main_source.split("    def _finish_task_plan(self, interpreted):", 1)[1].split(
+            "\\n    def ", 1
+        )[0]
+        self.assertIn("begin_saved_workflow(", task_plan)
+        self.assertIn("self._finish_unsupported_task(", task_plan)
+        self.assertIn("No actions were run.", task_plan)
+        failure = task_plan.index("except Exception as exc:")
+        execution = task_plan.index("for index, step in enumerate(interpreted.steps, 1):")
+        self.assertLess(failure, execution)
+        self.assertIn("            return", task_plan[failure:execution])
+
+    def test_scheduled_workflow_requires_a_pending_approval_at_run_creation(self):
+        self.assertIn("self.pending_workflow_requires_approval = True", self.main_source)
+        self.assertIn("require_pending_approval=requires_scheduled_approval", self.main_source)
+        self.assertIn("begin_saved_workflow", self.main_source)
+
+
 if __name__ == "__main__":
     unittest.main()
