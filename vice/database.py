@@ -364,6 +364,30 @@ def list_memories(category=None):
     return [{"id":r[0],"category":r[1],"content":r[2],"created_at":r[3],"updated_at":r[4]} for r in rows]
 
 
+
+def update_memory(memory_id, content, category=None):
+    """Update one explicitly selected saved memory without creating a duplicate."""
+    text = str(content or "").strip()
+    if not text or len(text) > 2000:
+        raise ValueError("Memory must contain 1–2000 characters.")
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        if category is None:
+            cursor = db.execute(
+                "UPDATE user_memories SET content=?,updated_at=? WHERE id=?",
+                (text, now, int(memory_id)),
+            )
+        else:
+            kind = str(category).strip().lower()
+            if kind not in {"note", "preference", "project", "goal"}:
+                raise ValueError("Category must be note, preference, project, or goal.")
+            cursor = db.execute(
+                "UPDATE user_memories SET category=?,content=?,updated_at=? WHERE id=?",
+                (kind, text, now, int(memory_id)),
+            )
+        return cursor.rowcount == 1
+
+
 def delete_memory(memory_id):
     with _db() as db:
         cur = db.execute("DELETE FROM user_memories WHERE id=?", (int(memory_id),))

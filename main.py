@@ -21,7 +21,7 @@ from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechControl
 from vice.voice_lifecycle import VoiceLifecycle
 from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
-from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
+from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic, update_memory
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
@@ -3505,6 +3505,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /window — active window; /folder <path>; /rename <path> | <new name>; /recycle <path>; /type <text>; /hotkey <approved shortcut>
 /remember <category> | <text> — save explicit local memory
 /memories — list memories; /recall <keywords> — retrieve relevant saved memory; /forget <id|all> — delete memories
+/edit-memory id | new content — correct a saved memory; optionally use id | category | new content
 /remind <ISO time with timezone> | <text> — schedule reminder
 /reminders — list reminders; /cancelreminder <id> — cancel reminder
 /repeatremind minutes | first_due_iso | text — recurring local reminder
@@ -3579,6 +3580,27 @@ New in 0.19.0:
         elif command == "/memories":
             items = list_memories()
             self._append("Vice", "\n".join(f"#{x['id']} [{x['category']}] {x['content']}" for x in items) if items else "No saved memories.")
+        elif command == "/edit-memory":
+            try:
+                parts = [value.strip() for value in arg.split("|", 2)]
+                if len(parts) == 2:
+                    memory_id, content = parts
+                    category = None
+                elif len(parts) == 3:
+                    memory_id, category, content = parts
+                else:
+                    raise ValueError("Use /edit-memory id | new content, or /edit-memory id | category | new content.")
+                changed = update_memory(int(memory_id), content, category)
+                self._append(
+                    "Vice",
+                    "Saved memory updated." if changed else "Memory ID not found; nothing was changed."
+                )
+            except Exception as exc:
+                self._append(
+                    "Vice",
+                    "Usage: /edit-memory id | new content OR /edit-memory id | category | new content\n"
+                    + str(exc)
+                )
         elif command == "/forget":
             if arg.strip().lower() == "all":
                 if messagebox.askyesno("Delete all VICE memories", "Permanently delete all saved local memories?"):
