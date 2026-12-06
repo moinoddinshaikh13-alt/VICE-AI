@@ -61,6 +61,21 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
             }), [])
         toast.assert_not_called()
 
+    def test_worker_polls_until_background_mode_is_disabled(self):
+        from vice.scheduler_worker import run_forever
+        lock = Mock()
+        configs = [
+            {"workflow_scheduler_background_enabled": True, "workflow_scheduler_enabled": True},
+            {"workflow_scheduler_background_enabled": False},
+        ]
+        with patch("vice.scheduler_worker.sys.platform", "win32"), \
+             patch("vice.scheduler_worker._acquire_single_instance_lock", return_value=lock), \
+             patch("vice.scheduler_worker.load_config", side_effect=configs), \
+             patch("vice.scheduler_worker.queue_due_workflows") as queue:
+            run_forever(sleep=lambda _seconds: None)
+        queue.assert_called_once_with(configs[0])
+        lock.close.assert_called_once()
+
     def test_run_forever_exits_when_user_disables_background_mode(self):
         from vice.scheduler_worker import run_forever
         lock = Mock()
