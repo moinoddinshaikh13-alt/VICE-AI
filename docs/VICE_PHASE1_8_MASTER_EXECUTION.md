@@ -3,8 +3,8 @@
 **Status:** Integrated completion workstream — active  
 **Baseline:** `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1` (PR #14 head)  
 **Execution branch:** `feature/phase1-8-integrated-completion`  
-**Current branch HEAD (2026-12-06):** `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`  
-**Latest validation:** [push run #745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and [PR run #746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed 13/13 jobs on this HEAD. PR #15 remains open and unmerged.  
+**Application-code commit under validation:** `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`  
+**Latest validation:** [push run #745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and [PR run #746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed 13/13 jobs on this application-code commit. PR #15 remains open and unmerged.  
 **Main branch:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; must remain untouched until the user explicitly authorizes a merge.
 
 ## Purpose and source-of-truth rules
