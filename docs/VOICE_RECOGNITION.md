@@ -3,7 +3,7 @@
 ## Recognition engines
 
 - **Push-to-talk:** Faster-Whisper is preferred when installed. The default model is multilingual `small`; the loaded model is cached for later captures. Audio is captured with adaptive RMS voice activity detection rather than a fixed seven-second timer.
-- **Fallback:** Vosk is used when Faster-Whisper is unavailable or when the configuration explicitly selects Vosk.
+- **Fallback:** In `auto` mode, Vosk is used when Faster-Whisper is unavailable or fails to import, load its native runtime (including CTranslate2), initialize a model, or transcribe. The configuration can also explicitly select Vosk. Explicit `faster-whisper` mode reports its failure instead of silently switching engines.
 - **Wake word:** The opt-in wake-word listener continues to use Vosk and its configured English model. It checks partial hypotheses and final results. The UI reports ACTIVE only after the microphone stream opens. Wake-word listening is OFF by default.
 - **Speech output:** This recognition upgrade does not change Piper, Windows TTS, voice profiles, speech rate or the speech queue.
 
