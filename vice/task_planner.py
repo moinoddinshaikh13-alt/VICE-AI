@@ -156,7 +156,7 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
             continue
         if name.casefold() == target.casefold():
             score = 1.0
-        elif (target_tokens and len(name_tokens) >= len(target_tokens)
+        elif (target_tokens and len(name_tokens) > len(target_tokens)
               and name_tokens[-len(target_tokens):] == target_tokens):
             score = 0.96
         elif (target_tokens and len(name_tokens) > len(target_tokens)
