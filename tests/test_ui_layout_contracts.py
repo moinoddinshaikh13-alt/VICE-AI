@@ -128,7 +128,7 @@ class DesktopUILayoutContractTests(unittest.TestCase):
 
     def test_task_execution_stops_if_durable_run_record_cannot_be_created(self):
         task_plan = self.main_source.split("    def _finish_task_plan(self, interpreted):", 1)[1].split(
-            "\\n    def ", 1
+            "\n    def ", 1
         )[0]
         self.assertIn("begin_saved_workflow(", task_plan)
         self.assertIn("self._finish_unsupported_task(", task_plan)
