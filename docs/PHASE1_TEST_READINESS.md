@@ -1,10 +1,10 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development branch: `feature/phase1-8-integrated-completion` (0.85.0-dev workstream); latest application-code commit: `617421aeff682d84276d47173c56f947fe9ebefe`. Current branch state is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15).
+Current integrated development branch: `feature/phase1-8-integrated-completion` (0.85.0-dev workstream); latest application/test commit: `efef62fae1b00b7aec8608af931fa1bccb1d6d51`. Current branch state is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI).
 
-## CI gate — passed
+## CI gate — previous baseline passed; latest code validation pending
 
-Latest successful workflows for the current application-code commit: [PR run #768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) and [push run #769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646), commit `617421aeff682d84276d47173c56f947fe9ebefe` — **both 13/13 jobs passed**. The full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL, Android debug build/JVM tests, Linux/Windows dependency audit/SBOM, and Windows clean-install/package gate all passed.
+The latest previously verified full matrix [run #883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed **13/13 jobs** on the preceding commit `bc16e92219cc4fd8761e73548aaf61a802942d0a`. The current workflow-history reliability changes are being validated by push run [#898](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678095919) and PR run [#899](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678102680); both were queued when this document was refreshed. Earlier runs #768/#769 passed 13/13 on the earlier `617421a` code batch and remain historical evidence, not validation of the current HEAD.
 
 - The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12 and exercised the installer in a disposable runner directory.
 - The package archive and SHA-256 sidecar were uploaded successfully.
