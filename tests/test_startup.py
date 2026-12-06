@@ -34,12 +34,13 @@ class BackgroundSchedulerStartupTests(unittest.TestCase):
     def test_worker_command_uses_hidden_python_and_repository_entrypoint(self):
         from pathlib import Path
         from vice.startup import _scheduler_worker_command
-        with patch("vice.startup.sys.executable", r"C:\Python312\python.exe"), \
+        with patch("vice.startup.sys.executable", r"C:\VICE\.venv\Scripts\python.exe"), \
              patch("vice.startup.ROOT", Path(r"C:\VICE")), \
+             patch("vice.startup.Path.absolute", autospec=True, side_effect=lambda path, *a, **k: path), \
              patch("vice.startup.Path.resolve", autospec=True, side_effect=lambda path, *a, **k: path), \
              patch("vice.startup.Path.is_file", return_value=True):
             command = _scheduler_worker_command()
-        self.assertIn("pythonw.exe", command.lower())
+        self.assertIn(r".venv\Scripts\pythonw.exe".lower(), command.lower())
         self.assertIn("scheduler_worker.py", command.lower())
 
 

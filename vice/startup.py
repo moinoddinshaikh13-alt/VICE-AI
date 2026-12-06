@@ -64,7 +64,9 @@ SCHEDULER_VALUE_NAME = "VICE Workflow Scheduler"
 
 
 def _scheduler_worker_paths():
-    python = Path(sys.executable).resolve()
+    # Keep the virtual-environment path: resolving a venv interpreter symlink
+    # can escape to the base Python and lose VICE's installed dependencies.
+    python = Path(sys.executable).absolute()
     pythonw = python.with_name("pythonw.exe")
     entrypoint = (ROOT / "scheduler_worker.py").resolve()
     if not pythonw.is_file() or not entrypoint.is_file():
