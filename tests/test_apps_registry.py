@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from vice.apps import _parse_display_icon
+from vice.apps import _command_executable, _is_safe_registered_app, _parse_display_icon
 
 
 class RegistryApplicationDiscoveryTests(unittest.TestCase):
@@ -18,6 +18,44 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
         with patch("vice.apps.Path.is_file", return_value=False):
             self.assertIsNone(_parse_display_icon('"C:\\Games\\FC26.exe",0'))
         self.assertIsNone(_parse_display_icon("uninstall.exe /remove"))
+
+
+    def test_rejects_registered_uninstaller_as_an_application(self):
+        self.assertFalse(
+            _is_safe_registered_app("Example App", r"C:\Apps\unins000.exe")
+        )
+        self.assertFalse(
+            _is_safe_registered_app("Example App", r"C:\Apps\uninstaller.exe")
+        )
+
+    def test_rejects_display_icon_that_is_same_executable_as_uninstall_command(self):
+        self.assertFalse(
+            _is_safe_registered_app(
+                "Example App",
+                r"C:\Apps\helper.exe",
+                [r'"C:\Apps\helper.exe" /uninstall'],
+            )
+        )
+
+    def test_allows_real_app_when_uninstall_uses_windows_installer(self):
+        self.assertTrue(
+            _is_safe_registered_app(
+                "Example App",
+                r"C:\Apps\Example.exe",
+                [r'MsiExec.exe /X{01234567-89AB-CDEF-0123-456789ABCDEF}'],
+            )
+        )
+
+    def test_extracts_only_quoted_or_unquoted_executable_token(self):
+        self.assertEqual(
+            _command_executable(r'"C:\Program Files\Example\uninstall.exe" /quiet'),
+            r"C:\Program Files\Example\uninstall.exe",
+        )
+        self.assertEqual(
+            _command_executable(r'C:\Tools\uninstall.exe /S'),
+            r"C:\Tools\uninstall.exe",
+        )
+        self.assertIsNone(_command_executable('"unterminated.exe /quiet'))
 
 
 if __name__ == "__main__":
