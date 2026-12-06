@@ -63,7 +63,8 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
 
     def test_worker_polls_until_background_mode_is_disabled(self):
         from vice.scheduler_worker import run_forever
-        lock = Mock()
+        kernel32 = Mock()
+        lock = (kernel32, 7)
         configs = [
             {"workflow_scheduler_background_enabled": True, "workflow_scheduler_enabled": True},
             {"workflow_scheduler_background_enabled": False},
@@ -116,7 +117,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
             run_forever()
         queue.assert_not_called()
         sleep.assert_not_called()
-        lock.close.assert_called_once()
+        kernel32.CloseHandle.assert_called_once_with(7)
 
 
 if __name__ == "__main__":
