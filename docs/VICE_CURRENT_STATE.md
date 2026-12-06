@@ -1,6 +1,6 @@
 # VICE current development state
 
-Last updated: 2026-12-06 (audited at commit `09a13886fc326c44d52959fb8603121cf69d252a`)
+Last updated: 2026-12-06 (branch HEAD `5811f7dfa6d7dcb3ea145edf3d4c862099de4019`; full CI for this HEAD is pending)
 Version: 0.85.0-dev
 Development branch: `feature/phase1-8-integrated-completion`
 
@@ -13,7 +13,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 ### Desktop, chat and conversation handling
 
 - Local Ollama chat with streamed responses and Quick / Auto / Think routing.
-- Bounded recent conversation context that preserves message chronology.
+- Bounded recent conversation context that preserves message chronology. Optional `/summary on|off|status|show|clear` enables incremental local-model summaries of older messages while recent messages remain verbatim; summary cache is process-local and regenerated after restart.
 - Chat creation, distinct display labels for empty chats, checked deletion, active-chat fallback and sidebar resynchronization.
 - Transcript sizing for long wrapped messages and protection against stale chat selection while a response is active.
 - Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching. Inventory combines Start Menu shortcuts, registered packaged apps, uninstall-registry entries and validated local Steam libraries; results are cached and warmed in the background. Windows Settings, Recycle Bin and common shell locations have explicit launch targets. App discovery breadth still needs acceptance against the user's actual installed applications.
@@ -39,7 +39,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - App discovery and launch proposals; bounded file, browser, window and Windows-system operations.
 - Emergency Stop, task history and conservative recovery foundations. The Quick Tools menu includes a read-only Permissions & Safety view with pending approval metadata; approval prompts explain operation-specific risk.
 - Optional SQLCipher database encryption, DPAPI-backed key storage, encrypted backup/restore and staged key rotation. Database encryption remains OFF by default.
-- Privacy inventory/deletion foundations, bounded audit review, dependency lock/audit/SBOM pipeline and package exclusions for runtime data and credentials. Explicit local memories can be edited and recategorized; saved workflow definitions support 1–5 allowlisted steps, manual/one-time/interval schedules, and foreground due-workflow approval. Document summaries now validate source anchors extracted from PDF/DOCX/XLSX/text inputs.
+- Privacy inventory/deletion foundations, bounded audit review, dependency lock/audit/SBOM pipeline and package exclusions for runtime data and credentials. Explicit local memories can be edited and recategorized; saved workflow definitions support 1–5 allowlisted steps, manual/one-time/interval schedules, and foreground due-workflow approval. An opt-in Windows worker can queue due approvals while the main window is closed; it uses a single-instance mutex, sends only a generic count notification, and never executes workflow actions. Saved workflow run creation and scheduled-approval consumption now occur in one DB transaction; task execution stops if its durable run record cannot be created. Document summaries validate source anchors extracted from PDF/DOCX/XLSX/text inputs.
 
 These controls have automated coverage, but they are not a substitute for an independent security review or target-device acceptance.
 
@@ -52,7 +52,7 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-The latest application-code commit is `09a13886fc326c44d52959fb8603121cf69d252a`. Both push validation [#847](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658790558) and PR validation [#846](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658786070) completed successfully with **13/13 jobs passed each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the [Phase 1 source + Android debug APK package](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900/artifacts/15988377656). The latest code changes additionally include exact-window-bound desktop-input approvals, risk-specific permission explanations and a status view, workflow result evidence, local-document citation anchors, editable memory records, window/brightness postcondition checks, validated Steam game discovery, and persisted approval-gated scheduled workflow definitions. The CI package gate also exercised the Windows installer in a disposable runner directory. The current development branch is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15), which remains open and unmerged. Automated CI still does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
+The latest previously verified full matrix is run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537), which passed **13/13 jobs** on `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Current branch HEAD `5811f7dfa6d7dcb3ea145edf3d4c862099de4019` includes atomic workflow-run/approval handling and new regression tests; push/PR runs [#890](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47677610714) and [#891](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47677615955) were queued when this document was refreshed and must complete before the current HEAD is called green. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the [Phase 1 source + Android debug APK package](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900/artifacts/15988377656). The latest code changes additionally include exact-window-bound desktop-input approvals, risk-specific permission explanations and a status view, workflow result evidence, local-document citation anchors, editable memory records, window/brightness postcondition checks, validated Steam game discovery, and persisted approval-gated scheduled workflow definitions. The CI package gate also exercised the Windows installer in a disposable runner directory. The current development branch is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15), which remains open and unmerged. Automated CI still does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
 
 ## What is not complete
 
@@ -60,9 +60,9 @@ The latest application-code commit is `09a13886fc326c44d52959fb8603121cf69d252a`
 - Confirm the explicit destination convention on-device: “open settings” opens Windows Settings; “open VICE settings” opens VICE's internal settings drawer.
 - Phase 2/3 acceptance with the user's actual Ollama models, GPU/VRAM, microphone, speakers, Vosk and selected TTS voices.
 - Residual browser DNS-rebinding/TOCTOU review, LAN/firewall review, retention/deletion review and independent security assessment.
-- Complete self-control across all panels/settings, operation-specific postcondition evidence for every adapter, and background scheduling while the main window is closed. Saved multi-step workflow definitions and foreground approval-gated scheduling now exist.
+- Complete self-control across all panels/settings and operation-specific postcondition evidence for every adapter. Background due-queueing while the main window is closed is implemented as an opt-in worker, but it requires target-Windows startup/shutdown, sleep/resume and crash-recovery acceptance; it does not execute actions.
 - Semantic/vector memory and complete deletion lifecycle; citation-backed multi-source web research, local knowledge base and RAG. Current source citations validate local document anchors only.
-- Background scheduler that survives main-window closure, system tray and crash/shutdown lifecycle. Current scheduled-workflow polling is tied to the running desktop UI.
+- The opt-in background scheduler worker now survives main-window closure to queue due approvals, but it never executes actions. System tray/minimize-to-tray, worker crash/shutdown lifecycle, sleep/resume acceptance and broader background operation remain incomplete.
 - Physical Android acceptance and optional broader companion features.
 - Electron conversion. The audited desktop UI remains Tkinter; Electron is not part of this test package.
 - Polished Windows installer with upgrade/repair/rollback/uninstall and signed release artifacts.
