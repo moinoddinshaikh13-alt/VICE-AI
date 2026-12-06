@@ -168,8 +168,16 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         elif (target_tokens and len(target_tokens) <= len(name_tokens)
               and any(
                   all(
-                      len(token) >= 4
-                      and name_tokens[start + offset].startswith(token)
+                      name_tokens[start + offset] == token
+                      or (
+                          len(token) >= 4
+                          and name_tokens[start + offset] != token
+                          and name_tokens[start + offset].startswith(token)
+                      )
+                      for offset, token in enumerate(target_tokens)
+                  )
+                  and any(
+                      name_tokens[start + offset] != token
                       for offset, token in enumerate(target_tokens)
                   )
                   for start in range(len(name_tokens) - len(target_tokens) + 1)
