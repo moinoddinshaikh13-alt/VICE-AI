@@ -24,6 +24,7 @@ class DependencyPinTests(unittest.TestCase):
         self.assertIn("python-docx==1.2.0", pins)
         self.assertIn("cryptography==50.0.2", pins)
         self.assertIn("psutil==7.2.2", pins)
+        self.assertIn("tzdata==2026.6", pins)
 
     def test_system_dependencies_are_exactly_pinned(self):
         pins = self._pins("system-requirements-pinned.txt")
