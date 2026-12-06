@@ -2,7 +2,7 @@
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, and backup/security foundations. The latest application-code commit `3d6778daaa8498308ccb413b1814ea669e9a7418` passed GitHub Actions run [#699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs. The run produced a Phase 1 source + Android debug APK test package. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, and backup/security foundations. Latest development-branch HEAD: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`. Push validation [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and pull-request validation [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed **13/13 jobs** on this commit, including the Windows clean-install/package gate, Android debug build, Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL checks and dependency audits/SBOMs. The PR run produced a Phase 1 source + Android debug APK test package. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
@@ -420,4 +420,5 @@ The `.github/workflows/validation.yml` workflow is prepared to run Linux and Win
 - Added real-driver encrypted backup/restore tests, including removal of paired-device and request-nonce rows while retaining required table definitions.
 - GitHub Actions passed all 274-test Python jobs on Linux and Windows, the real SQLCipher/DPAPI/ACL matrix, Android debug build/unit tests, both dependency audits/SBOMs, and Windows install-only smoke/package validation.
 - The Phase 1 source + APK package is checksum-verified and excludes runtime configuration, databases, keys, logs and browser profiles.
-- Still pending: Stage 7 physical Windows/Android acceptance and independent security review. Database encryption remains OFF by default.
+- Latest development-branch source: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) each passed 13/13 jobs. This is automated CI/package evidence, not physical-device acceptance.
+- Still pending: physical Windows/Android acceptance and independent security review. Database encryption remains OFF by default.
