@@ -36,7 +36,9 @@ def parse_internal_command(request: str):
     rules = (
         (r"^(?:please\s+)?(?:open|show|go to)\s+(?:my\s+)?(?:chat|chats|chat history|conversations)$", "open_chats"),
         (r"^(?:please\s+)?(?:(?:open|start|create|make)\s+(?:a\s+)?(?:new\s+)?chat|new chat)$", "new_chat"),
-        (r"^(?:please\s+)?(?:open|show)\s+(?:the\s+)?(?:settings|device settings|settings panel)$", "open_settings"),
+        # Explicitly named VICE/device settings are UI navigation. A plain
+        # "open settings" is intentionally left to the Windows app resolver.
+        (r"^(?:please\s+)?(?:open|show)\s+(?:the\s+)?(?:vice settings|device settings|settings panel)$", "open_settings"),
         (r"^(?:please\s+)?(?:enable|turn on|switch on|activate)\s+(?:the\s+)?wake word$", "wake_on"),
         (r"^(?:please\s+)?(?:disable|turn off|switch off|deactivate)\s+(?:the\s+)?wake word$", "wake_off"),
         (r"^(?:please\s+)?(?:stop|cancel|mute)\s+(?:speaking|speech|voice output)$", "stop_speech"),
