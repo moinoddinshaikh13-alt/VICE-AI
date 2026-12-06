@@ -14,35 +14,35 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 ### 4.2 Task verification and recovery
 - [x] Add conservative retry classification: read-only operations may be freshly requested; state-changing and non-idempotent operations require inspection.
 - [x] Keep automatic retry disabled for every operation.
-- [ ] Record operation-specific verification evidence in workflow history.
-- [ ] Detect stale/incomplete workflow checkpoints and report exact next-safe actions.
+- [~] Record operation-specific verification evidence in workflow history. App/process, selected window/brightness and file-operation evidence exists; coverage is not yet complete for browser, ShellExecute/window and every adapter.
+- [~] Recovery classification and conservative retry guidance exist; stale workflow detection and exact next-safe proposals still need completion.
 - [x] Add disposable-filesystem tests for copy/move/rename/create-folder postconditions and copy-corruption detection.
-- [ ] Add browser, app-launch and desktop-action postcondition tests.
+- [~] Add browser, app-launch and desktop-action postcondition tests. Spawned-process survival, exact-window identity and selected Windows control tests exist; complete per-adapter postconditions remain.
 - [ ] Validate interrupted workflows and recovery against disposable Windows files/apps.
 
 ### 4.3 Natural-language scheduled workflows
-- [ ] Parse explicit one-time and recurring schedule expressions with timezone-aware dates.
-- [ ] Clarify ambiguous date, time, timezone, recurrence or action targets.
-- [ ] Show a bounded workflow preview before saving.
-- [ ] Require explicit opt-in to schedule and fresh per-action approval at execution time.
-- [ ] Never store credentials or execute hidden instructions from web/document content.
-- [ ] Add schedule parser, timezone, DST, cancellation and malformed-input tests.
+- [~] One-time reminder parsing supports IANA zones and DST ambiguity/nonexistence rejection; saved workflow schedules accept explicit-offset ISO timestamps. Full natural-language workflow recurrence parsing remains.
+- [~] Schedule previews and target/action confirmation exist; natural-language workflow timezone/recurrence clarification remains.
+- [x] Show bounded workflow details and a due-workflow approval preview before execution.
+- [x] Saved definitions start disabled, require explicit enablement, queue for user approval, and retain fresh per-step PolicyBroker approval.
+- [x] Saved workflow steps use a strict allowlist and reject unsupported/sensitive operations and unknown fields; workflow history stores bounded summaries rather than document/page contents.
+- [x] Add schedule parser, IANA timezone, DST-boundary, invalid-input and due-claim tests; target Windows clock/sleep lifecycle acceptance remains.
 
 ### 4.4 Recurring multi-step task definitions
-- [ ] Persist user-owned workflow definitions with bounded step count and explicit supported operations.
-- [ ] Validate every step against the existing planner and PolicyBroker.
-- [ ] Require per-step approval for mutations and sensitive actions.
-- [ ] Add edit, pause, resume, cancel, run-now and execution-history controls.
-- [ ] Prevent overlapping runs and duplicate execution using durable run identifiers.
-- [ ] Test partial completion, cancellation, missed occurrences and restart recovery.
+- [x] Persist user-owned workflow definitions with 1–5 bounded steps and an explicit supported-operation allowlist.
+- [x] Validate saved step schemas against the operation allowlist and execute each step through the existing PolicyBroker path.
+- [x] Require fresh per-step PolicyBroker approval for mutations and sensitive actions.
+- [~] Add pause/enable, delete, run-now, pending-approval and task-run history controls. Editing saved definitions and richer history controls remain.
+- [~] Due claims are atomic; saved-run creation and scheduled-approval consumption now share one transaction and task runs have durable IDs. Cross-process manual/scheduled overlap and idempotency remain.
+- [~] Tests cover pending-approval restart recovery, missed-interval skipping and safe recovery classification. Partial execution/cancellation and target Windows crash recovery need broader acceptance.
 
 ### 4.5 Background scheduling
-- [ ] Add an opt-in Windows per-user scheduler; disabled by default.
-- [ ] Support safe execution while the VICE window is closed without elevating privileges.
-- [ ] Revalidate schedule, permissions, target state and approvals at run time.
-- [ ] Recover missed schedules without burst replay.
-- [ ] Provide pause-all, emergency-stop, status and uninstall cleanup controls.
-- [ ] Test sign-in, sleep/resume, restart, clock/timezone changes and shutdown.
+- [x] Add an opt-in current-user Windows background queue worker; startup registration is disabled by default.
+- [~] The worker queues due approvals while VICE is closed and never executes actions; full background execution is intentionally not enabled.
+- [~] Due time is checked at claim and every action still passes PolicyBroker on foreground approval; complete cross-process target-state revalidation remains.
+- [x] Interval schedules advance beyond missed occurrences without burst replay; one-time due workflows persist as pending approvals.
+- [~] Pause-all/master switches, worker status, sign-in registration removal and Emergency Stop for foreground actions exist; background worker lifecycle/stop coordination still needs target-Windows validation.
+- [~] Unit tests cover worker polling, mutex exclusivity and shutdown on disable. Real sign-in, sleep/resume, restart, clock/timezone and shutdown acceptance remains.
 
 ### 4.6 Documents and external integrations
 - [ ] Improve document creation/editing workflows with previews, bounded inputs and no-overwrite defaults.
@@ -53,18 +53,18 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 ## Phase 5 — Voice-first experience
 
 ### 5.1 Windows voice lifecycle
-- [ ] Make microphone, wake-word and TTS state transitions observable and recoverable.
+- [~] Wake-word readiness and voice readiness states are visible; complete audio-device recovery and continuous-turn lifecycle remain.
 - [ ] Validate device removal/reconnection, permission denial and audio endpoint changes.
 - [ ] Add bounded latency and CPU/memory measurements.
 
 ### 5.2 Speech recognition and streaming
-- [ ] Evaluate Faster-Whisper or another supported local STT engine behind an optional adapter.
-- [ ] Add streaming/partial transcription without sending audio to cloud services.
+- [x] Add Faster-Whisper push-to-talk behind the voice adapter, with Vosk fallback and CUDA-to-CPU fallback.
+- [~] Push-to-talk uses Faster-Whisper; continuous streaming/partial turn-taking remains incomplete and speech stays local.
 - [ ] Preserve Vosk fallback and explicit model installation consent.
 - [ ] Add noisy-audio, silence, cancellation and transcription-timeout tests.
 
 ### 5.3 Multilingual voice
-- [ ] Align supported STT languages with the existing Hindi, Marathi, Malayalam, Telugu and English TTS catalogue.
+- [~] Faster-Whisper multilingual recognition and the local TTS catalogue exist; mixed-language and language-switch acceptance remains.
 - [ ] Detect or let the user select input language without silently changing preferences.
 - [ ] Validate language switching, mixed-language input and fallback behavior on-device.
 
@@ -107,12 +107,12 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 - [ ] Test deletion, backup exclusion and recovery semantics across desktop and Android.
 
 ### 6.5 Reliability and observability
-- [ ] Add structured health checks for AI, voice, scheduler, database, companion and integrations.
-- [ ] Add crash-safe workflow/scheduler recovery and bounded diagnostics.
+- [~] Diagnostics and component readiness checks exist; unified health reporting across AI, voice, scheduler, database and companion remains.
+- [~] Pending approvals survive restart; atomic run/approval creation and bounded history are implemented. Worker crash recovery and full interrupted-run handling remain.
 - [ ] Test database corruption, dependency absence, disk-full, network loss and forced shutdown.
 
 ### 6.6 Final security review and release gate
-- [ ] Run complete Python regression, static/import/compile and dependency audits.
+- [~] The preceding baseline matrix passed 13/13 jobs; current atomic workflow-history changes require the pending latest push/PR matrix to pass.
 - [ ] Run Windows 10/11 host acceptance on the target laptop.
 - [ ] Run Android Gradle, emulator and physical-device acceptance.
 - [ ] Run browser/network/file security tests and fuzz malformed inputs.
@@ -120,8 +120,8 @@ This plan tracks the full remaining scope for Phases 4, 5 and 6. It is separate 
 - [ ] Do not call VICE production-ready until all mandatory acceptance evidence is recorded.
 
 ## Final desktop milestones — after Phases 4–6
-- [ ] Reuse the existing HTML/CSS/JavaScript/Tailwind frontend in Electron.
-- [ ] Add system-tray, minimize-to-tray and opt-in background operation/startup.
+- [ ] Reuse the existing HTML/CSS/JavaScript/Tailwind frontend in Electron. The current desktop UI remains Tkinter.
+- [~] Opt-in startup/background approval-queue worker exists; system tray and minimize-to-tray are not implemented.
 - [ ] Produce and test a Windows installer, shortcuts, upgrade and uninstall flow.
 
 ## Working rules
