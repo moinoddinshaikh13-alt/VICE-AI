@@ -292,9 +292,12 @@ def _discover_steam_apps():
         return {}
     found = {}
     for root_text in _steam_install_roots():
-        root = Path(root_text).expanduser()
+        root_value = str(root_text or "").strip()
+        if root_value.startswith(("\\\\", "//")):
+            continue
+        root = Path(root_value).expanduser()
         try:
-            if not root.is_dir() or not (root / "steam.exe").is_file():
+            if root.is_symlink() or not root.is_dir() or not (root / "steam.exe").is_file():
                 continue
         except OSError:
             continue
@@ -307,6 +310,7 @@ def _discover_steam_apps():
                     for value in _parse_steam_library_paths(
                         library_file.read_text(encoding="utf-8", errors="replace")
                     )
+                    if not str(value).startswith(("\\\\", "//"))
                 )
         except (OSError, UnicodeError):
             pass
@@ -314,7 +318,7 @@ def _discover_steam_apps():
             steamapps = library / "steamapps"
             common = steamapps / "common"
             try:
-                if not common.is_dir() or common.is_symlink():
+                if steamapps.is_symlink() or not common.is_dir() or common.is_symlink():
                     continue
                 manifests = list(steamapps.glob("appmanifest_*.acf"))[:2000]
             except OSError:
