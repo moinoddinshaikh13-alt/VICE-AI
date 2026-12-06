@@ -28,6 +28,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Local queued speech output, Stop Speech, Piper voice catalogue/selection and Windows TTS fallback are preserved; this upgrade does not change TTS or voice selection.
 - Python 3.12 is the recommended Windows environment for the tested CUDA/DLL path. Other supported environments may use CPU fallback when compatible dependencies are available.
 - The exact-name Notepad launch route now resolves a single explicit app name against the local inventory before model classification; normal PolicyBroker approval remains in force.
+- Spawned application processes now receive a bounded startup-window survival check. A process that exits during the window is reported as not surviving startup; Windows shortcut launches through ShellExecute return an explicit unverified result when no process handle is available. Five regression tests cover the helper.
 - User-reported target-PC checks: Python compilation, voice unit tests and `pip check` passed; VICE launched after the runtime config's UTF-8 BOM was removed. Faster-Whisper GPU inference was exercised on the HP Victus RTX 4050. A live “open settings” command was interpreted as an `open_app: settings` proposal but did not verify a successful launch.
 - Still pending: end-to-end Notepad launch verification, clarify “open settings” between VICE Settings and Windows Settings, wake-word accuracy, microphone disconnect/recovery, voice playback/interruption and multilingual acceptance.
 
