@@ -143,7 +143,7 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
         from vice.apps import launch_application
 
         with patch("vice.apps.sys.platform", "win32"), patch(
-            "vice.apps.os.startfile"
+            "vice.apps.os.startfile", create=True
         ) as startfile:
             self.assertIsNone(launch_application(["steam://rungameid/12345"]))
         startfile.assert_called_once_with("steam://rungameid/12345")
@@ -153,7 +153,7 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
         from vice.apps import launch_application
 
         with patch("vice.apps.sys.platform", "win32"), patch(
-            "vice.apps.os.startfile"
+            "vice.apps.os.startfile", create=True
         ) as startfile, patch("vice.apps.subprocess.Popen", return_value="process") as popen:
             result = launch_application(["steam://openurl/https://example.com"])
         startfile.assert_not_called()
