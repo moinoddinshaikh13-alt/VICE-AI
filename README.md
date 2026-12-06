@@ -2,7 +2,7 @@
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, backup/security foundations, persisted scheduled-workflow definitions and an opt-in background approval-queue worker. Current development branch: `feature/phase1-8-integrated-completion`; latest source/test HEAD: `0e3af459c25d18b0c255a6e983bd2f74bc68f15a`. The latest previously verified full matrix [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed **13/13 jobs** on the preceding commit. Validation of the new atomic workflow-history and fail-closed step-history changes is queued in runs [#900](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678545873) and [#901](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678550670); do not treat the current HEAD as green until those finish. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, backup/security foundations, persisted scheduled-workflow definitions and an opt-in background approval-queue worker. Current development branch: `feature/phase1-8-integrated-completion`. The GitHub Actions workflow run associated with each commit is the source of truth for its validation status and package artifacts; use the run attached to the exact ZIP rather than a hard-coded commit/run reference. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
@@ -19,14 +19,13 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Windows quick start
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
-2. Install one or more supported Python versions from 3.11 through 3.14 with Tcl/Tk support. VICE will choose the newest one whose Tkinter/Tcl DLLs load successfully.
-3. Install Ollama and ensure it is running.
-4. Install and start Ollama.
-5. Double-click `install_and_run.bat`; it checks Tkinter/Tcl DLL loading and selects the newest working supported Python 3.11–3.14 interpreter (falling back to an older installed version if Windows blocks a DLL), creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
-6. If you skipped model setup or Ollama was not running, start Ollama and run `setup_model.bat` later.
+2. Install a supported Python version from 3.11 through 3.14 with Tcl/Tk support. VICE selects the newest installed interpreter whose Tkinter/Tcl DLLs load successfully.
+3. Install Ollama and ensure it is running. Pull the model configured in `config.json` when prompted, or run `setup_model.bat` later.
+4. Double-click `install_and_run.bat`. It checks Python/Tcl, prepares the shared environment, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and then starts VICE.
 
-The launcher creates `.venv`, installs the pinned dependencies (including TLS support), checks the local Ollama model without downloading it silently, and starts VICE. It also verifies that Tkinter and its Tcl runtime can load before installing dependencies. If an existing `.venv` cannot load Tcl/Tk, it is preserved under a `.venv-incompatible-*` name before a fresh environment is created; it is never silently deleted.
-If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
+**Shared dependency environment:** VICE stores versioned Python environments under `%LOCALAPPDATA%\ViceAI\python-environments`. Each extracted package gets a small `.venv` directory junction pointing to the matching shared environment. When the Python interpreter and runtime dependency manifests are unchanged, later ZIP extractions reuse the existing environment instead of downloading all core packages again. A dependency change or Python-version change creates a separate environment; previous environments are retained so older VICE folders keep working. Existing real per-folder `.venv` installations are preserved. Optional features such as offline voice or browser support may still require their own setup scripts.
+
+The launcher verifies that Tkinter and Tcl can load before installing dependencies. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
 - Run `setup_voice_model.bat` after the desktop environment is installed. It installs the optional voice packages, including Faster-Whisper, and downloads the small English Vosk model used for wake-word detection and fallback recognition.
