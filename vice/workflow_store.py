@@ -4,6 +4,7 @@ Only task descriptions and action summaries are stored. Browser page contents,
 typed field values, passwords and microphone audio are never recorded here.
 """
 from datetime import datetime, timezone
+import json
 from . import database
 
 

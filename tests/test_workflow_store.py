@@ -73,6 +73,17 @@ class WorkflowStoreTests(unittest.TestCase):
 
 
 class WorkflowDefinitionStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        patcher = patch(
+            "vice.database.database_path",
+            return_value=Path(self.temp.name) / "workflow-definitions.db",
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.temp.cleanup)
+        database.initialize()
+
     def test_create_list_and_get_manual_workflow(self):
         from vice.workflow_store import create_workflow_definition, get_workflow_definition, list_workflow_definitions
         workflow_id = create_workflow_definition(
@@ -147,17 +158,17 @@ class WorkflowDefinitionStoreTests(unittest.TestCase):
             claim_due_workflows, get_workflow_definition,
         )
         now = datetime.now(timezone.utc)
-        due = now - timedelta(minutes=180)
+        due = now + timedelta(minutes=30)
         workflow_id = create_workflow_definition(
             "Check files", "Search for reports",
             [{"operation": "search_files", "target": "report"}],
         )
         set_workflow_schedule(workflow_id, "interval", due.isoformat(), 30)
         set_workflow_enabled(workflow_id, True)
-        queued = claim_due_workflows(now)
+        queued = claim_due_workflows(now + timedelta(hours=3))
         self.assertEqual(len(queued), 1)
         updated = get_workflow_definition(workflow_id)
-        self.assertGreater(datetime.fromisoformat(updated["next_run_at"]), now)
+        self.assertGreater(datetime.fromisoformat(updated["next_run_at"]), now + timedelta(hours=3))
         self.assertTrue(updated["pending_approval"])
 
     def test_mark_run_and_delete_definition(self):
