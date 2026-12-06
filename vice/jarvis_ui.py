@@ -27,6 +27,11 @@ class JarvisTranscript(tk.Frame):
         self.window_id = self.canvas.create_window((0, 0), window=self.body, anchor="nw")
         self.body.bind("<Configure>", self._sync_scroll)
         self.body.bind("<MouseWheel>", self._mousewheel)
+        # Bind at the toplevel so wheel input also works over nested message
+        # labels/frames, not only over the canvas or Text widgets.
+        self.bind_all("<MouseWheel>", self._mousewheel, add="+")
+        self.bind_all("<Button-4>", self._mousewheel, add="+")
+        self.bind_all("<Button-5>", self._mousewheel, add="+")
         self.canvas.bind("<Configure>", self._resize_body)
         self.canvas.bind("<MouseWheel>", self._mousewheel)
 
@@ -37,8 +42,24 @@ class JarvisTranscript(tk.Frame):
         self.canvas.itemconfigure(self.window_id, width=event.width)
 
     def _mousewheel(self, event):
+        widget = getattr(event, "widget", None)
+        while widget is not None and widget is not self:
+            widget = getattr(widget, "master", None)
+        if widget is not self:
+            return None
         if self.winfo_exists() and self.winfo_ismapped():
-            self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+            number = getattr(event, "num", None)
+            if number == 4:
+                units = -1
+            elif number == 5:
+                units = 1
+            else:
+                delta = int(getattr(event, "delta", 0) or 0)
+                units = int(-delta / 120)
+                if units == 0 and delta:
+                    units = -1 if delta > 0 else 1
+            if units:
+                self.canvas.yview_scroll(units, "units")
 
     def begin_batch(self):
         """Defer expensive geometry/scroll work while loading many stored messages."""

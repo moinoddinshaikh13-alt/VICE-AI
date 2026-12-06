@@ -54,7 +54,7 @@ class WakeWordListener:
         if self.wake_word != "vice":
             raise ValueError("VICE wake phrase is fixed to 'vice' in this release.")
 
-    def start(self, on_wake, on_error=None):
+    def start(self, on_wake, on_error=None, on_ready=None):
         if self._thread and self._thread.is_alive():
             return
         required = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf")
@@ -67,7 +67,7 @@ class WakeWordListener:
             raise WakeWordUnavailable("Install voice-requirements.txt to enable offline wake-word detection.") from exc
         self._stop.clear()
         self._triggered.clear()
-        self.listening = True
+        self.listening = False
 
         def worker():
             try:
@@ -76,6 +76,9 @@ class WakeWordListener:
                 recognizer.SetWords(True)
                 with sd.RawInputStream(samplerate=self.sample_rate, blocksize=8000,
                                        dtype="int16", channels=1) as stream:
+                    self.listening = True
+                    if on_ready:
+                        on_ready()
                     while not self._stop.is_set() and not self._triggered.is_set():
                         data, _overflowed = stream.read(4000)
                         audio_bytes = bytes(data)

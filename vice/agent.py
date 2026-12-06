@@ -44,7 +44,10 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         elif verified is False:
             raise RuntimeError(f"Application process exited immediately: {proposal.target}")
         else:
-            message = f"Launch request accepted for {proposal.target}; process-level verification is unavailable for this shortcut."
+            message = (
+                f"Windows accepted the launch request for {proposal.target}; "
+                "VICE cannot independently confirm that its window appeared."
+            )
         database.log_event(proposal.action_id, "executed", message)
         return message
 

@@ -94,6 +94,9 @@ class VoiceManagerTests(unittest.TestCase):
         self.assertEqual(parse_voice_command("use a Telugu voice"), {"action": "language", "language": "telugu"})
         self.assertIsNone(parse_voice_command("Tell me about voice recognition systems."))
         self.assertIsNone(parse_voice_command("Can you tell me to use a female voice?"))
+        self.assertEqual(parse_voice_command("open VICE settings"), {"action": "open_settings"})
+        self.assertEqual(parse_voice_command("VICE, open settings"), {"action": "open_settings"})
+        self.assertIsNone(parse_voice_command("open settings"))
 
     def test_indian_english_is_not_misrepresented_as_hindi(self):
         with tempfile.TemporaryDirectory() as root:

@@ -55,11 +55,27 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertIn("no device", microphone["detail"])
 
     def test_listen_once_prefers_faster_whisper_when_available(self):
+        from array import array
         from vice.voice import listen_once
-        fake_audio = SimpleNamespace(
-            rec=lambda *args, **kwargs: object(),
-            wait=lambda: None,
-        )
+
+        class FakeStream:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, _size):
+                if not hasattr(self, "frames"):
+                    self.frames = iter(
+                        [array("h", [0] * 480) for _ in range(5)]
+                        + [array("h", [1200] * 480) for _ in range(10)]
+                        + [array("h", [0] * 480) for _ in range(40)]
+                    )
+                try:
+                    return next(self.frames), False
+                except StopIteration:
+                    return array("h", [0] * 480), False
+
+        fake_audio = SimpleNamespace(InputStream=lambda **_kwargs: FakeStream())
         with patch.dict("sys.modules", {
             "sounddevice": fake_audio,
             "faster_whisper": SimpleNamespace(),

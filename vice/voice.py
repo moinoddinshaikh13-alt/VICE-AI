@@ -126,11 +126,86 @@ def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
         return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
 
 
-def listen_once(model_path: str, seconds: int = 7, *, engine: str = "auto",
+def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
+                            max_seconds=30, silence_seconds=0.85,
+                            start_timeout_seconds=8, speech_threshold=180):
+    """Collect microphone frames until speech ends, with pre-roll and bounded limits.
+
+    This lightweight local VAD uses adaptive RMS energy so capture length follows
+    the user's speech instead of a fixed recording timer. Faster-Whisper applies
+    its own VAD again during transcription.
+    """
+    from array import array
+    from collections import deque
+    import math
+
+    frame_samples = max(1, int(sample_rate * frame_ms / 1000))
+    silence_limit = max(1, int(float(silence_seconds) * 1000 / frame_ms))
+    start_limit = max(1, int(float(start_timeout_seconds) * 1000 / frame_ms))
+    speech_limit = max(1, int(float(max_seconds) * 1000 / frame_ms))
+    pre_roll = deque(maxlen=max(1, int(300 / frame_ms)))
+    captured = array("h")
+    noise_floor = 55.0
+    speech_run = 0
+    silence_run = 0
+    speech_started = False
+    speech_samples = 0
+
+    for frame_index in range(start_limit + speech_limit):
+        data, _overflowed = stream.read(frame_samples)
+        raw = bytes(data)
+        if len(raw) % 2:
+            raw = raw[:-1]
+        frame = array("h")
+        frame.frombytes(raw)
+        if not frame:
+            continue
+        if len(frame) > frame_samples:
+            del frame[frame_samples:]
+        elif len(frame) < frame_samples:
+            frame.extend([0] * (frame_samples - len(frame)))
+
+        rms = math.sqrt(sum(sample * sample for sample in frame) / len(frame))
+        threshold = max(float(speech_threshold), min(500.0, noise_floor * 1.8))
+
+        if not speech_started:
+            pre_roll.append(frame)
+            if rms >= threshold:
+                speech_run += 1
+            else:
+                speech_run = 0
+                noise_floor = (noise_floor * 0.92) + (rms * 0.08)
+            if speech_run >= 2:
+                speech_started = True
+                for buffered in pre_roll:
+                    captured.extend(buffered)
+                pre_roll.clear()
+                speech_samples = len(captured)
+            elif frame_index + 1 >= start_limit:
+                break
+            continue
+
+        captured.extend(frame)
+        speech_samples += len(frame)
+        if rms >= threshold:
+            silence_run = 0
+        else:
+            silence_run += 1
+
+        if speech_samples >= sample_rate * 0.25 and silence_run >= silence_limit:
+            break
+        if speech_samples >= sample_rate * float(max_seconds):
+            break
+
+    return captured
+
+
+def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
-                initial_prompt: str = "") -> str:
-    """Capture microphone audio and transcribe locally with Faster-Whisper (preferred) or Vosk."""
+                initial_prompt: str = "", silence_seconds: float = 0.85,
+                start_timeout_seconds: float = 8) -> str:
+    """Capture until speech ends (or a safety limit), then transcribe locally."""
     try:
         import sounddevice as sd
     except ImportError as exc:
@@ -142,8 +217,18 @@ def listen_once(model_path: str, seconds: int = 7, *, engine: str = "auto",
     if selected_engine not in {"auto", "faster-whisper", "vosk"}:
         raise VoiceUnavailable(f"Unsupported speech recognition engine: {selected_engine}")
     try:
-        audio = sd.rec(int(seconds * 16000), samplerate=16000, channels=1, dtype="int16")
-        sd.wait()
+        max_seconds = max(3, min(float(seconds), 60))
+        frame_samples = int(16000 * 30 / 1000)
+        with sd.InputStream(samplerate=16000, channels=1, dtype="int16",
+                            blocksize=frame_samples) as stream:
+            audio = _capture_speech_frames(
+                stream, sample_rate=16000, frame_ms=30,
+                max_seconds=max_seconds, silence_seconds=silence_seconds,
+                start_timeout_seconds=start_timeout_seconds,
+            )
+        if not audio:
+            return ""
+
         if selected_engine in {"auto", "faster-whisper"}:
             try:
                 import faster_whisper  # noqa: F401

@@ -294,7 +294,16 @@ class VoiceManager:
 
 def parse_voice_command(message: str):
     """Parse only complete, explicit voice-control phrases; ordinary chat is untouched."""
-    text = str(message or "").strip()
+    original = str(message or "").strip()
+    if re.fullmatch(
+        r"(?:hey\s+)?vice[\s,:-]+(?:(?:please\s+)?(?:open|show)\s+)?(?:your\s+)?settings",
+        original, re.I
+    ) or re.fullmatch(
+        r"(?:please\s+)?(?:open|show)\s+(?:your\s+)?vice\s+settings",
+        original, re.I
+    ):
+        return {"action": "open_settings"}
+    text = original
     text = re.sub(r"^(?:hey\s+)?vice[\s,:-]*", "", text, flags=re.I).strip()
     lower = text.lower()
     if re.fullmatch(r"(?:please\s+)?(?:restore|reset|use) (?:the )?(?:default|original) voice", lower):

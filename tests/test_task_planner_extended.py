@@ -21,10 +21,28 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertTrue(looks_like_action_request("Could you please find my resume PDF"))
         self.assertTrue(looks_like_action_request("I want to copy this file"))
 
-    def test_misspelled_action_word_falls_back_to_safe_chat(self):
-        # A typo must not trigger an uncertain computer action. The chat model
-        # receives it directly and can infer the intended wording conversationally.
-        self.assertFalse(looks_like_action_request("opne notepad"))
+    def test_misspelled_action_verb_and_target_are_normalized_safely(self):
+        from vice.task_planner import is_simple_app_launch_request, resolve_explicit_app_launch
+        self.assertTrue(looks_like_action_request("opne notpad"))
+        self.assertTrue(is_simple_app_launch_request("opne notpad"))
+        self.assertEqual(
+            resolve_explicit_app_launch("opne notpad", ["Notepad", "Calculator"]),
+            "Notepad",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch("open whatsap", ["WhatsApp", "Telegram"]),
+            "WhatsApp",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch("open recyle bin", ["Recycle Bin", "Downloads"]),
+            "Recycle Bin",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch(
+                "open the thing where deleted files go", ["Recycle Bin", "Downloads"]
+            ),
+            "Recycle Bin",
+        )
 
     def test_explicit_app_launch_resolves_exact_inventory_name(self):
         from vice.task_planner import resolve_explicit_app_launch, is_simple_app_launch_request

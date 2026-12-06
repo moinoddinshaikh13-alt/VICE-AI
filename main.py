@@ -135,6 +135,13 @@ class ViceApp:
         root.minsize(800, 560)
         self._build()
         self._load_history()
+        # Warm the local application catalogue in the background so the first
+        # natural-language launch command does not pay the discovery cost.
+        threading.Thread(
+            target=discover_applications,
+            name="VICE-AppDiscoveryWarmup",
+            daemon=True,
+        ).start()
         self.hero_caption.configure(text='VICE IS READY  ·  SAY "VICE" OR PRESS LISTEN')
         self.root.after(10000, self._poll_reminders)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -293,6 +300,11 @@ class ViceApp:
         )
         self.header_network_label.pack(side="left", padx=2)
         self.root.bind("<Configure>", self._adapt_header_to_window, add="+")
+        # Route wheel input from nested application/drawer widgets to their
+        # owning canvases; native Listbox scrolling remains unchanged.
+        self.root.bind_all("<MouseWheel>", self._route_mousewheel, add="+")
+        self.root.bind_all("<Button-4>", self._route_mousewheel, add="+")
+        self.root.bind_all("<Button-5>", self._route_mousewheel, add="+")
         more_menu = tk.Menu(
             self.root, tearoff=False, bg="#0b120d", fg="#c8d8ce",
             activebackground="#174d35", activeforeground="#00ff88",
@@ -469,8 +481,33 @@ class ViceApp:
         button(drawer_header, "×", self._toggle_device_drawer, kind="quiet",
                padx=7, pady=3).pack(side="right")
 
-        drawer_body = tk.Frame(self.right_drawer, bg=self.colors["sidebar"])
-        drawer_body.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        drawer_shell = tk.Frame(self.right_drawer, bg=self.colors["sidebar"])
+        drawer_shell.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+        self.drawer_canvas = tk.Canvas(
+            drawer_shell, bg=self.colors["sidebar"], highlightthickness=0, bd=0
+        )
+        drawer_scrollbar = ttk.Scrollbar(
+            drawer_shell, orient="vertical", command=self.drawer_canvas.yview
+        )
+        self.drawer_canvas.configure(yscrollcommand=drawer_scrollbar.set)
+        drawer_scrollbar.pack(side="right", fill="y")
+        self.drawer_canvas.pack(side="left", fill="both", expand=True)
+        drawer_body = tk.Frame(self.drawer_canvas, bg=self.colors["sidebar"])
+        self.drawer_canvas_window = self.drawer_canvas.create_window(
+            (0, 0), window=drawer_body, anchor="nw"
+        )
+        drawer_body.bind(
+            "<Configure>",
+            lambda _event: self.drawer_canvas.configure(
+                scrollregion=self.drawer_canvas.bbox("all")
+            )
+        )
+        self.drawer_canvas.bind(
+            "<Configure>",
+            lambda event: self.drawer_canvas.itemconfigure(
+                self.drawer_canvas_window, width=event.width
+            )
+        )
         tk.Label(drawer_body, text="DEVICE INFORMATION", bg=self.colors["sidebar"],
                  fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(3, 6))
         device_card = tk.Frame(drawer_body, bg="#0b120d", highlightthickness=1,
@@ -1939,8 +1976,12 @@ class ViceApp:
             destination = f" → {step.destination}" if step.destination else ""
             reason = f" — {step.reason}" if step.reason else ""
             lines.append(f"{index}. {step.operation}: {step.target}{destination}{reason}")
-        summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
-        summary += "\n\nDirectly requested low-impact actions can run immediately. File changes, desktop input, browser interactions and ambiguous actions pause for confirmation."
+        simple_open = len(interpreted.steps) == 1 and interpreted.steps[0].operation == "open_app"
+        if simple_open:
+            summary = f"Opening {interpreted.steps[0].target}…"
+        else:
+            summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
+            summary += "\n\nDirectly requested low-impact actions can run immediately. File changes, desktop input, browser interactions and ambiguous actions pause for confirmation."
         self._append("Vice", summary)
         add_message("assistant", summary, self.pending_conversation_id)
         self._refresh_chat_list()
@@ -2142,6 +2183,37 @@ class ViceApp:
         except Exception as exc:
             self._append("Vice", f"Could not prepare {step.operation}: {exc}")
             return False
+
+    def _route_mousewheel(self, event):
+        """Scroll the visible Applications or device drawer canvas under the pointer."""
+        widget = getattr(event, "widget", None)
+        for canvas_name in ("apps_canvas", "drawer_canvas"):
+            canvas = getattr(self, canvas_name, None)
+            if canvas is None:
+                continue
+            try:
+                if not canvas.winfo_exists():
+                    continue
+            except tk.TclError:
+                continue
+            current = widget
+            while current is not None:
+                if current is canvas:
+                    number = getattr(event, "num", None)
+                    if number == 4:
+                        units = -1
+                    elif number == 5:
+                        units = 1
+                    else:
+                        delta = int(getattr(event, "delta", 0) or 0)
+                        units = int(-delta / 120)
+                        if units == 0 and delta:
+                            units = -1 if delta > 0 else 1
+                    if units:
+                        canvas.yview_scroll(units, "units")
+                    return "break"
+                current = getattr(current, "master", None)
+        return None
 
     def _open_applications(self, loading=False):
         """Show the dedicated, scrollable Applications workspace."""
@@ -3351,7 +3423,7 @@ New in 0.19.0:
 
             def worker():
                 try:
-                    apps = discover_applications()
+                    apps = discover_applications(refresh=True)
                     error = None
                 except Exception as exc:
                     apps, error = {}, f"{type(exc).__name__}: {exc}"
@@ -3566,16 +3638,18 @@ New in 0.19.0:
         model_path = configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model
         try:
             listener = WakeWordListener(str(model_path), "vice")
-            listener.start(lambda: self.root.after(0, self._on_wakeword), lambda error: self.root.after(0, self._wakeword_error, error))
+            listener.start(
+                lambda: self.root.after(0, self._on_wakeword),
+                lambda error: self.root.after(0, self._wakeword_error, error),
+                lambda: self.root.after(0, self._wakeword_ready, listener),
+            )
             self.wake_listener = listener
             self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
-            self.wake_state_var.set("ACTIVE")
-            if hasattr(self, "wake_badge_var"):
-                self._set_wake_badge(True)
-                self.wake_badge.configure(fg="#00ff88", bg="#102018")
-            self._set_assistant_mode("idle", "WAKE WORD ACTIVE  ·  SAY VICE")
-            self.status.set("Wake word ON · microphone listening")
-            self._append("Vice", "Wake-word listening is ON. Say 'Vice'. Audio is processed locally and not recorded to disk. Click Stop to release the microphone.")
+            self.wake_state_var.set("STARTING")
+            self._set_wake_badge(False)
+            self._set_assistant_mode("idle", "STARTING WAKE-WORD LISTENER…")
+            self.status.set("Wake word starting · waiting for microphone stream")
+
         except Exception as exc:
             self.wake_enabled = False
             self.wake_listener = None
@@ -3584,6 +3658,19 @@ New in 0.19.0:
             if hasattr(self, "wake_badge_var"):
                 self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
             self._append("Vice", f"Cannot enable wake word: {exc}")
+
+    def _wakeword_ready(self, listener):
+        if self.wake_listener is not listener or not self.wake_enabled:
+            return
+        self.wake_state_var.set("ACTIVE")
+        self._set_wake_badge(True)
+        self.wake_badge.configure(fg="#00ff88", bg="#102018")
+        self._set_assistant_mode("idle", "WAKE WORD ACTIVE  ·  SAY VICE")
+        self.status.set("Wake word ON · microphone stream active")
+        self._append(
+            "Vice",
+            "Wake-word listener is active and the microphone stream is open. Say 'Vice' or 'Hey Vice'."
+        )
 
     def _wakeword_error(self, error):
         if self.wake_listener:
@@ -3606,7 +3693,7 @@ New in 0.19.0:
         if self.wake_listener:
             self.wake_listener.stop()
             self.wake_listener = None
-        self._append("Vice", "Wake word detected. Starting a 7-second local voice capture.")
+        self._append("Vice", "Wake word detected. Listening until you finish speaking.")
         self._listen()
 
     def _approve_and_execute(self, proposal, title, description, *, explicitly_requested=False):
@@ -4416,9 +4503,14 @@ New in 0.19.0:
         self.listening = True
         self.voice_state_var.set("LISTENING")
         self._set_assistant_mode("listening", "LISTENING  ·  SPEAK NOW")
-        self.capture_seconds = max(3, min(int(self.cfg.get("voice_capture_seconds", 7)), 15))
+        self.capture_seconds = max(3, min(int(self.cfg.get("voice_max_capture_seconds", 30)), 60))
+        silence_seconds = max(0.35, min(float(self.cfg.get("voice_silence_seconds", 0.85)), 2.5))
+        start_timeout_seconds = max(2.0, min(float(self.cfg.get("voice_start_timeout_seconds", 8)), 15.0))
         self.listen_btn.configure(state="disabled")
-        self.status.set(f"Listening for up to {self.capture_seconds} seconds…")
+        self.status.set(
+            f"Listening · speak naturally; stopping after {silence_seconds:.1f}s of silence "
+            f"(max {self.capture_seconds}s)…"
+        )
         configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
         model_path = str(configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model)
         def worker():
@@ -4435,6 +4527,8 @@ New in 0.19.0:
                         "voice_initial_prompt",
                         "VICE is the name of this desktop assistant. Common commands include open Notepad, open browser, and create a new file."
                     ),
+                    silence_seconds=silence_seconds,
+                    start_timeout_seconds=start_timeout_seconds,
                 )
                 error = None
             except VoiceUnavailable as exc:

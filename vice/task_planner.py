@@ -5,6 +5,8 @@ it never executes actions or grants approval.
 """
 from dataclasses import dataclass
 from urllib.parse import urlparse
+from difflib import SequenceMatcher
+import re
 
 
 SUPPORTED = {
@@ -16,13 +18,44 @@ MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
 
 
-_ACTION_LEAD = __import__("re").compile(
+_ACTION_VERBS = (
+    "open", "launch", "start", "close", "quit", "find", "search", "locate",
+    "read", "summarize", "summarise", "copy", "move", "rename", "create",
+    "make", "recycle", "type", "press", "click", "visit", "go",
+)
+_ACTION_PREFIX = re.compile(
+    r"^\s*(?:(?:please|can\s+you|could\s+you|would\s+you|"
+    r"i\s+want\s+to|i\s+need\s+to|i\s+want\s+you\s+to|"
+    r"i\s+need\s+you\s+to|help\s+me)\s+)*([a-z]{3,})\b",
+    re.I,
+)
+_ACTION_LEAD = re.compile(
     r"^\s*(?:(?:please|can you|could you|would you|i want to|i need to|"
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
     r"copy|move|rename|create|make|recycle|type|press|click|visit|go to)\b",
-    __import__("re").I,
+    re.I,
 )
+
+
+def normalize_action_verb(request: str) -> str:
+    """Correct only a near-match command verb at the start of a likely action."""
+    text = str(request or "").strip()
+    match = _ACTION_PREFIX.match(text)
+    if not match:
+        return text
+    token = match.group(1).lower()
+    if token in _ACTION_VERBS:
+        return text
+    candidates = sorted(
+        ((SequenceMatcher(None, token, verb).ratio(), verb) for verb in _ACTION_VERBS),
+        reverse=True,
+    )
+    if candidates and candidates[0][0] >= 0.72 and (
+        len(candidates) == 1 or candidates[0][0] - candidates[1][0] >= 0.04
+    ):
+        return text[:match.start(1)] + candidates[0][1] + text[match.end(1):]
+    return text
 
 
 def looks_like_action_request(request: str) -> bool:
@@ -31,7 +64,7 @@ def looks_like_action_request(request: str) -> bool:
     Ordinary questions and explanations go directly to chat. A false negative is safe:
     the chat model can still explain the request, but it cannot execute actions.
     """
-    text = str(request or "").strip()
+    text = normalize_action_verb(request)
     if not text or len(text) > MAX_REQUEST_CHARS:
         return False
     if __import__("re").search(
@@ -50,7 +83,7 @@ _DIRECT_APP_LAUNCH = __import__("re").compile(
 
 
 def _explicit_app_target(request: str) -> str | None:
-    text = str(request or "").strip()
+    text = normalize_action_verb(request)
     if not text or len(text) > 160:
         return None
     match = _DIRECT_APP_LAUNCH.fullmatch(text)
@@ -72,20 +105,56 @@ def is_simple_app_launch_request(request: str) -> bool:
     return _explicit_app_target(request) is not None
 
 
-def resolve_explicit_app_launch(request: str, available_app_names) -> str | None:
-    """Resolve a simple explicit launch request to one exact inventory name.
+def _compact_target(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
 
-    This deliberately does not use substring matching or model output. Unknown,
-    ambiguous, compound, and path-like targets are left to the normal planner.
+
+def resolve_explicit_app_launch(request: str, available_app_names) -> str | None:
+    """Resolve clear app/system-location requests with conservative typo tolerance.
+
+    Matching is restricted to a single explicit open/launch/start request and a
+    known local inventory entry. Ambiguous near-matches are never guessed.
     """
     target = _explicit_app_target(request)
     if target is None:
         return None
-    matches = [
-        str(name) for name in (available_app_names or [])
-        if str(name).strip().casefold() == target.casefold()
-    ]
-    return matches[0] if len(matches) == 1 else None
+
+    lowered = re.sub(r"\s+", " ", target.casefold()).strip()
+    aliases = {
+        "the thing where deleted files go": "recycle bin",
+        "where deleted files go": "recycle bin",
+        "deleted files": "recycle bin",
+        "trash": "recycle bin",
+        "my downloads": "downloads",
+        "download folder": "downloads",
+        "windows setting": "windows settings",
+    }
+    target = aliases.get(lowered, target)
+    names = [str(name).strip() for name in (available_app_names or []) if str(name).strip()]
+    exact = [name for name in names if name.casefold() == target.casefold()]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        return None
+
+    target_compact = _compact_target(target)
+    scored = []
+    for name in names:
+        name_compact = _compact_target(name)
+        if not target_compact or not name_compact:
+            continue
+        if target_compact in name_compact or name_compact in target_compact:
+            score = 0.94
+        else:
+            score = SequenceMatcher(None, target_compact, name_compact).ratio()
+        if score >= 0.78:
+            scored.append((score, name))
+    scored.sort(reverse=True)
+    if not scored:
+        return None
+    if len(scored) > 1 and scored[0][0] - scored[1][0] < 0.07:
+        return None
+    return scored[0][1]
 
 
 @dataclass(frozen=True)

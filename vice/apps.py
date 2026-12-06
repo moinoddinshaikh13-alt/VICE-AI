@@ -1,16 +1,127 @@
+"""Safe local application discovery and launch helpers for Windows."""
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
-def discover_applications():
-    """
-    Discover launchable applications from PATH and Windows Start Menu shortcuts.
-    Returns {display_name: [executable_or_shortcut_path]}.
-    Does not execute discovered items.
-    """
+_APP_CACHE = None
+_APP_CACHE_AT = 0.0
+_APP_CACHE_LOCK = threading.Lock()
+_APP_CACHE_SECONDS = 30.0
+
+
+def _parse_start_apps(output):
+    """Parse Get-StartApps JSON and retain only launchable packaged-app IDs."""
+    try:
+        payload = json.loads(str(output or "").strip() or "[]")
+    except (TypeError, ValueError):
+        return {}
+    if isinstance(payload, dict):
+        payload = [payload]
+    if not isinstance(payload, list):
+        return {}
+    found = {}
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("Name") or "").strip()
+        app_id = str(item.get("AppID") or "").strip()
+        if (not name or len(name) > 100 or not app_id or len(app_id) > 260
+                or not re.fullmatch(r"[A-Za-z0-9._!+-]+", app_id)
+                or "!" not in app_id):
+            continue
+        found.setdefault(name.casefold(), ["explorer.exe", "shell:AppsFolder\\" + app_id])
+    return found
+
+
+def _discover_packaged_apps():
+    """Use Windows' registered Start-app catalogue for Store/packaged applications."""
+    if sys.platform != "win32":
+        return {}
+    executable = shutil.which("powershell.exe") or "powershell.exe"
+    script = "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"
+    options = {
+        "capture_output": True, "text": True, "timeout": 8,
+        "check": False, "encoding": "utf-8", "errors": "replace",
+    }
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            **options,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if result.returncode != 0:
+        return {}
+    return _parse_start_apps(result.stdout)
+
+
+def _parse_display_icon(value):
+    """Return an existing executable path from a Windows uninstall DisplayIcon value."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.startswith('"') and '"' in raw[1:]:
+        candidate = raw[1:raw.find('"', 1)]
+    else:
+        match = re.match(r"^(.*?\.exe)(?:,\s*-?\d+)?$", raw, re.I)
+        if not match:
+            return None
+        candidate = match.group(1).strip().strip('"')
+    candidate = os.path.expandvars(candidate)
+    path = Path(candidate).expanduser()
+    try:
+        return str(path.resolve(strict=True)) if path.is_file() else None
+    except (OSError, RuntimeError):
+        return None
+
+
+def _discover_registry_apps():
+    """Discover desktop programs whose registered executable is exposed in DisplayIcon."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg
+    except ImportError:
+        return {}
+    found = {}
+    uninstall_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                root = winreg.OpenKey(hive, uninstall_path, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            try:
+                count = winreg.QueryInfoKey(root)[0]
+                for index in range(count):
+                    try:
+                        sub_name = winreg.EnumKey(root, index)
+                        with winreg.OpenKey(root, sub_name) as item:
+                            display_name = str(winreg.QueryValueEx(item, "DisplayName")[0]).strip()
+                            display_icon = winreg.QueryValueEx(item, "DisplayIcon")[0]
+                        executable = _parse_display_icon(display_icon)
+                        if display_name and len(display_name) <= 100 and executable:
+                            found.setdefault(display_name.casefold(), [executable])
+                    except (OSError, ValueError, TypeError):
+                        continue
+            finally:
+                winreg.CloseKey(root)
+    return found
+
+
+def _discover_applications_uncached():
     found = {}
     if sys.platform != "win32":
         for name in ("notepad", "calc", "explorer", "taskmgr"):
@@ -26,16 +137,27 @@ def discover_applications():
     for base in start_roots:
         if not base.exists():
             continue
-        for item in base.rglob("*.lnk"):
-            try:
-                # .lnk is passed to Windows ShellExecute via os.startfile, not treated as shell input.
-                label = item.stem.strip()
-                if label and len(label) < 100:
-                    found.setdefault(label.lower(), [str(item)])
-            except OSError:
-                continue
+        try:
+            shortcuts = base.rglob("*.lnk")
+            for item in shortcuts:
+                try:
+                    label = item.stem.strip()
+                    if label and len(label) < 100:
+                        found.setdefault(label.casefold(), [str(item)])
+                except OSError:
+                    continue
+        except OSError:
+            continue
 
-    # A conservative set of common built-in Windows applications.
+    # Registered Store/packaged apps (for example WhatsApp) are not guaranteed
+    # to have ordinary .lnk shortcuts, so merge Windows' Start-app catalogue.
+    found.update({key: value for key, value in _discover_packaged_apps().items()
+                  if key not in found})
+    # Registry metadata covers conventional desktop installers that do not
+    # create a Start Menu shortcut (for example some game launcher installs).
+    found.update({key: value for key, value in _discover_registry_apps().items()
+                  if key not in found})
+
     known = {
         "notepad": ["notepad.exe"],
         "calculator": ["calc.exe"],
@@ -45,22 +167,68 @@ def discover_applications():
         "snipping tool": ["snippingtool.exe"],
         "character map": ["charmap.exe"],
         "windows terminal": ["wt.exe"],
+        "settings": ["ms-settings:"],
+        "windows settings": ["ms-settings:"],
+        "recycle bin": ["shell:RecycleBinFolder"],
+        "control panel": ["control.exe"],
+        "device manager": ["mmc.exe", "devmgmt.msc"],
+        "this pc": ["shell:MyComputerFolder"],
+        "network": ["shell:NetworkPlacesFolder"],
     }
     for name, command in known.items():
+        if name in {"settings", "windows settings", "recycle bin", "this pc", "network"}:
+            found[name] = command
+            continue
         exe = shutil.which(command[0])
         if exe:
-            found[name] = [exe]
+            found[name] = [exe, *command[1:]]
         elif name in {"notepad", "calculator", "file explorer", "task manager"}:
             found[name] = command
+
+    for label, folder in (
+        ("downloads", Path.home() / "Downloads"),
+        ("documents", Path.home() / "Documents"),
+        ("pictures", Path.home() / "Pictures"),
+        ("desktop", Path.home() / "Desktop"),
+    ):
+        if folder.is_dir():
+            found[label] = ["explorer.exe", str(folder)]
+
     return dict(sorted(found.items()))
+
+
+def discover_applications(refresh=False):
+    """Return a cached local launch inventory; refresh explicitly from the Apps view."""
+    global _APP_CACHE, _APP_CACHE_AT
+    now = time.monotonic()
+    with _APP_CACHE_LOCK:
+        if (not refresh and _APP_CACHE is not None
+                and now - _APP_CACHE_AT < _APP_CACHE_SECONDS):
+            return {name: list(command) for name, command in _APP_CACHE.items()}
+        found = _discover_applications_uncached()
+        _APP_CACHE = {name: list(command) for name, command in found.items()}
+        _APP_CACHE_AT = time.monotonic()
+        return {name: list(command) for name, command in _APP_CACHE.items()}
+
 
 def launch_application(command):
     if not command:
         raise ValueError("Empty launch command.")
-    if sys.platform == "win32" and len(command) == 1 and str(command[0]).lower().endswith(".lnk"):
-        os.startfile(str(command[0]))
-        return None
-    return subprocess.Popen([str(x) for x in command], shell=False)
+    values = [str(x) for x in command]
+    if sys.platform == "win32":
+        first = values[0].lower()
+        if len(values) == 1 and (
+            first.endswith(".lnk") or first.startswith("ms-settings:") or first.startswith("shell:")
+        ):
+            os.startfile(values[0])
+            return None
+        if first in {"explorer.exe", "explorer"} and len(values) > 1:
+            # Explorer reuses its existing process; its short-lived launcher PID
+            # is not evidence that the requested folder/app failed to open.
+            os.startfile(values[1])
+            return None
+    return subprocess.Popen(values, shell=False)
+
 
 def verify_process_launch(process, wait_seconds=0.8):
     """
@@ -68,7 +236,7 @@ def verify_process_launch(process, wait_seconds=0.8):
 
     Returns True when it remains running for the full window, False when it
     exits during that window, and None when process-level verification is
-    unavailable (for example, a Windows .lnk launched through ShellExecute).
+    unavailable (for example, a Windows ShellExecute/Explorer launch).
     """
     if process is None:
         return None
