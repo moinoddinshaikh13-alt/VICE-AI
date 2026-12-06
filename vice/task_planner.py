@@ -158,15 +158,18 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
             score = 0.93
         elif target_compact == "fc26" and "fc26" in name_compact:
             score = 0.94
-        elif target_tokens and all(token in name_tokens for token in target_tokens):
+        elif target_tokens and any(token in name_tokens for token in target_tokens):
             # Do not turn "Notepad" into a differently named "Notepad Old" app.
             score = 0.0
         else:
             token_scores = [
                 SequenceMatcher(None, target_compact, token).ratio()
-                for token in name_tokens
+                for index, token in enumerate(name_tokens)
+                if index == len(name_tokens) - 1
+                or set(name_tokens[index + 1:]).issubset(generic_suffixes)
             ]
-            score = max(token_scores, default=0.0)
+            phrase_score = SequenceMatcher(None, target_compact, name_compact).ratio()
+            score = max([phrase_score, *token_scores], default=0.0)
         if score >= 0.88:
             scored.append((score, name))
     scored.sort(reverse=True)
