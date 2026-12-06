@@ -40,8 +40,9 @@ class DocumentCitationTests(unittest.TestCase):
         source = "[Line 4] actual source"
         answer = "Claim [Page 4] and [Line 4]."
         cleaned, removed = validate_document_citations(answer, source)
-        self.assertIn("[Page 4]", cleaned)
-        self.assertEqual(removed, 0)
+        self.assertNotIn("[Page 4]", cleaned)
+        self.assertIn("[Line 4]", cleaned)
+        self.assertEqual(removed, 1)
 
 
 if __name__ == "__main__":

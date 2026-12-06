@@ -82,19 +82,27 @@ _DOCUMENT_CITATION_PATTERN = re.compile(
     r"\[(PDF page \d+|Paragraph \d+|Table \d+, row \d+|"
     r"Sheet: [^\]\r\n]+, row \d+|Line \d+)\]"
 )
+_POTENTIAL_CITATION_PATTERN = re.compile(r"\[([^\]\r\n]{1,120})\]")
+_CITATION_LIKE_LABEL = re.compile(
+    r"^(?:pdf\s+page|page|paragraph|para|table|sheet|line|source|[sd]\d+|\d+)\b",
+    re.I,
+)
 
 
 def validate_document_citations(answer, source_text):
-    """Remove citation labels that do not exist in the extracted source anchors."""
+    """Keep exact source anchors and remove unsupported citation-like labels."""
     allowed = set(_DOCUMENT_CITATION_PATTERN.findall(str(source_text or "")))
     removed = 0
 
     def keep_or_remove(match):
         nonlocal removed
-        if match.group(1) in allowed:
+        label = match.group(1).strip()
+        if label in allowed:
             return match.group(0)
-        removed += 1
-        return ""
+        if _CITATION_LIKE_LABEL.match(label):
+            removed += 1
+            return ""
+        return match.group(0)
 
-    cleaned = _DOCUMENT_CITATION_PATTERN.sub(keep_or_remove, str(answer or ""))
+    cleaned = _POTENTIAL_CITATION_PATTERN.sub(keep_or_remove, str(answer or ""))
     return cleaned, removed
