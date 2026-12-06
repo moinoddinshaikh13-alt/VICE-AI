@@ -1,6 +1,6 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development head: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` (0.85.0-dev workstream).
+Current integrated branch HEAD: `b7f151307dc51972b49115ef85de718154052f0c` (0.85.0-dev workstream); latest source integration commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`.
 
 ## CI gate — passed
 
@@ -9,7 +9,7 @@ Latest successful baseline workflows: [PR run #709](https://github.com/moinoddin
 - The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12 and exercised the installer in a disposable runner directory.
 - The package archive and SHA-256 sidecar were uploaded successfully.
 - The earlier runs #706/#707 failed on the preceding commit due to the stale version assertion; the assertion now reads the version from `VERSION.txt`, and runs #708/#709 passed.
-- New Playwright DNS-pinned proxy code and tests are present at current head `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`. Current [push run #733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [PR run #734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) remain queued; do not treat this new change as passed until those workflows complete.
+- Playwright DNS-pinned proxy source commit `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`: [push run #733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [PR run #734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) both completed with **13/13 jobs passed**.
 - Real SQLCipher migration, encrypted backup/restore, wrong-key rejection, key rotation and recovery exercised on disposable databases.
 - Encrypted backup integration verifies paired-device and request-nonce rows are removed while required table definitions remain.
 - Android Gradle debug APK build and JVM unit tests: passed.
