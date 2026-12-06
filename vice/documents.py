@@ -2,7 +2,7 @@ from pathlib import Path
 import re
 from .policy import MAX_READ_BYTES, MAX_TEXT_CHARS, READABLE_EXTENSIONS
 
-def extract_document_text(path_text):
+def extract_document_text(path_text, *, include_anchors=False):
     path = Path(path_text)
     if not path.is_file() or path.is_symlink():
         raise ValueError("Document is not a regular file.")
@@ -31,15 +31,16 @@ def extract_document_text(path_text):
             raise RuntimeError("DOCX support is optional. Install python-docx using install_and_run.bat.") from exc
         doc = Document(str(path))
         parts = [
-            f"[Paragraph {index}] {paragraph.text}"
+            (f"[Paragraph {index}] " if include_anchors else "") + paragraph.text
             for index, paragraph in enumerate(doc.paragraphs, start=1)
             if paragraph.text
         ]
         for table_index, table in enumerate(doc.tables, start=1):
             for row_index, row in enumerate(table.rows, start=1):
+                row_text = " | ".join(cell.text for cell in row.cells)
                 parts.append(
-                    f"[Table {table_index}, row {row_index}] "
-                    + " | ".join(cell.text for cell in row.cells)
+                    (f"[Table {table_index}, row {row_index}] " if include_anchors else "")
+                    + row_text
                 )
         text = "\n".join(parts)
     elif suffix == ".xlsx":
@@ -58,8 +59,10 @@ def extract_document_text(path_text):
                         break
                     cells = ["" if value is None else str(value)[:300] for value in row[:50]]
                     if any(cells):
+                        row_text = " | ".join(cells)
                         parts.append(
-                            f"[Sheet: {sheet.title}, row {row_index}] " + " | ".join(cells)
+                            (f"[Sheet: {sheet.title}, row {row_index}] " if include_anchors else "")
+                            + row_text
                         )
                     if sum(len(part) for part in parts) >= MAX_TEXT_CHARS:
                         break

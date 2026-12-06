@@ -92,7 +92,7 @@ class PolicyBroker:
             raise ValueError("No configured search folder is currently available.")
         return self._create("search_files", term, [term, *valid_roots])
 
-    def propose_read_file(self, path_text, roots):
+    def propose_read_file(self, path_text, roots, *, include_anchors=False):
         path = _resolve_allowed(path_text, roots, must_exist=True)
         if not path.is_file():
             raise ValueError("The selected path is not a file.")
@@ -100,7 +100,10 @@ class PolicyBroker:
             raise ValueError(f"Unsupported document format: {path.suffix or '(no extension)'}")
         if path.stat().st_size > MAX_READ_BYTES:
             raise ValueError("File exceeds the 10 MB reading limit.")
-        return self._create("read_file", str(path), [str(path)])
+        parameters = [str(path)]
+        if include_anchors:
+            parameters.append("__include_citation_anchors__")
+        return self._create("read_file", str(path), parameters)
 
     def propose_file_operation(self, operation, source_text, destination_text, roots):
         if operation not in {"copy_file", "move_file"}:

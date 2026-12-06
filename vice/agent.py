@@ -52,10 +52,18 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         return message
 
     if proposal.operation == "read_file":
+        if len(proposal.parameters) not in {1, 2}:
+            raise PermissionError("Read proposal is invalid.")
+        include_anchors = (
+            len(proposal.parameters) == 2
+            and proposal.parameters[1] == "__include_citation_anchors__"
+        )
+        if len(proposal.parameters) == 2 and not include_anchors:
+            raise PermissionError("Read proposal contains an unknown extraction option.")
         path = Path(proposal.parameters[0])
         if str(path) != proposal.target:
             raise PermissionError("Read proposal is invalid.")
-        text = extract_document_text(str(path))
+        text = extract_document_text(str(path), include_anchors=include_anchors)
         database.log_event(proposal.action_id, "executed", f"read {path.name}")
         return text
 

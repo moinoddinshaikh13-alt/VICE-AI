@@ -10,7 +10,7 @@ class DocumentCitationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "notes.txt"
             path.write_text("first fact\nsecond fact", encoding="utf-8")
-            extracted = extract_document_text(str(path))
+            extracted = extract_document_text(str(path), include_anchors=True)
         self.assertIn("[Line 1] first fact", extracted)
         self.assertIn("[Line 2] second fact", extracted)
 
