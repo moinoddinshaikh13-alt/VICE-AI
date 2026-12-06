@@ -110,5 +110,149 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertFalse(model["ready"])
 
 
+    def test_auto_engine_falls_back_to_vosk_when_faster_whisper_dll_is_blocked(self):
+        import builtins
+        import json
+        import sys
+        from array import array
+        from vice.voice import listen_once
+
+        class FakeStream:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, _size):
+                if not hasattr(self, "frames"):
+                    self.frames = iter(
+                        [array("h", [0] * 480) for _ in range(5)]
+                        + [array("h", [1200] * 480) for _ in range(10)]
+                        + [array("h", [0] * 480) for _ in range(40)]
+                    )
+                try:
+                    return next(self.frames), False
+                except StopIteration:
+                    return array("h", [0] * 480), False
+
+        class FakeRecognizer:
+            def __init__(self, _model, _rate):
+                pass
+            def AcceptWaveform(self, _audio):
+                return True
+            def FinalResult(self):
+                return json.dumps({"text": "open notepad"})
+
+        fake_audio = SimpleNamespace(InputStream=lambda **_kwargs: FakeStream())
+        fake_vosk = SimpleNamespace(
+            Model=lambda _path: object(),
+            KaldiRecognizer=FakeRecognizer,
+        )
+        real_import = builtins.__import__
+
+        def blocked_import(name, *args, **kwargs):
+            if name == "faster_whisper":
+                raise OSError(4551, "Application Control policy blocked ctranslate2.dll")
+            return real_import(name, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as root:
+            model_path = Path(root) / "vosk-model"
+            model_path.mkdir()
+            with patch.dict(sys.modules, {"sounddevice": fake_audio, "vosk": fake_vosk}), patch(
+                "builtins.__import__", side_effect=blocked_import
+            ):
+                result = listen_once(str(model_path), seconds=3, engine="auto")
+
+        self.assertEqual(result, "open notepad")
+
+    def test_auto_engine_falls_back_to_vosk_when_whisper_initialization_fails(self):
+        import sys
+        import json
+        from array import array
+        from vice.voice import listen_once
+
+        class FakeStream:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, _size):
+                if not hasattr(self, "frames"):
+                    self.frames = iter(
+                        [array("h", [0] * 480) for _ in range(5)]
+                        + [array("h", [1200] * 480) for _ in range(10)]
+                        + [array("h", [0] * 480) for _ in range(40)]
+                    )
+                try:
+                    return next(self.frames), False
+                except StopIteration:
+                    return array("h", [0] * 480), False
+
+        class FakeRecognizer:
+            def __init__(self, _model, _rate):
+                pass
+            def AcceptWaveform(self, _audio):
+                return True
+            def FinalResult(self):
+                return json.dumps({"text": "fallback works"})
+
+        fake_audio = SimpleNamespace(InputStream=lambda **_kwargs: FakeStream())
+        fake_vosk = SimpleNamespace(
+            Model=lambda _path: object(),
+            KaldiRecognizer=FakeRecognizer,
+        )
+        with tempfile.TemporaryDirectory() as root:
+            model_path = Path(root) / "vosk-model"
+            model_path.mkdir()
+            with patch.dict(sys.modules, {
+                "sounddevice": fake_audio,
+                "faster_whisper": SimpleNamespace(),
+                "vosk": fake_vosk,
+            }), patch(
+                "vice.voice._transcribe_with_faster_whisper",
+                side_effect=OSError(4551, "blocked native DLL"),
+            ):
+                result = listen_once(str(model_path), seconds=3, engine="auto")
+
+        self.assertEqual(result, "fallback works")
+
+    def test_explicit_faster_whisper_selection_reports_native_load_error(self):
+        import builtins
+        import sys
+        from array import array
+        from vice.voice import VoiceUnavailable, listen_once
+
+        class FakeStream:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def read(self, _size):
+                if not hasattr(self, "frames"):
+                    self.frames = iter(
+                        [array("h", [0] * 480) for _ in range(5)]
+                        + [array("h", [1200] * 480) for _ in range(10)]
+                        + [array("h", [0] * 480) for _ in range(40)]
+                    )
+                try:
+                    return next(self.frames), False
+                except StopIteration:
+                    return array("h", [0] * 480), False
+
+        fake_audio = SimpleNamespace(InputStream=lambda **_kwargs: FakeStream())
+        real_import = builtins.__import__
+
+        def blocked_import(name, *args, **kwargs):
+            if name == "faster_whisper":
+                raise OSError(4551, "blocked native DLL")
+            return real_import(name, *args, **kwargs)
+
+        with patch.dict(sys.modules, {"sounddevice": fake_audio}), patch(
+            "builtins.__import__", side_effect=blocked_import
+        ):
+            with self.assertRaisesRegex(VoiceUnavailable, "could not be loaded or run"):
+                listen_once("unused", seconds=3, engine="faster-whisper")
+
+
+
 if __name__ == "__main__":
     unittest.main()
