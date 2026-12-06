@@ -16,10 +16,6 @@ class StartupTests(unittest.TestCase):
             disable_startup()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class BackgroundSchedulerStartupTests(unittest.TestCase):
     @patch("vice.startup.os.name", "posix")
     def test_background_worker_registry_controls_are_windows_only(self):
@@ -46,3 +42,5 @@ class BackgroundSchedulerStartupTests(unittest.TestCase):
         self.assertIn("scheduler_worker.py", command.lower())
 
 
+if __name__ == "__main__":
+    unittest.main()
