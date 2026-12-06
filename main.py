@@ -17,6 +17,7 @@ from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, T
                                 resolve_explicit_app_launch)
 from vice.apps import discover_applications, launch_result_is_process_verified
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
+from vice.voice_lifecycle import VoiceLifecycle
 from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
 from vice.memory import remember, list_memories, forget, clear_all, search_memories, search_memories_semantic
@@ -122,6 +123,7 @@ class ViceApp:
         self.wake_listener = None
         self.wake_enabled = False
         self.listening = False
+        self.voice_lifecycle = VoiceLifecycle()
         self.system_monitor = SystemMonitor()
         self.available_models = {self.active_model}
         self.sidebar_collapsed = False
@@ -880,7 +882,7 @@ class ViceApp:
         if hasattr(self, "voice_status_var"):
             self.voice_status_var.set("Preview finished. Choose Use Voice to save this voice.")
         if hasattr(self, "voice_state_var"):
-            self.voice_state_var.set("READY")
+            self._set_voice_state("READY")
 
     def _preview_selected_voice(self):
         self._activate_voice_profile(self._selected_voice_profile(), persist=False, preview=True)
@@ -1397,6 +1399,15 @@ class ViceApp:
     def _close_response_panel(self):
         self.response_panel_dismissed = True
         self._hide_response_panel()
+
+    def _set_voice_state(self, state, *, display=None):
+        """Apply a validated voice lifecycle transition and update the UI label."""
+        lifecycle = getattr(self, "voice_lifecycle", None)
+        if lifecycle is not None and not lifecycle.transition(state):
+            return False
+        if hasattr(self, "voice_state_var"):
+            self.voice_state_var.set(display or str(state).upper())
+        return True
 
     def _set_assistant_mode(self, mode, caption=None):
         if hasattr(self, "orb"):
@@ -3616,6 +3627,7 @@ New in 0.19.0:
     def _toggle_wakeword(self):
         if self.wake_enabled:
             self.wake_enabled = False
+            self._set_voice_state("READY")
             if self.wake_listener:
                 self.wake_listener.stop()
                 self.wake_listener = None
@@ -3634,6 +3646,7 @@ New in 0.19.0:
     def _start_wakeword(self):
         if not self.wake_enabled or self.wake_listener or self.busy or self.listening:
             return
+        self._set_voice_state("STARTING")
         configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
         model_path = configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model
         try:
@@ -3651,6 +3664,7 @@ New in 0.19.0:
             self.status.set("Wake word starting · waiting for microphone stream")
 
         except Exception as exc:
+            self._set_voice_state("ERROR")
             self.wake_enabled = False
             self.wake_listener = None
             self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
@@ -3662,6 +3676,7 @@ New in 0.19.0:
     def _wakeword_ready(self, listener):
         if self.wake_listener is not listener or not self.wake_enabled:
             return
+        self._set_voice_state("READY")
         self.wake_state_var.set("ACTIVE")
         self._set_wake_badge(True)
         self.wake_badge.configure(fg="#00ff88", bg="#102018")
@@ -3673,6 +3688,7 @@ New in 0.19.0:
         )
 
     def _wakeword_error(self, error):
+        self._set_voice_state("ERROR")
         if self.wake_listener:
             try:
                 self.wake_listener.stop()
@@ -4504,7 +4520,7 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.listening = True
-        self.voice_state_var.set("LISTENING")
+        self._set_voice_state("LISTENING")
         self._set_assistant_mode("listening", "LISTENING  ·  SPEAK NOW")
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_max_capture_seconds", 30)), 60))
         silence_seconds = max(0.35, min(float(self.cfg.get("voice_silence_seconds", 0.85)), 2.5))
@@ -4541,7 +4557,7 @@ New in 0.19.0:
 
     def _finish_listen(self, text, error):
         self.listening = False
-        self.voice_state_var.set("READY")
+        self._set_voice_state("READY")
         self.listen_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if error:
@@ -4561,7 +4577,7 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.speech.speak(self.last_answer[:4000])
-        self.voice_state_var.set("SPEAKING")
+        self._set_voice_state("SPEAKING")
         self._set_assistant_mode("speaking", "VICE IS SPEAKING  ·  USE STOP SPEECH TO INTERRUPT")
         self.status.set("Speaking locally…")
         self.root.after(1200, self._report_speech_error)
@@ -4570,21 +4586,23 @@ New in 0.19.0:
         if self.speech.error:
             self._append("Vice", self.speech.error)
             self.status.set("Speech output unavailable")
-            self.voice_state_var.set("UNAVAILABLE")
+            self._set_voice_state("ERROR", display="UNAVAILABLE")
             self._set_assistant_mode("idle", "VOICE OUTPUT UNAVAILABLE  ·  CHECK /VOICE DIAGNOSTICS")
             if self.wake_enabled and not self.busy and not self.listening:
                 self.root.after(300, self._start_wakeword)
 
     def _speech_finished(self):
         if not self.busy and not self.listening:
-            self.voice_state_var.set("READY")
+            self._set_voice_state("READY")
             self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)
 
     def _stop_speech(self):
+        if getattr(self, "voice_lifecycle", None) and self.voice_lifecycle.state == "SPEAKING":
+            self._set_voice_state("INTERRUPTED")
         self.speech.stop()
-        self.voice_state_var.set("READY")
+        self._set_voice_state("READY")
         self._set_assistant_mode("idle", "SPEECH STOPPED  ·  READY")
         self.status.set(f"Model: {self.active_model} · Speech stopped")
         if self.wake_enabled and not self.busy and not self.listening:
