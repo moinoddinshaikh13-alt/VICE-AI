@@ -3,7 +3,9 @@
 **Status:** Integrated completion workstream — active  
 **Baseline:** `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1` (PR #14 head)  
 **Execution branch:** `feature/phase1-8-integrated-completion`  
-**Main branch:** must remain untouched until the user explicitly authorizes a merge.
+**Current branch HEAD (2026-12-06):** `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`  
+**Latest validation:** [push run #745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and [PR run #746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed 13/13 jobs on this HEAD. PR #15 remains open and unmerged.  
+**Main branch:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; must remain untouched until the user explicitly authorizes a merge.
 
 ## Purpose and source-of-truth rules
 
@@ -104,7 +106,7 @@ Authoritative supporting records:
 - [x] Bounded file search/read/preview/summarize/copy/move/rename/folder creation/Recycle Bin, batch operations and safe ZIP/download foundations.
 - [x] Window inventory/control, monitor tiling, screenshots/OCR and optional local vision foundations.
 - [x] Isolated Playwright browser workflow with bounded inspection and separately approved safe actions.
-- [ ] Verify application launch postconditions and truthful handling of shortcut/process ambiguity.
+- [~] Spawned-process launch verification now checks survival over a bounded startup window; shortcut launches without a process handle are explicitly unverified. Five regression tests cover this helper. End-to-end Notepad launch and Windows shortcut/Start Menu behavior still require target-PC acceptance.
 - [ ] Add operation-specific postcondition evidence for app launch, browser actions, window/desktop actions and file operations.
 - [ ] Complete stale workflow detection, state inspection and safe recovery proposals; no blind replay.
 - [ ] Validate browser security boundaries, DNS pinning/rebinding/redirect handling, prompt injection, download restrictions and sensitive-field protection.
@@ -163,9 +165,9 @@ Authoritative supporting records:
 
 - PR #7 (voice-first UI/chat workspace), PR #8 (black/emerald UI), PR #10 (Quick/Auto/Think and voice catalogue), PR #11 (workflow recovery), PR #12 (Phases 4–6), PR #13 (Applications workspace) and PR #14 (responsive workspace) form the current ancestry leading to this branch.
 - PR #9 (risk-based permission engine) was a sibling branch based on the UI branch. Its requirements have now been deliberately reconciled into this active branch through `vice/permission_policy.py`, direct-user-request provenance checks, app-display-name resolution and regression tests. The implementation is safer than a blind cherry-pick: model output cannot self-authorize; browser clicks/typing, desktop input, mutations and unknown operations still require confirmation; all proposals remain subject to PolicyBroker. PR #9 itself remains open/unmerged.
-- All PRs #7–#14 remain open/unmerged at the time this map was created. Do not assume that a feature branch is part of the final release merely because its CI passed.
+- PR #15 remains open, draft and unmerged. Earlier PRs #7–#14 are historical integration inputs; their current review state is not treated as a release criterion. Do not assume a feature branch is part of the final release merely because its CI passed.
 - PR #13 and PR #14 automated validation passed. The integrated branch's latest full validation, [run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911), completed **13/13 jobs successfully**: Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and CycloneDX SBOM, and Windows clean-install/package smoke. The checked Python jobs ran 425 tests (11 environment-dependent skips); the packaged-source regression suite and clean-install import/config smoke passed. Device acceptance remains separate.
-- The current branch starts from PR #14 head and is the integrated completion workspace. It is not a production/release branch.
+- Current branch HEAD is `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; the current branch is the integrated completion workspace tracked by PR #15. It is not a production/release branch.
 
 ## Completion definition
 
