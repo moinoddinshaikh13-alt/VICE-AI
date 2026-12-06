@@ -9,7 +9,7 @@ Implemented:
 - Ambiguous, unsupported, invalid, past and over-365-day expressions rejected.
 - UI preview includes local time, timezone and reminder text; user confirms before save.
 - Reminder text is not interpreted as an action and no workflow is executed.
-- Delivery still depends on the VICE desktop app's existing 10-second poll loop; it is not delivered while VICE is closed.
+- Reminder delivery still depends on the VICE desktop app's existing 10-second poll loop; reminder notifications are not delivered while VICE is closed.
 
 Examples:
 - /remind in 20 minutes | Take a break
@@ -20,4 +20,6 @@ Examples:
 Limitations:
 - Calendar expressions without a timezone suffix use the machine's current local timezone. Add an IANA timezone suffix when a named region's DST rules must be applied.
 - Existing recurring reminders remain fixed-minute intervals.
-- Scheduled multi-step workflows, per-step runtime approvals, durable background execution and missed-run recovery remain later Phase 4 milestones.
+- Saved multi-step workflow definitions now support 1–5 allowlisted steps, manual/one-time/interval schedules, explicit enablement, run-now, per-step PolicyBroker approval and durable task-run history. Saved workflow schedule inputs currently require explicit-offset ISO timestamps; they do not yet accept the reminder parser's IANA natural-language syntax.
+- An opt-in Windows background worker can queue due workflow approvals while the main window is closed, persist pending approvals across restart and show a generic count notification. It never executes workflow actions; the user must reopen VICE and approve each step.
+- Cross-process manual/scheduled overlap guarantees, worker sleep/resume/crash acceptance and complete missed-run recovery remain open.
