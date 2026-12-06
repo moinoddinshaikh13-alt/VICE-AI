@@ -55,7 +55,7 @@ def _validate_runtime(python: Path, expected_version: tuple[int, int] | None = N
     code = (
         "import sys, tkinter; "
         "assert (3, 11) <= sys.version_info[:2] < (3, 15), 'Unsupported Python version'; "
-        "assert sys.argv[1] == 'any' or sys.version_info[:2] == tuple(map(int, sys.argv[1].split('.')), "
+        "assert sys.argv[1] == 'any' or sys.version_info[:2] == tuple(map(int, sys.argv[1].split('.'))), "
         "'Python minor version mismatch'; "
         "print('Python:', sys.version.split()[0]); "
         "print('Tcl/Tk:', tkinter.Tcl().eval('info patchlevel'))"
@@ -115,11 +115,20 @@ def ensure_environment(project_root: Path, local_app_data: Path | None = None) -
     if os.path.lexists(link_path) and not _is_reparse_point(link_path):
         legacy_python = link_path / "Scripts" / "python.exe"
         if not legacy_python.is_file():
-            raise RuntimeError("A real .venv folder exists but has no Scripts\\python.exe. It was left untouched; rename or repair it before retrying.")
-        _validate_runtime(legacy_python)
-        _install_core_requirements(legacy_python, project_root)
-        print("Using the existing per-folder VICE environment; it has been preserved.")
-        return legacy_python
+            backup = next(
+                (project_root / f".venv-incomplete-{index}" for index in range(1000)
+                 if not os.path.lexists(project_root / f".venv-incomplete-{index}")),
+                None,
+            )
+            if backup is None:
+                raise RuntimeError("Could not find a safe name to preserve the incomplete .venv folder.")
+            link_path.rename(backup)
+            print(f"Preserved incomplete local environment as {backup.name}.")
+        else:
+            _validate_runtime(legacy_python)
+            _install_core_requirements(legacy_python, project_root)
+            print("Using the existing per-folder VICE environment; it has been preserved.")
+            return legacy_python
 
     env_path = _shared_environment_path(project_root, local_root)
     _prepare_shared_environment(project_root, env_path)

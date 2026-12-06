@@ -24,7 +24,7 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             requirements.write_text("requests==2.34.2\n", encoding="utf-8")
             first = environment_key(root, Path(sys.executable))
             requirements.write_text("requests==2.34.3\n", encoding="utf-8")
-            second = environment_key(root, Path(os.__file__))
+            second = environment_key(root, Path(sys.executable))
             self.assertNotEqual(first, second)
 
     def test_missing_core_manifest_is_rejected(self):
