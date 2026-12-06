@@ -153,10 +153,15 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "desktop_type_text":
         from .windows_control import type_text
-        value, expected_title = proposal.parameters
+        if len(proposal.parameters) != 4:
+            raise PermissionError("Desktop typing proposal lacks a bound window identity.")
+        value, expected_title, expected_hwnd, expected_pid = proposal.parameters
         if len(value) > 500 or proposal.target != expected_title:
             raise PermissionError("Desktop typing proposal is invalid.")
-        result = type_text(value, expected_title, cancel_event=cancel_event)
+        result = type_text(
+            value, expected_title, expected_hwnd, expected_pid,
+            cancel_event=cancel_event
+        )
         database.log_event(proposal.action_id, "executed", f"typed {len(value)} characters into focused window")
         return result
 
@@ -165,11 +170,18 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if "__WINDOW__" not in proposal.parameters:
             raise PermissionError("Desktop shortcut proposal is invalid.")
         marker = proposal.parameters.index("__WINDOW__")
+        if len(proposal.parameters) != marker + 5 or proposal.parameters[marker + 2] != "__IDENTITY__":
+            raise PermissionError("Desktop shortcut proposal lacks a bound window identity.")
         keys = proposal.parameters[:marker]
         expected_title = proposal.parameters[marker + 1]
+        expected_hwnd = proposal.parameters[marker + 3]
+        expected_pid = proposal.parameters[marker + 4]
         if proposal.target != expected_title:
             raise PermissionError("Desktop shortcut target window is invalid.")
-        result = press_hotkey(keys, expected_title, cancel_event=cancel_event)
+        result = press_hotkey(
+            keys, expected_title, expected_hwnd, expected_pid,
+            cancel_event=cancel_event
+        )
         database.log_event(proposal.action_id, "executed", result)
         return result
 

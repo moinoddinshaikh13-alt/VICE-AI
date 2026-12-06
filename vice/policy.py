@@ -244,11 +244,15 @@ class PolicyBroker:
             raise ValueError("Desktop text must contain 1–500 characters.")
         if not value.isascii():
             raise ValueError("This keyboard adapter currently supports ASCII text only.")
-        from .windows_control import active_window_title
-        title = active_window_title()
-        if not title or title == "Unsupported platform" or title.startswith("Active window title unavailable"):
-            raise PermissionError("VICE cannot identify the active Windows window. Install optional desktop controls first.")
-        return self._create("desktop_type_text", title, [value, title])
+        from .windows_control import active_window_identity
+        identity = active_window_identity()
+        if not identity:
+            raise PermissionError("VICE cannot securely identify the active Windows window. No typing action was proposed.")
+        title = identity["title"]
+        return self._create(
+            "desktop_type_text", title,
+            [value, title, str(identity["hwnd"]), str(identity["pid"])]
+        )
 
     def propose_desktop_hotkey(self, keys):
         allowed = {
@@ -259,11 +263,16 @@ class PolicyBroker:
         normalized = tuple(str(key).lower().strip() for key in keys)
         if normalized not in allowed:
             raise PermissionError("Shortcut is not in VICE's safe keyboard shortcut allowlist.")
-        from .windows_control import active_window_title
-        title = active_window_title()
-        if not title or title == "Unsupported platform" or title.startswith("Active window title unavailable"):
-            raise PermissionError("VICE cannot identify the active Windows window. Install optional desktop controls first.")
-        return self._create("desktop_hotkey", title, [*normalized, "__WINDOW__", title])
+        from .windows_control import active_window_identity
+        identity = active_window_identity()
+        if not identity:
+            raise PermissionError("VICE cannot securely identify the active Windows window. No shortcut was proposed.")
+        title = identity["title"]
+        return self._create(
+            "desktop_hotkey", title,
+            [*normalized, "__WINDOW__", title, "__IDENTITY__",
+             str(identity["hwnd"]), str(identity["pid"])]
+        )
 
     def propose_system_volume(self, percent):
         value = int(percent)
