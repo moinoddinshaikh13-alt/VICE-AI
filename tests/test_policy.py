@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from vice.policy import PolicyBroker
+from vice.permission_policy import confirmation_reason
 from vice.planner import TaskPlanner
 from vice.agent import execute_approved
 from vice.database import initialize
@@ -25,6 +26,27 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(approved.target, "notepad")
         with self.assertRaises(PermissionError):
             self.broker.approve(p.action_id, p.fingerprint)
+
+    def test_pending_approval_view_is_bounded_and_does_not_expose_parameters(self):
+        proposal = self.broker.propose_open("Example App", ["C:\\Apps\\example.exe", "--private-flag"])
+        pending = self.broker.pending_actions()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["action_id"], proposal.action_id)
+        self.assertEqual(pending[0]["operation"], "open_application")
+        self.assertEqual(pending[0]["target"], "Example App")
+        self.assertNotIn("parameters", pending[0])
+        self.broker.approve(proposal.action_id, proposal.fingerprint)
+        self.assertEqual(self.broker.pending_actions(), [])
+
+    def test_confirmation_prompts_explain_common_risk_categories(self):
+        for operation in (
+            "move_file", "recycle_file", "desktop_type_text",
+            "browser_navigate", "browser_allow_domain", "system_brightness",
+        ):
+            with self.subTest(operation=operation):
+                reason = confirmation_reason(operation)
+                self.assertTrue(reason)
+                self.assertNotIn("additional safety check", reason)
 
     def test_emergency_stop_blocks_approval_and_clears_pending(self):
         p = self.broker.propose_open("calculator", ["calc.exe"])

@@ -8,7 +8,7 @@ from vice import database
 from vice.database import initialize, add_message, recent_messages, log_event, data_inventory, delete_data, list_audit_events
 from vice.ai import OllamaClient, OllamaError
 from vice.policy import PolicyBroker
-from vice.permission_policy import is_explicitly_requested, requires_confirmation
+from vice.permission_policy import is_explicitly_requested, requires_confirmation, confirmation_reason
 from vice.agent import execute_approved, search_files
 from vice.browser_automation import BrowserAutomation
 from vice.plan_engine import ConstrainedPlanner
@@ -1100,8 +1100,9 @@ class ViceApp:
             ("Storage", "/storage"), ("Battery", "/battery"),
             ("Network", "/network"), ("Processes", "/processes"),
             ("Reminders", "/reminders"), ("Backups", "/backups"),
-            ("Activity audit", "/audit"), ("Diagnostics", "/diagnostics"),
-            ("Security status", "/security"), ("Voice readiness", "/voice"),
+            ("Activity audit", "/audit"), ("Permissions & safety", "/permissions"),
+            ("Diagnostics", "/diagnostics"), ("Security status", "/security"),
+            ("Voice readiness", "/voice"),
         )
         for label, command in actions:
             menu.add_command(label=label, command=lambda value=command: self._quick_command(value))
@@ -2836,6 +2837,28 @@ class ViceApp:
                 ))
             except Exception as exc:
                 self._append("Vice", f"Security status could not be collected: {type(exc).__name__}: {exc}")
+        elif command == "/permissions":
+            try:
+                pending = self.broker.pending_actions()
+                lines = [
+                    "VICE PERMISSION & SAFETY STATUS",
+                    "=" * 34,
+                    f"Emergency Stop: {'ACTIVE — new actions blocked' if self.broker.emergency_stopped else 'inactive'}",
+                    f"Pending one-time approvals: {len(pending)}",
+                    "Low-impact direct actions may skip a second dialog only when grounded in the user's current request; every action still passes PolicyBroker.",
+                    "File changes, desktop input, window/system changes and external state changes require confirmation.",
+                ]
+                for item in pending:
+                    target = str(item["target"]).replace("\\n", " ").replace("\\r", " ")[:180]
+                    lines.append(
+                        f"  - {item['operation']}: {target} "
+                        f"(expires in about {item['expires_in_seconds']}s)"
+                    )
+                lines.append("Use /security for device/privacy posture and /audit for recent local action events.")
+                lines.append("This status view is local and informational; it does not approve or execute actions.")
+                self._append("Vice", "\\n".join(lines))
+            except Exception as exc:
+                self._append("Vice", f"Permission status unavailable: {type(exc).__name__}: {exc}")
         elif command == "/audit":
             try:
                 limit = int(arg.strip()) if arg.strip() else 50
@@ -3437,6 +3460,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /bluetooth status|enable <number>|disable <number> — inspect and control exact enumerated Bluetooth devices
 /startup status|enable|disable — optional current-user Windows startup registration (off by default)
 /security — read-only local security status; never displays secrets
+/permissions — review action risk rules, pending approvals and Emergency Stop status
 /audit [1-200] — review recent local action-audit events (bounded; details may include paths)
 /data — show row counts for VICE-managed local database data
 /privacy inventory — inventory VICE-managed files; /privacy delete category — delete selected VICE-owned storage after confirmation
@@ -3779,8 +3803,10 @@ New in 0.19.0:
         ):
             approved = messagebox.askyesno(
                 "Vice action approval",
-                f"Approve this single action?\n\n{description}\n\n"
-                "This approval applies only to these exact details and expires after 60 seconds."
+                f"{title}\n\n{description}\n\n"
+                f"Why VICE is asking: {confirmation_reason(proposal.operation)}\n\n"
+                "Approve this single action? This approval applies only to these exact details "
+                "and expires after 60 seconds."
             )
             if not approved:
                 self.broker.reject(proposal.action_id)

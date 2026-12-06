@@ -285,6 +285,23 @@ class PolicyBroker:
             raise ValueError("A valid exact window title is required.")
         return self._create("window_action", value, [action, value])
 
+    def pending_actions(self):
+        """Return bounded, non-secret metadata for currently valid pending approvals."""
+        now = monotonic()
+        pending = []
+        for proposal in tuple(self._pending.values()):
+            remaining = proposal.expires_at - now
+            if remaining <= 0:
+                continue
+            target = " ".join(str(proposal.target).replace("\r", " ").replace("\n", " ").split())
+            pending.append({
+                "action_id": proposal.action_id,
+                "operation": proposal.operation,
+                "target": target[:180],
+                "expires_in_seconds": max(1, int(remaining)),
+            })
+        return pending
+
     def approve(self, action_id, expected_fingerprint):
         if self.emergency_stopped:
             raise PermissionError("Emergency stop is active.")
