@@ -13,7 +13,7 @@ import venv
 
 def requirement_manifests(project_root: Path) -> list[Path]:
     candidates = {project_root / "requirements.txt"}
-    candidates.update(project_root.glob("*-requirements*.txt"))
+    candidates.update(project_root.glob("*requirements*.txt"))
     return sorted((p for p in candidates if p.is_file()), key=lambda p: p.name.casefold())
 
 def dependency_fingerprint(project_root: Path) -> str:

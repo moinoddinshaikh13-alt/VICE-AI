@@ -16,6 +16,11 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             before = dependency_fingerprint(root)
             optional.write_text("vosk==0.3.46\n", encoding="utf-8")
             self.assertNotEqual(before, dependency_fingerprint(root))
+            core = root / "requirements-core.txt"
+            core.write_text("requests==2.34.2\\n", encoding="utf-8")
+            before_core_change = dependency_fingerprint(root)
+            core.write_text("requests==2.34.3\\n", encoding="utf-8")
+            self.assertNotEqual(before_core_change, dependency_fingerprint(root))
 
     def test_environment_key_changes_when_dependency_manifest_changes(self):
         with tempfile.TemporaryDirectory() as directory:
