@@ -221,6 +221,129 @@ def _discover_app_paths():
     return found
 
 
+def _steam_install_roots():
+    """Find the current-user Steam install root without scanning arbitrary disks."""
+    roots = []
+    if sys.platform != "win32":
+        return roots
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            roots.append(winreg.QueryValueEx(key, "SteamPath")[0])
+    except (ImportError, OSError):
+        pass
+    for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+        base = os.environ.get(env_name)
+        if base:
+            candidate = Path(base) / ("Steam" if env_name != "LOCALAPPDATA" else "Programs/Steam")
+            roots.append(str(candidate))
+    unique = []
+    seen = set()
+    for value in roots:
+        candidate = str(value or "").strip()
+        key = ntpath.normcase(ntpath.normpath(candidate))
+        if candidate and key not in seen:
+            seen.add(key)
+            unique.append(candidate)
+    return unique
+
+
+def _parse_steam_library_paths(vdf_text):
+    """Parse bounded library path entries from Steam's libraryfolders.vdf."""
+    text = str(vdf_text or "")[:1024 * 1024]
+    values = re.findall(r'"path"\s*"([^"]{1,500})"', text, re.I)
+    if not values:
+        values = re.findall(r'"(\d+)"\s*"([^"]{1,500})"', text)
+        values = [value for _, value in values]
+    paths = []
+    seen = set()
+    for value in values:
+        candidate = value.replace("\\\\", "\\").strip()
+        key = ntpath.normcase(ntpath.normpath(candidate))
+        if candidate and key not in seen:
+            seen.add(key)
+            paths.append(candidate)
+    return paths
+
+
+def _parse_steam_app_manifest(manifest_name, manifest_text):
+    """Return a validated numeric Steam app ID, display name and install directory."""
+    filename = ntpath.basename(str(manifest_name or ""))
+    app_match = re.fullmatch(r"appmanifest_(\d+)\.acf", filename, re.I)
+    if not app_match:
+        return None
+    text = str(manifest_text or "")[:65536]
+    name_match = re.search(r'"name"\s*"([^"\\r\\n]{1,100})"', text, re.I)
+    directory_match = re.search(r'"installdir"\s*"([^"\\r\\n]{1,260})"', text, re.I)
+    if not name_match or not directory_match:
+        return None
+    name = name_match.group(1).strip()
+    install_dir = directory_match.group(1).strip()
+    if not name or not install_dir or install_dir in {".", ".."}:
+        return None
+    if any(part in install_dir for part in ("/", "\\\\")) or install_dir in {".", ".."}:
+        return None
+    return app_match.group(1), name, install_dir
+
+
+def _discover_steam_apps():
+    """Discover installed Steam games and use only the numeric Steam launch protocol."""
+    if sys.platform != "win32":
+        return {}
+    found = {}
+    for root_text in _steam_install_roots():
+        root = Path(root_text).expanduser()
+        try:
+            if not root.is_dir() or not (root / "steam.exe").is_file():
+                continue
+        except OSError:
+            continue
+        libraries = [root]
+        library_file = root / "steamapps" / "libraryfolders.vdf"
+        try:
+            if library_file.is_file() and library_file.stat().st_size <= 1024 * 1024:
+                libraries.extend(
+                    Path(value).expanduser()
+                    for value in _parse_steam_library_paths(
+                        library_file.read_text(encoding="utf-8", errors="replace")
+                    )
+                )
+        except (OSError, UnicodeError):
+            pass
+        for library in libraries:
+            steamapps = library / "steamapps"
+            common = steamapps / "common"
+            try:
+                if not common.is_dir() or common.is_symlink():
+                    continue
+                manifests = list(steamapps.glob("appmanifest_*.acf"))[:2000]
+            except OSError:
+                continue
+            for manifest in manifests:
+                try:
+                    if manifest.is_symlink() or manifest.stat().st_size > 65536:
+                        continue
+                    parsed = _parse_steam_app_manifest(
+                        manifest.name, manifest.read_text(encoding="utf-8", errors="replace")
+                    )
+                    if not parsed:
+                        continue
+                    app_id, name, install_dir = parsed
+                    install_path = common / install_dir
+                    resolved_common = common.resolve(strict=True)
+                    resolved_install = install_path.resolve(strict=True)
+                    if (
+                        not resolved_install.is_dir()
+                        or install_path.is_symlink()
+                        or resolved_common not in resolved_install.parents
+                    ):
+                        continue
+                    found.setdefault(name.casefold(), [f"steam://rungameid/{app_id}"])
+                except (OSError, RuntimeError, ValueError):
+                    continue
+    return found
+
+
 def _discover_applications_uncached():
     found = {}
     if sys.platform != "win32":
@@ -260,6 +383,10 @@ def _discover_applications_uncached():
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
     found.update({key: [value] for key, value in _discover_app_paths().items()
+                  if key not in found})
+    # Steam game installs are listed only when their manifest and install folder
+    # are present; launch uses the numeric Steam URI, never a guessed executable.
+    found.update({key: value for key, value in _discover_steam_apps().items()
                   if key not in found})
 
     known = {
@@ -323,6 +450,7 @@ def launch_application(command):
         first = values[0].lower()
         if len(values) == 1 and (
             first.endswith(".lnk") or first.startswith("ms-settings:") or first.startswith("shell:")
+            or re.fullmatch(r"steam://rungameid/\d+", first)
         ):
             os.startfile(values[0])
             return None

@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from vice.apps import (
     _command_executable, _is_safe_registered_app, _parse_app_path_entry,
-    _parse_display_icon,
+    _parse_display_icon, _parse_steam_library_paths, _parse_steam_app_manifest,
 )
 
 
@@ -87,6 +87,33 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
             self.assertIsNone(
                 _parse_app_path_entry("Example.exe", r"C:\Apps\example.exe")
             )
+
+
+    def test_parses_steam_library_paths_and_deduplicates(self):
+        vdf = r'"libraryfolders" { "0" { "path" "C:\\Steam" } "1" { "path" "D:\\SteamLibrary" } }'
+        self.assertEqual(
+            _parse_steam_library_paths(vdf),
+            [r"C:\Steam", r"D:\SteamLibrary"],
+        )
+
+    def test_parses_only_valid_steam_app_manifests(self):
+        parsed = _parse_steam_app_manifest(
+            "appmanifest_12345.acf",
+            '"AppState" { "name" "EA SPORTS FC 26" "installdir" "EA SPORTS FC 26" }',
+        )
+        self.assertEqual(parsed, ("12345", "EA SPORTS FC 26", "EA SPORTS FC 26"))
+        self.assertIsNone(
+            _parse_steam_app_manifest(
+                "appmanifest_abc.acf",
+                '"name" "Unknown" "installdir" "Unknown"',
+            )
+        )
+        self.assertIsNone(
+            _parse_steam_app_manifest(
+                "appmanifest_12345.acf",
+                '"name" "Unsafe" "installdir" "..\\\\outside"',
+            )
+        )
 
 
 if __name__ == "__main__":
