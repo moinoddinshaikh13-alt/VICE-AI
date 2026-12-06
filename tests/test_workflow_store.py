@@ -151,6 +151,34 @@ class WorkflowDefinitionStoreTests(unittest.TestCase):
         self.assertTrue(decline_due_workflow(workflow_id))
         self.assertEqual(list_pending_workflows(), [])
 
+    def test_scheduler_does_not_queue_a_workflow_when_another_process_claimed_it(self):
+        from datetime import datetime, timezone, timedelta
+        from vice.workflow_store import (
+            create_workflow_definition, set_workflow_schedule, set_workflow_enabled,
+            claim_due_workflows, list_pending_workflows, get_workflow_definition,
+        )
+        workflow_id = create_workflow_definition(
+            "Race-safe claim", "Queue once only",
+            [{"operation": "search_files", "target": "report"}],
+        )
+        due = datetime.now(timezone.utc) + timedelta(minutes=1)
+        set_workflow_schedule(workflow_id, "once", due.isoformat())
+        set_workflow_enabled(workflow_id, True)
+        # Simulate another process winning the conditional UPDATE after this
+        # process selected the due row. SQLite RAISE(IGNORE) yields rowcount 0.
+        with database._db() as db:
+            db.execute(
+                """CREATE TRIGGER suppress_workflow_claim
+                   BEFORE UPDATE OF pending_approval ON workflow_definitions
+                   WHEN OLD.id = ?
+                   BEGIN SELECT RAISE(IGNORE); END""",
+                (workflow_id,),
+            )
+        queued = claim_due_workflows(due + timedelta(minutes=1))
+        self.assertEqual(queued, [])
+        self.assertEqual(list_pending_workflows(), [])
+        self.assertTrue(get_workflow_definition(workflow_id)["enabled"])
+
     def test_interval_schedule_skips_missed_occurrences_without_burst(self):
         from datetime import datetime, timezone, timedelta
         from vice.workflow_store import (

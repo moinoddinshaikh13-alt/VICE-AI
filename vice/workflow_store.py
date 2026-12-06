@@ -311,17 +311,21 @@ def claim_due_workflows(now=None, limit=10):
                 interval = int(row[6])
                 missed = int((moment - due).total_seconds() // (interval * 60)) + 1
                 next_due = due + timedelta(minutes=interval * missed)
-                db.execute(
+                cursor = db.execute(
                     """UPDATE workflow_definitions
                        SET pending_approval=1,next_run_at=?,updated_at=? WHERE id=? AND pending_approval=0""",
                     (next_due.isoformat(), _now(), int(row[0])),
                 )
             else:
-                db.execute(
+                cursor = db.execute(
                     """UPDATE workflow_definitions
                        SET enabled=0,pending_approval=1,updated_at=? WHERE id=? AND pending_approval=0""",
                     (_now(), int(row[0])),
                 )
+            # Another VICE process may have claimed this due item after our SELECT.
+            # Only return a queue item when this process actually changed the row.
+            if cursor.rowcount != 1:
+                continue
             queued.append({
                 "id": int(row[0]), "name": row[1], "description": row[2],
                 "steps": _validate_workflow_steps(json.loads(row[3])),
