@@ -198,6 +198,30 @@ class WorkflowDefinitionStoreTests(unittest.TestCase):
         self.assertGreater(datetime.fromisoformat(updated["next_run_at"]), now + timedelta(hours=3))
         self.assertTrue(updated["pending_approval"])
 
+    def test_pending_approval_is_recovered_after_application_restart(self):
+        from datetime import datetime, timezone, timedelta
+        from vice.workflow_store import (
+            create_workflow_definition, set_workflow_schedule, set_workflow_enabled,
+            claim_due_workflows, collect_workflows_for_approval, list_pending_workflows,
+        )
+        workflow_id = create_workflow_definition(
+            "Restart recovery", "Queue approval before simulated crash",
+            [{"operation": "search_files", "target": "invoice"}],
+        )
+        due = datetime.now(timezone.utc) + timedelta(minutes=1)
+        set_workflow_schedule(workflow_id, "once", due.isoformat())
+        set_workflow_enabled(workflow_id, True)
+        # Simulate the scheduler claiming the item immediately before a crash.
+        self.assertEqual(
+            [item["id"] for item in claim_due_workflows(due + timedelta(minutes=1))],
+            [workflow_id],
+        )
+        # The restarted UI must surface this persisted pending item instead of
+        # only looking for newly due rows (which would omit pending_approval=1).
+        recovered = collect_workflows_for_approval(due + timedelta(minutes=2))
+        self.assertEqual([item["id"] for item in recovered], [workflow_id])
+        self.assertEqual([item["id"] for item in list_pending_workflows()], [workflow_id])
+
     def test_mark_run_and_delete_definition(self):
         from vice.workflow_store import (
             create_workflow_definition, mark_workflow_definition_run,

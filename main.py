@@ -26,7 +26,7 @@ from vice.memory import remember, list_memories, forget, clear_all, search_memor
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
-from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, claim_due_workflows, list_pending_workflows, decline_due_workflow, mark_workflow_definition_run
+from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, claim_due_workflows, list_pending_workflows, collect_workflows_for_approval, decline_due_workflow, mark_workflow_definition_run
 from vice.workflow_recovery import assess_workflow_recovery
 from vice.workflow_retry import recovery_guidance
 from vice.windows_control import active_window_title
@@ -3855,7 +3855,7 @@ New in 0.19.0:
             or self.broker.emergency_stopped
         ):
             return
-        due = claim_due_workflows(limit=5)
+        due = collect_workflows_for_approval(limit=5)
         for item in due:
             if self.busy:
                 return

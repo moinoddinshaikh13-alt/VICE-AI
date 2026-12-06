@@ -345,6 +345,20 @@ def list_pending_workflows(limit=10):
     return [get_workflow_definition(value) for value in ids]
 
 
+def collect_workflows_for_approval(now=None, limit=5):
+    """Return already-pending approvals first, then atomically claim newly due work.
+
+    Pending items survive an application crash/restart. They are never executed
+    here; the desktop UI must still obtain a fresh user approval before each step.
+    """
+    count = max(1, min(int(limit), 20))
+    pending = list_pending_workflows(count)
+    if len(pending) >= count:
+        return pending
+    newly_due = claim_due_workflows(now=now, limit=count - len(pending))
+    return pending + newly_due
+
+
 def decline_due_workflow(definition_id):
     with database._db() as db:
         cursor = db.execute(
