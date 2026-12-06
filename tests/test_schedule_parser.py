@@ -1,5 +1,6 @@
 import unittest
 from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 from vice.schedule_parser import parse_schedule
 
@@ -34,6 +35,27 @@ class ScheduleParserTests(unittest.TestCase):
         self.assertEqual(result["due_at"], "2026-12-04T03:30:00+00:00")
         with self.assertRaises(ValueError):
             parse_schedule("2026-12-04T09:00:00", self.now)
+
+    def test_explicit_iana_timezone_uses_dst_rules(self):
+        now = datetime(2026, 3, 7, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+        result = parse_schedule("tomorrow at 9am America/New_York", now)
+        self.assertEqual(result["due_at"], "2026-03-08T13:00:00+00:00")
+        self.assertEqual(result["timezone"], "America/New_York")
+        self.assertEqual(result["utc_offset"], "-0400")
+
+    def test_nonexistent_spring_forward_time_is_rejected(self):
+        now = datetime(2026, 3, 7, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            parse_schedule("tomorrow at 2:30am America/New_York", now)
+
+    def test_ambiguous_fall_back_time_requires_explicit_offset(self):
+        now = datetime(2026, 10, 31, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+        with self.assertRaisesRegex(ValueError, "occurs twice"):
+            parse_schedule("tomorrow at 1:30am America/New_York", now)
+
+    def test_unknown_iana_timezone_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unknown IANA timezone"):
+            parse_schedule("tomorrow at 9am Mars/Olympus", self.now)
 
     def test_rejects_past_and_ambiguous_schedules(self):
         for expression in ("today at 7am", "tomorrow", "soon", "in zero minutes", "in 0 hours"):
