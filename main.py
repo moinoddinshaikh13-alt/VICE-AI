@@ -3874,7 +3874,9 @@ New in 0.19.0:
             self._append("Vice", "Usage: /summarize full_path_to_text_file")
             return False
         try:
-            proposal = self.broker.propose_read_file(path_text.strip().strip('"'), self.cfg["search_roots"])
+            proposal = self.broker.propose_read_file(
+                path_text.strip().strip('"'), self.cfg["search_roots"], include_anchors=True
+            )
             content = self._approve_and_execute(
                 proposal, "Read document for local summary",
                 f"Read this file and send its text to your local Ollama model for summarization:\n{proposal.target}\n\nMaximum size: 1 MB. No cloud service is used by this build."

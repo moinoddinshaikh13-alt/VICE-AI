@@ -22,7 +22,9 @@ def extract_document_text(path_text, *, include_anchors=False):
         for page_number, page in enumerate(reader.pages[:100], start=1):
             page_text = page.extract_text() or ""
             if page_text.strip():
-                parts.append(f"[PDF page {page_number}]\n{page_text}")
+                parts.append(
+                    f"[PDF page {page_number}]\n{page_text}" if include_anchors else page_text
+                )
         text = "\n\n".join(parts)
     elif suffix == ".docx":
         try:
@@ -73,9 +75,12 @@ def extract_document_text(path_text, *, include_anchors=False):
         text = "\n".join(parts)
     else:
         raw_text = path.read_text(encoding="utf-8-sig", errors="replace")
-        text = "\n".join(
-            f"[Line {line_number}] {line}"
-            for line_number, line in enumerate(raw_text.splitlines(), start=1)
+        text = (
+            "\n".join(
+                f"[Line {line_number}] {line}"
+                for line_number, line in enumerate(raw_text.splitlines(), start=1)
+            )
+            if include_anchors else raw_text
         )
 
     return text[:MAX_TEXT_CHARS]

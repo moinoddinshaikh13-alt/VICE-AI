@@ -73,7 +73,7 @@ def window_action(action, title, verification_timeout=2.0):
         raise RuntimeError("Install optional desktop extras (install_desktop.bat) for window management.") from exc
     matches = [w for w in pygetwindow.getAllWindows() if (w.title or "") == title]
     if len(matches) != 1:
-        raise RuntimeError("The exact approved window is no longer uniquely available.")
+        raise RuntimeError("The exact approved window is not uniquely available.")
     window = matches[0]
     if action == "minimize":
         window.minimize()
