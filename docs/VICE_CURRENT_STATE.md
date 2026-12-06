@@ -1,6 +1,6 @@
 # VICE current development state
 
-Last updated: 2026-12-06 (branch HEAD `5811f7dfa6d7dcb3ea145edf3d4c862099de4019`; full CI for this HEAD is pending)
+Last updated: 2026-12-06 (application/test HEAD `5811f7dfa6d7dcb3ea145edf3d4c862099de4019`; later commits are documentation-only; full CI for this code HEAD is pending)
 Version: 0.85.0-dev
 Development branch: `feature/phase1-8-integrated-completion`
 
@@ -62,7 +62,6 @@ The latest previously verified full matrix is run [#883](https://github.com/moin
 - Residual browser DNS-rebinding/TOCTOU review, LAN/firewall review, retention/deletion review and independent security assessment.
 - Complete self-control across all panels/settings and operation-specific postcondition evidence for every adapter. Background due-queueing while the main window is closed is implemented as an opt-in worker, but it requires target-Windows startup/shutdown, sleep/resume and crash-recovery acceptance; it does not execute actions.
 - Semantic/vector memory and complete deletion lifecycle; citation-backed multi-source web research, local knowledge base and RAG. Current source citations validate local document anchors only.
-- The opt-in background scheduler worker now survives main-window closure to queue due approvals, but it never executes actions. System tray/minimize-to-tray, worker crash/shutdown lifecycle, sleep/resume acceptance and broader background operation remain incomplete.
 - Physical Android acceptance and optional broader companion features.
 - Electron conversion. The audited desktop UI remains Tkinter; Electron is not part of this test package.
 - Polished Windows installer with upgrade/repair/rollback/uninstall and signed release artifacts.
