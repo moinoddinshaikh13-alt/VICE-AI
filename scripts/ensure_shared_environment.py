@@ -51,15 +51,17 @@ def _same_path(left: Path, right: Path) -> bool:
     except OSError:
         return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
 
-def _validate_runtime(python: Path, expected_version: tuple[int, int]) -> None:
+def _validate_runtime(python: Path, expected_version: tuple[int, int] | None = None) -> None:
     code = (
         "import sys, tkinter; "
-        "assert sys.version_info[:2] == tuple(map(int, sys.argv[1].split('.'))), "
+        "assert (3, 11) <= sys.version_info[:2] < (3, 15), 'Unsupported Python version'; "
+        "assert sys.argv[1] == 'any' or sys.version_info[:2] == tuple(map(int, sys.argv[1].split('.')), "
         "'Python minor version mismatch'; "
         "print('Python:', sys.version.split()[0]); "
         "print('Tcl/Tk:', tkinter.Tcl().eval('info patchlevel'))"
     )
-    subprocess.run([str(python), "-c", code, f"{expected_version[0]}.{expected_version[1]}"], check=True)
+    expected = "any" if expected_version is None else f"{expected_version[0]}.{expected_version[1]}"
+    subprocess.run([str(python), "-c", code, expected], check=True)
 
 def _install_core_requirements(python: Path, project_root: Path) -> None:
     subprocess.run(
@@ -114,7 +116,7 @@ def ensure_environment(project_root: Path, local_app_data: Path | None = None) -
         legacy_python = link_path / "Scripts" / "python.exe"
         if not legacy_python.is_file():
             raise RuntimeError("A real .venv folder exists but has no Scripts\\python.exe. It was left untouched; rename or repair it before retrying.")
-        _validate_runtime(legacy_python, base_version)
+        _validate_runtime(legacy_python)
         _install_core_requirements(legacy_python, project_root)
         print("Using the existing per-folder VICE environment; it has been preserved.")
         return legacy_python

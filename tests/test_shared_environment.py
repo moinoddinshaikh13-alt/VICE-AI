@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
 from scripts.ensure_shared_environment import dependency_fingerprint, environment_key, ensure_environment
@@ -21,7 +22,7 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             root = Path(directory)
             requirements = root / "requirements.txt"
             requirements.write_text("requests==2.34.2\n", encoding="utf-8")
-            first = environment_key(root, Path(os.__file__))
+            first = environment_key(root, Path(sys.executable))
             requirements.write_text("requests==2.34.3\n", encoding="utf-8")
             second = environment_key(root, Path(os.__file__))
             self.assertNotEqual(first, second)

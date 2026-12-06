@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import zipfile
 
@@ -36,6 +37,20 @@ REQUIRED = {
 }
 
 
+def _is_junction(path: Path) -> bool:
+    checker = getattr(path, "is_junction", None)
+    if checker is not None:
+        return checker()
+    if os.name != "nt":
+        return False
+    import ctypes
+    get_attributes = ctypes.windll.kernel32.GetFileAttributesW
+    get_attributes.argtypes = [ctypes.c_wchar_p]
+    get_attributes.restype = ctypes.c_uint32
+    attributes = get_attributes(str(path))
+    return attributes != 0xFFFFFFFF and bool(attributes & 0x400) and bool(attributes & 0x10)
+
+
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -61,19 +76,28 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
         raise ValueError("Package output must be outside the source tree.")
     version = (source / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].strip()
     files: dict[str, bytes] = {}
-    for path in sorted(source.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(source)
-        # This file is generated for each output archive. Do not hash or copy
-        # a stale source-tree manifest into the package before replacing it.
-        if rel.as_posix() == "VICE_RELEASE_MANIFEST.json":
-            continue
-        if excluded(rel):
-            continue
-        if path.is_symlink():
-            raise ValueError(f"Refusing to package symbolic link: {rel}")
-        files[rel.as_posix()] = path.read_bytes()
+    for current, dirnames, filenames in os.walk(source, followlinks=False):
+        current_path = Path(current)
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if not excluded(Path(name))
+            and not (current_path / name).is_symlink()
+            and not _is_junction(current_path / name)
+        )
+        for name in sorted(filenames):
+            path = current_path / name
+            if not path.is_file():
+                continue
+            rel = path.relative_to(source)
+            # This file is generated for each output archive. Do not hash or copy
+            # a stale source-tree manifest into the package before replacing it.
+            if rel.as_posix() == "VICE_RELEASE_MANIFEST.json":
+                continue
+            if excluded(rel):
+                continue
+            if path.is_symlink() or _is_junction(path):
+                raise ValueError(f"Refusing to package symbolic link: {rel}")
+            files[rel.as_posix()] = path.read_bytes()
 
     missing = REQUIRED - files.keys()
     if missing:
