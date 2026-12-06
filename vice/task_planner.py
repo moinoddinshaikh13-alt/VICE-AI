@@ -158,7 +158,7 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
             score = 0.93
         elif target_compact == "fc26" and "fc26" in name_compact:
             score = 0.94
-        elif target_tokens and any(token in name_tokens for token in target_tokens):
+        elif target_tokens and all(token in name_tokens for token in target_tokens):
             # Do not turn "Notepad" into a differently named "Notepad Old" app.
             score = 0.0
         else:
