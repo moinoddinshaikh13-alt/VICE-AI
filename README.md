@@ -277,7 +277,7 @@ To rotate the PC's self-signed TLS certificate, stop the companion service and r
 
 ## Adaptive local models and memory retrieval
 
-Set `fast_model` and `reasoning_model` in `config.json` to model names already installed in your local Ollama instance. VICE checks the local `/api/tags` endpoint and falls back to the configured default when a selected model is unavailable. Both defaults are the same model, so behavior is unchanged until you configure a second local model. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
+Set `fast_model` and `reasoning_model` in `config.json` to models already installed in your local Ollama instance. The example uses `qwen3:4b-instruct-2507-q4_K_M` as the non-thinking Quick model and `qwen3:4b` as the reasoning model. Install or create the configured fast model in Ollama before relying on Quick mode; VICE falls back to the configured default if that optional model is unavailable. VICE checks the local `/api/tags` endpoint and does not download alternate models automatically. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
 
 
 ## Current Phase 1–6 completion boundary
