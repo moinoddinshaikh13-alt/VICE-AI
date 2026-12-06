@@ -41,7 +41,8 @@ class WindowsControlPolicyTests(unittest.TestCase):
             with patch("vice.windows_control.time.monotonic", side_effect=[0, 1]):
                 with self.assertRaises(PermissionError):
                     _require_active_window(
-                        "Untitled - Notepad", 100, 200, timeout_seconds=0
+                        "Untitled - Notepad", timeout_seconds=0,
+                        expected_hwnd=100, expected_pid=200
                     )
 
     def test_partial_window_identity_is_rejected(self):

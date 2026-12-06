@@ -132,7 +132,10 @@ def type_text(text, expected_title, cancel_event=None, *, expected_hwnd=None, ex
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
     gui = _pyautogui()
-    _require_active_window(expected_title, expected_hwnd, expected_pid, cancel_event=cancel_event)
+    _require_active_window(
+        expected_title, cancel_event=cancel_event,
+        expected_hwnd=expected_hwnd, expected_pid=expected_pid
+    )
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Desktop action cancelled before input was sent.")
     gui.write(value, interval=0.015)
@@ -143,9 +146,15 @@ def press_hotkey(keys, expected_title, cancel_event=None, *, expected_hwnd=None,
     normalized = tuple(str(key).lower().strip() for key in keys)
     if normalized not in ALLOWED_HOTKEYS:
         raise PermissionError("That keyboard shortcut is not in VICE's safe shortcut allowlist.")
-    _require_active_window(expected_title, expected_hwnd, expected_pid, cancel_event=cancel_event)
+    _require_active_window(
+        expected_title, cancel_event=cancel_event,
+        expected_hwnd=expected_hwnd, expected_pid=expected_pid
+    )
     gui = _pyautogui()
-    _require_active_window(expected_title, expected_hwnd, expected_pid, cancel_event=cancel_event)
+    _require_active_window(
+        expected_title, cancel_event=cancel_event,
+        expected_hwnd=expected_hwnd, expected_pid=expected_pid
+    )
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Desktop action cancelled before input was sent.")
     if len(normalized) == 1:
