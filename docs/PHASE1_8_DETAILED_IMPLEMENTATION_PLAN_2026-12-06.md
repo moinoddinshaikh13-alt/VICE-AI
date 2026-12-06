@@ -4,8 +4,8 @@
 **Target branch:** `feature/phase1-8-integrated-completion`  
 **PR:** #15 (open, draft, unmerged)  
 **Original plan starting HEAD:** `4f6b55baae5b03cce152b5f1da6af72a4eb1fdd4` (historical).  
-**Latest application/test HEAD:** `efef62fae1b00b7aec8608af931fa1bccb1d6d51`.  
-**Latest fully successful baseline CI:** run #883 passed 13/13 jobs on the preceding commit; current push/PR validation is pending in runs #898/#899.  
+**Latest application/test HEAD:** `0e3af459c25d18b0c255a6e983bd2f74bc68f15a`.  
+**Latest fully successful baseline CI:** run #883 passed 13/13 jobs on the preceding commit; current push/PR validation is pending in runs #900/#901.  
 **Main branch:** remains unchanged; do not merge PR #15 without explicit user authorization.
 
 This plan executes the user's current Phase 1–8 numbering from `VICE_MASTER_ROADMAP.md`. The original architecture and trust boundaries in `VICE_MASTER.md`, the operation checklist in `VICE_TASKS.md`, and the detailed Phase 1–8 integration map remain required inputs. The legacy integration map uses different grouping; its requirements must be mapped, not silently dropped or renumbered.
