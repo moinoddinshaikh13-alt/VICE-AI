@@ -238,5 +238,84 @@ class WorkflowDefinitionStoreTests(unittest.TestCase):
         self.assertIsNone(get_workflow_definition(workflow_id))
 
 
+    def test_saved_scheduled_run_and_approval_consumption_are_atomic(self):
+        from datetime import datetime, timezone, timedelta
+        from vice.workflow_store import (
+            create_workflow_definition, set_workflow_schedule, set_workflow_enabled,
+            claim_due_workflows, begin_saved_workflow, get_workflow_definition,
+        )
+        definition_id = create_workflow_definition(
+            "Atomic scheduled run", "Run only after approval",
+            [{"operation": "search_files", "target": "report"}],
+        )
+        due = datetime.now(timezone.utc) + timedelta(minutes=1)
+        set_workflow_schedule(definition_id, "once", due.isoformat())
+        set_workflow_enabled(definition_id, True)
+        self.assertEqual(
+            [item["id"] for item in claim_due_workflows(due + timedelta(minutes=1))],
+            [definition_id],
+        )
+        run_id = begin_saved_workflow(
+            definition_id, "Scheduled workflow: Atomic scheduled run",
+            max_steps=1, require_pending_approval=True,
+        )
+        saved = get_workflow_definition(definition_id)
+        self.assertFalse(saved["pending_approval"])
+        self.assertEqual(saved["last_run_id"], run_id)
+        self.assertEqual(saved["last_run_at"] is not None, True)
+
+    def test_saved_scheduled_run_rejects_stale_approval_without_creating_run(self):
+        from vice.workflow_store import (
+            create_workflow_definition, begin_saved_workflow, list_workflows,
+        )
+        definition_id = create_workflow_definition(
+            "Stale approval", "Must still be pending",
+            [{"operation": "search_files", "target": "report"}],
+        )
+        before = len(list_workflows())
+        with self.assertRaisesRegex(ValueError, "approval is no longer pending"):
+            begin_saved_workflow(
+                definition_id, "Scheduled workflow: Stale approval",
+                require_pending_approval=True,
+            )
+        self.assertEqual(len(list_workflows()), before)
+
+    def test_saved_run_rolls_back_if_definition_cannot_be_updated(self):
+        from vice.workflow_store import (
+            create_workflow_definition, begin_saved_workflow, list_workflows,
+        )
+        definition_id = create_workflow_definition(
+            "Update failure", "Rollback run insert",
+            [{"operation": "search_files", "target": "report"}],
+        )
+        before = len(list_workflows())
+        with database._db() as db:
+            db.execute(
+                f"""CREATE TRIGGER reject_saved_run_update
+                    BEFORE UPDATE OF last_run_id ON workflow_definitions
+                    WHEN OLD.id = {int(definition_id)}
+                    BEGIN SELECT RAISE(IGNORE); END"""
+            )
+        with self.assertRaisesRegex(ValueError, "approval is no longer pending"):
+            begin_saved_workflow(definition_id, "Saved workflow: Update failure")
+        self.assertEqual(len(list_workflows()), before)
+
+    def test_manual_saved_run_is_recorded_atomically_without_scheduled_approval(self):
+        from vice.workflow_store import (
+            create_workflow_definition, begin_saved_workflow, get_workflow_definition,
+        )
+        definition_id = create_workflow_definition(
+            "Manual run", "Explicit manual execution",
+            [{"operation": "open_app", "target": "Notepad"}],
+        )
+        run_id = begin_saved_workflow(
+            definition_id, "Saved workflow: Manual run",
+            require_pending_approval=False,
+        )
+        saved = get_workflow_definition(definition_id)
+        self.assertEqual(saved["last_run_id"], run_id)
+        self.assertFalse(saved["pending_approval"])
+
+
 if __name__ == "__main__":
     unittest.main()
