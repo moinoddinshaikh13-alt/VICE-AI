@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-06  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited branch HEAD:** `b7f151307dc51972b49115ef85de718154052f0c`  
+**Audited branch:** `feature/phase1-8-integrated-completion`  
 **Latest integrated source commit:** `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
 **Latest successful CI evidence:** browser-proxy runs [#733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [#734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) each passed **13/13 jobs** on source commit `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`. The later Windows UI/app-launch and Faster-Whisper/Vosk integration commit `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` passed **13/13 jobs** in [run #735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141). Current documentation branch HEAD: `b7f151307dc51972b49115ef85de718154052f0c`.  
