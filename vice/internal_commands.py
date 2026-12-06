@@ -35,6 +35,11 @@ def parse_internal_command(request: str):
 
     rules = (
         (r"^(?:please\s+)?(?:open|show|go to)\s+(?:my\s+)?(?:chat|chats|chat history|conversations)$", "open_chats"),
+        (r"^(?:please\s+)?(?:open|show|go to)\s+(?:the\s+)?(?:applications|installed apps|apps)$", "open_applications"),
+        (r"^(?:please\s+)?(?:open|show|go to)\s+(?:the\s+)?(?:voice core|main screen|home screen)$", "open_voice_core"),
+        (r"^(?:please\s+)?(?:close|hide|back from)\s+(?:the\s+)?(?:chats|chat history|conversations)$", "close_chats"),
+        (r"^(?:please\s+)?(?:close|hide|back from)\s+(?:the\s+)?(?:applications|apps)$", "close_applications"),
+        (r"^(?:please\s+)?(?:close|hide)\s+(?:the\s+)?(?:vice )?settings(?: panel| drawer)?$", "close_settings"),
         (r"^(?:please\s+)?(?:(?:open|start|create|make)\s+(?:a\s+)?(?:new\s+)?chat|new chat)$", "new_chat"),
         # Explicitly named VICE/device settings are UI navigation. A plain
         # "open settings" is intentionally left to the Windows app resolver.

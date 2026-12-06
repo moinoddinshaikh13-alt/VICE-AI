@@ -1616,6 +1616,25 @@ class ViceApp:
         elif action == "open_chats":
             self._open_chats()
             self._append("Vice", "Opened your chats.")
+        elif action == "open_applications":
+            self._command("/apps")
+        elif action == "open_voice_core":
+            self._show_voice_core()
+            self._append("Vice", "Returned to Voice Core.")
+        elif action == "close_chats":
+            self._close_chats()
+            self._show_voice_core()
+            self._append("Vice", "Closed the Chats workspace.")
+        elif action == "close_applications":
+            self._close_applications()
+            self._show_voice_core()
+            self._append("Vice", "Closed the Applications workspace.")
+        elif action == "close_settings":
+            if getattr(self, "drawer_visible", False):
+                self._toggle_device_drawer()
+                self._append("Vice", "Closed the settings panel.")
+            else:
+                self._append("Vice", "The settings panel is already closed.")
         elif action == "rename_chat":
             if self.busy:
                 self._append("Vice", "Wait for the current response to finish before renaming this chat.")

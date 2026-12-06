@@ -44,5 +44,33 @@ class InternalCommandTests(unittest.TestCase):
         self.assertEqual(command.value, "")
 
 
+    def test_workspace_navigation_and_close_commands(self):
+        cases = {
+            "open applications": "open_applications",
+            "show installed apps": "open_applications",
+            "go to apps": "open_applications",
+            "open voice core": "open_voice_core",
+            "show home screen": "open_voice_core",
+            "close chats": "close_chats",
+            "hide applications": "close_applications",
+            "close VICE settings": "close_settings",
+            "hide settings panel": "close_settings",
+        }
+        for phrase, expected in cases.items():
+            with self.subTest(phrase=phrase):
+                command = parse_internal_command(phrase)
+                self.assertIsNotNone(command)
+                self.assertEqual(command.action, expected)
+
+    def test_navigation_questions_are_not_executed(self):
+        for phrase in (
+            "How do I open applications?",
+            "What is the Voice Core?",
+            "Why should I close settings?",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(parse_internal_command(phrase))
+
+
 if __name__ == "__main__":
     unittest.main()
