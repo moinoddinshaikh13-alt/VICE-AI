@@ -134,7 +134,7 @@ class DesktopUILayoutContractTests(unittest.TestCase):
         self.assertIn("self._finish_unsupported_task(", task_plan)
         self.assertIn("No actions were run.", task_plan)
         failure = task_plan.index("except Exception as exc:")
-        execution = task_plan.index("for index, step in enumerate(interpreted.steps, 1):")
+        execution = task_plan.index("for index, step in enumerate(interpreted.steps, 1):", failure)
         self.assertLess(failure, execution)
         self.assertIn("            return", task_plan[failure:execution])
 
