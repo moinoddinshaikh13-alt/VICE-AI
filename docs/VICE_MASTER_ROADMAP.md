@@ -2,10 +2,10 @@
 
 **Audit date:** 2026-12-06  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited branch:** `feature/phase1-8-integrated-completion`  
-**Latest integrated source commit:** `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`  
+**Audited application-code commit:** `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest successful CI evidence:** browser-proxy runs [#733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [#734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) each passed **13/13 jobs** on source commit `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`. The later Windows UI/app-launch and Faster-Whisper/Vosk integration commit `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` passed **13/13 jobs** in [run #735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141). Current documentation branch HEAD: `b7f151307dc51972b49115ef85de718154052f0c`.  
+**Latest successful CI evidence:** push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed **13/13 jobs** on application-code commit `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the Phase 1 source + Android debug APK test package.  
+**Latest code change:** `dab8cd7` adds bounded startup-window process-survival verification; `30dbada` adds five regression tests. Shortcut launches without a process handle remain explicitly unverified.  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
 This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
@@ -16,7 +16,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy plus the 2026-12-06 Windows UI/app-launch and Faster-Whisper/Vosk voice sync. Push CI run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) for source commit `ec9cb933715ff4fad30b49d8a27019e5265dbd6d` passed 13/13 jobs, including Windows clean-install/package smoke. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
+**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Faster-Whisper/Vosk voice integration and bounded application-process startup verification. Push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) passed 13/13 jobs on application-code commit `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`, including Windows clean-install/package smoke. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
@@ -256,7 +256,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [x] Launcher/Python selection and optional dependency setup scripts.
 - [x] Clean install-only smoke mode.
 - [x] Source/APK package generation, exclusions for secrets/runtime data, manifest and SHA-256 checksum.
-- [x] Existing CI package gate passed in run #699; the later integrated source/package gate also passed in run #735 (13/13 jobs).
+- [x] Existing CI package gate passed in run #699; the latest integrated source/package gate passed in runs #745 and #746 (13/13 jobs each).
 - [ ] Polished installer with shortcuts, first-run setup and optional components.
 - [ ] Upgrade, repair, rollback, uninstall and reinstall flows preserving user data.
 - [ ] Validate lifecycle on target Windows 10/11.
@@ -268,15 +268,15 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 
 ## Repository and CI audit notes
 
-- Audited branch: `feature/phase1-8-integrated-completion`; integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`; current branch state is tracked by PR #15.
+- Audited branch: `feature/phase1-8-integrated-completion`; audited application-code commit: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; current branch state is tracked by PR #15.
 - PR #15 is open/draft/unmerged; no merge was performed.
 - `main` remains at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
-- Latest integrated source run #735 completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python matrix; Windows SQLCipher/DPAPI/ACL; dependency lock/audit/SBOM; Windows clean-install/package.
+- Latest application-code validation runs #745 (push) and #746 (PR) both completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python 3.11–3.14 matrix; Windows SQLCipher/DPAPI/ACL; dependency audits/SBOMs; Windows clean-install/package.
 - Historical baseline references to runs #699 and #709 remain for chronology; current proxy and integrated-source CI evidence is recorded above and in `docs/PHASE1_TEST_READINESS.md`.
-- `docs/VICE_CURRENT_STATE.md` still identifies itself as version 0.78.0-dev / last updated 2026-11-27 and contains older verification claims; it must be reconciled before release.
+- `docs/VICE_CURRENT_STATE.md` is version 0.85.0-dev and was updated 2026-12-06; its current CI evidence is recorded in the automated-verification section above.
 - `docs/SECURITY_AUDIT.md` is explicitly a 0.53.0-dev static snapshot. Some findings are superseded by later code (for example persistent nonce storage and SQLCipher/encrypted-backup work); it must be refreshed, not treated as the current security verdict.
 - `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` is an integration execution map with a different Phase 1–8 numbering and only partial coverage of the preferred 10-phase order. Use this file as the master phase checklist and keep the old map as implementation history until it is reconciled.
-- Repository audit cross-checked the December 2 run sequence (#606–#734), commit ancestry, current branch tree and successful runs #733–#735. This documentation reconciliation does not replace target-Windows, physical-Android or independent-security acceptance.
+- Repository audit cross-checked the December 2 run sequence (#606–#734), current branch tree and successful runs #745–#746. Documentation-only commits after application-code commit `30dbada` refresh the README, roadmap, current-state record and execution map. Target-Windows, physical-Android and independent-security acceptance remain separate.
 
 ## Immediate remaining-work order
 
