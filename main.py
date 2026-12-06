@@ -1927,7 +1927,7 @@ class ViceApp:
                     f"Answer in {selected_voice_language} unless the user explicitly requests another language."
                 )
             self.root.after(0, self._begin_stream_response)
-            conversation_history = recent_messages(1000, self.pending_conversation_id)
+            conversation_history = recent_messages(124, self.pending_conversation_id)
             if self.cfg.get("conversation_summaries_enabled", False):
                 context_messages = build_conversation_context(
                     conversation_history,

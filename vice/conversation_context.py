@@ -53,9 +53,37 @@ def _message_digest(messages):
     return hashlib.sha256(canonical).hexdigest()
 
 
+def _bounded_prefix(messages, max_chars=18000, max_messages=100):
+    """Select an oldest-first transcript prefix and report exactly how many messages it covers."""
+    budget = max(2000, min(int(max_chars), 30000))
+    selected = []
+    used = 0
+    for message in list(messages or [])[:max(1, min(int(max_messages), 100))]:
+        if not isinstance(message, dict):
+            continue
+        content = str(message.get("content", ""))
+        remaining = budget - used
+        if remaining <= 0:
+            break
+        if len(content) > remaining:
+            if not selected:
+                content = content[:remaining]
+            else:
+                break
+        item = dict(message)
+        item["content"] = content
+        selected.append(item)
+        used += len(content)
+        if used >= budget:
+            break
+    return selected, len(selected)
+
+
 def _generate_summary(messages, client, previous_summary=""):
-    """Summarize transcript data with the local model; return None on invalid output."""
-    bounded = trim_conversation_history(messages, max_chars=18000, max_messages=120)
+    """Summarize a chronological prefix; return (summary, covered_count)."""
+    bounded, covered_count = _bounded_prefix(messages)
+    if not bounded:
+        return None, 0
     payload = {
         "previous_summary": str(previous_summary or "")[:3500],
         "new_messages": bounded,
@@ -74,16 +102,16 @@ def _generate_summary(messages, client, previous_summary=""):
             system,
         )
     except Exception:
-        return None
+        return None, 0
     if not isinstance(result, dict) or set(result) != {"summary"}:
-        return None
+        return None, 0
     summary = result.get("summary")
     if not isinstance(summary, str):
-        return None
+        return None, 0
     summary = summary.strip()
     if not summary:
-        return None
-    return summary[:3500]
+        return None, 0
+    return summary[:3500], covered_count
 
 
 def build_conversation_context(
@@ -137,24 +165,25 @@ def build_conversation_context(
             entry = None
 
     if not summary:
-        summary = _generate_summary(older, client)
-        if not summary:
+        summary, covered = _generate_summary(older, client)
+        if not summary or covered <= 0:
             return trim_conversation_history(
                 items, max_chars=max_chars, max_messages=count + 8
             )
-        covered = len(older)
-        delta = []
+        delta = older[covered:]
         cache[key] = {
             "covered_count": covered,
             "prefix_digest": _message_digest(older[:covered]),
             "summary": summary,
         }
     elif len(delta) >= max(1, int(summary_refresh_messages)):
-        updated = _generate_summary(delta, client, previous_summary=summary)
-        if updated:
+        updated, newly_covered = _generate_summary(
+            delta, client, previous_summary=summary
+        )
+        if updated and newly_covered > 0:
             summary = updated
-            covered = len(older)
-            delta = []
+            covered += newly_covered
+            delta = older[covered:]
             cache[key] = {
                 "covered_count": covered,
                 "prefix_digest": _message_digest(older[:covered]),
