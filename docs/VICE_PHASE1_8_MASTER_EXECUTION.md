@@ -3,8 +3,8 @@
 **Status:** Integrated completion workstream — active  
 **Baseline:** `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1` (PR #14 head)  
 **Execution branch:** `feature/phase1-8-integrated-completion`  
-**Application-code commit under validation:** `617421aeff682d84276d47173c56f947fe9ebefe`  
-**Latest validation:** [push run #769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and [PR run #768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) both passed 13/13 jobs on this application-code commit. PR #15 remains open and unmerged.  
+**Latest application/test commit:** `efef62fae1b00b7aec8608af931fa1bccb1d6d51`  
+**Latest fully successful baseline:** run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed 13/13 jobs on `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Validation of the latest workflow-history fixes is pending in push run [#898](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678095919) and PR run [#899](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678102680); do not mark the current code head green until both finish. PR #15 remains open and unmerged.  
 **Main branch:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; must remain untouched until the user explicitly authorizes a merge.
 
 ## Purpose and source-of-truth rules
@@ -78,7 +78,7 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - [x] Local Ollama chat, streaming response foundations, typo/informal-language handling and direct conversation routing.
 - [x] Follow-up context and bounded recent conversation window.
 - [ ] Validate conversational quality, first-token latency, interruption and memory/context behavior with the configured local models on the target laptop.
-- [ ] Add model-generated summaries for long conversation histories, with chronology and user-visible controls.
+- [~] Optional incremental local-model summaries for long conversation histories now preserve chronology and keep recent messages verbatim, with `/summary` controls. Cache is process-local and regenerated after restart; durable/user-editable summaries remain open.
 - [ ] Improve intent understanding, ambiguity handling, uncertainty, truthful action reporting and recovery from malformed/partial model output.
 - [ ] Ensure chat remains conversational for ordinary questions and does not turn every sentence into a tool/task plan.
 - [ ] Regression-test prompt injection and untrusted content boundaries across chat, documents, web pages and task plans.
@@ -98,7 +98,8 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - [x] Piper-first TTS with Windows fallback and English/Hindi/Malayalam/Marathi/Telugu voice profiles.
 - [x] Android explicit offline system-TTS Speak/Stop controls.
 - [ ] Validate Windows microphone lifecycle, wake-word accuracy/false triggers, model installation, audio-device removal/reconnect, permissions and TTS driver recovery.
-- [ ] Add optional local streaming/partial STT (evaluate Faster-Whisper behind an adapter), retaining Vosk fallback and explicit model-install consent.
+- [x] Add Faster-Whisper push-to-talk with model caching, language/prompt configuration and CUDA-to-CPU fallback, retaining Vosk fallback and explicit model setup.
+- [~] Add continuous streaming/partial STT and robust barge-in; push-to-talk is implemented, but continuous turn-taking remains incomplete.
 - [ ] Align STT language selection/detection with supported languages; validate mixed-language and language-switch behavior.
 - [ ] Implement robust barge-in, stop while speaking, clean listening/thinking/speaking/interrupted states and no microphone/TTS race.
 - [ ] Validate voice selection, speed/style/language persistence, previews, fallback, voice commands and pitch only where the selected engine supports it.
@@ -111,7 +112,7 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - [ ] Make VICE reliably control its own interface: navigate workspaces, open/close panels, manage chats, change settings/modes/voices, control listening/speaking and report state.
 - [x] Reconcile PR #9's risk-based permission engine into the active Phase 1–8 branch with provenance-aware direct-action checks; do not blindly cherry-pick the sibling branch.
 - [x] Keep action proposals on PolicyBroker with approval fingerprints, expiry, one-time use, audit evidence and Emergency Stop. Directly requested low-impact read-only actions may skip a redundant second dialog; mutations, desktop input, browser interactions, external submissions, ambiguous targets and unknown operations still require confirmation.
-- [ ] Add a permission/status dashboard and clear user-visible explanation of why an action requires approval.
+- [x] Add a read-only Permissions & Safety status view with bounded pending-approval metadata and risk-specific approval explanations; the view cannot approve or execute actions.
 - [ ] Test voice-driven self-control, UI race conditions, stale controls, focus changes, emergency stop and attempts to bypass policy.
 
 ### Phase 6 — Advanced computer control and computer-use capabilities
@@ -121,7 +122,7 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - [x] Window inventory/control, monitor tiling, screenshots/OCR and optional local vision foundations.
 - [x] Isolated Playwright browser workflow with bounded inspection and separately approved safe actions.
 - [~] Spawned-process launch verification now checks survival over a bounded startup window; shortcut launches without a process handle are explicitly unverified. Five regression tests cover this helper. End-to-end Notepad launch and Windows shortcut/Start Menu behavior still require target-PC acceptance.
-- [ ] Add operation-specific postcondition evidence for app launch, browser actions, window/desktop actions and file operations.
+- [~] Add operation-specific postcondition evidence across every adapter. Current coverage includes bounded spawned-process survival checks, explicit unverified ShellExecute results, exact-window-bound desktop input, and selected window/brightness readback; browser/file/app completeness remains.
 - [ ] Complete stale workflow detection, state inspection and safe recovery proposals; no blind replay.
 - [ ] Validate browser security boundaries, DNS pinning/rebinding/redirect handling, prompt injection, download restrictions and sensitive-field protection.
 - [ ] Validate Windows focus, keyboard safety, Recycle Bin, Wi-Fi/Bluetooth, brightness, volume, multi-monitor and mixed-DPI behavior on actual hardware.
@@ -130,6 +131,7 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 ### Phase 7 — Long-term memory and personalization
 
 - [x] Explicit local memory CRUD, delete-one/delete-all confirmation and lexical recall foundations.
+- [x] Explicit memory content editing/category correction through `/edit-memory` and `/memories` controls.
 - [x] Optional local-model relevance reranking (not vector embeddings).
 - [ ] Design and implement durable local semantic/vector memory only with encryption, deletion, export, backup and retention lifecycle defined first.
 - [ ] Add long-term conversation/project summaries and reliable recall across sessions.
@@ -143,13 +145,15 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - [x] Constrained task planning, per-action approvals, task history and review-only recovery foundations.
 - [x] One-time/recurring reminder foundations and natural-language one-time schedule parsing.
 - [x] Local calendar `.ics` and unsent email `.eml` export foundations.
-- [ ] Complete natural-language scheduled workflow parsing with timezone/DST handling, ambiguity clarification, bounded preview and explicit save/enable consent.
-- [ ] Implement persisted user-owned multi-step workflow definitions with bounded steps and approved operation allowlist.
+- [~] Reminder parsing supports explicit IANA timezone/DST rules and rejects ambiguous/nonexistent wall times; saved workflow schedules use explicit-offset ISO timestamps rather than natural-language IANA recurrence expressions.
+- [x] Persist user-owned multi-step workflow definitions with 1–5 bounded steps and an explicit operation allowlist; unsupported/sensitive operations and unknown fields are rejected.
 - [x] Add edit, pause, resume, cancel and status controls for recurring reminders; paused reminders are excluded from due claims, edits require confirmation, and overdue schedules resume at now + interval rather than replaying missed occurrences.
-- [ ] Add run-now controls and richer multi-step workflow execution-history controls.
-- [ ] Add per-step execution-time approval, fresh target/state validation, durable run IDs, overlap prevention, idempotency and partial-completion handling.
-- [ ] Add opt-in Windows per-user background scheduler with pause-all, emergency-stop, status, uninstall cleanup and missed-run recovery without burst replay or privilege elevation.
-- [ ] Support safe execution when the VICE window is closed, with clear distinction between the app UI, background worker and startup lifecycle.
+- [x] Add `/workflow run id` run-now and task-run IDs/history linkage; richer edit and execution-history controls remain.
+- [x] Per-step PolicyBroker approval and durable run IDs; saved-workflow run creation consumes scheduled approval atomically, and task execution stops when run/step history cannot be persisted.
+- [~] Cross-process overlap/idempotency and fresh target/state validation for every adapter remain.
+- [x] Add opt-in current-user Windows background queue worker, sign-in registration, single-instance mutex, pause/master switches, generic due-count notifications and restart-persistent approvals. The worker only queues; it never executes actions.
+- [~] Validate background worker shutdown/crash recovery, sleep/resume, uninstall cleanup and Emergency Stop coordination on target Windows.
+- [x] Support due-approval queueing while the VICE window is closed through the opt-in worker; actions still require reopening VICE and approving each step. System tray/minimize-to-tray and full background task execution are not implemented.
 - [ ] Improve document creation/editing with previews, bounded inputs and no-overwrite defaults.
 - [ ] Add external email/calendar/application providers only after OAuth scope minimization, encrypted token storage, revocation, audit, idempotency and explicit send/write approval are designed.
 - [ ] Test sleep/resume, restart, timezone/DST changes, clock changes, network loss, revoked credentials, partial writes, cancellation and crash recovery.
@@ -180,8 +184,8 @@ The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-0
 - PR #7 (voice-first UI/chat workspace), PR #8 (black/emerald UI), PR #10 (Quick/Auto/Think and voice catalogue), PR #11 (workflow recovery), PR #12 (Phases 4–6), PR #13 (Applications workspace) and PR #14 (responsive workspace) form the current ancestry leading to this branch.
 - PR #9 (risk-based permission engine) was a sibling branch based on the UI branch. Its requirements have now been deliberately reconciled into this active branch through `vice/permission_policy.py`, direct-user-request provenance checks, app-display-name resolution and regression tests. The implementation is safer than a blind cherry-pick: model output cannot self-authorize; browser clicks/typing, desktop input, mutations and unknown operations still require confirmation; all proposals remain subject to PolicyBroker. PR #9 itself remains open/unmerged.
 - PR #15 remains open, draft and unmerged. Earlier PRs #7–#14 are historical integration inputs; their current review state is not treated as a release criterion. Do not assume a feature branch is part of the final release merely because its CI passed.
-- PR #13 and PR #14 automated validation passed. Latest application-code HEAD `617421aeff682d84276d47173c56f947fe9ebefe` passed push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900), **13/13 jobs each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke. Device acceptance remains separate.
-- Current application-code HEAD is `617421aeff682d84276d47173c56f947fe9ebefe`; the current branch is the integrated completion workspace tracked by PR #15. It is not a production/release branch.
+- PR #13 and PR #14 automated validation passed. The latest fully successful full matrix is run #883 (13/13 jobs) on commit `bc16e92219cc4fd8761e73548aaf61a802942d0a`. Current application/test HEAD is `efef62fae1b00b7aec8608af931fa1bccb1d6d51`; push/PR runs #898/#899 are pending. The latest changes add atomic saved-workflow run/approval transitions and fail-closed execution-history handling. Device acceptance remains separate.
+- The current branch is the integrated completion workspace tracked by PR #15. It remains a supervised development branch, not a production/release branch.
 
 ## Completion definition
 
