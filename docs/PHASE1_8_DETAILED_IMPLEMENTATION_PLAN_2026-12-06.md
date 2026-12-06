@@ -3,11 +3,27 @@
 **Prepared:** 2026-12-06  
 **Target branch:** `feature/phase1-8-integrated-completion`  
 **PR:** #15 (open, draft, unmerged)  
-**Verified starting HEAD:** `4f6b55baae5b03cce152b5f1da6af72a4eb1fdd4`  
-**Baseline CI:** push run #775 and PR run #774 both passed 13/13 jobs on the verified HEAD.  
-**Main branch:** must remain untouched; do not merge PR #15 without explicit user authorization.
+**Original plan starting HEAD:** `4f6b55baae5b03cce152b5f1da6af72a4eb1fdd4` (historical).  
+**Latest application/test HEAD:** `efef62fae1b00b7aec8608af931fa1bccb1d6d51`.  
+**Latest fully successful baseline CI:** run #883 passed 13/13 jobs on the preceding commit; current push/PR validation is pending in runs #898/#899.  
+**Main branch:** remains unchanged; do not merge PR #15 without explicit user authorization.
 
 This plan executes the user's current Phase 1–8 numbering from `VICE_MASTER_ROADMAP.md`. The original architecture and trust boundaries in `VICE_MASTER.md`, the operation checklist in `VICE_TASKS.md`, and the detailed Phase 1–8 integration map remain required inputs. The legacy integration map uses different grouping; its requirements must be mapped, not silently dropped or renumbered.
+
+## Current progress reconciliation — 2026-12-06
+
+This section supersedes the initial execution queue below where a task has since been implemented. The canonical item-by-item status remains in `docs/VICE_MASTER_ROADMAP.md`.
+
+- Phase 1: the December 6 application/voice/scroll fixes, expanded app inventory, BUG-011–013 regressions and approval/security foundations are in source. Target-Windows GUI/audio/app-launch acceptance, File Management Settings clarification, residual LAN/privacy review and independent security assessment remain.
+- Phase 2: incremental local-model conversation summaries with chronology and `/summary` controls now exist; the cache is process-local and regenerated after restart. Model quality and adversarial prompt-injection testing remain.
+- Phase 3: Faster-Whisper push-to-talk, Vosk fallback/wake word, adaptive VAD and local TTS foundations exist. Continuous streaming STT, robust barge-in and live audio/multilingual acceptance remain.
+- Phase 4: the read-only Permissions & Safety view and risk-specific approval explanations exist; full VICE self-control and postcondition evidence across every adapter remain.
+- Phase 5: explicit memory CRUD, editing/category correction and optional local-model reranking exist. Durable semantic/vector memory and complete derived-data deletion lifecycle remain.
+- Phase 6: bounded saved workflow definitions, manual/one-time/interval schedules, run-now, per-step PolicyBroker approvals, durable run history and an opt-in Windows background queue worker now exist. The worker only queues approvals; it never executes actions. Saved-run creation/approval consumption is atomic and task execution stops when run/step history cannot be persisted. Cross-process overlap/idempotency and worker lifecycle acceptance remain.
+- Phase 7: bounded web/document retrieval and local-document source anchors exist. Citation-backed multi-source research, local knowledge indexing and RAG remain.
+- Phase 8: read-only system reports and approved Windows controls have source/tests; selected window/brightness postconditions exist. Real adapter, mixed-DPI, battery, wireless, monitor and system-control acceptance on the HP Victus remains.
+
+No target-device installation or supervised hardware acceptance has been performed in this workstream. Do not treat the green baseline CI as proof of hardware behavior or release readiness.
 
 ## 1. Non-negotiable engineering rules
 
