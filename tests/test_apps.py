@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from vice.apps import verify_process_launch
+from vice.apps import launch_result_is_process_verified, verify_process_launch
 
 
 class VerifyProcessLaunchTests(unittest.TestCase):
@@ -46,6 +46,28 @@ class VerifyProcessLaunchTests(unittest.TestCase):
                 return None
 
         self.assertTrue(verify_process_launch(RunningProcess(), wait_seconds=0))
+
+
+class LaunchResultEvidenceTests(unittest.TestCase):
+    def test_process_survival_is_accepted_as_process_level_evidence(self):
+        self.assertTrue(
+            launch_result_is_process_verified(
+                "Application launch verified at process level: Notepad"
+            )
+        )
+
+    def test_shell_execute_acceptance_is_not_completed_verification(self):
+        self.assertFalse(
+            launch_result_is_process_verified(
+                "Windows accepted the launch request for WhatsApp; "
+                "VICE cannot independently confirm that its window appeared."
+            )
+        )
+
+    def test_empty_or_unexpected_result_is_not_verification(self):
+        self.assertFalse(launch_result_is_process_verified(""))
+        self.assertFalse(launch_result_is_process_verified(None))
+        self.assertFalse(launch_result_is_process_verified("Opened successfully"))
 
 
 if __name__ == "__main__":

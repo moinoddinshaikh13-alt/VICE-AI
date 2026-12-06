@@ -274,6 +274,11 @@ def launch_application(command):
     return subprocess.Popen(values, shell=False)
 
 
+def launch_result_is_process_verified(result):
+    """Only a surviving spawned process counts as process-level launch evidence."""
+    return str(result or "").startswith("Application launch verified at process level:")
+
+
 def verify_process_launch(process, wait_seconds=0.8):
     """
     Check that a spawned process survives a short startup window.

@@ -15,7 +15,7 @@ from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, TaskStep,
                                 looks_like_action_request, is_simple_app_launch_request,
                                 resolve_explicit_app_launch)
-from vice.apps import discover_applications
+from vice.apps import discover_applications, launch_result_is_process_verified
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
 from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
 from vice.wakeword import WakeWordListener, WakeWordUnavailable
@@ -3848,7 +3848,10 @@ New in 0.19.0:
         )
         if result:
             self._append("Vice", result)
-            return True
+            # A ShellExecute request with no observable process is not a
+            # completed workflow step. Keep the honest result visible, but
+            # leave the workflow in needs_attention rather than false success.
+            return launch_result_is_process_verified(result)
         return False
 
     def _open_web(self, url):
