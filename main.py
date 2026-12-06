@@ -2245,6 +2245,7 @@ class ViceApp:
             self._append("Vice", f"Unsupported planned operation: {step.operation}")
             return False
         except Exception as exc:
+            self._last_action_error = f"{type(exc).__name__}: {exc}"
             self._append("Vice", f"Could not prepare {step.operation}: {exc}")
             return False
 

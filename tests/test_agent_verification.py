@@ -127,5 +127,26 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
                 execute_approved(self.proposal())
 
 
+class DesktopApprovalIdentityTests(unittest.TestCase):
+    def test_legacy_typing_proposal_without_window_identity_is_rejected(self):
+        proposal = ActionProposal(
+            action_id="legacy-type", operation="desktop_type_text",
+            target="Notepad", parameters=("hello", "Notepad"),
+            fingerprint="legacy", expires_at=9999999999,
+        )
+        with self.assertRaisesRegex(PermissionError, "bound window identity"):
+            execute_approved(proposal)
+
+    def test_legacy_hotkey_proposal_without_window_identity_is_rejected(self):
+        proposal = ActionProposal(
+            action_id="legacy-hotkey", operation="desktop_hotkey",
+            target="Notepad",
+            parameters=("ctrl", "s", "__WINDOW__", "Notepad"),
+            fingerprint="legacy", expires_at=9999999999,
+        )
+        with self.assertRaisesRegex(PermissionError, "bound window identity"):
+            execute_approved(proposal)
+
+
 if __name__ == "__main__":
     unittest.main()

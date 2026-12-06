@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 from vice.policy import PolicyBroker
-from vice.permission_policy import confirmation_reason
+from vice.permission_policy import CONFIRMATION_REQUIRED, confirmation_reason
 from vice.planner import TaskPlanner
 from vice.agent import execute_approved
 from vice.database import initialize
@@ -47,6 +47,30 @@ class PolicyTests(unittest.TestCase):
                 reason = confirmation_reason(operation)
                 self.assertTrue(reason)
                 self.assertNotIn("additional safety check", reason)
+
+    def test_every_confirmation_required_operation_has_specific_reason(self):
+        for operation in CONFIRMATION_REQUIRED:
+            with self.subTest(operation=operation):
+                reason = confirmation_reason(operation)
+                self.assertTrue(reason)
+                self.assertNotEqual(reason, "This action needs an additional safety check.")
+
+    def test_desktop_proposals_bind_exact_foreground_window_identity(self):
+        identity = {"title": "Untitled - Notepad", "hwnd": 100, "pid": 200}
+        with patch("vice.windows_control.active_window_identity", return_value=identity):
+            typing = self.broker.propose_desktop_type("hello")
+            hotkey = self.broker.propose_desktop_hotkey(("ctrl", "s"))
+        self.assertEqual(typing.target, identity["title"])
+        self.assertEqual(typing.parameters, ("hello", identity["title"], "100", "200"))
+        self.assertEqual(
+            hotkey.parameters,
+            ("ctrl", "s", "__WINDOW__", identity["title"], "__IDENTITY__", "100", "200"),
+        )
+
+    def test_desktop_proposal_fails_closed_without_window_identity(self):
+        with patch("vice.windows_control.active_window_identity", return_value=None):
+            with self.assertRaisesRegex(PermissionError, "cannot securely identify"):
+                self.broker.propose_desktop_type("hello")
 
     def test_emergency_stop_blocks_approval_and_clears_pending(self):
         p = self.broker.propose_open("calculator", ["calc.exe"])
