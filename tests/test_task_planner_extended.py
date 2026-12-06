@@ -128,5 +128,37 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(result.steps[0].operation, "recycle_file")
 
 
+    def test_understands_colloquial_and_partially_transcribed_launch_requests(self):
+        from vice.task_planner import (
+            is_simple_app_launch_request, looks_like_action_request,
+            resolve_explicit_app_launch,
+        )
+        cases = (
+            ("can u opne whatsap", ["WhatsApp", "Telegram"], "WhatsApp"),
+            ("open the chrome browser", ["Google Chrome", "Microsoft Edge"], "Google Chrome"),
+            ("open whats", ["WhatsApp", "Telegram"], "WhatsApp"),
+            ("open recy bin", ["Recycle Bin", "Downloads"], "Recycle Bin"),
+        )
+        for request, inventory, expected in cases:
+            with self.subTest(request=request):
+                self.assertTrue(looks_like_action_request(request))
+                self.assertTrue(is_simple_app_launch_request(request))
+                self.assertEqual(
+                    resolve_explicit_app_launch(request, inventory), expected
+                )
+
+    def test_partial_prefix_does_not_override_ambiguous_inventory(self):
+        from vice.task_planner import resolve_explicit_app_launch
+        self.assertIsNone(
+            resolve_explicit_app_launch(
+                "open whats", ["WhatsApp", "WhatsApp Beta", "Telegram"]
+            )
+        )
+
+    def test_explanatory_questions_with_typos_are_not_actions(self):
+        from vice.task_planner import looks_like_action_request
+        self.assertFalse(looks_like_action_request("how do i opne chrome"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -24,13 +24,13 @@ _ACTION_VERBS = (
     "make", "recycle", "type", "press", "click", "visit", "go",
 )
 _ACTION_PREFIX = re.compile(
-    r"^\s*(?:(?:please|can\s+you|could\s+you|would\s+you|"
+    r"^\s*(?:(?:please|can\s+(?:you|u)|could\s+(?:you|u)|would\s+(?:you|u)|"
     r"i\s+want\s+to|i\s+need\s+to|i\s+want\s+you\s+to|"
     r"i\s+need\s+you\s+to|help\s+me)\s+)*([a-z]{3,})\b",
     re.I,
 )
 _ACTION_LEAD = re.compile(
-    r"^\s*(?:(?:please|can you|could you|would you|i want to|i need to|"
+    r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u)|i want to|i need to|"
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
     r"copy|move|rename|create|make|recycle|type|press|click|visit|go to)\b",
@@ -77,7 +77,7 @@ def looks_like_action_request(request: str) -> bool:
 
 
 _DIRECT_APP_LAUNCH = __import__("re").compile(
-    r"^\s*(?:(?:please|can you|could you|would you)\s+)*"
+    r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u))\s+)*"
     r"(?:open|launch|start)\s+(.+?)\s*[.!?]*\s*$",
     __import__("re").I,
 )
@@ -123,6 +123,7 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
     lowered = re.sub(r"\s+", " ", target.casefold()).strip()
     aliases = {
         "the thing where deleted files go": "recycle bin",
+        "thing where deleted files go": "recycle bin",
         "where deleted files go": "recycle bin",
         "deleted files": "recycle bin",
         "trash": "recycle bin",
@@ -131,6 +132,12 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         "windows setting": "windows settings",
     }
     target = aliases.get(lowered, target)
+    target = re.sub(r"^(?:the|my|a|an)\s+", "", str(target), flags=re.I).strip()
+    target = re.sub(
+        r"\s+(?:app|application|program|browser|desktop|launcher|software)$",
+        "", target, flags=re.I
+    ).strip()
+    target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
     names = [str(name).strip() for name in (available_app_names or []) if str(name).strip()]
     exact = [name for name in names if name.casefold() == target.casefold()]
     if len(exact) == 1:
@@ -158,6 +165,15 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
             score = 0.93
         elif target_compact == "fc26" and "fc26" in name_compact:
             score = 0.94
+        elif (target_tokens and len(target_tokens) <= len(name_tokens)
+              and all(
+                  len(token) >= 4
+                  and name_tokens[-len(target_tokens) + offset].startswith(token)
+                  for offset, token in enumerate(target_tokens)
+              )):
+            # Partial ASR tokens may still identify a unique installed app.
+            # Prefix matching is deliberately limited to four-character tokens.
+            score = 0.91
         elif target_tokens and all(token in name_tokens for token in target_tokens):
             # Do not turn "Notepad" into a differently named "Notepad Old" app.
             score = 0.0
