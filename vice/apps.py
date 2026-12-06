@@ -1,5 +1,6 @@
 """Safe local application discovery and launch helpers for Windows."""
 import json
+import ntpath
 import os
 import re
 import shutil
@@ -83,6 +84,41 @@ def _parse_display_icon(value):
         return None
 
 
+def _command_executable(value):
+    """Extract only the executable token from a registered Windows command."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.startswith('"'):
+        closing = raw.find('"', 1)
+        if closing < 0:
+            return None
+        candidate = raw[1:closing]
+    else:
+        match = re.match(r"^(.+?\.exe)(?:\s|$)", raw, re.I)
+        if not match:
+            return None
+        candidate = match.group(1).strip()
+    return os.path.expandvars(candidate)
+
+
+def _is_safe_registered_app(display_name, executable, uninstall_commands=()):
+    """Reject registry entries whose icon points at an uninstaller/registered uninstall command."""
+    name = str(display_name or "").strip()
+    target = str(executable or "").strip()
+    if not name or len(name) > 100 or not target:
+        return False
+    basename = ntpath.basename(target).casefold()
+    if re.fullmatch(r"(?:unins\d*|uninstall(?:er)?|uninst)\.exe", basename):
+        return False
+    target_key = ntpath.normcase(ntpath.normpath(target))
+    for command in uninstall_commands or ():
+        command_exe = _command_executable(command)
+        if command_exe and ntpath.normcase(ntpath.normpath(command_exe)) == target_key:
+            return False
+    return True
+
+
 def _discover_registry_apps():
     """Discover desktop programs whose registered executable is exposed in DisplayIcon."""
     if sys.platform != "win32":
@@ -111,8 +147,16 @@ def _discover_registry_apps():
                         with winreg.OpenKey(root, sub_name) as item:
                             display_name = str(winreg.QueryValueEx(item, "DisplayName")[0]).strip()
                             display_icon = winreg.QueryValueEx(item, "DisplayIcon")[0]
+                            uninstall_commands = []
+                            for value_name in ("UninstallString", "QuietUninstallString"):
+                                try:
+                                    uninstall_commands.append(winreg.QueryValueEx(item, value_name)[0])
+                                except OSError:
+                                    continue
                         executable = _parse_display_icon(display_icon)
-                        if display_name and len(display_name) <= 100 and executable:
+                        if executable and _is_safe_registered_app(
+                            display_name, executable, uninstall_commands
+                        ):
                             found.setdefault(display_name.casefold(), [executable])
                     except (OSError, ValueError, TypeError):
                         continue
