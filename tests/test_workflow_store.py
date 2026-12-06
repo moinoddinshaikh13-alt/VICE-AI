@@ -168,11 +168,10 @@ class WorkflowDefinitionStoreTests(unittest.TestCase):
         # process selected the due row. SQLite RAISE(IGNORE) yields rowcount 0.
         with database._db() as db:
             db.execute(
-                """CREATE TRIGGER suppress_workflow_claim
-                   BEFORE UPDATE OF pending_approval ON workflow_definitions
-                   WHEN OLD.id = ?
-                   BEGIN SELECT RAISE(IGNORE); END""",
-                (workflow_id,),
+                f"""CREATE TRIGGER suppress_workflow_claim
+                    BEFORE UPDATE OF pending_approval ON workflow_definitions
+                    WHEN OLD.id = {int(workflow_id)}
+                    BEGIN SELECT RAISE(IGNORE); END"""
             )
         queued = claim_due_workflows(due + timedelta(minutes=1))
         self.assertEqual(queued, [])
