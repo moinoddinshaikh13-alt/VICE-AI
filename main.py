@@ -2026,6 +2026,25 @@ class ViceApp:
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
+    def _abort_task_after_history_error(self, message, status="failed"):
+        """Stop a plan when its durable execution evidence cannot be maintained."""
+        run_id = self.active_workflow_id
+        if run_id:
+            try:
+                finish_workflow(run_id, status, str(message)[:2000])
+            except Exception:
+                # The database may be unavailable; never continue actions merely
+                # because the failure status itself could not be persisted.
+                pass
+        self.active_workflow_id = None
+        self._append("Vice", message)
+        self.busy = False
+        self._set_send_button_state("normal")
+        self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+        if self.wake_enabled:
+            self.root.after(500, self._start_wakeword)
+
     def _finish_task_plan(self, interpreted):
         self.busy = True
         self._set_send_button_state("disabled")
@@ -2090,8 +2109,12 @@ class ViceApp:
             try:
                 if self.active_workflow_id:
                     record_step(self.active_workflow_id, step.operation, history_target, "proposed")
-            except Exception:
-                pass
+            except Exception as exc:
+                self._abort_task_after_history_error(
+                    f"VICE could not persist the proposed step ({type(exc).__name__}). No action was run.",
+                    status="failed",
+                )
+                return
             explicitly_requested = is_explicitly_requested(
                 self.pending_user_request, step.operation, step.target
             )
@@ -2129,8 +2152,14 @@ class ViceApp:
                         result_summary,
                         action_error if not completed else ""
                     )
-            except Exception:
-                pass
+            except Exception as exc:
+                self._abort_task_after_history_error(
+                    f"VICE could not persist the result for step {index} ({type(exc).__name__}). "
+                    "The action may already have completed; remaining steps were cancelled. "
+                    "Inspect the real target state before retrying.",
+                    status="needs_attention",
+                )
+                return
             if not completed:
                 self._append("Vice", "This step was rejected, failed, or could not be verified. Remaining steps were cancelled.")
                 if self.active_workflow_id:
