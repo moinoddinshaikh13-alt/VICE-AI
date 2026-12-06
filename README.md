@@ -29,9 +29,10 @@ The launcher creates `.venv`, installs the pinned dependencies (including TLS su
 If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
-- Run `setup_voice_model.bat` after the desktop environment is installed. It installs optional offline speech packages and downloads a small English Vosk model once (internet required for this setup step).
-- Restart Vice, then use **Listen** for a configurable push-to-talk capture or **Speak reply** for queued offline text-to-speech. **Stop speech** interrupts playback.
-- The optional “Vice” wake-word listener is OFF by default and requires a separate explicit toggle. It continuously samples the microphone only while enabled; see the 0.8.0 section below.
+- Run `setup_voice_model.bat` after the desktop environment is installed. It installs the optional voice packages, including Faster-Whisper, and downloads the small English Vosk model used for wake-word detection and fallback recognition.
+- Push-to-talk prefers the cached Faster-Whisper multilingual `small` model. Its first use downloads model weights; later captures reuse the loaded model. On supported Windows setups it tries CUDA first and falls back to CPU if GPU initialization or inference fails. Python 3.12 is the recommended Windows environment for the tested CUDA/DLL path.
+- Vosk remains the fallback speech recognizer and the opt-in wake-word engine. The wake-word listener checks partial hypotheses so it can react before a full silence-delimited result. Wake-word listening remains OFF by default and requires a separate explicit toggle.
+- Local TTS is unchanged: Piper remains available when installed, with Windows TTS fallback. Use **Listen** for push-to-talk, **Speak reply** for queued speech, and **Stop speech** to interrupt playback. See [VOICE_RECOGNITION.md](docs/VOICE_RECOGNITION.md) for configuration and acceptance details.
 
 ## What works in this build
 - Local chat through Ollama's loopback API (`127.0.0.1` only).

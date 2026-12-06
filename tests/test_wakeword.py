@@ -17,6 +17,12 @@ class WakeWordResultTests(unittest.TestCase):
     def test_exact_word_matching_is_case_insensitive(self):
         self.assertTrue(_has_wake_word(json.dumps({"text":"Hello VICE"})))
 
+    def test_detects_wake_word_in_partial_result_without_waiting_for_silence(self):
+        self.assertTrue(_has_wake_word(json.dumps({"partial": "hey vice"})))
+
+    def test_partial_result_does_not_match_substrings(self):
+        self.assertFalse(_has_wake_word(json.dumps({"partial": "device"})))
+
     def test_invalid_payload_is_safe(self):
         self.assertFalse(_has_wake_word(""))
         self.assertFalse(_has_wake_word("not json"))

@@ -54,13 +54,41 @@ class VoiceReadinessTests(unittest.TestCase):
         microphone = next(item for item in result["checks"] if item["check"] == "Microphone device")
         self.assertIn("no device", microphone["detail"])
 
-    def test_incomplete_model_is_not_reported_ready(self):
+    def test_listen_once_prefers_faster_whisper_when_available(self):
+        from vice.voice import listen_once
+        fake_audio = SimpleNamespace(
+            rec=lambda *args, **kwargs: object(),
+            wait=lambda: None,
+        )
+        with patch.dict("sys.modules", {
+            "sounddevice": fake_audio,
+            "faster_whisper": SimpleNamespace(),
+        }), patch("vice.voice._transcribe_with_faster_whisper", return_value="open notepad") as transcribe:
+            result = listen_once("unused-vosk-model", seconds=3, engine="auto")
+        self.assertEqual(result, "open notepad")
+        transcribe.assert_called_once()
+
+    def test_faster_whisper_does_not_require_a_vosk_model_for_listening(self):
+        fake_audio = SimpleNamespace(query_devices=lambda kind: {"name": "Test " + kind})
+        def fake_spec(module):
+            return None if module == "vosk" else object()
+        with tempfile.TemporaryDirectory() as root:
+            with patch("importlib.util.find_spec", side_effect=fake_spec), patch.dict(
+                "sys.modules", {"sounddevice": fake_audio}
+            ):
+                result = inspect_voice_setup(str(Path(root) / "missing-vosk-model"))
+        self.assertTrue(result["listen"])
+        self.assertFalse(result["wake_word"])
+
+    def test_incomplete_vosk_model_disables_wake_word_but_not_faster_whisper(self):
         with tempfile.TemporaryDirectory() as root:
             with patch("importlib.util.find_spec", return_value=object()), patch.dict(
                 "sys.modules", {"sounddevice": SimpleNamespace(query_devices=lambda kind: {"name": "Test"})}
             ):
                 result = inspect_voice_setup(str(Path(root) / "empty-model"))
-        self.assertFalse(result["listen"])
+        # Faster-Whisper is available in this mocked setup, so push-to-talk
+        # remains ready even though the separate Vosk wake-word model is absent.
+        self.assertTrue(result["listen"])
         self.assertFalse(result["wake_word"])
         model = next(item for item in result["checks"] if item["check"] == "Vosk model")
         self.assertFalse(model["ready"])

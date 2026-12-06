@@ -12,7 +12,9 @@ from vice.permission_policy import is_explicitly_requested, requires_confirmatio
 from vice.agent import execute_approved, search_files
 from vice.browser_automation import BrowserAutomation
 from vice.plan_engine import ConstrainedPlanner
-from vice.task_planner import NaturalLanguageTaskPlanner, InterpretedRequest, looks_like_action_request
+from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, TaskStep,
+                                looks_like_action_request, is_simple_app_launch_request,
+                                resolve_explicit_app_launch)
 from vice.apps import discover_applications
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
 from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
@@ -1365,8 +1367,11 @@ class ViceApp:
         if caption and hasattr(self, "hero_caption"):
             self.hero_caption.configure(text=caption)
         if mode == "idle":
-            self._hide_response_panel()
-            self.response_panel_dismissed = False
+            # Return the Orb to its idle animation, but keep the response panel
+            # open. The user closes it explicitly with the panel's × button.
+            # Do not clear response_panel_dismissed here: a panel manually closed
+            # by the user must stay closed until the next active request.
+            pass
         else:
             self.response_panel_dismissed = False
             self._show_response_panel()
@@ -1422,6 +1427,15 @@ class ViceApp:
         sidebar.pack_propagate(False)
         tk.Label(sidebar, text="CONVERSATIONS", bg=self.colors["sidebar"],
                  fg="#91a69a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=11, pady=(12, 7))
+        # Keep chat actions above the expanding list so they remain visible
+        # even when the conversation list fills the available sidebar height.
+        actions = tk.Frame(sidebar, bg=self.colors["sidebar"])
+        actions.pack(fill="x", padx=8, pady=(0, 8))
+        ttk.Button(actions, text="Rename selected", style="Tool.TButton",
+                   command=self._rename_chat).pack(side="left", fill="x", expand=True)
+        ttk.Button(actions, text="Delete selected", style="Danger.TButton",
+                   command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5, 0))
+
         self.chat_listbox = tk.Listbox(
             sidebar, bg="#080e0a", fg="#c8d8ce", selectbackground="#174d35",
             selectforeground="#eafff1", relief="flat", highlightthickness=0,
@@ -1432,12 +1446,6 @@ class ViceApp:
         self.chat_listbox.pack(side="left", fill="both", expand=True, padx=(8, 0), pady=(0, 8))
         chat_scroll.pack(side="right", fill="y", padx=(0, 8), pady=(0, 8))
         self.chat_listbox.bind("<<ListboxSelect>>", self._select_chat)
-        actions = tk.Frame(sidebar, bg=self.colors["sidebar"])
-        actions.pack(fill="x", padx=8, pady=(0, 9))
-        ttk.Button(actions, text="Rename", style="Tool.TButton",
-                   command=self._rename_chat).pack(side="left", fill="x", expand=True)
-        ttk.Button(actions, text="Delete", style="Danger.TButton",
-                   command=self._delete_chat).pack(side="left", fill="x", expand=True, padx=(5, 0))
 
         pane = tk.Frame(shell, bg=self.colors["app"])
         pane.pack(side="left", fill="both", expand=True, padx=(12, 0))
@@ -1786,7 +1794,26 @@ class ViceApp:
             # Only likely computer-action requests enter the constrained planner.
             if looks_like_action_request(self.pending_user_request):
                 try:
-                    interpreted = self.task_planner.interpret(self.pending_user_request)
+                    # Resolve a simple, explicit app launch against the local
+                    # application inventory before asking the model to classify it.
+                    # This prevents a model "chat" classification from swallowing
+                    # an unambiguous request such as "open notepad".
+                    direct_app = None
+                    if is_simple_app_launch_request(self.pending_user_request):
+                        direct_app = resolve_explicit_app_launch(
+                            self.pending_user_request, discover_applications().keys()
+                        )
+                    if direct_app:
+                        interpreted = InterpretedRequest(
+                            "plan",
+                            (TaskStep(
+                                "open_app", direct_app,
+                                reason="Exact application name matched local inventory"
+                            ),),
+                            "Direct application launch matched the local inventory."
+                        )
+                    else:
+                        interpreted = self.task_planner.interpret(self.pending_user_request)
                 except Exception:
                     # A parser failure must not make ordinary language feel broken.
                     # The chat model may explain or clarify, but never executes actions.
@@ -4396,7 +4423,19 @@ New in 0.19.0:
         model_path = str(configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model)
         def worker():
             try:
-                text = listen_once(model_path, seconds=self.capture_seconds)
+                text = listen_once(
+                    model_path,
+                    seconds=self.capture_seconds,
+                    engine=self.cfg.get("voice_recognition_engine", "auto"),
+                    model_size=self.cfg.get("voice_model_size", "small"),
+                    device=self.cfg.get("voice_device", "auto"),
+                    compute_type=self.cfg.get("voice_compute_type", "int8_float16"),
+                    language=self.cfg.get("voice_language", "auto"),
+                    initial_prompt=self.cfg.get(
+                        "voice_initial_prompt",
+                        "VICE is the name of this desktop assistant. Common commands include open Notepad, open browser, and create a new file."
+                    ),
+                )
                 error = None
             except VoiceUnavailable as exc:
                 text, error = "", str(exc)

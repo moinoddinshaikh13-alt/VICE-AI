@@ -26,6 +26,26 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         # receives it directly and can infer the intended wording conversationally.
         self.assertFalse(looks_like_action_request("opne notepad"))
 
+    def test_explicit_app_launch_resolves_exact_inventory_name(self):
+        from vice.task_planner import resolve_explicit_app_launch, is_simple_app_launch_request
+        self.assertTrue(is_simple_app_launch_request("open notepad"))
+        self.assertEqual(
+            resolve_explicit_app_launch("open notepad", ["notepad", "calculator"]),
+            "notepad",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch("Could you please launch Calculator?", ["notepad", "Calculator"]),
+            "Calculator",
+        )
+
+    def test_explicit_app_launch_rejects_unknown_ambiguous_and_compound_targets(self):
+        from vice.task_planner import resolve_explicit_app_launch, is_simple_app_launch_request
+        self.assertFalse(is_simple_app_launch_request("open notepad then calculator"))
+        self.assertIsNone(resolve_explicit_app_launch("open notepad", ["Notepad (old)", "Calculator"]))
+        self.assertIsNone(resolve_explicit_app_launch("open note", ["Notepad", "Notepad++"]))
+        self.assertIsNone(resolve_explicit_app_launch("open notepad then calculator", ["notepad", "calculator"]))
+        self.assertIsNone(resolve_explicit_app_launch("open C:\\Windows\\notepad.exe", ["notepad"]))
+
     def test_folder_creation_plan_is_supported(self):
         payload = {
             "kind": "plan",

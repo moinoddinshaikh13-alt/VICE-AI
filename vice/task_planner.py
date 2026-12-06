@@ -42,6 +42,52 @@ def looks_like_action_request(request: str) -> bool:
     return bool(_ACTION_LEAD.search(text))
 
 
+_DIRECT_APP_LAUNCH = __import__("re").compile(
+    r"^\s*(?:(?:please|can you|could you|would you)\s+)*"
+    r"(?:open|launch|start)\s+(.+?)\s*[.!?]*\s*$",
+    __import__("re").I,
+)
+
+
+def _explicit_app_target(request: str) -> str | None:
+    text = str(request or "").strip()
+    if not text or len(text) > 160:
+        return None
+    match = _DIRECT_APP_LAUNCH.fullmatch(text)
+    if not match:
+        return None
+    target = match.group(1).strip().strip(chr(34) + chr(39))
+    target = __import__("re").sub(r"\s+please$", "", target, flags=__import__("re").I).strip()
+    if (not target or len(target) > 100
+            or any(ord(char) < 32 for char in target)
+            or any(char in target for char in "\\\\/")):
+        return None
+    if __import__("re").search(r"\b(?:and then|then|and)\b", target, __import__("re").I):
+        return None
+    return target
+
+
+def is_simple_app_launch_request(request: str) -> bool:
+    """Whether request has the exact, single-app launch form."""
+    return _explicit_app_target(request) is not None
+
+
+def resolve_explicit_app_launch(request: str, available_app_names) -> str | None:
+    """Resolve a simple explicit launch request to one exact inventory name.
+
+    This deliberately does not use substring matching or model output. Unknown,
+    ambiguous, compound, and path-like targets are left to the normal planner.
+    """
+    target = _explicit_app_target(request)
+    if target is None:
+        return None
+    matches = [
+        str(name) for name in (available_app_names or [])
+        if str(name).strip().casefold() == target.casefold()
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
 @dataclass(frozen=True)
 class TaskStep:
     operation: str

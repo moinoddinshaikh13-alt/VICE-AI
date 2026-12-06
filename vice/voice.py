@@ -4,37 +4,181 @@ import threading
 import queue
 import time
 import tempfile
+import os
+import sys
 from pathlib import Path
 
 class VoiceUnavailable(RuntimeError):
     pass
 
 
-def listen_once(model_path: str, seconds: int = 7) -> str:
-    """Record a short push-to-talk clip and transcribe it locally with Vosk."""
+_WHISPER_MODELS = {}
+_WHISPER_MODEL_LOCK = threading.Lock()
+_CUDA_DLL_HANDLES = []
+
+
+def _prepare_cuda_dll_search():
+    """Expose pip-installed NVIDIA DLL folders before CTranslate2 is imported."""
+    if sys.platform != "win32":
+        return
+    candidates = []
+    for base in (Path(sys.prefix) / "Lib" / "site-packages",):
+        candidates.extend(base / "nvidia" / package / "bin" for package in (
+            "cublas", "cudnn", "cuda_runtime", "cuda_nvrtc"
+        ))
+    existing = [str(path) for path in candidates if path.is_dir()]
+    if not existing:
+        return
+    current = os.environ.get("PATH", "")
+    additions = [path for path in existing if path.lower() not in current.lower()]
+    if additions:
+        os.environ["PATH"] = os.pathsep.join(additions + [current])
+    if hasattr(os, "add_dll_directory"):
+        for path in existing:
+            try:
+                _CUDA_DLL_HANDLES.append(os.add_dll_directory(path))
+            except OSError:
+                pass
+
+
+def _get_whisper_model(model_size="small", device="auto", compute_type="int8_float16"):
+    """Load and cache Faster-Whisper; automatically fall back from CUDA to CPU."""
+    from faster_whisper import WhisperModel
+
+    requested_device = str(device or "auto").lower()
+    attempts = []
+    if requested_device in {"auto", "cuda", "gpu"}:
+        _prepare_cuda_dll_search()
+        attempts.append(("cuda", compute_type or "int8_float16"))
+    if requested_device in {"auto", "cpu"}:
+        attempts.append(("cpu", "int8"))
+    elif requested_device in {"cuda", "gpu"}:
+        # CPU remains a safety fallback if the CUDA runtime is unavailable.
+        attempts.append(("cpu", "int8"))
+    if not attempts:
+        attempts = [("cpu", "int8")]
+
+    last_error = None
+    for actual_device, actual_compute in attempts:
+        key = (str(model_size), actual_device, actual_compute)
+        with _WHISPER_MODEL_LOCK:
+            cached = _WHISPER_MODELS.get(key)
+            if cached is not None:
+                return cached, actual_device
+            try:
+                model = WhisperModel(
+                    str(model_size), device=actual_device,
+                    compute_type=actual_compute,
+                    cpu_threads=max(2, min(os.cpu_count() or 4, 8)) if actual_device == "cpu" else 0,
+                )
+                _WHISPER_MODELS[key] = model
+                return model, actual_device
+            except Exception as exc:
+                last_error = exc
+    raise VoiceUnavailable(
+        "Faster-Whisper could not initialize on CUDA or CPU. "
+        f"Check its model files and runtime. Details: {last_error}"
+    )
+
+
+def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
+                                    compute_type="int8_float16", language="auto",
+                                    initial_prompt=""):
     try:
-        import sounddevice as sd
-        from vosk import Model, KaldiRecognizer
+        import numpy as np
+        from faster_whisper import WhisperModel  # noqa: F401 - verify optional dependency
     except ImportError as exc:
         raise VoiceUnavailable(
-            "Offline speech input is optional. Install voice-requirements.txt first."
+            "Faster-Whisper is not installed. Install faster-whisper in VICE's Python 3.12 environment."
         ) from exc
-    path = Path(model_path)
-    if not path.exists():
-        raise VoiceUnavailable(
-            f"Vosk model not found at {path}. Run setup_voice_model.bat."
-        )
+
+    samples = np.asarray(audio).reshape(-1).astype(np.float32)
+    if samples.size == 0:
+        return ""
+    if samples.dtype != np.float32 or float(np.max(np.abs(samples))) > 1.0:
+        samples = samples / 32768.0
+
+    model, actual_device = _get_whisper_model(model_size, device, compute_type)
+    language_value = None if str(language or "auto").lower() in {"", "auto", "none"} else str(language)
+    prompt = str(initial_prompt or "").strip() or None
     try:
-        model = Model(str(path))
+        segments, _info = model.transcribe(
+            samples,
+            language=language_value,
+            beam_size=5,
+            vad_filter=True,
+            condition_on_previous_text=False,
+            initial_prompt=prompt,
+        )
+        return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
+    except Exception as exc:
+        # A GPU inference failure can happen after a successful model load (DLL/runtime
+        # mismatch or resource pressure). Retry once on CPU without changing app settings.
+        if actual_device != "cuda":
+            raise
+        with _WHISPER_MODEL_LOCK:
+            _WHISPER_MODELS.pop((str(model_size), "cuda", compute_type or "int8_float16"), None)
+        cpu_model, _ = _get_whisper_model(model_size, "cpu", "int8")
+        segments, _info = cpu_model.transcribe(
+            samples, language=language_value, beam_size=5, vad_filter=True,
+            condition_on_previous_text=False, initial_prompt=prompt,
+        )
+        return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
+
+
+def listen_once(model_path: str, seconds: int = 7, *, engine: str = "auto",
+                model_size: str = "small", device: str = "auto",
+                compute_type: str = "int8_float16", language: str = "auto",
+                initial_prompt: str = "") -> str:
+    """Capture microphone audio and transcribe locally with Faster-Whisper (preferred) or Vosk."""
+    try:
+        import sounddevice as sd
+    except ImportError as exc:
+        raise VoiceUnavailable(
+            "Offline speech input is optional. Install sounddevice in VICE's Python environment."
+        ) from exc
+
+    selected_engine = str(engine or "auto").lower()
+    if selected_engine not in {"auto", "faster-whisper", "vosk"}:
+        raise VoiceUnavailable(f"Unsupported speech recognition engine: {selected_engine}")
+    try:
         audio = sd.rec(int(seconds * 16000), samplerate=16000, channels=1, dtype="int16")
         sd.wait()
+        if selected_engine in {"auto", "faster-whisper"}:
+            try:
+                import faster_whisper  # noqa: F401
+            except ImportError:
+                if selected_engine == "faster-whisper":
+                    raise VoiceUnavailable(
+                        "Faster-Whisper is not installed. Install it in VICE's Python 3.12 environment."
+                    )
+            else:
+                return _transcribe_with_faster_whisper(
+                    audio, model_size=model_size, device=device,
+                    compute_type=compute_type, language=language,
+                    initial_prompt=initial_prompt,
+                )
+
+        try:
+            from vosk import Model, KaldiRecognizer
+        except ImportError as exc:
+            raise VoiceUnavailable(
+                "Neither Faster-Whisper nor Vosk is available. Install the optional voice requirements."
+            ) from exc
+        path = Path(model_path)
+        if not path.exists():
+            raise VoiceUnavailable(
+                f"Vosk model not found at {path}. Install Faster-Whisper or run setup_voice_model.bat."
+            )
+        model = Model(str(path))
         recognizer = KaldiRecognizer(model, 16000)
         recognizer.AcceptWaveform(audio.tobytes())
         result = json.loads(recognizer.FinalResult())
         return result.get("text", "").strip()
+    except VoiceUnavailable:
+        raise
     except Exception as exc:
         raise VoiceUnavailable(f"Microphone or speech recognition error: {exc}") from exc
-
 
 def speak_local(text: str):
     """Speak using offline Windows/local TTS through pyttsx3."""
@@ -293,7 +437,7 @@ class SpeechController:
 
 
 def inspect_voice_setup(model_path: str):
-    """Return local, read-only readiness checks for microphone, Vosk and TTS."""
+    """Return local readiness checks for Faster-Whisper/Vosk input and local TTS."""
     import importlib.util
 
     checks = []
@@ -303,6 +447,7 @@ def inspect_voice_setup(model_path: str):
 
     modules = {}
     for label, module in (
+        ("Faster-Whisper speech recognition", "faster_whisper"),
         ("Vosk speech recognition", "vosk"),
         ("Microphone audio input", "sounddevice"),
         ("Local speech output", "pyttsx3"),
@@ -316,7 +461,11 @@ def inspect_voice_setup(model_path: str):
         if present:
             detail = "Installed."
         elif module == "piper":
-            detail = "Optional: run setup_voice_model.bat and opt in to Piper, or install piper-requirements.txt to enable neural voices."
+            detail = "Optional: install piper-tts and a local voice model to enable neural voices."
+        elif module == "vosk":
+            detail = "Optional fallback and wake-word engine; install Vosk to enable it."
+        elif module == "faster_whisper":
+            detail = "Missing package: faster-whisper. Vosk can still provide fallback speech input."
         else:
             detail = f"Missing package: {module}. Run setup_voice_model.bat."
         add(label, present, detail)
@@ -326,7 +475,7 @@ def inspect_voice_setup(model_path: str):
     model_ok = model.is_dir() and all(item.is_file() for item in model_files)
     add("Vosk model", model_ok,
         f"Model files found at {model}." if model_ok else
-        f"Model is missing or incomplete at {model}. Run setup_voice_model.bat.")
+        f"Vosk model is missing or incomplete at {model}; Faster-Whisper does not require this model.")
 
     if modules["sounddevice"]:
         try:
@@ -347,11 +496,10 @@ def inspect_voice_setup(model_path: str):
         add("Microphone device", False, "Cannot inspect microphone until sounddevice is installed.")
         add("Audio output device", False, "Cannot inspect audio output until sounddevice is installed.")
 
+    microphone_ok = next((item["ready"] for item in checks if item["check"] == "Microphone device"), False)
     ready = {
-        "listen": all(item["ready"] for item in checks
-                      if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
+        "listen": microphone_ok and (modules["faster_whisper"] or (modules["vosk"] and model_ok)),
         "speak": modules["pyttsx3"] or modules["piper"],
-        "wake_word": all(item["ready"] for item in checks
-                         if item["check"] in {"Vosk speech recognition", "Microphone audio input", "Vosk model", "Microphone device"}),
+        "wake_word": microphone_ok and modules["vosk"] and model_ok,
     }
     return {"checks": checks, **ready}

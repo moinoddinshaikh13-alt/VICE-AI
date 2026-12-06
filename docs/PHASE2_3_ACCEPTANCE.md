@@ -10,7 +10,11 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Continue a long conversation; confirm the recent-context budget prevents oversized history payloads without breaking follow-ups.
 
 ## Phase 3 — voice
-- [ ] Run setup_voice_model.bat and explicitly opt in to Piper if desired.
+- [ ] Run setup_voice_model.bat; verify Faster-Whisper, Vosk, sounddevice and NumPy are installed. Explicitly opt in to Piper if desired.
+- [ ] Confirm the first Faster-Whisper model download completes and later push-to-talk captures reuse the cached model.
+- [ ] Verify CUDA inference on the target RTX 4050 and confirm CPU fallback works when CUDA is unavailable.
+- [ ] Test push-to-talk transcription with “Hey Vice, open Notepad and create a new file”; verify the resulting approved action actually opens Notepad rather than treating a displayed plan as success.
+- [ ] Confirm “open settings” asks whether the user means VICE Settings or Windows Settings before launching either.
 - [ ] Open Settings and confirm installed Windows/Piper voices are listed accurately.
 - [ ] Preview a voice; confirm preview does not change the active voice.
 - [ ] Select a voice, restart VICE, and confirm the selection persists.
@@ -21,7 +25,8 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Test spoken commands for voice, language, style, speed, Quick/Auto/Think and default reset.
 - [ ] Remove/disable Piper temporarily and confirm Windows TTS fallback works.
 - [ ] Interrupt Piper speech using Stop Speech and confirm playback stops.
-- [ ] Test wake-word opt-in, microphone permission, device disconnect/reconnect and auto-speak.
+- [ ] Enable the opt-in Vosk wake word and test “Vice” / “Hey Vice” with the target microphone; record false positives and missed detections.
+- [ ] Test microphone permission, device disconnect/reconnect and auto-speak.
 - [ ] Confirm no voice model is downloaded without an explicit Preview/Use action or setup-script opt-in.
 
 ## Acceptance rule

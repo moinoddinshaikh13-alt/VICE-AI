@@ -20,6 +20,11 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
     target = wake_word.strip().lower()
     if not target:
         return False
+    # Vosk emits partial hypotheses before the user pauses. Check these so the
+    # wake listener does not have to wait for a full silence-delimited utterance.
+    partial = str(payload.get("partial") or "").lower().split()
+    if target in [word.strip(".,!?;:\"'()[]{}") for word in partial]:
+        return True
     words = payload.get("result")
     if isinstance(words, list):
         for item in words:
@@ -73,11 +78,16 @@ class WakeWordListener:
                                        dtype="int16", channels=1) as stream:
                     while not self._stop.is_set() and not self._triggered.is_set():
                         data, _overflowed = stream.read(4000)
-                        if recognizer.AcceptWaveform(bytes(data)):
-                            if _has_wake_word(recognizer.Result(), self.wake_word):
-                                self._triggered.set()
-                                self._stop.set()
-                                on_wake()
+                        audio_bytes = bytes(data)
+                        if recognizer.AcceptWaveform(audio_bytes):
+                            detected = _has_wake_word(recognizer.Result(), self.wake_word)
+                        else:
+                            detected = _has_wake_word(recognizer.PartialResult(), self.wake_word)
+                        if detected:
+                            self._triggered.set()
+                            self._stop.set()
+                            on_wake()
+                            break
             except Exception as exc:
                 if not self._stop.is_set() and on_error:
                     on_error(str(exc))
