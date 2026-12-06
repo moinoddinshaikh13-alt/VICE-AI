@@ -46,7 +46,9 @@ from vice.chat_formatting import markdown_segments
 from vice.conversation_context import trim_conversation_history, build_conversation_context
 from vice.model_router import select_model_for_request, should_use_think
 from vice.internal_commands import parse_internal_command
-from vice.startup import startup_status, enable_startup, disable_startup
+from vice.startup import (startup_status, enable_startup, disable_startup,
+                          scheduler_worker_status, enable_scheduler_worker,
+                          disable_scheduler_worker, start_scheduler_worker)
 from vice.security_report import build_security_report
 from vice.key_store import load_or_create_master_key, store_master_key
 from vice.key_recovery import export_recovery_file, import_recovery_file
@@ -72,6 +74,13 @@ class ViceApp:
         self.root = root
         self.cfg = load_config()
         initialize()
+        self.background_scheduler_process = None
+        self.background_scheduler_start_error = ""
+        if self.cfg.get("workflow_scheduler_background_enabled", False):
+            try:
+                self.background_scheduler_process = start_scheduler_worker()
+            except Exception as exc:
+                self.background_scheduler_start_error = type(exc).__name__
         self.current_conversation_id = database.get_or_create_conversation()
         self.chat_window = None
         self.chat = None
@@ -2573,6 +2582,60 @@ class ViceApp:
                             explanation=item["description"],
                         )
                         self._finish_task_plan(interpreted)
+                elif action == "background":
+                    mode = value.lower() or "status"
+                    if mode == "status":
+                        try:
+                            registered = scheduler_worker_status()["enabled"]
+                            detail = "registered to start at sign-in" if registered else "not registered"
+                        except Exception as exc:
+                            detail = f"Windows background worker unavailable ({type(exc).__name__})"
+                        self._append(
+                            "Vice",
+                            f"Background workflow queue: {'ON' if self.cfg.get('workflow_scheduler_background_enabled', False) else 'OFF'}; {detail}. "
+                            f"Scheduler master switch: {'ON' if self.cfg.get('workflow_scheduler_enabled', False) else 'OFF'}."
+                        )
+                    elif mode == "on":
+                        if not messagebox.askyesno(
+                            "Enable background workflow queue",
+                            "Allow a lightweight VICE process to start at this Windows account's sign-in and continue checking schedules after the main window closes?\\n\\n"
+                            "Safety limits: it only queues due workflows and may show a notification. It never executes workflow steps, captures microphone audio, or bypasses approval. "
+                            "You must reopen VICE and approve each step. You can turn this off later."
+                        ):
+                            self._append("Vice", "Background workflow queue setup cancelled.")
+                        else:
+                            registered = False
+                            try:
+                                enable_scheduler_worker()
+                                registered = True
+                                save_config_updates({"workflow_scheduler_background_enabled": True})
+                                self.cfg["workflow_scheduler_background_enabled"] = True
+                                self.background_scheduler_process = start_scheduler_worker()
+                                self.background_scheduler_start_error = ""
+                                self._append(
+                                    "Vice",
+                                    "Background workflow queue enabled for this Windows account. It can queue due items while VICE is closed; actions still wait for your approval when you reopen VICE."
+                                )
+                            except Exception:
+                                save_config_updates({"workflow_scheduler_background_enabled": False})
+                                self.cfg["workflow_scheduler_background_enabled"] = False
+                                if registered:
+                                    try:
+                                        disable_scheduler_worker()
+                                    except Exception:
+                                        pass
+                                raise
+                    elif mode == "off":
+                        save_config_updates({"workflow_scheduler_background_enabled": False})
+                        self.cfg["workflow_scheduler_background_enabled"] = False
+                        removed = disable_scheduler_worker()
+                        self._append(
+                            "Vice",
+                            "Background workflow queue disabled. Any running worker will stop on its next check; already queued approvals remain available in VICE."
+                            if removed else "Background worker registration was already absent. The background queue is now disabled."
+                        )
+                    else:
+                        raise ValueError("Use /workflow background on, off or status.")
                 elif action == "scheduler":
                     mode = value.lower()
                     if mode not in {"on", "off"}:
@@ -3566,6 +3629,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /browser — isolated browser workflow; each change needs approval
 /tasks — list task history; /task <id> — details; /recover <id> — safe recovery guidance
 /workflow create name | description | JSON-steps; list; show id; run id; schedule; enable; pause; delete; scheduler on|off; pause-all; resume-all
+/workflow background on|off|status — optional Windows background queue; due workflows still require approval in VICE
 /summary on|off|status|show|clear — optional local summaries of older conversation history
 /system, /storage, /battery, /processes, /network — read-only device intelligence; you can also ask “show my PC specs” or “how much storage is free?”
 /wifi status|profiles|connect <saved profile>|disconnect — approved Wi-Fi actions; saved passwords are never shown

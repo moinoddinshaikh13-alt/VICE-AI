@@ -1,0 +1,66 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from vice.scheduler_worker import queue_due_workflows
+
+
+class BackgroundWorkflowSchedulerTests(unittest.TestCase):
+    def test_disabled_or_paused_worker_does_not_claim_due_workflows(self):
+        configs = (
+            {"workflow_scheduler_background_enabled": False, "workflow_scheduler_enabled": True},
+            {"workflow_scheduler_background_enabled": True, "workflow_scheduler_enabled": False},
+            {"workflow_scheduler_background_enabled": True, "workflow_scheduler_enabled": True, "workflow_scheduler_paused": True},
+        )
+        for config in configs:
+            with self.subTest(config=config), \
+                 patch("vice.scheduler_worker.claim_due_workflows") as claim, \
+                 patch("vice.scheduler_worker.show_windows_toast") as toast:
+                self.assertEqual(queue_due_workflows(config), [])
+                claim.assert_not_called()
+                toast.assert_not_called()
+
+    def test_due_workflows_are_queued_and_notification_contains_no_targets(self):
+        due = [
+            {"id": 4, "name": "Private workflow", "description": "C:/Users/Test/secret.pdf",
+             "steps": [{"operation": "read_file", "target": "C:/Users/Test/secret.pdf"}]}
+        ]
+        with patch("vice.scheduler_worker.claim_due_workflows", return_value=due) as claim, \
+             patch("vice.scheduler_worker.show_windows_toast", return_value=True) as toast:
+            result = queue_due_workflows({
+                "workflow_scheduler_background_enabled": True,
+                "workflow_scheduler_enabled": True,
+                "workflow_scheduler_paused": False,
+            })
+        self.assertEqual(result, due)
+        claim.assert_called_once()
+        title, message = toast.call_args.args
+        self.assertEqual(title, "VICE workflow approval needed")
+        self.assertIn("1 saved workflow(s)", message)
+        self.assertNotIn("Private workflow", message)
+        self.assertNotIn("secret.pdf", message)
+
+    def test_no_due_workflows_does_not_show_notification(self):
+        with patch("vice.scheduler_worker.claim_due_workflows", return_value=[]), \
+             patch("vice.scheduler_worker.show_windows_toast") as toast:
+            self.assertEqual(queue_due_workflows({
+                "workflow_scheduler_background_enabled": True,
+                "workflow_scheduler_enabled": True,
+            }), [])
+        toast.assert_not_called()
+
+    def test_run_forever_exits_when_user_disables_background_mode(self):
+        from vice.scheduler_worker import run_forever
+        lock = Mock()
+        with patch("vice.scheduler_worker.sys.platform", "win32"), \
+             patch("vice.scheduler_worker._acquire_single_instance_lock", return_value=lock), \
+             patch("vice.scheduler_worker.load_config", return_value={"workflow_scheduler_background_enabled": False}), \
+             patch("vice.scheduler_worker.queue_due_workflows") as queue, \
+             patch("vice.scheduler_worker.time.sleep") as sleep:
+            run_forever()
+        queue.assert_not_called()
+        sleep.assert_not_called()
+        lock.close.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()

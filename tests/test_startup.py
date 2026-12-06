@@ -18,3 +18,28 @@ class StartupTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackgroundSchedulerStartupTests(unittest.TestCase):
+    @patch("vice.startup.os.name", "posix")
+    def test_background_worker_registry_controls_are_windows_only(self):
+        from vice.startup import (
+            scheduler_worker_status, enable_scheduler_worker, disable_scheduler_worker,
+        )
+        for operation in (scheduler_worker_status, enable_scheduler_worker, disable_scheduler_worker):
+            with self.subTest(operation=operation.__name__):
+                with self.assertRaises(RuntimeError):
+                    operation()
+
+    def test_worker_command_uses_hidden_python_and_repository_entrypoint(self):
+        from pathlib import Path
+        from vice.startup import _scheduler_worker_command
+        with patch("vice.startup.sys.executable", r"C:\Python312\python.exe"), \
+             patch("vice.startup.ROOT", Path(r"C:\VICE")), \
+             patch("vice.startup.Path.resolve", autospec=True, side_effect=lambda path, *a, **k: path), \
+             patch("vice.startup.Path.is_file", return_value=True):
+            command = _scheduler_worker_command()
+        self.assertIn("pythonw.exe", command.lower())
+        self.assertIn("scheduler_worker.py", command.lower())
+
+

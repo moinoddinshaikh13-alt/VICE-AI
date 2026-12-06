@@ -31,5 +31,8 @@
   "semantic_memory_enabled": false,
   "vision_model": "",
   "windows_notifications_enabled": false,
-  "database_encryption_enabled": false
+  "database_encryption_enabled": false,
+  "workflow_scheduler_enabled": false,
+  "workflow_scheduler_paused": false,
+  "workflow_scheduler_background_enabled": false
 }
