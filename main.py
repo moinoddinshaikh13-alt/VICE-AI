@@ -1749,6 +1749,8 @@ class ViceApp:
             )
             return
 
+        self._conversation_summary_cache.pop(str(item["id"]), None)
+
         if item["id"] == self.current_conversation_id:
             try:
                 remaining = database.list_conversations()
@@ -2461,7 +2463,7 @@ class ViceApp:
             elif mode in {"off", "disable"}:
                 self.cfg["conversation_summaries_enabled"] = False
                 save_config_updates({"conversation_summaries_enabled": False})
-                self._conversation_summary_cache.pop(str(self.current_conversation_id), None)
+                self._conversation_summary_cache.clear()
                 self._append("Vice", "Local conversation summaries disabled. No stored chat messages were changed.")
             elif mode == "status":
                 enabled = bool(self.cfg.get("conversation_summaries_enabled", False))
@@ -2955,6 +2957,7 @@ class ViceApp:
                 deleted = delete_data(category)
                 summary = ", ".join(f"{name}: {count}" for name, count in deleted.items())
                 if category == "chat":
+                    self._conversation_summary_cache.clear()
                     if self.chat:
                         self.chat.clear()
                     self.current_conversation_id = database.get_or_create_conversation()

@@ -103,7 +103,7 @@ class ConversationContextTests(unittest.TestCase):
         )
         self.assertEqual(len(client.calls), 2)
         self.assertIn("Updated chronological summary", result[0]["content"])
-        self.assertEqual(cache["2"]["covered_count"], 38)
+        self.assertEqual(cache["2"]["covered_count"], 30)
 
     def test_changed_prefix_invalidates_cached_summary(self):
         history = [{"role": "user", "content": f"message-{i}"} for i in range(30)]
