@@ -259,7 +259,7 @@ def _discover_applications_uncached():
                   if key not in found})
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
-    found.update({key: [value[0]] for key, value in _discover_app_paths().items()
+    found.update({key: [value] for key, value in _discover_app_paths().items()
                   if key not in found})
 
     known = {
