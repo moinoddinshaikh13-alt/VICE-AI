@@ -2,8 +2,8 @@
 
 **Source:** defects reported while testing a local aites5 archive. Repository fixes below are on feature/phase1-8-integrated-completion; the local archive was downloaded on December 2 and is older than the current GitHub branch.
 
-**Latest audited code commit:** 09a13886fc326c44d52959fb8603121cf69d252a  
-**Latest validation:** PR run [#846](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658786070) and push run [#847](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47658790558), both **13/13 jobs passed**, including Windows clean-install/package smoke. Earlier runs #768/#769 are historical evidence for the earlier source batch.
+**Latest audited branch HEAD:** `5811f7dfa6d7dcb3ea145edf3d4c862099de4019`.  
+**Latest previously verified full CI:** run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed **13/13 jobs** on the preceding commit. Validation for the new workflow-history reliability changes is queued in runs [#890](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47677610714) and [#891](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47677615955); current HEAD is not yet declared CI-green. Earlier runs #768/#769 are historical evidence for the earlier source batch.
 
 ## Status legend
 
