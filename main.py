@@ -26,7 +26,7 @@ from vice.memory import remember, list_memories, forget, clear_all, search_memor
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
-from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, claim_due_workflows, list_pending_workflows, collect_workflows_for_approval, decline_due_workflow, mark_workflow_definition_run
+from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, list_pending_workflows, collect_workflows_for_approval, decline_due_workflow, mark_workflow_definition_run
 from vice.workflow_recovery import assess_workflow_recovery
 from vice.workflow_retry import recovery_guidance
 from vice.windows_control import active_window_title
@@ -2660,7 +2660,7 @@ class ViceApp:
                         for item in items
                     ) if items else "No scheduled workflows are awaiting approval.")
                 else:
-                    self._append("Vice", "Workflow commands: create, list, show id, run id, schedule, enable id, pause id, delete id, scheduler on|off, pause-all, resume-all, due.")
+                    self._append("Vice", "Workflow commands: create, list, show id, run id, schedule, enable id, pause id, delete id, scheduler on|off, background on|off|status, pause-all, resume-all, due.")
             except Exception as exc:
                 self._append("Vice", f"Workflow command not completed: {type(exc).__name__}: {exc}")
         elif command == "/task":
@@ -3633,7 +3633,7 @@ Natural language — ask normally, e.g. “open Notepad”, “find my resume PD
 /readweb <https://url> — read bounded public webpage text (direct request; read-only)
 /browser — isolated browser workflow; each change needs approval
 /tasks — list task history; /task <id> — details; /recover <id> — safe recovery guidance
-/workflow create name | description | JSON-steps; list; show id; run id; schedule; enable; pause; delete; scheduler on|off; pause-all; resume-all
+/workflow create name | description | JSON-steps; list; show id; run id; schedule; enable; pause; delete; scheduler on|off; pause-all; resume-all; background on|off|status
 /workflow background on|off|status — optional Windows background queue; due workflows still require approval in VICE
 /summary on|off|status|show|clear — optional local summaries of older conversation history
 /system, /storage, /battery, /processes, /network — read-only device intelligence; you can also ask “show my PC specs” or “how much storage is free?”
