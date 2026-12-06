@@ -285,12 +285,12 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - Audited branch: `feature/phase1-8-integrated-completion`; audited application-code commit: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; current branch state is tracked by PR #15.
 - PR #15 is open/draft/unmerged; no merge was performed.
 - `main` remains at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
-- Latest application-code validation runs #745 (push) and #746 (PR) both completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python 3.11–3.14 matrix; Windows SQLCipher/DPAPI/ACL; dependency audits/SBOMs; Windows clean-install/package.
+- Latest application-code validation runs #768 (PR) and #769 (push) both completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python 3.11–3.14 matrix; Windows SQLCipher/DPAPI/ACL; dependency audits/SBOMs; Windows clean-install/package.
 - Historical baseline references to runs #699 and #709 remain for chronology; current proxy and integrated-source CI evidence is recorded above and in `docs/PHASE1_TEST_READINESS.md`.
 - `docs/VICE_CURRENT_STATE.md` is version 0.85.0-dev and was updated 2026-12-06; its current CI evidence is recorded in the automated-verification section above.
 - `docs/SECURITY_AUDIT.md` is explicitly a 0.53.0-dev static snapshot. Some findings are superseded by later code (for example persistent nonce storage and SQLCipher/encrypted-backup work); it must be refreshed, not treated as the current security verdict.
 - `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` is an integration execution map with a different Phase 1–8 numbering and only partial coverage of the preferred 10-phase order. Use this file as the master phase checklist and keep the old map as implementation history until it is reconciled.
-- Repository audit cross-checked the December 2 run sequence (#606–#734), current branch tree and successful runs #745–#746. Documentation-only commits after application-code commit `30dbada` refresh the README, roadmap, current-state record and execution map. Target-Windows, physical-Android and independent-security acceptance remain separate.
+- Repository audit cross-checked the December 2–6 run sequence (#606–#769), current branch tree and successful runs #768–#769. Documentation-only commits after application-code commit `617421a` refresh the README, roadmap, current-state record, defect register and execution map. Target-Windows, physical-Android and independent-security acceptance remain separate.
 
 ## Immediate remaining-work order
 

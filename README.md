@@ -220,7 +220,9 @@ These phone details and installed-app lists stay on the phone; VICE does not aut
 Voice settings in `config.json`:
 ```json
 {
-  "voice_capture_seconds": 7,
+  "voice_max_capture_seconds": 30,
+  "voice_silence_seconds": 0.85,
+  "voice_start_timeout_seconds": 8,
   "voice_rate": 175,
   "voice_volume": 1.0,
   "voice_id": ""
@@ -420,5 +422,5 @@ The `.github/workflows/validation.yml` workflow is prepared to run Linux and Win
 - Added real-driver encrypted backup/restore tests, including removal of paired-device and request-nonce rows while retaining required table definitions.
 - GitHub Actions passed all 274-test Python jobs on Linux and Windows, the real SQLCipher/DPAPI/ACL matrix, Android debug build/unit tests, both dependency audits/SBOMs, and Windows install-only smoke/package validation.
 - The Phase 1 source + APK package is checksum-verified and excludes runtime configuration, databases, keys, logs and browser profiles.
-- Latest development-branch source: `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) each passed 13/13 jobs. This is automated CI/package evidence, not physical-device acceptance.
+- Latest development-branch application source: `617421aeff682d84276d47173c56f947fe9ebefe`; push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) each passed 13/13 jobs. This is automated CI/package evidence, not physical-device acceptance.
 - Still pending: physical Windows/Android acceptance and independent security review. Database encryption remains OFF by default.
