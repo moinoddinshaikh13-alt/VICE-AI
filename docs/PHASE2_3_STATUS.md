@@ -28,25 +28,25 @@ Still required:
 **Status: PARTIAL — SOURCE FOUNDATIONS; DEVICE ACCEPTANCE PENDING**
 
 Implemented in source with automated coverage:
-- Faster-Whisper preferred push-to-talk, Vosk fallback recognition and opt-in Vosk wake-word listener.
+- Faster-Whisper preferred push-to-talk with variable-length adaptive RMS VAD, Vosk fallback recognition and opt-in Vosk wake-word listener. The wake-word UI reports ACTIVE only after the audio stream opens.
 - Local queued TTS, Stop Speech and speech-completion handling.
 - Piper-first voice manager with Windows TTS fallback.
 - Voice discovery, preview, selection and persisted engine/voice/speed/style preferences.
 - English US/UK and Hindi, Malayalam, Marathi and Telugu profile foundations.
-- Voice setup/readiness checks and tests for Faster-Whisper selection, missing packages, incomplete Vosk model files, wake-word partial results, fallback and preference handling.
+- Voice setup/readiness checks and tests for Faster-Whisper selection, missing packages, incomplete Vosk model files, wake-word partial results, fallback, preference handling, VAD start/silence/max-duration behavior and typo-tolerant app-command resolution.
 
 Still required:
 - Run `setup_voice_model.bat` on the target Windows laptop; verify the Faster-Whisper model's first-use download and Vosk wake-word model installation.
 - Verify CUDA inference and CPU fallback on the target RTX 4050; measure real microphone accuracy and latency.
 - Verify real microphone permissions, selected voices, audio output and Windows TTS fallback.
-- Verify “open notepad” launches only after the normal approval path, and make “open settings” clarify VICE Settings versus Windows Settings.
-- Test wake-word false triggers/accuracy, speech interruption, barge-in, device disconnect/reconnect and recovery.
+- Verify “open notepad”, “open settings”, “open VICE settings” and “open recycle bin” on the target PC. Plain “open settings” now means Windows Settings; the explicit “open VICE settings” phrase opens VICE's internal settings drawer.
+- Test wake-word false triggers/accuracy, adaptive VAD start/end detection, speech interruption, barge-in, device disconnect/reconnect and recovery. Test common spelling/transcription errors and partially recognized application names.
 - Validate multilingual recognition and mixed-language behavior.
 - Faster-Whisper push-to-talk adapter is implemented; continuous streaming STT, streaming turn-taking and barge-in remain future work.
 
 ## CI evidence
 
-The latest integrated application-code commit, `3d6778daaa8498308ccb413b1814ea669e9a7418`, passed [GitHub Actions run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs. This validates the automated runner matrix, not the user's local model quality or physical audio devices.
+The latest integrated application-code commit, `617421aeff682d84276d47173c56f947fe9ebefe`, passed push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900), both 13/13 jobs. This validates the automated runner matrix, not the user's local model quality or physical audio devices.
 
 ## Acceptance rule
 

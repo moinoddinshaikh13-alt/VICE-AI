@@ -13,8 +13,10 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Run setup_voice_model.bat; verify Faster-Whisper, Vosk, sounddevice and NumPy are installed. Explicitly opt in to Piper if desired.
 - [ ] Confirm the first Faster-Whisper model download completes and later push-to-talk captures reuse the cached model.
 - [ ] Verify CUDA inference on the target RTX 4050 and confirm CPU fallback works when CUDA is unavailable.
-- [ ] Test push-to-talk transcription with “Hey Vice, open Notepad and create a new file”; verify the resulting approved action actually opens Notepad rather than treating a displayed plan as success.
-- [ ] Confirm “open settings” asks whether the user means VICE Settings or Windows Settings before launching either.
+- [ ] Test short and long push-to-talk utterances, natural pauses and background noise; confirm recording starts on speech, stops after silence and is not cut off at seven seconds.
+- [ ] Test push-to-talk transcription with “Hey Vice, open Notepad and create a new file”; verify the resulting action actually opens Notepad rather than treating a displayed plan as success.
+- [ ] Test typo/partial-word commands: “opne notpad”, “open recyle bin”, “open whatsap” and “open fc26”; ambiguous matches must ask for clarification rather than guessing.
+- [ ] Confirm plain “open settings” opens Windows Settings and “open VICE settings” opens the VICE settings drawer.
 - [ ] Open Settings and confirm installed Windows/Piper voices are listed accurately.
 - [ ] Preview a voice; confirm preview does not change the active voice.
 - [ ] Select a voice, restart VICE, and confirm the selection persists.
@@ -25,8 +27,11 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Test spoken commands for voice, language, style, speed, Quick/Auto/Think and default reset.
 - [ ] Remove/disable Piper temporarily and confirm Windows TTS fallback works.
 - [ ] Interrupt Piper speech using Stop Speech and confirm playback stops.
-- [ ] Enable the opt-in Vosk wake word and test “Vice” / “Hey Vice” with the target microphone; record false positives and missed detections.
+- [ ] Enable the opt-in Vosk wake word; confirm the UI stays STARTING until the microphone stream opens, then test “Vice” / “Hey Vice” with the target microphone and record false positives/missed detections.
 - [ ] Test microphone permission, device disconnect/reconnect and auto-speak.
+- [ ] In Applications, refresh the inventory and verify WhatsApp and EA SPORTS FC 26 appear when installed; test opening Recycle Bin and Windows Settings.
+- [ ] Test mouse-wheel scrolling over Applications cards, chat transcript bubbles, the VICE settings drawer and other scrollable lists.
+- [ ] Identify the exact File Management Settings button/page reported as unavailable; the current repository has no dedicated page with that name.
 - [ ] Confirm no voice model is downloaded without an explicit Preview/Use action or setup-script opt-in.
 
 ## Acceptance rule

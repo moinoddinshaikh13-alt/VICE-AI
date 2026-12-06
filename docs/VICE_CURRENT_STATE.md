@@ -16,21 +16,21 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Bounded recent conversation context that preserves message chronology.
 - Chat creation, distinct display labels for empty chats, checked deletion, active-chat fallback and sidebar resynchronization.
 - Transcript sizing for long wrapped messages and protection against stale chat selection while a response is active.
-- Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching.
+- Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching. Inventory now combines Start Menu shortcuts, registered packaged apps and uninstall-registry entries with valid executable icons; results are cached and warmed in the background. Windows Settings, Recycle Bin and common shell locations have explicit launch targets.
 - Live CPU/GPU/RAM/VRAM/network telemetry with one-second UI refresh; system, storage, battery, process and network reports.
 - Voice Core, Chats, Applications, settings and utility workflows remain within the existing desktop application.
 
 ### Voice
 
-- Faster-Whisper is now the preferred local push-to-talk recognizer (multilingual small model); Vosk remains the speech-input fallback and the opt-in wake-word engine.
+- Faster-Whisper is the preferred local push-to-talk recognizer (multilingual small model); Vosk remains the speech-input fallback and opt-in wake-word engine. Push-to-talk now captures variable-length audio using adaptive RMS voice activity detection, a 300 ms pre-roll, configurable silence hangover (0.85 s default), initial-speech timeout and 30 s default maximum.
 - Faster-Whisper model caching, configurable language/prompt, Windows NVIDIA CUDA DLL discovery, CUDA-to-CPU fallback and separate readiness diagnostics are implemented.
-- The Vosk wake-word listener checks partial as well as final hypotheses. It remains opt-in and depends on the installed Vosk model and microphone.
+- The Vosk wake-word listener checks partial as well as final hypotheses. The UI reports ACTIVE only after the microphone stream opens; actual detection still depends on the installed Vosk model, microphone and room conditions. Wake-word listening remains opt-in.
 - Local queued speech output, Stop Speech, Piper voice catalogue/selection and Windows TTS fallback are preserved; this upgrade does not change TTS or voice selection.
 - Python 3.12 is the recommended Windows environment for the tested CUDA/DLL path. Other supported environments may use CPU fallback when compatible dependencies are available.
-- The exact-name Notepad launch route now resolves a single explicit app name against the local inventory before model classification; normal PolicyBroker approval remains in force.
+- Direct application launch resolution now tolerates conservative action-verb and app-name typos, partial multiword transcripts and common natural-language references while rejecting ambiguous matches. Voice commands with a leading “Hey VICE” prefix are normalized before action routing. The existing PolicyBroker path remains in force.
 - Spawned application processes now receive a bounded startup-window survival check. A process that exits during the window is reported as not surviving startup; Windows shortcut launches through ShellExecute return an explicit unverified result when no process handle is available. Five regression tests cover the helper.
-- User-reported target-PC checks: Python compilation, voice unit tests and `pip check` passed; VICE launched after the runtime config's UTF-8 BOM was removed. Faster-Whisper GPU inference was exercised on the HP Victus RTX 4050. A live “open settings” command was interpreted as an `open_app: settings` proposal but did not verify a successful launch.
-- Still pending: end-to-end Notepad launch verification, clarify “open settings” between VICE Settings and Windows Settings, wake-word accuracy, microphone disconnect/recovery, voice playback/interruption and multilingual acceptance.
+- Earlier user-reported local checks covered Python compilation, voice unit tests, `pip check` and Faster-Whisper GPU inference on the HP Victus RTX 4050. The December 2 `aites5` archive is older than the current branch; its earlier global-Python `cryptography` error was not evidence of a missing package in that archive's `.venv`. The latest branch now maps plain “open settings” to Windows Settings and “open VICE settings” to the internal VICE settings drawer; target-PC verification remains pending.
+- Still pending: actual Windows app launch/window postconditions, wake-word detection accuracy, microphone disconnect/recovery, VAD tuning in room noise, voice playback/interruption, multilingual acceptance and live app inventory checks for WhatsApp/EA SPORTS FC 26.
 
 ### Actions, privacy and security foundations
 
@@ -52,12 +52,12 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-The latest application-code commit is `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`. Both push validation [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR validation [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) completed successfully with **13/13 jobs passed each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the [Phase 1 source + Android debug APK package](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860/artifacts/15986235149). The latest code changes are `dab8cd7` (bounded process startup verification) and `30dbada` (five regression tests). The current development branch is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15), which remains open and unmerged. Automated CI still does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
+The latest application-code commit is `617421aeff682d84276d47173c56f947fe9ebefe`. Both push validation [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR validation [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) completed successfully with **13/13 jobs passed each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the [Phase 1 source + Android debug APK package](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860/artifacts/15986235149). The latest code changes include adaptive voice activity capture, wake-listener readiness reporting, typo-tolerant action/app resolution, expanded Windows app discovery, explicit system-location launching and mouse-wheel routing. The CI package gate also exercised the Windows installer in a disposable runner directory. The current development branch is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15), which remains open and unmerged. Automated CI still does not validate the user's GUI layout, microphone/speaker hardware, local Ollama model quality, Android physical-device behavior or the user's live database.
 
 ## What is not complete
 
-- Target Windows 11 GUI/runtime acceptance for chat lifecycle, long transcripts, responsive layout, app discovery/launch and system controls.
-- Resolve the remaining natural-language ambiguity where “open settings” can be interpreted as a Windows app launch instead of VICE's internal Settings panel; VICE should clarify before choosing either destination.
+- Target Windows 11 GUI/runtime acceptance for chat lifecycle, long transcripts, responsive layout, mouse-wheel scrolling, app discovery/launch and system controls. The current branch does not contain a dedicated File Management Settings page; see the user-reported bug register.
+- Confirm the explicit destination convention on-device: “open settings” opens Windows Settings; “open VICE settings” opens VICE's internal settings drawer.
 - Phase 2/3 acceptance with the user's actual Ollama models, GPU/VRAM, microphone, speakers, Vosk and selected TTS voices.
 - Residual browser DNS-rebinding/TOCTOU review, LAN/firewall review, retention/deletion review and independent security assessment.
 - Full self-control/status dashboard, operation-specific postcondition evidence and durable multi-step workflow execution.

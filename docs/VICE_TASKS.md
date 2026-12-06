@@ -686,3 +686,20 @@ Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop 
 - [x] Add regression coverage for transcript sizing and both busy-selection paths.
 - [ ] Run the complete GitHub Actions matrix on the final code/documentation head.
 - [ ] Verify long multi-page transcripts, scroll position, chat switching while streaming and sidebar selection on the target Windows laptop.
+
+## 0.85.1-dev — User-reported voice, application and UI bug batch (2026-12-06)
+
+- [x] Replace fixed seven-second push-to-talk capture with adaptive RMS VAD, 300 ms pre-roll, silence hangover, start timeout and bounded maximum capture.
+- [x] Make wake-word status report ACTIVE only after the Vosk microphone stream opens.
+- [x] Add typo-tolerant command-verb and application-name matching, including partial multiword transcripts and leading wake-word prefixes.
+- [x] Add explicit Windows Settings, Recycle Bin and common system-location launch targets through the local allowlisted application inventory.
+- [x] Expand application discovery to Start Menu shortcuts, Windows registered packaged apps and uninstall-registry entries with valid executable paths; cache and pre-warm the inventory.
+- [x] Route mouse-wheel scrolling to Applications, the settings drawer and nested chat transcript content.
+- [x] Distinguish ShellExecute acceptance from verified application-window appearance in launch reporting.
+- [x] Add regression tests for VAD, command normalization, packaged-app parsing, registry icon parsing, voice settings routing and scroll contracts.
+- [x] Validate current code commit 617421aeff682d84276d47173c56f947fe9ebefe: push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900), both 13/13 jobs passed.
+- [ ] Verify wake-word accuracy, VAD quality, app launches/inventory and scrolling on the HP Victus.
+- [ ] Identify the File Management Settings UI reported by the user; no dedicated page with that name exists in the current source.
+- [ ] Improve/verify window-level postconditions for ShellExecute launches.
+
+Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTED_BUG_REGISTER_2026-12-06.md).

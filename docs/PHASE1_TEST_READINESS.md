@@ -1,10 +1,10 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development branch: `feature/phase1-8-integrated-completion` (0.85.0-dev workstream); latest source integration commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`. Current branch state is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15).
+Current integrated development branch: `feature/phase1-8-integrated-completion` (0.85.0-dev workstream); latest application-code commit: `617421aeff682d84276d47173c56f947fe9ebefe`. Current branch state is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15).
 
 ## CI gate — passed
 
-Latest successful baseline workflows: [PR run #709](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868766358) and [push run #708](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46868755121), commit `fce71164ddeb9f2b761dbd518834696924ea9b77` — **both 13/13 jobs passed**. The full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL, Android debug build/JVM tests, Linux/Windows dependency audit/SBOM, and Windows clean-install/package gate all passed.
+Latest successful workflows for the current application-code commit: [PR run #768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) and [push run #769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646), commit `617421aeff682d84276d47173c56f947fe9ebefe` — **both 13/13 jobs passed**. The full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL, Android debug build/JVM tests, Linux/Windows dependency audit/SBOM, and Windows clean-install/package gate all passed.
 
 - The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12 and exercised the installer in a disposable runner directory.
 - The package archive and SHA-256 sidecar were uploaded successfully.
@@ -90,3 +90,18 @@ The Phase 1 package contains the clean source archive, Android debug APK, depend
 - Focused tests: 13 voice/wake-word tests and 10 task-planner tests passed in the isolated validation environment. The user reported the Windows Python 3.12 compile, voice tests and pip check passed, and VICE opened successfully.
 - GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed 13/13 jobs, including Windows clean-install/package smoke; the source + Android APK test package and checksum were uploaded.
 - [ ] Complete live Windows acceptance for Notepad launch/postcondition, chat UI controls, wake-word accuracy, microphone recovery and ambiguous “open settings” clarification.
+
+
+## User-reported voice, application and UI regression batch — 2026-12-06
+
+- [x] Replace fixed-duration push-to-talk capture with adaptive energy VAD, pre-roll, silence hangover and bounded capture timeout; add unit tests for silence start/end and utterances longer than seven seconds.
+- [x] Make wake-word UI state reflect microphone-stream readiness rather than reporting ACTIVE immediately after starting a thread.
+- [x] Add typo-tolerant action-verb and local application-name matching, including multiword partial transcripts and leading “Hey VICE” prefixes; ambiguous matches remain rejected.
+- [x] Add explicit Windows Settings and Recycle Bin shell targets; preserve the VICE settings drawer under the explicit “open VICE settings” phrase.
+- [x] Expand application inventory to Start Menu shortcuts, registered packaged apps and uninstall-registry entries with valid executable icons; cache and pre-warm the inventory.
+- [x] Route mouse-wheel input to Applications, the scrollable settings drawer and nested chat transcript widgets.
+- [x] Update ShellExecute reporting so Windows-accepted but unverified window launches are not described as confirmed.
+- [x] Push run #769 and PR run #768 passed 13/13 jobs each, including the disposable Windows installer smoke and source/APK package generation.
+- [ ] Target-PC acceptance for actual wake-word detection, VAD quality, Settings/Recycle Bin/app launches, WhatsApp/FC26 inventory, launch latency and mouse-wheel behavior.
+- [ ] Identify the File Management Settings page/control reported by the user; no dedicated page with that name exists in the current branch.
+- [ ] Add window-level postcondition evidence for ShellExecute targets where technically available.

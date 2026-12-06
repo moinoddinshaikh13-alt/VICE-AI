@@ -2,10 +2,10 @@
 
 **Audit date:** 2026-12-06  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited application-code commit:** `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`  
+**Audited application-code commit:** `617421aeff682d84276d47173c56f947fe9ebefe`  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest successful CI evidence:** push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed **13/13 jobs** on application-code commit `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the Phase 1 source + Android debug APK test package.  
-**Latest code change:** `dab8cd7` adds bounded startup-window process-survival verification; `30dbada` adds five regression tests. Shortcut launches without a process handle remain explicitly unverified.  
+**Latest successful CI evidence:** push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) both passed **13/13 jobs** on application-code commit `617421aeff682d84276d47173c56f947fe9ebefe`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke. The PR run produced the Phase 1 source + Android debug APK test package.  
+**Latest code change:** the December 6 regression batch adds adaptive voice activity capture, wake-listener readiness reporting, typo-tolerant app resolution, expanded Windows app discovery, system-location launch targets and mouse-wheel routing. ShellExecute window appearance remains explicitly unverified.  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
 This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
@@ -16,7 +16,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Faster-Whisper/Vosk voice integration and bounded application-process startup verification. Push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) passed 13/13 jobs on application-code commit `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`, including Windows clean-install/package smoke. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
+**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Faster-Whisper/Vosk voice integration, adaptive RMS VAD, expanded app inventory and mouse-wheel routing. Push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) passed 13/13 jobs on application-code commit `617421aeff682d84276d47173c56f947fe9ebefe`, including Windows clean-install/package smoke. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
@@ -36,6 +36,20 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [x] **BUG-008 — absurd battery estimate:** bounded battery history, rate estimation, truthful calculating/unavailable states and implausible-value rejection are implemented with tests. Real charge/discharge-cycle accuracy remains pending on the laptop.
 - [x] **BUG-009 — Orb/response overlap:** animated Orb/response split, response transcript scrolling and close control are implemented and covered by UI contract tests. Actual visual acceptance at target resolutions remains pending.
 - [~] **BUG-010 — bottom-bar clutter:** duplicate bottom presets were removed and a regression contract test exists; full usability/accessibility review of all relocated controls remains pending.
+
+### December 6 user-reported application, voice and scrolling defects
+
+See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-06.md). The current source batch:
+- [x] Maps plain “open settings” to Windows Settings and “open VICE settings” to the internal settings drawer; adds Recycle Bin and common shell locations.
+- [x] Adds conservative fuzzy matching for misspelled action verbs, app names and partially transcribed multiword targets; ambiguous matches are rejected.
+- [x] Expands app discovery across Start Menu shortcuts, Windows packaged-app registration and installed-program registry entries; caches and pre-warms the inventory.
+- [x] Replaces fixed seven-second push-to-talk recording with adaptive RMS VAD, pre-roll, silence hangover and a bounded maximum duration.
+- [x] Reports wake-word ACTIVE only after the microphone stream opens.
+- [x] Routes mouse-wheel input to Applications, the settings drawer and nested chat transcripts.
+- [x] Push run #769 and PR run #768 passed 13/13 jobs each, including Windows installer smoke/package generation.
+- [ ] Target-Windows acceptance remains pending for wake-word accuracy, VAD, actual app launches and inventory, launch latency and mouse-wheel behavior.
+- [ ] The current branch contains no dedicated File Management Settings page; identify the intended control before implementing a new screen.
+- [ ] ShellExecute launches still need window-level postcondition evidence where available.
 
 ### Additional regressions and security
 
@@ -256,7 +270,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [x] Launcher/Python selection and optional dependency setup scripts.
 - [x] Clean install-only smoke mode.
 - [x] Source/APK package generation, exclusions for secrets/runtime data, manifest and SHA-256 checksum.
-- [x] Existing CI package gate passed in run #699; the latest integrated source/package gate passed in runs #745 and #746 (13/13 jobs each).
+- [x] Existing CI package gate passed in run #699; the latest integrated source/package gate passed in runs #768 and #769 (13/13 jobs each).
 - [ ] Polished installer with shortcuts, first-run setup and optional components.
 - [ ] Upgrade, repair, rollback, uninstall and reinstall flows preserving user data.
 - [ ] Validate lifecycle on target Windows 10/11.

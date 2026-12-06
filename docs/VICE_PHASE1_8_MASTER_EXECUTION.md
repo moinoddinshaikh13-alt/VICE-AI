@@ -3,8 +3,8 @@
 **Status:** Integrated completion workstream — active  
 **Baseline:** `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1` (PR #14 head)  
 **Execution branch:** `feature/phase1-8-integrated-completion`  
-**Application-code commit under validation:** `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`  
-**Latest validation:** [push run #745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and [PR run #746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860) both passed 13/13 jobs on this application-code commit. PR #15 remains open and unmerged.  
+**Application-code commit under validation:** `617421aeff682d84276d47173c56f947fe9ebefe`  
+**Latest validation:** [push run #769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and [PR run #768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) both passed 13/13 jobs on this application-code commit. PR #15 remains open and unmerged.  
 **Main branch:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; must remain untouched until the user explicitly authorizes a merge.
 
 ## Purpose and source-of-truth rules
@@ -58,6 +58,20 @@ Authoritative supporting records:
 - [ ] Verify Python 3.11–3.14 support, clean install, dependency integrity, packaging, SQLCipher/DPAPI/ACL behavior, encryption migration/rollback, backup/recovery/key rotation and database integrity.
 - [ ] Close remaining security/privacy defects: permissions, audit visibility, retention/deletion coverage, TLS/private-key ACL, browser DNS-rebinding/TOCTOU review, LAN/firewall validation, sensitive-data/log handling and independent security review.
 - [ ] Run complete regression suite after integration; no known failed tests or unresolved regressions may be hidden by skipped tests.
+
+### December 6 user-reported bug batch — implementation and acceptance status
+
+The detailed 13-item list is maintained in [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTED_BUG_REGISTER_2026-12-06.md).
+
+- [x] Explicit Windows Settings, VICE Settings and Recycle Bin routing.
+- [x] Expanded Windows app discovery, cache/warm-up and typo-tolerant direct launch resolution.
+- [x] Adaptive variable-length voice capture and wake-listener readiness reporting.
+- [x] Mouse-wheel routing for Applications, settings drawer and chat transcript content.
+- [x] Automated regression coverage; push run #769 and PR run #768 passed all 13 jobs.
+- [ ] Actual Windows app/window postconditions, installed WhatsApp/FC 26 visibility, launch latency and GUI scrolling acceptance.
+- [ ] Microphone acceptance for wake word, VAD, transcription errors and natural speech.
+- [ ] File Management Settings cannot be mapped to a page in the current branch; request the exact control/screen before implementing.
+- [ ] ShellExecute window-level verification remains a partial item.
 
 ### Phase 2 — ChatGPT-level conversational intelligence
 
@@ -167,7 +181,7 @@ Authoritative supporting records:
 - PR #9 (risk-based permission engine) was a sibling branch based on the UI branch. Its requirements have now been deliberately reconciled into this active branch through `vice/permission_policy.py`, direct-user-request provenance checks, app-display-name resolution and regression tests. The implementation is safer than a blind cherry-pick: model output cannot self-authorize; browser clicks/typing, desktop input, mutations and unknown operations still require confirmation; all proposals remain subject to PolicyBroker. PR #9 itself remains open/unmerged.
 - PR #15 remains open, draft and unmerged. Earlier PRs #7–#14 are historical integration inputs; their current review state is not treated as a release criterion. Do not assume a feature branch is part of the final release merely because its CI passed.
 - PR #13 and PR #14 automated validation passed. Latest application-code HEAD `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10` passed push run [#745](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644949026) and PR run [#746](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47644953860), **13/13 jobs each**. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke. Device acceptance remains separate.
-- Current branch HEAD is `30dbadaf44cc44cbd0a42dfb72fbfd77726e4c10`; the current branch is the integrated completion workspace tracked by PR #15. It is not a production/release branch.
+- Current application-code HEAD is `617421aeff682d84276d47173c56f947fe9ebefe`; the current branch is the integrated completion workspace tracked by PR #15. It is not a production/release branch.
 
 ## Completion definition
 

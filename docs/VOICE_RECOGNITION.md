@@ -2,9 +2,9 @@
 
 ## Recognition engines
 
-- **Push-to-talk:** Faster-Whisper is preferred when installed. The default model is multilingual `small`; the loaded model is cached for later captures.
+- **Push-to-talk:** Faster-Whisper is preferred when installed. The default model is multilingual `small`; the loaded model is cached for later captures. Audio is captured with adaptive RMS voice activity detection rather than a fixed seven-second timer.
 - **Fallback:** Vosk is used when Faster-Whisper is unavailable or when the configuration explicitly selects Vosk.
-- **Wake word:** The opt-in wake-word listener continues to use Vosk and its configured English model. It checks partial hypotheses and final results. Wake-word listening is OFF by default.
+- **Wake word:** The opt-in wake-word listener continues to use Vosk and its configured English model. It checks partial hypotheses and final results. The UI reports ACTIVE only after the microphone stream opens. Wake-word listening is OFF by default.
 - **Speech output:** This recognition upgrade does not change Piper, Windows TTS, voice profiles, speech rate or the speech queue.
 
 ## Installation
@@ -25,7 +25,15 @@ The following optional keys are in `config.json` and `config.example.json`:
 | `voice_compute_type` | `int8_float16` | CUDA compute type |
 | `voice_initial_prompt` | VICE command vocabulary | Helps recognize the VICE name and common desktop commands |
 
-The recognizer uses `voice_language` and `voice_capture_seconds` from the existing configuration. Audio is captured in memory for transcription; this feature does not save microphone recordings.
+The recognizer uses `voice_language` plus these capture settings. Audio is buffered in memory for transcription; it is not saved as a recording.
+
+| Key | Default | Purpose |
+|---|---:|---|
+| `voice_max_capture_seconds` | `30` | Maximum speech capture duration (safety bound) |
+| `voice_silence_seconds` | `0.85` | Silence hangover before the utterance is finalized |
+| `voice_start_timeout_seconds` | `8` | Maximum wait for speech to begin |
+
+A 300 ms pre-roll preserves the beginning of speech. The current VAD is a lightweight adaptive energy detector, not a neural VAD; microphone sensitivity and room noise still need target-device tuning. The legacy `voice_capture_seconds` key is no longer used.
 
 ## Verification and limitations
 
@@ -33,7 +41,7 @@ Run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m py_compile .\main.py .\vice\voice.py .\vice\wakeword.py
-.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_wakeword -v
+.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword -v
 .\.venv\Scripts\python.exe -m pip check
 ```
 
