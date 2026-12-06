@@ -44,5 +44,33 @@ class WorkflowStoreTests(unittest.TestCase):
             record_step(run_id, "open_app", "notepad", "unknown")
 
 
+    def test_workflow_summaries_keep_result_evidence_without_document_contents(self):
+        from vice.workflow_store import summarize_step_result
+        document = "confidential report content"
+        summary = summarize_step_result("read_file", document)
+        self.assertIn(str(len(document)), summary)
+        self.assertNotIn(document, summary)
+        self.assertIn("not copied", summary)
+
+    def test_workflow_summaries_capture_app_and_search_postconditions(self):
+        from vice.workflow_store import summarize_step_result
+        launch = summarize_step_result(
+            "open_app",
+            "Application launch verified at process level: Notepad",
+        )
+        self.assertIn("verified at process level", launch)
+        search = summarize_step_result("search_files", ["a.txt", "b.txt"])
+        self.assertIn("2 matching", search)
+
+    def test_unverified_launch_is_preserved_as_evidence_not_success(self):
+        from vice.workflow_store import summarize_step_result
+        result = summarize_step_result(
+            "open_app",
+            "Windows accepted the launch request for WhatsApp; "
+            "VICE cannot independently confirm that its window appeared.",
+        )
+        self.assertIn("cannot independently confirm", result)
+
+
 if __name__ == "__main__":
     unittest.main()

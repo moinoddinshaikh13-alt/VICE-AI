@@ -87,3 +87,30 @@ def get_workflow(run_id):
 
 def recoverable_workflows(limit=20):
     return [item for item in list_workflows(limit) if item["status"] in {"failed", "cancelled", "needs_attention", "running"}]
+
+
+def summarize_step_result(operation, result):
+    """Create a bounded workflow summary without persisting document/page contents."""
+    name = str(operation or "").strip().lower()
+    if result is None:
+        return ""
+    if name == "read_file":
+        return (
+            f"Document read returned {len(str(result))} characters; "
+            "document content was not copied into task history."
+        )
+    if name == "read_public_webpage":
+        return (
+            f"Public webpage extraction returned {len(str(result))} characters; "
+            "page content was not copied into task history."
+        )
+    if name == "search_files":
+        count = len(result) if isinstance(result, (list, tuple)) else 0
+        return f"Configured-folder search completed; {count} matching item(s) returned."
+    if name == "summarize_file":
+        return "Local document summarization was started; source content is not stored in task history."
+    if isinstance(result, str):
+        return " ".join(result.replace("\r", " ").replace("\n", " ").split())[:1500]
+    if isinstance(result, (list, tuple)):
+        return f"Operation returned {len(result)} item(s)."
+    return f"Operation returned a {type(result).__name__} result."

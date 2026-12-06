@@ -24,7 +24,7 @@ from vice.memory import remember, list_memories, forget, clear_all, search_memor
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
-from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows
+from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result
 from vice.workflow_recovery import assess_workflow_recovery
 from vice.workflow_retry import recovery_guidance
 from vice.windows_control import active_window_title
@@ -2061,9 +2061,27 @@ class ViceApp:
             explicitly_requested = is_explicitly_requested(
                 self.pending_user_request, step.operation, step.target
             )
+            self._last_action_result = None
+            self._last_action_error = ""
             completed = self._execute_task_step(
                 step, explicitly_requested=explicitly_requested
             )
+            action_result = getattr(self, "_last_action_result", None)
+            action_error = str(getattr(self, "_last_action_error", "") or "")
+            result_summary = summarize_step_result(step.operation, action_result)
+            launch_unverified = (
+                step.operation == "open_app"
+                and isinstance(action_result, str)
+                and "cannot independently confirm" in action_result.casefold()
+            )
+            step_status = (
+                "verification_failed" if launch_unverified
+                else "completed" if completed
+                else "rejected" if action_error.startswith("Rejected by user")
+                else "failed"
+            )
+            if launch_unverified:
+                action_error = "Windows accepted the launch request, but VICE could not verify an application process/window."
             if step.operation == "summarize_file" and completed:
                 self.pending_summary_workflow_id = self.active_workflow_id
                 self.pending_summary_target = step.target
@@ -2073,9 +2091,9 @@ class ViceApp:
                 if self.active_workflow_id:
                     record_step(
                         self.active_workflow_id, step.operation, history_target,
-                        "completed" if completed else "failed",
-                        "Action flow returned success." if completed else "",
-                        "" if completed else "Rejected, failed or not verified."
+                        step_status,
+                        result_summary,
+                        action_error if not completed else ""
                     )
             except Exception:
                 pass
@@ -3798,6 +3816,8 @@ New in 0.19.0:
         self._listen()
 
     def _approve_and_execute(self, proposal, title, description, *, explicitly_requested=False):
+        self._last_action_result = None
+        self._last_action_error = ""
         if requires_confirmation(
             proposal.operation, explicitly_requested=explicitly_requested
         ):
@@ -3810,14 +3830,18 @@ New in 0.19.0:
             )
             if not approved:
                 self.broker.reject(proposal.action_id)
+                self._last_action_error = "Rejected by user; no operation was executed."
                 self._append("Vice", "Action rejected. Nothing was changed.")
                 return None
         # Every proposal is still consumed through PolicyBroker, even when a
         # direct low-impact request does not need a second dialog.
         try:
             consumed = self.broker.approve(proposal.action_id, proposal.fingerprint)
-            return execute_approved(consumed)
+            result = execute_approved(consumed)
+            self._last_action_result = result
+            return result
         except Exception as exc:
+            self._last_action_error = f"{type(exc).__name__}: {exc}"
             log_event(proposal.action_id, "failed", str(exc))
             messagebox.showerror("Vice action failed", str(exc))
             return None
