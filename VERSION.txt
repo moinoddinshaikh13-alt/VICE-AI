@@ -1,5 +1,5 @@
 VICE AI 0.85.0-dev
 Development snapshot date: 2026-12-06
 Scope: Integrated Phase 1–8 development branch with BUG-011/012/013 chat/transcript fixes, Quick/Auto/Think routing, Faster-Whisper/Vosk voice input, direct application launch routing, approval-gated desktop actions, Android companion foundations, and security/backup tooling.
-Validation: Integrated source commit ec9cb933715ff4fad30b49d8a27019e5265dbd6d includes the Windows UI/app-launch and voice-recognition sync. GitHub Actions push run #735 passed 13/13 jobs, including Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android debug build/tests, dependency audits/SBOMs, and Windows clean-install/package smoke. The source + Android APK test package and checksum were uploaded.
+Validation: Automated validation and release-package evidence are recorded in the GitHub Actions workflow run and artifact metadata for the exact source commit that produced this archive. Do not infer the source commit or CI run from this file; use the artifact's associated workflow run.
 Boundary: Supervised development/test snapshot only. Target-Windows GUI/hardware acceptance, Phase 2/3 local model and voice acceptance, physical Android acceptance, residual security review, and remaining roadmap features are not complete. Database encryption stays OFF by default.
