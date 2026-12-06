@@ -90,5 +90,42 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             self.assertTrue(target.is_dir())
 
 
+class ApplicationLaunchPostconditionTests(unittest.TestCase):
+    def proposal(self, target="example app"):
+        return ActionProposal(
+            action_id="launch-test",
+            operation="open_application",
+            target=target,
+            parameters=("C:\\Apps\\Example.exe",),
+            fingerprint="launch-fingerprint",
+            expires_at=0,
+        )
+
+    def test_shell_execute_without_process_handle_is_not_reported_as_verified(self):
+        with patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.agent.verify_process_launch", return_value=None
+        ), patch("vice.database.log_event") as log_event:
+            result = execute_approved(self.proposal())
+        self.assertIn("cannot independently confirm", result)
+        self.assertNotIn("launch verified", result.lower())
+        log_event.assert_called_once()
+
+    def test_spawned_process_survival_is_reported_as_process_level_only(self):
+        process = object()
+        with patch("vice.agent.launch_application", return_value=process), patch(
+            "vice.agent.verify_process_launch", return_value=True
+        ), patch("vice.database.log_event"):
+            result = execute_approved(self.proposal())
+        self.assertIn("verified at process level", result)
+        self.assertNotIn("window appeared", result.lower())
+
+    def test_early_process_exit_is_reported_as_failure(self):
+        with patch("vice.agent.launch_application", return_value=object()), patch(
+            "vice.agent.verify_process_launch", return_value=False
+        ), patch("vice.database.log_event"):
+            with self.assertRaisesRegex(RuntimeError, "exited immediately"):
+                execute_approved(self.proposal())
+
+
 if __name__ == "__main__":
     unittest.main()
