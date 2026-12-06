@@ -9,7 +9,7 @@ from __future__ import annotations
 import sys
 import time
 
-from .config import database_path, load_config
+from .config import load_config
 from .workflow_store import claim_due_workflows
 from .windows_notifications import show_windows_toast
 
@@ -37,26 +37,39 @@ def queue_due_workflows(config=None, *, now=None):
 
 
 def _acquire_single_instance_lock():
-    """Use a per-user file lock so duplicate Run-key launches cannot double-poll."""
+    """Hold a per-logon-session Windows mutex so only one worker can poll."""
     if sys.platform != "win32":
         return None
     try:
-        import msvcrt
-        path = database_path().with_name("workflow-scheduler.lock")
-        stream = path.open("a+b")
-        stream.seek(0, 2)
-        if stream.tell() == 0:
-            stream.write(b"\0")
-            stream.flush()
-        stream.seek(0)
-        try:
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            stream.close()
+        import ctypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateMutexW.argtypes = [
+            ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p
+        ]
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        kernel32.GetLastError.restype = ctypes.c_ulong
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel32.CreateMutexW(
+            None, False, r"Local\VICE.WorkflowScheduler.v1"
+        )
+        if not handle:
             return None
-        return stream
+        if kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            kernel32.CloseHandle(handle)
+            return None
+        return kernel32, handle
     except Exception:
         return None
+
+
+def _release_single_instance_lock(lock):
+    if not lock:
+        return
+    kernel32, handle = lock
+    try:
+        kernel32.CloseHandle(handle)
+    except Exception:
+        pass
 
 
 def run_forever(*, sleep=time.sleep):
@@ -82,7 +95,7 @@ def run_forever(*, sleep=time.sleep):
                 pass
             sleep(POLL_SECONDS)
     finally:
-        lock.close()
+        _release_single_instance_lock(lock)
 
 
 def main():

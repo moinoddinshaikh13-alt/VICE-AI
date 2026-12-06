@@ -74,28 +74,40 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
              patch("vice.scheduler_worker.queue_due_workflows") as queue:
             run_forever(sleep=lambda _seconds: None)
         queue.assert_called_once_with(configs[0])
-        lock.close.assert_called_once()
+        kernel32.CloseHandle.assert_called_once_with(7)
 
-    @unittest.skipUnless(__import__("os").name == "nt", "Windows file locking only")
-    def test_worker_lock_prevents_a_second_instance_and_releases_on_close(self):
-        import tempfile
-        from pathlib import Path
+    def test_existing_windows_mutex_is_closed_and_second_worker_exits(self):
+        from types import SimpleNamespace
         from vice.scheduler_worker import _acquire_single_instance_lock
-        with tempfile.TemporaryDirectory() as directory, \
-             patch("vice.scheduler_worker.database_path", return_value=Path(directory) / "vice.db"), \
-             patch("vice.scheduler_worker.sys.platform", "win32"):
-            first = _acquire_single_instance_lock()
-            self.assertIsNotNone(first)
-            second = _acquire_single_instance_lock()
-            self.assertIsNone(second)
-            first.close()
-            third = _acquire_single_instance_lock()
-            self.assertIsNotNone(third)
-            third.close()
+        kernel32 = SimpleNamespace(
+            CreateMutexW=Mock(return_value=1234),
+            GetLastError=Mock(return_value=183),
+            CloseHandle=Mock(),
+        )
+        with patch("vice.scheduler_worker.sys.platform", "win32"), \
+             patch("ctypes.WinDLL", return_value=kernel32, create=True):
+            self.assertIsNone(_acquire_single_instance_lock())
+        kernel32.CloseHandle.assert_called_once_with(1234)
+
+    def test_acquired_windows_mutex_is_released_on_worker_shutdown(self):
+        from types import SimpleNamespace
+        from vice.scheduler_worker import _acquire_single_instance_lock, _release_single_instance_lock
+        kernel32 = SimpleNamespace(
+            CreateMutexW=Mock(return_value=4321),
+            GetLastError=Mock(return_value=0),
+            CloseHandle=Mock(),
+        )
+        with patch("vice.scheduler_worker.sys.platform", "win32"), \
+             patch("ctypes.WinDLL", return_value=kernel32, create=True):
+            lock = _acquire_single_instance_lock()
+        self.assertEqual(lock, (kernel32, 4321))
+        _release_single_instance_lock(lock)
+        kernel32.CloseHandle.assert_called_once_with(4321)
 
     def test_run_forever_exits_when_user_disables_background_mode(self):
         from vice.scheduler_worker import run_forever
-        lock = Mock()
+        kernel32 = Mock()
+        lock = (kernel32, 7)
         with patch("vice.scheduler_worker.sys.platform", "win32"), \
              patch("vice.scheduler_worker._acquire_single_instance_lock", return_value=lock), \
              patch("vice.scheduler_worker.load_config", return_value={"workflow_scheduler_background_enabled": False}), \
