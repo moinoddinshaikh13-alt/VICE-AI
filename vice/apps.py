@@ -165,6 +165,62 @@ def _discover_registry_apps():
     return found
 
 
+def _parse_app_path_entry(executable_name, registered_command):
+    """Resolve one Windows App Paths registration to an existing executable."""
+    key_name = ntpath.basename(str(executable_name or "").strip())
+    if not re.fullmatch(r"[A-Za-z0-9_. -]{1,100}\.exe", key_name, re.I):
+        return None
+    candidate = _command_executable(registered_command)
+    if not candidate:
+        return None
+    path = Path(candidate).expanduser()
+    try:
+        resolved = str(path.resolve(strict=True)) if path.is_file() else None
+    except (OSError, RuntimeError):
+        return None
+    if not resolved or not _is_safe_registered_app(key_name, resolved):
+        return None
+    return key_name[:-4].strip().casefold(), resolved
+
+
+def _discover_app_paths():
+    """Discover launchable desktop apps registered under Windows App Paths."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg
+    except ImportError:
+        return {}
+    found = {}
+    app_paths_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                root = winreg.OpenKey(hive, app_paths_key, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            try:
+                count = winreg.QueryInfoKey(root)[0]
+                for index in range(count):
+                    try:
+                        sub_name = winreg.EnumKey(root, index)
+                        with winreg.OpenKey(root, sub_name) as item:
+                            registered_command = winreg.QueryValue(item, None)
+                        parsed = _parse_app_path_entry(sub_name, registered_command)
+                        if parsed:
+                            label, executable = parsed
+                            found.setdefault(label, [executable])
+                    except (OSError, ValueError, TypeError):
+                        continue
+            finally:
+                winreg.CloseKey(root)
+    return found
+
+
 def _discover_applications_uncached():
     found = {}
     if sys.platform != "win32":
@@ -200,6 +256,10 @@ def _discover_applications_uncached():
     # Registry metadata covers conventional desktop installers that do not
     # create a Start Menu shortcut (for example some game launcher installs).
     found.update({key: value for key, value in _discover_registry_apps().items()
+                  if key not in found})
+    # Windows App Paths registrations cover apps whose installers omit
+    # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
+    found.update({key: [value[0]] for key, value in _discover_app_paths().items()
                   if key not in found})
 
     known = {

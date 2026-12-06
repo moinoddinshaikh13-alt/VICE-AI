@@ -1,7 +1,10 @@
 import unittest
 from unittest.mock import patch
 
-from vice.apps import _command_executable, _is_safe_registered_app, _parse_display_icon
+from vice.apps import (
+    _command_executable, _is_safe_registered_app, _parse_app_path_entry,
+    _parse_display_icon,
+)
 
 
 class RegistryApplicationDiscoveryTests(unittest.TestCase):
@@ -56,6 +59,34 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
             r"C:\Tools\uninstall.exe",
         )
         self.assertIsNone(_command_executable('"unterminated.exe /quiet'))
+
+
+    def test_parses_existing_windows_app_paths_registration(self):
+        with patch("vice.apps.Path.is_file", return_value=True), patch(
+            "vice.apps.Path.resolve", return_value="C:/Program Files/Example/example.exe"
+        ):
+            self.assertEqual(
+                _parse_app_path_entry(
+                    "Example.exe",
+                    r'"C:\Program Files\Example\example.exe" --registered-flag',
+                ),
+                ("example", "C:/Program Files/Example/example.exe"),
+            )
+
+    def test_rejects_invalid_or_uninstaller_app_paths_entries(self):
+        self.assertIsNone(_parse_app_path_entry("../bad.exe", r"C:\Apps\bad.exe"))
+        with patch("vice.apps.Path.is_file", return_value=True), patch(
+            "vice.apps.Path.resolve", return_value=r"C:\Apps\unins000.exe"
+        ):
+            self.assertIsNone(
+                _parse_app_path_entry("Example.exe", r"C:\Apps\unins000.exe")
+            )
+
+    def test_rejects_missing_app_paths_executable(self):
+        with patch("vice.apps.Path.is_file", return_value=False):
+            self.assertIsNone(
+                _parse_app_path_entry("Example.exe", r"C:\Apps\example.exe")
+            )
 
 
 if __name__ == "__main__":
