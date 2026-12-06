@@ -267,7 +267,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 
 ## Repository and CI audit notes
 
-- Audited branch HEAD: `b7f151307dc51972b49115ef85de718154052f0c`; integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`.
+- Audited branch: `feature/phase1-8-integrated-completion`; integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`; current branch state is tracked by PR #15.
 - PR #15 is open/draft/unmerged; no merge was performed.
 - `main` remains at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 - Latest integrated source run #735 completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python matrix; Windows SQLCipher/DPAPI/ACL; dependency lock/audit/SBOM; Windows clean-install/package.
