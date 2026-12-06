@@ -116,5 +116,50 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
         )
 
 
+    def test_discovers_installed_steam_game_only_when_manifest_and_folder_exist(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from vice.apps import _discover_steam_apps
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "steam.exe").write_text("", encoding="utf-8")
+            common = root / "steamapps" / "common" / "EA SPORTS FC 26"
+            common.mkdir(parents=True)
+            manifest = root / "steamapps" / "appmanifest_12345.acf"
+            manifest.write_text(
+                '"AppState" { "name" "EA SPORTS FC 26" "installdir" "EA SPORTS FC 26" }',
+                encoding="utf-8",
+            )
+            with patch("vice.apps.sys.platform", "win32"), patch(
+                "vice.apps._steam_install_roots", return_value=[str(root)]
+            ):
+                found = _discover_steam_apps()
+        self.assertEqual(found, {"ea sports fc 26": ["steam://rungameid/12345"]})
+
+    def test_steam_launch_uses_only_numeric_rungameid_protocol(self):
+        from unittest.mock import patch
+        from vice.apps import launch_application
+
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.os.startfile"
+        ) as startfile:
+            self.assertIsNone(launch_application(["steam://rungameid/12345"]))
+        startfile.assert_called_once_with("steam://rungameid/12345")
+
+    def test_steam_launch_rejects_non_game_protocol_by_not_using_shell_startfile(self):
+        from unittest.mock import patch
+        from vice.apps import launch_application
+
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.os.startfile"
+        ) as startfile, patch("vice.apps.subprocess.Popen", return_value="process") as popen:
+            result = launch_application(["steam://openurl/https://example.com"])
+        startfile.assert_not_called()
+        popen.assert_called_once()
+        self.assertEqual(result, "process")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -273,15 +273,15 @@ def _parse_steam_app_manifest(manifest_name, manifest_text):
     if not app_match:
         return None
     text = str(manifest_text or "")[:65536]
-    name_match = re.search(r'"name"\s*"([^"\\r\\n]{1,100})"', text, re.I)
-    directory_match = re.search(r'"installdir"\s*"([^"\\r\\n]{1,260})"', text, re.I)
+    name_match = re.search(r'"name"\s*"([^"\r\n]{1,100})"', text, re.I)
+    directory_match = re.search(r'"installdir"\s*"([^"\r\n]{1,260})"', text, re.I)
     if not name_match or not directory_match:
         return None
     name = name_match.group(1).strip()
     install_dir = directory_match.group(1).strip()
     if not name or not install_dir or install_dir in {".", ".."}:
         return None
-    if any(part in install_dir for part in ("/", "\\\\")) or install_dir in {".", ".."}:
+    if any(part in install_dir for part in ("/", "\\")) or install_dir in {".", ".."}:
         return None
     return app_match.group(1), name, install_dir
 
