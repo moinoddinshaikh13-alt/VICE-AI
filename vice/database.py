@@ -141,6 +141,24 @@ def initialize():
             error TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS workflow_definitions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+            description TEXT NOT NULL CHECK(length(description) BETWEEN 1 AND 500),
+            definition_json TEXT NOT NULL,
+            schedule_type TEXT NOT NULL DEFAULT 'manual' CHECK(schedule_type IN ('manual','once','interval')),
+            next_run_at TEXT,
+            interval_minutes INTEGER,
+            enabled INTEGER NOT NULL DEFAULT 0 CHECK(enabled IN (0,1)),
+            pending_approval INTEGER NOT NULL DEFAULT 0 CHECK(pending_approval IN (0,1)),
+            last_run_at TEXT,
+            last_run_id INTEGER REFERENCES task_runs(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            CHECK(interval_minutes IS NULL OR interval_minutes BETWEEN 1 AND 525600)
+        );
+        CREATE INDEX IF NOT EXISTS idx_workflow_definitions_due
+            ON workflow_definitions(enabled, pending_approval, next_run_at);
         """)
         recurring_columns = {row[1] for row in db.execute("PRAGMA table_info(recurring_reminders)").fetchall()}
         if "paused_at" not in recurring_columns:
@@ -639,7 +657,7 @@ def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=1
 _DATA_TABLES = {
     "chat": ("messages", "conversations"),
     "audit": ("audit_events",),
-    "tasks": ("task_runs",),
+    "tasks": ("task_runs", "workflow_definitions"),
     "memories": ("user_memories",),
     "reminders": ("reminders", "recurring_reminders"),
     "paired-devices": ("paired_devices", "request_nonces"),
@@ -653,7 +671,8 @@ def data_inventory():
     path = database_path()
     tables = (
         "messages", "conversations", "audit_events", "paired_devices", "request_nonces",
-        "user_memories", "reminders", "recurring_reminders", "battery_samples", "task_runs", "task_steps",
+        "user_memories", "reminders", "recurring_reminders", "battery_samples",
+        "task_runs", "task_steps", "workflow_definitions",
     )
     counts = {}
     with _db() as db:

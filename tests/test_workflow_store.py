@@ -72,5 +72,109 @@ class WorkflowStoreTests(unittest.TestCase):
         self.assertIn("cannot independently confirm", result)
 
 
+class WorkflowDefinitionStoreTests(unittest.TestCase):
+    def test_create_list_and_get_manual_workflow(self):
+        from vice.workflow_store import create_workflow_definition, get_workflow_definition, list_workflow_definitions
+        workflow_id = create_workflow_definition(
+            "Daily report", "Read a report and summarize it",
+            [{"operation": "summarize_file", "target": "C:/Reports/daily.pdf"}],
+        )
+        item = get_workflow_definition(workflow_id)
+        self.assertEqual(item["name"], "Daily report")
+        self.assertEqual(item["schedule_type"], "manual")
+        self.assertFalse(item["enabled"])
+        self.assertEqual(item["steps"][0]["operation"], "summarize_file")
+        self.assertEqual(list_workflow_definitions()[0]["id"], workflow_id)
+
+    def test_rejects_unsupported_or_sensitive_steps(self):
+        from vice.workflow_store import create_workflow_definition
+        with self.assertRaises(ValueError):
+            create_workflow_definition("Unsafe", "Types secrets", [
+                {"operation": "desktop_type_text", "target": "password"}
+            ])
+        with self.assertRaises(ValueError):
+            create_workflow_definition("Invalid", "Shell command", [
+                {"operation": "run_shell", "target": "whoami"}
+            ])
+        with self.assertRaises(ValueError):
+            create_workflow_definition("Invalid", "Unknown field", [
+                {"operation": "open_app", "target": "Notepad", "command": "cmd.exe"}
+            ])
+
+    def test_schedule_requires_future_offset_aware_time_and_explicit_enable(self):
+        from datetime import datetime, timezone, timedelta
+        from vice.workflow_store import (
+            create_workflow_definition, set_workflow_schedule,
+            set_workflow_enabled, get_workflow_definition,
+        )
+        workflow_id = create_workflow_definition(
+            "Open editor", "Open Notepad",
+            [{"operation": "open_app", "target": "Notepad"}],
+        )
+        due = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
+        self.assertTrue(set_workflow_schedule(workflow_id, "once", due))
+        self.assertFalse(get_workflow_definition(workflow_id)["enabled"])
+        self.assertTrue(set_workflow_enabled(workflow_id, True))
+        self.assertTrue(get_workflow_definition(workflow_id)["enabled"])
+        with self.assertRaises(ValueError):
+            set_workflow_schedule(workflow_id, "once", "2030-01-01T00:00:00")
+
+    def test_due_workflows_are_queued_for_approval_and_not_executed(self):
+        from datetime import datetime, timezone, timedelta
+        from vice.workflow_store import (
+            create_workflow_definition, set_workflow_schedule, set_workflow_enabled,
+            claim_due_workflows, list_pending_workflows, decline_due_workflow,
+        )
+        now = datetime.now(timezone.utc)
+        due = (now + timedelta(minutes=1)).isoformat()
+        workflow_id = create_workflow_definition(
+            "Search reports", "Find report files",
+            [{"operation": "search_files", "target": "report"}],
+        )
+        set_workflow_schedule(workflow_id, "once", due)
+        set_workflow_enabled(workflow_id, True)
+        queued = claim_due_workflows(now + timedelta(minutes=2))
+        self.assertEqual([item["id"] for item in queued], [workflow_id])
+        self.assertEqual(len(list_pending_workflows()), 1)
+        self.assertEqual(claim_due_workflows(now + timedelta(minutes=3)), [])
+        self.assertTrue(decline_due_workflow(workflow_id))
+        self.assertEqual(list_pending_workflows(), [])
+
+    def test_interval_schedule_skips_missed_occurrences_without_burst(self):
+        from datetime import datetime, timezone, timedelta
+        from vice.workflow_store import (
+            create_workflow_definition, set_workflow_schedule, set_workflow_enabled,
+            claim_due_workflows, get_workflow_definition,
+        )
+        now = datetime.now(timezone.utc)
+        due = now - timedelta(minutes=180)
+        workflow_id = create_workflow_definition(
+            "Check files", "Search for reports",
+            [{"operation": "search_files", "target": "report"}],
+        )
+        set_workflow_schedule(workflow_id, "interval", due.isoformat(), 30)
+        set_workflow_enabled(workflow_id, True)
+        queued = claim_due_workflows(now)
+        self.assertEqual(len(queued), 1)
+        updated = get_workflow_definition(workflow_id)
+        self.assertGreater(datetime.fromisoformat(updated["next_run_at"]), now)
+        self.assertTrue(updated["pending_approval"])
+
+    def test_mark_run_and_delete_definition(self):
+        from vice.workflow_store import (
+            create_workflow_definition, mark_workflow_definition_run,
+            get_workflow_definition, delete_workflow_definition,
+        )
+        workflow_id = create_workflow_definition(
+            "Open editor", "Open Notepad",
+            [{"operation": "open_app", "target": "Notepad"}],
+        )
+        run_id = begin_workflow("Saved workflow: Open editor")
+        self.assertTrue(mark_workflow_definition_run(workflow_id, run_id))
+        self.assertEqual(get_workflow_definition(workflow_id)["last_run_id"], run_id)
+        self.assertTrue(delete_workflow_definition(workflow_id))
+        self.assertIsNone(get_workflow_definition(workflow_id))
+
+
 if __name__ == "__main__":
     unittest.main()

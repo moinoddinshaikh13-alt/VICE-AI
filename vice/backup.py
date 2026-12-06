@@ -100,7 +100,8 @@ def _validate_backup_database(path):
     # Conversation history became a first-class table in the voice-first Chats update.
     # Keep it optional so older backups remain restorable and are migrated by initialize().
     allowed_tables = required | {
-        "conversations", "recurring_reminders", "request_nonces", "battery_samples"
+        "conversations", "recurring_reminders", "request_nonces", "battery_samples",
+        "workflow_definitions"
     }
     if not tables.issubset(allowed_tables):
         raise ValueError("Backup database contains unknown tables; restore was refused.")

@@ -47,6 +47,18 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertEqual(data_inventory()["tables"]["reminders"], 0)
         self.assertEqual(data_inventory()["tables"]["recurring_reminders"], 0)
 
+
+    def test_delete_tasks_also_deletes_saved_workflow_definitions(self):
+        from vice.workflow_store import create_workflow_definition, list_workflow_definitions
+        create_workflow_definition(
+            "Test workflow", "Test description",
+            [{"operation": "open_app", "target": "Notepad"}],
+        )
+        self.assertEqual(len(list_workflow_definitions()), 1)
+        result = delete_data("tasks")
+        self.assertEqual(result["workflow_definitions"], 1)
+        self.assertEqual(list_workflow_definitions(), [])
+
     def test_invalid_category_never_deletes_data(self):
         add_message("user", "keep")
         with self.assertRaises(ValueError):

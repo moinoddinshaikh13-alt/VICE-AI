@@ -114,3 +114,247 @@ def summarize_step_result(operation, result):
     if isinstance(result, (list, tuple)):
         return f"Operation returned {len(result)} item(s)."
     return f"Operation returned a {type(result).__name__} result."
+
+
+_SAVED_WORKFLOW_OPERATIONS = {
+    "open_app", "search_files", "read_file", "summarize_file", "copy_file",
+    "move_file", "open_url", "read_public_webpage", "create_folder",
+    "rename_file", "recycle_file",
+}
+
+
+def _validate_workflow_steps(steps):
+    import json
+    if isinstance(steps, str):
+        try:
+            steps = json.loads(steps)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Workflow steps must be valid JSON.") from exc
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 5:
+        raise ValueError("A saved workflow must contain 1–5 steps.")
+    validated = []
+    for index, step in enumerate(steps, start=1):
+        if not isinstance(step, dict) or set(step) - {"operation", "target", "destination"}:
+            raise ValueError(f"Workflow step {index} contains unsupported fields.")
+        operation = str(step.get("operation", "")).strip().lower()
+        target = str(step.get("target", "")).strip()
+        destination = str(step.get("destination", "") or "").strip()
+        if operation not in _SAVED_WORKFLOW_OPERATIONS:
+            raise ValueError(f"Workflow step {index} uses an unsupported or sensitive operation.")
+        if not target or len(target) > 500 or len(destination) > 500:
+            raise ValueError(f"Workflow step {index} has an invalid target or destination.")
+        if operation in {"copy_file", "move_file", "rename_file"} and not destination:
+            raise ValueError(f"Workflow step {index} requires a destination.")
+        if operation not in {"copy_file", "move_file", "rename_file"} and destination:
+            raise ValueError(f"Workflow step {index} cannot have a destination.")
+        validated.append({
+            "operation": operation,
+            "target": target,
+            "destination": destination,
+        })
+    return validated
+
+
+def create_workflow_definition(name, description, steps):
+    import json
+    title = str(name or "").strip()
+    summary = str(description or "").strip()
+    if not title or len(title) > 100:
+        raise ValueError("Workflow name must contain 1–100 characters.")
+    if not summary or len(summary) > 500:
+        raise ValueError("Workflow description must contain 1–500 characters.")
+    validated = _validate_workflow_steps(steps)
+    now = _now()
+    with database._db() as db:
+        cursor = db.execute(
+            """INSERT INTO workflow_definitions(
+                   name,description,definition_json,created_at,updated_at
+               ) VALUES(?,?,?,?,?)""",
+            (title, summary, json.dumps(validated, ensure_ascii=False), now, now),
+        )
+        return int(cursor.lastrowid)
+
+
+def get_workflow_definition(definition_id):
+    import json
+    with database._db() as db:
+        row = db.execute(
+            """SELECT id,name,description,definition_json,schedule_type,next_run_at,
+                      interval_minutes,enabled,pending_approval,last_run_at,last_run_id,
+                      created_at,updated_at
+               FROM workflow_definitions WHERE id=?""",
+            (int(definition_id),),
+        ).fetchone()
+    if not row:
+        return None
+    try:
+        steps = json.loads(row[3])
+    except (TypeError, ValueError):
+        raise ValueError("Saved workflow definition is malformed.")
+    return {
+        "id": row[0], "name": row[1], "description": row[2], "steps": _validate_workflow_steps(steps),
+        "schedule_type": row[4], "next_run_at": row[5], "interval_minutes": row[6],
+        "enabled": bool(row[7]), "pending_approval": bool(row[8]),
+        "last_run_at": row[9], "last_run_id": row[10],
+        "created_at": row[11], "updated_at": row[12],
+    }
+
+
+def list_workflow_definitions(limit=50):
+    if isinstance(limit, bool):
+        raise ValueError("Workflow list limit must be an integer.")
+    try:
+        count = max(1, min(int(limit), 100))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Workflow list limit must be an integer.") from exc
+    with database._db() as db:
+        ids = [
+            row[0] for row in db.execute(
+                "SELECT id FROM workflow_definitions ORDER BY id DESC LIMIT ?", (count,)
+            ).fetchall()
+        ]
+    return [get_workflow_definition(value) for value in ids]
+
+
+def set_workflow_schedule(definition_id, schedule_type, next_run_at=None, interval_minutes=None):
+    from datetime import datetime, timezone, timedelta
+    kind = str(schedule_type or "").strip().lower()
+    if kind not in {"manual", "once", "interval"}:
+        raise ValueError("Schedule type must be manual, once or interval.")
+    due_text = None
+    interval = None
+    if kind == "manual":
+        if next_run_at is not None or interval_minutes is not None:
+            raise ValueError("Manual workflows cannot have a scheduled time or interval.")
+    else:
+        try:
+            due = datetime.fromisoformat(str(next_run_at).replace("Z", "+00:00"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Scheduled time must be an ISO date/time with timezone offset.") from exc
+        if due.tzinfo is None or due.utcoffset() is None or due <= datetime.now(timezone.utc):
+            raise ValueError("Scheduled time must be in the future and include a timezone offset.")
+        due_text = due.astimezone(timezone.utc).isoformat()
+        if kind == "interval":
+            if isinstance(interval_minutes, bool):
+                raise ValueError("Interval must be an integer.")
+            try:
+                interval = int(interval_minutes)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Interval must be an integer.") from exc
+            if not 1 <= interval <= 525600:
+                raise ValueError("Interval must be between 1 minute and 365 days.")
+        elif interval_minutes is not None:
+            raise ValueError("One-time workflows cannot have an interval.")
+    with database._db() as db:
+        cursor = db.execute(
+            """UPDATE workflow_definitions
+               SET schedule_type=?,next_run_at=?,interval_minutes=?,enabled=0,
+                   pending_approval=0,updated_at=? WHERE id=?""",
+            (kind, due_text, interval, _now(), int(definition_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def set_workflow_enabled(definition_id, enabled):
+    if not isinstance(enabled, bool):
+        raise ValueError("Workflow enabled state must be boolean.")
+    with database._db() as db:
+        row = db.execute(
+            "SELECT schedule_type,next_run_at FROM workflow_definitions WHERE id=?",
+            (int(definition_id),),
+        ).fetchone()
+        if not row:
+            return False
+        if enabled and (row[0] == "manual" or not row[1]):
+            raise ValueError("Set a one-time or interval schedule before enabling this workflow.")
+        cursor = db.execute(
+            "UPDATE workflow_definitions SET enabled=?,pending_approval=0,updated_at=? WHERE id=?",
+            (int(enabled), _now(), int(definition_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def delete_workflow_definition(definition_id):
+    with database._db() as db:
+        cursor = db.execute("DELETE FROM workflow_definitions WHERE id=?", (int(definition_id),))
+        return cursor.rowcount == 1
+
+
+def claim_due_workflows(now=None, limit=10):
+    """Atomically queue due workflows for user approval; never execute them."""
+    from datetime import datetime, timezone, timedelta
+    moment = now or datetime.now(timezone.utc)
+    if not isinstance(moment, datetime) or moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("Scheduler time must be timezone-aware.")
+    moment = moment.astimezone(timezone.utc)
+    count = max(1, min(int(limit), 20))
+    queued = []
+    with database._db() as db:
+        rows = db.execute(
+            """SELECT id,name,description,definition_json,schedule_type,next_run_at,interval_minutes
+               FROM workflow_definitions
+               WHERE enabled=1 AND pending_approval=0
+                 AND schedule_type IN ('once','interval')
+               ORDER BY next_run_at,id LIMIT ?""",
+            (count,),
+        ).fetchall()
+        for row in rows:
+            try:
+                due = datetime.fromisoformat(str(row[5]).replace("Z", "+00:00"))
+                if due.tzinfo is None or due.utcoffset() is None or due > moment:
+                    continue
+                due = due.astimezone(timezone.utc)
+            except (TypeError, ValueError):
+                continue
+            if row[4] == "interval":
+                interval = int(row[6])
+                missed = int((moment - due).total_seconds() // (interval * 60)) + 1
+                next_due = due + timedelta(minutes=interval * missed)
+                db.execute(
+                    """UPDATE workflow_definitions
+                       SET pending_approval=1,next_run_at=?,updated_at=? WHERE id=? AND pending_approval=0""",
+                    (next_due.isoformat(), _now(), int(row[0])),
+                )
+            else:
+                db.execute(
+                    """UPDATE workflow_definitions
+                       SET enabled=0,pending_approval=1,updated_at=? WHERE id=? AND pending_approval=0""",
+                    (_now(), int(row[0])),
+                )
+            queued.append({
+                "id": int(row[0]), "name": row[1], "description": row[2],
+                "steps": _validate_workflow_steps(json.loads(row[3])),
+                "schedule_type": row[4], "due_at": due.isoformat(),
+            })
+    return queued
+
+
+def list_pending_workflows(limit=10):
+    with database._db() as db:
+        ids = [
+            row[0] for row in db.execute(
+                "SELECT id FROM workflow_definitions WHERE pending_approval=1 ORDER BY id LIMIT ?",
+                (max(1, min(int(limit), 20)),),
+            ).fetchall()
+        ]
+    return [get_workflow_definition(value) for value in ids]
+
+
+def decline_due_workflow(definition_id):
+    with database._db() as db:
+        cursor = db.execute(
+            "UPDATE workflow_definitions SET pending_approval=0,updated_at=? WHERE id=? AND pending_approval=1",
+            (_now(), int(definition_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def mark_workflow_definition_run(definition_id, run_id):
+    with database._db() as db:
+        cursor = db.execute(
+            """UPDATE workflow_definitions
+               SET pending_approval=0,last_run_at=?,last_run_id=?,updated_at=?
+               WHERE id=?""",
+            (_now(), int(run_id), _now(), int(definition_id)),
+        )
+        return cursor.rowcount == 1
