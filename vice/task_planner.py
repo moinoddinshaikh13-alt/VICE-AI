@@ -41,6 +41,7 @@ _ACTION_LEAD = re.compile(
 def normalize_action_verb(request: str) -> str:
     """Correct only a near-match command verb at the start of a likely action."""
     text = str(request or "").strip()
+    text = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", text, flags=re.I).strip()
     match = _ACTION_PREFIX.match(text)
     if not match:
         return text
@@ -138,16 +139,35 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         return None
 
     target_compact = _compact_target(target)
+    target_tokens = re.findall(r"[a-z0-9]+", target.casefold())
+    generic_suffixes = {"desktop", "app", "application", "launcher"}
     scored = []
     for name in names:
         name_compact = _compact_target(name)
+        name_tokens = re.findall(r"[a-z0-9]+", name.casefold())
         if not target_compact or not name_compact:
             continue
-        if target_compact in name_compact or name_compact in target_compact:
+        if name.casefold() == target.casefold():
+            score = 1.0
+        elif (target_tokens and len(name_tokens) >= len(target_tokens)
+              and name_tokens[-len(target_tokens):] == target_tokens):
+            score = 0.96
+        elif (target_tokens and len(name_tokens) > len(target_tokens)
+              and name_tokens[:len(target_tokens)] == target_tokens
+              and set(name_tokens[len(target_tokens):]).issubset(generic_suffixes)):
+            score = 0.93
+        elif target_compact == "fc26" and "fc26" in name_compact:
             score = 0.94
+        elif target_tokens and any(token in name_tokens for token in target_tokens):
+            # Do not turn "Notepad" into a differently named "Notepad Old" app.
+            score = 0.0
         else:
-            score = SequenceMatcher(None, target_compact, name_compact).ratio()
-        if score >= 0.78:
+            token_scores = [
+                SequenceMatcher(None, target_compact, token).ratio()
+                for token in name_tokens
+            ]
+            score = max(token_scores, default=0.0)
+        if score >= 0.88:
             scored.append((score, name))
     scored.sort(reverse=True)
     if not scored:

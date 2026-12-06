@@ -24,9 +24,14 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
     def test_misspelled_action_verb_and_target_are_normalized_safely(self):
         from vice.task_planner import is_simple_app_launch_request, resolve_explicit_app_launch
         self.assertTrue(looks_like_action_request("opne notpad"))
+        self.assertTrue(looks_like_action_request("Hey Vice, opne notpad"))
         self.assertTrue(is_simple_app_launch_request("opne notpad"))
         self.assertEqual(
             resolve_explicit_app_launch("opne notpad", ["Notepad", "Calculator"]),
+            "Notepad",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch("Hey Vice, opne notpad", ["Notepad", "Calculator"]),
             "Notepad",
         )
         self.assertEqual(
@@ -42,6 +47,14 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
                 "open the thing where deleted files go", ["Recycle Bin", "Downloads"]
             ),
             "Recycle Bin",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch("open fc26", ["EA SPORTS FC 26", "WhatsApp"]),
+            "EA SPORTS FC 26",
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch("open whatsap", ["WhatsApp Desktop", "Telegram"]),
+            "WhatsApp Desktop",
         )
 
     def test_explicit_app_launch_resolves_exact_inventory_name(self):
