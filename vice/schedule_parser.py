@@ -90,7 +90,7 @@ def parse_schedule(expression: str, now: datetime | None = None) -> dict:
                 delta = timedelta(days=amount)
             if delta > timedelta(days=365):
                 raise ValueError("Schedule duration cannot exceed 365 days.")
-            due = reference + delta
+            due = (reference.astimezone(timezone.utc) + delta).astimezone(reference.tzinfo)
         elif calendar:
             day, hour_text, minute_text, meridiem, zone_name = calendar.groups()
             if zone_name:
@@ -127,7 +127,7 @@ def parse_schedule(expression: str, now: datetime | None = None) -> dict:
                 "'tomorrow at 9am', an IANA timezone suffix, or ISO date/time with timezone."
             )
 
-    if due <= reference:
+    if due.astimezone(timezone.utc) <= reference.astimezone(timezone.utc):
         raise ValueError("Reminder time must be in the future.")
     local_due = due.astimezone(display_zone)
     return {
