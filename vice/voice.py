@@ -229,31 +229,45 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
         if not audio:
             return ""
 
+        faster_whisper_error = None
         if selected_engine in {"auto", "faster-whisper"}:
             try:
+                # Importing Faster-Whisper can raise more than ImportError: native
+                # dependencies such as CTranslate2 may be blocked by Windows
+                # Application Control or fail to load for another runtime reason.
                 import faster_whisper  # noqa: F401
-            except ImportError:
-                if selected_engine == "faster-whisper":
-                    raise VoiceUnavailable(
-                        "Faster-Whisper is not installed. Install it in VICE's Python 3.12 environment."
-                    )
-            else:
                 return _transcribe_with_faster_whisper(
                     audio, model_size=model_size, device=device,
                     compute_type=compute_type, language=language,
                     initial_prompt=initial_prompt,
                 )
+            except Exception as exc:
+                faster_whisper_error = exc
+                if selected_engine == "faster-whisper":
+                    raise VoiceUnavailable(
+                        f"Faster-Whisper could not be loaded or run: {exc}"
+                    ) from exc
+                # In auto mode, continue to the independent Vosk backend.
 
         try:
             from vosk import Model, KaldiRecognizer
         except ImportError as exc:
+            detail = (
+                f" Faster-Whisper also failed: {faster_whisper_error}"
+                if faster_whisper_error else ""
+            )
             raise VoiceUnavailable(
-                "Neither Faster-Whisper nor Vosk is available. Install the optional voice requirements."
+                "Vosk is not available. Install the optional voice requirements." + detail
             ) from exc
         path = Path(model_path)
         if not path.exists():
+            detail = (
+                f" Faster-Whisper also failed: {faster_whisper_error}"
+                if faster_whisper_error else ""
+            )
             raise VoiceUnavailable(
-                f"Vosk model not found at {path}. Install Faster-Whisper or run setup_voice_model.bat."
+                f"Vosk model not found at {path}. Run setup_voice_model.bat to install it."
+                + detail
             )
         model = Model(str(path))
         recognizer = KaldiRecognizer(model, 16000)
