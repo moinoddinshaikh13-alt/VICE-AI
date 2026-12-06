@@ -26,7 +26,7 @@ from vice.memory import remember, list_memories, forget, clear_all, search_memor
 from vice.automation import add_reminder, due_reminders, list_reminders, cancel_reminder, add_recurring_reminder, due_recurring_reminders, list_recurring_reminders, cancel_recurring_reminder, pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder
 from vice.schedule_parser import parse_schedule
 from vice.browser_planner import BrowserWorkflowPlanner, MAX_BROWSER_WORKFLOW_STEPS
-from vice.workflow_store import begin_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, list_pending_workflows, collect_workflows_for_approval, decline_due_workflow, mark_workflow_definition_run
+from vice.workflow_store import begin_workflow, begin_saved_workflow, record_step, finish_workflow, list_workflows, get_workflow, recoverable_workflows, summarize_step_result, create_workflow_definition, get_workflow_definition, list_workflow_definitions, set_workflow_schedule, set_workflow_enabled, delete_workflow_definition, list_pending_workflows, collect_workflows_for_approval, decline_due_workflow
 from vice.workflow_recovery import assess_workflow_recovery
 from vice.workflow_retry import recovery_guidance
 from vice.windows_control import active_window_title
@@ -109,6 +109,7 @@ class ViceApp:
         self.browser_planner = BrowserWorkflowPlanner(self.client)
         self.active_workflow_id = None
         self.pending_workflow_definition_id = None
+        self.pending_workflow_requires_approval = False
         self.pending_summary_workflow_id = None
         self.active_browser_workflow = None
         self.speech = SpeechController(
@@ -2044,13 +2045,30 @@ class ViceApp:
         add_message("assistant", summary, self.pending_conversation_id)
         self._refresh_chat_list()
         definition_id = self.pending_workflow_definition_id
+        requires_scheduled_approval = self.pending_workflow_requires_approval
         self.pending_workflow_definition_id = None
+        self.pending_workflow_requires_approval = False
         try:
-            self.active_workflow_id = begin_workflow(self.pending_user_request, "natural_language", max_steps=len(interpreted.steps))
             if definition_id is not None:
-                mark_workflow_definition_run(definition_id, self.active_workflow_id)
-        except Exception:
+                self.active_workflow_id = begin_saved_workflow(
+                    definition_id,
+                    self.pending_user_request,
+                    source=("scheduled_workflow" if requires_scheduled_approval else "saved_workflow"),
+                    max_steps=len(interpreted.steps),
+                    require_pending_approval=requires_scheduled_approval,
+                )
+            else:
+                self.active_workflow_id = begin_workflow(
+                    self.pending_user_request, "natural_language",
+                    max_steps=len(interpreted.steps),
+                )
+        except Exception as exc:
             self.active_workflow_id = None
+            self._finish_unsupported_task(
+                f"VICE could not safely create the task-history record "
+                f"({type(exc).__name__}). No actions were run."
+            )
+            return
         # The plan summary is informational. Each operation is independently
         # checked below; only directly requested low-impact actions avoid a
         # second confirmation. State-changing/unknown actions still pause.
@@ -2575,6 +2593,7 @@ class ViceApp:
                         self._append("Vice", "Workflow definition not found.")
                     else:
                         self.pending_workflow_definition_id = item["id"]
+                        self.pending_workflow_requires_approval = False
                         self.pending_user_request = f"Saved workflow: {item['name']} — {item['description']}"
                         interpreted = InterpretedRequest(
                             kind="plan",
@@ -3940,6 +3959,7 @@ New in 0.19.0:
                 self._append("Vice", f"Scheduled workflow '{item['name']}' was declined; no actions were run.")
                 continue
             self.pending_workflow_definition_id = item["id"]
+            self.pending_workflow_requires_approval = True
             self.pending_user_request = f"Scheduled workflow: {item['name']} — {item['description']}"
             interpreted = InterpretedRequest(
                 kind="plan",
