@@ -2,6 +2,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 def discover_applications():
@@ -63,15 +64,24 @@ def launch_application(command):
 
 def verify_process_launch(process, wait_seconds=0.8):
     """
-    Verifies a spawned process did not immediately exit.
-    For shell shortcuts, returns None (launch request accepted but not process-verified).
+    Check that a spawned process survives a short startup window.
+
+    Returns True when it remains running for the full window, False when it
+    exits during that window, and None when process-level verification is
+    unavailable (for example, a Windows .lnk launched through ShellExecute).
     """
     if process is None:
         return None
     try:
-        code = process.poll()
-        if code is None:
-            return True
-        return False
+        timeout = max(0.0, float(wait_seconds))
+        deadline = time.monotonic() + timeout
+        while True:
+            code = process.poll()
+            if code is not None:
+                return False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(0.05, remaining))
     except Exception:
         return None
