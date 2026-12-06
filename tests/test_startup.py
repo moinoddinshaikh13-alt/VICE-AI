@@ -27,6 +27,13 @@ class BackgroundSchedulerStartupTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     operation()
 
+    @unittest.skipUnless(os.name == "nt", "Windows interpreter layout only")
+    def test_current_install_contains_worker_interpreter_and_entrypoint(self):
+        from vice.startup import _scheduler_worker_paths
+        pythonw, entrypoint = _scheduler_worker_paths()
+        self.assertTrue(pythonw.is_file())
+        self.assertTrue(entrypoint.is_file())
+
     def test_worker_command_uses_hidden_python_and_repository_entrypoint(self):
         from pathlib import Path
         from vice.startup import _scheduler_worker_command
