@@ -52,6 +52,8 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             previous = root / "Old-Releases" / "VICE-Previous"
             current.mkdir(parents=True)
             previous.mkdir(parents=True)
+            (current / "requirements.txt").write_text("# test requirements\\n", encoding="utf-8")
+            (previous / "requirements.txt").write_text("# test requirements\\n", encoding="utf-8")
 
             expected = root / "Shared-Dependencies" / "python-environments"
             self.assertEqual(_portable_shared_environment_root(current), expected)
@@ -66,6 +68,7 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "Standalone-VICE"
             root.mkdir()
+            (root / "requirements.txt").write_text("# test requirements\\n", encoding="utf-8")
             local = Path(directory) / "LocalAppData"
             self.assertEqual(
                 _shared_environment_path(root, local).parent,
