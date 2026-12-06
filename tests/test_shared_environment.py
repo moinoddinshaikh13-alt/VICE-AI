@@ -4,7 +4,10 @@ import unittest
 import sys
 from pathlib import Path
 
-from scripts.ensure_shared_environment import dependency_fingerprint, environment_key, ensure_environment
+from scripts.ensure_shared_environment import (
+    _portable_shared_environment_root, _shared_environment_path,
+    dependency_fingerprint, environment_key, ensure_environment,
+)
 
 class SharedEnvironmentFingerprintTests(unittest.TestCase):
     def test_fingerprint_includes_optional_dependency_manifests(self):
@@ -41,6 +44,33 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(FileNotFoundError):
                 dependency_fingerprint(Path(directory))
+
+    def test_current_and_old_releases_resolve_to_one_portable_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "VICE-AI"
+            current = root / "VICE-Current"
+            previous = root / "Old-Releases" / "VICE-Previous"
+            current.mkdir(parents=True)
+            previous.mkdir(parents=True)
+
+            expected = root / "Shared-Dependencies" / "python-environments"
+            self.assertEqual(_portable_shared_environment_root(current), expected)
+            self.assertEqual(_portable_shared_environment_root(previous), expected)
+            local = Path(directory) / "LocalAppData"
+            self.assertEqual(
+                _shared_environment_path(current, local),
+                _shared_environment_path(previous, local),
+            )
+
+    def test_nonstandard_install_keeps_local_appdata_fallback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "Standalone-VICE"
+            root.mkdir()
+            local = Path(directory) / "LocalAppData"
+            self.assertEqual(
+                _shared_environment_path(root, local).parent,
+                local / "ViceAI" / "python-environments",
+            )
 
 @unittest.skipUnless(os.name == "nt", "Windows junction integration test")
 class SharedEnvironmentWindowsTests(unittest.TestCase):

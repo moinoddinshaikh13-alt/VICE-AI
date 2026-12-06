@@ -70,7 +70,19 @@ def _install_core_requirements(python: Path, project_root: Path) -> None:
     )
     subprocess.run([str(python), "-m", "pip", "check"], cwd=str(project_root), check=True)
 
+def _portable_shared_environment_root(project_root: Path) -> Path | None:
+    """Find the user's VICE-AI folder when Current and Old-Releases sit beside each other."""
+    for candidate in (project_root, *project_root.parents):
+        if (candidate / "VICE-Current").is_dir() and (candidate / "Old-Releases").is_dir():
+            return candidate / "Shared-Dependencies" / "python-environments"
+    return None
+
+
 def _shared_environment_path(project_root: Path, local_app_data: Path) -> Path:
+    portable_root = _portable_shared_environment_root(project_root)
+    if portable_root is not None:
+        return portable_root / environment_key(project_root)
+    # Keep compatibility with users whose VICE folder is not in the recommended layout.
     return local_app_data / "ViceAI" / "python-environments" / environment_key(project_root)
 
 def _prepare_shared_environment(project_root: Path, env_path: Path) -> Path:
