@@ -21,6 +21,7 @@
   "voice_recognition_engine": "auto",
   "voice_model_size": "small",
   "voice_device": "auto",
+  "voice_input_device": "default",
   "voice_compute_type": "int8_float16",
   "voice_initial_prompt": "VICE is the name of this desktop assistant. Common commands include open Notepad, open browser, and create a new file.",
   "piper_voice_id": "en_US-amy-medium",
