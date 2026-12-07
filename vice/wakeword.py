@@ -20,10 +20,12 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
     target = wake_word.strip().lower()
     if not target:
         return False
-    # Partial hypotheses are unstable and have no confidence score.
-    # Wait for a final result before allowing a wake-up.
+    # Partial hypotheses have no confidence score; the listener applies a
+    # consecutive-match gate before accepting them. This helper only checks
+    # exact token boundaries, never substrings such as "device".
     if "partial" in payload:
-        return False
+        partial = str(payload.get("partial") or "").lower().split()
+        return target in [word.strip(".,!?;:\\"'()[]{}") for word in partial]
     words = payload.get("result")
     if isinstance(words, list):
         for item in words:
@@ -87,8 +89,25 @@ class WakeWordListener:
                         audio_bytes = bytes(data)
                         if recognizer.AcceptWaveform(audio_bytes):
                             detected = _has_wake_word(recognizer.Result(), self.wake_word)
+                            partial_candidate = ""
+                            partial_matches = 0
                         else:
-                            detected = _has_wake_word(recognizer.PartialResult(), self.wake_word)
+                            partial_result = recognizer.PartialResult()
+                            try:
+                                partial_payload = json.loads(partial_result or "{}")
+                                partial_text = str(partial_payload.get("partial") or "").strip().lower()
+                            except (TypeError, ValueError):
+                                partial_text = ""
+                            if _has_wake_word(partial_result, self.wake_word):
+                                if partial_text == partial_candidate:
+                                    partial_matches += 1
+                                else:
+                                    partial_candidate = partial_text
+                                    partial_matches = 1
+                            else:
+                                partial_candidate = ""
+                                partial_matches = 0
+                            detected = partial_matches >= 3
                         if detected:
                             self._triggered.set()
                             self._stop.set()
