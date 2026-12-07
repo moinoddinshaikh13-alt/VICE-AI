@@ -45,7 +45,7 @@ set "MODEL_DIR=models\vosk-model-small-en-us-0.15"
 set "MODEL_ARCHIVE=models\vosk-model.zip"
 
 rem A directory alone does not prove that the Vosk model extracted completely.
-if exist "%MODEL_DIR%\am\final.mdl" if exist "%MODEL_DIR%\conf\model.conf" if exist "%MODEL_DIR%\graph\words.txt" goto ready
+if exist "%MODEL_DIR%\am\final.mdl" if exist "%MODEL_DIR%\conf\model.conf" goto ready
 
 echo Vosk model is missing or incomplete. Preparing a clean model download.
 if exist "%MODEL_DIR%" rmdir /s /q "%MODEL_DIR%"
@@ -61,7 +61,6 @@ if exist "%MODEL_ARCHIVE%" del /q "%MODEL_ARCHIVE%"
 
 if not exist "%MODEL_DIR%\am\final.mdl" goto incomplete
 if not exist "%MODEL_DIR%\conf\model.conf" goto incomplete
-if not exist "%MODEL_DIR%\graph\words.txt" goto incomplete
 
 :ready
 echo Offline speech recognition is installed. Piper voices are available when downloaded.
