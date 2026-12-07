@@ -15,7 +15,10 @@ class WakeWordResultTests(unittest.TestCase):
         self.assertFalse(_has_wake_word(json.dumps({"text":"hello there"})))
 
     def test_exact_word_matching_is_case_insensitive(self):
-        self.assertTrue(_has_wake_word(json.dumps({"text":"Hello VICE"})))
+        self.assertTrue(_has_wake_word(json.dumps({
+            "text": "Hello VICE",
+            "result": [{"word": "hello", "conf": 0.98}, {"word": "vice", "conf": 0.91}]
+        })))
 
     def test_ignores_unverified_partial_result(self):
         self.assertFalse(_has_wake_word(json.dumps({"partial": "hey vice"})))
