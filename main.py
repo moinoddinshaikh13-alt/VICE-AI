@@ -4024,7 +4024,10 @@ New in 0.19.0:
         configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
         model_path = configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model
         try:
-            listener = WakeWordListener(str(model_path), "vice")
+            listener = WakeWordListener(
+                str(model_path), "vice",
+                input_device=self.cfg.get("voice_input_device", "default"),
+            )
             listener.start(
                 lambda: self.root.after(0, self._on_wakeword),
                 lambda error: self.root.after(0, self._wakeword_error, error),
@@ -4944,6 +4947,7 @@ New in 0.19.0:
                     ),
                     silence_seconds=silence_seconds,
                     start_timeout_seconds=start_timeout_seconds,
+                    input_device=self.cfg.get("voice_input_device", "default"),
                 )
                 error = None
             except VoiceUnavailable as exc:
