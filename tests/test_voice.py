@@ -4,10 +4,34 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vice.voice import inspect_voice_setup
+from vice.voice import inspect_voice_setup, resolve_input_device, VoiceUnavailable
 
 
 class VoiceReadinessTests(unittest.TestCase):
+    def test_resolves_exact_microphone_name_and_prefers_wasapi(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Headset (Vice 🎧)", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Headset (Vice 🎧)", "max_input_channels": 1, "hostapi": 1},
+            ],
+            query_hostapis=lambda index: {"name": ["MME", "Windows WASAPI"][index]},
+        )
+        self.assertEqual(resolve_input_device(fake_audio, "Headset (Vice 🎧)"), 1)
+
+    def test_default_microphone_selector_keeps_system_default(self):
+        self.assertIsNone(resolve_input_device(SimpleNamespace(), "default"))
+        self.assertIsNone(resolve_input_device(SimpleNamespace(), None))
+
+    def test_missing_named_microphone_fails_instead_of_using_default(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Laptop Microphone", "max_input_channels": 1, "hostapi": 0}
+            ],
+            query_hostapis=lambda _index: {"name": "MME"},
+        )
+        with self.assertRaisesRegex(VoiceUnavailable, "was not found"):
+            resolve_input_device(fake_audio, "Headset (Vice 🎧)")
+
     def _model(self, root):
         model = Path(root) / "vosk-model"
         (model / "am").mkdir(parents=True)
