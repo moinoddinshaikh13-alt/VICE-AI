@@ -20,8 +20,11 @@ class WakeWordResultTests(unittest.TestCase):
             "result": [{"word": "hello", "conf": 0.98}, {"word": "vice", "conf": 0.91}]
         })))
 
-    def test_ignores_unverified_partial_result(self):
-        self.assertFalse(_has_wake_word(json.dumps({"partial": "hey vice"})))
+    def test_exact_partial_wake_word_is_recognized_for_stability_gate(self):
+        self.assertTrue(_has_wake_word(json.dumps({"partial": "hey vice"})))
+
+    def test_partial_substrings_are_not_recognized(self):
+        self.assertFalse(_has_wake_word(json.dumps({"partial": "device"})))
 
     def test_rejects_final_text_without_word_confidence(self):
         self.assertFalse(_has_wake_word(json.dumps({"text": "hey vice"})))
