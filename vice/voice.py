@@ -126,6 +126,44 @@ def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
         return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
 
 
+def resolve_input_device(sd, selector=None):
+    """Resolve a configured microphone by exact name instead of volatile index."""
+    value = str(selector or "default").strip()
+    if not value or value.casefold() == "default":
+        return None
+    try:
+        devices = sd.query_devices()
+    except Exception as exc:
+        raise VoiceUnavailable(f"Could not enumerate microphone devices: {exc}") from exc
+    if value.isdecimal():
+        index = int(value)
+        if index < 0 or index >= len(devices) or int(devices[index].get("max_input_channels", 0)) < 1:
+            raise VoiceUnavailable(f"Configured microphone device index {index} is unavailable.")
+        return index
+    matches = []
+    for index, info in enumerate(devices):
+        if int(info.get("max_input_channels", 0)) < 1:
+            continue
+        if str(info.get("name", "")).strip().casefold() == value.casefold():
+            host = ""
+            try:
+                host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
+            except Exception:
+                pass
+            matches.append((index, host.casefold()))
+    if not matches:
+        names = list(dict.fromkeys(
+            str(info.get("name", "")) for info in devices
+            if int(info.get("max_input_channels", 0)) > 0
+        ))
+        raise VoiceUnavailable(
+            f"Configured microphone '{value}' was not found. Available inputs: "
+            + (", ".join(names) or "none")
+        )
+    wasapi = [index for index, host in matches if "wasapi" in host]
+    return wasapi[0] if wasapi else matches[0][0]
+
+
 def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
                             max_seconds=30, silence_seconds=0.85,
                             start_timeout_seconds=8, speech_threshold=180):
@@ -204,7 +242,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
-                start_timeout_seconds: float = 8) -> str:
+                start_timeout_seconds: float = 8, input_device=None) -> str:
     """Capture until speech ends (or a safety limit), then transcribe locally."""
     try:
         import sounddevice as sd
@@ -219,8 +257,9 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
     try:
         max_seconds = max(3, min(float(seconds), 60))
         frame_samples = int(16000 * 30 / 1000)
+        selected_input = resolve_input_device(sd, input_device)
         with sd.InputStream(samplerate=16000, channels=1, dtype="int16",
-                            blocksize=frame_samples) as stream:
+                            blocksize=frame_samples, device=selected_input) as stream:
             audio = _capture_speech_frames(
                 stream, sample_rate=16000, frame_ms=30,
                 max_seconds=max_seconds, silence_seconds=silence_seconds,
