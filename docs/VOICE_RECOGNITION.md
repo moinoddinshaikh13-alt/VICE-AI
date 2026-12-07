@@ -4,7 +4,8 @@
 
 - **Push-to-talk:** Faster-Whisper is preferred when installed. The default model is multilingual `small`; the loaded model is cached for later captures. Audio is captured with adaptive RMS voice activity detection rather than a fixed seven-second timer.
 - **Fallback:** In `auto` mode, Vosk is used when Faster-Whisper is unavailable or fails to import, load its native runtime (including CTranslate2), initialize a model, or transcribe. The configuration can also explicitly select Vosk. Explicit `faster-whisper` mode reports its failure instead of silently switching engines.
-- **Wake word:** The opt-in wake-word listener continues to use Vosk and its configured English model. It checks partial hypotheses and final results. The UI reports ACTIVE only after the microphone stream opens. Wake-word listening is OFF by default.
+- **Wake word:** The opt-in wake-word listener continues to use Vosk and its configured English model. It accepts only final results with word-level confidence above the configured threshold; unstable partial hypotheses and text-only results are ignored to reduce false activations. The UI reports ACTIVE only after the microphone stream opens. Wake-word listening is OFF by default.
+- **Microphone input:** Push-to-talk and wake-word capture share `voice_input_device`. The default `default` uses Windows' default input. Set it to an exact input device name (for example, `Headset (Vice 🎧)`) to select that microphone by name. When duplicate names exist, VICE prefers Windows WASAPI. A missing configured device reports an error rather than silently switching microphones.
 - **Speech output:** This recognition upgrade does not change Piper, Windows TTS, voice profiles, speech rate or the speech queue.
 
 ## Installation
@@ -22,6 +23,7 @@ The following optional keys are in `config.json` and `config.example.json`:
 | `voice_recognition_engine` | `auto` | `auto`, `faster-whisper` or `vosk` |
 | `voice_model_size` | `small` | Faster-Whisper model size |
 | `voice_device` | `auto` | Try CUDA then CPU, or select CPU |
+| `voice_input_device` | `default` | Windows default input, or exact microphone device name |
 | `voice_compute_type` | `int8_float16` | CUDA compute type |
 | `voice_initial_prompt` | VICE command vocabulary | Helps recognize the VICE name and common desktop commands |
 
