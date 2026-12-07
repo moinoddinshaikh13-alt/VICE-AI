@@ -20,11 +20,10 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
     target = wake_word.strip().lower()
     if not target:
         return False
-    # Vosk emits partial hypotheses before the user pauses. Check these so the
-    # wake listener does not have to wait for a full silence-delimited utterance.
-    partial = str(payload.get("partial") or "").lower().split()
-    if target in [word.strip(".,!?;:\"'()[]{}") for word in partial]:
-        return True
+    # Partial hypotheses are unstable and have no confidence score.
+    # Wait for a final result before allowing a wake-up.
+    if "partial" in payload:
+        return False
     words = payload.get("result")
     if isinstance(words, list):
         for item in words:
@@ -38,8 +37,8 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
             if token == target and confidence >= min_confidence:
                 return True
         return False
-    text = str(payload.get("text") or "").lower().split()
-    return target in [word.strip(".,!?;:\"'()[]{}") for word in text]
+    # Text-only final payloads have no word confidence; fail closed.
+    return False
 
 
 class WakeWordListener:
