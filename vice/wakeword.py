@@ -42,10 +42,12 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
 
 
 class WakeWordListener:
-    def __init__(self, model_path: str, wake_word: str = "vice", sample_rate: int = 16000):
+    def __init__(self, model_path: str, wake_word: str = "vice", sample_rate: int = 16000,
+                 input_device=None):
         self.model_path = Path(model_path)
         self.wake_word = wake_word.strip().lower()
         self.sample_rate = sample_rate
+        self.input_device = input_device
         self._stop = threading.Event()
         self._thread = None
         self.listening = False
@@ -62,6 +64,7 @@ class WakeWordListener:
         try:
             import sounddevice as sd
             from vosk import Model, KaldiRecognizer
+            from .voice import resolve_input_device
         except ImportError as exc:
             raise WakeWordUnavailable("Install voice-requirements.txt to enable offline wake-word detection.") from exc
         self._stop.clear()
@@ -73,8 +76,9 @@ class WakeWordListener:
                 model = Model(str(self.model_path))
                 recognizer = KaldiRecognizer(model, self.sample_rate)
                 recognizer.SetWords(True)
+                selected_input = resolve_input_device(sd, self.input_device)
                 with sd.RawInputStream(samplerate=self.sample_rate, blocksize=8000,
-                                       dtype="int16", channels=1) as stream:
+                                       dtype="int16", channels=1, device=selected_input) as stream:
                     self.listening = True
                     if on_ready:
                         on_ready()
