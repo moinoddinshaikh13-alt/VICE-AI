@@ -81,6 +81,8 @@ class WakeWordListener:
                 selected_input = resolve_input_device(sd, self.input_device)
                 with sd.RawInputStream(samplerate=self.sample_rate, blocksize=8000,
                                        dtype="int16", channels=1, device=selected_input) as stream:
+                    partial_candidate = ""
+                    partial_matches = 0
                     self.listening = True
                     if on_ready:
                         on_ready()
