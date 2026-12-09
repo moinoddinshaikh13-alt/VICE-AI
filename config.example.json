@@ -19,6 +19,7 @@
   "voice_engine": "auto",
   "voice_style": "natural",
   "voice_language": "auto",
+  "asr_language": "auto",
   "voice_recognition_engine": "auto",
   "voice_model_size": "small",
   "voice_device": "auto",
