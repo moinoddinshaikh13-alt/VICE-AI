@@ -21,6 +21,30 @@ class VoiceReadinessTests(unittest.TestCase):
         )
         self.assertEqual(resolve_input_device(fake_audio, "Headset (Vice 🎧)"), 1)
 
+    def test_default_input_maps_windows_endpoint_to_wasapi_capture_device(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Vice Headset Microphone", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Vice Headset Microphone", "max_input_channels": 1, "hostapi": 1},
+            ],
+            query_hostapis=lambda index: { "name": ["MME", "Windows WASAPI"][index] },
+        )
+        endpoint = {"name": "Vice Headset Microphone", "endpoint_id": "endpoint-1"}
+        with patch("vice.core_audio.get_default_capture_endpoint", return_value=endpoint):
+            self.assertEqual(resolve_input_device(fake_audio, "default"), 1)
+
+    def test_default_input_refuses_non_wasapi_alias_for_core_audio_endpoint(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Vice Headset Microphone", "max_input_channels": 1, "hostapi": 0},
+            ],
+            query_hostapis=lambda _index: {"name": "MME"},
+        )
+        endpoint = {"name": "Vice Headset Microphone", "endpoint_id": "endpoint-1"}
+        with patch("vice.core_audio.get_default_capture_endpoint", return_value=endpoint):
+            with self.assertRaisesRegex(VoiceUnavailable, "WASAPI capture devices"):
+                resolve_input_device(fake_audio, "default")
+
     def test_core_audio_stable_selector_maps_to_unique_wasapi_device(self):
         fake_audio = SimpleNamespace(
             query_devices=lambda: [
@@ -460,6 +484,61 @@ class VoiceReadinessTests(unittest.TestCase):
             with self.assertRaisesRegex(VoiceUnavailable, "could not be loaded or run"):
                 listen_once("unused", seconds=3, engine="faster-whisper")
 
+
+
+class PushToTalkEndpointRecoveryTests(unittest.TestCase):
+    def test_push_to_talk_reopens_stream_after_default_endpoint_change(self):
+        import sys
+        from array import array
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice.voice import listen_once
+
+        opened_devices = []
+        class FakeStream:
+            def __init__(self, device):
+                self.device = device
+            def __enter__(self):
+                opened_devices.append(self.device)
+                return self
+            def __exit__(self, *_args):
+                return False
+
+        fake_audio = ModuleType("sounddevice")
+        fake_audio.InputStream = lambda **kwargs: FakeStream(kwargs.get("device"))
+        class FakeMonitor:
+            closed = False
+            def close(self):
+                self.closed = True
+        monitor = FakeMonitor()
+        capture_count = {"value": 0}
+
+        def fake_capture(_stream, **kwargs):
+            capture_count["value"] += 1
+            if capture_count["value"] == 1:
+                kwargs["device_changed"].set()
+            return array("h", [100] * 480)
+
+        with patch.dict(sys.modules, {
+            "sounddevice": fake_audio,
+            "faster_whisper": ModuleType("faster_whisper"),
+        }), patch(
+            "vice.voice.resolve_input_device", side_effect=[3, 7]
+        ), patch(
+            "vice.core_audio.register_capture_device_notifications",
+            side_effect=lambda callback: monitor,
+        ), patch(
+            "vice.voice._capture_speech_frames", side_effect=fake_capture
+        ), patch(
+            "vice.voice._transcribe_with_faster_whisper", return_value="hello there"
+        ):
+            result = listen_once(
+                "unused-vosk-model", seconds=3, engine="faster-whisper"
+            )
+
+        self.assertEqual(result, "hello there")
+        self.assertEqual(opened_devices, [3, 7])
+        self.assertTrue(monitor.closed)
 
 
 if __name__ == "__main__":
