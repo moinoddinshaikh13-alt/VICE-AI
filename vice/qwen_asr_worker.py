@@ -116,12 +116,22 @@ def main() -> int:
                         torch.cuda.empty_cache()
                     except Exception:
                         pass
-                    model = AutoModelForMultimodalLM.from_pretrained(
-                        str(model_dir),
-                        device_map="cpu",
-                        dtype=torch.float32,
-                        local_files_only=True,
-                    )
+                    try:
+                        model = AutoModelForMultimodalLM.from_pretrained(
+                            str(model_dir),
+                            device_map="cpu",
+                            dtype=torch.float32,
+                            local_files_only=True,
+                        )
+                    except Exception as cpu_fallback_error:
+                        emit({
+                            "ok": False,
+                            "error": (
+                                f"Qwen CUDA inference failed ({inference_error}); "
+                                f"CPU fallback failed ({cpu_fallback_error})."
+                            ),
+                        })
+                        return 2
                     model.eval()
                     device_map = "cpu"
                     device_name = "cpu"
