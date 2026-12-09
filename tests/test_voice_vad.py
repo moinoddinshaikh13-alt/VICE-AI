@@ -1,5 +1,6 @@
 import unittest
 from array import array
+from pathlib import Path
 
 from vice.voice import _capture_speech_frames
 
@@ -28,7 +29,7 @@ class VoiceActivityDetectionTests(unittest.TestCase):
                             [frame(0) for _ in range(40)])
         audio = _capture_speech_frames(
             stream, max_seconds=20, silence_seconds=0.6,
-            start_timeout_seconds=2,
+            start_timeout_seconds=2, vad_model_path=Path('missing-silero-vad.onnx'),
         )
         self.assertGreater(len(audio), 480 * 12)
         self.assertLess(stream.read_count, 5 + 12 + 40)
@@ -38,7 +39,7 @@ class VoiceActivityDetectionTests(unittest.TestCase):
                             [frame(0) for _ in range(40)])
         audio = _capture_speech_frames(
             stream, max_seconds=20, silence_seconds=0.6,
-            start_timeout_seconds=2,
+            start_timeout_seconds=2, vad_model_path=Path('missing-silero-vad.onnx'),
         )
         self.assertGreater(len(audio), 16000 * 7)
 
@@ -46,7 +47,7 @@ class VoiceActivityDetectionTests(unittest.TestCase):
         stream = FakeStream([frame(10) for _ in range(100)])
         audio = _capture_speech_frames(
             stream, max_seconds=10, silence_seconds=0.6,
-            start_timeout_seconds=0.6,
+            start_timeout_seconds=0.6, vad_model_path=Path('missing-silero-vad.onnx'),
         )
         self.assertEqual(len(audio), 0)
 
