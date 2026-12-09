@@ -103,7 +103,10 @@ class ASRRoutingTests(unittest.TestCase):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",
             side_effect=ASRUnavailable("Qwen environment missing"),
-        ), patch("vice.asr._parakeet_transcribe") as parakeet, patch(
+        ), patch(
+            "vice.asr._parakeet_transcribe",
+            side_effect=ASRUnavailable("Parakeet model not installed"),
+        ) as parakeet, patch(
             "vice.asr._run_faster_whisper",
             return_value=ASRResult("please open Notepad", "faster-whisper", "en"),
         ) as faster:
@@ -115,6 +118,10 @@ class ASRRoutingTests(unittest.TestCase):
     def test_explicit_qwen_rejects_languages_not_in_its_catalogue(self):
         with self.assertRaisesRegex(ASRUnavailable, "does not list 'mr'"):
             transcribe_audio(self.audio, engine="qwen3-asr", language="mr")
+
+    def test_explicit_parakeet_requires_a_non_auto_language(self):
+        with self.assertRaisesRegex(ASRUnavailable, "explicitly selected supported language"):
+            transcribe_audio(self.audio, engine="parakeet", language="auto")
 
     def test_explicit_parakeet_rejects_hindi(self):
         with self.assertRaisesRegex(ASRUnavailable, "does not support 'hi'"):
