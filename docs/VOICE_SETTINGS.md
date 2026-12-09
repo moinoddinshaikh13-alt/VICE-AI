@@ -46,12 +46,12 @@ Windows voices are discovered dynamically from the PC rather than bundled with V
 - Explicit spoken controls for voice name, male/female voice, supported accents, speaking speed, delivery style, response mode and restoring the default voice.
 - Selecting Hindi, Malayalam, Marathi or Telugu sets the response language to match; selecting an English/system voice returns the language preference to Auto.
 - Optional Piper voice installation requires an explicit user action; no voice model is downloaded silently.
-- Faster-Whisper remains the active push-to-talk recognizer. Sherpa-ONNX is the primary wake-word detector, with Vosk retained as a compatibility fallback. Wake-word listening remains opt-in; Stop Speech and auto-speak flows remain in place.
+- The ASR router integrates Qwen3-ASR 0.6B, Parakeet TDT 0.6B v3 and Faster-Whisper. Windows Auto uses Qwen then Faster-Whisper; Parakeet is available for explicit testing until NeMo-TDT passes target-device acceptance. Sherpa-ONNX is the primary wake-word detector, with Vosk retained as a wake-word compatibility fallback. Wake-word listening remains opt-in; Stop Speech and auto-speak flows remain in place.
 
 ### Known limits and acceptance work
 - Piper's Indian catalogue entries are Hindi voices, not Indian-English accent voices. The UI can also expose an Indian-English Windows voice if one is installed, but does not fabricate one.
 - Delivery presets adjust pacing and synthesis variation; they are not emotional voice cloning. Pitch adjustment is not exposed because the current Piper and Windows TTS integration does not provide a reliable cross-engine pitch control.
-- Qwen3-ASR 0.6B and Parakeet TDT 0.6B v3 are not yet integrated into the ASR pipeline. Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
+- Run setup_asr_models.bat to install Qwen3-ASR and Parakeet into their persistent model caches; Qwen uses an isolated Python 3.12 environment. Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
 - Run setup_voice_model.bat on the target Windows PC. Vosk and Windows TTS setup remain independent; Piper is installed from piper-requirements.txt only if you opt in. The setup downloads six starter voices and continues with Windows TTS if Piper installation or a voice download fails.
 - After Piper is installed, choose any additional Indian-language profile in Voice Settings and use Preview or Use Voice to download that model on demand.
 - To add Piper later, run setup_voice_model.bat again and opt in, or install piper-requirements.txt in VICE's virtual environment. Then use Preview or Use Voice to download an individual catalogue model.
