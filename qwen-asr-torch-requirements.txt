@@ -1,0 +1,2 @@
+# The installer selects the official CUDA 12.8 index first and CPU index on failure.
+torch==2.11.0
