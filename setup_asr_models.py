@@ -184,6 +184,12 @@ def install_qwen() -> bool:
         if not python.is_file():
             raise RuntimeError("Python 3.12 is not installed or the isolated Qwen environment was not created.")
 
+    _run([
+        str(python), "-c",
+        "import sys; assert sys.version_info[:2] == (3, 12), "
+        "'Qwen ASR environment must use Python 3.12'",
+    ], timeout=180)
+
     requirements = Path(__file__).resolve().parent / "qwen-asr-requirements.txt"
     torch_requirements = Path(__file__).resolve().parent / "qwen-asr-torch-requirements.txt"
     _run([str(python), "-m", "pip", "install", "--upgrade", "pip"], timeout=600)
@@ -207,6 +213,12 @@ def install_qwen() -> bool:
         _run([str(python), "-c", "import torch; print(torch.__version__)"], timeout=180)
 
     _run([str(python), "-m", "pip", "install", "-r", str(requirements)], timeout=1800)
+    _run([
+        str(python), "-c",
+        "import torch, transformers, soundfile, librosa; "
+        "from transformers import AutoModelForMultimodalLM, AutoProcessor; "
+        "print('Qwen runtime ready:', transformers.__version__, torch.__version__, torch.cuda.is_available())",
+    ], timeout=300)
     _run([str(python), "-m", "pip", "check"], timeout=600)
 
     model_dir = _qwen_model_dir()
