@@ -127,13 +127,54 @@ def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
 
 
 def list_input_devices(sd):
-    """List capture devices with host-API-qualified, index-independent selectors."""
+    """List capture devices, preferring persistent Windows Core Audio identities."""
     try:
         devices = sd.query_devices()
     except Exception as exc:
         raise VoiceUnavailable(f"Could not enumerate microphone devices: {exc}") from exc
+
     results = []
     seen = set()
+    try:
+        from .core_audio import enumerate_capture_endpoints
+        endpoints = enumerate_capture_endpoints()
+    except Exception:
+        endpoints = []
+
+    # PortAudio does not expose IMMDevice IDs. Map a Core Audio endpoint to a
+    # WASAPI entry only when its friendly name identifies exactly one stream.
+    # Ambiguous mappings are deliberately not guessed.
+    for endpoint in endpoints:
+        name = str(endpoint.get("name", "")).strip()
+        matches = []
+        for index, info in enumerate(devices):
+            if int(info.get("max_input_channels", 0)) < 1:
+                continue
+            if str(info.get("name", "")).strip().casefold() != name.casefold():
+                continue
+            try:
+                host = str(sd.query_hostapis(info["hostapi"]).get("name", "Unknown audio API")).strip()
+            except Exception:
+                host = "Unknown audio API"
+            matches.append((index, host))
+        wasapi = [(index, host) for index, host in matches if "wasapi" in host.casefold()]
+        selected = wasapi if wasapi else matches
+        if len(selected) != 1:
+            continue
+        index, host = selected[0]
+        label = f"{name} — {host}"
+        if label in seen:
+            label = f"{label} · {endpoint['selector'][-8:]}"
+        seen.add(label)
+        results.append({
+            "index": index,
+            "name": name,
+            "hostapi": host,
+            "selector": endpoint["selector"],
+            "label": label,
+            "identity_kind": endpoint.get("identity_kind"),
+        })
+
     for index, info in enumerate(devices):
         if int(info.get("max_input_channels", 0)) < 1:
             continue
@@ -144,16 +185,17 @@ def list_input_devices(sd):
             host = str(sd.query_hostapis(info["hostapi"]).get("name", "Unknown audio API")).strip()
         except Exception:
             host = "Unknown audio API"
-        identity = (host.casefold(), name.casefold())
-        if identity in seen:
+        label = f"{name} — {host}"
+        if label in seen:
             continue
-        seen.add(identity)
+        seen.add(label)
         results.append({
             "index": index,
             "name": name,
             "hostapi": host,
             "selector": f"{host}::{name}",
-            "label": f"{name} — {host}",
+            "label": label,
+            "identity_kind": "hostapi-name",
         })
     return results
 
@@ -172,6 +214,33 @@ def resolve_input_device(sd, selector=None):
         if index < 0 or index >= len(devices) or int(devices[index].get("max_input_channels", 0)) < 1:
             raise VoiceUnavailable(f"Configured microphone device index {index} is unavailable.")
         return index
+
+    if value.startswith(("coreaudio-stable:", "coreaudio-endpoint:")):
+        try:
+            from .core_audio import resolve_capture_endpoint
+            endpoint = resolve_capture_endpoint(value)
+        except Exception as exc:
+            raise VoiceUnavailable(str(exc)) from exc
+        requested_name = str(endpoint.get("name", "")).strip()
+        matches = []
+        for index, info in enumerate(devices):
+            if int(info.get("max_input_channels", 0)) < 1:
+                continue
+            if str(info.get("name", "")).strip().casefold() != requested_name.casefold():
+                continue
+            try:
+                host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
+            except Exception:
+                host = ""
+            matches.append((index, host.casefold()))
+        wasapi = [index for index, host in matches if "wasapi" in host]
+        selected = wasapi if wasapi else [index for index, _host in matches]
+        if len(selected) != 1:
+            raise VoiceUnavailable(
+                f"Core Audio microphone '{requested_name}' maps to {len(selected)} "
+                "PortAudio capture devices. VICE will not guess between ambiguous inputs."
+            )
+        return selected[0]
 
     requested_host = None
     requested_name = value
