@@ -592,6 +592,43 @@ class ViceApp:
         self._audio_input_by_label = {}
         self._audio_input_refresh_running = False
 
+        tk.Label(voice_card, text="RECOGNITION LANGUAGE", bg="#0b120d", fg="#91a69a",
+                 font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(3, 3))
+        self._voice_language_options = {
+            "Auto · English / Hindi / Hinglish": "auto",
+            "English": "en",
+            "Hindi": "hi",
+            "Marathi": "mr",
+            "Urdu": "ur",
+            "Gujarati": "gu",
+            "Bengali": "bn",
+            "Tamil": "ta",
+            "Telugu": "te",
+            "Kannada": "kn",
+            "Punjabi": "pa",
+            "Malayalam": "ml",
+        }
+        self._voice_language_by_label = {
+            label: code for label, code in self._voice_language_options.items()
+        }
+        configured_language = str(self.cfg.get("voice_language", "auto") or "auto").lower()
+        selected_language = next(
+            (label for label, code in self._voice_language_options.items()
+             if code == configured_language),
+            None,
+        )
+        if selected_language is None:
+            selected_language = f"Custom ({configured_language})"
+            self._voice_language_by_label[selected_language] = configured_language
+        self.voice_language_choice_var = tk.StringVar(value=selected_language)
+        self.voice_language_selector = ttk.Combobox(
+            voice_card, textvariable=self.voice_language_choice_var,
+            values=list(self._voice_language_by_label), state="readonly",
+            style="Model.TCombobox", width=31
+        )
+        self.voice_language_selector.pack(fill="x", padx=8, pady=(0, 6))
+        self.voice_language_selector.bind("<<ComboboxSelected>>", self._save_voice_language)
+
         tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
         self.voice_choice_var = tk.StringVar(value="Loading local voices...")
@@ -809,6 +846,22 @@ class ViceApp:
         self._append("Vice", f"Microphone input changed to {label}.")
         if self.wake_enabled and not self.busy and not self.listening:
             self.root.after(300, self._start_wakeword)
+        return True
+
+    def _save_voice_language(self, _event=None):
+        label = self.voice_language_choice_var.get()
+        language = self._voice_language_by_label.get(label)
+        if not language:
+            return False
+        if language == self.cfg.get("voice_language", "auto"):
+            return True
+        try:
+            save_config_updates({"voice_language": language})
+            self.cfg["voice_language"] = language
+        except Exception as exc:
+            self._append("Vice", f"Could not save recognition language: {exc}")
+            return False
+        self.status.set(f"Speech recognition language set to {label}.")
         return True
 
     def _refresh_voice_profiles(self):
