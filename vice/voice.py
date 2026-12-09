@@ -813,7 +813,9 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         except (ImportError, ValueError):
             present = False
         modules[module] = present
-        if present:
+        if present and module == "faster_whisper":
+            detail = "Available multilingual fallback recognizer; Qwen and Parakeet are preferred when installed and language-compatible."
+        elif present:
             detail = "Installed."
         elif module == "piper":
             detail = "Optional: install piper-tts and a local voice model to enable neural voices."
@@ -879,21 +881,6 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
             "faster_whisper_ready": modules["faster_whisper"],
         }
         add("ASR routing status", False, f"Could not inspect optional ASR engines: {type(exc).__name__}: {exc}")
-    add(
-        "Qwen3-ASR",
-        asr_status.get("qwen_ready", False),
-        "Isolated Python 3.12 runtime and local model are installed."
-        if asr_status.get("qwen_ready") else
-        "Optional multilingual ASR. Run setup_asr_models.bat to install it."
-    )
-    add(
-        "Parakeet TDT v3 ASR",
-        asr_status.get("parakeet_ready", False),
-        "Sherpa-ONNX runtime and local Parakeet model are installed."
-        if asr_status.get("parakeet_ready") else
-        "Optional CPU ASR for supported European languages. Run setup_asr_models.bat to install it."
-    )
-
     keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
     keyword_model_ok = False
     if keyword_model is not None:
