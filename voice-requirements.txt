@@ -4,3 +4,4 @@ sounddevice==0.5.1
 numpy==2.3.2
 faster-whisper==1.2.1
 pycaw==20260927
+sherpa-onnx==2.0.4
