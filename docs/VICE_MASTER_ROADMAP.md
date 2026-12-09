@@ -99,16 +99,17 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Voice discovery, preview, explicit selection and persisted engine/voice/speed/style preferences.
 - [x] English US/UK and Hindi, Malayalam, Marathi and Telugu voice catalogue foundations; spoken voice-setting commands.
 - [x] Automated tests added for Core Audio default-role selection, exact endpoint-ID mapping, borrowed COM pointer ownership, endpoint notifications, push-to-talk stream reopening, Vosk model layout and Sherpa wake-word behavior. These latest tests still require fresh CI validation.
-- [~] Qwen3-ASR 0.6B integration and language-aware model routing remain outstanding.
-- [~] NVIDIA Parakeet TDT 0.6B v3 integration through sherpa-onnx remains outstanding; its supported-language set does not include Hindi.
-- [~] Benchmark Qwen, Parakeet and Faster-Whisper for English, Hindi and Hinglish; measure WER, latency, RAM/VRAM and coexistence with Ollama before choosing defaults.
+- [x] Qwen3-ASR 0.6B isolated Python 3.12 worker, pinned model installer/cache and language-aware ASR routing integrated into push-to-talk and DICTATE.
+- [x] NVIDIA Parakeet TDT 0.6B v3 int8 ONNX installer/cache and sherpa-onnx ASR adapter integrated for supported European languages; Hindi is explicitly excluded.
+- [x] Voice Settings now exposes Auto, Qwen3-ASR, Parakeet TDT and Faster-Whisper choices. Vosk is rejected for full-sentence transcription and retained only for wake-word compatibility.
+- [~] Run the new ASR routing regression suite in CI, then benchmark Qwen, Parakeet and Faster-Whisper for English, Hindi and Hinglish; measure WER/CER, latency, RAM/VRAM and coexistence with Ollama before finalizing defaults.
 - [~] VICE Flow currently has a local DICTATE action that copies exact transcript text to the clipboard. Global hotkey dictation, focused-app context, custom vocabulary, formatting/cleanup and automatic text insertion remain outstanding.
 - [~] Target-device acceptance remains open for actual endpoint switching, wake-word false accepts/misses, noisy-room behavior, VAD, English/Hindi/Hinglish recognition, speech interruption, TTS and long-duration listening.
 - [ ] Complete robust barge-in/continuous turn-taking and ensure listening, thinking, speaking and interrupted states cannot race.
 - [ ] Validate multilingual recognition and mixed-language/language-switch behavior on-device.
 - [ ] Add pitch control only if a selected engine exposes a reliable supported API; do not simulate unsupported pitch control.
 
-**Phase 3 status: PARTIALLY IMPLEMENTED.** The microphone/wake-word architecture has been upgraded in source and regression tests have been added, but the current HEAD still needs CI and physical HP Victus acceptance. Qwen/Parakeet and the complete VICE Flow subsystem are not yet implemented.
+**Phase 3 status: PARTIALLY IMPLEMENTED.** The Qwen/Parakeet/Faster-Whisper routing, separate model installers and engine selector are integrated in source, with deterministic regression tests added. Current CI validation, real model installation, English/Hindi/Hinglish benchmarking, physical HP Victus audio acceptance, barge-in and the remaining VICE Flow capabilities are still open.
 ---
 
 ## Phase 4 — Self-control and advanced computer use
