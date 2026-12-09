@@ -34,40 +34,39 @@ def enumerate_capture_endpoints() -> list[dict]:
             data_flow=EDataFlow.eCapture.value,
             device_state=DEVICE_STATE.ACTIVE.value,
         )
+        endpoints = []
+        # Read COM-backed properties before leaving the initialized apartment.
+        for device in devices:
+            name = str(device.FriendlyName or "").strip()
+            endpoint_id = str(device.id or "").strip()
+            if not name or not endpoint_id:
+                continue
+            properties = getattr(device, "properties", {}) or {}
+            stable_id = properties.get(_STABLE_ID_PROPERTY)
+            if not stable_id:
+                stable_id = next(
+                    (
+                        value for key, value in properties.items()
+                        if str(key).strip().upper() == _STABLE_ID_PROPERTY
+                    ),
+                    None,
+                )
+            stable_id = str(stable_id).strip() if stable_id else ""
+            identity_kind = "stable" if stable_id else "endpoint"
+            identity_value = stable_id if stable_id else endpoint_id
+            endpoints.append({
+                "name": name,
+                "endpoint_id": endpoint_id,
+                "stable_id": stable_id or None,
+                "identity_kind": identity_kind,
+                "selector": f"coreaudio-{identity_kind}:{identity_value}",
+            })
+        return endpoints
     except Exception as exc:
         raise CoreAudioUnavailable(f"Windows Core Audio enumeration failed: {exc}") from exc
     finally:
         if initialized and comtypes is not None:
             comtypes.CoUninitialize()
-
-    endpoints = []
-    for device in devices:
-        name = str(device.FriendlyName or "").strip()
-        endpoint_id = str(device.id or "").strip()
-        if not name or not endpoint_id:
-            continue
-        properties = getattr(device, "properties", {}) or {}
-        stable_id = properties.get(_STABLE_ID_PROPERTY)
-        if not stable_id:
-            # Property stores may normalize the property-key casing differently.
-            stable_id = next(
-                (
-                    value for key, value in properties.items()
-                    if str(key).strip().upper() == _STABLE_ID_PROPERTY
-                ),
-                None,
-            )
-        stable_id = str(stable_id).strip() if stable_id else ""
-        identity_kind = "stable" if stable_id else "endpoint"
-        identity_value = stable_id if stable_id else endpoint_id
-        endpoints.append({
-            "name": name,
-            "endpoint_id": endpoint_id,
-            "stable_id": stable_id or None,
-            "identity_kind": identity_kind,
-            "selector": f"coreaudio-{identity_kind}:{identity_value}",
-        })
-    return endpoints
 
 
 def resolve_capture_endpoint(selector: str) -> dict:
