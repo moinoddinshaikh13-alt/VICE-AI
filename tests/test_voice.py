@@ -77,6 +77,33 @@ class VoiceReadinessTests(unittest.TestCase):
             resolve_input_device(fake_audio, "Windows WASAPI::Microphone Array"), 1
         )
 
+    def test_host_api_selector_refuses_ambiguous_duplicate_entries(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+            ],
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        with self.assertRaisesRegex(VoiceUnavailable, "will not guess"):
+            resolve_input_device(fake_audio, "Windows WASAPI::Microphone Array")
+
+    def test_list_inputs_does_not_offer_ambiguous_core_audio_mapping(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+            ],
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        endpoint = {
+            "name": "Microphone Array",
+            "selector": "coreaudio-stable:stable-ambiguous",
+            "identity_kind": "stable",
+        }
+        with patch("vice.core_audio.enumerate_capture_endpoints", return_value=[endpoint]):
+            self.assertEqual(list_input_devices(fake_audio), [])
+
     def test_lists_inputs_with_host_api_qualified_selectors(self):
         fake_audio = SimpleNamespace(
             query_devices=lambda: [
