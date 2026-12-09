@@ -5,8 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from vice.voice import (
-    _vosk_supports_language, inspect_voice_setup, list_input_devices,
-    resolve_input_device, VoiceUnavailable,
+    _vosk_supports_language, normalize_asr_language, inspect_voice_setup,
+    list_input_devices, resolve_input_device, VoiceUnavailable,
 )
 
 
@@ -120,6 +120,13 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertEqual(len(devices), 2)
         self.assertEqual(devices[1]["selector"], "Windows WASAPI::Microphone Array")
         self.assertIn("Windows WASAPI", devices[1]["label"])
+
+    def test_recognition_language_labels_normalize_to_model_codes(self):
+        self.assertIsNone(normalize_asr_language("auto"))
+        self.assertEqual(normalize_asr_language("English"), "en")
+        self.assertEqual(normalize_asr_language("Hindi"), "hi")
+        self.assertEqual(normalize_asr_language("en-US"), "en")
+        self.assertEqual(normalize_asr_language("mr"), "mr")
 
     def test_vosk_fallback_is_restricted_to_explicit_english(self):
         self.assertTrue(_vosk_supports_language("en"))
