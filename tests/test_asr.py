@@ -93,6 +93,12 @@ class ASRRoutingTests(unittest.TestCase):
         parakeet.assert_called_once_with(self.audio)
         faster.assert_not_called()
 
+    def test_parakeet_auto_policy_is_disabled_on_windows_until_acceptance(self):
+        import os
+        from vice.asr import PARAKEET_AUTO_ENABLED
+
+        self.assertEqual(PARAKEET_AUTO_ENABLED, os.name != "nt")
+
     def test_auto_skips_parakeet_when_platform_policy_disables_it(self):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",
