@@ -135,6 +135,9 @@ class OllamaClient:
                         item = __import__("json").loads(line)
                     except (TypeError, ValueError):
                         continue
+                    stream_error = item.get("error")
+                    if stream_error:
+                        raise OllamaError(f"Ollama stream error: {str(stream_error)[:1000]}")
                     message = item.get("message") or {}
                     chunk = message.get("content") or ""
                     if chunk:
@@ -142,7 +145,10 @@ class OllamaClient:
                         on_chunk(chunk)
                     if item.get("done"):
                         break
-            return "".join(parts)
+            answer = "".join(parts)
+            if not answer.strip():
+                raise OllamaError("Ollama completed the stream without returning an answer.")
+            return answer
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
