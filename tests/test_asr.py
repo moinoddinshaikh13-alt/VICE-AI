@@ -1,6 +1,6 @@
 import unittest
 from array import array
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from vice.asr import (
     ASRResult,
@@ -48,7 +48,7 @@ class ASRRoutingTests(unittest.TestCase):
         parakeet.assert_not_called()
 
     def test_explicit_faster_whisper_uses_the_supplied_adapter(self):
-        adapter = unittest.mock.Mock(return_value="open the browser")
+        adapter = Mock(return_value="open the browser")
         result = transcribe_audio(
             self.audio, engine="faster-whisper", language="en",
             faster_whisper_transcriber=adapter,
@@ -103,12 +103,13 @@ class ASRRoutingTests(unittest.TestCase):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",
             side_effect=ASRUnavailable("Qwen environment missing"),
-        ), patch(
+        ), patch("vice.asr._parakeet_transcribe") as parakeet, patch(
             "vice.asr._run_faster_whisper",
             return_value=ASRResult("please open Notepad", "faster-whisper", "en"),
         ) as faster:
             result = transcribe_audio(self.audio, engine="auto", language="en")
         self.assertEqual(result.engine, "faster-whisper")
+        parakeet.assert_called_once_with(self.audio)
         faster.assert_called_once()
 
     def test_explicit_qwen_rejects_languages_not_in_its_catalogue(self):
