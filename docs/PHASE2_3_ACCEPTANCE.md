@@ -11,7 +11,13 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 
 ## Phase 3 — voice
 - [ ] Run setup_voice_model.bat; verify Faster-Whisper, Sherpa-ONNX, Pycaw/Core Audio, sounddevice and NumPy are installed. Confirm the Sherpa KWS model is installed and the Vosk small model is accepted without graph/words.txt. Explicitly opt in to Piper if desired.
+- [ ] Run setup_asr_models.bat only after reviewing the additional disk/download requirement; verify the Qwen3-ASR Python 3.12 sidecar, pinned model revision and Parakeet archive cache are reused on a second run.
 - [ ] Confirm the first Faster-Whisper model download completes and later push-to-talk captures reuse the cached model.
+- [ ] In Auto mode, verify Qwen is selected when installed and returns a usable transcript; with Qwen unavailable, verify Windows Auto falls back to Faster-Whisper without trying Parakeet.
+- [ ] Test Qwen on manually transcribed English, Hindi and Hinglish clips. Record WER/CER, code-switch preservation, cold/warm latency, peak RAM/VRAM and behavior while Ollama is loaded.
+- [ ] Verify Qwen uses GPU only with sufficient free VRAM and falls back to CPU when the available VRAM headroom is below its threshold.
+- [ ] Explicitly select Parakeet with English and another supported European language; compare against reference transcripts. It must return accurate non-empty text before Windows Auto can be enabled for Parakeet. Confirm Hindi is rejected by Parakeet and routed to Qwen/Faster-Whisper instead.
+- [ ] Verify unsupported language/engine combinations produce a clear message and that Vosk is never used for full-sentence transcription.
 - [ ] Verify CUDA inference on the target RTX 4050 and confirm CPU fallback works when CUDA is unavailable.
 - [ ] Test short and long push-to-talk utterances, natural pauses and background noise; confirm recording starts on speech, stops after silence and is not cut off at seven seconds.
 - [ ] Test push-to-talk transcription with “Hey Vice, open Notepad and create a new file”; verify the resulting action actually opens Notepad rather than treating a displayed plan as success.
@@ -34,6 +40,7 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Repeat endpoint changes during active push-to-talk; verify the interrupted partial utterance is discarded and capture restarts on the new default device.
 - [ ] Select an explicit headset endpoint in Settings; verify Windows default changes do not silently override the user's explicit selection.
 - [ ] Test microphone permission, device disconnect/reconnect and auto-speak.
+- [ ] Test DICTATE with each available recognizer and verify clipboard text matches the transcript exactly, without LLM rewriting or automatic typing.
 - [ ] In Applications, refresh the inventory and verify WhatsApp and EA SPORTS FC 26 appear when installed; test opening Recycle Bin and Windows Settings.
 - [ ] Test mouse-wheel scrolling over Applications cards, chat transcript bubbles, the VICE settings drawer and other scrollable lists.
 - [ ] Identify the exact File Management Settings button/page reported as unavailable; the current repository has no dedicated page with that name.
