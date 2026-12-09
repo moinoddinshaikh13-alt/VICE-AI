@@ -755,6 +755,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         ("Faster-Whisper speech recognition", "faster_whisper"),
         ("Vosk speech recognition", "vosk"),
         ("Microphone audio input", "sounddevice"),
+        ("NumPy audio processing", "numpy"),
         ("Local speech output", "pyttsx3"),
         ("Piper neural speech output", "piper"),
         ("Sherpa ONNX keyword spotting", "sherpa_onnx"),
@@ -798,7 +799,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
             )
         except Exception:
             keyword_model_ok = False
-    sherpa_wake_ready = modules["sherpa_onnx"] and keyword_model_ok
+    sherpa_wake_ready = modules["sherpa_onnx"] and modules["numpy"] and keyword_model_ok
     vosk_wake_ready = modules["vosk"] and model_ok
     if sherpa_wake_ready:
         wake_detail = f"Sherpa-ONNX KWS is ready at {keyword_model}."
@@ -840,7 +841,9 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
 
     microphone_ok = next((item["ready"] for item in checks if item["check"] == "Microphone device"), False)
     ready = {
-        "listen": microphone_ok and (modules["faster_whisper"] or (modules["vosk"] and model_ok)),
+        "listen": microphone_ok and modules["numpy"] and (
+            modules["faster_whisper"] or (modules["vosk"] and model_ok)
+        ),
         "speak": modules["pyttsx3"] or modules["piper"],
         "wake_word": microphone_ok and (sherpa_wake_ready or vosk_wake_ready),
     }
