@@ -135,6 +135,7 @@ def list_input_devices(sd):
 
     results = []
     seen = set()
+    ambiguous_names = set()
     try:
         from .core_audio import enumerate_capture_endpoints
         endpoints = enumerate_capture_endpoints()
@@ -160,6 +161,8 @@ def list_input_devices(sd):
         wasapi = [(index, host) for index, host in matches if "wasapi" in host.casefold()]
         selected = wasapi if wasapi else matches
         if len(selected) != 1:
+            if len(selected) > 1:
+                ambiguous_names.add(name.casefold())
             continue
         index, host = selected[0]
         label = f"{name} — {host}"
@@ -179,7 +182,7 @@ def list_input_devices(sd):
         if int(info.get("max_input_channels", 0)) < 1:
             continue
         name = str(info.get("name", "")).strip()
-        if not name:
+        if not name or name.casefold() in ambiguous_names:
             continue
         try:
             host = str(sd.query_hostapis(info["hostapi"]).get("name", "Unknown audio API")).strip()
@@ -274,8 +277,15 @@ def resolve_input_device(sd, selector=None):
         )
     if requested_host is None:
         wasapi = [index for index, host in matches if "wasapi" in host]
-        return wasapi[0] if wasapi else matches[0][0]
-    return matches[0][0]
+        selected = wasapi if wasapi else [index for index, _host in matches]
+    else:
+        selected = [index for index, _host in matches]
+    if len(selected) != 1:
+        raise VoiceUnavailable(
+            f"Configured microphone '{value}' matches {len(selected)} capture devices. "
+            "VICE will not guess between ambiguous inputs; select a uniquely identified endpoint."
+        )
+    return selected[0]
 
 
 def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
