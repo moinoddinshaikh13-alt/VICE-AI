@@ -11,6 +11,20 @@ import setup_asr_models
 
 
 class ASRSetupSafetyTests(unittest.TestCase):
+    def test_upstream_model_artifacts_are_pinned_to_current_revisions(self):
+        self.assertEqual(
+            setup_asr_models.PARAKEET_ARCHIVE_SIZE,
+            487211443,
+        )
+        self.assertEqual(
+            setup_asr_models.PARAKEET_SHA256,
+            "1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9",
+        )
+        self.assertEqual(
+            setup_asr_models.QWEN_MODEL_REVISION,
+            "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c",
+        )
+
     def test_parakeet_archive_hash_verification_uses_pinned_digest(self):
         with tempfile.TemporaryDirectory() as root:
             archive = Path(root) / "archive.tar.bz2"
