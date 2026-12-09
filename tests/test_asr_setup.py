@@ -34,7 +34,7 @@ class ASRSetupSafetyTests(unittest.TestCase):
     def test_safe_extractor_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as root:
             archive_path = Path(root) / "unsafe.tar"
-            with tarfile.open(archive_path, "w") as archive:
+            with tarfile.open(archive_path, "w:bz2") as archive:
                 payload = b"bad"
                 member = tarfile.TarInfo("../outside.txt")
                 member.size = len(payload)
@@ -45,7 +45,7 @@ class ASRSetupSafetyTests(unittest.TestCase):
     def test_safe_extractor_rejects_symbolic_links(self):
         with tempfile.TemporaryDirectory() as root:
             archive_path = Path(root) / "link.tar"
-            with tarfile.open(archive_path, "w") as archive:
+            with tarfile.open(archive_path, "w:bz2") as archive:
                 member = tarfile.TarInfo("model/link")
                 member.type = tarfile.SYMTYPE
                 member.linkname = "../../outside"
@@ -56,7 +56,7 @@ class ASRSetupSafetyTests(unittest.TestCase):
     def test_safe_extractor_accepts_regular_model_files(self):
         with tempfile.TemporaryDirectory() as root:
             archive_path = Path(root) / "safe.tar"
-            with tarfile.open(archive_path, "w") as archive:
+            with tarfile.open(archive_path, "w:bz2") as archive:
                 payload = b"model"
                 member = tarfile.TarInfo("model/tokens.txt")
                 member.size = len(payload)
