@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vice.voice import inspect_voice_setup, resolve_input_device, VoiceUnavailable
+from vice.voice import inspect_voice_setup, list_input_devices, resolve_input_device, VoiceUnavailable
 
 
 class VoiceReadinessTests(unittest.TestCase):
@@ -17,6 +17,32 @@ class VoiceReadinessTests(unittest.TestCase):
             query_hostapis=lambda index: {"name": ["MME", "Windows WASAPI"][index]},
         )
         self.assertEqual(resolve_input_device(fake_audio, "Headset (Vice 🎧)"), 1)
+
+    def test_host_api_qualified_selector_selects_matching_duplicate_name(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 1},
+            ],
+            query_hostapis=lambda index: {"name": ["MME", "Windows WASAPI"][index]},
+        )
+        self.assertEqual(
+            resolve_input_device(fake_audio, "Windows WASAPI::Microphone Array"), 1
+        )
+
+    def test_lists_inputs_with_host_api_qualified_selectors(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 1},
+                {"name": "Speakers", "max_input_channels": 0, "hostapi": 1},
+            ],
+            query_hostapis=lambda index: {"name": ["MME", "Windows WASAPI"][index]},
+        )
+        devices = list_input_devices(fake_audio)
+        self.assertEqual(len(devices), 2)
+        self.assertEqual(devices[1]["selector"], "Windows WASAPI::Microphone Array")
+        self.assertIn("Windows WASAPI", devices[1]["label"])
 
     def test_default_microphone_selector_keeps_system_default(self):
         self.assertIsNone(resolve_input_device(SimpleNamespace(), "default"))
@@ -65,6 +91,25 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertFalse(result["wake_word"])
         self.assertFalse(result["speak"])
         self.assertTrue(any("Missing package" in item["detail"] for item in result["checks"]))
+
+    def test_missing_configured_microphone_is_reported(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Laptop Microphone", "max_input_channels": 1, "hostapi": 0}
+            ],
+            query_hostapis=lambda _index: {"name": "MME"},
+        )
+        with tempfile.TemporaryDirectory() as root:
+            model = self._model(root)
+            with patch("importlib.util.find_spec", return_value=object()), patch.dict(
+                "sys.modules", {"sounddevice": fake_audio}
+            ):
+                result = inspect_voice_setup(str(model), input_device="Windows WASAPI::Bluetooth Headset")
+        self.assertFalse(result["listen"])
+        self.assertFalse(result["wake_word"])
+        microphone = next(item for item in result["checks"] if item["check"] == "Microphone device")
+        self.assertFalse(microphone["ready"])
+        self.assertIn("was not found", microphone["detail"])
 
     def test_missing_default_microphone_is_reported(self):
         fake_audio = SimpleNamespace(query_devices=lambda kind: (_ for _ in ()).throw(RuntimeError("no device")))
