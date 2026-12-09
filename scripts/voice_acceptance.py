@@ -161,7 +161,7 @@ def _resolve_microphone(selector: str | None):
 
 
 def run_benchmark(args) -> dict:
-    from vice.asr import ASRUnavailable, get_asr_status, transcribe_audio
+    from vice.asr import get_asr_status, transcribe_audio
 
     if args.include_parakeet and args.language != "en":
         raise RuntimeError("Parakeet benchmarking requires --language en; it does not support Hindi/Hinglish.")
