@@ -58,6 +58,7 @@
 - Core Audio default-role selection, exact IMMDevice endpoint-ID mapping, borrowed COM pointer ownership, endpoint notifications and ambiguous-device rejection.
 - Push-to-talk endpoint-change recovery, retry after transient endpoint lookup failure and stream cleanup.
 - Sherpa KWS model configuration, runtime wiring and Vosk wake-word compatibility fallback.
+- Silero VAD model SHA-256/size verification, persistent cache reuse, neural capture routing, and adaptive RMS fallback when the model/runtime is missing.
 - Vosk model archive layout validation.
 - Qwen-primary ASR routing, Parakeet language restrictions/platform gate, Faster-Whisper fallback and Vosk full-sentence rejection.
 - Qwen worker WAV transport, Parakeet model installer SHA-256 checks and safe tar extraction.
@@ -89,7 +90,8 @@
 3. Disconnect/reconnect the headset and verify recovery to the laptop microphone without restarting or silently selecting an unrelated device.
 4. Repeat endpoint changes during an active push-to-talk recording; verify partial audio is handled safely and capture restarts on the new default.
 5. Measure wake-word false accepts, missed detections and latency for VICE/HEY VICE in quiet and noisy conditions.
-6. Install Qwen and Parakeet; compare English, Hindi and Hinglish transcripts against manually checked recordings. Report WER/CER, cold/warm latency, RAM/VRAM and behavior with Ollama loaded/unloaded.
+6. Validate Silero VAD speech-start/end boundaries on quiet speech, noisy rooms and natural pauses; compare its capture boundaries against the RMS fallback.
+7. Install Qwen and Parakeet; compare English, Hindi and Hinglish transcripts against manually checked recordings. Report WER/CER, cold/warm latency, RAM/VRAM and behavior with Ollama loaded/unloaded.
 7. Explicitly test Parakeet on Windows with supported English clips. Enable its Auto route only after the NeMo-TDT decoder returns correct non-empty output reliably.
 8. Verify Faster-Whisper fallback when either new model is absent, fails to load or returns unusable output.
 9. Verify temporary WAV cleanup after success, provider failure and worker timeout.
