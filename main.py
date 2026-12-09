@@ -1821,6 +1821,12 @@ class ViceApp:
                         self._append("Vice", "I couldn't find the current chat to rename.")
                 except Exception as exc:
                     self._append("Vice", f"Couldn't rename this chat: {exc}")
+        elif action == "clarify_settings":
+            self._pending_settings_target = True
+            self._append(
+                "Vice",
+                "Do you mean VICE's device settings panel or Windows Settings? Reply VICE or Windows.",
+            )
         elif action == "open_settings":
             if not getattr(self, "drawer_visible", False):
                 self._toggle_device_drawer()
@@ -1994,6 +2000,22 @@ class ViceApp:
                     self._append("Vice", f"Couldn't rename this chat: {exc}")
             else:
                 self._append("Vice", "Please give me a chat name.")
+            return
+        if getattr(self, "_pending_settings_target", False):
+            self._pending_settings_target = False
+            choice = message.casefold()
+            if any(word in choice for word in ("vice", "device", "panel", "app settings")):
+                self._handle_internal_command(parse_internal_command("open VICE settings"))
+            elif any(word in choice for word in ("windows", "system", "computer")):
+                self.pending_user_request = "open Windows Settings"
+                self.busy = True
+                self._set_send_button_state("disabled")
+                self.status.set("Preparing Windows Settings launch…")
+                self._set_assistant_mode("thinking", "OPENING WINDOWS SETTINGS")
+                threading.Thread(target=self._ask_model, daemon=True).start()
+            else:
+                self._pending_settings_target = True
+                self._append("Vice", "Please choose VICE settings or Windows Settings.")
             return
         voice_command = parse_voice_command(message)
         if voice_command:
