@@ -166,6 +166,59 @@ def resolve_capture_endpoint(selector: str) -> dict:
     )
 
 
+def get_wasapi_capture_endpoint_id(sd, device_index: int) -> str | None:
+    """Read the IMMDevice endpoint ID behind one PortAudio WASAPI device.
+
+    PortAudio's PaWasapi_GetIMMDevice returns a borrowed COM pointer owned by
+    PortAudio. Take one temporary AddRef before wrapping it, then Release only
+    that temporary reference. If the PortAudio build does not export the
+    extension, return None so callers can use the guarded unique-name fallback.
+    """
+    if os.name != "nt":
+        return None
+    library = getattr(sd, "_lib", None)
+    function = getattr(library, "PaWasapi_GetIMMDevice", None)
+    if function is None:
+        return None
+
+    try:
+        from ctypes import POINTER, byref, c_int, c_void_p, cast
+        import comtypes
+        from pycaw.api.mmdeviceapi import IMMDevice
+    except ImportError:
+        return None
+
+    pointer = c_void_p()
+    try:
+        function.argtypes = [c_int, POINTER(c_void_p)]
+        function.restype = c_int
+        result = int(function(int(device_index), byref(pointer)))
+        if result != 0 or not pointer.value:
+            raise CoreAudioUnavailable(
+                f"PortAudio could not expose WASAPI device {device_index} (error {result})."
+            )
+        comtypes.CoInitialize()
+        device = cast(pointer, POINTER(IMMDevice))
+        device.AddRef()
+        try:
+            endpoint_id = str(device.GetId() or "").strip()
+            if not endpoint_id:
+                raise CoreAudioUnavailable(
+                    f"PortAudio WASAPI device {device_index} returned an empty endpoint ID."
+                )
+            return endpoint_id
+        finally:
+            # Balance only the temporary AddRef; PortAudio retains its own reference.
+            device.Release()
+            comtypes.CoUninitialize()
+    except CoreAudioUnavailable:
+        raise
+    except Exception as exc:
+        raise CoreAudioUnavailable(
+            f"Could not read the IMMDevice ID for WASAPI device {device_index}: {exc}"
+        ) from exc
+
+
 class _CaptureDeviceMonitor:
     """Keep the COM notification callback alive for the registered enumerator."""
 
