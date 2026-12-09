@@ -160,7 +160,14 @@ class VoiceReadinessTests(unittest.TestCase):
         transcribe.assert_called_once()
 
     def test_faster_whisper_does_not_require_a_vosk_model_for_listening(self):
-        fake_audio = SimpleNamespace(query_devices=lambda kind: {"name": "Test " + kind})
+        fake_audio = SimpleNamespace(
+            query_devices=lambda *args, **kwargs: (
+                {"name": "Test " + str(kwargs.get("kind", "input"))}
+                if kwargs.get("kind") else
+                [{"name": "Test input", "max_input_channels": 1, "hostapi": 0}]
+            ),
+            query_hostapis=lambda _index: {"name": "MME"},
+        )
         def fake_spec(module):
             return None if module == "vosk" else object()
         with tempfile.TemporaryDirectory() as root:
