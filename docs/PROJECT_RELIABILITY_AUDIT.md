@@ -92,11 +92,11 @@
 5. Measure wake-word false accepts, missed detections and latency for VICE/HEY VICE in quiet and noisy conditions.
 6. Validate Silero VAD speech-start/end boundaries on quiet speech, noisy rooms and natural pauses; compare its capture boundaries against the RMS fallback.
 7. Install Qwen and Parakeet; compare English, Hindi and Hinglish transcripts against manually checked recordings. Report WER/CER, cold/warm latency, RAM/VRAM and behavior with Ollama loaded/unloaded.
-7. Explicitly test Parakeet on Windows with supported English clips. Enable its Auto route only after the NeMo-TDT decoder returns correct non-empty output reliably.
-8. Verify Faster-Whisper fallback when either new model is absent, fails to load or returns unusable output.
-9. Verify temporary WAV cleanup after success, provider failure and worker timeout.
-10. Test TTS playback/interruption, dictation clipboard output and paste behaviour in Notepad, a browser text field and a document editor.
-11. Run long-duration listening, sleep/resume and repeated headset-switch cycles.
+8. Explicitly test Parakeet on Windows with supported English clips. Enable its Auto route only after the NeMo-TDT decoder returns correct non-empty output reliably.
+9. Verify Faster-Whisper fallback when either new model is absent, fails to load or returns unusable output.
+10. Verify temporary WAV cleanup after success, provider failure and worker timeout.
+11. Test TTS playback/interruption, dictation clipboard output and paste behaviour in Notepad, a browser text field and a document editor.
+12. Run long-duration listening, sleep/resume and repeated headset-switch cycles.
 
 ### Remaining project release gates
 
