@@ -363,7 +363,9 @@ class VoiceReadinessTests(unittest.TestCase):
             with patch.dict(sys.modules, {"sounddevice": fake_audio, "vosk": fake_vosk}), patch(
                 "builtins.__import__", side_effect=blocked_import
             ):
-                result = listen_once(str(model_path), seconds=3, engine="auto")
+                result = listen_once(
+                    str(model_path), seconds=3, engine="auto", language="en"
+                )
 
         self.assertEqual(result, "open notepad")
 
@@ -414,7 +416,9 @@ class VoiceReadinessTests(unittest.TestCase):
                 "vice.voice._transcribe_with_faster_whisper",
                 side_effect=OSError(4551, "blocked native DLL"),
             ):
-                result = listen_once(str(model_path), seconds=3, engine="auto")
+                result = listen_once(
+                    str(model_path), seconds=3, engine="auto", language="en"
+                )
 
         self.assertEqual(result, "fallback works")
 
