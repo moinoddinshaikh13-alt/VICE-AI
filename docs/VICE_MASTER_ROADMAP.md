@@ -300,7 +300,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - `docs/VICE_CURRENT_STATE.md` is version 0.85.0-dev and was refreshed 2026-12-10; its CI section distinguishes the historical run #1151 from the current unvalidated HEAD.
 - `docs/SECURITY_AUDIT.md` is explicitly a 0.53.0-dev static snapshot. Some findings are superseded by later code (for example persistent nonce storage and SQLCipher/encrypted-backup work); it must be refreshed, not treated as the current security verdict.
 - `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` is an integration execution map with a different Phase 1–8 numbering and only partial coverage of the preferred 10-phase order. Use this file as the master phase checklist and keep the old map as implementation history until it is reconciled.
-- Repository audit refreshed 2026-12-10. The last successful full matrix is run #1151 on earlier commit \`a1ffd445\`; subsequent Core Audio, PortAudio/WASAPI, Vosk model-layout, version-metadata and regression-test commits are not covered by that result. Obtain a fresh run against the exact current PR HEAD before calling CI green. Target-Windows, physical-Android and independent-security acceptance remain separate.
+- Repository audit refreshed 2026-12-10. The last successful full matrix is run #1151 on earlier commit `a1ffd445`; subsequent Core Audio, PortAudio/WASAPI, Vosk model-layout, version-metadata and regression-test commits are not covered by that result. Obtain a fresh run against the exact current PR HEAD before calling CI green. Target-Windows, physical-Android and independent-security acceptance remain separate.
 
 ## Immediate remaining-work order
 
