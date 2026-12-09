@@ -9,6 +9,7 @@
   ],
   "max_search_results": 50,
   "vosk_model_path": "models/vosk-model-small-en-us-0.15",
+  "wake_word_model_path": "",
   "voice_max_capture_seconds": 30,
   "voice_silence_seconds": 0.85,
   "voice_start_timeout_seconds": 8,
