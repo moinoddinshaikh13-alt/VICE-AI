@@ -13,7 +13,11 @@ import venv
 
 def requirement_manifests(project_root: Path) -> list[Path]:
     candidates = {project_root / "requirements.txt"}
-    candidates.update(p for p in project_root.glob("*-requirements*.txt") if p.name != "dev-security-requirements.txt")
+    isolated_asr_manifests = {"qwen-asr-requirements.txt", "qwen-asr-torch-requirements.txt"}
+    candidates.update(
+        p for p in project_root.glob("*-requirements*.txt")
+        if p.name != "dev-security-requirements.txt" and p.name not in isolated_asr_manifests
+    )
     return sorted((p for p in candidates if p.is_file()), key=lambda p: p.name.casefold())
 
 def dependency_fingerprint(project_root: Path) -> str:
