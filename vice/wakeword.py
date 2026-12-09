@@ -1,7 +1,7 @@
-"""Opt-in offline Vosk wake-word listener.
+"""Opt-in offline wake-word listener with Sherpa-ONNX KWS and Vosk fallback.
 
-Use the unrestricted recognizer and inspect final word results. A one-word grammar
-forces arbitrary speech into that word and is not suitable for wake-word detection.
+Sherpa open-vocabulary keyword spotting is preferred when its model is installed.
+Vosk remains a compatibility fallback and must not use a forced one-word grammar.
 """
 import json
 import string
@@ -98,10 +98,13 @@ class WakeWordListener:
     def start(self, on_wake, on_error=None, on_ready=None, on_reconnecting=None):
         if self._thread and self._thread.is_alive():
             return
+        # The official small-en-us-0.15 model does not ship graph/words.txt.
+        # Vosk loads its compiled graph from Gr.fst and HCLr.fst instead.
         vosk_required = (
             self.model_path / "am" / "final.mdl",
             self.model_path / "conf" / "model.conf",
-            self.model_path / "graph" / "words.txt",
+            self.model_path / "graph" / "Gr.fst",
+            self.model_path / "graph" / "HCLr.fst",
         )
         vosk_ready = self.model_path.is_dir() and all(path.is_file() for path in vosk_required)
         sherpa_ready = (
