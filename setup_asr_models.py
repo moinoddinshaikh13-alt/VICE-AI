@@ -24,7 +24,7 @@ PARAKEET_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
     + PARAKEET_MODEL_NAME + ".tar.bz2"
 )
-PARAKEET_SHA256 = "5793d0fd72f1ecbca7fb0a5d52a44e35f5e4ed5f45c9a87e5fbb9f6d2d5c1d9e"
+PARAKEET_SHA256 = "5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf"
 PARAKEET_ARCHIVE_SIZE = 487170055
 PARAKEET_REQUIRED_FILES = (
     "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt",
@@ -154,22 +154,20 @@ def install_parakeet() -> bool:
 
 
 def install_qwen() -> bool:
-    if sys.version_info[:2] != (3, 12):
-        print(
-            "Qwen's isolated environment must be created with Python 3.12. "
-            "Run setup_asr_models.bat from the VICE Python 3.12 installation.",
-            file=sys.stderr,
-        )
-        return False
-
     environment_dir = _data_root() / "asr-environments" / "qwen3-asr-py312"
     python = _qwen_python()
     environment_dir.parent.mkdir(parents=True, exist_ok=True)
     if not python.is_file():
-        print(f"Creating isolated Qwen environment: {environment_dir}")
-        venv.EnvBuilder(with_pip=True, clear=False).create(environment_dir)
+        print(f"Creating isolated Qwen Python 3.12 environment: {environment_dir}")
+        if sys.version_info[:2] == (3, 12):
+            venv.EnvBuilder(with_pip=True, clear=False).create(environment_dir)
+        else:
+            launcher = shutil.which("py")
+            if not launcher:
+                raise RuntimeError("Python launcher 'py' is required to create the isolated Python 3.12 environment.")
+            _run([launcher, "-3.12", "-m", "venv", str(environment_dir)], timeout=600)
         if not python.is_file():
-            raise RuntimeError("The isolated Qwen Python environment was not created.")
+            raise RuntimeError("Python 3.12 is not installed or the isolated Qwen environment was not created.")
 
     requirements = Path(__file__).resolve().parent / "qwen-asr-requirements.txt"
     torch_requirements = Path(__file__).resolve().parent / "qwen-asr-torch-requirements.txt"
@@ -218,6 +216,7 @@ def install_qwen() -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Install VICE's offline ASR models.")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--all", action="store_true", help="Install both ASR models (the default).")
     group.add_argument("--qwen-only", action="store_true")
     group.add_argument("--parakeet-only", action="store_true")
     group.add_argument("--check", action="store_true")
