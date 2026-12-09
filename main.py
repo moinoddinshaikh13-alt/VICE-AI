@@ -634,7 +634,7 @@ class ViceApp:
         self._asr_engine_options = {
             "Auto · Qwen → Parakeet → Whisper": "auto",
             "Qwen3-ASR · Multilingual": "qwen3-asr",
-            "Parakeet TDT · Supported European languages": "parakeet",
+            "Parakeet TDT · Experimental (Windows)": "parakeet",
             "Faster-Whisper · Multilingual": "faster-whisper",
         }
         self._asr_engine_by_label = {
