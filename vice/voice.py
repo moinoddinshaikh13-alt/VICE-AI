@@ -99,7 +99,7 @@ def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
         samples = samples / 32768.0
 
     model, actual_device = _get_whisper_model(model_size, device, compute_type)
-    language_value = None if str(language or "auto").lower() in {"", "auto", "none"} else str(language)
+    language_value = normalize_asr_language(language)
     prompt = str(initial_prompt or "").strip() or None
     try:
         segments, _info = model.transcribe(
@@ -362,10 +362,36 @@ def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
     return captured
 
 
+_ASR_LANGUAGE_ALIASES = {
+    "english": "en",
+    "hindi": "hi",
+    "marathi": "mr",
+    "urdu": "ur",
+    "gujarati": "gu",
+    "bengali": "bn",
+    "tamil": "ta",
+    "telugu": "te",
+    "kannada": "kn",
+    "punjabi": "pa",
+    "malayalam": "ml",
+}
+
+
+def normalize_asr_language(language):
+    """Normalize common language labels to Whisper/Qwen language codes."""
+    value = str(language or "auto").strip().lower().replace("_", "-")
+    if value in {"", "auto", "none"}:
+        return None
+    if value in _ASR_LANGUAGE_ALIASES:
+        return _ASR_LANGUAGE_ALIASES[value]
+    if value in {"en-us", "en-gb"}:
+        return "en"
+    return value
+
+
 def _vosk_supports_language(language) -> bool:
     """The bundled Vosk model is English-only; never use it for auto/Hindi speech."""
-    value = str(language or "auto").strip().lower().replace("_", "-")
-    return value in {"en", "english", "en-us", "en-gb"}
+    return normalize_asr_language(language) == "en"
 
 
 def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
