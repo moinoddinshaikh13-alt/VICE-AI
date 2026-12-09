@@ -36,7 +36,7 @@ jobs:
       - name: Run Python regression suite
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py vice tests
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
@@ -68,7 +68,7 @@ jobs:
       - name: Run complete regression and real-driver tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py vice tests
 
   windows-python-314:
     name: Windows Python 3.14 core compatibility
@@ -89,7 +89,7 @@ jobs:
       - name: Run Python regression and Windows API smoke tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py vice tests
 
   dependency-security:
     name: Dependency lock, audit and SBOM
