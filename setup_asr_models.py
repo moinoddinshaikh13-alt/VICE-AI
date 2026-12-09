@@ -108,7 +108,7 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
         for member in members:
             if "\x00" in member.name:
                 raise RuntimeError(f"Refusing unsafe Parakeet archive entry: {member.name!r}")
-            path = PurePosixPath(member.name.replace("\\\\", "/"))
+            path = PurePosixPath(member.name.replace("\\", "/"))
             if (
                 path.is_absolute()
                 or any(part in {"..", ""} or ":" in part or "\\x00" in part for part in path.parts)
