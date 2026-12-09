@@ -48,7 +48,6 @@ Still required:
 - Test Sherpa wake-word false triggers/accuracy, adaptive VAD start/end detection, speech interruption, barge-in, default microphone switching, selected-device disconnect/reconnect and recovery. Test common spelling/transcription errors and partially recognized application names.
 - Compare Qwen3-ASR, Parakeet and Faster-Whisper on the same English, Hindi and Hinglish recordings; record reference transcripts, WER/CER, code-switch preservation, latency, peak RAM/VRAM and Ollama coexistence. Verify Qwen CPU fallback when VRAM headroom is insufficient.
 - Explicitly test Parakeet on Windows with a known English sample. Do not enable Windows Auto routing until it returns a correct non-empty transcript consistently.
-- Qwen3-ASR 0.6B and Parakeet TDT 0.6B v3 providers are integrated behind the local ASR router, with Faster-Whisper as the multilingual fallback. Windows Auto uses Qwen then Faster-Whisper; Parakeet remains explicit/manual until NeMo-TDT passes target-device acceptance. Continuous streaming STT, streaming turn-taking and barge-in remain future work.
 
 ## CI evidence
 
