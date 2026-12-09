@@ -1,8 +1,12 @@
 name: VICE validation
 
 on:
+  # Feature-branch changes are validated by pull_request; avoid running the
+  # same 11-job matrix twice for both push and pull_request events.
   push:
+    branches: [main]
   pull_request:
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
