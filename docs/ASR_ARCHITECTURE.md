@@ -16,7 +16,7 @@
 
 ## Optional model installation
 
-Run `setup_asr_models.bat` after the normal VICE installation to install Qwen3-ASR and Parakeet. The script is opt-in and caches large artifacts under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading the models again.
+Run `setup_voice_model.bat` first to install the shared sherpa-onnx runtime, then run `setup_asr_models.bat` to install Qwen3-ASR and Parakeet. The script is opt-in and caches large artifacts under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading the models again.
 
 Qwen uses native Transformers support (Transformers 5.27.0, Hugging Face Hub 2.6.0) in an isolated Python 3.12 environment. The installer prefers the official CUDA 12.8 PyTorch 2.11.0 wheel and force-reinstalls the official CPU wheel if CUDA installation fails. The Qwen model is pinned to immutable Hugging Face revision `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c`. The separate environment avoids upgrading/downgrading dependencies in VICE's primary application environment.
 
