@@ -632,7 +632,7 @@ class ViceApp:
         tk.Label(voice_card, text="RECOGNITION ENGINE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
         self._asr_engine_options = {
-            "Auto · Qwen → Parakeet → Whisper": "auto",
+            "Auto · Recommended": "auto",
             "Qwen3-ASR · Multilingual": "qwen3-asr",
             "Parakeet TDT · Experimental (Windows)": "parakeet",
             "Faster-Whisper · Multilingual": "faster-whisper",
@@ -644,7 +644,7 @@ class ViceApp:
         selected_engine = next(
             (label for label, code in self._asr_engine_options.items()
              if code == configured_engine),
-            "Auto · Qwen → Parakeet → Whisper",
+            "Auto · Recommended",
         )
         self.asr_engine_choice_var = tk.StringVar(value=selected_engine)
         self.asr_engine_selector = ttk.Combobox(
@@ -656,7 +656,7 @@ class ViceApp:
         self.asr_engine_selector.bind("<<ComboboxSelected>>", self._save_asr_engine)
         tk.Label(
             voice_card,
-            text="Auto uses Qwen first, then Parakeet only for supported languages, then Faster-Whisper. Vosk is wake-word compatibility only. Parakeet requires an explicit supported language (for example, English).",
+            text="Auto tries Qwen first. On Windows it falls back to Faster-Whisper until Parakeet decoding passes device acceptance; other platforms may try Parakeet for supported languages. Vosk is wake-word only. Explicit Parakeet requires a supported language such as English.",
             bg="#0b120d", fg="#71877a", font=("Segoe UI", 7),
             wraplength=250, justify="left",
         ).pack(anchor="w", padx=9, pady=(0, 7))
