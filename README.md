@@ -28,9 +28,10 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 The launcher verifies that Tkinter and Tcl can load before installing dependencies. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
-- Run `setup_voice_model.bat` after the desktop environment is installed. It installs the optional voice packages, including Faster-Whisper, and downloads the small English Vosk model used for wake-word detection and fallback recognition.
-- Push-to-talk prefers the cached Faster-Whisper multilingual `small` model. Capture now starts on detected speech and ends after a configurable silence interval (0.85 seconds by default), with a 30-second maximum and an initial-speech timeout; it no longer stops at a fixed seven seconds. The current lightweight VAD uses adaptive audio energy, not a neural VAD model. On supported Windows setups Faster-Whisper tries CUDA first and falls back to CPU if GPU initialization or inference fails. Python 3.12 is the recommended Windows environment for the tested CUDA/DLL path.
-- Vosk remains the fallback speech recognizer and the opt-in wake-word engine. The listener checks partial hypotheses; the UI reports ACTIVE only after the microphone stream opens. Wake-word listening remains OFF by default and requires a separate explicit toggle. A ready microphone stream does not itself prove wake-word recognition accuracy.
+- Run \`setup_voice_model.bat\` after installing VICE. It installs Faster-Whisper and the optional Core Audio/Sherpa-ONNX packages, prepares the local Sherpa keyword model, and downloads the small English Vosk model only as a compatibility fallback.
+- Push-to-talk uses the cached Faster-Whisper multilingual \`small\` model. Capture starts on detected speech and ends after a configurable silence interval (0.85 seconds by default), with a 30-second maximum, 300 ms pre-roll and an initial-speech timeout. The current lightweight VAD uses adaptive audio energy, not a neural VAD model. On supported Windows setups Faster-Whisper tries CUDA first and falls back to CPU if GPU initialization or inference fails. Python 3.12 is the recommended Windows environment for the tested CUDA/DLL path.
+- Sherpa-ONNX open-vocabulary keyword spotting is the primary local wake-word engine; Vosk is retained as a compatibility fallback. Windows default-microphone mode queries Core Audio (\`eCapture\`, communications role then console fallback), then matches the IMMDevice endpoint ID to a WASAPI capture device through PortAudio's \`PaWasapi_GetIMMDevice\` extension when exported. Older PortAudio builds use a unique WASAPI friendly-name match; ambiguous devices fail closed. Wake-word and push-to-talk use the shared resolver and reopen capture after endpoint-change notifications. Wake-word listening remains OFF by default.
+- Qwen3-ASR 0.6B and NVIDIA Parakeet TDT 0.6B v3 are planned ASR engines, not yet integrated into this snapshot. Faster-Whisper remains the active transcription engine. The current DICTATE action copies the exact transcript to the clipboard; full global Wispr-style dictation and automatic text insertion are not yet complete.
 - Local TTS is unchanged: Piper remains available when installed, with Windows TTS fallback. Use **Listen** for push-to-talk, **Speak reply** for queued speech, and **Stop speech** to interrupt playback. See [VOICE_RECOGNITION.md](docs/VOICE_RECOGNITION.md) for configuration and acceptance details.
 
 ## What works in this build
@@ -104,7 +105,7 @@ Keep the PC and phone on a trusted private network. Do not allow the Python serv
 
 **Android notifications:** Open the app's Notification access settings button and explicitly enable VICE. The optional listener keeps a capped recent history locally on the phone; use the View and Clear controls. Notification contents are not sent to the PC.
 
-**Wake word:** Install optional voice dependencies/model using `setup_voice_model.bat`, then click **Enable 'Vice' wake word** in the Windows app. It is OFF by default. While enabled, the microphone is continuously sampled locally for the wake phrase; after detection, VICE starts the existing 7-second voice capture. Click Stop to release the microphone. Vosk grammar recognition is an early implementation and needs real microphone testing.
+**Wake word:** Run \`setup_voice_model.bat\`, then enable **Enable 'Vice' wake word** in the Windows app. Sherpa-ONNX keyword spotting is the primary local detector, with Vosk as a compatibility fallback. It uses the configured phrases “VICE” and “HEY VICE”; the actual detection threshold and false-trigger rate still require target-device acceptance. Wake-word mode is OFF by default.
 
 **Explicit memory:** `/remember preference | I prefer concise answers`, `/memories`, `/forget 3`, or `/forget all` (confirmation required). Nothing is automatically saved.
 
@@ -227,7 +228,7 @@ Voice settings in `config.json`:
   "voice_id": ""
 }
 ```
-`voice_id` is an optional local pyttsx3 voice identifier; leave it empty to use the Windows default voice. Vosk/pyttsx3 remain optional and require `voice-requirements.txt` plus a downloaded Vosk model. Wake-word detection and TTS still require real microphone/speaker testing; this is not claimed to be production-grade always-on speech recognition.
+`voice_id` is an optional local pyttsx3 voice identifier; leave it empty to use the Windows default voice. Sherpa-ONNX/Pycaw are optional voice components installed by `setup_voice_model.bat`; Vosk is only the compatibility wake-word fallback. Wake-word detection and TTS still require real microphone/speaker testing; this is not claimed to be production-grade always-on speech recognition.
 
 
 ### Development additions through 0.54.0-dev
