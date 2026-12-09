@@ -42,9 +42,14 @@ echo Piper installation skipped. Windows TTS remains available as a fallback.
 
 :piper_done
 echo.
+set "SHERPA_READY=0"
 echo Preparing the offline open-vocabulary wake-word detector...
 ".venv\Scripts\python.exe" setup_wakeword_model.py
-if errorlevel 1 echo Warning: Sherpa KWS setup failed. Vosk remains available as the wake-word fallback.
+if errorlevel 1 (
+  echo Warning: Sherpa KWS setup failed. Trying the Vosk compatibility fallback.
+) else (
+  set "SHERPA_READY=1"
+)
 
 set "MODEL_DIR=models\vosk-model-small-en-us-0.15"
 set "MODEL_ARCHIVE=models\vosk-model.zip"
@@ -59,9 +64,9 @@ if not exist "models" mkdir "models"
 
 echo Downloading the offline English speech model. This requires internet once.
 powershell -NoProfile -Command "$ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip' -OutFile 'models\vosk-model.zip'"
-if errorlevel 1 goto fail
+if errorlevel 1 goto vosk_download_failed
 powershell -NoProfile -Command "Expand-Archive -LiteralPath 'models\vosk-model.zip' -DestinationPath 'models' -Force"
-if errorlevel 1 goto fail
+if errorlevel 1 goto vosk_download_failed
 if exist "%MODEL_ARCHIVE%" del /q "%MODEL_ARCHIVE%"
 
 if not exist "%MODEL_DIR%\am\final.mdl" goto incomplete
@@ -69,7 +74,10 @@ if not exist "%MODEL_DIR%\conf\model.conf" goto incomplete
 if not exist "%MODEL_DIR%\graph\words.txt" goto incomplete
 
 :ready
-echo Offline speech recognition is installed. Piper voices are available when downloaded.
+echo Offline speech recognition is installed.
+if "%SHERPA_READY%"=="1" echo Sherpa-ONNX is ready as the primary wake-word detector.
+if not "%SHERPA_READY%"=="1" echo Vosk is ready as the compatibility wake-word fallback.
+echo Piper voices are available when downloaded.
 echo Restart VICE, open Settings, and choose Voice to preview and select a voice.
 echo Wake-word listening remains opt-in; enable it only when you want VICE to listen.
 pause
@@ -78,6 +86,11 @@ exit /b 0
 :incomplete
 echo The downloaded Vosk archive did not contain the expected model files.
 if exist "%MODEL_DIR%" rmdir /s /q "%MODEL_DIR%"
+goto vosk_download_failed
+
+:vosk_download_failed
+echo Warning: Vosk fallback model is unavailable.
+if "%SHERPA_READY%"=="1" goto ready
 goto fail
 
 :fail
