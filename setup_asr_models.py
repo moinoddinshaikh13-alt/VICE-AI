@@ -184,7 +184,7 @@ def install_qwen() -> bool:
     except subprocess.CalledProcessError:
         print("CUDA 12.8 PyTorch install failed; trying the official CPU wheel.")
         _run([
-            str(python), "-m", "pip", "install",
+            str(python), "-m", "pip", "install", "--force-reinstall",
             "--index-url", "https://download.pytorch.org/whl/cpu",
             "-r", str(torch_requirements),
         ])
