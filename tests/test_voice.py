@@ -18,6 +18,53 @@ class VoiceReadinessTests(unittest.TestCase):
         )
         self.assertEqual(resolve_input_device(fake_audio, "Headset (Vice 🎧)"), 1)
 
+    def test_core_audio_stable_selector_maps_to_unique_wasapi_device(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Bluetooth Headset Microphone", "max_input_channels": 1, "hostapi": 0}
+            ],
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        endpoint = {
+            "name": "Bluetooth Headset Microphone",
+            "stable_id": "stable-123",
+            "endpoint_id": "endpoint-123",
+        }
+        with patch("vice.core_audio.resolve_capture_endpoint", return_value=endpoint):
+            self.assertEqual(
+                resolve_input_device(fake_audio, "coreaudio-stable:stable-123"), 0
+            )
+
+    def test_core_audio_stable_selector_refuses_ambiguous_portaudio_mapping(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Microphone Array", "max_input_channels": 1, "hostapi": 0},
+            ],
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        endpoint = {"name": "Microphone Array", "stable_id": "stable-ambiguous"}
+        with patch("vice.core_audio.resolve_capture_endpoint", return_value=endpoint):
+            with self.assertRaisesRegex(VoiceUnavailable, "will not guess"):
+                resolve_input_device(fake_audio, "coreaudio-stable:stable-ambiguous")
+
+    def test_list_inputs_uses_core_audio_identity_when_mapping_is_unique(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Bluetooth Headset Microphone", "max_input_channels": 1, "hostapi": 0}
+            ],
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        endpoint = {
+            "name": "Bluetooth Headset Microphone",
+            "selector": "coreaudio-stable:stable-123",
+            "identity_kind": "stable",
+        }
+        with patch("vice.core_audio.enumerate_capture_endpoints", return_value=[endpoint]):
+            devices = list_input_devices(fake_audio)
+        self.assertEqual(devices[0]["selector"], "coreaudio-stable:stable-123")
+        self.assertEqual(devices[0]["identity_kind"], "stable")
+
     def test_host_api_qualified_selector_selects_matching_duplicate_name(self):
         fake_audio = SimpleNamespace(
             query_devices=lambda: [
