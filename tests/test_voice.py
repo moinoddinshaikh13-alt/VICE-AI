@@ -170,6 +170,31 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertFalse(result["speak"])
         self.assertTrue(any("Missing package" in item["detail"] for item in result["checks"]))
 
+    def test_sherpa_kws_model_makes_wake_word_readiness_true_without_vosk(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda *args, **kwargs: (
+                {"name": "Test input"} if kwargs.get("kind") else
+                [{"name": "Test input", "max_input_channels": 1, "hostapi": 0}]
+            ),
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        with tempfile.TemporaryDirectory() as root:
+            model = self._model(root)
+            kws = Path(root) / "sherpa-kws"
+            kws.mkdir()
+            from vice.wakeword import _sherpa_model_files
+            for path in _sherpa_model_files(kws):
+                path.write_bytes(b"fixture")
+            with patch("importlib.util.find_spec", return_value=object()), patch.dict(
+                "sys.modules", {"sounddevice": fake_audio}
+            ):
+                report = inspect_voice_setup(
+                    str(model), keyword_model_path=str(kws)
+                )
+        self.assertTrue(report["wake_word"])
+        detector = next(item for item in report["checks"] if item["check"] == "Wake-word detector")
+        self.assertIn("Sherpa-ONNX", detector["detail"])
+
     def test_missing_configured_microphone_is_reported(self):
         fake_audio = SimpleNamespace(
             query_devices=lambda: [
