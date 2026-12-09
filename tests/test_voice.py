@@ -185,9 +185,10 @@ class VoiceReadinessTests(unittest.TestCase):
             from vice.wakeword import _sherpa_model_files
             for path in _sherpa_model_files(kws):
                 path.write_bytes(b"fixture")
-            with patch("importlib.util.find_spec", return_value=object()), patch.dict(
-                "sys.modules", {"sounddevice": fake_audio}
-            ):
+            with patch(
+                "importlib.util.find_spec",
+                side_effect=lambda name: None if name == "vosk" else object(),
+            ), patch.dict("sys.modules", {"sounddevice": fake_audio}):
                 report = inspect_voice_setup(
                     str(model), keyword_model_path=str(kws)
                 )
