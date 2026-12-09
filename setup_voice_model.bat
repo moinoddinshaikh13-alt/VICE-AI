@@ -11,6 +11,10 @@ if not exist ".venv\Scripts\python.exe" (
 ".venv\Scripts\python.exe" -m pip install -r voice-requirements.txt
 if errorlevel 1 goto fail
 
+echo Installing optional Windows Core Audio and Sherpa-ONNX support...
+".venv\Scripts\python.exe" -m pip install -r voice-optional-requirements.txt
+if errorlevel 1 echo Warning: Optional Core Audio/KWS packages could not be installed. PortAudio and Vosk fallbacks will be used where possible.
+
 set "VOICE_DIR=%LOCALAPPDATA%\ViceAI\voices"
 if "%LOCALAPPDATA%"=="" set "VOICE_DIR=models\piper"
 if not exist "%VOICE_DIR%" mkdir "%VOICE_DIR%"
@@ -90,6 +94,8 @@ goto vosk_download_failed
 
 :vosk_download_failed
 echo Warning: Vosk fallback model is unavailable.
+if exist "%MODEL_DIR%" rmdir /s /q "%MODEL_DIR%"
+if exist "%MODEL_ARCHIVE%" del /q "%MODEL_ARCHIVE%"
 if "%SHERPA_READY%"=="1" goto ready
 goto fail
 
