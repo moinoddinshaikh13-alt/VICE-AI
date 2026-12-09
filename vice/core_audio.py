@@ -48,8 +48,8 @@ def _endpoint_record(device) -> dict | None:
 def get_default_capture_endpoint() -> dict | None:
     """Resolve Windows' actual default capture endpoint through IMMDeviceEnumerator.
 
-    Voice communications use eCommunications first. eConsole is the fallback
-    role. eMultimedia is deliberately not used for WASAPI stream routing.
+    Voice commands use eConsole first. eCommunications is the fallback role.
+    eMultimedia is deliberately not used for WASAPI stream routing.
     Returns None only when Core Audio support is unavailable or not on Windows.
     """
     if os.name != "nt":
@@ -72,8 +72,8 @@ def get_default_capture_endpoint() -> dict | None:
         initialized = True
         enumerator = AudioUtilities.GetDeviceEnumerator()
         roles = (
-            ("eCommunications", ERole.eCommunications.value),
             ("eConsole", ERole.eConsole.value),
+            ("eCommunications", ERole.eCommunications.value),
         )
         for role_name, role_value in roles:
             try:
@@ -271,14 +271,17 @@ def register_capture_device_notifications(callback: Callable[[], None]):
         comtypes.CoInitialize()
         initialized = True
         from pycaw.callbacks import MMNotificationClient
-        from pycaw.constants import EDataFlow
+        from pycaw.constants import EDataFlow, ERole
         from pycaw.pycaw import AudioUtilities
 
         class CaptureNotifications(MMNotificationClient):
             def on_default_device_changed(
                 self, flow, flow_id, role, role_id, default_device_id
             ):
-                if flow_id == EDataFlow.eCapture.value:
+                if (
+                    flow_id == EDataFlow.eCapture.value
+                    and role_id in {ERole.eConsole.value, ERole.eCommunications.value}
+                ):
                     callback()
 
             def on_device_added(self, added_device_id):
