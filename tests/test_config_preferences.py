@@ -19,6 +19,12 @@ class ConfigPreferenceTests(unittest.TestCase):
         self.assertEqual(stored["voice_rate"], 190)
         self.assertEqual(stored["voice_engine"], "windows")
 
+    def test_example_config_separates_asr_and_spoken_reply_language(self):
+        example = Path(__file__).resolve().parents[1] / "config.example.json"
+        values = json.loads(example.read_text(encoding="utf-8"))
+        self.assertEqual(values["asr_language"], "auto")
+        self.assertEqual(values["voice_language"], "auto")
+
     def test_empty_update_is_rejected(self):
         with self.assertRaises(ValueError):
             config.save_config_updates({})
