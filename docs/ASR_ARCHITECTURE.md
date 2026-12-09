@@ -2,7 +2,7 @@
 
 ## Current implementation
 
-- **Capture:** 16 kHz mono microphone capture, adaptive speech/silence detection, bounded capture duration, and in-memory audio buffers.
+- **Capture:** 16 kHz mono microphone capture. When the pinned Silero VAD ONNX model and Sherpa-ONNX runtime are available, VICE uses neural speech-boundary detection with a short pre-roll and configurable end-of-speech silence; an RMS trigger protects speech start. If the model/runtime is unavailable, the existing adaptive RMS detector remains the fallback. Capture duration is bounded and audio remains in memory.
 - **Microphone identity:** When optional Pycaw support is installed, Windows Core Audio endpoint identity is preferred; the stable endpoint property is used when exposed, with the ordinary IMMDevice endpoint ID as compatibility fallback. PortAudio WASAPI inputs are mapped through PaWasapi_GetIMMDevice and exact endpoint-ID equality when the installed DLL exports that extension. Older PortAudio builds permit only one unique WASAPI friendly-name match; ambiguous mappings fail closed and MME/WDM aliases are never substituted. Without Pycaw, VICE retains the PortAudio default and host-API-qualified explicit-device selection.
 - **Wake word:** When the optional Sherpa-ONNX runtime and model are installed, open-vocabulary keyword spotting is primary. The local keyword list contains `VICE` and `HEY VICE`; the model runs on CPU using 100 ms frames. Vosk remains a compatibility fallback for wake-word detection only.
 - **Speech recognition:** `voice_recognition_engine=auto` routes to Qwen3-ASR first when its separate Python 3.12 environment and local model are ready. If Qwen fails or returns unusable output, Parakeet is eligible only when the selected/detected language is in its supported-language list and the platform Auto policy allows it. Windows Auto currently skips Parakeet because an open sherpa-onnx issue reports empty NeMo-TDT outputs on Windows; explicit Parakeet selection remains available for controlled testing. Faster-Whisper is the multilingual final fallback. If optional Qwen/Parakeet components are not installed, Faster-Whisper remains the working default. Vosk is explicitly rejected as a full-sentence ASR engine.
@@ -16,7 +16,7 @@
 
 ## Optional model installation
 
-Run `setup_voice_model.bat` first to install the shared sherpa-onnx runtime, then run `setup_asr_models.bat` to install Qwen3-ASR and Parakeet. The script is opt-in and caches large artifacts under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading the models again.
+Run `setup_voice_model.bat` first to install the shared sherpa-onnx runtime, Sherpa KWS model and optional Silero VAD model; then run `setup_asr_models.bat` to install Qwen3-ASR and Parakeet. The VAD model is cached at `%LOCALAPPDATA%\ViceAI\models\silero-vad\silero_vad.onnx` and verified at 643,854 bytes with SHA-256 `9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6`. All model artifacts are cached under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading complete models again. If VAD setup fails, VICE continues with adaptive RMS capture.
 
 Qwen uses native Transformers support (Transformers 5.27.0, Hugging Face Hub 2.6.0) in an isolated Python 3.12 environment. The installer prefers the official CUDA 12.8 PyTorch 2.11.0 wheel and force-reinstalls the official CPU wheel if CUDA installation fails. The Qwen model is pinned to immutable Hugging Face revision `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c`. The separate environment avoids upgrading/downgrading dependencies in VICE's primary application environment.
 
@@ -42,7 +42,8 @@ For Auto language detection, Qwen is the recognizer that can identify a language
 6. Compare Qwen, Parakeet and Faster-Whisper on identical English, Hindi and Hinglish clips with manually checked transcripts. Report WER/CER and code-switch preservation.
 7. Measure end-of-speech latency, cold/warm startup, peak RAM/VRAM, and coexistence with Ollama loaded.
 8. Verify DICTATE copies the transcript exactly and Ctrl+V inserts it into the intended application.
-9. Verify CPU fallback and failure messages when the Qwen environment/model or Parakeet runtime/model is missing.
-10. On Windows, explicitly select Parakeet with a known English test clip and verify that the pinned sherpa-onnx runtime returns a correct non-empty transcript before enabling it in Auto mode.
+9. Verify Silero VAD on quiet speech, noisy rooms, natural pauses and clipped sentence starts; compare with adaptive RMS fallback when the model/runtime is unavailable.
+10. Verify CPU fallback and failure messages when the Qwen environment/model or Parakeet runtime/model is missing.
+11. On Windows, explicitly select Parakeet with a known English test clip and verify that the pinned sherpa-onnx runtime returns a correct non-empty transcript before enabling it in Auto mode.
 
 Automated tests cover deterministic routing and language guards; they cannot prove acoustic accuracy or target-device performance. Do not call the voice subsystem production-ready until CI and the physical acceptance checks pass.
