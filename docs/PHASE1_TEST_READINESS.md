@@ -11,6 +11,7 @@ The current source includes:
 - Shared microphone resolution and endpoint-change recovery for both wake-word capture and push-to-talk.
 - Sherpa-ONNX keyword spotting as the primary wake-word detector; Vosk is wake-word compatibility only and is not a full-sentence ASR fallback.
 - Silero VAD through Sherpa-ONNX for neural speech boundaries, with adaptive RMS fallback and a pinned persistent LocalAppData model cache.
+- `scripts/voice_acceptance.py` for same-recording ASR latency/RTF and optional WER/CER comparison on the target PC.
 - Qwen3-ASR 0.6B-HF in a persistent isolated Python 3.12 Transformers worker; NVIDIA Parakeet TDT 0.6B v3 int8 ONNX through sherpa-onnx; Faster-Whisper as the multilingual fallback.
 - Language-aware ASR routing. Windows Auto uses Qwen then Faster-Whisper; Parakeet remains explicitly selectable for supervised testing until its NeMo-TDT decoder passes target-device acceptance.
 - Optional setup_asr_models.bat with pinned Qwen revision, Parakeet SHA-256 validation, safe extraction and persistent LocalAppData model caches.
