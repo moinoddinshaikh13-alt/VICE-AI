@@ -32,6 +32,8 @@
 - Windows app autostart now preserves the shared virtual-environment interpreter path instead of resolving it to a possible base-Python path.
 - Expired PolicyBroker approvals are pruned from memory and logged, preventing stale pending proposals from accumulating.
 - Automatic chat titles now normalize actual CR/LF characters into a single line.
+- A plain “open settings” request now asks whether the user means VICE's device panel or Windows Settings; the Windows choice still goes through the normal approved app-launch path. Unclear replies do not trigger an action or leave the clarification state stuck.
+- Ollama streaming now surfaces server-side errors returned in HTTP 200 streams and rejects empty completed responses; tests also assert Quick/Think flags are forwarded.
 
 ### Tests added or extended
 - Core Audio endpoint identity, endpoint fallback, notification callback lifecycle and COM initialization.
@@ -69,7 +71,7 @@
 
 ### Remaining project release gates
 - Target-Windows GUI acceptance for chat lifecycle, long transcripts and busy-chat selection.
-- Live application-launch postcondition checks and the “open settings” disambiguation test.
+- Live application-launch postcondition checks and physical UI acceptance of the settings clarification flow (parser-level coverage is added).
 - Browser DNS-pinning regression review and independent security review.
 - Physical Android acceptance.
 - Final end-to-end reliability and release review.
