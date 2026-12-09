@@ -142,6 +142,58 @@ class CoreAudioEndpointTests(unittest.TestCase):
         self.assertEqual(endpoints[0]["selector"], "coreaudio-endpoint:endpoint-id-2")
         self.assertIsNone(endpoints[0]["stable_id"])
 
+    def test_reads_portaudio_wasapi_endpoint_id_with_balanced_com_reference(self):
+        class FakeFunction:
+            argtypes = None
+            restype = None
+            def __call__(self, device_index, output):
+                self.device_index = device_index
+                output._obj.value = 0x1234
+                return 0
+
+        class FakeInterface:
+            def __init__(self):
+                self.added = 0
+                self.released = 0
+            def AddRef(self):
+                self.added += 1
+            def GetId(self):
+                return "exact-wasapi-endpoint-id"
+            def Release(self):
+                self.released += 1
+
+        import ctypes
+        calls = []
+        function = FakeFunction()
+        interface = FakeInterface()
+        comtypes = ModuleType("comtypes")
+        comtypes.CoInitialize = lambda: calls.append("initialize")
+        comtypes.CoUninitialize = lambda: calls.append("uninitialize")
+        pycaw = ModuleType("pycaw")
+        pycaw.__path__ = []
+        api = ModuleType("pycaw.api")
+        api.__path__ = []
+        mmdevice = ModuleType("pycaw.api.mmdeviceapi")
+        mmdevice.IMMDevice = ctypes.c_int
+
+        with patch.object(core_audio.os, "name", "nt"), patch(
+            "ctypes.cast", return_value=interface
+        ), patch.dict(sys.modules, {
+            "comtypes": comtypes,
+            "pycaw": pycaw,
+            "pycaw.api": api,
+            "pycaw.api.mmdeviceapi": mmdevice,
+        }):
+            result = core_audio.get_wasapi_capture_endpoint_id(
+                SimpleNamespace(_lib=SimpleNamespace(PaWasapi_GetIMMDevice=function)), 4
+            )
+
+        self.assertEqual(result, "exact-wasapi-endpoint-id")
+        self.assertEqual(function.device_index, 4)
+        self.assertEqual(interface.added, 1)
+        self.assertEqual(interface.released, 1)
+        self.assertEqual(calls, ["initialize", "uninitialize"])
+
     def test_resolves_saved_stable_id_case_sensitively(self):
         endpoint = {
             "name": "Bluetooth Headset Microphone",
