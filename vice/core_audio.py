@@ -21,7 +21,12 @@ def enumerate_capture_endpoints() -> list[dict]:
     """Return active Windows capture endpoints and opaque identity selectors."""
     if os.name != "nt":
         return []
+    comtypes = None
+    initialized = False
     try:
+        import comtypes
+        comtypes.CoInitialize()
+        initialized = True
         from pycaw.constants import DEVICE_STATE, EDataFlow
         from pycaw.pycaw import AudioUtilities
 
@@ -31,6 +36,9 @@ def enumerate_capture_endpoints() -> list[dict]:
         )
     except Exception as exc:
         raise CoreAudioUnavailable(f"Windows Core Audio enumeration failed: {exc}") from exc
+    finally:
+        if initialized and comtypes is not None:
+            comtypes.CoUninitialize()
 
     endpoints = []
     for device in devices:
@@ -87,9 +95,10 @@ def resolve_capture_endpoint(selector: str) -> dict:
 class _CaptureDeviceMonitor:
     """Keep the COM notification callback alive for the registered enumerator."""
 
-    def __init__(self, enumerator, callback):
+    def __init__(self, enumerator, callback, comtypes):
         self._enumerator = enumerator
         self._callback = callback
+        self._comtypes = comtypes
         self._closed = False
 
     def close(self):
@@ -103,6 +112,12 @@ class _CaptureDeviceMonitor:
         self._callback = None
         self._client = None
         self._enumerator = None
+        if self._comtypes is not None:
+            try:
+                self._comtypes.CoUninitialize()
+            except Exception:
+                pass
+            self._comtypes = None
 
 
 def register_capture_device_notifications(callback: Callable[[], None]):
@@ -113,7 +128,12 @@ def register_capture_device_notifications(callback: Callable[[], None]):
     """
     if os.name != "nt":
         return None
+    comtypes = None
+    initialized = False
     try:
+        import comtypes
+        comtypes.CoInitialize()
+        initialized = True
         from pycaw.callbacks import MMNotificationClient
         from pycaw.constants import EDataFlow
         from pycaw.pycaw import AudioUtilities
@@ -137,8 +157,13 @@ def register_capture_device_notifications(callback: Callable[[], None]):
         enumerator = AudioUtilities.GetDeviceEnumerator()
         client = CaptureNotifications()
         enumerator.RegisterEndpointNotificationCallback(client)
-        monitor = _CaptureDeviceMonitor(enumerator, callback)
+        monitor = _CaptureDeviceMonitor(enumerator, callback, comtypes)
         monitor._client = client
         return monitor
     except Exception:
+        if initialized and comtypes is not None:
+            try:
+                comtypes.CoUninitialize()
+            except Exception:
+                pass
         return None
