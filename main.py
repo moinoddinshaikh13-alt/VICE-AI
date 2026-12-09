@@ -4122,12 +4122,27 @@ New in 0.19.0:
         if not self.wake_enabled or self.wake_listener or self.busy or self.listening:
             return
         self._set_voice_state("STARTING")
-        configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
-        model_path = configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model
+        pathlib = __import__("pathlib")
+        configured_model = pathlib.Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+        model_path = configured_model if configured_model.is_absolute() else pathlib.Path(__file__).resolve().parent / configured_model
+        local_app_data = __import__("os").getenv("LOCALAPPDATA")
+        default_keyword_model = (
+            pathlib.Path(local_app_data) / "ViceAI" / "models" / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+            if local_app_data else
+            pathlib.Path(__file__).resolve().parent / "models" / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+        )
+        configured_keyword_model = pathlib.Path(
+            self.cfg.get("wake_word_model_path") or default_keyword_model
+        )
+        keyword_model_path = (
+            configured_keyword_model if configured_keyword_model.is_absolute()
+            else pathlib.Path(__file__).resolve().parent / configured_keyword_model
+        )
         try:
             listener = WakeWordListener(
                 str(model_path), "vice",
                 input_device=self.cfg.get("voice_input_device", "default"),
+                keyword_model_path=str(keyword_model_path),
             )
             listener.start(
                 lambda: self.root.after(0, self._on_wakeword),
