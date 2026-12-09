@@ -155,7 +155,8 @@ class VoiceReadinessTests(unittest.TestCase):
         (model / "am").mkdir(parents=True)
         (model / "conf").mkdir(parents=True)
         (model / "graph").mkdir(parents=True)
-        (model / "graph" / "words.txt").write_text("vice", encoding="utf-8")
+        (model / "graph" / "Gr.fst").write_bytes(b"compiled-grammar")
+        (model / "graph" / "HCLr.fst").write_bytes(b"compiled-acoustic-graph")
         (model / "am" / "final.mdl").write_bytes(b"model")
         (model / "conf" / "model.conf").write_text("sample-frequency=16000", encoding="utf-8")
         return model
