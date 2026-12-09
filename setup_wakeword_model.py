@@ -4,6 +4,7 @@ The model is stored under LocalAppData so VICE updates do not download it again.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ MODEL_URL = (
     + MODEL_NAME
     + ".tar.bz2"
 )
+MODEL_SHA256 = "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6"
 REQUIRED_FILES = (
     "tokens.txt",
     "en.phone",
@@ -40,6 +42,15 @@ def _download(url: str, destination: Path) -> None:
     with urllib.request.urlopen(request, timeout=45) as response:
         with destination.open("wb") as output:
             shutil.copyfileobj(response, output, length=1024 * 1024)
+
+
+def _verify_sha256(path: Path) -> None:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != MODEL_SHA256:
+        raise RuntimeError("The wake-word model archive SHA-256 did not match the pinned release digest.")
 
 
 def _safe_extract(archive_path: Path, destination: Path) -> None:
@@ -108,6 +119,7 @@ def main() -> int:
     try:
         print("Downloading the small offline VICE wake-word model...")
         _download(MODEL_URL, archive_path)
+        _verify_sha256(archive_path)
         _safe_extract(archive_path, root)
         if not all((model_dir / name).is_file() for name in REQUIRED_FILES):
             raise RuntimeError("The downloaded archive is missing required ONNX model files.")
