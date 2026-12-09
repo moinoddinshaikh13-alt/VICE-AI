@@ -609,7 +609,7 @@ def inspect_voice_setup(model_path: str):
         add(label, present, detail)
 
     model = Path(model_path).expanduser()
-    model_files = (model / "am" / "final.mdl", model / "conf" / "model.conf")
+    model_files = (model / "am" / "final.mdl", model / "conf" / "model.conf", model / "graph" / "words.txt")
     model_ok = model.is_dir() and all(item.is_file() for item in model_files)
     add("Vosk model", model_ok,
         f"Model files found at {model}." if model_ok else

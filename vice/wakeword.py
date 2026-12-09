@@ -4,6 +4,7 @@ Use the unrestricted recognizer and inspect final word results. A one-word gramm
 forces arbitrary speech into that word and is not suitable for wake-word detection.
 """
 import json
+import string
 import threading
 from pathlib import Path
 
@@ -25,13 +26,13 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
     # exact token boundaries, never substrings such as "device".
     if "partial" in payload:
         partial = str(payload.get("partial") or "").lower().split()
-        return target in [word.strip(".,!?;:\\"'()[]{}") for word in partial]
+        return target in [word.strip(string.punctuation) for word in partial]
     words = payload.get("result")
     if isinstance(words, list):
         for item in words:
             if not isinstance(item, dict):
                 continue
-            token = str(item.get("word") or "").strip(".,!?;:\"'()[]{}").lower()
+            token = str(item.get("word") or "").strip(string.punctuation).lower()
             try:
                 confidence = float(item.get("conf", 0.0))
             except (TypeError, ValueError):
@@ -60,7 +61,7 @@ class WakeWordListener:
     def start(self, on_wake, on_error=None, on_ready=None):
         if self._thread and self._thread.is_alive():
             return
-        required = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf")
+        required = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf", self.model_path / "graph" / "words.txt")
         if not self.model_path.is_dir() or not all(path.is_file() for path in required):
             raise WakeWordUnavailable(f"Vosk model is missing or incomplete: {self.model_path}. Run setup_voice_model.bat.")
         try:
