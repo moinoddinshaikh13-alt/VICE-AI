@@ -29,6 +29,7 @@
 
 - The local ASR router integrates Qwen3-ASR 0.6B-HF, NVIDIA Parakeet TDT 0.6B v3 int8 ONNX and Faster-Whisper.
 - Qwen3-ASR runs in a persistent worker process with a separate Python 3.12 Transformers/PyTorch environment. The model revision is pinned; weights and environment are cached under LocalAppData, not in the repository.
+- Silero VAD is installed as a pinned 643,854-byte ONNX model in the persistent LocalAppData cache and runs through Sherpa-ONNX on CPU. Capture uses a short pre-roll, neural speech-state detection and an RMS start guard; adaptive RMS remains the fallback if the model/runtime is unavailable.
 - The Qwen worker uses CUDA only when at least 4 GiB of VRAM is free; otherwise it uses CPU. It retries on CPU if CUDA loading or inference fails, including an OOM after Ollama claims memory. This is a conservative starting policy and still requires benchmarking alongside Ollama.
 - Parakeet uses the sherpa-onnx OfflineRecognizer on CPU. It is restricted to its supported European-language set and is never sent Hindi/Hinglish.
 - Windows Auto mode uses Qwen first and Faster-Whisper as fallback. Parakeet is available for explicit supervised testing but remains gated out of Windows Auto until its NeMo-TDT decoder passes target-device acceptance. Other platforms may use the language-aware Parakeet Auto route.
