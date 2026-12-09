@@ -24,7 +24,9 @@ def _registry():
 
 
 def _startup_command() -> str:
-    python = Path(sys.executable).resolve()
+    # Preserve the virtual-environment executable path; resolving a venv
+    # symlink can escape to the base Python and lose VICE's dependencies.
+    python = Path(sys.executable).absolute()
     entrypoint = (ROOT / "main.py").resolve()
     if not python.is_file() or not entrypoint.is_file():
         raise FileNotFoundError("VICE's Python interpreter or main.py could not be located.")
