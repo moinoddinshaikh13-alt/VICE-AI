@@ -37,7 +37,9 @@ class InternalCommandTests(unittest.TestCase):
     def test_settings_clarification_accepts_only_clear_destination(self):
         self.assertEqual(resolve_settings_choice("VICE"), "vice")
         self.assertEqual(resolve_settings_choice("device settings"), "vice")
+        self.assertEqual(resolve_settings_choice("open VICE settings"), "vice")
         self.assertEqual(resolve_settings_choice("Windows Settings"), "windows")
+        self.assertEqual(resolve_settings_choice("open Windows Settings"), "windows")
         self.assertEqual(resolve_settings_choice("system settings"), "windows")
         self.assertIsNone(resolve_settings_choice("the other one"))
         self.assertIsNone(resolve_settings_choice("not Windows, VICE"))
