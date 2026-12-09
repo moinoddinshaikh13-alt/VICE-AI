@@ -98,8 +98,37 @@ def main() -> int:
                     kwargs["prompt"] = request["prompt"]
                 inputs = processor.apply_transcription_request(**kwargs)
                 inputs = inputs.to(model.device, model.dtype)
-                with torch.inference_mode():
-                    output_ids = model.generate(**inputs, max_new_tokens=256)
+                try:
+                    with torch.inference_mode():
+                        output_ids = model.generate(**inputs, max_new_tokens=256)
+                except Exception as inference_error:
+                    error_text = str(inference_error).casefold()
+                    if device_map == "cpu" or not any(
+                        marker in error_text
+                        for marker in ("out of memory", "cuda", "cublas", "cudnn")
+                    ):
+                        raise
+                    # Ollama may claim VRAM after the ASR model has loaded.
+                    # Drop the CUDA model, retry this utterance on CPU, and
+                    # keep the persistent worker alive in its lower-memory mode.
+                    del model
+                    try:
+                        torch.cuda.empty_cache()
+                    except Exception:
+                        pass
+                    model = AutoModelForMultimodalLM.from_pretrained(
+                        str(model_dir),
+                        device_map="cpu",
+                        dtype=torch.float32,
+                        local_files_only=True,
+                    )
+                    model.eval()
+                    device_map = "cpu"
+                    device_name = "cpu"
+                    dtype = torch.float32
+                    inputs = inputs.to(model.device, model.dtype)
+                    with torch.inference_mode():
+                        output_ids = model.generate(**inputs, max_new_tokens=256)
                 generated_ids = output_ids[:, inputs["input_ids"].shape[1]:]
                 parsed = processor.decode(generated_ids, return_format="parsed")[0]
                 emit({
