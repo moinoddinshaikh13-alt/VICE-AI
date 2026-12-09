@@ -1,6 +1,43 @@
 import json
+import tempfile
 import unittest
-from vice.wakeword import _has_wake_word
+from pathlib import Path
+from types import SimpleNamespace
+from vice.wakeword import (
+    _create_sherpa_keyword_spotter,
+    _has_wake_word,
+    _sherpa_model_files,
+)
+
+
+class SherpaWakeWordModelTests(unittest.TestCase):
+    def _model(self, root):
+        model = Path(root) / "sherpa-kws"
+        model.mkdir()
+        for path in _sherpa_model_files(model):
+            path.write_bytes(b"fixture")
+        return model
+
+    def test_creates_cpu_spotter_with_streaming_low_latency_model(self):
+        captured = {}
+        fake_sherpa = SimpleNamespace(
+            KeywordSpotter=lambda **kwargs: captured.update(kwargs) or object()
+        )
+        with tempfile.TemporaryDirectory() as root:
+            model = self._model(root)
+            spotter = _create_sherpa_keyword_spotter(model, fake_sherpa)
+        self.assertIsNotNone(spotter)
+        self.assertEqual(captured["num_threads"], 1)
+        self.assertEqual(captured["sample_rate"], 16000)
+        self.assertEqual(captured["provider"], "cpu")
+        self.assertEqual(captured["keywords_threshold"], 0.25)
+        self.assertTrue(captured["encoder"].endswith("chunk-8-left-64.int8.onnx"))
+
+    def test_incomplete_sherpa_model_is_rejected(self):
+        fake_sherpa = SimpleNamespace(KeywordSpotter=lambda **kwargs: object())
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(Exception, "incomplete"):
+                _create_sherpa_keyword_spotter(Path(root), fake_sherpa)
 
 
 class WakeWordResultTests(unittest.TestCase):
