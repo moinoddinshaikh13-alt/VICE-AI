@@ -503,12 +503,21 @@ class SileroVADCaptureTests(unittest.TestCase):
             VoiceActivityDetector=lambda config, buffer_size_in_seconds: fake_vad,
         )
 
+        class FakeSamples(list):
+            def __truediv__(self, value):
+                return [sample / value for sample in self]
+
+        fake_numpy = SimpleNamespace(
+            float32=float,
+            asarray=lambda values, dtype=None: FakeSamples(values),
+        )
+
         class FakeAudioStream:
             def read(self, samples):
                 return array("h", [20] * samples), False
 
         with patch.object(Path, "is_file", return_value=True), patch.dict(
-            "sys.modules", {"sherpa_onnx": fake_sherpa}
+            "sys.modules", {"sherpa_onnx": fake_sherpa, "numpy": fake_numpy}
         ):
             captured = voice_module._capture_speech_frames(
                 FakeAudioStream(),
