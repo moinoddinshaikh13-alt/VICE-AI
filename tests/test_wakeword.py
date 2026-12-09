@@ -7,6 +7,7 @@ from vice.wakeword import (
     _create_sherpa_keyword_spotter,
     _has_wake_word,
     _sherpa_model_files,
+    WakeWordListener,
 )
 
 
@@ -46,7 +47,6 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
         import threading
         from types import ModuleType
         from unittest.mock import patch
-        from vice.wakeword import WakeWordListener
 
         with tempfile.TemporaryDirectory() as root:
             model = Path(root) / "sherpa-kws"
@@ -62,9 +62,13 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                 def read(self, count):
                     return (b"\\x00\\x00" * count, False)
 
+            class FakeKeywordStream:
+                def accept_waveform(self, _sample_rate, _samples):
+                    return None
+
             class FakeSpotter:
                 def create_stream(self):
-                    return object()
+                    return FakeKeywordStream()
                 def is_ready(self, _stream):
                     return True
                 def decode_stream(self, _stream):
