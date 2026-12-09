@@ -159,7 +159,9 @@ def list_input_devices(sd):
                 host = "Unknown audio API"
             matches.append((index, host))
         wasapi = [(index, host) for index, host in matches if "wasapi" in host.casefold()]
-        selected = wasapi if wasapi else matches
+        # A Core Audio IMMDevice must map to the WASAPI capture endpoint, not
+        # an MME/WDM alias with the same friendly name.
+        selected = wasapi
         if len(selected) != 1:
             if len(selected) > 1:
                 ambiguous_names.add(name.casefold())
@@ -207,7 +209,39 @@ def resolve_input_device(sd, selector=None):
     """Resolve default, legacy name/index, or a host-API-qualified microphone selector."""
     value = str(selector or "default").strip()
     if not value or value.casefold() in {"default", "windows default"}:
-        return None
+        try:
+            from .core_audio import get_default_capture_endpoint
+            endpoint = get_default_capture_endpoint()
+        except Exception as exc:
+            raise VoiceUnavailable(
+                f"Could not resolve Windows' default microphone through Core Audio: {exc}"
+            ) from exc
+        if endpoint is None:
+            # Non-Windows or optional Pycaw support is unavailable.
+            return None
+        try:
+            devices = sd.query_devices()
+        except Exception as exc:
+            raise VoiceUnavailable(f"Could not enumerate microphone devices: {exc}") from exc
+        requested_name = str(endpoint.get("name", "")).strip()
+        matches = []
+        for index, info in enumerate(devices):
+            if int(info.get("max_input_channels", 0)) < 1:
+                continue
+            if str(info.get("name", "")).strip().casefold() != requested_name.casefold():
+                continue
+            try:
+                host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
+            except Exception:
+                host = ""
+            if "wasapi" in host.casefold():
+                matches.append(index)
+        if len(matches) != 1:
+            raise VoiceUnavailable(
+                f"Windows default microphone '{requested_name}' maps to {len(matches)} "
+                "WASAPI capture devices. VICE will not guess between ambiguous inputs."
+            )
+        return matches[0]
     try:
         devices = sd.query_devices()
     except Exception as exc:
@@ -237,7 +271,7 @@ def resolve_input_device(sd, selector=None):
                 host = ""
             matches.append((index, host.casefold()))
         wasapi = [index for index, host in matches if "wasapi" in host]
-        selected = wasapi if wasapi else [index for index, _host in matches]
+        selected = wasapi
         if len(selected) != 1:
             raise VoiceUnavailable(
                 f"Core Audio microphone '{requested_name}' maps to {len(selected)} "
@@ -290,7 +324,8 @@ def resolve_input_device(sd, selector=None):
 
 def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
                             max_seconds=30, silence_seconds=0.85,
-                            start_timeout_seconds=8, speech_threshold=180):
+                            start_timeout_seconds=8, speech_threshold=180,
+                            device_changed=None):
     """Collect microphone frames until speech ends, with pre-roll and bounded limits.
 
     This lightweight local VAD uses adaptive RMS energy so capture length follows
@@ -314,6 +349,8 @@ def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
     speech_samples = 0
 
     for frame_index in range(start_limit + speech_limit):
+        if device_changed is not None and device_changed.is_set():
+            break
         data, _overflowed = stream.read(frame_samples)
         raw = bytes(data)
         if len(raw) % 2:
@@ -418,14 +455,54 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
     try:
         max_seconds = max(3, min(float(seconds), 60))
         frame_samples = int(16000 * 30 / 1000)
-        selected_input = resolve_input_device(sd, input_device)
-        with sd.InputStream(samplerate=16000, channels=1, dtype="int16",
-                            blocksize=frame_samples, device=selected_input) as stream:
-            audio = _capture_speech_frames(
-                stream, sample_rate=16000, frame_ms=30,
-                max_seconds=max_seconds, silence_seconds=silence_seconds,
-                start_timeout_seconds=start_timeout_seconds,
-            )
+        device_changed = threading.Event()
+        monitor = None
+        try:
+            from .core_audio import register_capture_device_notifications
+            monitor = register_capture_device_notifications(device_changed.set)
+        except Exception:
+            monitor = None
+
+        try:
+            audio = None
+            for attempt in range(4):
+                device_changed.clear()
+                selected_input = resolve_input_device(sd, input_device)
+                try:
+                    with sd.InputStream(
+                        samplerate=16000, channels=1, dtype="int16",
+                        blocksize=frame_samples, device=selected_input,
+                    ) as stream:
+                        audio = _capture_speech_frames(
+                            stream, sample_rate=16000, frame_ms=30,
+                            max_seconds=max_seconds, silence_seconds=silence_seconds,
+                            start_timeout_seconds=start_timeout_seconds,
+                            device_changed=device_changed,
+                        )
+                except Exception:
+                    # Some drivers terminate read() before the Core Audio
+                    # notification arrives. Give the callback a brief chance
+                    # to signal a real endpoint transition before failing.
+                    if monitor is not None and attempt < 3:
+                        device_changed.wait(0.25)
+                        if device_changed.is_set():
+                            continue
+                    raise
+                if device_changed.is_set():
+                    if attempt < 3:
+                        continue
+                    raise VoiceUnavailable(
+                        "The default microphone kept changing during capture. "
+                        "Try again after Windows finishes switching audio devices."
+                    )
+                break
+        finally:
+            if monitor is not None:
+                try:
+                    monitor.close()
+                except Exception:
+                    pass
+
         if not audio:
             return ""
 
