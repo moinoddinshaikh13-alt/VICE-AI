@@ -70,7 +70,11 @@ class VoiceReadinessTests(unittest.TestCase):
 
     def test_all_voice_components_and_audio_devices_ready(self):
         fake_audio = SimpleNamespace(
-            query_devices=lambda kind: {"name": "Test " + kind}
+            query_devices=lambda *args, **kwargs: (
+                {"name": "Test " + str(kwargs.get("kind", "input"))}
+                if kwargs.get("kind") else
+                [{"name": "Test input", "max_input_channels": 1, "hostapi": 0}]
+            )
         )
         with tempfile.TemporaryDirectory() as root:
             model = self._model(root)
@@ -112,7 +116,7 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertIn("was not found", microphone["detail"])
 
     def test_missing_default_microphone_is_reported(self):
-        fake_audio = SimpleNamespace(query_devices=lambda kind: (_ for _ in ()).throw(RuntimeError("no device")))
+        fake_audio = SimpleNamespace(query_devices=lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("no device")))
         with tempfile.TemporaryDirectory() as root:
             model = self._model(root)
             with patch("importlib.util.find_spec", return_value=object()), patch.dict(
@@ -170,7 +174,10 @@ class VoiceReadinessTests(unittest.TestCase):
     def test_incomplete_vosk_model_disables_wake_word_but_not_faster_whisper(self):
         with tempfile.TemporaryDirectory() as root:
             with patch("importlib.util.find_spec", return_value=object()), patch.dict(
-                "sys.modules", {"sounddevice": SimpleNamespace(query_devices=lambda kind: {"name": "Test"})}
+                "sys.modules", {"sounddevice": SimpleNamespace(query_devices=lambda *args, **kwargs: (
+                    {"name": "Test"} if kwargs.get("kind") else
+                    [{"name": "Test", "max_input_channels": 1, "hostapi": 0}]
+                ))}
             ):
                 result = inspect_voice_setup(str(Path(root) / "empty-model"))
         # Faster-Whisper is available in this mocked setup, so push-to-talk
