@@ -189,6 +189,9 @@ def get_wasapi_capture_endpoint_id(sd, device_index: int) -> str | None:
         return None
 
     pointer = c_void_p()
+    com_initialized = False
+    device = None
+    added_reference = False
     try:
         function.argtypes = [c_int, POINTER(c_void_p)]
         function.restype = c_int
@@ -198,25 +201,31 @@ def get_wasapi_capture_endpoint_id(sd, device_index: int) -> str | None:
                 f"PortAudio could not expose WASAPI device {device_index} (error {result})."
             )
         comtypes.CoInitialize()
+        com_initialized = True
         device = cast(pointer, POINTER(IMMDevice))
         device.AddRef()
-        try:
-            endpoint_id = str(device.GetId() or "").strip()
-            if not endpoint_id:
-                raise CoreAudioUnavailable(
-                    f"PortAudio WASAPI device {device_index} returned an empty endpoint ID."
-                )
-            return endpoint_id
-        finally:
-            # Balance only the temporary AddRef; PortAudio retains its own reference.
-            device.Release()
-            comtypes.CoUninitialize()
+        added_reference = True
+        endpoint_id = str(device.GetId() or "").strip()
+        if not endpoint_id:
+            raise CoreAudioUnavailable(
+                f"PortAudio WASAPI device {device_index} returned an empty endpoint ID."
+            )
+        return endpoint_id
     except CoreAudioUnavailable:
         raise
     except Exception as exc:
         raise CoreAudioUnavailable(
             f"Could not read the IMMDevice ID for WASAPI device {device_index}: {exc}"
         ) from exc
+    finally:
+        # Balance only the temporary AddRef; PortAudio retains its own reference.
+        if added_reference and device is not None:
+            try:
+                device.Release()
+            except Exception:
+                pass
+        if com_initialized:
+            comtypes.CoUninitialize()
 
 
 class _CaptureDeviceMonitor:
