@@ -1,4 +1,4 @@
 # Optional Windows Core Audio endpoint identity/notifications and Sherpa KWS.
-# If Sherpa KWS is unavailable, Vosk from voice-requirements is the wake-word compatibility fallback.
+# VICE retains PortAudio/Vosk fallbacks if either package is unavailable.
 pycaw==20260927
 sherpa-onnx==2.0.4
