@@ -28,10 +28,11 @@ class InternalCommandTests(unittest.TestCase):
         self.assertEqual(command.action, "rename_chat")
         self.assertEqual(command.value, "VICE project ideas")
 
-    def test_plain_settings_request_is_not_intercepted_as_vice_ui_navigation(self):
-        for phrase in ("open settings", "open Windows settings"):
+    def test_plain_settings_request_asks_which_settings_to_open(self):
+        for phrase in ("open settings", "show settings"):
             with self.subTest(phrase=phrase):
-                self.assertIsNone(parse_internal_command(phrase))
+                self.assertEqual(parse_internal_command(phrase).action, "clarify_settings")
+        self.assertIsNone(parse_internal_command("open Windows settings"))
 
     def test_questions_remain_conversation(self):
         for phrase in ("What is a wake word?", "How do I open settings?", "Tell me about think mode"):
