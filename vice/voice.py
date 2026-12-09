@@ -783,7 +783,14 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         add(label, present, detail)
 
     model = Path(model_path).expanduser()
-    model_files = (model / "am" / "final.mdl", model / "conf" / "model.conf", model / "graph" / "words.txt")
+    # The official small-en-us-0.15 archive has compiled graph files, not
+    # graph/words.txt. Requiring words.txt incorrectly marks a valid model missing.
+    model_files = (
+        model / "am" / "final.mdl",
+        model / "conf" / "model.conf",
+        model / "graph" / "Gr.fst",
+        model / "graph" / "HCLr.fst",
+    )
     model_ok = model.is_dir() and all(item.is_file() for item in model_files)
     add("Vosk model", model_ok,
         f"Model files found at {model}." if model_ok else
