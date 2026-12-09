@@ -5,7 +5,7 @@
 - **Capture:** 16 kHz mono microphone capture, adaptive speech/silence detection, bounded capture duration, and in-memory audio buffers.
 - **Microphone identity:** When optional Pycaw support is installed, Windows Core Audio endpoint identity is preferred; the stable endpoint property is used when exposed, with the ordinary endpoint ID as compatibility fallback. PortAudio is opened only after the endpoint maps to one unambiguous capture device. Without Pycaw, VICE falls back to host-API-qualified PortAudio names and does not silently choose between ambiguous devices.
 - **Wake word:** When the optional Sherpa-ONNX runtime and model are installed, open-vocabulary keyword spotting is primary. The local keyword list contains `VICE` and `HEY VICE`; the model runs on CPU using 100 ms frames. Vosk remains a compatibility fallback for wake-word detection only.
-- **Speech recognition:** `voice_recognition_engine=auto` routes to Qwen3-ASR first when its separate Python 3.12 environment and local model are ready. If Qwen fails or returns unusable output, Parakeet is eligible only when the selected/detected language is in its supported-language list. Faster-Whisper is the multilingual final fallback. If optional Qwen/Parakeet components are not installed, Faster-Whisper remains the working default. Vosk is explicitly rejected as a full-sentence ASR engine.
+- **Speech recognition:** `voice_recognition_engine=auto` routes to Qwen3-ASR first when its separate Python 3.12 environment and local model are ready. If Qwen fails or returns unusable output, Parakeet is eligible only when the selected/detected language is in its supported-language list and the platform Auto policy allows it. Windows Auto currently skips Parakeet because an open sherpa-onnx issue reports empty NeMo-TDT outputs on Windows; explicit Parakeet selection remains available for controlled testing. Faster-Whisper is the multilingual final fallback. If optional Qwen/Parakeet components are not installed, Faster-Whisper remains the working default. Vosk is explicitly rejected as a full-sentence ASR engine.
 - **Qwen3-ASR:** The 0.6B Hugging Face checkpoint runs in a persistent worker process with a separate Transformers/PyTorch environment under `%LOCALAPPDATA%\ViceAI\\asr-environments`. Model weights are cached under `%LOCALAPPDATA%\ViceAI\\models`. The worker uses CUDA only when it detects at least 4 GiB free VRAM; otherwise it runs on CPU. This is a conservative initial policy, not a measured optimum.
 - **Parakeet:** NVIDIA Parakeet TDT 0.6B v3 int8 ONNX runs through the existing `sherpa-onnx` runtime on CPU. It is eligible for its supported European-language set and does not support Hindi.
 - **Faster-Whisper:** The cached `small` multilingual model remains the fallback. It tries CUDA and retries on CPU after a CUDA initialization/inference failure.
@@ -25,12 +25,12 @@ Parakeet is downloaded as a pinned sherpa-onnx int8 ONNX model archive. The inst
 ## Model routing details
 
 1. **Auto:** Try Qwen3-ASR when the selected language is supported or language is Auto. If Qwen returns a usable transcript, return it.
-2. If Qwen is unavailable or unusable and a known selected/detected language is supported by Parakeet, try Parakeet.
+2. If Qwen is unavailable or unusable and a known selected/detected language is supported by Parakeet, try Parakeet only where the platform Auto policy permits it. Windows Auto skips this step pending a successful Windows decode acceptance test.
 3. If Parakeet is unavailable or unusable, try Faster-Whisper.
 4. If all eligible local engines fail, return an actionable error. Do not use Vosk to transcribe a full utterance.
 5. **Explicit engine:** Qwen, Parakeet and Faster-Whisper selections run only the requested recognizer. Unsupported language/engine combinations fail with a clear message.
 
-For Auto language detection, Qwen is the recognizer that can identify a language before Parakeet routing. If Qwen is unavailable and the user leaves language on Auto, VICE falls back to Faster-Whisper rather than guessing that the audio belongs to Parakeet's language set.
+For Auto language detection, Qwen is the recognizer that can identify a language before Parakeet routing. If Qwen is unavailable and the user leaves language on Auto, VICE falls back to Faster-Whisper rather than guessing that the audio belongs to Parakeet's language set. On Windows, Auto also skips Parakeet for explicitly selected supported languages until the open empty-output issue is resolved or target-device acceptance proves the pinned runtime works.
 
 ## Acceptance still required on the target Windows laptop
 
@@ -43,5 +43,6 @@ For Auto language detection, Qwen is the recognizer that can identify a language
 7. Measure end-of-speech latency, cold/warm startup, peak RAM/VRAM, and coexistence with Ollama loaded.
 8. Verify DICTATE copies the transcript exactly and Ctrl+V inserts it into the intended application.
 9. Verify CPU fallback and failure messages when the Qwen environment/model or Parakeet runtime/model is missing.
+10. On Windows, explicitly select Parakeet with a known English test clip and verify that the pinned sherpa-onnx runtime returns a correct non-empty transcript before enabling it in Auto mode.
 
 Automated tests cover deterministic routing and language guards; they cannot prove acoustic accuracy or target-device performance. Do not call the voice subsystem production-ready until CI and the physical acceptance checks pass.
