@@ -23,6 +23,7 @@ def enumerate_capture_endpoints() -> list[dict]:
         return []
     comtypes = None
     initialized = False
+    devices = []
     try:
         import comtypes
         comtypes.CoInitialize()
@@ -33,7 +34,7 @@ def enumerate_capture_endpoints() -> list[dict]:
         devices = AudioUtilities.GetAllDevices(
             data_flow=EDataFlow.eCapture.value,
             device_state=DEVICE_STATE.ACTIVE.value,
-        )
+        ) or []
         endpoints = []
         # Read COM-backed properties before leaving the initialized apartment.
         for device in devices:
@@ -61,14 +62,14 @@ def enumerate_capture_endpoints() -> list[dict]:
                 "identity_kind": identity_kind,
                 "selector": f"coreaudio-{identity_kind}:{identity_value}",
             })
-        # Release pycaw's COM-backed device wrappers before CoUninitialize.
-        if devices:
-            del device
-        devices.clear()
         return endpoints
     except Exception as exc:
         raise CoreAudioUnavailable(f"Windows Core Audio enumeration failed: {exc}") from exc
     finally:
+        # Release pycaw's COM-backed device wrappers while the apartment is active.
+        if "device" in locals():
+            del device
+        devices.clear()
         if initialized and comtypes is not None:
             comtypes.CoUninitialize()
 
