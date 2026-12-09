@@ -139,7 +139,10 @@ def _audio_bytes(audio) -> bytes:
             raise ASRUnavailable("The captured audio format is not 16-bit PCM.")
         return samples.tobytes()
     if isinstance(audio, (bytes, bytearray, memoryview)):
-        return bytes(audio)
+        raw = bytes(audio)
+        if len(raw) % 2:
+            raise ASRUnavailable("The captured audio buffer is not aligned to 16-bit PCM samples.")
+        return raw
     try:
         import numpy as np
         samples = np.asarray(audio)
@@ -169,6 +172,22 @@ def _write_audio_wav(audio) -> Path:
         raise
 
 
+def _audio_sample_count(audio) -> int:
+    """Return the number of mono 16-bit samples in a supported audio buffer."""
+    if isinstance(audio, (bytes, bytearray, memoryview)):
+        byte_count = memoryview(audio).nbytes
+        if byte_count % 2:
+            raise ASRUnavailable("The captured audio buffer is not aligned to 16-bit PCM samples.")
+        return byte_count // 2
+    size = getattr(audio, "size", None)
+    if isinstance(size, int):
+        return size
+    try:
+        return len(audio)
+    except TypeError as exc:
+        raise ASRUnavailable("Could not determine the captured audio sample count.") from exc
+
+
 def _usable_transcript(text: str, audio) -> bool:
     value = str(text or "").strip()
     if not value:
@@ -176,7 +195,7 @@ def _usable_transcript(text: str, audio) -> bool:
     words = [word for word in value.casefold().split() if any(ch.isalnum() for ch in word)]
     if not words:
         return False
-    duration = max(0.1, len(audio) / 16000.0)
+    duration = max(0.1, _audio_sample_count(audio) / 16000.0)
     if len(words) > max(60, duration * 12):
         return False
     if len(words) >= 8 and len(set(words)) / len(words) < 0.25:
