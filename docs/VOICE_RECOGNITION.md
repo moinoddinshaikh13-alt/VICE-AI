@@ -52,7 +52,7 @@ Run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m py_compile .\main.py .\setup_wakeword_model.py .\setup_asr_models.py .\vice\core_audio.py .\vice\voice.py .\vice\asr.py .\vice\qwen_asr_worker.py
-.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword tests.test_wakeword_setup tests.test_core_audio tests.test_dictation tests.test_asr tests.test_asr_setup -v
+.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword tests.test_wakeword_setup tests.test_core_audio tests.test_dictation tests.test_asr tests.test_asr_setup tests.test_qwen_asr_worker -v
 .\.venv\Scripts\python.exe -m pip check
 ```
 
