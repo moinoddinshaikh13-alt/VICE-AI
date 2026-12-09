@@ -1,5 +1,6 @@
 """Optional offline voice helpers with local ASR routing and wake-word compatibility."""
 import json
+import logging
 import threading
 import queue
 import time
@@ -7,6 +8,9 @@ import tempfile
 import os
 import sys
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
 
 class VoiceUnavailable(RuntimeError):
     pass
@@ -326,7 +330,156 @@ def resolve_input_device(sd, selector=None):
     return selected[0]
 
 
-def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
+def _silero_vad_model_path():
+    """Return the persistent LocalAppData cache path for the optional Silero VAD model."""
+    from .asr import _data_root
+    return _data_root() / "models" / "silero-vad" / "silero_vad.onnx"
+
+
+def _capture_speech_frames_silero(
+    stream, *, vad_model_path, sample_rate=16000, frame_ms=30,
+    max_seconds=30, silence_seconds=0.85, start_timeout_seconds=8,
+    speech_threshold=180, device_changed=None,
+):
+    """Capture one utterance using Sherpa-ONNX Silero VAD with an RMS safety trigger."""
+    from array import array
+    from collections import deque
+    import math
+    import numpy as np
+    import sherpa_onnx
+
+    config = sherpa_onnx.VadModelConfig()
+    config.silero_vad.model = str(vad_model_path)
+    config.silero_vad.threshold = 0.35
+    # Let the detector signal an end quickly; the capture loop then applies
+    # the user's longer silence boundary to avoid cutting natural pauses.
+    config.silero_vad.min_silence_duration = 0.05
+    config.silero_vad.min_speech_duration = 0.10
+    config.silero_vad.max_speech_duration = float(max_seconds)
+    config.silero_vad.window_size = 512
+    config.sample_rate = int(sample_rate)
+    config.num_threads = 1
+    config.provider = "cpu"
+    vad = sherpa_onnx.VoiceActivityDetector(
+        config, buffer_size_in_seconds=min(65.0, float(max_seconds) + 5.0)
+    )
+    vad_stream = vad.create_stream()
+
+    frame_samples = max(1, int(sample_rate * frame_ms / 1000))
+    silence_limit = max(1, int(float(silence_seconds) * 1000 / frame_ms))
+    start_limit = max(1, int(float(start_timeout_seconds) * 1000 / frame_ms))
+    speech_limit = max(1, int(float(max_seconds) * 1000 / frame_ms))
+    pre_roll = deque(maxlen=max(1, int(300 / frame_ms)))
+    captured = array("h")
+    noise_floor = 55.0
+    speech_run = 0
+    silence_run = 0
+    speech_started = False
+    start_mode = None
+    speech_samples = 0
+
+    try:
+        for frame_index in range(start_limit + speech_limit):
+            if device_changed is not None and device_changed.is_set():
+                break
+            data, _overflowed = stream.read(frame_samples)
+            raw = bytes(data)
+            if len(raw) % 2:
+                raw = raw[:-1]
+            frame = array("h")
+            frame.frombytes(raw)
+            if not frame:
+                continue
+            if len(frame) > frame_samples:
+                del frame[frame_samples:]
+            elif len(frame) < frame_samples:
+                frame.extend([0] * (frame_samples - len(frame)))
+
+            vad_samples = np.asarray(frame, dtype=np.float32) / 32768.0
+            vad_stream.accept_waveform(int(sample_rate), vad_samples)
+            while vad.is_ready(vad_stream):
+                vad.process(vad_stream)
+            vad_detected = bool(vad.is_speech_detected(vad_stream))
+
+            rms = math.sqrt(sum(sample * sample for sample in frame) / len(frame))
+            threshold = max(float(speech_threshold), min(500.0, noise_floor * 1.8))
+
+            if not speech_started:
+                pre_roll.append(frame)
+                if vad_detected:
+                    speech_started = True
+                    start_mode = "silero"
+                elif rms >= threshold:
+                    speech_run += 1
+                    if speech_run >= 2:
+                        speech_started = True
+                        start_mode = "rms"
+                else:
+                    speech_run = 0
+                    noise_floor = (noise_floor * 0.92) + (rms * 0.08)
+                if speech_started:
+                    for buffered in pre_roll:
+                        captured.extend(buffered)
+                    pre_roll.clear()
+                    speech_samples = len(captured)
+                elif frame_index + 1 >= start_limit:
+                    break
+            else:
+                captured.extend(frame)
+                speech_samples += len(frame)
+                if start_mode == "silero":
+                    silence_run = 0 if vad_detected else silence_run + 1
+                else:
+                    silence_run = 0 if rms >= threshold else silence_run + 1
+
+            # We only need the live speech state; discard completed segments
+            # so the detector's bounded internal queue cannot grow.
+            while not vad.empty(vad_stream):
+                vad.pop(vad_stream)
+
+            if speech_started and speech_samples >= sample_rate * 0.25 and silence_run >= silence_limit:
+                break
+            if speech_samples >= sample_rate * float(max_seconds):
+                break
+    finally:
+        try:
+            vad.flush(vad_stream)
+            while not vad.empty(vad_stream):
+                vad.pop(vad_stream)
+        except Exception:
+            pass
+
+    return captured
+
+
+def _capture_speech_frames(
+    stream, *, sample_rate=16000, frame_ms=30, max_seconds=30,
+    silence_seconds=0.85, start_timeout_seconds=8, speech_threshold=180,
+    device_changed=None, vad_model_path=None,
+):
+    """Prefer Silero VAD when installed; preserve adaptive RMS as a safe fallback."""
+    model_path = Path(vad_model_path) if vad_model_path else _silero_vad_model_path()
+    if model_path.is_file():
+        try:
+            return _capture_speech_frames_silero(
+                stream, vad_model_path=model_path, sample_rate=sample_rate,
+                frame_ms=frame_ms, max_seconds=max_seconds,
+                silence_seconds=silence_seconds,
+                start_timeout_seconds=start_timeout_seconds,
+                speech_threshold=speech_threshold,
+                device_changed=device_changed,
+            )
+        except (ImportError, OSError, RuntimeError, AttributeError) as exc:
+            logger.warning("Silero VAD unavailable; using adaptive RMS capture: %s", exc)
+    return _capture_speech_frames_rms(
+        stream, sample_rate=sample_rate, frame_ms=frame_ms,
+        max_seconds=max_seconds, silence_seconds=silence_seconds,
+        start_timeout_seconds=start_timeout_seconds,
+        speech_threshold=speech_threshold, device_changed=device_changed,
+    )
+
+
+def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
                             max_seconds=30, silence_seconds=0.85,
                             start_timeout_seconds=8, speech_threshold=180,
                             device_changed=None):
@@ -484,6 +637,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                             max_seconds=max_seconds, silence_seconds=silence_seconds,
                             start_timeout_seconds=start_timeout_seconds,
                             device_changed=device_changed,
+                            vad_model_path=_silero_vad_model_path(),
                         )
                 except Exception:
                     # Some drivers terminate read() before the Core Audio
