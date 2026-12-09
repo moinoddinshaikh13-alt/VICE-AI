@@ -4133,6 +4133,9 @@ New in 0.19.0:
                 lambda: self.root.after(0, self._on_wakeword),
                 lambda error: self.root.after(0, self._wakeword_error, error),
                 lambda: self.root.after(0, self._wakeword_ready, listener),
+                on_reconnecting=lambda error: self.root.after(
+                    0, self._wakeword_reconnecting, listener, error
+                ),
             )
             self.wake_listener = listener
             self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
@@ -4164,6 +4167,15 @@ New in 0.19.0:
             "Vice",
             "Wake-word listener is active and the microphone stream is open. Say 'Vice' or 'Hey Vice'."
         )
+
+    def _wakeword_reconnecting(self, listener, error):
+        if self.wake_listener is not listener or not self.wake_enabled:
+            return
+        self.wake_state_var.set("RECONNECTING")
+        self._set_wake_badge(False)
+        self.status.set("Microphone disconnected or changed · VICE is reconnecting")
+        self._set_assistant_mode("idle", "RECONNECTING MICROPHONE…")
+        self.voice_status_var.set(f"Waiting for the selected microphone: {error}")
 
     def _wakeword_error(self, error):
         self._set_voice_state("ERROR")
