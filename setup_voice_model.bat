@@ -55,6 +55,15 @@ if errorlevel 1 (
   set "SHERPA_READY=1"
 )
 
+set "VAD_READY=0"
+echo Preparing the local Silero speech-boundary detector...
+".venv\Scripts\python.exe" setup_vad_model.py
+if errorlevel 1 (
+  echo Warning: Silero VAD setup failed. VICE will use adaptive RMS speech detection.
+) else (
+  set "VAD_READY=1"
+)
+
 set "MODEL_DIR=models\vosk-model-small-en-us-0.15"
 set "MODEL_ARCHIVE=models\vosk-model.zip"
 
@@ -82,6 +91,8 @@ if not exist "%MODEL_DIR%\graph\HCLr.fst" goto incomplete
 echo Offline speech recognition is installed.
 if "%SHERPA_READY%"=="1" echo Sherpa-ONNX is ready as the primary wake-word detector.
 if not "%SHERPA_READY%"=="1" echo Vosk is ready as the compatibility wake-word fallback.
+if "%VAD_READY%"=="1" echo Silero VAD is ready for neural speech-boundary detection.
+if not "%VAD_READY%"=="1" echo Adaptive RMS speech detection will be used instead of Silero VAD.
 echo Piper voices are available when downloaded.
 echo Restart VICE, open Settings, and choose Voice to preview and select a voice.
 echo Wake-word listening remains opt-in; enable it only when you want VICE to listen.
