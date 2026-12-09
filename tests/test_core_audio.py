@@ -27,6 +27,93 @@ class CoreAudioEndpointTests(unittest.TestCase):
             "pycaw.pycaw": api,
         }
 
+    def test_resolves_windows_default_capture_endpoint_via_communications_role(self):
+        calls = []
+        class FakeEnumerator:
+            def GetDefaultAudioEndpoint(self, flow, role):
+                calls.append((flow, role))
+                return object()
+
+        endpoint_device = SimpleNamespace(
+            FriendlyName="Vice Headset Microphone",
+            id="windows-endpoint-id",
+            properties={},
+        )
+        root = ModuleType("pycaw")
+        root.__path__ = []
+        constants = ModuleType("pycaw.constants")
+        constants.EDataFlow = SimpleNamespace(eCapture=SimpleNamespace(value=1))
+        constants.ERole = SimpleNamespace(
+            eCommunications=SimpleNamespace(value=2),
+            eConsole=SimpleNamespace(value=0),
+        )
+        api = ModuleType("pycaw.pycaw")
+        enumerator = FakeEnumerator()
+        api.AudioUtilities = SimpleNamespace(
+            GetDeviceEnumerator=lambda: enumerator,
+            CreateDevice=lambda _raw: endpoint_device,
+        )
+        comtypes = ModuleType("comtypes")
+        comtypes.CoInitialize = lambda: None
+        comtypes.CoUninitialize = lambda: None
+        with patch.object(core_audio.os, "name", "nt"), patch.dict(
+            sys.modules,
+            {
+                "comtypes": comtypes,
+                "pycaw": root,
+                "pycaw.constants": constants,
+                "pycaw.pycaw": api,
+            },
+        ):
+            result = core_audio.get_default_capture_endpoint()
+        self.assertEqual(calls, [(1, 2)])
+        self.assertEqual(result["endpoint_id"], "windows-endpoint-id")
+        self.assertEqual(result["name"], "Vice Headset Microphone")
+        self.assertEqual(result["default_role"], "eCommunications")
+
+    def test_default_capture_uses_console_role_if_communications_role_fails(self):
+        calls = []
+        class FakeEnumerator:
+            def GetDefaultAudioEndpoint(self, flow, role):
+                calls.append((flow, role))
+                if role == 2:
+                    raise OSError("communications role unavailable")
+                return object()
+
+        endpoint_device = SimpleNamespace(
+            FriendlyName="Laptop Microphone",
+            id="laptop-endpoint-id",
+            properties={},
+        )
+        root = ModuleType("pycaw")
+        root.__path__ = []
+        constants = ModuleType("pycaw.constants")
+        constants.EDataFlow = SimpleNamespace(eCapture=SimpleNamespace(value=1))
+        constants.ERole = SimpleNamespace(
+            eCommunications=SimpleNamespace(value=2),
+            eConsole=SimpleNamespace(value=0),
+        )
+        api = ModuleType("pycaw.pycaw")
+        api.AudioUtilities = SimpleNamespace(
+            GetDeviceEnumerator=lambda: FakeEnumerator(),
+            CreateDevice=lambda _raw: endpoint_device,
+        )
+        comtypes = ModuleType("comtypes")
+        comtypes.CoInitialize = lambda: None
+        comtypes.CoUninitialize = lambda: None
+        with patch.object(core_audio.os, "name", "nt"), patch.dict(
+            sys.modules,
+            {
+                "comtypes": comtypes,
+                "pycaw": root,
+                "pycaw.constants": constants,
+                "pycaw.pycaw": api,
+            },
+        ):
+            result = core_audio.get_default_capture_endpoint()
+        self.assertEqual(calls, [(1, 2), (1, 0)])
+        self.assertEqual(result["default_role"], "eConsole")
+
     def test_enumerates_stable_id_when_windows_exposes_it(self):
         device = SimpleNamespace(
             FriendlyName="Bluetooth Headset Microphone",
