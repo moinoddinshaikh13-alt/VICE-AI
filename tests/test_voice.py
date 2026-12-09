@@ -210,9 +210,12 @@ class VoiceReadinessTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as root:
             model = self._model(root)
-            with patch("importlib.util.find_spec", return_value=object()), patch.dict(
-                "sys.modules", {"sounddevice": fake_audio}
-            ):
+            with patch("importlib.util.find_spec", return_value=object()), patch(
+                "vice.asr.get_asr_status", return_value={
+                    "qwen_ready": True, "parakeet_ready": True,
+                    "faster_whisper_ready": True,
+                }
+            ), patch.dict("sys.modules", {"sounddevice": fake_audio}):
                 result = inspect_voice_setup(str(model))
         self.assertTrue(result["listen"])
         self.assertTrue(result["wake_word"])
@@ -349,7 +352,7 @@ class VoiceReadinessTests(unittest.TestCase):
         # remains ready even though the separate Vosk wake-word model is absent.
         self.assertTrue(result["listen"])
         self.assertFalse(result["wake_word"])
-        model = next(item for item in result["checks"] if item["check"] == "Vosk model")
+        model = next(item for item in result["checks"] if item["check"] == "Vosk wake-word compatibility model")
         self.assertFalse(model["ready"])
 
 
@@ -394,7 +397,7 @@ class VoiceReadinessTests(unittest.TestCase):
         with patch.dict(sys.modules, {"sounddevice": fake_audio}), patch(
             "builtins.__import__", side_effect=blocked_import
         ):
-            with self.assertRaisesRegex(VoiceUnavailable, "could not be loaded or run"):
+            with self.assertRaisesRegex(VoiceUnavailable, "Faster-Whisper failed"):
                 listen_once("unused", seconds=3, engine="faster-whisper")
 
 
