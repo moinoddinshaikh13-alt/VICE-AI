@@ -10,7 +10,7 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Continue a long conversation; confirm the recent-context budget prevents oversized history payloads without breaking follow-ups.
 
 ## Phase 3 — voice
-- [ ] Run setup_voice_model.bat; verify Faster-Whisper, Vosk, sounddevice and NumPy are installed. Explicitly opt in to Piper if desired.
+- [ ] Run setup_voice_model.bat; verify Faster-Whisper, Sherpa-ONNX, Pycaw/Core Audio, sounddevice and NumPy are installed. Confirm the Sherpa KWS model is installed and the Vosk small model is accepted without graph/words.txt. Explicitly opt in to Piper if desired.
 - [ ] Confirm the first Faster-Whisper model download completes and later push-to-talk captures reuse the cached model.
 - [ ] Verify CUDA inference on the target RTX 4050 and confirm CPU fallback works when CUDA is unavailable.
 - [ ] Test short and long push-to-talk utterances, natural pauses and background noise; confirm recording starts on speech, stops after silence and is not cut off at seven seconds.
@@ -27,7 +27,12 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Test spoken commands for voice, language, style, speed, Quick/Auto/Think and default reset.
 - [ ] Remove/disable Piper temporarily and confirm Windows TTS fallback works.
 - [ ] Interrupt Piper speech using Stop Speech and confirm playback stops.
-- [ ] Enable the opt-in Vosk wake word; confirm the UI stays STARTING until the microphone stream opens, then test “Vice” / “Hey Vice” with the target microphone and record false positives/missed detections.
+- [ ] Enable the opt-in Sherpa-ONNX wake word; confirm the UI stays STARTING until the microphone stream opens, then test “Vice” / “Hey Vice” with the target microphone and record false positives/missed detections. Confirm Vosk is used only if Sherpa is unavailable.
+- [ ] Start VICE with Windows default input set to the laptop microphone; verify the selected endpoint ID and WASAPI device identity in diagnostics.
+- [ ] Connect the headset and let Windows switch its default input. Without restarting VICE, verify wake-word capture and push-to-talk reopen on the headset endpoint.
+- [ ] Disconnect the headset and verify Windows-default mode returns to the laptop microphone without restarting VICE.
+- [ ] Repeat endpoint changes during active push-to-talk; verify the interrupted partial utterance is discarded and capture restarts on the new default device.
+- [ ] Select an explicit headset endpoint in Settings; verify Windows default changes do not silently override the user's explicit selection.
 - [ ] Test microphone permission, device disconnect/reconnect and auto-speak.
 - [ ] In Applications, refresh the inventory and verify WhatsApp and EA SPORTS FC 26 appear when installed; test opening Recycle Bin and Windows Settings.
 - [ ] Test mouse-wheel scrolling over Applications cards, chat transcript bubbles, the VICE settings drawer and other scrollable lists.
