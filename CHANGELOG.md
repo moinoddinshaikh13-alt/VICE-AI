@@ -4,7 +4,7 @@
 - Share microphone resolution between wake-word and push-to-talk. Both react to Core Audio endpoint notifications and recover after headset/default-device changes.
 - Use Sherpa-ONNX keyword spotting as the primary VICE wake-word detector, with Vosk retained only as a compatibility wake-word fallback. Correct the Vosk small-model archive validation so it does not require graph/words.txt.
 - Integrate Qwen3-ASR 0.6B-HF in an isolated persistent Python 3.12 Transformers worker, NVIDIA Parakeet TDT 0.6B v3 int8 ONNX through sherpa-onnx, and Faster-Whisper as the multilingual fallback.
-- Add setup_asr_models.bat with a pinned Qwen model revision, Parakeet archive SHA-256 verification, safe extraction and persistent LocalAppData model caches. Qwen uses CUDA only when at least 4 GiB VRAM is free; otherwise it uses CPU.
+- Add setup_asr_models.bat with an immutable Qwen model revision, the current 2026-11-07 Parakeet archive size/SHA-256 pin, safe extraction/retry logic and persistent LocalAppData model caches. Qwen uses CUDA only when at least 4 GiB VRAM is free and retries model initialization on CPU if CUDA loading fails; the installer also verifies the PyTorch import and force-reinstalls the CPU wheel after a CUDA package/import failure.
 - Keep Windows Auto on Qwen then Faster-Whisper until Parakeet's NeMo-TDT decoder passes HP Victus acceptance. Parakeet remains explicitly selectable for supervised testing; Hindi/Hinglish are never routed to it.
 - Reject Vosk for full-sentence transcription; it is used only by the wake-word compatibility path.
 - Add ASR routing, model-installer, Core Audio, push-to-talk recovery and shared-environment regression tests. The new PR HEAD still requires a fresh CI run and physical HP Victus acceptance.
