@@ -1,4 +1,5 @@
 import hashlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,15 @@ import setup_vad_model
 
 
 class SileroVADSetupTests(unittest.TestCase):
+    def test_model_path_uses_persistent_localappdata_cache(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(
+            os.environ, {"LOCALAPPDATA": root}
+        ):
+            self.assertEqual(
+                setup_vad_model.model_path(),
+                Path(root) / "ViceAI" / "models" / "silero-vad" / "silero_vad.onnx",
+            )
+
     def test_upstream_vad_artifact_is_pinned(self):
         self.assertEqual(setup_vad_model.MODEL_SIZE, 643854)
         self.assertEqual(
