@@ -1,9 +1,11 @@
 import tempfile
+from array import array
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from vice import voice as voice_module
 from vice.voice import (
     normalize_asr_language, inspect_voice_setup,
     list_input_devices, resolve_input_device, VoiceUnavailable,
@@ -224,6 +226,7 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertTrue(all(item["ready"] for item in result["checks"] if item.get("required", True)))
         self.assertTrue(any(item["check"] == "Qwen3-ASR 0.6B" and not item["ready"] for item in result["checks"]))
         self.assertTrue(any(item["check"] == "Parakeet TDT 0.6B v3" and not item["ready"] for item in result["checks"]))
+        self.assertFalse(result["vad"])
 
     def test_missing_optional_packages_are_reported_without_crashing(self):
         with tempfile.TemporaryDirectory() as root:
@@ -458,6 +461,87 @@ class PushToTalkEndpointRecoveryTests(unittest.TestCase):
         self.assertEqual(result, "hello there")
         self.assertEqual(opened_devices, [3, 7])
         self.assertTrue(monitor.closed)
+
+
+class SileroVADCaptureTests(unittest.TestCase):
+    def test_silero_vad_is_used_when_model_and_runtime_are_available(self):
+        class FakeConfig:
+            def __init__(self):
+                self.silero_vad = SimpleNamespace()
+
+        class FakeVAD:
+            def __init__(self):
+                self.states = iter([False, True, True, False])
+
+            def create_stream(self):
+                return object()
+
+            def is_ready(self, _stream):
+                return True
+
+            def process(self, _stream):
+                return None
+
+            def is_speech_detected(self, _stream):
+                return next(self.states, False)
+
+            def empty(self, _stream):
+                return True
+
+            def pop(self, _stream):
+                return None
+
+            def flush(self, _stream):
+                return None
+
+        fake_vad = FakeVAD()
+        fake_sherpa = SimpleNamespace(
+            VadModelConfig=FakeConfig,
+            VoiceActivityDetector=lambda config, buffer_size_in_seconds: fake_vad,
+        )
+
+        class FakeAudioStream:
+            def read(self, samples):
+                return array("h", [20] * samples), False
+
+        with patch.object(Path, "is_file", return_value=True), patch.dict(
+            "sys.modules", {"sherpa_onnx": fake_sherpa}
+        ):
+            captured = voice_module._capture_speech_frames(
+                FakeAudioStream(),
+                sample_rate=16000,
+                frame_ms=30,
+                max_seconds=0.3,
+                silence_seconds=0.03,
+                start_timeout_seconds=0.12,
+                vad_model_path=Path("silero_vad.onnx"),
+            )
+        self.assertEqual(len(captured), 1920)
+
+    def test_missing_silero_model_uses_adaptive_rms_fallback(self):
+        fallback = array("h", [100, 200])
+        with patch.object(Path, "is_file", return_value=False), patch.object(
+            voice_module, "_capture_speech_frames_rms", return_value=fallback
+        ) as rms:
+            result = voice_module._capture_speech_frames(
+                object(), vad_model_path=Path("missing-silero.onnx")
+            )
+        self.assertEqual(result, fallback)
+        rms.assert_called_once()
+
+    def test_missing_sherpa_runtime_uses_adaptive_rms_fallback(self):
+        fallback = array("h", [300, 400])
+        with patch.object(Path, "is_file", return_value=True), patch.dict(
+            "sys.modules", {"sherpa_onnx": None}
+        ), patch.object(
+            voice_module, "_capture_speech_frames_rms", return_value=fallback
+        ) as rms:
+            result = voice_module._capture_speech_frames(
+                object(), vad_model_path=Path("silero_vad.onnx")
+            )
+        self.assertEqual(result, fallback)
+        rms.assert_called_once()
+
 
 
 if __name__ == "__main__":
