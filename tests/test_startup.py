@@ -34,6 +34,27 @@ class BackgroundSchedulerStartupTests(unittest.TestCase):
         self.assertTrue(pythonw.is_file())
         self.assertTrue(entrypoint.is_file())
 
+    def test_app_startup_command_preserves_virtual_environment_interpreter(self):
+        from pathlib import Path
+        from vice.startup import _startup_command
+
+        executable = str(Path("VICE") / ".venv" / "Scripts" / "python.exe")
+        base_python = Path("C:/Python312/python.exe")
+
+        def fake_resolve(path, *args, **kwargs):
+            if path.name.lower() == "python.exe":
+                return base_python
+            return path
+
+        with patch("vice.startup.sys.executable", executable), \
+             patch("vice.startup.ROOT", Path("VICE")), \
+             patch("vice.startup.Path.absolute", autospec=True, side_effect=lambda path, *a, **k: path), \
+             patch("vice.startup.Path.resolve", autospec=True, side_effect=fake_resolve), \
+             patch("vice.startup.Path.is_file", return_value=True):
+            command = _startup_command()
+        self.assertIn(executable.lower(), command.lower())
+        self.assertNotIn(str(base_python).lower(), command.lower())
+
     def test_worker_command_uses_hidden_python_and_repository_entrypoint(self):
         from pathlib import Path
         from vice.startup import _scheduler_worker_command
