@@ -1,44 +1,81 @@
-# VICE speech and dictation architecture
+# VICE local ASR architecture
 
-## Current implementation
+Last reviewed: 2026-12-10  
+Scope: Windows desktop voice assistant and local dictation.
 
-- **Capture:** 16 kHz mono microphone capture, adaptive speech/silence detection, bounded capture duration, and in-memory audio buffers.
-- **Microphone identity:** When optional Pycaw support is installed, Windows Core Audio endpoint identity is preferred; the stable endpoint property is used when exposed, with the ordinary endpoint ID as compatibility fallback. PortAudio is opened only after the endpoint maps to one unambiguous capture device. Without Pycaw, VICE falls back to host-API-qualified PortAudio names and does not silently choose between ambiguous devices.
-- **Wake word:** When the optional Sherpa-ONNX runtime and model are installed, open-vocabulary keyword spotting is primary. The local keyword list contains `VICE` and `HEY VICE`; the model runs on CPU using 100 ms frames. Vosk remains a compatibility fallback when Sherpa is unavailable.
-- **Speech recognition:** Faster-Whisper small is the current default multilingual ASR. It can use CUDA and retries on CPU after a CUDA inference failure. In `auto` mode, Vosk is not used as a blind fallback for unknown-language audio; the bundled Vosk model is English-only.
-- **Language selection:** Voice Settings exposes Auto, English, Hindi, Marathi, Urdu, Gujarati, Bengali, Tamil, Telugu, Kannada, Punjabi and Malayalam through the separate `asr_language` preference. The `voice_language` preference remains dedicated to spoken replies and does not change ASR routing. Auto is the recommended choice for code-switching until the user's own Hinglish samples are benchmarked.
-- **Dictation:** The DICTATE control uses the same capture/ASR path without the VICE command-vocabulary prompt. It copies the transcript verbatim to the clipboard. No LLM rewriting, automatic keystroke injection, or transcript persistence is performed.
-- **Speech output:** Existing Piper/Windows TTS selection is unchanged.
+## Selected providers
 
-## ASR model decision
+| Order | Provider | Purpose | Language scope | Runtime |
+|---|---|---|---|---|
+| 1 | Qwen3-ASR 0.6B-HF | Primary multilingual recognition | 30 listed languages, including English and Hindi; Hinglish/code-switching must be benchmarked | Native Transformers, isolated Python 3.12 worker |
+| 2 | NVIDIA Parakeet TDT 0.6B v3 (int8 ONNX) | Secondary recognizer for supported languages | 25 European languages; does not support Hindi | sherpa-onnx, CPU |
+| 3 | Faster-Whisper small | Multilingual fallback, especially for unsupported Indian languages | Broad multilingual coverage | Existing VICE Python environment; CUDA then CPU fallback |
+| Wake-word only | Sherpa-ONNX KWS, then Vosk compatibility fallback | Detect “VICE” / “HEY VICE” | Configured wake phrases | Existing VICE environment |
 
-### Faster-Whisper remains the default
+**Vosk is not a full-sentence transcription fallback.** The bundled Vosk small English model is retained only as a compatibility wake-word detector when Sherpa KWS is unavailable. It must not be selected by the ASR router.
 
-It is already integrated into the current VICE voice pipeline, supports multilingual transcription, and has a CUDA-to-CPU fallback. Keeping it as the default avoids adding a second large ML runtime to the shared VICE environment before comparative tests exist.
+## Language-aware routing
 
-### Qwen3-ASR-0.6B-HF is the Hindi/multilingual evaluation candidate
+- Auto mode: try Qwen when installed. If Qwen returns an unusable transcript and its language result is supported by Parakeet, try Parakeet. Otherwise use Faster-Whisper. If Qwen is not installed and the language is unknown, do not guess Parakeet; use Faster-Whisper.
+- Explicit English or a supported Parakeet language: Qwen first, then Parakeet, then Faster-Whisper.
+- Hindi: Qwen first, Faster-Whisper fallback. Parakeet is always skipped.
+- Hinglish: Qwen first, Faster-Whisper fallback when needed. Do not force an English-only model onto mixed Hindi/English speech.
+- Marathi, Urdu, Bengali, Tamil, Telugu, Malayalam, Gujarati, Kannada, Punjabi and other languages not listed for Qwen/Parakeet: use Faster-Whisper.
+- Explicit provider selection fails with an actionable message when its model is absent or the selected language is unsupported.
 
-The official model card lists Hindi among its supported languages, describes offline and streaming inference, and documents native Transformers support from version 5.13.0. The checkpoint is listed as 0.8B parameters in BF16. See the [official model card](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf).
+The current quality guard rejects empty, implausibly long and highly repetitive output. It cannot identify every plausible-but-wrong transcript; model selection must be validated with recorded utterances and WER/CER measurements rather than assuming confidence is available.
 
-Do not install the older `qwen-asr` Python package into VICE's main environment for this checkpoint: its current project metadata pins Transformers 4.57.6, while the native HF checkpoint requires Transformers 5.13.0 or newer. See the [Qwen3-ASR repository](https://github.com/QwenLM/Qwen3-ASR) and the [native Transformers model instructions](https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf).
+## Qwen3-ASR implementation
 
-If Qwen is added, it should live in a separate cached Python environment and model cache. It must be benchmarked against Faster-Whisper on the same English, Hindi and Hinglish clips, including:
-- transcription accuracy and preservation of code-switching;
-- end-of-speech to final-text latency;
-- cold-start and warm-start latency;
-- peak GPU and system RAM use while Ollama is loaded;
-- CPU fallback behaviour when GPU memory is constrained.
+- Model: Qwen/Qwen3-ASR-0.6B-hf.
+- Model revision: 7f1569a (pinned in the installer).
+- Runtime: Transformers native AutoProcessor / AutoModelForMultimodalLM.
+- Environment: separate Python 3.12 venv at %LOCALAPPDATA%\ViceAI\asr-environments\qwen3-asr-py312.
+- Model cache: %LOCALAPPDATA%\ViceAI\models\Qwen3-ASR-0.6B-hf.
+- The worker is a persistent local subprocess using a JSON-lines protocol. Audio is written to a temporary mono 16 kHz PCM WAV in %LOCALAPPDATA%\ViceAI\temp, passed by local path, and deleted after the request.
+- The worker uses CUDA only when at least 4 GiB is free, leaving headroom for Ollama and Windows graphics allocations. Otherwise it uses CPU. This is a conservative starting policy, not a benchmark result.
+- The worker loads the model once and reuses it. It does not download models or access the network during transcription.
+- Initial Windows implementation is end-of-utterance/offline inference. The vLLM streaming backend is not a dependency of this Windows application.
 
-Qwen is not silently enabled by this change. No accuracy or speed advantage is assumed without target-device measurements.
+## Parakeet implementation
 
-## Acceptance still required on the target Windows laptop
+- Model: NVIDIA NeMo Parakeet TDT 0.6B v3, converted to int8 ONNX for sherpa-onnx.
+- Runtime: sherpa-onnx OfflineRecognizer.from_transducer, model_type="nemo_transducer", CPU provider.
+- Model files: encoder.int8.onnx, decoder.int8.onnx, joiner.int8.onnx, tokens.txt.
+- Model cache: %LOCALAPPDATA%\ViceAI\models\sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.
+- Installer verifies the pinned archive size and SHA-256, rejects unsafe tar entries, extracts to a staging directory, validates all required files and only then replaces the model directory.
+- The model is used only for languages in the explicit supported-language set. Hindi and Hinglish are not sent to Parakeet.
 
-1. Select each available microphone and verify that the correct physical endpoint is used.
-2. Change the Windows default input while VICE is listening; confirm the wake listener reopens.
-3. Disconnect and reconnect the selected Bluetooth/USB microphone; confirm VICE remains in RECONNECTING and returns to ACTIVE without switching to another microphone.
-4. Measure wake-word false accepts and missed detections for `VICE` and `HEY VICE` in quiet and noisy rooms.
-5. Compare Faster-Whisper English, Hindi and Hinglish output with manually checked transcripts.
-6. Verify DICTATE copies the transcript exactly and that Ctrl+V inserts it into the intended application.
-7. Measure cold/warm latency and VRAM while VICE's Ollama model is loaded.
+## Microphone and capture foundation
 
-Automated tests cover routing, model configuration, endpoint notifications, retries, language guards and clipboard handling. They cannot replace these physical microphone and acoustic acceptance checks.
+- Windows default capture is read through IMMDeviceEnumerator.GetDefaultAudioEndpoint(eCapture, eConsole), with eCommunications as the fallback role. eMultimedia is not used.
+- The default IMMDevice endpoint ID is mapped to a PortAudio WASAPI device using PaWasapi_GetIMMDevice and exact endpoint-ID equality when the installed PortAudio DLL exports that API.
+- PortAudio returns a borrowed COM pointer. VICE takes a temporary AddRef, reads IMMDevice.GetId, releases that temporary reference, and balances COM initialization.
+- If the PortAudio build does not export PaWasapi_GetIMMDevice, VICE permits only one unique WASAPI friendly-name match. It never substitutes MME/WDM aliases for a Core Audio endpoint and rejects ambiguous matches.
+- Wake-word and push-to-talk use the same resolver. IMMNotificationClient endpoint changes cause active capture streams to close and reopen. Default mode follows Windows default changes; an explicit user-selected device remains explicit.
+- Temporary device loss is retried without silently choosing a different microphone.
+
+## Setup and persistence
+
+Run setup_voice_model.bat for the shared audio runtime and wake-word model. Run setup_asr_models.bat to install Qwen and Parakeet. The latter uses an isolated Qwen environment and persistent model caches under LocalAppData, so updating or moving the VICE source folder does not reinstall or redownload the large models. Model weights are not committed to the repository.
+
+## Required acceptance benchmarks
+
+Run on the target HP Victus (i5-14450HX, RTX 4050 6 GB VRAM, 24 GB RAM):
+
+1. Record the same clean English, noisy English, Hindi, Hinglish and mixed-language utterances for all applicable engines.
+2. Measure WER/CER against manually checked transcripts, not just whether a non-empty string is returned.
+3. Measure end-of-utterance-to-transcript latency, cold start, warm inference, CPU/RAM/VRAM and GPU allocation with Ollama loaded and unloaded.
+4. Test Qwen GPU selection at different free-VRAM levels and verify it does not destabilize Ollama or VICE.
+5. Verify Parakeet is skipped for Hindi/Hinglish and other unsupported languages.
+6. Verify Faster-Whisper fallback when either new model is missing, fails to load or returns an unusable transcript.
+7. Verify the temporary WAV is removed after success, provider failure, timeout and worker shutdown.
+8. Repeat with laptop microphone, USB/Bluetooth headset, endpoint changes, sleep/resume and long listening sessions.
+
+No model is considered the default winner until these target-device benchmarks are recorded. The current code provides the provider architecture and installer; physical accuracy and latency acceptance remain pending.
+
+## Model sources and licenses
+
+- Qwen3-ASR model: https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf — Apache-2.0.
+- Parakeet TDT v3 source model: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 — CC-BY-4.0.
+- sherpa-onnx conversion/runtime: https://github.com/k2-fsa/sherpa-onnx — Apache-2.0.
