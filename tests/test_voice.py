@@ -217,6 +217,9 @@ class VoiceReadinessTests(unittest.TestCase):
                     "qwen_ready": False, "parakeet_ready": False,
                     "faster_whisper_ready": True,
                 }
+            ), patch(
+                "vice.voice._silero_vad_model_path",
+                return_value=Path("missing-silero-vad.onnx"),
             ), patch.dict("sys.modules", {"sounddevice": fake_audio}):
                 result = inspect_voice_setup(str(model))
         self.assertTrue(result["listen"])
