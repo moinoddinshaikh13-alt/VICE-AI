@@ -794,8 +794,11 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
 
     checks = []
 
-    def add(name, ok, detail):
-        checks.append({"check": name, "ready": bool(ok), "detail": str(detail)[:400]})
+    def add(name, ok, detail, required=True):
+        checks.append({
+            "check": name, "ready": bool(ok), "required": bool(required),
+            "detail": str(detail)[:400],
+        })
 
     modules = {}
     for label, module in (
@@ -829,7 +832,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
             detail = "Missing package: faster-whisper. Install the ASR models or restore Faster-Whisper for full-sentence speech input."
         else:
             detail = f"Missing package: {module}. Run setup_voice_model.bat."
-        add(label, present, detail)
+        add(label, present, detail, required=module not in {"vosk", "piper", "sherpa_onnx"})
 
     model = Path(model_path).expanduser()
     # The official small-en-us-0.15 archive has compiled graph files, not
@@ -843,7 +846,8 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
     model_ok = model.is_dir() and all(item.is_file() for item in model_files)
     add("Vosk wake-word compatibility model", model_ok,
         f"Compatibility model files found at {model}." if model_ok else
-        f"Optional Vosk wake-word fallback model is missing or incomplete at {model}; Sherpa KWS does not require it.")
+        f"Optional Vosk wake-word fallback model is missing or incomplete at {model}; Sherpa KWS does not require it.",
+        required=False)
 
     try:
         from .asr import get_asr_status
@@ -862,6 +866,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         "Isolated Python 3.12 worker and local model are ready."
         if asr_status.get("qwen_ready") else
         "Optional primary multilingual model is not installed; run setup_asr_models.bat. Auto mode can use available fallbacks.",
+        required=False,
     )
     add(
         "Parakeet TDT 0.6B v3",
@@ -869,6 +874,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         "Local int8 ONNX model and sherpa-onnx runtime are ready."
         if asr_status.get("parakeet_ready") else
         "Optional English/European-language fallback is not installed; run setup_asr_models.bat.",
+        required=False,
     )
 
     keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
@@ -889,7 +895,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         wake_detail = "Sherpa KWS is unavailable; Vosk compatibility wake-word fallback is ready."
     else:
         wake_detail = "Install the Sherpa KWS model or the Vosk model and runtime."
-    add("Wake-word detector", sherpa_wake_ready or vosk_wake_ready, wake_detail)
+    add("Wake-word detector", sherpa_wake_ready or vosk_wake_ready, wake_detail, required=False)
 
     if modules["sounddevice"]:
         try:
