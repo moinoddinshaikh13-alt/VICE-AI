@@ -1040,7 +1040,10 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
     )
 
     vad_model = _silero_vad_model_path()
-    vad_model_ok = vad_model.is_file()
+    try:
+        vad_model_ok = vad_model.is_file() and vad_model.stat().st_size == 643854
+    except OSError:
+        vad_model_ok = False
     vad_ready = bool(vad_model_ok and modules["sherpa_onnx"])
     if vad_ready:
         vad_detail = f"Silero VAD ONNX model and Sherpa-ONNX runtime are ready at {vad_model}."
