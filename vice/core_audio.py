@@ -61,6 +61,10 @@ def enumerate_capture_endpoints() -> list[dict]:
                 "identity_kind": identity_kind,
                 "selector": f"coreaudio-{identity_kind}:{identity_value}",
             })
+        # Release pycaw's COM-backed device wrappers before CoUninitialize.
+        if devices:
+            del device
+        devices.clear()
         return endpoints
     except Exception as exc:
         raise CoreAudioUnavailable(f"Windows Core Audio enumeration failed: {exc}") from exc
