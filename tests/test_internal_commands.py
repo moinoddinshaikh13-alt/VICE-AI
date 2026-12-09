@@ -29,7 +29,7 @@ class InternalCommandTests(unittest.TestCase):
         self.assertEqual(command.value, "VICE project ideas")
 
     def test_plain_settings_request_asks_which_settings_to_open(self):
-        for phrase in ("open settings", "show settings"):
+        for phrase in ("open settings", "show settings", "go to settings"):
             with self.subTest(phrase=phrase):
                 self.assertEqual(parse_internal_command(phrase).action, "clarify_settings")
         self.assertIsNone(parse_internal_command("open Windows settings"))
