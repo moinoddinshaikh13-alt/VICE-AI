@@ -18,7 +18,7 @@ import venv
 from pathlib import Path, PurePosixPath
 
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
-QWEN_MODEL_REVISION = "7f1569a"
+QWEN_MODEL_REVISION = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
 PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 PARAKEET_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
