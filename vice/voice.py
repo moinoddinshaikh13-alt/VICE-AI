@@ -871,16 +871,6 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         "Optional English/European-language fallback is not installed; run setup_asr_models.bat.",
     )
 
-    try:
-        from .asr import get_asr_status
-        asr_status = get_asr_status()
-    except Exception as exc:
-        asr_status = {
-            "qwen_ready": False,
-            "parakeet_ready": False,
-            "faster_whisper_ready": modules["faster_whisper"],
-        }
-        add("ASR routing status", False, f"Could not inspect optional ASR engines: {type(exc).__name__}: {exc}")
     keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
     keyword_model_ok = False
     if keyword_model is not None:
