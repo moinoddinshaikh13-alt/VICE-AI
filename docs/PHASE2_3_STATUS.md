@@ -45,7 +45,7 @@ Still required:
 - Verify CUDA inference and CPU fallback on the target RTX 4050; measure real microphone accuracy and latency.
 - Verify real microphone permissions, selected voices, audio output and Windows TTS fallback.
 - Verify “open notepad”, “open settings”, “open VICE settings” and “open recycle bin” on the target PC. Plain “open settings” now means Windows Settings; the explicit “open VICE settings” phrase opens VICE's internal settings drawer.
-- Test Sherpa wake-word false triggers/accuracy, adaptive VAD start/end detection, speech interruption, barge-in, default microphone switching, selected-device disconnect/reconnect and recovery. Test common spelling/transcription errors and partially recognized application names.
+- Test Sherpa wake-word false triggers/accuracy, Silero VAD start/end detection and RMS fallback, speech interruption, barge-in, default microphone switching, selected-device disconnect/reconnect and recovery. Test common spelling/transcription errors and partially recognized application names.
 - Compare Qwen3-ASR, Parakeet and Faster-Whisper on the same English, Hindi and Hinglish recordings; record reference transcripts, WER/CER, code-switch preservation, latency, peak RAM/VRAM and Ollama coexistence. Verify Qwen CPU fallback when VRAM headroom is insufficient.
 - Explicitly test Parakeet on Windows with a known English sample. Do not enable Windows Auto routing until it returns a correct non-empty transcript consistently.
 
