@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import venv
 from pathlib import Path, PurePosixPath
@@ -67,9 +69,22 @@ def _download(url: str, destination: Path) -> None:
     request = urllib.request.Request(
         url, headers={"User-Agent": "VICE-AI-ASR-Setup/1.0"}
     )
-    with urllib.request.urlopen(request, timeout=60) as response:
-        with destination.open("wb") as output:
-            shutil.copyfileobj(response, output, length=1024 * 1024)
+    last_error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                with destination.open("wb") as output:
+                    shutil.copyfileobj(response, output, length=1024 * 1024)
+            return
+        except (OSError, urllib.error.URLError) as exc:
+            last_error = exc
+            destination.unlink(missing_ok=True)
+            if attempt == 2:
+                break
+            delay = 2 ** (attempt + 1)
+            print(f"Model download attempt {attempt + 1} failed; retrying in {delay}s: {exc}")
+            time.sleep(delay)
+    raise RuntimeError(f"Could not download the Parakeet model after 3 attempts: {last_error}") from last_error
 
 
 def _verify_parakeet_archive(path: Path) -> None:
@@ -94,7 +109,7 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
             path = PurePosixPath(member.name.replace("\\", "/"))
             if (
                 path.is_absolute()
-                or any(part in {"..", ""} for part in path.parts)
+                or any(part in {"..", ""} or ":" in part or "\\x00" in part for part in path.parts)
                 or member.issym()
                 or member.islnk()
                 or member.isdev()
