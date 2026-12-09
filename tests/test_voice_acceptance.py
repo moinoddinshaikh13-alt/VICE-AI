@@ -52,7 +52,7 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
 
     def test_unicode_normalization_handles_canonically_equivalent_text(self):
         composed = "क़"
-        decomposed = "क\\u093c"
+        decomposed = "क\u093c"
         self.assertEqual(
             voice_acceptance.character_error_rate(composed, decomposed),
             0.0,
