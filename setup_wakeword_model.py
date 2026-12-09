@@ -58,7 +58,10 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
     with tarfile.open(archive_path, "r:bz2") as archive:
         members = archive.getmembers()
         for member in members:
-            if member.issym() or member.islnk() or member.isdev():
+            if (
+                member.issym() or member.islnk() or member.isdev()
+                or not (member.isfile() or member.isdir())
+            ):
                 raise RuntimeError(f"Refusing unsafe model archive entry: {member.name}")
             target = (destination / member.name).resolve()
             if os.path.commonpath((str(root), str(target))) != str(root):
