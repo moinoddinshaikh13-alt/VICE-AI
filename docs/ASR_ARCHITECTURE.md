@@ -18,7 +18,7 @@
 
 Run `setup_asr_models.bat` after the normal VICE installation to install Qwen3-ASR and Parakeet. The script is opt-in and caches large artifacts under `%LOCALAPPDATA%\ViceAI`, so a VICE source update does not require downloading the models again.
 
-Qwen uses native Transformers support (Transformers 5.13 or newer) in an isolated Python 3.12 environment. The installer prefers the official CUDA 12.8 PyTorch wheel and falls back to the official CPU wheel if CUDA installation fails. The Qwen model is pinned to immutable Hugging Face revision `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c`. The separate environment avoids upgrading/downgrading dependencies in VICE's primary application environment.
+Qwen uses native Transformers support (Transformers 5.27.0, Hugging Face Hub 2.6.0) in an isolated Python 3.12 environment. The installer prefers the official CUDA 12.8 PyTorch 2.11.0 wheel and force-reinstalls the official CPU wheel if CUDA installation fails. The Qwen model is pinned to immutable Hugging Face revision `7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c`. The separate environment avoids upgrading/downgrading dependencies in VICE's primary application environment.
 
 Parakeet is downloaded as a pinned sherpa-onnx int8 ONNX model archive. The upstream `asr-models` asset was republished on 2026-11-07; the installer pins that current export at 487,211,443 bytes with SHA-256 `1495e91b59d7fc53ddca91f3431758ec99f8fa253fdb0e1e851be0f72b14b0f9`. It rejects mismatched archives and unsafe archive entries, extracts to a staging directory and verifies the required encoder/decoder/joiner/tokens files before publishing the model directory.
 
