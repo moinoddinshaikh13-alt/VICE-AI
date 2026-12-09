@@ -101,7 +101,7 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                 str(Path(root) / "missing-vosk"),
                 keyword_model_path=str(model),
             )
-            with patch.dict(
+            with patch("vice.core_audio.get_default_capture_endpoint", return_value=None), patch.dict(
                 sys.modules,
                 {
                     "sounddevice": fake_audio,
