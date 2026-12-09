@@ -27,7 +27,7 @@ class CoreAudioEndpointTests(unittest.TestCase):
             "pycaw.pycaw": api,
         }
 
-    def test_resolves_windows_default_capture_endpoint_via_communications_role(self):
+    def test_resolves_windows_default_capture_endpoint_via_console_role(self):
         calls = []
         class FakeEnumerator:
             def GetDefaultAudioEndpoint(self, flow, role):
@@ -66,18 +66,18 @@ class CoreAudioEndpointTests(unittest.TestCase):
             },
         ):
             result = core_audio.get_default_capture_endpoint()
-        self.assertEqual(calls, [(1, 2)])
+        self.assertEqual(calls, [(1, 0)])
         self.assertEqual(result["endpoint_id"], "windows-endpoint-id")
         self.assertEqual(result["name"], "Vice Headset Microphone")
-        self.assertEqual(result["default_role"], "eCommunications")
+        self.assertEqual(result["default_role"], "eConsole")
 
-    def test_default_capture_uses_console_role_if_communications_role_fails(self):
+    def test_default_capture_uses_communications_role_if_console_role_fails(self):
         calls = []
         class FakeEnumerator:
             def GetDefaultAudioEndpoint(self, flow, role):
                 calls.append((flow, role))
-                if role == 2:
-                    raise OSError("communications role unavailable")
+                if role == 0:
+                    raise OSError("console role unavailable")
                 return object()
 
         endpoint_device = SimpleNamespace(
@@ -111,8 +111,8 @@ class CoreAudioEndpointTests(unittest.TestCase):
             },
         ):
             result = core_audio.get_default_capture_endpoint()
-        self.assertEqual(calls, [(1, 2), (1, 0)])
-        self.assertEqual(result["default_role"], "eConsole")
+        self.assertEqual(calls, [(1, 0), (1, 2)])
+        self.assertEqual(result["default_role"], "eCommunications")
 
     def test_enumerates_stable_id_when_windows_exposes_it(self):
         device = SimpleNamespace(
@@ -233,6 +233,11 @@ class CoreAudioNotificationTests(unittest.TestCase):
         api.AudioUtilities = SimpleNamespace(GetDeviceEnumerator=lambda: enumerator)
         constants = ModuleType("pycaw.constants")
         constants.EDataFlow = SimpleNamespace(eCapture=SimpleNamespace(value=1))
+        constants.ERole = SimpleNamespace(
+            eConsole=SimpleNamespace(value=0),
+            eMultimedia=SimpleNamespace(value=1),
+            eCommunications=SimpleNamespace(value=2),
+        )
         with patch.object(core_audio.os, "name", "nt"), patch.dict(
             sys.modules,
             {
@@ -250,14 +255,20 @@ class CoreAudioNotificationTests(unittest.TestCase):
                 lambda: calls.append(("changed",))
             )
             enumerator.client.on_default_device_changed(
-                "eCapture", 1, "eCommunications", 2, "new-default"
+                "eCapture", 1, "eMultimedia", 1, "media-input"
+            )
+            enumerator.client.on_default_device_changed(
+                "eCapture", 1, "eConsole", 0, "new-default"
+            )
+            enumerator.client.on_default_device_changed(
+                "eCapture", 1, "eCommunications", 2, "new-communications-default"
             )
             enumerator.client.on_default_device_changed(
                 "eRender", 0, "eConsole", 0, "new-speakers"
             )
             monitor.close()
         self.assertEqual(calls[0], ("coinit",))
-        self.assertIn(("changed",), calls)
+        self.assertEqual(calls.count(("changed",)), 2)
         self.assertTrue(any(item[0] == "unregister" for item in calls))
         self.assertEqual(calls[-1], ("couninit",))
 
