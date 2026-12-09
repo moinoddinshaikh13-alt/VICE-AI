@@ -11,6 +11,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PackageReleaseTests(unittest.TestCase):
+    def test_project_metadata_version_matches_release_version(self):
+        import tomllib
+
+        metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        release_version = (
+            (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].split()[-1]
+        )
+        self.assertEqual(
+            metadata["project"]["version"],
+            release_version.replace("-dev", ".dev0"),
+        )
+
     def test_builds_verified_source_apk_and_security_evidence_bundle(self):
         with tempfile.TemporaryDirectory() as folder:
             temp = Path(folder)
