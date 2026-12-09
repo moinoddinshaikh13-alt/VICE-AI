@@ -4,6 +4,7 @@
 
 - **Push-to-talk:** Faster-Whisper is preferred when installed. The default model is multilingual `small`; the loaded model is cached for later captures. Audio is captured with adaptive RMS voice activity detection rather than a fixed seven-second timer.
 - **Fallback:** In `auto` mode, Vosk is used when Faster-Whisper is unavailable or fails to import, load its native runtime (including CTranslate2), initialize a model, or transcribe. The configuration can also explicitly select Vosk. Explicit `faster-whisper` mode reports its failure instead of silently switching engines.
+- **Dictation:** The separate DICTATE button uses the same local capture and ASR path, but removes the VICE command-vocabulary prompt. The recognized text is copied verbatim to the Windows clipboard; VICE does not run an LLM rewrite or inject keystrokes into another application. Paste it into the target app with Ctrl+V. This is the safe first dictation workflow; a global hotkey and automatic insertion are not enabled.
 - **Wake word:** Sherpa-ONNX open-vocabulary keyword spotting is the primary detector when its model is installed. The downloaded English/Chinese Zipformer model is configured for the custom phrases "VICE" and "HEY VICE" without retraining; it runs on CPU with 100 ms audio frames. Vosk remains the fallback when the Sherpa model is missing or cannot initialize, with exact-token and confidence checks. The listener registers Windows Core Audio endpoint notifications and reopens its capture stream when a capture endpoint changes. If a selected headset is disconnected, VICE retries that same endpoint instead of silently switching to the laptop microphone. The UI reports ACTIVE only after a microphone stream opens and shows RECONNECTING while recovery is in progress. Wake-word listening is OFF by default. Detection threshold and false-trigger rate still require target-device acceptance testing.
 - **Microphone input:** Push-to-talk and wake-word capture share `voice_input_device`, selected from the Microphone Input dropdown in Voice Settings. The default `default` uses Windows' default input. On Windows, VICE prefers the opaque `PKEY_AudioEndpoint_StableId` when the endpoint exposes it (Windows 11 24H2+), and falls back to the ordinary Core Audio endpoint ID when it does not. The selected Core Audio endpoint is mapped to one unique WASAPI capture entry; if PortAudio exposes multiple indistinguishable entries, VICE refuses to guess. Legacy friendly-name settings remain supported. Without Core Audio support, the selector falls back to host-API-qualified device names.
 - **Speech output:** This recognition upgrade does not change Piper, Windows TTS, voice profiles, speech rate or the speech queue.
@@ -28,7 +29,7 @@ The following optional keys are in `config.json` and `config.example.json`:
 | `voice_compute_type` | `int8_float16` | CUDA compute type |
 | `voice_initial_prompt` | VICE command vocabulary | Helps recognize the VICE name and common desktop commands |
 
-The recognizer uses `voice_language` plus these capture settings. Audio is buffered in memory for transcription; it is not saved as a recording.
+The recognizer uses `voice_language` plus these capture settings. Audio is buffered in memory for transcription; it is not saved as a recording. Dictation output is also held in memory and copied to the clipboard only after transcription completes.
 
 | Key | Default | Purpose |
 |---|---:|---|
@@ -44,7 +45,7 @@ Run:
 
 ```powershell
 .\.venv\Scripts\python.exe -m py_compile .\main.py .\setup_wakeword_model.py .\vice\core_audio.py .\vice\voice.py .\vice\wakeword.py
-.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword tests.test_wakeword_setup tests.test_core_audio -v
+.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword tests.test_wakeword_setup tests.test_core_audio tests.test_dictation -v
 .\.venv\Scripts\python.exe -m pip check
 ```
 
