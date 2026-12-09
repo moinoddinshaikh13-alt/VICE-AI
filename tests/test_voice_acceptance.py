@@ -2,6 +2,7 @@ import importlib.util
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "voice_acceptance.py"
 SPEC = importlib.util.spec_from_file_location("vice_voice_acceptance", SCRIPT)
@@ -66,13 +67,13 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             voice_acceptance.main(["--duration", "0"])
 
-    def test_parakeet_requires_english_before_microphone_access(self):
+    def test_parakeet_rejects_unsupported_language_before_microphone_access(self):
         args = SimpleNamespace(
             include_parakeet=True,
             language="hi",
             engines="auto",
         )
-        with self.assertRaisesRegex(RuntimeError, "requires --language en"):
+        with self.assertRaisesRegex(RuntimeError, "explicit supported language"):
             voice_acceptance.run_benchmark(args)
 
     def test_explicit_parakeet_engine_rejects_hindi(self):
