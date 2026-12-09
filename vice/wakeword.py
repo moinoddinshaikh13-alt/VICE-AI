@@ -44,13 +44,50 @@ def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: fl
     return False
 
 
+def _sherpa_model_files(model_path: Path):
+    """Return required streaming KWS files, or an empty tuple when incomplete."""
+    return (
+        model_path / "tokens.txt",
+        model_path / "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+        model_path / "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
+        model_path / "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+        model_path / "keywords.txt",
+    )
+
+
+def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
+    """Create the small CPU open-vocabulary spotter for VICE / HEY VICE."""
+    if sherpa_onnx_module is None:
+        import sherpa_onnx as sherpa_onnx_module
+    files = _sherpa_model_files(Path(model_path))
+    if not all(path.is_file() for path in files):
+        raise WakeWordUnavailable(f"Open-vocabulary wake-word model is incomplete: {model_path}")
+    tokens, encoder, decoder, joiner, keywords = files
+    return sherpa_onnx_module.KeywordSpotter(
+        tokens=str(tokens),
+        encoder=str(encoder),
+        decoder=str(decoder),
+        joiner=str(joiner),
+        num_threads=1,
+        sample_rate=16000,
+        feature_dim=80,
+        max_active_paths=4,
+        keywords_file=str(keywords),
+        keywords_score=1.0,
+        keywords_threshold=0.25,
+        num_trailing_blanks=1,
+        provider="cpu",
+    )
+
+
 class WakeWordListener:
     def __init__(self, model_path: str, wake_word: str = "vice", sample_rate: int = 16000,
-                 input_device=None):
+                 input_device=None, keyword_model_path=None):
         self.model_path = Path(model_path)
         self.wake_word = wake_word.strip().lower()
         self.sample_rate = sample_rate
         self.input_device = input_device
+        self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
         self._stop = threading.Event()
         self._thread = None
         self.listening = False
@@ -61,15 +98,43 @@ class WakeWordListener:
     def start(self, on_wake, on_error=None, on_ready=None, on_reconnecting=None):
         if self._thread and self._thread.is_alive():
             return
-        required = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf", self.model_path / "graph" / "words.txt")
-        if not self.model_path.is_dir() or not all(path.is_file() for path in required):
-            raise WakeWordUnavailable(f"Vosk model is missing or incomplete: {self.model_path}. Run setup_voice_model.bat.")
+        vosk_required = (
+            self.model_path / "am" / "final.mdl",
+            self.model_path / "conf" / "model.conf",
+            self.model_path / "graph" / "words.txt",
+        )
+        vosk_ready = self.model_path.is_dir() and all(path.is_file() for path in vosk_required)
+        sherpa_ready = (
+            self.keyword_model_path is not None
+            and self.keyword_model_path.is_dir()
+            and all(path.is_file() for path in _sherpa_model_files(self.keyword_model_path))
+        )
         try:
             import sounddevice as sd
-            from vosk import Model, KaldiRecognizer
             from .voice import resolve_input_device
         except ImportError as exc:
             raise WakeWordUnavailable("Install voice-requirements.txt to enable offline wake-word detection.") from exc
+
+        sherpa_onnx = None
+        if sherpa_ready:
+            try:
+                import sherpa_onnx
+            except ImportError:
+                sherpa_ready = False
+        if not sherpa_ready and not vosk_ready:
+            raise WakeWordUnavailable(
+                "No complete offline wake-word model is installed. Run setup_voice_model.bat."
+            )
+        if not sherpa_ready:
+            try:
+                from vosk import Model, KaldiRecognizer
+            except ImportError as exc:
+                raise WakeWordUnavailable(
+                    "Neither sherpa-onnx nor the Vosk fallback is installed. Run setup_voice_model.bat."
+                ) from exc
+        else:
+            Model = KaldiRecognizer = None
+
         self._stop.clear()
         self._triggered.clear()
         self.listening = False
@@ -78,7 +143,24 @@ class WakeWordListener:
             monitor = None
             device_changed = threading.Event()
             try:
-                model = Model(str(self.model_path))
+                detector_mode = "sherpa"
+                spotter = None
+                model = None
+                if sherpa_ready:
+                    try:
+                        spotter = _create_sherpa_keyword_spotter(
+                            self.keyword_model_path, sherpa_onnx
+                        )
+                    except Exception:
+                        if not vosk_ready:
+                            raise
+                        detector_mode = "vosk"
+                else:
+                    detector_mode = "vosk"
+
+                if detector_mode == "vosk":
+                    model = Model(str(self.model_path))
+
                 try:
                     from .core_audio import register_capture_device_notifications
                     monitor = register_capture_device_notifications(device_changed.set)
@@ -89,8 +171,14 @@ class WakeWordListener:
                 while not self._stop.is_set() and not self._triggered.is_set():
                     try:
                         selected_input = resolve_input_device(sd, self.input_device)
-                        recognizer = KaldiRecognizer(model, self.sample_rate)
-                        recognizer.SetWords(True)
+                        recognizer = None
+                        keyword_stream = None
+                        if detector_mode == "vosk":
+                            recognizer = KaldiRecognizer(model, self.sample_rate)
+                            recognizer.SetWords(True)
+                        else:
+                            keyword_stream = spotter.create_stream()
+
                         with sd.RawInputStream(
                             samplerate=self.sample_rate,
                             blocksize=8000,
@@ -111,7 +199,17 @@ class WakeWordListener:
                             ):
                                 data, _overflowed = stream.read(4000)
                                 audio_bytes = bytes(data)
-                                if recognizer.AcceptWaveform(audio_bytes):
+                                if detector_mode == "sherpa":
+                                    import numpy as np
+                                    samples = (
+                                        np.frombuffer(audio_bytes, dtype=np.int16)
+                                        .astype(np.float32) / 32768.0
+                                    )
+                                    keyword_stream.accept_waveform(self.sample_rate, samples)
+                                    while spotter.is_ready(keyword_stream):
+                                        spotter.decode_stream(keyword_stream)
+                                    detected = bool(str(spotter.get_result(keyword_stream)).strip())
+                                elif recognizer.AcceptWaveform(audio_bytes):
                                     detected = _has_wake_word(
                                         recognizer.Result(), self.wake_word
                                     )
@@ -149,8 +247,6 @@ class WakeWordListener:
                             device_changed.clear()
                             retry_count = 0
                             continue
-                        # An unexpected clean stream exit is treated like a
-                        # recoverable device interruption, never a silent stop.
                         raise RuntimeError("The microphone stream ended unexpectedly.")
                     except Exception as exc:
                         self.listening = False
@@ -163,8 +259,6 @@ class WakeWordListener:
                             break
                         if on_reconnecting:
                             on_reconnecting(str(exc))
-                        # Keep the chosen endpoint; do not silently fall back to
-                        # the laptop microphone while a headset is disconnected.
                         self._stop.wait(min(0.5 * retry_count, 2.0))
                         device_changed.clear()
             except Exception as exc:
