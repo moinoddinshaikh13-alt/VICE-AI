@@ -48,11 +48,11 @@ class ASRLanguageTests(unittest.TestCase):
 
     def test_transcript_guard_rejects_odd_length_pcm_byte_buffers(self):
         with self.assertRaisesRegex(ASRUnavailable, "not aligned to 16-bit PCM"):
-            _usable_transcript("open Notepad", b"\\x00")
+            _usable_transcript("open Notepad", b"\x00")
 
     def test_audio_wav_writer_rejects_odd_length_pcm_byte_buffers(self):
         with self.assertRaisesRegex(ASRUnavailable, "not aligned to 16-bit PCM"):
-            _write_audio_wav(b"\\x00")
+            _write_audio_wav(b"\x00")
 
 
 class ASRRoutingTests(unittest.TestCase):
