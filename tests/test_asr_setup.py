@@ -73,7 +73,7 @@ class ASRSetupSafetyTests(unittest.TestCase):
             def __exit__(self, *_args):
                 return False
             def getmembers(self):
-                return [type("Member", (), {"name": "model/\\x00escape"})()]
+                return [type("Member", (), {"name": "model/\x00escape"})()]
 
         with tempfile.TemporaryDirectory() as root:
             destination = Path(root) / "out"
