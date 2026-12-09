@@ -39,6 +39,25 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             0.0,
         )
 
+    def test_hindi_combining_marks_are_preserved_in_error_metrics(self):
+        # Devanagari virama and vowel signs are Unicode combining marks.
+        self.assertGreater(
+            voice_acceptance.character_error_rate("नमस्ते", "नमसत"),
+            0.0,
+        )
+        self.assertEqual(
+            voice_acceptance.word_error_rate("नमस्ते", "नमसत"),
+            1.0,
+        )
+
+    def test_unicode_normalization_handles_canonically_equivalent_text(self):
+        composed = "क़"
+        decomposed = "क\\u093c"
+        self.assertEqual(
+            voice_acceptance.character_error_rate(composed, decomposed),
+            0.0,
+        )
+
     def test_empty_reference_disables_error_rate(self):
         self.assertIsNone(voice_acceptance.word_error_rate("", "some transcript"))
         self.assertIsNone(voice_acceptance.character_error_rate("", "some transcript"))
