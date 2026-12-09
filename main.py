@@ -565,7 +565,7 @@ class ViceApp:
         self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
         tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
-        tk.Label(engine_card, text="STT  ·  Faster-Whisper (primary) / Vosk (fallback)\\nTTS  ·  Piper (primary) / Windows TTS (fallback)",
+        tk.Label(engine_card, text="STT  ·  Faster-Whisper (primary) / Vosk (fallback)\\nKWS  ·  Sherpa-ONNX (primary) / Vosk (fallback)\\nTTS  ·  Piper (primary) / Windows TTS (fallback)",
                  bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
                  justify="left").pack(anchor="w", padx=10, pady=(0, 9))
 
