@@ -188,21 +188,23 @@ def install_qwen() -> bool:
     torch_requirements = Path(__file__).resolve().parent / "qwen-asr-torch-requirements.txt"
     _run([str(python), "-m", "pip", "install", "--upgrade", "pip"], timeout=600)
 
-    # Prefer the CUDA 12.8 wheel. If the wheel index is unavailable, use the
-    # official CPU wheel index; the worker also falls back to CPU at runtime.
+    # Prefer CUDA 12.8, but verify that the installed torch runtime imports.
+    # A wheel can install successfully while its native DLLs still fail to load.
     try:
         _run([
             str(python), "-m", "pip", "install",
             "--index-url", "https://download.pytorch.org/whl/cu128",
             "-r", str(torch_requirements),
         ])
-    except subprocess.CalledProcessError:
-        print("CUDA 12.8 PyTorch install failed; trying the official CPU wheel.")
+        _run([str(python), "-c", "import torch; print(torch.__version__)"], timeout=180)
+    except (subprocess.CalledProcessError, OSError):
+        print("CUDA 12.8 PyTorch install/import failed; force-reinstalling the official CPU wheel.")
         _run([
             str(python), "-m", "pip", "install", "--force-reinstall",
             "--index-url", "https://download.pytorch.org/whl/cpu",
             "-r", str(torch_requirements),
         ])
+        _run([str(python), "-c", "import torch; print(torch.__version__)"], timeout=180)
 
     _run([str(python), "-m", "pip", "install", "-r", str(requirements)], timeout=1800)
     _run([str(python), "-m", "pip", "check"], timeout=600)
