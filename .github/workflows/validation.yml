@@ -261,7 +261,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Installed VICE import/config smoke failed." }
             & $py -m pip install -r requirements-test.txt -r security-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Test/security dependency installation failed." }
-            & $py -m pip install -r voice-requirements.txt
+            & $py -m pip install -r voice-requirements.txt -r voice-optional-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Voice dependency installation failed." }
             & $py -c "import sherpa_onnx; from pycaw.pycaw import AudioUtilities; print('Sherpa-ONNX/Pycaw voice runtime import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Voice runtime import smoke failed." }
