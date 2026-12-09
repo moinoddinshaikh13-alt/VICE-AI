@@ -10,7 +10,7 @@
 
 ## Installation
 
-Run `setup_voice_model.bat` after the normal VICE installation. It installs `voice-requirements.txt` (including the Windows Core Audio bridge and Sherpa-ONNX runtime), downloads the Vosk fallback model, and installs the Sherpa KWS model under `%LOCALAPPDATA%\\ViceAI\\models`. The KWS archive is SHA-256 verified and its model/keyword files are cached outside the application folder, so VICE updates do not download them again. If Sherpa model setup fails, Vosk remains available. If Core Audio support cannot initialize, VICE retains the host-API-qualified PortAudio selection path. Faster-Whisper downloads its selected model weights on first push-to-talk use.
+Run `setup_voice_model.bat` after the normal VICE installation. It installs `voice-requirements.txt` (including the Windows Core Audio bridge and Sherpa-ONNX runtime), downloads the Vosk fallback model, and installs the Sherpa KWS model under `%LOCALAPPDATA%\ViceAI\models`. The KWS archive is SHA-256 verified and its model/keyword files are cached outside the application folder, so VICE updates do not download them again. If Sherpa model setup fails, Vosk remains available. If Core Audio support cannot initialize, VICE retains the host-API-qualified PortAudio selection path. Faster-Whisper downloads its selected model weights on first push-to-talk use.
 
 Python 3.12 is recommended for the Windows CUDA/DLL configuration exercised on the target HP Victus. The app tries CUDA first when the required NVIDIA pip runtime DLLs are present, and falls back to CPU if CUDA initialization or inference fails. CPU fallback can be slower.
 
@@ -23,7 +23,7 @@ The following optional keys are in `config.json` and `config.example.json`:
 | `voice_recognition_engine` | `auto` | `auto`, `faster-whisper` or `vosk` |
 | `voice_model_size` | `small` | Faster-Whisper model size |
 | `voice_device` | `auto` | Try CUDA then CPU, or select CPU |
-| `voice_input_device` | `default` | Windows default input or a saved Core Audio endpoint selector | 
+| `voice_input_device` | `default` | Windows default input or a saved Core Audio endpoint selector |
 | `wake_word_model_path` | empty | Optional override for the local Sherpa keyword model folder |
 | `voice_compute_type` | `int8_float16` | CUDA compute type |
 | `voice_initial_prompt` | VICE command vocabulary | Helps recognize the VICE name and common desktop commands |
@@ -50,4 +50,4 @@ Run:
 
 Test push-to-talk and wake-word behavior separately. A correctly transcribed command or generated action plan does not prove that the requested application actually opened. Verify the action result and preserve the existing PolicyBroker approval path.
 
-The partial-result improvement does not turn Vosk into a dedicated neural wake-word detector. Accuracy still depends on the installed model, microphone, room noise and wake phrase pronunciation. Full target-Windows acceptance remains required.
+Sherpa-ONNX is the dedicated keyword-spotting path; Vosk is retained only as a compatibility fallback. A successful unit test proves model configuration and stream wiring, not acoustic accuracy. Measure false accepts, missed wake words, response latency, and headset reconnection on the target Windows laptop in quiet and noisy conditions before treating wake-word acceptance as complete.
