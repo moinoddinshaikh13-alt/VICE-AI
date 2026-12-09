@@ -17,7 +17,11 @@ class CoreAudioEndpointTests(unittest.TestCase):
         api.AudioUtilities = SimpleNamespace(
             GetAllDevices=lambda **kwargs: devices
         )
+        comtypes = ModuleType("comtypes")
+        comtypes.CoInitialize = lambda: None
+        comtypes.CoUninitialize = lambda: None
         return {
+            "comtypes": comtypes,
             "pycaw": root,
             "pycaw.constants": constants,
             "pycaw.pycaw": api,
@@ -93,6 +97,7 @@ class CoreAudioNotificationTests(unittest.TestCase):
         with patch.object(core_audio.os, "name", "nt"), patch.dict(
             sys.modules,
             {
+                "comtypes": ModuleType("comtypes"),
                 "pycaw": ModuleType("pycaw"),
                 "pycaw.callbacks": callbacks,
                 "pycaw.pycaw": api,
@@ -100,6 +105,8 @@ class CoreAudioNotificationTests(unittest.TestCase):
             },
         ):
             sys.modules["pycaw"].__path__ = []
+            sys.modules["comtypes"].CoInitialize = lambda: calls.append(("coinit",))
+            sys.modules["comtypes"].CoUninitialize = lambda: calls.append(("couninit",))
             monitor = core_audio.register_capture_device_notifications(
                 lambda: calls.append(("changed",))
             )
