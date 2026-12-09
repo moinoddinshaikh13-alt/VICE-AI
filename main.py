@@ -757,6 +757,12 @@ class ViceApp:
         self._audio_input_by_label = mapping
         configured = str(self.cfg.get("voice_input_device", "default") or "default")
         selected = next((label for label, selector in mapping.items() if selector == configured), None)
+        # Migrate older configs that stored only a friendly device name.
+        if selected is None:
+            selected = next(
+                (item["label"] for item in devices or [] if item["name"].casefold() == configured.casefold()),
+                None,
+            )
         if selected is None:
             selected = f"Unavailable — {configured}"
             labels.append(selected)
