@@ -31,7 +31,7 @@ Still required:
 Implemented in source with automated coverage:
 - Faster-Whisper is the active push-to-talk recognizer with variable-length adaptive RMS VAD, CUDA-to-CPU fallback and cached model loading.
 - Sherpa-ONNX open-vocabulary keyword spotting is the primary wake-word engine; Vosk is a compatibility fallback. The wake-word UI reports ACTIVE only after the audio stream opens.
-- Windows default capture now queries IMMDeviceEnumerator.GetDefaultAudioEndpoint (eCommunications, then eConsole), maps the IMMDevice endpoint ID to WASAPI via PaWasapi_GetIMMDevice when available, and uses a fail-closed unique-name fallback only for older PortAudio builds.
+- Windows default capture now queries IMMDeviceEnumerator.GetDefaultAudioEndpoint (eConsole, then eCommunications), maps the IMMDevice endpoint ID to WASAPI via PaWasapi_GetIMMDevice when available, and uses a fail-closed unique-name fallback only for older PortAudio builds.
 - Wake-word and push-to-talk share the same microphone resolver. Push-to-talk registers for Core Audio endpoint changes and reopens capture if the Windows default changes during recording.
 - Local queued TTS, Stop Speech and speech-completion handling.
 - Piper-first voice manager with Windows TTS fallback.
