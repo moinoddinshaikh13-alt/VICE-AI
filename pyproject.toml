@@ -1,6 +1,6 @@
 [project]
 name = "vice-ai"
-version = "0.78.0.dev0"
+version = "0.85.0.dev0"
 description = "Local-first Windows and Android personal assistant"
 requires-python = ">=3.11,<3.15"
 dependencies = [
