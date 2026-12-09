@@ -370,6 +370,13 @@ def _capture_speech_frames_silero(
             config, buffer_size_in_seconds=min(65.0, float(max_seconds) + 5.0)
         )
         vad_stream = vad.create_stream()
+        required_vad_methods = (
+            "is_ready", "process", "is_speech_detected", "empty", "pop", "flush"
+        )
+        if any(not callable(getattr(vad, name, None)) for name in required_vad_methods):
+            raise RuntimeError("Installed Sherpa-ONNX VAD API is incomplete.")
+        if not callable(getattr(vad_stream, "accept_waveform", None)):
+            raise RuntimeError("Sherpa-ONNX VAD stream cannot accept audio.")
     except Exception as exc:
         raise _SileroVADUnavailable(str(exc)) from exc
 
