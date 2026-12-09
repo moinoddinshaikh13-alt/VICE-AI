@@ -67,6 +67,29 @@ class ASRSetupSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unsafe"):
                 setup_asr_models._safe_extract(archive_path, Path(root) / "out")
 
+    def test_safe_extractor_rejects_drive_qualified_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            archive_path = Path(root) / "drive.tar.bz2"
+            with tarfile.open(archive_path, "w:bz2") as archive:
+                payload = b"outside"
+                member = tarfile.TarInfo("C:/outside.txt")
+                member.size = len(payload)
+                archive.addfile(member, io.BytesIO(payload))
+            with self.assertRaisesRegex(RuntimeError, "unsafe"):
+                setup_asr_models._safe_extract(archive_path, Path(root) / "out")
+
+    def test_model_download_retries_transient_network_errors(self):
+        with tempfile.TemporaryDirectory() as root:
+            destination = Path(root) / "model.tar.bz2"
+            response = io.BytesIO(b"verified")
+            with patch(
+                "setup_asr_models.urllib.request.urlopen",
+                side_effect=[OSError("temporary network failure"), response],
+            ) as open_url, patch("setup_asr_models.time.sleep"):
+                setup_asr_models._download("https://example.invalid/model", destination)
+            self.assertEqual(destination.read_bytes(), b"verified")
+            self.assertEqual(open_url.call_count, 2)
+
     def test_safe_extractor_accepts_regular_model_files(self):
         with tempfile.TemporaryDirectory() as root:
             archive_path = Path(root) / "safe.tar"
