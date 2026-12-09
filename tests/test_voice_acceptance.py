@@ -81,8 +81,22 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             language="hi",
             engines="parakeet",
         )
-        with self.assertRaisesRegex(RuntimeError, "requires --language en"):
+        with self.assertRaisesRegex(RuntimeError, "explicit supported language"):
             voice_acceptance.run_benchmark(args)
+
+    def test_parakeet_accepts_supported_non_english_language(self):
+        args = SimpleNamespace(
+            include_parakeet=True,
+            language="de",
+            engines="auto",
+            device=None,
+        )
+        with patch.object(
+            voice_acceptance, "_resolve_microphone",
+            side_effect=RuntimeError("microphone resolution reached"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "microphone resolution reached"):
+                voice_acceptance.run_benchmark(args)
 
 
 if __name__ == "__main__":
