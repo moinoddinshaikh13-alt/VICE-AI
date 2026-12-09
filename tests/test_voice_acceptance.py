@@ -1,0 +1,55 @@
+import importlib.util
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "voice_acceptance.py"
+SPEC = importlib.util.spec_from_file_location("vice_voice_acceptance", SCRIPT)
+voice_acceptance = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(voice_acceptance)
+
+
+class VoiceAcceptanceMetricsTests(unittest.TestCase):
+    def test_word_error_rate_is_zero_for_case_and_punctuation_only_differences(self):
+        self.assertEqual(
+            voice_acceptance.word_error_rate("Open Chrome", "open chrome."),
+            0.0,
+        )
+
+    def test_word_error_rate_counts_substitutions_and_deletions(self):
+        self.assertAlmostEqual(
+            voice_acceptance.word_error_rate("open chrome now", "open browser"),
+            2 / 3,
+        )
+
+    def test_character_error_rate_uses_normalised_text(self):
+        self.assertAlmostEqual(
+            voice_acceptance.character_error_rate("hello", "hallo!"),
+            1 / 5,
+        )
+
+    def test_empty_reference_disables_error_rate(self):
+        self.assertIsNone(voice_acceptance.word_error_rate("", "some transcript"))
+        self.assertIsNone(voice_acceptance.character_error_rate("", "some transcript"))
+
+    def test_parakeet_requires_english_before_microphone_access(self):
+        args = SimpleNamespace(
+            include_parakeet=True,
+            language="hi",
+            engines="auto",
+        )
+        with self.assertRaisesRegex(RuntimeError, "requires --language en"):
+            voice_acceptance.run_benchmark(args)
+
+    def test_explicit_parakeet_engine_rejects_hindi(self):
+        args = SimpleNamespace(
+            include_parakeet=False,
+            language="hi",
+            engines="parakeet",
+        )
+        with self.assertRaisesRegex(RuntimeError, "requires --language en"):
+            voice_acceptance.run_benchmark(args)
+
+
+if __name__ == "__main__":
+    unittest.main()
