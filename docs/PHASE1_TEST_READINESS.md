@@ -1,21 +1,30 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development branch: `feature/phase1-8-integrated-completion` (0.85.0-dev workstream); latest application/test commit: `0e3af459c25d18b0c255a6e983bd2f74bc68f15a`. Current branch state is tracked by [PR #15](https://github.com/moinoddinshaikh13-alt/VICE-AI).
+Current integrated development branch: feature/phase1-8-integrated-completion (0.85.0-dev workstream), tracked by PR #15. PR #15 remains open, draft and unmerged; main has not been modified.
 
-## CI gate — previous baseline passed; latest code validation pending
+## Current PR #15 validation boundary — 2026-12-10
 
-The latest previously verified full matrix [run #883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed **13/13 jobs** on the preceding commit `bc16e92219cc4fd8761e73548aaf61a802942d0a`. The current workflow-history reliability changes are being validated by push run [#900](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678545873) and PR run [#901](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678550670); both were queued when this document was refreshed. Earlier runs #768/#769 passed 13/13 on the earlier `617421a` code batch and remain historical evidence, not validation of the current HEAD.
+The last verified full matrix was PR run #1151, which passed 13/13 jobs on earlier commit a1ffd445. That result predates the current Core Audio, wake-word, ASR router, model installer, shared-environment and dependency-audit changes. The current PR HEAD must receive a fresh full matrix before it can be called green. Earlier run results remain historical evidence only.
 
-- The clean-install/package gate ran **435 regression tests** successfully on Windows Python 3.12 and exercised the installer in a disposable runner directory.
-- The package archive and SHA-256 sidecar were uploaded successfully.
-- The earlier runs #706/#707 failed on the preceding commit due to the stale version assertion; the assertion now reads the version from `VERSION.txt`, and runs #708/#709 passed.
-- Playwright DNS-pinned proxy source commit `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`: [push run #733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [PR run #734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) both completed with **13/13 jobs passed**.
-- Real SQLCipher migration, encrypted backup/restore, wrong-key rejection, key rotation and recovery exercised on disposable databases.
-- Encrypted backup integration verifies paired-device and request-nonce rows are removed while required table definitions remain.
-- Android Gradle debug APK build and JVM unit tests: passed.
-- Linux and Windows dependency audits and CycloneDX SBOM generation: passed; zero known vulnerability findings in both pip-audit reports.
-- Windows clean install-only smoke and Phase 1 source + APK package generation: passed.
-- Package archive and embedded SHA-256 sidecar independently verified; runtime data and credentials excluded.
+The current source includes:
+- Windows Core Audio default capture resolution (eConsole first, eCommunications fallback), exact IMMDevice-to-WASAPI endpoint-ID mapping through PortAudio where available, guarded unique-name fallback, and fail-closed ambiguous-device handling.
+- Shared microphone resolution and endpoint-change recovery for both wake-word capture and push-to-talk.
+- Sherpa-ONNX keyword spotting as the primary wake-word detector; Vosk is wake-word compatibility only and is not a full-sentence ASR fallback.
+- Qwen3-ASR 0.6B-HF in a persistent isolated Python 3.12 Transformers worker; NVIDIA Parakeet TDT 0.6B v3 int8 ONNX through sherpa-onnx; Faster-Whisper as the multilingual fallback.
+- Language-aware ASR routing. Windows Auto uses Qwen then Faster-Whisper; Parakeet remains explicitly selectable for supervised testing until its NeMo-TDT decoder passes target-device acceptance.
+- Optional setup_asr_models.bat with pinned Qwen revision, Parakeet SHA-256 validation, safe extraction and persistent LocalAppData model caches.
+- Local DICTATE mode that copies the exact transcript to the clipboard; global hotkey dictation and automatic text insertion are not implemented.
+
+The large ASR models are not committed to the repository. They must be installed on the target PC with setup_asr_models.bat. Model quality, end-to-end latency, GPU/RAM use and coexistence with Ollama have not yet been accepted on the HP Victus.
+
+## CI gate — current HEAD pending
+
+- The previous full matrix run #1151 passed 13/13 jobs on a1ffd445.
+- Subsequent commits added the Core Audio endpoint resolver, Qwen/Parakeet providers and installers, new regression tests, isolated dependency audits and documentation. The previous green run does not validate these changes.
+- A fresh run must pass Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android debug build/tests, dependency audits/SBOMs and Windows clean-install/package smoke.
+- The current branch is two commits behind main. The main-side commits add then remove the same temporary test file; the final trees appear to have no net source-file difference, but branch history still requires reconciliation before merge review.
+- No merge to main has been performed or authorized.
+
 
 ## Implemented in source
 
