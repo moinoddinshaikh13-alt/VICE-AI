@@ -8,6 +8,14 @@ import setup_vad_model
 
 
 class SileroVADSetupTests(unittest.TestCase):
+    def test_upstream_vad_artifact_is_pinned(self):
+        self.assertEqual(setup_vad_model.MODEL_SIZE, 643854)
+        self.assertEqual(
+            setup_vad_model.MODEL_SHA256,
+            "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+        )
+        self.assertTrue(setup_vad_model.MODEL_URL.endswith("/silero_vad.onnx"))
+
     def test_model_integrity_check_validates_size_and_sha256(self):
         payload = b"silero-vad-test"
         with tempfile.TemporaryDirectory() as root:
