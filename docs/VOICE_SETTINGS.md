@@ -47,11 +47,12 @@ Windows voices are discovered dynamically from the PC rather than bundled with V
 - Selecting Hindi, Malayalam, Marathi or Telugu sets the response language to match; selecting an English/system voice returns the language preference to Auto.
 - Optional Piper voice installation requires an explicit user action; no voice model is downloaded silently.
 - The ASR router integrates Qwen3-ASR 0.6B, Parakeet TDT 0.6B v3 and Faster-Whisper. Windows Auto uses Qwen then Faster-Whisper; Parakeet is available for explicit testing until NeMo-TDT passes target-device acceptance. Sherpa-ONNX is the primary wake-word detector, with Vosk retained as a wake-word compatibility fallback. Wake-word listening remains opt-in; Stop Speech and auto-speak flows remain in place.
+- Push-to-talk and DICTATE use Sherpa-ONNX Silero VAD when the pinned ONNX model is installed, with an RMS speech-start guard and adaptive RMS fallback when the model/runtime is unavailable.
 
 ### Known limits and acceptance work
 - Piper's Indian catalogue entries are Hindi voices, not Indian-English accent voices. The UI can also expose an Indian-English Windows voice if one is installed, but does not fabricate one.
 - Delivery presets adjust pacing and synthesis variation; they are not emotional voice cloning. Pitch adjustment is not exposed because the current Piper and Windows TTS integration does not provide a reliable cross-engine pitch control.
-- Run setup_voice_model.bat first on the target Windows PC to install the shared Sherpa-ONNX runtime and wake-word model; then run setup_asr_models.bat to install Qwen3-ASR and Parakeet into persistent model caches. Qwen uses an isolated Python 3.12 environment. Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
+- Run setup_voice_model.bat first on the target Windows PC to install the shared Sherpa-ONNX runtime, wake-word model and optional Silero VAD model; then run setup_asr_models.bat to install Qwen3-ASR and Parakeet into persistent model caches. Qwen uses an isolated Python 3.12 environment. Faster-Whisper streaming STT and Android voice assistant/TTS are not implemented by this increment.
 - Vosk and Windows TTS setup remain independent; Piper is installed from piper-requirements.txt only if you opt in. The setup downloads six starter voices and continues with Windows TTS if Piper installation or a voice download fails.
 - After Piper is installed, choose any additional Indian-language profile in Voice Settings and use Preview or Use Voice to download that model on demand.
 - To add Piper later, run setup_voice_model.bat again and opt in, or install piper-requirements.txt in VICE's virtual environment. Then use Preview or Use Voice to download an individual catalogue model.
