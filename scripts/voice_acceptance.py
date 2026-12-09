@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 import wave
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,10 +21,15 @@ DEFAULT_ENGINES = ("auto", "qwen3-asr", "faster-whisper")
 
 
 def _normalise_text(value: str) -> str:
-    value = str(value or "").casefold()
-    value = re.sub(r"[^\w\s']", " ", value, flags=re.UNICODE)
+    value = unicodedata.normalize("NFC", str(value or "").casefold())
+    # Python's \\w excludes Unicode combining marks (Mn/Mc/Me). Those marks
+    # carry essential spelling information in Devanagari and other scripts.
+    value = "".join(
+        char if (char.isalnum() or char.isspace() or char == "'"
+                 or unicodedata.category(char).startswith("M")) else " "
+        for char in value
+    )
     return " ".join(value.split())
-
 
 def _edit_distance(left, right) -> int:
     previous = list(range(len(right) + 1))
