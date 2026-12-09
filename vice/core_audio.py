@@ -17,6 +17,98 @@ class CoreAudioUnavailable(RuntimeError):
     """Raised when Windows Core Audio endpoint enumeration is unavailable."""
 
 
+def _endpoint_record(device) -> dict | None:
+    """Copy endpoint identity and display properties while its COM apartment is active."""
+    name = str(device.FriendlyName or "").strip()
+    endpoint_id = str(device.id or "").strip()
+    if not name or not endpoint_id:
+        return None
+    properties = getattr(device, "properties", {}) or {}
+    stable_id = properties.get(_STABLE_ID_PROPERTY)
+    if not stable_id:
+        stable_id = next(
+            (
+                value for key, value in properties.items()
+                if str(key).strip().upper() == _STABLE_ID_PROPERTY
+            ),
+            None,
+        )
+    stable_id = str(stable_id).strip() if stable_id else ""
+    identity_kind = "stable" if stable_id else "endpoint"
+    identity_value = stable_id if stable_id else endpoint_id
+    return {
+        "name": name,
+        "endpoint_id": endpoint_id,
+        "stable_id": stable_id or None,
+        "identity_kind": identity_kind,
+        "selector": f"coreaudio-{identity_kind}:{identity_value}",
+    }
+
+
+def get_default_capture_endpoint() -> dict | None:
+    """Resolve Windows' actual default capture endpoint through IMMDeviceEnumerator.
+
+    Voice communications use eCommunications first. eConsole is the fallback
+    role. eMultimedia is deliberately not used for WASAPI stream routing.
+    Returns None only when Core Audio support is unavailable or not on Windows.
+    """
+    if os.name != "nt":
+        return None
+    try:
+        import comtypes
+        from pycaw.constants import EDataFlow, ERole
+        from pycaw.pycaw import AudioUtilities
+    except ImportError:
+        # Pycaw/comtypes are optional; callers may retain the PortAudio default.
+        return None
+
+    initialized = False
+    enumerator = None
+    raw_endpoint = None
+    wrapped_device = None
+    errors = []
+    try:
+        comtypes.CoInitialize()
+        initialized = True
+        enumerator = AudioUtilities.GetDeviceEnumerator()
+        roles = (
+            ("eCommunications", ERole.eCommunications.value),
+            ("eConsole", ERole.eConsole.value),
+        )
+        for role_name, role_value in roles:
+            try:
+                raw_endpoint = enumerator.GetDefaultAudioEndpoint(
+                    EDataFlow.eCapture.value, role_value
+                )
+                if raw_endpoint is None:
+                    continue
+                wrapped_device = AudioUtilities.CreateDevice(raw_endpoint)
+                record = _endpoint_record(wrapped_device) if wrapped_device else None
+                if record is not None:
+                    record["default_role"] = role_name
+                    return record
+            except Exception as exc:
+                errors.append(f"{role_name}: {exc}")
+            finally:
+                # Release each IMMDevice wrapper before trying another role.
+                wrapped_device = None
+                raw_endpoint = None
+        detail = "; ".join(errors) if errors else "Windows returned no default capture endpoint."
+        raise CoreAudioUnavailable(f"Could not resolve the Windows default microphone: {detail}")
+    except CoreAudioUnavailable:
+        raise
+    except Exception as exc:
+        raise CoreAudioUnavailable(
+            f"Windows default capture endpoint lookup failed: {exc}"
+        ) from exc
+    finally:
+        wrapped_device = None
+        raw_endpoint = None
+        enumerator = None
+        if initialized:
+            comtypes.CoUninitialize()
+
+
 def enumerate_capture_endpoints() -> list[dict]:
     """Return active Windows capture endpoints and opaque identity selectors."""
     if os.name != "nt":
@@ -35,34 +127,12 @@ def enumerate_capture_endpoints() -> list[dict]:
             data_flow=EDataFlow.eCapture.value,
             device_state=DEVICE_STATE.ACTIVE.value,
         ) or []
-        endpoints = []
         # Read COM-backed properties before leaving the initialized apartment.
-        for device in devices:
-            name = str(device.FriendlyName or "").strip()
-            endpoint_id = str(device.id or "").strip()
-            if not name or not endpoint_id:
-                continue
-            properties = getattr(device, "properties", {}) or {}
-            stable_id = properties.get(_STABLE_ID_PROPERTY)
-            if not stable_id:
-                stable_id = next(
-                    (
-                        value for key, value in properties.items()
-                        if str(key).strip().upper() == _STABLE_ID_PROPERTY
-                    ),
-                    None,
-                )
-            stable_id = str(stable_id).strip() if stable_id else ""
-            identity_kind = "stable" if stable_id else "endpoint"
-            identity_value = stable_id if stable_id else endpoint_id
-            endpoints.append({
-                "name": name,
-                "endpoint_id": endpoint_id,
-                "stable_id": stable_id or None,
-                "identity_kind": identity_kind,
-                "selector": f"coreaudio-{identity_kind}:{identity_value}",
-            })
-        return endpoints
+        return [
+            record
+            for device in devices
+            if (record := _endpoint_record(device)) is not None
+        ]
     except Exception as exc:
         raise CoreAudioUnavailable(f"Windows Core Audio enumeration failed: {exc}") from exc
     finally:
