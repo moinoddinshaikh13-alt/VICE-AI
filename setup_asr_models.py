@@ -111,7 +111,7 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
             path = PurePosixPath(member.name.replace("\\", "/"))
             if (
                 path.is_absolute()
-                or any(part in {"..", ""} or ":" in part or "\\x00" in part for part in path.parts)
+                or any(part in {"..", ""} or ":" in part for part in path.parts)
                 or member.issym()
                 or member.islnk()
                 or member.isdev()
