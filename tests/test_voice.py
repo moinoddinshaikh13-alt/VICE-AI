@@ -4,7 +4,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vice.voice import inspect_voice_setup, list_input_devices, resolve_input_device, VoiceUnavailable
+from vice.voice import (
+    _vosk_supports_language, inspect_voice_setup, list_input_devices,
+    resolve_input_device, VoiceUnavailable,
+)
 
 
 class VoiceReadinessTests(unittest.TestCase):
@@ -117,6 +120,14 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertEqual(len(devices), 2)
         self.assertEqual(devices[1]["selector"], "Windows WASAPI::Microphone Array")
         self.assertIn("Windows WASAPI", devices[1]["label"])
+
+    def test_vosk_fallback_is_restricted_to_explicit_english(self):
+        self.assertTrue(_vosk_supports_language("en"))
+        self.assertTrue(_vosk_supports_language("English"))
+        self.assertTrue(_vosk_supports_language("en-US"))
+        self.assertFalse(_vosk_supports_language("auto"))
+        self.assertFalse(_vosk_supports_language("hi"))
+        self.assertFalse(_vosk_supports_language("mr"))
 
     def test_default_microphone_selector_keeps_system_default(self):
         self.assertIsNone(resolve_input_device(SimpleNamespace(), "default"))
