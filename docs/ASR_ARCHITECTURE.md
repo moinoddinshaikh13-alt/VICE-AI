@@ -47,3 +47,8 @@ For Auto language detection, Qwen is the recognizer that can identify a language
 11. On Windows, explicitly select Parakeet with a known English test clip and verify that the pinned sherpa-onnx runtime returns a correct non-empty transcript before enabling it in Auto mode.
 
 Automated tests cover deterministic routing and language guards; they cannot prove acoustic accuracy or target-device performance. Do not call the voice subsystem production-ready until CI and the physical acceptance checks pass.
+
+
+### Target-PC benchmark
+
+Run `python scripts/voice_acceptance.py` after both setup scripts. The tool records one local microphone sample and runs each selected ASR provider against identical audio, reports latency/real-time factor and optional WER/CER against `--reference`, captures the resolved Core Audio/PortAudio device identity, and records optional `nvidia-smi`/`ollama ps` context. It saves a JSON report under `%LOCALAPPDATA%\\ViceAI\\diagnostics`; raw audio is only saved with `--save-audio`.
