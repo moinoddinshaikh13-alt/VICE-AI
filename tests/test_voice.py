@@ -65,7 +65,7 @@ class VoiceReadinessTests(unittest.TestCase):
         )
         endpoint = {"name": "Vice Headset Microphone", "endpoint_id": "endpoint-1"}
         with patch("vice.core_audio.get_default_capture_endpoint", return_value=endpoint):
-            with self.assertRaisesRegex(VoiceUnavailable, "WASAPI capture devices"):
+            with self.assertRaisesRegex(VoiceUnavailable, "WASAPI capture device"):
                 resolve_input_device(fake_audio, "default")
 
     def test_core_audio_stable_selector_maps_to_unique_wasapi_device(self):
