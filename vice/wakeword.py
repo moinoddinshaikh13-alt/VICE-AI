@@ -121,19 +121,17 @@ class WakeWordListener:
                 import sherpa_onnx
             except ImportError:
                 sherpa_ready = False
-        if not sherpa_ready and not vosk_ready:
-            raise WakeWordUnavailable(
-                "No complete offline wake-word model is installed. Run setup_voice_model.bat."
-            )
-        if not sherpa_ready:
+        Model = KaldiRecognizer = None
+        if vosk_ready:
             try:
                 from vosk import Model, KaldiRecognizer
-            except ImportError as exc:
-                raise WakeWordUnavailable(
-                    "Neither sherpa-onnx nor the Vosk fallback is installed. Run setup_voice_model.bat."
-                ) from exc
-        else:
-            Model = KaldiRecognizer = None
+            except ImportError:
+                vosk_ready = False
+        if not sherpa_ready and not vosk_ready:
+            raise WakeWordUnavailable(
+                "Neither a complete Sherpa KWS model nor the Vosk fallback is available. "
+                "Run setup_voice_model.bat."
+            )
 
         self._stop.clear()
         self._triggered.clear()
@@ -160,6 +158,8 @@ class WakeWordListener:
 
                 if detector_mode == "vosk":
                     model = Model(str(self.model_path))
+                else:
+                    import numpy as np
 
                 try:
                     from .core_audio import register_capture_device_notifications
@@ -200,7 +200,6 @@ class WakeWordListener:
                                 data, _overflowed = stream.read(4000)
                                 audio_bytes = bytes(data)
                                 if detector_mode == "sherpa":
-                                    import numpy as np
                                     samples = (
                                         np.frombuffer(audio_bytes, dtype=np.int16)
                                         .astype(np.float32) / 32768.0
