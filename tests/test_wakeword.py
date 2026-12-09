@@ -92,6 +92,8 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
             fake_numpy.float32 = object()
             fake_numpy.frombuffer = lambda _data, dtype=None: FakeSamples()
             woke = threading.Event()
+            ready = threading.Event()
+            errors = []
             listener = WakeWordListener(
                 str(Path(root) / "missing-vosk"),
                 keyword_model_path=str(model),
@@ -104,9 +106,22 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                     "numpy": fake_numpy,
                 },
             ):
-                listener.start(woke.set)
-                self.assertTrue(woke.wait(3))
-                listener.stop()
+                try:
+                    listener.start(
+                        woke.set,
+                        on_error=errors.append,
+                        on_ready=ready.set,
+                    )
+                    self.assertTrue(
+                        ready.wait(3),
+                        f"Wake-word listener did not become ready; errors: {errors!r}",
+                    )
+                    self.assertTrue(
+                        woke.wait(3),
+                        f"Sherpa listener became ready but did not detect the fake wake word; errors: {errors!r}",
+                    )
+                finally:
+                    listener.stop()
 
     def test_listener_can_start_with_kws_model_even_without_vosk_files(self):
         with tempfile.TemporaryDirectory() as root:
