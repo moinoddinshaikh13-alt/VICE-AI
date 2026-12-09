@@ -434,6 +434,11 @@ def transcribe_audio(
             raise ASRUnavailable("Qwen3-ASR returned an empty or unusable transcript.")
         return result
     if selected == "parakeet":
+        if language_code is None:
+            raise ASRUnavailable(
+                "Parakeet requires an explicitly selected supported language, such as English. "
+                "It cannot safely auto-detect Hindi or Hinglish."
+            )
         if language_code and language_code not in PARAKEET_LANGUAGES:
             raise ASRUnavailable(
                 f"Parakeet TDT v3 does not support '{language_code}'. It is limited to its listed European languages."
@@ -447,6 +452,7 @@ def transcribe_audio(
 
     qwen_result = None
     qwen_error = None
+    parakeet_error = None
     if language_code is None or language_code in QWEN_LANGUAGES:
         try:
             qwen_result = _QWEN_WORKER.transcribe(
@@ -465,6 +471,7 @@ def transcribe_audio(
             if _usable_transcript(result.text, audio):
                 return result
         except ASRUnavailable as exc:
+            parakeet_error = str(exc)
             logger.info("Parakeet unavailable; using Faster-Whisper fallback: %s", exc)
 
     try:
@@ -480,5 +487,7 @@ def transcribe_audio(
         details = []
         if qwen_error:
             details.append(f"Qwen3-ASR: {qwen_error}")
+        if parakeet_error:
+            details.append(f"Parakeet: {parakeet_error}")
         details.append(f"Faster-Whisper: {exc}")
         raise ASRUnavailable("All eligible local ASR engines failed. " + " | ".join(details)) from exc
