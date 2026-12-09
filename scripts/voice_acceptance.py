@@ -22,7 +22,7 @@ DEFAULT_ENGINES = ("auto", "qwen3-asr", "faster-whisper")
 
 def _normalise_text(value: str) -> str:
     value = unicodedata.normalize("NFC", str(value or "").casefold())
-    # Python's \\w excludes Unicode combining marks (Mn/Mc/Me). Those marks
+    # Python's \w excludes Unicode combining marks (Mn/Mc/Me). Those marks
     # carry essential spelling information in Devanagari and other scripts.
     value = "".join(
         char if (char.isalnum() or char.isspace() or char == "'"
