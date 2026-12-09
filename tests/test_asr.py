@@ -1,5 +1,10 @@
+import tempfile
 import unittest
+import wave
 from array import array
+from pathlib import Path
+from queue import Queue
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from vice.asr import (
@@ -7,8 +12,10 @@ from vice.asr import (
     ASRUnavailable,
     PARAKEET_LANGUAGES,
     QWEN_LANGUAGES,
+    _QwenASRWorker,
     _language_code,
     _usable_transcript,
+    _write_audio_wav,
     transcribe_audio,
 )
 
@@ -158,6 +165,41 @@ class ASRRoutingTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ASRUnavailable, "All eligible local ASR engines failed"):
                 transcribe_audio(self.audio, engine="auto", language="hi")
+
+
+class ASRWorkerTransportTests(unittest.TestCase):
+    def test_qwen_worker_reader_keeps_responses_in_its_process_queue(self):
+        worker = _QwenASRWorker()
+        old_queue = Queue()
+        new_queue = Queue()
+        worker._responses = new_queue
+
+        class FakeStdout:
+            def __init__(self):
+                self.lines = iter(['{"ready": true}\n', ""])
+
+            def readline(self):
+                return next(self.lines)
+
+        worker._read_responses(SimpleNamespace(stdout=FakeStdout()), old_queue)
+        self.assertTrue(old_queue.get_nowait()["ready"])
+        self.assertIn("exited", old_queue.get_nowait()["error"])
+        self.assertTrue(new_queue.empty())
+
+    def test_qwen_audio_transport_is_mono_16khz_pcm_and_uses_temp_cache(self):
+        with tempfile.TemporaryDirectory() as root, patch(
+            "vice.asr._data_root", return_value=Path(root)
+        ):
+            path = _write_audio_wav(array("h", [123, -123] * 100))
+            try:
+                with wave.open(str(path), "rb") as audio:
+                    self.assertEqual(audio.getnchannels(), 1)
+                    self.assertEqual(audio.getsampwidth(), 2)
+                    self.assertEqual(audio.getframerate(), 16000)
+                    self.assertEqual(audio.getnframes(), 200)
+            finally:
+                path.unlink(missing_ok=True)
+
 
 
 if __name__ == "__main__":
