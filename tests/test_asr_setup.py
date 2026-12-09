@@ -75,6 +75,28 @@ class ASRSetupSafetyTests(unittest.TestCase):
             (model / "model.safetensors").write_bytes(b"weights")
             self.assertTrue(setup_asr_models._qwen_ready(model))
 
+    def test_parakeet_readiness_requires_all_model_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root)
+            for name in setup_asr_models.PARAKEET_REQUIRED_FILES[:-1]:
+                (model / name).write_bytes(b"model")
+            self.assertFalse(setup_asr_models._parakeet_ready(model))
+            (model / "tokens.txt").write_text("token 0\\n", encoding="utf-8")
+            self.assertTrue(setup_asr_models._parakeet_ready(model))
+
+    def test_parakeet_install_reuses_complete_cached_model_without_download(self):
+        with tempfile.TemporaryDirectory() as root:
+            root_path = Path(root)
+            model = root_path / "models" / setup_asr_models.PARAKEET_MODEL_NAME
+            model.mkdir(parents=True)
+            for name in setup_asr_models.PARAKEET_REQUIRED_FILES:
+                (model / name).write_bytes(b"cached")
+            with patch.object(setup_asr_models, "_data_root", return_value=root_path), patch.object(
+                setup_asr_models, "_download"
+            ) as download:
+                self.assertTrue(setup_asr_models.install_parakeet())
+            download.assert_not_called()
+
     def test_all_cli_option_installs_both_models(self):
         with patch.object(sys, "argv", ["setup_asr_models.py", "--all"]), patch.object(
             setup_asr_models, "install_qwen", return_value=True
