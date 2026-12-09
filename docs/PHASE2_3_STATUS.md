@@ -47,11 +47,11 @@ Still required:
 - Verify “open notepad”, “open settings”, “open VICE settings” and “open recycle bin” on the target PC. Plain “open settings” now means Windows Settings; the explicit “open VICE settings” phrase opens VICE's internal settings drawer.
 - Test Sherpa wake-word false triggers/accuracy, adaptive VAD start/end detection, speech interruption, barge-in, default microphone switching, selected-device disconnect/reconnect and recovery. Test common spelling/transcription errors and partially recognized application names.
 - Validate multilingual recognition and mixed-language behavior.
-- Faster-Whisper push-to-talk adapter is implemented; Qwen3-ASR and Parakeet are not yet integrated. Continuous streaming STT, streaming turn-taking and barge-in remain future work.
+- Qwen3-ASR 0.6B and Parakeet TDT 0.6B v3 providers are integrated behind the local ASR router, with Faster-Whisper as the multilingual fallback. Windows Auto uses Qwen then Faster-Whisper; Parakeet remains explicit/manual until NeMo-TDT passes target-device acceptance. Continuous streaming STT, streaming turn-taking and barge-in remain future work.
 
 ## CI evidence
 
-The last verified full PR matrix was run #1151 on commit \`a1ffd445\` and passed 13/13 jobs. The current PR #15 HEAD includes subsequent voice, Core Audio, Vosk model-validation, version-metadata and regression-test changes. Those commits require a fresh workflow run; the previous green run does not validate the current HEAD. CI evidence must be recorded against the exact commit being reviewed.
+The last verified full PR matrix was run #1151 on commit `a1ffd445` and passed 13/13 jobs. The current PR #15 HEAD includes subsequent voice, Core Audio, Vosk model-validation, version-metadata and regression-test changes. Those commits require a fresh workflow run; the previous green run does not validate the current HEAD. CI evidence must be recorded against the exact commit being reviewed.
 ## Acceptance rule
 
 Do not mark either phase complete until the automated verification script and all applicable live-device checks in `docs/PHASE2_3_ACCEPTANCE.md` pass. Record unavailable voices or unsupported hardware honestly; do not count a source-level implementation as a successful hardware test.
