@@ -58,7 +58,7 @@ class WakeWordListener:
         if self.wake_word != "vice":
             raise ValueError("VICE wake phrase is fixed to 'vice' in this release.")
 
-    def start(self, on_wake, on_error=None, on_ready=None):
+    def start(self, on_wake, on_error=None, on_ready=None, on_reconnecting=None):
         if self._thread and self._thread.is_alive():
             return
         required = (self.model_path / "am" / "final.mdl", self.model_path / "conf" / "model.conf", self.model_path / "graph" / "words.txt")
@@ -75,52 +75,108 @@ class WakeWordListener:
         self.listening = False
 
         def worker():
+            monitor = None
+            device_changed = threading.Event()
             try:
                 model = Model(str(self.model_path))
-                recognizer = KaldiRecognizer(model, self.sample_rate)
-                recognizer.SetWords(True)
-                selected_input = resolve_input_device(sd, self.input_device)
-                with sd.RawInputStream(samplerate=self.sample_rate, blocksize=8000,
-                                       dtype="int16", channels=1, device=selected_input) as stream:
-                    partial_candidate = ""
-                    partial_matches = 0
-                    self.listening = True
-                    if on_ready:
-                        on_ready()
-                    while not self._stop.is_set() and not self._triggered.is_set():
-                        data, _overflowed = stream.read(4000)
-                        audio_bytes = bytes(data)
-                        if recognizer.AcceptWaveform(audio_bytes):
-                            detected = _has_wake_word(recognizer.Result(), self.wake_word)
+                try:
+                    from .core_audio import register_capture_device_notifications
+                    monitor = register_capture_device_notifications(device_changed.set)
+                except Exception:
+                    monitor = None
+
+                retry_count = 0
+                while not self._stop.is_set() and not self._triggered.is_set():
+                    try:
+                        selected_input = resolve_input_device(sd, self.input_device)
+                        recognizer = KaldiRecognizer(model, self.sample_rate)
+                        recognizer.SetWords(True)
+                        with sd.RawInputStream(
+                            samplerate=self.sample_rate,
+                            blocksize=8000,
+                            dtype="int16",
+                            channels=1,
+                            device=selected_input,
+                        ) as stream:
+                            retry_count = 0
+                            self.listening = True
+                            if on_ready:
+                                on_ready()
                             partial_candidate = ""
                             partial_matches = 0
-                        else:
-                            partial_result = recognizer.PartialResult()
-                            try:
-                                partial_payload = json.loads(partial_result or "{}")
-                                partial_text = str(partial_payload.get("partial") or "").strip().lower()
-                            except (TypeError, ValueError):
-                                partial_text = ""
-                            if _has_wake_word(partial_result, self.wake_word):
-                                if partial_text == partial_candidate:
-                                    partial_matches += 1
+                            while (
+                                not self._stop.is_set()
+                                and not self._triggered.is_set()
+                                and not device_changed.is_set()
+                            ):
+                                data, _overflowed = stream.read(4000)
+                                audio_bytes = bytes(data)
+                                if recognizer.AcceptWaveform(audio_bytes):
+                                    detected = _has_wake_word(
+                                        recognizer.Result(), self.wake_word
+                                    )
+                                    partial_candidate = ""
+                                    partial_matches = 0
                                 else:
-                                    partial_candidate = partial_text
-                                    partial_matches = 1
-                            else:
-                                partial_candidate = ""
-                                partial_matches = 0
-                            detected = partial_matches >= 3
-                        if detected:
-                            self._triggered.set()
-                            self._stop.set()
-                            on_wake()
+                                    partial_result = recognizer.PartialResult()
+                                    try:
+                                        partial_payload = json.loads(partial_result or "{}")
+                                        partial_text = str(
+                                            partial_payload.get("partial") or ""
+                                        ).strip().lower()
+                                    except (TypeError, ValueError):
+                                        partial_text = ""
+                                    if _has_wake_word(partial_result, self.wake_word):
+                                        if partial_text == partial_candidate:
+                                            partial_matches += 1
+                                        else:
+                                            partial_candidate = partial_text
+                                            partial_matches = 1
+                                    else:
+                                        partial_candidate = ""
+                                        partial_matches = 0
+                                    detected = partial_matches >= 3
+                                if detected:
+                                    self._triggered.set()
+                                    self._stop.set()
+                                    on_wake()
+                                    break
+
+                        self.listening = False
+                        if self._stop.is_set() or self._triggered.is_set():
                             break
+                        if device_changed.is_set():
+                            device_changed.clear()
+                            retry_count = 0
+                            continue
+                        # An unexpected clean stream exit is treated like a
+                        # recoverable device interruption, never a silent stop.
+                        raise RuntimeError("The microphone stream ended unexpectedly.")
+                    except Exception as exc:
+                        self.listening = False
+                        if self._stop.is_set():
+                            break
+                        retry_count += 1
+                        if monitor is None or retry_count > 8:
+                            if on_error:
+                                on_error(str(exc))
+                            break
+                        if on_reconnecting:
+                            on_reconnecting(str(exc))
+                        # Keep the chosen endpoint; do not silently fall back to
+                        # the laptop microphone while a headset is disconnected.
+                        self._stop.wait(min(0.5 * retry_count, 2.0))
+                        device_changed.clear()
             except Exception as exc:
                 if not self._stop.is_set() and on_error:
                     on_error(str(exc))
             finally:
                 self.listening = False
+                if monitor is not None:
+                    try:
+                        monitor.close()
+                    except Exception:
+                        pass
 
         self._thread = threading.Thread(target=worker, name="VICE-WakeWord", daemon=True)
         self._thread.start()
