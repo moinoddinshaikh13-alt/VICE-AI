@@ -167,10 +167,7 @@ def _resolve_microphone(selector: str | None):
 
 
 def run_benchmark(args) -> dict:
-    from vice.asr import get_asr_status, transcribe_audio
-
-    if args.include_parakeet and args.language != "en":
-        raise RuntimeError("Parakeet benchmarking requires --language en; it does not support Hindi/Hinglish.")
+    from vice.asr import PARAKEET_LANGUAGES, _language_code, get_asr_status, transcribe_audio
 
     engines = list(dict.fromkeys(
         list(args.engines.split(",")) + (["parakeet"] if args.include_parakeet else [])
@@ -178,8 +175,14 @@ def run_benchmark(args) -> dict:
     engines = [engine.strip().casefold() for engine in engines if engine.strip()]
     if not engines:
         raise RuntimeError("Select at least one ASR engine.")
-    if "parakeet" in engines and args.language != "en":
-        raise RuntimeError("Parakeet benchmarking requires --language en; it does not support Hindi/Hinglish.")
+    if "parakeet" in engines:
+        language_code = _language_code(args.language)
+        if language_code not in PARAKEET_LANGUAGES:
+            supported = ", ".join(sorted(PARAKEET_LANGUAGES))
+            raise RuntimeError(
+                "Parakeet benchmarking requires an explicit supported language "
+                f"(for example en or de); Hindi/Hinglish are not supported. Supported codes: {supported}."
+            )
 
     device, device_info = _resolve_microphone(args.device)
     audio = _record_audio(device, args.duration)
@@ -285,7 +288,7 @@ def run_benchmark(args) -> dict:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--duration", type=float, default=8.0, help="microphone recording length in seconds")
-    parser.add_argument("--language", choices=("auto", "en", "hi"), default="auto")
+    parser.add_argument("--language", default="auto", help="language name/code (auto, en, hi, de, fr, etc.)")
     parser.add_argument("--engines", default=",".join(DEFAULT_ENGINES))
     parser.add_argument("--include-parakeet", action="store_true", help="also test Parakeet (English only)")
     parser.add_argument("--device", help="PortAudio index or host-API-qualified selector; default follows Windows Core Audio")
