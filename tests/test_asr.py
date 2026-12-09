@@ -120,7 +120,7 @@ class ASRRoutingTests(unittest.TestCase):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",
             side_effect=ASRUnavailable("Qwen environment missing"),
-        ), patch(
+        ), patch("vice.asr.PARAKEET_AUTO_ENABLED", True), patch(
             "vice.asr._parakeet_transcribe",
             side_effect=ASRUnavailable("Parakeet model not installed"),
         ) as parakeet, patch(
