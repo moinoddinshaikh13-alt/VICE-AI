@@ -2822,6 +2822,7 @@ class ViceApp:
                 report = inspect_voice_setup(
                     str(model_path),
                     input_device=self.cfg.get("voice_input_device", "default"),
+                    keyword_model_path=self._get_keyword_model_path(),
                 )
                 lines = ["VICE VOICE READINESS", "=" * 22]
                 for item in report["checks"]:
@@ -4118,6 +4119,21 @@ New in 0.19.0:
         self.wake_enabled = True
         self._start_wakeword()
 
+    def _get_keyword_model_path(self):
+        pathlib = __import__("pathlib")
+        local_app_data = __import__("os").getenv("LOCALAPPDATA")
+        default_model = (
+            pathlib.Path(local_app_data) / "ViceAI" / "models"
+            / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+            if local_app_data else
+            pathlib.Path(__file__).resolve().parent / "models"
+            / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+        )
+        configured = pathlib.Path(self.cfg.get("wake_word_model_path") or default_model)
+        if not configured.is_absolute():
+            configured = pathlib.Path(__file__).resolve().parent / configured
+        return str(configured)
+
     def _start_wakeword(self):
         if not self.wake_enabled or self.wake_listener or self.busy or self.listening:
             return
@@ -4125,19 +4141,7 @@ New in 0.19.0:
         pathlib = __import__("pathlib")
         configured_model = pathlib.Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
         model_path = configured_model if configured_model.is_absolute() else pathlib.Path(__file__).resolve().parent / configured_model
-        local_app_data = __import__("os").getenv("LOCALAPPDATA")
-        default_keyword_model = (
-            pathlib.Path(local_app_data) / "ViceAI" / "models" / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
-            if local_app_data else
-            pathlib.Path(__file__).resolve().parent / "models" / "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
-        )
-        configured_keyword_model = pathlib.Path(
-            self.cfg.get("wake_word_model_path") or default_keyword_model
-        )
-        keyword_model_path = (
-            configured_keyword_model if configured_keyword_model.is_absolute()
-            else pathlib.Path(__file__).resolve().parent / configured_keyword_model
-        )
+        keyword_model_path = self._get_keyword_model_path()
         try:
             listener = WakeWordListener(
                 str(model_path), "vice",
