@@ -41,6 +41,11 @@ goto piper_done
 echo Piper installation skipped. Windows TTS remains available as a fallback.
 
 :piper_done
+echo.
+echo Preparing the offline open-vocabulary wake-word detector...
+".venv\Scripts\python.exe" setup_wakeword_model.py
+if errorlevel 1 echo Warning: Sherpa KWS setup failed. Vosk remains available as the wake-word fallback.
+
 set "MODEL_DIR=models\vosk-model-small-en-us-0.15"
 set "MODEL_ARCHIVE=models\vosk-model.zip"
 
