@@ -126,10 +126,42 @@ def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
         return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
 
 
+def list_input_devices(sd):
+    """List capture devices with host-API-qualified, index-independent selectors."""
+    try:
+        devices = sd.query_devices()
+    except Exception as exc:
+        raise VoiceUnavailable(f"Could not enumerate microphone devices: {exc}") from exc
+    results = []
+    seen = set()
+    for index, info in enumerate(devices):
+        if int(info.get("max_input_channels", 0)) < 1:
+            continue
+        name = str(info.get("name", "")).strip()
+        if not name:
+            continue
+        try:
+            host = str(sd.query_hostapis(info["hostapi"]).get("name", "Unknown audio API")).strip()
+        except Exception:
+            host = "Unknown audio API"
+        identity = (host.casefold(), name.casefold())
+        if identity in seen:
+            continue
+        seen.add(identity)
+        results.append({
+            "index": index,
+            "name": name,
+            "hostapi": host,
+            "selector": f"{host}::{name}",
+            "label": f"{name} — {host}",
+        })
+    return results
+
+
 def resolve_input_device(sd, selector=None):
-    """Resolve a configured microphone by exact name instead of volatile index."""
+    """Resolve default, legacy name/index, or a host-API-qualified microphone selector."""
     value = str(selector or "default").strip()
-    if not value or value.casefold() == "default":
+    if not value or value.casefold() in {"default", "windows default"}:
         return None
     try:
         devices = sd.query_devices()
@@ -140,28 +172,41 @@ def resolve_input_device(sd, selector=None):
         if index < 0 or index >= len(devices) or int(devices[index].get("max_input_channels", 0)) < 1:
             raise VoiceUnavailable(f"Configured microphone device index {index} is unavailable.")
         return index
+
+    requested_host = None
+    requested_name = value
+    if "::" in value:
+        requested_host, requested_name = value.split("::", 1)
+        requested_host = requested_host.strip().casefold()
+        requested_name = requested_name.strip()
+
     matches = []
     for index, info in enumerate(devices):
         if int(info.get("max_input_channels", 0)) < 1:
             continue
-        if str(info.get("name", "")).strip().casefold() == value.casefold():
-            host = ""
-            try:
-                host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
-            except Exception:
-                pass
+        if str(info.get("name", "")).strip().casefold() != requested_name.casefold():
+            continue
+        host = ""
+        try:
+            host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
+        except Exception:
+            pass
+        if requested_host is None or host.casefold() == requested_host:
             matches.append((index, host.casefold()))
     if not matches:
         names = list(dict.fromkeys(
-            str(info.get("name", "")) for info in devices
+            f"{info.get('name', '')} ({sd.query_hostapis(info['hostapi']).get('name', 'Unknown API')})"
+            for info in devices
             if int(info.get("max_input_channels", 0)) > 0
         ))
         raise VoiceUnavailable(
             f"Configured microphone '{value}' was not found. Available inputs: "
             + (", ".join(names) or "none")
         )
-    wasapi = [index for index, host in matches if "wasapi" in host]
-    return wasapi[0] if wasapi else matches[0][0]
+    if requested_host is None:
+        wasapi = [index for index, host in matches if "wasapi" in host]
+        return wasapi[0] if wasapi else matches[0][0]
+    return matches[0][0]
 
 
 def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
@@ -574,8 +619,8 @@ class SpeechController:
 
 
 
-def inspect_voice_setup(model_path: str):
-    """Return local readiness checks for Faster-Whisper/Vosk input and local TTS."""
+def inspect_voice_setup(model_path: str, input_device="default"):
+    """Return readiness checks for the configured microphone and local voice engines."""
     import importlib.util
 
     checks = []
@@ -618,9 +663,20 @@ def inspect_voice_setup(model_path: str):
     if modules["sounddevice"]:
         try:
             import sounddevice as sd
-            input_device = sd.query_devices(kind="input")
-            input_name = input_device.get("name", "Default input device")
-            add("Microphone device", True, f"Default input: {input_name}.")
+            selected_input = resolve_input_device(sd, input_device)
+            input_info = (
+                sd.query_devices(kind="input") if selected_input is None
+                else sd.query_devices(selected_input)
+            )
+            input_name = input_info.get("name", "Default input device")
+            host_name = ""
+            if selected_input is not None:
+                try:
+                    host_name = str(sd.query_hostapis(input_info["hostapi"]).get("name", ""))
+                except Exception:
+                    pass
+            label = f"{input_name} ({host_name})" if host_name else input_name
+            add("Microphone device", True, f"Configured input: {label}.")
         except Exception as exc:
             add("Microphone device", False, f"No usable default input device: {type(exc).__name__}: {exc}")
         try:
