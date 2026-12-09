@@ -11,6 +11,11 @@ from vice.voice import (
 
 
 class VoiceReadinessTests(unittest.TestCase):
+    def setUp(self):
+        patcher = patch("vice.core_audio.get_default_capture_endpoint", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_resolves_exact_microphone_name_and_prefers_wasapi(self):
         fake_audio = SimpleNamespace(
             query_devices=lambda: [
@@ -31,6 +36,24 @@ class VoiceReadinessTests(unittest.TestCase):
         )
         endpoint = {"name": "Vice Headset Microphone", "endpoint_id": "endpoint-1"}
         with patch("vice.core_audio.get_default_capture_endpoint", return_value=endpoint):
+            self.assertEqual(resolve_input_device(fake_audio, "default"), 1)
+
+    def test_default_input_prefers_exact_wasapi_endpoint_id_over_duplicate_names(self):
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Headset Microphone", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Headset Microphone", "max_input_channels": 1, "hostapi": 0},
+            ],
+            query_hostapis=lambda _index: {"name": "Windows WASAPI"},
+        )
+        endpoint = {
+            "name": "Headset Microphone",
+            "endpoint_id": "windows-default-endpoint",
+        }
+        with patch("vice.core_audio.get_default_capture_endpoint", return_value=endpoint), patch(
+            "vice.core_audio.get_wasapi_capture_endpoint_id",
+            side_effect=["other-endpoint", "windows-default-endpoint"],
+        ):
             self.assertEqual(resolve_input_device(fake_audio, "default"), 1)
 
     def test_default_input_refuses_non_wasapi_alias_for_core_audio_endpoint(self):
