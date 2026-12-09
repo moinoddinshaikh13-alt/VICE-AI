@@ -45,7 +45,7 @@ from vice.local_intents import resolve_local_query
 from vice.chat_formatting import markdown_segments
 from vice.conversation_context import trim_conversation_history, build_conversation_context
 from vice.model_router import select_model_for_request, should_use_think
-from vice.internal_commands import parse_internal_command
+from vice.internal_commands import parse_internal_command, resolve_settings_choice
 from vice.startup import (startup_status, enable_startup, disable_startup,
                           scheduler_worker_status, enable_scheduler_worker,
                           disable_scheduler_worker, start_scheduler_worker)
@@ -2003,15 +2003,15 @@ class ViceApp:
             return
         if getattr(self, "_pending_settings_target", False):
             self._pending_settings_target = False
-            choice = message.casefold()
-            if any(word in choice for word in ("windows", "system", "computer")):
+            choice = resolve_settings_choice(message)
+            if choice == "windows":
                 self.pending_user_request = "open Windows Settings"
                 self.busy = True
                 self._set_send_button_state("disabled")
                 self.status.set("Preparing Windows Settings launch…")
                 self._set_assistant_mode("thinking", "OPENING WINDOWS SETTINGS")
                 threading.Thread(target=self._ask_model, daemon=True).start()
-            elif any(word in choice for word in ("vice", "device", "panel", "app settings")):
+            elif choice == "vice":
                 self._handle_internal_command(parse_internal_command("open VICE settings"))
             else:
                 self._pending_settings_target = True
