@@ -30,6 +30,17 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             dev_manifest.write_text("pip-audit==2.10.2\n", encoding="utf-8")
             self.assertEqual(before_dev_change, dependency_fingerprint(root))
 
+            # Qwen's Transformers/PyTorch stack is installed in a separate
+            # persistent environment and must not rotate the shared VICE env.
+            qwen_manifest = root / "qwen-asr-requirements.txt"
+            qwen_manifest.write_text("transformers==5.18.0\n", encoding="utf-8")
+            torch_manifest = root / "qwen-asr-torch-requirements.txt"
+            torch_manifest.write_text("torch==2.11.0\n", encoding="utf-8")
+            before_asr_change = dependency_fingerprint(root)
+            qwen_manifest.write_text("transformers==5.18.1\n", encoding="utf-8")
+            torch_manifest.write_text("torch==2.11.1\n", encoding="utf-8")
+            self.assertEqual(before_asr_change, dependency_fingerprint(root))
+
     def test_environment_key_changes_when_dependency_manifest_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
