@@ -2014,8 +2014,11 @@ class ViceApp:
             elif choice == "vice":
                 self._handle_internal_command(parse_internal_command("open VICE settings"))
             else:
-                self._pending_settings_target = True
-                self._append("Vice", "Please choose VICE settings or Windows Settings.")
+                self._pending_settings_target = False
+                self._append(
+                    "Vice",
+                    "I didn't open anything. If you still want settings, reply VICE or Windows.",
+                )
             return
         voice_command = parse_voice_command(message)
         if voice_command:
