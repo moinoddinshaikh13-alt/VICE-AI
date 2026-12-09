@@ -22,7 +22,7 @@ _RENAMERS = (
 def resolve_settings_choice(reply: str):
     """Resolve the explicit VICE/Windows answer to an ambiguous settings prompt."""
     value = re.sub(r"[^a-z0-9 ]", " ", str(reply or "").casefold())
-    value = re.sub(r"\\s+", " ", value).strip()
+    value = re.sub(r"\s+", " ", value).strip()
     if value in {"windows", "windows settings", "system", "system settings", "the windows one"}:
         return "windows"
     if value in {
