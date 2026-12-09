@@ -40,6 +40,20 @@ class ASRLanguageTests(unittest.TestCase):
         self.assertFalse(_usable_transcript("yes yes yes yes yes yes yes yes", audio))
         self.assertTrue(_usable_transcript("please open Notepad", audio))
 
+    def test_transcript_guard_counts_pcm_bytes_as_samples_not_bytes(self):
+        # 320,000 bytes of mono int16 PCM is 10 seconds, not 20 seconds.
+        audio = bytes(320_000)
+        transcript = " ".join(f"word{index}" for index in range(150))
+        self.assertFalse(_usable_transcript(transcript, audio))
+
+    def test_transcript_guard_rejects_odd_length_pcm_byte_buffers(self):
+        with self.assertRaisesRegex(ASRUnavailable, "not aligned to 16-bit PCM"):
+            _usable_transcript("open Notepad", b"\\x00")
+
+    def test_audio_wav_writer_rejects_odd_length_pcm_byte_buffers(self):
+        with self.assertRaisesRegex(ASRUnavailable, "not aligned to 16-bit PCM"):
+            _write_audio_wav(b"\\x00")
+
 
 class ASRRoutingTests(unittest.TestCase):
     def setUp(self):
