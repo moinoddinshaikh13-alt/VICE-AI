@@ -50,12 +50,33 @@ def main() -> int:
         processor = AutoProcessor.from_pretrained(
             str(model_dir), local_files_only=True
         )
-        model = AutoModelForMultimodalLM.from_pretrained(
-            str(model_dir),
-            device_map=device_map,
-            dtype=dtype,
-            local_files_only=True,
-        )
+        try:
+            model = AutoModelForMultimodalLM.from_pretrained(
+                str(model_dir),
+                device_map=device_map,
+                dtype=dtype,
+                local_files_only=True,
+            )
+        except Exception as gpu_exc:
+            if device_map == "cpu":
+                raise
+            print(
+                f"Qwen CUDA model load failed ({type(gpu_exc).__name__}: {gpu_exc}); retrying on CPU.",
+                file=sys.stderr,
+            )
+            try:
+                torch.cuda.empty_cache()
+            except Exception:
+                pass
+            device_map = "cpu"
+            dtype = torch.float32
+            device_name = "cpu"
+            model = AutoModelForMultimodalLM.from_pretrained(
+                str(model_dir),
+                device_map="cpu",
+                dtype=torch.float32,
+                local_files_only=True,
+            )
         model.eval()
         emit({"ready": True, "device": device_name, "dtype": str(model.dtype)})
 
