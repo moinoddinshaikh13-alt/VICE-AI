@@ -1,10 +1,10 @@
 # VICE Master Roadmap — Repository Audit Checklist
 
-**Audit date:** 2026-12-06  
+**Audit date:** 2026-12-10  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited application/test code HEAD:** `0e3af459c25d18b0c255a6e983bd2f74bc68f15a` (application changes `e39a7b7`–`0baa6fc`, regression tests through `0e3af45`; subsequent commits in this audit are documentation-only)  
+**Audited application/test branch:** current `feature/phase1-8-integrated-completion` HEAD tracked by PR #15; see the PR for the exact current SHA. The current audio and Vosk fixes were committed after the last verified CI run and still require fresh validation.  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest fully successful baseline CI:** run [#883](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47676528537) passed **13/13 jobs** on `bc16e92219cc4fd8761e73548aaf61a802942d0a`. The workflow-history reliability changes at application/test HEAD `0e3af459c25d18b0c255a6e983bd2f74bc68f15a` are awaiting push/PR validation runs [#900](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678545873) and [#901](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47678550670). Earlier runs #890–#899 exposed regression-test assertion/syntax mistakes, now corrected in this test commit; do not treat the current HEAD as passed until #900/#901 complete. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs, and Windows clean-install/package smoke.  
+**Latest fully successful baseline CI:** run #1151 passed **13/13 jobs** on commit `a1ffd445`. That result predates the current audio/Core Audio/Vosk model-layout changes. The current PR HEAD requires a fresh validation run; do not treat it as passed based on #1151. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs, and Windows clean-install/package smoke.  
 **Latest code change:** after the December 6 application/voice/scroll batch, the branch adds exact foreground-window identity binding for desktop-input approvals, risk-specific approval explanations and a Permissions & Safety status view, workflow result evidence, source-anchored document citations, editable memory records, selected Windows window/brightness postconditions, safer Steam game discovery, persisted approval-gated workflow definitions, an opt-in Windows background queue worker, and IANA/DST-aware relative schedule parsing. New reliability work makes saved-workflow run creation and scheduled-approval consumption one database transaction, stops execution when run creation fails, and stops a plan if proposed-step or result history cannot be persisted. ShellExecute launches without a process handle remain explicitly unverified.  
 **Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 
@@ -16,7 +16,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Faster-Whisper/Vosk voice integration, adaptive RMS VAD, expanded app inventory and mouse-wheel routing. Push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) passed 13/13 jobs on application-code commit `617421aeff682d84276d47173c56f947fe9ebefe`, including Windows clean-install/package smoke. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
+**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Faster-Whisper transcription, Sherpa-ONNX wake-word detection with Vosk fallback, Core Audio default endpoint resolution, PortAudio/WASAPI endpoint-ID mapping, push-to-talk endpoint-change recovery, adaptive RMS VAD, expanded app inventory and mouse-wheel routing. The last full matrix run #1151 passed 13/13 on the earlier `a1ffd445` HEAD; the current changes require fresh CI. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
@@ -29,7 +29,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **BUG-001 — chat freezing/flicker:** batched history rendering and off-UI-thread application discovery exist, and history uses batching. No target-Windows long-history/freeze performance acceptance is recorded.
 - [~] **BUG-002 — incorrect sidebar:** minimal workspace navigation, active-chat restoration while busy, and responsive sidebar behavior are implemented with source-contract tests. Actual GUI interaction acceptance remains pending.
 - [~] **BUG-003 — half-screen/responsive layout:** responsive sidebar collapse and resize-aware Orb/response split are implemented with contract tests. Real narrow, half-screen and minimum-window behavior remains unverified on the HP Victus.
-- [~] **BUG-004 — missing/incomplete Vosk model:** setup script detects an incomplete model, removes it and downloads/validates required model files; readiness tests cover missing model/microphone conditions. Actual model installation, microphone permission and wake-word acceptance remain pending.
+- [x] **BUG-004 — Vosk small-model layout validation:** installer and readiness checks validate `am/final.mdl`, `conf/model.conf`, `graph/Gr.fst` and `graph/HCLr.fst`; they no longer require the absent `graph/words.txt`. Regression tests cover the official archive layout. Target-device model installation and wake-word acceptance remain pending.
 - [~] **BUG-005 — outdated/overlapping Neural Voice Orb:** a state-aware animated Orb and responsive workspace split exist. Target-laptop visual acceptance remains pending.
 - [x] **BUG-006 — top-bar/system monitor:** live CPU/GPU/RAM/VRAM/network metrics and a one-second refresh loop exist; UI contract and system-monitor tests cover the refresh/provider behavior. Actual telemetry accuracy on the target laptop remains a device-acceptance item.
 - [x] **BUG-007 — Applications workspace:** dedicated filterable, scrollable Applications workspace, refresh/back navigation and approval-gated launching are implemented and covered by UI contract tests. Target-Windows visual/launch acceptance remains pending.
@@ -89,24 +89,26 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ## Phase 3 — Voice-first experience
 
-- [x] Faster-Whisper push-to-talk adapter (preferred) with Vosk fallback; Vosk opt-in wake-word listener.
-- [x] Opt-in wake-word listener with visible state and rearming foundation.
-- [x] Local queued TTS, Stop Speech and speech-completion handling.
-- [x] Modular Voice Manager, Piper-first synthesis and Windows TTS fallback.
+- [x] Faster-Whisper push-to-talk adapter with configurable language/prompt, cached model loading and CUDA-to-CPU fallback.
+- [x] Sherpa-ONNX open-vocabulary keyword spotting as the primary wake-word engine; Vosk retained as a compatibility fallback.
+- [x] Windows default capture endpoint lookup through IMMDeviceEnumerator.GetDefaultAudioEndpoint, preferring eCommunications and falling back to eConsole.
+- [x] Exact Core Audio IMMDevice endpoint-ID to PortAudio/WASAPI mapping through PaWasapi_GetIMMDevice when exported; guarded unique-name fallback for older PortAudio DLLs; ambiguity fails closed.
+- [x] Shared microphone resolver for wake-word and push-to-talk, with Core Audio endpoint-change notifications and stream-reopen recovery.
+- [x] Vosk compatibility-model installer/readiness checks aligned with the official small-en-us-0.15 archive (compiled Gr.fst/HCLr.fst, no graph/words.txt requirement).
+- [x] Local queued TTS, Stop Speech, Piper-first synthesis and Windows TTS fallback.
 - [x] Voice discovery, preview, explicit selection and persisted engine/voice/speed/style preferences.
 - [x] English US/UK and Hindi, Malayalam, Marathi and Telugu voice catalogue foundations; spoken voice-setting commands.
-- [x] Automated tests for voice readiness, incomplete Vosk models, wake-word parsing, voice catalogue, fallback and preference handling.
-- [~] Install and validate Vosk/Piper on the target Windows laptop; verify microphone permissions and real audio devices.
-- [~] Validate wake-word accuracy/false triggers, speech interruption, device disconnect/reconnect, TTS driver recovery and voice switching during playback.
-- [x] Add cached Faster-Whisper push-to-talk with language/prompt configuration and CUDA-to-CPU fallback while retaining Vosk fallback.
-- [x] Inspect partial Vosk wake-word hypotheses as well as final results.
-- [~] Continuous streaming STT, streaming turn-taking, first-use model-download consent UX and target-device multilingual/accuracy acceptance remain open.
+- [x] Automated tests added for Core Audio default-role selection, exact endpoint-ID mapping, borrowed COM pointer ownership, endpoint notifications, push-to-talk stream reopening, Vosk model layout and Sherpa wake-word behavior. These latest tests still require fresh CI validation.
+- [~] Qwen3-ASR 0.6B integration and language-aware model routing remain outstanding.
+- [~] NVIDIA Parakeet TDT 0.6B v3 integration through sherpa-onnx remains outstanding; its supported-language set does not include Hindi.
+- [~] Benchmark Qwen, Parakeet and Faster-Whisper for English, Hindi and Hinglish; measure WER, latency, RAM/VRAM and coexistence with Ollama before choosing defaults.
+- [~] VICE Flow currently has a local DICTATE action that copies exact transcript text to the clipboard. Global hotkey dictation, focused-app context, custom vocabulary, formatting/cleanup and automatic text insertion remain outstanding.
+- [~] Target-device acceptance remains open for actual endpoint switching, wake-word false accepts/misses, noisy-room behavior, VAD, English/Hindi/Hinglish recognition, speech interruption, TTS and long-duration listening.
 - [ ] Complete robust barge-in/continuous turn-taking and ensure listening, thinking, speaking and interrupted states cannot race.
 - [ ] Validate multilingual recognition and mixed-language/language-switch behavior on-device.
 - [ ] Add pitch control only if a selected engine exposes a reliable supported API; do not simulate unsupported pitch control.
 
-**Phase 3 status: PARTIALLY IMPLEMENTED.** Faster-Whisper/Vosk recognition, wake-word and TTS foundations exist; target-device audio acceptance, continuous streaming/turn-taking, recovery and multilingual accuracy remain.
-
+**Phase 3 status: PARTIALLY IMPLEMENTED.** The microphone/wake-word architecture has been upgraded in source and regression tests have been added, but the current HEAD still needs CI and physical HP Victus acceptance. Qwen/Parakeet and the complete VICE Flow subsystem are not yet implemented.
 ---
 
 ## Phase 4 — Self-control and advanced computer use
@@ -294,10 +296,10 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - `main` remains at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
 - Latest application-code validation runs #768 (PR) and #769 (push) both completed successfully with all 13 jobs successful: Android debug build; Linux/Windows Python 3.11–3.14 matrix; Windows SQLCipher/DPAPI/ACL; dependency audits/SBOMs; Windows clean-install/package.
 - Historical baseline references to runs #699 and #709 remain for chronology; current proxy and integrated-source CI evidence is recorded above and in `docs/PHASE1_TEST_READINESS.md`.
-- `docs/VICE_CURRENT_STATE.md` is version 0.85.0-dev and was updated 2026-12-06; its current CI evidence is recorded in the automated-verification section above.
+- `docs/VICE_CURRENT_STATE.md` is version 0.85.0-dev and was refreshed 2026-12-10; its CI section distinguishes the historical run #1151 from the current unvalidated HEAD.
 - `docs/SECURITY_AUDIT.md` is explicitly a 0.53.0-dev static snapshot. Some findings are superseded by later code (for example persistent nonce storage and SQLCipher/encrypted-backup work); it must be refreshed, not treated as the current security verdict.
 - `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` is an integration execution map with a different Phase 1–8 numbering and only partial coverage of the preferred 10-phase order. Use this file as the master phase checklist and keep the old map as implementation history until it is reconciled.
-- Repository audit rechecked the current branch tree through application/test commit `0e3af459c25d18b0c255a6e983bd2f74bc68f15a`. The latest successful full matrix remains run #883 on the preceding commit; runs #900/#901 validate the new atomic workflow-history and fail-closed step-history changes and must be checked before treating the current HEAD as CI-green. Target-Windows, physical-Android and independent-security acceptance remain separate.
+- Repository audit refreshed 2026-12-10. The last successful full matrix is run #1151 on earlier commit \`a1ffd445\`; subsequent Core Audio, PortAudio/WASAPI, Vosk model-layout, version-metadata and regression-test commits are not covered by that result. Obtain a fresh run against the exact current PR HEAD before calling CI green. Target-Windows, physical-Android and independent-security acceptance remain separate.
 
 ## Immediate remaining-work order
 
