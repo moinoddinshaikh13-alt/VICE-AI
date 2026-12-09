@@ -848,7 +848,7 @@ class ViceApp:
             self.root.after(300, self._start_wakeword)
         return True
 
-    def _save_voice_language(self, _event=None):
+    def _save_asr_language(self, _event=None):
         label = self.asr_language_choice_var.get()
         language = self._asr_language_by_label.get(label)
         if not language:
