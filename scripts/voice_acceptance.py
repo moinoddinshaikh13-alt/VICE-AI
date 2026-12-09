@@ -7,7 +7,6 @@ import json
 import os
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -165,6 +164,8 @@ def run_benchmark(args) -> dict:
     engines = [engine.strip().casefold() for engine in engines if engine.strip()]
     if not engines:
         raise RuntimeError("Select at least one ASR engine.")
+    if "parakeet" in engines and args.language != "en":
+        raise RuntimeError("Parakeet benchmarking requires --language en; it does not support Hindi/Hinglish.")
 
     device, device_info = _resolve_microphone(args.device)
     audio = _record_audio(device, args.duration)
@@ -286,7 +287,7 @@ def main(argv=None) -> int:
         parser.error("--repeat must be between 1 and 5")
     try:
         report = run_benchmark(args)
-    except (RuntimeError, ASRUnavailable) as exc:
+    except Exception as exc:
         print(f"Voice acceptance benchmark failed: {exc}", file=sys.stderr)
         return 1
     return 0 if any(item["error"] is None for item in report["results"]) else 1
