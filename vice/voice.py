@@ -16,6 +16,10 @@ class VoiceUnavailable(RuntimeError):
     pass
 
 
+class _SileroVADUnavailable(RuntimeError):
+    pass
+
+
 _WHISPER_MODELS = {}
 _WHISPER_MODEL_LOCK = threading.Lock()
 _CUDA_DLL_HANDLES = []
@@ -345,25 +349,29 @@ def _capture_speech_frames_silero(
     from array import array
     from collections import deque
     import math
-    import numpy as np
-    import sherpa_onnx
 
-    config = sherpa_onnx.VadModelConfig()
-    config.silero_vad.model = str(vad_model_path)
-    config.silero_vad.threshold = 0.35
-    # Let the detector signal an end quickly; the capture loop then applies
-    # the user's longer silence boundary to avoid cutting natural pauses.
-    config.silero_vad.min_silence_duration = 0.05
-    config.silero_vad.min_speech_duration = 0.10
-    config.silero_vad.max_speech_duration = float(max_seconds)
-    config.silero_vad.window_size = 512
-    config.sample_rate = int(sample_rate)
-    config.num_threads = 1
-    config.provider = "cpu"
-    vad = sherpa_onnx.VoiceActivityDetector(
-        config, buffer_size_in_seconds=min(65.0, float(max_seconds) + 5.0)
-    )
-    vad_stream = vad.create_stream()
+    try:
+        import numpy as np
+        import sherpa_onnx
+
+        config = sherpa_onnx.VadModelConfig()
+        config.silero_vad.model = str(vad_model_path)
+        config.silero_vad.threshold = 0.35
+        # Let the detector signal an end quickly; the capture loop then applies
+        # the user's longer silence boundary to avoid cutting natural pauses.
+        config.silero_vad.min_silence_duration = 0.05
+        config.silero_vad.min_speech_duration = 0.10
+        config.silero_vad.max_speech_duration = float(max_seconds)
+        config.silero_vad.window_size = 512
+        config.sample_rate = int(sample_rate)
+        config.num_threads = 1
+        config.provider = "cpu"
+        vad = sherpa_onnx.VoiceActivityDetector(
+            config, buffer_size_in_seconds=min(65.0, float(max_seconds) + 5.0)
+        )
+        vad_stream = vad.create_stream()
+    except Exception as exc:
+        raise _SileroVADUnavailable(str(exc)) from exc
 
     frame_samples = max(1, int(sample_rate * frame_ms / 1000))
     silence_limit = max(1, int(float(silence_seconds) * 1000 / frame_ms))
@@ -469,7 +477,7 @@ def _capture_speech_frames(
                 speech_threshold=speech_threshold,
                 device_changed=device_changed,
             )
-        except (ImportError, OSError, RuntimeError, AttributeError) as exc:
+        except _SileroVADUnavailable as exc:
             logger.warning("Silero VAD unavailable; using adaptive RMS capture: %s", exc)
     return _capture_speech_frames_rms(
         stream, sample_rate=sample_rate, frame_ms=frame_ms,
