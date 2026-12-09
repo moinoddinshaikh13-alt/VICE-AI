@@ -19,6 +19,20 @@ _RENAMERS = (
 )
 
 
+def resolve_settings_choice(reply: str):
+    """Resolve the explicit VICE/Windows answer to an ambiguous settings prompt."""
+    value = re.sub(r"[^a-z0-9 ]", " ", str(reply or "").casefold())
+    value = re.sub(r"\\s+", " ", value).strip()
+    if value in {"windows", "windows settings", "system", "system settings", "the windows one"}:
+        return "windows"
+    if value in {
+        "vice", "vice settings", "vices settings", "device", "device settings",
+        "settings panel", "app settings", "the vice one",
+    }:
+        return "vice"
+    return None
+
+
 def parse_internal_command(request: str):
     """Return a command only for a clear imperative; questions stay conversational."""
     text = re.sub(r"\s+", " ", str(request or "").strip())
