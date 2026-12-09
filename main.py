@@ -594,7 +594,7 @@ class ViceApp:
 
         tk.Label(voice_card, text="RECOGNITION LANGUAGE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(3, 3))
-        self._voice_language_options = {
+        self._asr_language_options = {
             "Auto · English / Hindi / Hinglish": "auto",
             "English": "en",
             "Hindi": "hi",
@@ -608,26 +608,26 @@ class ViceApp:
             "Punjabi": "pa",
             "Malayalam": "ml",
         }
-        self._voice_language_by_label = {
-            label: code for label, code in self._voice_language_options.items()
+        self._asr_language_by_label = {
+            label: code for label, code in self._asr_language_options.items()
         }
-        configured_language = str(self.cfg.get("voice_language", "auto") or "auto").lower()
+        configured_language = str(self.cfg.get("asr_language", "auto") or "auto").lower()
         selected_language = next(
-            (label for label, code in self._voice_language_options.items()
+            (label for label, code in self._asr_language_options.items()
              if code == configured_language),
             None,
         )
         if selected_language is None:
             selected_language = f"Custom ({configured_language})"
-            self._voice_language_by_label[selected_language] = configured_language
-        self.voice_language_choice_var = tk.StringVar(value=selected_language)
-        self.voice_language_selector = ttk.Combobox(
-            voice_card, textvariable=self.voice_language_choice_var,
-            values=list(self._voice_language_by_label), state="readonly",
+            self._asr_language_by_label[selected_language] = configured_language
+        self.asr_language_choice_var = tk.StringVar(value=selected_language)
+        self.asr_language_selector = ttk.Combobox(
+            voice_card, textvariable=self.asr_language_choice_var,
+            values=list(self._asr_language_by_label), state="readonly",
             style="Model.TCombobox", width=31
         )
-        self.voice_language_selector.pack(fill="x", padx=8, pady=(0, 6))
-        self.voice_language_selector.bind("<<ComboboxSelected>>", self._save_voice_language)
+        self.asr_language_selector.pack(fill="x", padx=8, pady=(0, 6))
+        self.asr_language_selector.bind("<<ComboboxSelected>>", self._save_asr_language)
 
         tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
@@ -849,15 +849,15 @@ class ViceApp:
         return True
 
     def _save_voice_language(self, _event=None):
-        label = self.voice_language_choice_var.get()
-        language = self._voice_language_by_label.get(label)
+        label = self.asr_language_choice_var.get()
+        language = self._asr_language_by_label.get(label)
         if not language:
             return False
-        if language == self.cfg.get("voice_language", "auto"):
+        if language == self.cfg.get("asr_language", "auto"):
             return True
         try:
-            save_config_updates({"voice_language": language})
-            self.cfg["voice_language"] = language
+            save_config_updates({"asr_language": language})
+            self.cfg["asr_language"] = language
         except Exception as exc:
             self._append("Vice", f"Could not save recognition language: {exc}")
             return False
@@ -5170,7 +5170,7 @@ New in 0.19.0:
                     model_size=self.cfg.get("voice_model_size", "small"),
                     device=self.cfg.get("voice_device", "auto"),
                     compute_type=self.cfg.get("voice_compute_type", "int8_float16"),
-                    language=self.cfg.get("voice_language", "auto"),
+                    language=self.cfg.get("asr_language", "auto"),
                     initial_prompt=(
                         "" if mode == "dictation" else self.cfg.get(
                             "voice_initial_prompt",
