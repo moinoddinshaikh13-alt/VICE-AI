@@ -434,8 +434,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
-                start_timeout_seconds: float = 8, input_device=None,
-                allow_parakeet_auto: bool = False) -> str:
+                start_timeout_seconds: float = 8, input_device=None) -> str:
     """Capture until speech ends (or a safety limit), then route to local ASR providers."""
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
@@ -524,7 +523,6 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 device=device,
                 compute_type=compute_type,
                 faster_whisper_transcriber=_transcribe_with_faster_whisper,
-                allow_parakeet_auto=allow_parakeet_auto,
             )
         except ASRUnavailable as exc:
             raise VoiceUnavailable(str(exc)) from exc
