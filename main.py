@@ -909,10 +909,16 @@ class ViceApp:
         except Exception as exc:
             self._append("Vice", f"Could not save recognition engine: {exc}")
             return False
-        if engine == "parakeet" and str(self.cfg.get("asr_language", "auto")).lower() in {"", "auto"}:
-            self.status.set(
-                "Parakeet needs a supported explicit language. Select English or another supported language; Hindi/Hinglish use Qwen or Faster-Whisper."
-            )
+        if engine == "parakeet":
+            language = str(self.cfg.get("asr_language", "auto")).strip().lower()
+            if language not in {"en", "english"}:
+                self.status.set(
+                    "Parakeet needs a supported explicit language. Select English for the current Windows test; Hindi/Hinglish use Qwen or Faster-Whisper."
+                )
+            else:
+                self.status.set(
+                    "Parakeet selected for supervised testing. Windows Auto continues to use Qwen then Faster-Whisper until NeMo-TDT acceptance passes."
+                )
         else:
             self.status.set(f"Speech recognition engine set to {label}.")
         return True
