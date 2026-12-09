@@ -58,6 +58,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertNotIn("config.json", names)
                 self.assertIn("config.example.json", names)
                 self.assertIn("scripts/ensure_shared_environment.py", names)
+                self.assertIn("scripts/voice_acceptance.py", names)
                 self.assertIn("setup_wakeword_model.py", names)
                 self.assertIn("voice-optional-requirements.txt", names)
                 for required_asr_file in (
