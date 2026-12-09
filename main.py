@@ -2004,15 +2004,15 @@ class ViceApp:
         if getattr(self, "_pending_settings_target", False):
             self._pending_settings_target = False
             choice = message.casefold()
-            if any(word in choice for word in ("vice", "device", "panel", "app settings")):
-                self._handle_internal_command(parse_internal_command("open VICE settings"))
-            elif any(word in choice for word in ("windows", "system", "computer")):
+            if any(word in choice for word in ("windows", "system", "computer")):
                 self.pending_user_request = "open Windows Settings"
                 self.busy = True
                 self._set_send_button_state("disabled")
                 self.status.set("Preparing Windows Settings launch…")
                 self._set_assistant_mode("thinking", "OPENING WINDOWS SETTINGS")
                 threading.Thread(target=self._ask_model, daemon=True).start()
+            elif any(word in choice for word in ("vice", "device", "panel", "app settings")):
+                self._handle_internal_command(parse_internal_command("open VICE settings"))
             else:
                 self._pending_settings_target = True
                 self._append("Vice", "Please choose VICE settings or Windows Settings.")
