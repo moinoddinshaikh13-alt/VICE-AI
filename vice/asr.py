@@ -25,6 +25,9 @@ logger = logging.getLogger(__name__)
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
 QWEN_MODEL_REVISION = "7f1569a"
 PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+# NeMo-TDT empty-output reports on Windows keep Auto on Faster-Whisper until
+# Parakeet has passed target-device acceptance. Explicit selection remains available.
+PARAKEET_AUTO_ENABLED = os.name != "nt"
 PARAKEET_LANGUAGES = frozenset({
     "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de",
     "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk",
@@ -465,7 +468,7 @@ def transcribe_audio(
             logger.info("Qwen3-ASR unavailable; evaluating local fallbacks: %s", exc)
 
     detected_language = language_code or _get_qwen_language(qwen_result)
-    if detected_language in PARAKEET_LANGUAGES:
+    if detected_language in PARAKEET_LANGUAGES and PARAKEET_AUTO_ENABLED:
         try:
             result = _parakeet_transcribe(audio)
             if _usable_transcript(result.text, audio):
@@ -473,6 +476,11 @@ def transcribe_audio(
         except ASRUnavailable as exc:
             parakeet_error = str(exc)
             logger.info("Parakeet unavailable; using Faster-Whisper fallback: %s", exc)
+    elif detected_language in PARAKEET_LANGUAGES:
+        logger.warning(
+            "Skipping Parakeet in Windows Auto mode until NeMo-TDT decoding is accepted; "
+            "using Faster-Whisper fallback. Explicit Parakeet selection remains available for testing."
+        )
 
     try:
         result = _run_faster_whisper(
