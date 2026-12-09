@@ -1,6 +1,6 @@
 import unittest
 
-from vice.internal_commands import parse_internal_command
+from vice.internal_commands import parse_internal_command, resolve_settings_choice
 
 
 class InternalCommandTests(unittest.TestCase):
@@ -33,6 +33,14 @@ class InternalCommandTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertEqual(parse_internal_command(phrase).action, "clarify_settings")
         self.assertIsNone(parse_internal_command("open Windows settings"))
+
+    def test_settings_clarification_accepts_only_clear_destination(self):
+        self.assertEqual(resolve_settings_choice("VICE"), "vice")
+        self.assertEqual(resolve_settings_choice("device settings"), "vice")
+        self.assertEqual(resolve_settings_choice("Windows Settings"), "windows")
+        self.assertEqual(resolve_settings_choice("system settings"), "windows")
+        self.assertIsNone(resolve_settings_choice("the other one"))
+        self.assertIsNone(resolve_settings_choice("not Windows, VICE"))
 
     def test_questions_remain_conversation(self):
         for phrase in ("What is a wake word?", "How do I open settings?", "Tell me about think mode"):
