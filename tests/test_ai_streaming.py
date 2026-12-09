@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from vice.ai import OllamaClient
+from vice.ai import OllamaClient, OllamaError
 
 
 class _FakeResponse:
@@ -19,6 +19,20 @@ class _FakeResponse:
 
 
 class StreamingChatTests(unittest.TestCase):
+    def test_surfaces_server_error_in_http_200_stream(self):
+        lines = [json.dumps({"error": "model is not installed"})]
+        client = OllamaClient("http://127.0.0.1:11434", "missing-model")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            with self.assertRaisesRegex(OllamaError, "model is not installed"):
+                client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", lambda _chunk: None)
+
+    def test_rejects_empty_completed_stream(self):
+        lines = [json.dumps({"message": {"content": ""}, "done": True})]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            with self.assertRaisesRegex(OllamaError, "without returning an answer"):
+                client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", lambda _chunk: None)
+
     def test_streams_chunks_and_returns_complete_answer(self):
         lines = [
             json.dumps({"message": {"content": "Hello "}, "done": False}),
