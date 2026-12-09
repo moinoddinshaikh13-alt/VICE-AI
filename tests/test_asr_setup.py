@@ -11,6 +11,16 @@ import setup_asr_models
 
 
 class ASRSetupSafetyTests(unittest.TestCase):
+    def test_qwen_sidecar_dependency_versions_are_pinned_compatibly(self):
+        requirements = Path(__file__).resolve().parents[1] / "qwen-asr-requirements.txt"
+        entries = {
+            line.strip()
+            for line in requirements.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        }
+        self.assertIn("transformers==5.27.0", entries)
+        self.assertIn("huggingface_hub==2.6.0", entries)
+
     def test_upstream_model_artifacts_are_pinned_to_current_revisions(self):
         self.assertEqual(
             setup_asr_models.PARAKEET_ARCHIVE_SIZE,
