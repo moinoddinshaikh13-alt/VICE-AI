@@ -565,9 +565,9 @@ class ViceApp:
         self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
         tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
-        tk.Label(engine_card, text="STT  ·  Faster-Whisper (primary) / Vosk (fallback)\\nKWS  ·  Sherpa-ONNX (primary) / Vosk (fallback)\\nTTS  ·  Piper (primary) / Windows TTS (fallback)",
-                 bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
-                 justify="left").pack(anchor="w", padx=10, pady=(0, 9))
+        tk.Label(engine_card, text="STT  ·  Qwen3-ASR / Parakeet / Faster-Whisper\\\\nKWS  ·  Sherpa-ONNX / Vosk compatibility\\\\nTTS  ·  Piper / Windows TTS",
+                  bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
+                  justify="left").pack(anchor="w", padx=10, pady=(0, 9))
 
         tk.Label(drawer_body, text="VOICE CONTROLS", bg=self.colors["sidebar"],
                  fg="#71877a", font=("JetBrains Mono", 8, "bold")).pack(anchor="w", padx=3, pady=(2, 6))
@@ -628,6 +628,32 @@ class ViceApp:
         )
         self.asr_language_selector.pack(fill="x", padx=8, pady=(0, 6))
         self.asr_language_selector.bind("<<ComboboxSelected>>", self._save_asr_language)
+
+        tk.Label(voice_card, text="RECOGNITION ENGINE", bg="#0b120d", fg="#91a69a",
+                 font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
+        self._asr_engine_options = {
+            "Auto · Recommended": "auto",
+            "Qwen3-ASR · Multilingual": "qwen3-asr",
+            "Parakeet TDT · Supported European languages": "parakeet",
+            "Faster-Whisper · Multilingual": "faster-whisper",
+        }
+        self._asr_engine_by_label = {
+            label: code for label, code in self._asr_engine_options.items()
+        }
+        configured_engine = str(self.cfg.get("voice_recognition_engine", "auto") or "auto").lower()
+        selected_engine = next(
+            (label for label, code in self._asr_engine_options.items()
+             if code == configured_engine),
+            "Auto · Recommended",
+        )
+        self.asr_engine_choice_var = tk.StringVar(value=selected_engine)
+        self.asr_engine_selector = ttk.Combobox(
+            voice_card, textvariable=self.asr_engine_choice_var,
+            values=list(self._asr_engine_by_label), state="readonly",
+            style="Model.TCombobox", width=31
+        )
+        self.asr_engine_selector.pack(fill="x", padx=8, pady=(0, 6))
+        self.asr_engine_selector.bind("<<ComboboxSelected>>", self._save_asr_engine)
 
         tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
@@ -862,6 +888,22 @@ class ViceApp:
             self._append("Vice", f"Could not save recognition language: {exc}")
             return False
         self.status.set(f"Speech recognition language set to {label}.")
+        return True
+
+    def _save_asr_engine(self, _event=None):
+        label = self.asr_engine_choice_var.get()
+        engine = self._asr_engine_by_label.get(label)
+        if not engine:
+            return False
+        if engine == self.cfg.get("voice_recognition_engine", "auto"):
+            return True
+        try:
+            save_config_updates({"voice_recognition_engine": engine})
+            self.cfg["voice_recognition_engine"] = engine
+        except Exception as exc:
+            self._append("Vice", f"Could not save recognition engine: {exc}")
+            return False
+        self.status.set(f"Speech recognition engine set to {label}.")
         return True
 
     def _refresh_voice_profiles(self):
