@@ -459,7 +459,7 @@ class ViceApp:
                                  kind="primary", padx=14, pady=9)
         self.listen_btn.pack(side="left", padx=(0, 5))
         self.dictate_btn = button(
-            voice_row, "DICTATE TO CLIPBOARD", self._dictate,
+            voice_row, "DICTATE", self._dictate,
             kind="normal", padx=11, pady=9
         )
         self.dictate_btn.pack(side="left", padx=4)
