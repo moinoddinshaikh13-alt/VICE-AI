@@ -430,17 +430,19 @@ def normalize_asr_language(language):
     return value
 
 
-def _vosk_supports_language(language) -> bool:
-    """The bundled Vosk model is English-only; never use it for auto/Hindi speech."""
-    return normalize_asr_language(language) == "en"
-
-
 def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
                 start_timeout_seconds: float = 8, input_device=None) -> str:
-    """Capture until speech ends (or a safety limit), then transcribe locally."""
+    """Capture until speech ends (or a safety limit), then route to local ASR providers."""
+    selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
+    if selected_engine == "vosk":
+        raise VoiceUnavailable(
+            "Vosk is reserved for wake-word compatibility in VICE; it is not a full-sentence ASR engine."
+        )
+    if selected_engine not in {"auto", "qwen3-asr", "parakeet", "faster-whisper"}:
+        raise VoiceUnavailable(f"Unsupported speech recognition engine: {selected_engine}")
     try:
         import sounddevice as sd
     except ImportError as exc:
@@ -448,14 +450,6 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
             "Offline speech input is optional. Install sounddevice in VICE's Python environment."
         ) from exc
 
-    selected_engine = str(engine or "auto").lower()
-    if selected_engine not in {"auto", "faster-whisper", "vosk"}:
-        raise VoiceUnavailable(f"Unsupported speech recognition engine: {selected_engine}")
-    vosk_language_ok = _vosk_supports_language(language)
-    if selected_engine == "vosk" and not vosk_language_ok:
-        raise VoiceUnavailable(
-            "The bundled Vosk fallback is English-only. Choose English explicitly or use Faster-Whisper for auto/Hindi/Hinglish speech."
-        )
     try:
         max_seconds = max(3, min(float(seconds), 60))
         frame_samples = int(16000 * 30 / 1000)
@@ -518,57 +512,21 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
         if not audio:
             return ""
 
-        faster_whisper_error = None
-        if selected_engine in {"auto", "faster-whisper"}:
-            try:
-                # Importing Faster-Whisper can raise more than ImportError: native
-                # dependencies such as CTranslate2 may be blocked by Windows
-                # Application Control or fail to load for another runtime reason.
-                import faster_whisper  # noqa: F401
-                return _transcribe_with_faster_whisper(
-                    audio, model_size=model_size, device=device,
-                    compute_type=compute_type, language=language,
-                    initial_prompt=initial_prompt,
-                )
-            except Exception as exc:
-                faster_whisper_error = exc
-                if selected_engine == "faster-whisper":
-                    raise VoiceUnavailable(
-                        f"Faster-Whisper could not be loaded or run: {exc}"
-                    ) from exc
-                # Do not feed auto-detected Hindi/Hinglish speech to the bundled
-                # English-only Vosk model and return plausible-looking gibberish.
-                if not vosk_language_ok:
-                    raise VoiceUnavailable(
-                        f"Faster-Whisper failed: {exc}. The Vosk fallback only supports English; "
-                        "select English explicitly or restore Faster-Whisper for multilingual speech."
-                    ) from exc
-
+        from .asr import ASRUnavailable, transcribe_audio
         try:
-            from vosk import Model, KaldiRecognizer
-        except ImportError as exc:
-            detail = (
-                f" Faster-Whisper also failed: {faster_whisper_error}"
-                if faster_whisper_error else ""
+            result = transcribe_audio(
+                audio,
+                engine=selected_engine,
+                language=normalize_asr_language(language),
+                initial_prompt=initial_prompt,
+                model_size=model_size,
+                device=device,
+                compute_type=compute_type,
+                faster_whisper_transcriber=_transcribe_with_faster_whisper,
             )
-            raise VoiceUnavailable(
-                "Vosk is not available. Install the optional voice requirements." + detail
-            ) from exc
-        path = Path(model_path)
-        if not path.exists():
-            detail = (
-                f" Faster-Whisper also failed: {faster_whisper_error}"
-                if faster_whisper_error else ""
-            )
-            raise VoiceUnavailable(
-                f"Vosk model not found at {path}. Run setup_voice_model.bat to install it."
-                + detail
-            )
-        model = Model(str(path))
-        recognizer = KaldiRecognizer(model, 16000)
-        recognizer.AcceptWaveform(audio.tobytes())
-        result = json.loads(recognizer.FinalResult())
-        return result.get("text", "").strip()
+        except ASRUnavailable as exc:
+            raise VoiceUnavailable(str(exc)) from exc
+        return result.text
     except VoiceUnavailable:
         raise
     except Exception as exc:
