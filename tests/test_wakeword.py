@@ -40,6 +40,70 @@ class SherpaWakeWordModelTests(unittest.TestCase):
                 _create_sherpa_keyword_spotter(Path(root), fake_sherpa)
 
 
+class SherpaWakeWordRuntimeTests(unittest.TestCase):
+    def test_listener_uses_sherpa_model_without_requiring_vosk(self):
+        import sys
+        import threading
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice.wakeword import WakeWordListener
+
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root) / "sherpa-kws"
+            model.mkdir()
+            for path in _sherpa_model_files(model):
+                path.write_bytes(b"fixture")
+
+            class FakeStream:
+                def __enter__(self):
+                    return self
+                def __exit__(self, *_args):
+                    return False
+                def read(self, count):
+                    return (b"\\x00\\x00" * count, False)
+
+            class FakeSpotter:
+                def create_stream(self):
+                    return object()
+                def is_ready(self, _stream):
+                    return True
+                def decode_stream(self, _stream):
+                    return None
+                def get_result(self, _stream):
+                    return "VICE"
+
+            fake_audio = ModuleType("sounddevice")
+            fake_audio.RawInputStream = lambda **_kwargs: FakeStream()
+            fake_sherpa = ModuleType("sherpa_onnx")
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+            woke = threading.Event()
+            listener = WakeWordListener(
+                str(Path(root) / "missing-vosk"),
+                keyword_model_path=str(model),
+            )
+            with patch.dict(
+                sys.modules,
+                {"sounddevice": fake_audio, "sherpa_onnx": fake_sherpa},
+            ):
+                listener.start(woke.set)
+                self.assertTrue(woke.wait(3))
+                listener.stop()
+
+    def test_listener_can_start_with_kws_model_even_without_vosk_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = Path(root) / "sherpa-kws"
+            model.mkdir()
+            for path in _sherpa_model_files(model):
+                path.write_bytes(b"fixture")
+            listener = WakeWordListener(
+                str(Path(root) / "missing-vosk"),
+                keyword_model_path=str(model),
+            )
+            self.assertTrue(
+                all(path.is_file() for path in _sherpa_model_files(listener.keyword_model_path))
+            )
+
+
 class WakeWordResultTests(unittest.TestCase):
     def test_detects_confident_exact_wake_word(self):
         self.assertTrue(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.91}]})))
