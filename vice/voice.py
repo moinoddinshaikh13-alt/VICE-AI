@@ -937,4 +937,5 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         "speak": modules["pyttsx3"] or modules["piper"],
         "wake_word": microphone_ok and (sherpa_wake_ready or vosk_wake_ready),
     }
-    return {"checks": checks, **ready}
+    all_ready = all(item["ready"] for item in checks if item.get("required", True))
+    return {"checks": checks, **ready, "all_ready": all_ready}
