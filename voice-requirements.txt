@@ -1,4 +1,3 @@
-# Vosk is retained only as a wake-word compatibility fallback when Sherpa KWS is unavailable.
 pyttsx3==2.98
 vosk==0.3.45
 sounddevice==0.5.1
