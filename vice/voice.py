@@ -698,7 +698,7 @@ class SpeechController:
 
 
 
-def inspect_voice_setup(model_path: str, input_device="default"):
+def inspect_voice_setup(model_path: str, input_device="default", keyword_model_path=None):
     """Return readiness checks for the configured microphone and local voice engines."""
     import importlib.util
 
@@ -714,6 +714,8 @@ def inspect_voice_setup(model_path: str, input_device="default"):
         ("Microphone audio input", "sounddevice"),
         ("Local speech output", "pyttsx3"),
         ("Piper neural speech output", "piper"),
+        ("Sherpa ONNX keyword spotting", "sherpa_onnx"),
+        ("Windows Core Audio endpoint support", "pycaw"),
     ):
         try:
             present = importlib.util.find_spec(module) is not None
@@ -725,7 +727,11 @@ def inspect_voice_setup(model_path: str, input_device="default"):
         elif module == "piper":
             detail = "Optional: install piper-tts and a local voice model to enable neural voices."
         elif module == "vosk":
-            detail = "Optional fallback and wake-word engine; install Vosk to enable it."
+            detail = "Compatibility fallback for speech recognition and wake-word detection."
+        elif module == "sherpa_onnx":
+            detail = "Primary dedicated keyword-spotting runtime; Vosk remains the fallback."
+        elif module == "pycaw":
+            detail = "Core Audio endpoint IDs and device-change notifications; host-API selection remains the fallback."
         elif module == "faster_whisper":
             detail = "Missing package: faster-whisper. Vosk can still provide fallback speech input."
         else:
@@ -738,6 +744,26 @@ def inspect_voice_setup(model_path: str, input_device="default"):
     add("Vosk model", model_ok,
         f"Model files found at {model}." if model_ok else
         f"Vosk model is missing or incomplete at {model}; Faster-Whisper does not require this model.")
+
+    keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
+    keyword_model_ok = False
+    if keyword_model is not None:
+        try:
+            from .wakeword import _sherpa_model_files
+            keyword_model_ok = keyword_model.is_dir() and all(
+                item.is_file() for item in _sherpa_model_files(keyword_model)
+            )
+        except Exception:
+            keyword_model_ok = False
+    sherpa_wake_ready = modules["sherpa_onnx"] and keyword_model_ok
+    vosk_wake_ready = modules["vosk"] and model_ok
+    if sherpa_wake_ready:
+        wake_detail = f"Sherpa-ONNX KWS is ready at {keyword_model}."
+    elif vosk_wake_ready:
+        wake_detail = "Sherpa KWS is unavailable; Vosk compatibility wake-word fallback is ready."
+    else:
+        wake_detail = "Install the Sherpa KWS model or the Vosk model and runtime."
+    add("Wake-word detector", sherpa_wake_ready or vosk_wake_ready, wake_detail)
 
     if modules["sounddevice"]:
         try:
@@ -773,6 +799,6 @@ def inspect_voice_setup(model_path: str, input_device="default"):
     ready = {
         "listen": microphone_ok and (modules["faster_whisper"] or (modules["vosk"] and model_ok)),
         "speak": modules["pyttsx3"] or modules["piper"],
-        "wake_word": microphone_ok and modules["vosk"] and model_ok,
+        "wake_word": microphone_ok and (sherpa_wake_ready or vosk_wake_ready),
     }
     return {"checks": checks, **ready}
