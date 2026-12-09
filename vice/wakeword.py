@@ -181,7 +181,7 @@ class WakeWordListener:
 
                         with sd.RawInputStream(
                             samplerate=self.sample_rate,
-                            blocksize=8000,
+                            blocksize=1600,
                             dtype="int16",
                             channels=1,
                             device=selected_input,
@@ -197,7 +197,7 @@ class WakeWordListener:
                                 and not self._triggered.is_set()
                                 and not device_changed.is_set()
                             ):
-                                data, _overflowed = stream.read(4000)
+                                data, _overflowed = stream.read(1600)
                                 audio_bytes = bytes(data)
                                 if detector_mode == "sherpa":
                                     samples = (
