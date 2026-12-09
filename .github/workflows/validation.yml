@@ -36,7 +36,7 @@ jobs:
       - name: Run Python regression suite
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py vice tests
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
@@ -68,7 +68,7 @@ jobs:
       - name: Run complete regression and real-driver tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py vice tests
 
   windows-python-314:
     name: Windows Python 3.14 core compatibility
@@ -89,7 +89,7 @@ jobs:
       - name: Run Python regression and Windows API smoke tests
         run: python -m unittest discover -s tests -v
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py vice tests
 
   dependency-security:
     name: Dependency lock, audit and SBOM
@@ -107,6 +107,11 @@ jobs:
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
         run: pip-audit -r vice-release-requirements.txt --format json --output pip-audit.json
+      - name: Audit isolated Qwen ASR dependencies
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
+      - name: Generate isolated Qwen ASR CycloneDX SBOM
+        if: always()
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format cyclonedx-json --output sbom-qwen.cdx.json
       - name: Generate CycloneDX SBOM
         if: always()
         run: pip-audit -r vice-release-requirements.txt --format cyclonedx-json --output sbom.cdx.json
@@ -120,6 +125,8 @@ jobs:
             vice-release-requirements.txt
             pip-audit.json
             sbom.cdx.json
+            pip-audit-qwen.json
+            sbom-qwen.cdx.json
           if-no-files-found: warn
 
 
@@ -148,6 +155,11 @@ jobs:
           uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements-win.txt
       - name: Audit Windows dependency set
         run: pip-audit -r vice-release-requirements-win.txt --format json --output pip-audit-windows.json
+      - name: Audit isolated Qwen ASR dependencies on Windows
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
+      - name: Generate Windows Qwen ASR CycloneDX SBOM
+        if: always()
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format cyclonedx-json --output sbom-qwen-windows.cdx.json
       - name: Generate Windows CycloneDX SBOM
         if: always()
         run: pip-audit -r vice-release-requirements-win.txt --format cyclonedx-json --output sbom-windows.cdx.json
@@ -160,6 +172,8 @@ jobs:
             vice-release-requirements-win.txt
             pip-audit-windows.json
             sbom-windows.cdx.json
+            pip-audit-qwen-windows.json
+            sbom-qwen-windows.cdx.json
           if-no-files-found: warn
 
   android-debug-build:
