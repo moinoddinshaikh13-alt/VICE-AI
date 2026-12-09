@@ -458,6 +458,11 @@ class ViceApp:
         self.listen_btn = button(voice_row, "🎙  LISTEN", self._listen,
                                  kind="primary", padx=14, pady=9)
         self.listen_btn.pack(side="left", padx=(0, 5))
+        self.dictate_btn = button(
+            voice_row, "DICTATE TO CLIPBOARD", self._dictate,
+            kind="normal", padx=11, pady=9
+        )
+        self.dictate_btn.pack(side="left", padx=4)
         self.speak_btn = button(voice_row, "SPEAK REPLY", self._speak_last,
                                 kind="normal", padx=10, pady=9)
         self.speak_btn.pack(side="left", padx=4)
@@ -5043,7 +5048,13 @@ New in 0.19.0:
                 return
 
 
-    def _listen(self):
+    def _dictate(self):
+        """Capture speech as verbatim local dictation and copy it to the clipboard."""
+        self._listen(mode="dictation")
+
+    def _listen(self, mode="command"):
+        if mode not in {"command", "dictation"}:
+            raise ValueError(f"Unsupported voice capture mode: {mode}")
         self.speech.stop()
         if self.busy:
             return
@@ -5052,14 +5063,23 @@ New in 0.19.0:
             self.wake_listener = None
         self.listening = True
         self._set_voice_state("LISTENING")
-        self._set_assistant_mode("listening", "LISTENING  ·  SPEAK NOW")
+        self._set_assistant_mode(
+            "listening",
+            "DICTATION  ·  SPEAK NOW" if mode == "dictation" else "LISTENING  ·  SPEAK NOW",
+        )
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_max_capture_seconds", 30)), 60))
         silence_seconds = max(0.35, min(float(self.cfg.get("voice_silence_seconds", 0.85)), 2.5))
         start_timeout_seconds = max(2.0, min(float(self.cfg.get("voice_start_timeout_seconds", 8)), 15.0))
         self.listen_btn.configure(state="disabled")
+        self.dictate_btn.configure(state="disabled")
         self.status.set(
-            f"Listening · speak naturally; stopping after {silence_seconds:.1f}s of silence "
-            f"(max {self.capture_seconds}s)…"
+            (
+                f"Dictating locally · speech will be copied to the clipboard after {silence_seconds:.1f}s of silence "
+                f"(max {self.capture_seconds}s)…"
+            ) if mode == "dictation" else (
+                f"Listening · speak naturally; stopping after {silence_seconds:.1f}s of silence "
+                f"(max {self.capture_seconds}s)…"
+            )
         )
         configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
         model_path = str(configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model)
@@ -5073,9 +5093,11 @@ New in 0.19.0:
                     device=self.cfg.get("voice_device", "auto"),
                     compute_type=self.cfg.get("voice_compute_type", "int8_float16"),
                     language=self.cfg.get("voice_language", "auto"),
-                    initial_prompt=self.cfg.get(
-                        "voice_initial_prompt",
-                        "VICE is the name of this desktop assistant. Common commands include open Notepad, open browser, and create a new file."
+                    initial_prompt=(
+                        "" if mode == "dictation" else self.cfg.get(
+                            "voice_initial_prompt",
+                            "VICE is the name of this desktop assistant. Common commands include open Notepad, open browser, and create a new file."
+                        )
                     ),
                     silence_seconds=silence_seconds,
                     start_timeout_seconds=start_timeout_seconds,
@@ -5084,18 +5106,33 @@ New in 0.19.0:
                 error = None
             except VoiceUnavailable as exc:
                 text, error = "", str(exc)
-            self.root.after(0, self._finish_listen, text, error)
+            self.root.after(0, self._finish_listen, text, error, mode)
         threading.Thread(target=worker, daemon=True).start()
 
-    def _finish_listen(self, text, error):
+    def _finish_listen(self, text, error, mode="command"):
         self.listening = False
         self._set_voice_state("READY")
         self.listen_btn.configure(state="normal")
+        self.dictate_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
         if error:
             messagebox.showerror("Voice unavailable", error)
+        elif text and mode == "dictation":
+            try:
+                from vice.dictation import copy_text_to_clipboard
+                count = copy_text_to_clipboard(self.root, text)
+                self.last_dictation = text
+                self.status.set(
+                    f"Dictation copied ({count} characters) · switch to your app and press Ctrl+V"
+                )
+                self._set_assistant_mode("idle", "DICTATION READY  ·  PASTE INTO YOUR APP")
+            except Exception as exc:
+                messagebox.showerror("Dictation unavailable", str(exc))
         elif text:
             self._send(text)
+        elif mode == "dictation":
+            self.status.set("No recognizable speech detected. Nothing was copied.")
+            self._set_assistant_mode("idle", "DICTATION EMPTY  ·  TRY AGAIN")
         else:
             self._append("Vice", "I didn't detect recognizable speech. Try again.")
         if self.wake_enabled:
