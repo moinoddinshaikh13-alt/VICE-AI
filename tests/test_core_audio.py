@@ -9,6 +9,7 @@ from vice import core_audio
 class CoreAudioEndpointTests(unittest.TestCase):
     def _pycaw_modules(self, devices):
         root = ModuleType("pycaw")
+        root.__path__ = []
         constants = ModuleType("pycaw.constants")
         constants.DEVICE_STATE = SimpleNamespace(ACTIVE=SimpleNamespace(value=1))
         constants.EDataFlow = SimpleNamespace(eCapture=SimpleNamespace(value=1))
@@ -98,6 +99,7 @@ class CoreAudioNotificationTests(unittest.TestCase):
                 "pycaw.constants": constants,
             },
         ):
+            sys.modules["pycaw"].__path__ = []
             monitor = core_audio.register_capture_device_notifications(
                 lambda: calls.append(("changed",))
             )
