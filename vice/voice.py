@@ -1039,6 +1039,17 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         required=False,
     )
 
+    vad_model = _silero_vad_model_path()
+    vad_model_ok = vad_model.is_file()
+    vad_ready = bool(vad_model_ok and modules["sherpa_onnx"])
+    if vad_ready:
+        vad_detail = f"Silero VAD ONNX model and Sherpa-ONNX runtime are ready at {vad_model}."
+    elif not modules["sherpa_onnx"]:
+        vad_detail = "Sherpa-ONNX runtime is unavailable; VICE will use adaptive RMS capture."
+    else:
+        vad_detail = f"Optional Silero VAD model is missing at {vad_model}; run setup_voice_model.bat. Adaptive RMS remains available."
+    add("Silero VAD", vad_ready, vad_detail, required=False)
+
     keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
     keyword_model_ok = False
     if keyword_model is not None:
