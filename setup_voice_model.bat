@@ -56,10 +56,15 @@ if errorlevel 1 (
 )
 
 set "VAD_READY=0"
+set "SHERPA_RUNTIME_READY=0"
+".venv\Scripts\python.exe" -c "import sherpa_onnx" >nul 2>&1
+if not errorlevel 1 set "SHERPA_RUNTIME_READY=1"
 echo Preparing the local Silero speech-boundary detector...
 ".venv\Scripts\python.exe" setup_vad_model.py
 if errorlevel 1 (
   echo Warning: Silero VAD setup failed. VICE will use adaptive RMS speech detection.
+) else if not "%SHERPA_RUNTIME_READY%"=="1" (
+  echo Warning: Silero model cached, but Sherpa-ONNX runtime is unavailable. Adaptive RMS will be used.
 ) else (
   set "VAD_READY=1"
 )
