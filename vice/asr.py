@@ -408,6 +408,7 @@ def transcribe_audio(
     device="auto",
     compute_type="int8_float16",
     faster_whisper_transcriber=None,
+    allow_parakeet_auto=False,
 ) -> ASRResult:
     """Transcribe one captured utterance using the selected local provider."""
     selected = str(engine or "auto").strip().casefold().replace("_", "-")
