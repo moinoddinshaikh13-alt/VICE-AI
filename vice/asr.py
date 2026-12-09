@@ -201,23 +201,27 @@ class _QwenASRWorker:
         self.device = "not loaded"
         atexit.register(self.shutdown)
 
-    def _read_responses(self, process):
+    def _read_responses(self, process, response_queue):
         try:
             for line in iter(process.stdout.readline, ""):
                 line = line.strip()
                 if not line:
                     continue
                 try:
-                    self._responses.put(json.loads(line))
+                    response_queue.put(json.loads(line))
                 except json.JSONDecodeError:
                     logger.warning("Ignoring malformed Qwen worker protocol output.")
         finally:
-            self._responses.put({"ok": False, "error": "Qwen ASR worker exited."})
+            response_queue.put({"ok": False, "error": "Qwen ASR worker exited."})
 
     def _stop_locked(self):
         process = self._process
+        reader = self._reader
         self._process = None
+        self._reader = None
         if process is None:
+            if reader and reader is not threading.current_thread():
+                reader.join(timeout=1)
             return
         if process.poll() is None:
             try:
@@ -238,10 +242,14 @@ class _QwenASRWorker:
                 stream.close()
             except Exception:
                 pass
+        if reader and reader is not threading.current_thread():
+            reader.join(timeout=1)
 
     def _start_locked(self):
-        if self._process is not None and self._process.poll() is None:
-            return
+        if self._process is not None:
+            if self._process.poll() is None:
+                return
+            self._stop_locked()
         python = qwen_environment_python()
         model_dir = qwen_model_directory()
         worker = Path(__file__).with_name("qwen_asr_worker.py")
@@ -277,8 +285,9 @@ class _QwenASRWorker:
         except OSError as exc:
             raise ASRUnavailable(f"Could not start the Qwen ASR worker: {exc}") from exc
         self._process = process
+        response_queue = self._responses
         self._reader = threading.Thread(
-            target=self._read_responses, args=(process,),
+            target=self._read_responses, args=(process, response_queue),
             name="ViceQwenASRReader", daemon=True,
         )
         self._reader.start()
