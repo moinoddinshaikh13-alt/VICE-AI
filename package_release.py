@@ -29,7 +29,7 @@ EXCLUDED_SUFFIXES = {
 REQUIRED = {
     "VERSION.txt", "README.md", "LICENSE", "main.py", "config.example.json",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt",
-    "scripts/ensure_shared_environment.py",
+    "scripts/ensure_shared_environment.py", "scripts/voice_acceptance.py",
     "setup_voice_model.bat", "setup_wakeword_model.py",
     "setup_asr_models.bat", "setup_asr_models.py", "setup_vad_model.py",
     "qwen-asr-requirements.txt", "qwen-asr-torch-requirements.txt",
@@ -37,7 +37,7 @@ REQUIRED = {
     "vice/core_audio.py", "vice/wakeword.py", "vice/dictation.py",
     "vice/asr.py", "vice/qwen_asr_worker.py",
     "tests/test_core_audio.py", "tests/test_wakeword.py", "tests/test_asr.py",
-    "tests/test_asr_setup.py", "tests/test_vad_setup.py",
+    "tests/test_asr_setup.py", "tests/test_vad_setup.py", "tests/test_voice_acceptance.py",
     "tests/test_wakeword_setup.py", "tests/test_dictation.py",
     "android/app/build.gradle.kts",
     "android/app/src/main/java/com/viceai/app/MainActivity.kt",
