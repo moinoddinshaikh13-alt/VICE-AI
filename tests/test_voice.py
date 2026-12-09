@@ -474,7 +474,10 @@ class SileroVADCaptureTests(unittest.TestCase):
                 self.states = iter([False, True, True, False])
 
             def create_stream(self):
-                return object()
+                class FakeStream:
+                    def accept_waveform(self, _sample_rate, _samples):
+                        return None
+                return FakeStream()
 
             def is_ready(self, _stream):
                 return True
