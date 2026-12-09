@@ -1,0 +1,102 @@
+"""Persistent isolated Transformers worker for Qwen3-ASR.
+
+Stdout is a JSON-lines protocol for the parent VICE process. Model/library logs
+are redirected to stderr so they cannot corrupt protocol messages.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import traceback
+from pathlib import Path
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-dir", required=True)
+    args = parser.parse_args()
+    protocol = sys.stdout
+    sys.stdout = sys.stderr
+
+    def emit(payload):
+        protocol.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        protocol.flush()
+
+    try:
+        import torch
+        from transformers import AutoModelForMultimodalLM, AutoProcessor
+
+        model_dir = Path(args.model_dir)
+        if not (model_dir / "config.json").is_file():
+            raise RuntimeError("Qwen model directory has no config.json; run setup_asr_models.bat.")
+
+        device_map = "cpu"
+        dtype = torch.float32
+        device_name = "cpu"
+        if torch.cuda.is_available():
+            try:
+                free_bytes, _total_bytes = torch.cuda.mem_get_info(0)
+                # Leave headroom for Ollama and Windows display/driver allocations.
+                if free_bytes >= int(4.0 * 1024**3):
+                    device_map = "cuda:0"
+                    dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+                    device_name = "cuda:0"
+            except Exception:
+                device_map = "cpu"
+                dtype = torch.float32
+                device_name = "cpu"
+
+        processor = AutoProcessor.from_pretrained(
+            str(model_dir), local_files_only=True
+        )
+        model = AutoModelForMultimodalLM.from_pretrained(
+            str(model_dir),
+            device_map=device_map,
+            dtype=dtype,
+            local_files_only=True,
+        )
+        model.eval()
+        emit({"ready": True, "device": device_name, "dtype": str(model.dtype)})
+
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                request = json.loads(line)
+                if request.get("command") == "shutdown":
+                    break
+                audio_path = str(request.get("audio_path") or "")
+                if not audio_path or not Path(audio_path).is_file():
+                    raise RuntimeError("The temporary audio file is missing.")
+                kwargs = {"audio": audio_path}
+                if request.get("language"):
+                    kwargs["language"] = request["language"]
+                if request.get("prompt"):
+                    kwargs["prompt"] = request["prompt"]
+                inputs = processor.apply_transcription_request(**kwargs)
+                inputs = inputs.to(model.device, model.dtype)
+                with torch.inference_mode():
+                    output_ids = model.generate(**inputs, max_new_tokens=256)
+                generated_ids = output_ids[:, inputs["input_ids"].shape[1]:]
+                parsed = processor.decode(generated_ids, return_format="parsed")[0]
+                emit({
+                    "ok": True,
+                    "text": str(parsed.get("transcription") or ""),
+                    "language": parsed.get("language"),
+                })
+            except Exception as exc:
+                emit({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+        return 0
+    except Exception as exc:
+        emit({
+            "ready": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "traceback": traceback.format_exc(limit=8),
+        })
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
