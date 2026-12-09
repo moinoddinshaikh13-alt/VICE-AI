@@ -59,6 +59,7 @@
 - Push-to-talk endpoint-change recovery, retry after transient endpoint lookup failure and stream cleanup.
 - Sherpa KWS model configuration, runtime wiring and Vosk wake-word compatibility fallback.
 - Silero VAD model SHA-256/size verification, persistent cache reuse, neural capture routing, and adaptive RMS fallback when the model/runtime is missing.
+- Offline target-PC acceptance benchmark for identical-audio ASR provider comparison, latency/RTF and optional WER/CER.
 - Vosk model archive layout validation.
 - Qwen-primary ASR routing, Parakeet language restrictions/platform gate, Faster-Whisper fallback and Vosk full-sentence rejection.
 - Qwen worker WAV transport, Parakeet model installer SHA-256 checks and safe tar extraction.
