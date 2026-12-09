@@ -1,8 +1,8 @@
 # Isolated Qwen3-ASR Transformers runtime (Python 3.12 only).
 # PyTorch is installed separately from the official CUDA 12.8 or CPU wheel index.
-transformers==5.18.0
+transformers==5.27.0
 accelerate==1.16.0
-huggingface_hub==1.1.0
+huggingface_hub==2.6.0
 safetensors==0.7.0
 soundfile==0.13.1
 librosa==1.0.1
