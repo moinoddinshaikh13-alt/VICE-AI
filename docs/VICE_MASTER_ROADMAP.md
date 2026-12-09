@@ -16,7 +16,7 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Qwen3-ASR/Parakeet/Faster-Whisper ASR routing, Sherpa-ONNX wake-word detection with Vosk wake-word compatibility, Core Audio default endpoint resolution, exact PortAudio/WASAPI endpoint-ID mapping, wake-word/PTT endpoint-change recovery, adaptive RMS VAD, expanded app inventory and mouse-wheel routing. The last full matrix run #1151 passed 13/13 on the earlier `a1ffd445` HEAD; current runs #1273/#1274 are queued for `9126ed97`. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
+**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Qwen3-ASR/Parakeet/Faster-Whisper ASR routing, Sherpa-ONNX wake-word detection with Vosk wake-word compatibility, Core Audio default endpoint resolution, exact PortAudio/WASAPI endpoint-ID mapping, wake-word/PTT endpoint-change recovery, Silero VAD with adaptive RMS fallback, expanded app inventory and mouse-wheel routing. The last full matrix run #1151 passed 13/13 on the earlier `a1ffd445` HEAD; current runs #1273/#1274 are queued for `9126ed97`. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
@@ -43,7 +43,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 - [x] Maps plain “open settings” to Windows Settings and “open VICE settings” to the internal settings drawer; adds Recycle Bin and common shell locations.
 - [x] Adds conservative fuzzy matching for misspelled action verbs, app names and partially transcribed multiword targets; ambiguous matches are rejected.
 - [x] Expands app discovery across Start Menu shortcuts, Windows packaged-app registration, installed-program registry entries and validated local Steam libraries; caches and pre-warms the inventory.
-- [x] Replaces fixed seven-second push-to-talk recording with adaptive RMS VAD, pre-roll, silence hangover and a bounded maximum duration.
+- [x] Replaces fixed seven-second push-to-talk recording with Silero VAD with adaptive RMS fallback, pre-roll, silence hangover and a bounded maximum duration.
 - [x] Reports wake-word ACTIVE only after the microphone stream opens.
 - [x] Routes mouse-wheel input to Applications, the settings drawer and nested chat transcripts.
 - [x] Push run #769 and PR run #768 passed 13/13 jobs each, including Windows installer smoke/package generation.
