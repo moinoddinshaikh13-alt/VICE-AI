@@ -66,6 +66,22 @@ class ASRSetupSafetyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "unsafe|traversal"):
                 setup_asr_models._safe_extract(archive_path, Path(root) / "out")
 
+    def test_safe_extractor_rejects_nul_in_archive_member_name(self):
+        class FakeArchive:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def getmembers(self):
+                return [type("Member", (), {"name": "model/\\x00escape"})()]
+
+        with tempfile.TemporaryDirectory() as root:
+            destination = Path(root) / "out"
+            destination.mkdir()
+            with patch("setup_asr_models.tarfile.open", return_value=FakeArchive()):
+                with self.assertRaisesRegex(RuntimeError, "unsafe Parakeet archive entry"):
+                    setup_asr_models._safe_extract(Path(root) / "unused.tar", destination)
+
     def test_safe_extractor_rejects_symbolic_links(self):
         with tempfile.TemporaryDirectory() as root:
             archive_path = Path(root) / "link.tar"
