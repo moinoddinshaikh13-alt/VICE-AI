@@ -1,0 +1,484 @@
+"""Local ASR routing for VICE.
+
+Qwen3-ASR runs in an isolated Python environment. Parakeet uses the already
+installed sherpa-onnx runtime. Faster-Whisper remains the multilingual fallback.
+Vosk is intentionally not a full-sentence ASR provider; it is only retained by
+the wake-word compatibility path.
+"""
+from __future__ import annotations
+
+import atexit
+import json
+import logging
+import os
+import queue
+import subprocess
+import tempfile
+import threading
+import wave
+from array import array
+from dataclasses import dataclass
+from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
+QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
+QWEN_MODEL_REVISION = "7f1569a"
+PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+PARAKEET_LANGUAGES = frozenset({
+    "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de",
+    "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk",
+    "sl", "es", "sv", "ru", "uk",
+})
+QWEN_LANGUAGES = frozenset({
+    "zh", "en", "yue", "ar", "de", "fr", "es", "pt", "id", "it",
+    "ko", "ru", "th", "vi", "ja", "tr", "hi", "ms", "nl", "sv",
+    "da", "fi", "pl", "cs", "fil", "fa", "el", "hu", "mk", "ro",
+})
+_LANGUAGE_LABELS = {
+    "chinese": "zh", "english": "en", "cantonese": "yue",
+    "arabic": "ar", "german": "de", "french": "fr", "spanish": "es",
+    "portuguese": "pt", "indonesian": "id", "italian": "it",
+    "korean": "ko", "russian": "ru", "thai": "th", "vietnamese": "vi",
+    "japanese": "ja", "turkish": "tr", "hindi": "hi", "malay": "ms",
+    "dutch": "nl", "swedish": "sv", "danish": "da", "finnish": "fi",
+    "polish": "pl", "czech": "cs", "filipino": "fil", "persian": "fa",
+    "greek": "el", "hungarian": "hu", "macedonian": "mk", "romanian": "ro",
+}
+
+
+class ASRUnavailable(RuntimeError):
+    """Raised when a requested local speech-recognition engine is unavailable."""
+
+
+@dataclass(frozen=True)
+class ASRResult:
+    text: str
+    engine: str
+    language: str | None = None
+
+
+def _data_root() -> Path:
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return Path(local) / "ViceAI"
+    return Path.home() / ".viceai"
+
+
+def qwen_environment_python() -> Path:
+    return _data_root() / "asr-environments" / "qwen3-asr-py312" / "Scripts" / "python.exe"
+
+
+def qwen_model_directory() -> Path:
+    return _data_root() / "models" / "Qwen3-ASR-0.6B-hf"
+
+
+def parakeet_model_directory() -> Path:
+    return _data_root() / "models" / PARAKEET_MODEL_NAME
+
+
+def qwen_model_is_ready() -> bool:
+    model_dir = qwen_model_directory()
+    return (
+        (model_dir / "config.json").is_file()
+        and any(model_dir.glob("*.safetensors"))
+    )
+
+
+def parakeet_model_is_ready() -> bool:
+    model_dir = parakeet_model_directory()
+    return all(
+        (model_dir / name).is_file()
+        for name in ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt")
+    )
+
+
+def get_asr_status() -> dict:
+    try:
+        import importlib.util
+        faster_available = importlib.util.find_spec("faster_whisper") is not None
+        sherpa_available = importlib.util.find_spec("sherpa_onnx") is not None
+    except (ImportError, ValueError):
+        faster_available = False
+        sherpa_available = False
+    qwen_ready = qwen_environment_python().is_file() and qwen_model_is_ready()
+    parakeet_ready = sherpa_available and parakeet_model_is_ready()
+    return {
+        "qwen_ready": qwen_ready,
+        "parakeet_ready": parakeet_ready,
+        "faster_whisper_ready": faster_available,
+        "qwen_model_installed": qwen_model_is_ready(),
+        "qwen_environment_installed": qwen_environment_python().is_file(),
+        "parakeet_model_installed": parakeet_model_is_ready(),
+        "sherpa_runtime_installed": sherpa_available,
+    }
+
+
+def _language_code(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = str(value).strip().casefold().replace("_", "-")
+    if not normalized or normalized in {"auto", "automatic"}:
+        return None
+    if normalized in _LANGUAGE_LABELS:
+        return _LANGUAGE_LABELS[normalized]
+    if normalized in {"en-us", "en-gb", "en-au"}:
+        return "en"
+    if normalized in {"hi-in"}:
+        return "hi"
+    return normalized.split("-", 1)[0]
+
+
+def _audio_bytes(audio) -> bytes:
+    if isinstance(audio, array):
+        samples = array("h", audio)
+        if os.name == "nt" and samples.itemsize != 2:
+            raise ASRUnavailable("The captured audio format is not 16-bit PCM.")
+        return samples.tobytes()
+    if isinstance(audio, (bytes, bytearray, memoryview)):
+        return bytes(audio)
+    try:
+        import numpy as np
+        samples = np.asarray(audio)
+        if samples.dtype == np.int16:
+            return samples.tobytes()
+        samples = np.clip(samples.astype(np.float32), -1.0, 1.0)
+        return (samples * 32767.0).astype(np.int16).tobytes()
+    except Exception as exc:
+        raise ASRUnavailable(f"Unsupported audio buffer for local ASR: {exc}") from exc
+
+
+def _write_audio_wav(audio) -> Path:
+    temp_root = _data_root() / "temp"
+    temp_root.mkdir(parents=True, exist_ok=True)
+    fd, filename = tempfile.mkstemp(prefix="vice-asr-", suffix=".wav", dir=temp_root)
+    os.close(fd)
+    path = Path(filename)
+    try:
+        with wave.open(str(path), "wb") as output:
+            output.setnchannels(1)
+            output.setsampwidth(2)
+            output.setframerate(16000)
+            output.writeframes(_audio_bytes(audio))
+        return path
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def _usable_transcript(text: str, audio) -> bool:
+    value = str(text or "").strip()
+    if not value:
+        return False
+    words = [word for word in value.casefold().split() if any(ch.isalnum() for ch in word)]
+    if not words:
+        return False
+    duration = max(0.1, len(audio) / 16000.0)
+    if len(words) > max(60, duration * 12):
+        return False
+    if len(words) >= 8 and len(set(words)) / len(words) < 0.25:
+        return False
+    return True
+
+
+def _get_qwen_language(result: ASRResult | None) -> str | None:
+    if not result or not result.language:
+        return None
+    return _language_code(result.language)
+
+
+class _QwenASRWorker:
+    """Persistent worker process in the isolated Transformers environment."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._process = None
+        self._responses = queue.Queue()
+        self._reader = None
+        self.device = "not loaded"
+        atexit.register(self.shutdown)
+
+    def _read_responses(self, process):
+        try:
+            for line in iter(process.stdout.readline, ""):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    self._responses.put(json.loads(line))
+                except json.JSONDecodeError:
+                    logger.warning("Ignoring malformed Qwen worker protocol output.")
+        finally:
+            self._responses.put({"ok": False, "error": "Qwen ASR worker exited."})
+
+    def _stop_locked(self):
+        process = self._process
+        self._process = None
+        if process is None:
+            return
+        if process.poll() is None:
+            try:
+                process.stdin.write(json.dumps({"command": "shutdown"}) + "\n")
+                process.stdin.flush()
+                process.wait(timeout=2)
+            except Exception:
+                try:
+                    process.terminate()
+                    process.wait(timeout=3)
+                except Exception:
+                    try:
+                        process.kill()
+                    except Exception:
+                        pass
+        for stream in (process.stdin, process.stdout):
+            try:
+                stream.close()
+            except Exception:
+                pass
+
+    def _start_locked(self):
+        if self._process is not None and self._process.poll() is None:
+            return
+        python = qwen_environment_python()
+        model_dir = qwen_model_directory()
+        worker = Path(__file__).with_name("qwen_asr_worker.py")
+        if not python.is_file():
+            raise ASRUnavailable(
+                "Qwen3-ASR environment is not installed. Run setup_asr_models.bat."
+            )
+        if not qwen_model_is_ready():
+            raise ASRUnavailable(
+                "Qwen3-ASR model is not installed. Run setup_asr_models.bat."
+            )
+        if not worker.is_file():
+            raise ASRUnavailable("VICE's Qwen ASR worker script is missing.")
+
+        self._responses = queue.Queue()
+        environment = os.environ.copy()
+        environment["HF_HUB_OFFLINE"] = "1"
+        environment["TRANSFORMERS_OFFLINE"] = "1"
+        environment["TOKENIZERS_PARALLELISM"] = "false"
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+        try:
+            process = subprocess.Popen(
+                [str(python), "-u", str(worker), "--model-dir", str(model_dir)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                encoding="utf-8",
+                bufsize=1,
+                env=environment,
+                creationflags=flags,
+            )
+        except OSError as exc:
+            raise ASRUnavailable(f"Could not start the Qwen ASR worker: {exc}") from exc
+        self._process = process
+        self._reader = threading.Thread(
+            target=self._read_responses, args=(process,),
+            name="ViceQwenASRReader", daemon=True,
+        )
+        self._reader.start()
+        try:
+            ready = self._responses.get(timeout=180)
+        except queue.Empty as exc:
+            self._stop_locked()
+            raise ASRUnavailable("Qwen ASR worker did not finish loading within 180 seconds.") from exc
+        if not ready.get("ready"):
+            self._stop_locked()
+            raise ASRUnavailable(str(ready.get("error") or "Qwen ASR worker failed to initialize."))
+        self.device = str(ready.get("device") or "unknown")
+        logger.info("Qwen3-ASR worker ready on %s.", self.device)
+
+    def transcribe(self, audio, *, language=None, prompt="") -> ASRResult:
+        wav_path = _write_audio_wav(audio)
+        try:
+            with self._lock:
+                self._start_locked()
+                process = self._process
+                if process is None or process.poll() is not None:
+                    raise ASRUnavailable("Qwen ASR worker is not running.")
+                request = {
+                    "audio_path": str(wav_path),
+                    "language": language,
+                    "prompt": str(prompt or ""),
+                }
+                try:
+                    process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
+                    process.stdin.flush()
+                    response = self._responses.get(timeout=120)
+                except (OSError, queue.Empty) as exc:
+                    self._stop_locked()
+                    raise ASRUnavailable(f"Qwen ASR inference failed or timed out: {exc}") from exc
+                if not response.get("ok"):
+                    raise ASRUnavailable(str(response.get("error") or "Qwen ASR inference failed."))
+                return ASRResult(
+                    text=str(response.get("text") or "").strip(),
+                    engine="qwen3-asr",
+                    language=response.get("language"),
+                )
+        finally:
+            wav_path.unlink(missing_ok=True)
+
+    def shutdown(self):
+        with self._lock:
+            self._stop_locked()
+
+
+_QWEN_WORKER = _QwenASRWorker()
+_PARAKEET_RECOGNIZER = None
+_PARAKEET_LOCK = threading.Lock()
+
+
+def _parakeet_transcribe(audio) -> ASRResult:
+    model_dir = parakeet_model_directory()
+    if not parakeet_model_is_ready():
+        raise ASRUnavailable(
+            "Parakeet TDT model is not installed. Run setup_asr_models.bat."
+        )
+    try:
+        import numpy as np
+        import sherpa_onnx
+    except ImportError as exc:
+        raise ASRUnavailable("The sherpa-onnx runtime is not installed.") from exc
+
+    global _PARAKEET_RECOGNIZER
+    with _PARAKEET_LOCK:
+        if _PARAKEET_RECOGNIZER is None:
+            try:
+                _PARAKEET_RECOGNIZER = sherpa_onnx.OfflineRecognizer.from_transducer(
+                    encoder=str(model_dir / "encoder.int8.onnx"),
+                    decoder=str(model_dir / "decoder.int8.onnx"),
+                    joiner=str(model_dir / "joiner.int8.onnx"),
+                    tokens=str(model_dir / "tokens.txt"),
+                    num_threads=max(2, min(4, os.cpu_count() or 2)),
+                    sample_rate=16000,
+                    feature_dim=80,
+                    decoding_method="greedy_search",
+                    model_type="nemo_transducer",
+                    provider="cpu",
+                )
+            except Exception as exc:
+                raise ASRUnavailable(f"Could not initialize Parakeet TDT: {exc}") from exc
+
+        if isinstance(audio, array):
+            samples = np.frombuffer(audio.tobytes(), dtype=np.int16)
+        elif isinstance(audio, (bytes, bytearray, memoryview)):
+            samples = np.frombuffer(bytes(audio), dtype=np.int16)
+        else:
+            samples = np.asarray(audio)
+        samples = samples.astype(np.float32) / 32768.0
+        stream = _PARAKEET_RECOGNIZER.create_stream()
+        stream.accept_waveform(16000, samples)
+        try:
+            _PARAKEET_RECOGNIZER.decode_stream(stream)
+            text = str(stream.result.text or "").strip()
+        except Exception as exc:
+            raise ASRUnavailable(f"Parakeet transcription failed: {exc}") from exc
+    return ASRResult(text=text, engine="parakeet-tdt-0.6b-v3", language=None)
+
+
+def _run_faster_whisper(transcriber, audio, *, model_size, language, initial_prompt, device, compute_type):
+    if not callable(transcriber):
+        raise ASRUnavailable("Faster-Whisper is unavailable and no fallback recognizer was provided.")
+    try:
+        text = transcriber(
+            audio,
+            model_size=model_size,
+            language=language,
+            initial_prompt=initial_prompt,
+            device=device,
+            compute_type=compute_type,
+        )
+    except Exception as exc:
+        raise ASRUnavailable(f"Faster-Whisper failed: {exc}") from exc
+    return ASRResult(text=str(text or "").strip(), engine="faster-whisper", language=language)
+
+
+def transcribe_audio(
+    audio,
+    *,
+    engine="auto",
+    language=None,
+    initial_prompt="",
+    model_size="small",
+    device="auto",
+    compute_type="int8_float16",
+    faster_whisper_transcriber=None,
+) -> ASRResult:
+    """Transcribe one captured utterance using the selected local provider."""
+    selected = str(engine or "auto").strip().casefold().replace("_", "-")
+    language_code = _language_code(language)
+    prompt = str(initial_prompt or "")
+
+    if selected == "vosk":
+        raise ASRUnavailable(
+            "Vosk is reserved for wake-word compatibility in VICE; it is not a full-sentence ASR engine."
+        )
+    if selected == "faster-whisper":
+        result = _run_faster_whisper(
+            faster_whisper_transcriber, audio, model_size=model_size,
+            language=language_code, initial_prompt=prompt,
+            device=device, compute_type=compute_type,
+        )
+        if not _usable_transcript(result.text, audio):
+            raise ASRUnavailable("Faster-Whisper returned an empty or unusable transcript.")
+        return result
+    if selected == "qwen3-asr":
+        if language_code and language_code not in QWEN_LANGUAGES:
+            raise ASRUnavailable(
+                f"Qwen3-ASR does not list '{language_code}' as a supported language. Use Auto or Faster-Whisper."
+            )
+        result = _QWEN_WORKER.transcribe(audio, language=language_code, prompt=prompt)
+        if not _usable_transcript(result.text, audio):
+            raise ASRUnavailable("Qwen3-ASR returned an empty or unusable transcript.")
+        return result
+    if selected == "parakeet":
+        if language_code and language_code not in PARAKEET_LANGUAGES:
+            raise ASRUnavailable(
+                f"Parakeet TDT v3 does not support '{language_code}'. It is limited to its listed European languages."
+            )
+        result = _parakeet_transcribe(audio)
+        if not _usable_transcript(result.text, audio):
+            raise ASRUnavailable("Parakeet returned an empty or unusable transcript.")
+        return result
+    if selected != "auto":
+        raise ASRUnavailable(f"Unknown speech-recognition engine: {engine}")
+
+    qwen_result = None
+    qwen_error = None
+    if language_code is None or language_code in QWEN_LANGUAGES:
+        try:
+            qwen_result = _QWEN_WORKER.transcribe(
+                audio, language=language_code, prompt=prompt
+            )
+            if _usable_transcript(qwen_result.text, audio):
+                return qwen_result
+        except ASRUnavailable as exc:
+            qwen_error = str(exc)
+            logger.info("Qwen3-ASR unavailable; evaluating local fallbacks: %s", exc)
+
+    detected_language = language_code or _get_qwen_language(qwen_result)
+    if detected_language in PARAKEET_LANGUAGES:
+        try:
+            result = _parakeet_transcribe(audio)
+            if _usable_transcript(result.text, audio):
+                return result
+        except ASRUnavailable as exc:
+            logger.info("Parakeet unavailable; using Faster-Whisper fallback: %s", exc)
+
+    try:
+        result = _run_faster_whisper(
+            faster_whisper_transcriber, audio, model_size=model_size,
+            language=language_code, initial_prompt=prompt,
+            device=device, compute_type=compute_type,
+        )
+        if _usable_transcript(result.text, audio):
+            return result
+        raise ASRUnavailable("Faster-Whisper returned an empty or unusable transcript.")
+    except ASRUnavailable as exc:
+        details = []
+        if qwen_error:
+            details.append(f"Qwen3-ASR: {qwen_error}")
+        details.append(f"Faster-Whisper: {exc}")
+        raise ASRUnavailable("All eligible local ASR engines failed. " + " | ".join(details)) from exc
