@@ -32,6 +32,10 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
         self.assertIsNone(voice_acceptance.word_error_rate("", "some transcript"))
         self.assertIsNone(voice_acceptance.character_error_rate("", "some transcript"))
 
+    def test_cli_rejects_invalid_recording_duration_before_audio_access(self):
+        with self.assertRaises(SystemExit):
+            voice_acceptance.main(["--duration", "0"])
+
     def test_parakeet_requires_english_before_microphone_access(self):
         args = SimpleNamespace(
             include_parakeet=True,
