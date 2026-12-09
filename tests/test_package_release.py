@@ -71,6 +71,7 @@ class PackageReleaseTests(unittest.TestCase):
                     "tests/test_asr.py",
                     "tests/test_asr_setup.py",
                     "tests/test_vad_setup.py",
+                    "tests/test_voice_acceptance.py",
                 ):
                     self.assertIn(required_asr_file, names)
                 self.assertIn("vice/core_audio.py", names)
