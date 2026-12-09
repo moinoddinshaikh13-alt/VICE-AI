@@ -168,6 +168,7 @@ class WakeWordListener:
                     monitor = None
 
                 retry_count = 0
+                recovering_endpoint = False
                 while not self._stop.is_set() and not self._triggered.is_set():
                     try:
                         selected_input = resolve_input_device(sd, self.input_device)
@@ -187,6 +188,7 @@ class WakeWordListener:
                             device=selected_input,
                         ) as stream:
                             retry_count = 0
+                            recovering_endpoint = False
                             self.listening = True
                             if on_ready:
                                 on_ready()
@@ -243,6 +245,7 @@ class WakeWordListener:
                         if self._stop.is_set() or self._triggered.is_set():
                             break
                         if device_changed.is_set():
+                            recovering_endpoint = True
                             device_changed.clear()
                             retry_count = 0
                             continue
@@ -251,14 +254,21 @@ class WakeWordListener:
                         self.listening = False
                         if self._stop.is_set():
                             break
+                        if device_changed.is_set():
+                            recovering_endpoint = True
+                            device_changed.clear()
+                            retry_count = 0
                         retry_count += 1
-                        if monitor is None or retry_count > 8:
+                        if monitor is None or (not recovering_endpoint and retry_count > 8):
                             if on_error:
                                 on_error(str(exc))
                             break
                         if on_reconnecting:
                             on_reconnecting(str(exc))
-                        self._stop.wait(min(0.5 * retry_count, 2.0))
+                        # Keep retrying the same saved endpoint after a Windows
+                        # device-change notification; never switch to another mic.
+                        delay = 1.0 if recovering_endpoint else min(0.5 * retry_count, 2.0)
+                        self._stop.wait(delay)
                         device_changed.clear()
             except Exception as exc:
                 if not self._stop.is_set() and on_error:
