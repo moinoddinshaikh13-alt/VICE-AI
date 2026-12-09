@@ -23,7 +23,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
-QWEN_MODEL_REVISION = "7f1569a"
+QWEN_MODEL_REVISION = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
 PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 # NeMo-TDT empty-output reports on Windows keep Auto on Faster-Whisper until
 # Parakeet has passed target-device acceptance. Explicit selection remains available.
