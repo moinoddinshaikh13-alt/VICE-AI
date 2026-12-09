@@ -22,7 +22,7 @@
 - Wake-word listening remains opt-in and OFF by default.
 
 ### Speech recognition and dictation
-- Added a Voice Settings recognition-language selector for Auto, English, Hindi and commonly used Indian languages.
+- Added a Voice Settings recognition-language selector for Auto, English, Hindi and commonly used Indian languages. It stores `asr_language` separately from `voice_language`, so changing transcription language does not unexpectedly change VICE's spoken reply language.
 - Normalize language labels to model codes.
 - Restrict the bundled English-only Vosk fallback to explicitly selected English. Auto/Hindi/Hinglish speech reports a Faster-Whisper failure instead of silently returning English-only misrecognition.
 - Added a DICTATE control. It uses local capture/ASR without the VICE command prompt and copies the transcript verbatim to the clipboard. It does not rewrite text with an LLM, save dictation into chat history, or inject keystrokes into another application.
