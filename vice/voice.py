@@ -1,4 +1,4 @@
-"""Optional offline voice helpers. Install voice-requirements.txt and a Vosk model."""
+"""Optional offline voice helpers with local ASR routing and wake-word compatibility."""
 import json
 import threading
 import queue
@@ -867,6 +867,31 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         "Local int8 ONNX model and sherpa-onnx runtime are ready."
         if asr_status.get("parakeet_ready") else
         "Optional English/European-language fallback is not installed; run setup_asr_models.bat.",
+    )
+
+    try:
+        from .asr import get_asr_status
+        asr_status = get_asr_status()
+    except Exception as exc:
+        asr_status = {
+            "qwen_ready": False,
+            "parakeet_ready": False,
+            "faster_whisper_ready": modules["faster_whisper"],
+        }
+        add("ASR routing status", False, f"Could not inspect optional ASR engines: {type(exc).__name__}: {exc}")
+    add(
+        "Qwen3-ASR",
+        asr_status.get("qwen_ready", False),
+        "Isolated Python 3.12 runtime and local model are installed."
+        if asr_status.get("qwen_ready") else
+        "Optional multilingual ASR. Run setup_asr_models.bat to install it."
+    )
+    add(
+        "Parakeet TDT v3 ASR",
+        asr_status.get("parakeet_ready", False),
+        "Sherpa-ONNX runtime and local Parakeet model are installed."
+        if asr_status.get("parakeet_ready") else
+        "Optional CPU ASR for supported European languages. Run setup_asr_models.bat to install it."
     )
 
     keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
