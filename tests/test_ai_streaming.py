@@ -46,6 +46,23 @@ class StreamingChatTests(unittest.TestCase):
         self.assertEqual(answer, "Hello there.")
         self.assertEqual(chunks, ["Hello ", "there."])
         self.assertTrue(post.call_args.kwargs["stream"])
+        payload = post.call_args.kwargs["json"]
+        self.assertFalse(payload["think"])
+        self.assertEqual(payload["options"]["num_predict"], 512)
+
+    def test_think_mode_is_forwarded_to_ollama(self):
+        lines = [json.dumps({"message": {"content": "Reasoned answer."}, "done": True})]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)) as post:
+            client.chat_stream(
+                [{"role": "user", "content": "Analyze this"}],
+                "You are VICE.",
+                lambda _chunk: None,
+                think=True,
+            )
+        payload = post.call_args.kwargs["json"]
+        self.assertTrue(payload["think"])
+        self.assertEqual(payload["options"]["num_predict"], 1024)
 
 
 if __name__ == "__main__":
