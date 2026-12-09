@@ -43,8 +43,8 @@ A 300 ms pre-roll preserves the beginning of speech. The current VAD is a lightw
 Run:
 
 ```powershell
-.\.venv\Scripts\python.exe -m py_compile .\main.py .\vice\voice.py .\vice\wakeword.py
-.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword tests.test_core_audio -v
+.\.venv\Scripts\python.exe -m py_compile .\main.py .\setup_wakeword_model.py .\vice\core_audio.py .\vice\voice.py .\vice\wakeword.py
+.\.venv\Scripts\python.exe -m unittest tests.test_voice tests.test_voice_vad tests.test_wakeword tests.test_wakeword_setup tests.test_core_audio -v
 .\.venv\Scripts\python.exe -m pip check
 ```
 
