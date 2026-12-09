@@ -60,6 +60,17 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("scripts/ensure_shared_environment.py", names)
                 self.assertIn("setup_wakeword_model.py", names)
                 self.assertIn("voice-optional-requirements.txt", names)
+                for required_asr_file in (
+                    "setup_asr_models.bat",
+                    "setup_asr_models.py",
+                    "qwen-asr-requirements.txt",
+                    "qwen-asr-torch-requirements.txt",
+                    "vice/asr.py",
+                    "vice/qwen_asr_worker.py",
+                    "tests/test_asr.py",
+                    "tests/test_asr_setup.py",
+                ):
+                    self.assertIn(required_asr_file, names)
                 self.assertIn("vice/core_audio.py", names)
                 self.assertIn("vice/dictation.py", names)
                 self.assertIn("android-artifacts/VICE-Android-debug.apk", names)
