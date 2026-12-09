@@ -126,6 +126,59 @@ def _transcribe_with_faster_whisper(audio, *, model_size="small", device="auto",
         return " ".join(segment.text.strip() for segment in segments if segment.text.strip()).strip()
 
 
+def _resolve_core_audio_portaudio_index(sd, endpoint, devices):
+    """Match one Core Audio IMMDevice to one WASAPI capture device.
+
+    Prefer exact IMMDevice endpoint-ID equality through PortAudio's WASAPI
+    extension. Older PortAudio builds may not export that extension; only then
+    allow a unique friendly-name match, and never fall back to MME/WDM aliases.
+    """
+    requested_name = str(endpoint.get("name", "")).strip()
+    requested_id = str(endpoint.get("endpoint_id", "")).strip()
+    wasapi_indexes = []
+    for index, info in enumerate(devices):
+        if int(info.get("max_input_channels", 0)) < 1:
+            continue
+        try:
+            host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
+        except Exception:
+            host = ""
+        if "wasapi" in host.casefold():
+            wasapi_indexes.append(index)
+    if not wasapi_indexes:
+        raise VoiceUnavailable(
+            f"Core Audio microphone '{requested_name}' has no matching WASAPI capture device."
+        )
+
+    from .core_audio import get_wasapi_capture_endpoint_id
+    endpoint_ids = []
+    for index in wasapi_indexes:
+        identity = get_wasapi_capture_endpoint_id(sd, index)
+        if identity is not None:
+            endpoint_ids.append((index, identity))
+
+    if endpoint_ids:
+        exact = [index for index, identity in endpoint_ids if identity == requested_id]
+        if len(exact) != 1:
+            raise VoiceUnavailable(
+                f"Core Audio endpoint '{requested_name}' matched {len(exact)} exact "
+                "WASAPI endpoint IDs. VICE will not guess between devices."
+            )
+        return exact[0]
+
+    # Compatibility for older PortAudio DLLs without PaWasapi_GetIMMDevice.
+    named = [
+        index for index in wasapi_indexes
+        if str(devices[index].get("name", "")).strip().casefold() == requested_name.casefold()
+    ]
+    if len(named) != 1:
+        raise VoiceUnavailable(
+            f"Core Audio microphone '{requested_name}' maps to {len(named)} "
+            "WASAPI capture devices by name. VICE will not guess between ambiguous inputs."
+        )
+    return named[0]
+
+
 def list_input_devices(sd):
     """List capture devices, preferring persistent Windows Core Audio identities."""
     try:
@@ -142,31 +195,19 @@ def list_input_devices(sd):
     except Exception:
         endpoints = []
 
-    # PortAudio does not expose IMMDevice IDs. Map a Core Audio endpoint to a
-    # WASAPI entry only when its friendly name identifies exactly one stream.
-    # Ambiguous mappings are deliberately not guessed.
+    # Prefer exact IMMDevice endpoint-ID matching through PortAudio's WASAPI
+    # extension. On older DLLs, permit only one unambiguous WASAPI name match.
     for endpoint in endpoints:
         name = str(endpoint.get("name", "")).strip()
-        matches = []
-        for index, info in enumerate(devices):
-            if int(info.get("max_input_channels", 0)) < 1:
-                continue
-            if str(info.get("name", "")).strip().casefold() != name.casefold():
-                continue
-            try:
-                host = str(sd.query_hostapis(info["hostapi"]).get("name", "Unknown audio API")).strip()
-            except Exception:
-                host = "Unknown audio API"
-            matches.append((index, host))
-        wasapi = [(index, host) for index, host in matches if "wasapi" in host.casefold()]
-        # A Core Audio IMMDevice must map to the WASAPI capture endpoint, not
-        # an MME/WDM alias with the same friendly name.
-        selected = wasapi
-        if len(selected) != 1:
-            if len(selected) > 1:
-                ambiguous_names.add(name.casefold())
+        try:
+            index = _resolve_core_audio_portaudio_index(sd, endpoint, devices)
+        except VoiceUnavailable:
+            ambiguous_names.add(name.casefold())
             continue
-        index, host = selected[0]
+        try:
+            host = str(sd.query_hostapis(devices[index]["hostapi"]).get("name", "Windows WASAPI")).strip()
+        except Exception:
+            host = "Windows WASAPI"
         label = f"{name} — {host}"
         if label in seen:
             label = f"{label} · {endpoint['selector'][-8:]}"
@@ -223,25 +264,7 @@ def resolve_input_device(sd, selector=None):
             devices = sd.query_devices()
         except Exception as exc:
             raise VoiceUnavailable(f"Could not enumerate microphone devices: {exc}") from exc
-        requested_name = str(endpoint.get("name", "")).strip()
-        matches = []
-        for index, info in enumerate(devices):
-            if int(info.get("max_input_channels", 0)) < 1:
-                continue
-            if str(info.get("name", "")).strip().casefold() != requested_name.casefold():
-                continue
-            try:
-                host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
-            except Exception:
-                host = ""
-            if "wasapi" in host.casefold():
-                matches.append(index)
-        if len(matches) != 1:
-            raise VoiceUnavailable(
-                f"Windows default microphone '{requested_name}' maps to {len(matches)} "
-                "WASAPI capture devices. VICE will not guess between ambiguous inputs."
-            )
-        return matches[0]
+        return _resolve_core_audio_portaudio_index(sd, endpoint, devices)
     try:
         devices = sd.query_devices()
     except Exception as exc:
@@ -258,26 +281,7 @@ def resolve_input_device(sd, selector=None):
             endpoint = resolve_capture_endpoint(value)
         except Exception as exc:
             raise VoiceUnavailable(str(exc)) from exc
-        requested_name = str(endpoint.get("name", "")).strip()
-        matches = []
-        for index, info in enumerate(devices):
-            if int(info.get("max_input_channels", 0)) < 1:
-                continue
-            if str(info.get("name", "")).strip().casefold() != requested_name.casefold():
-                continue
-            try:
-                host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
-            except Exception:
-                host = ""
-            matches.append((index, host.casefold()))
-        wasapi = [index for index, host in matches if "wasapi" in host]
-        selected = wasapi
-        if len(selected) != 1:
-            raise VoiceUnavailable(
-                f"Core Audio microphone '{requested_name}' maps to {len(selected)} "
-                "PortAudio capture devices. VICE will not guess between ambiguous inputs."
-            )
-        return selected[0]
+        return _resolve_core_audio_portaudio_index(sd, endpoint, devices)
 
     requested_host = None
     requested_name = value
