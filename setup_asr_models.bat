@@ -8,6 +8,13 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 
+".venv\Scripts\python.exe" -c "import sherpa_onnx" >nul 2>&1
+if errorlevel 1 (
+  echo Run setup_voice_model.bat first so the Sherpa-ONNX runtime required by Parakeet is installed.
+  pause
+  exit /b 1
+)
+
 echo.
 echo This installs two optional local speech models:
 echo   Qwen3-ASR 0.6B - multilingual, including Hindi
