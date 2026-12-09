@@ -56,15 +56,24 @@ class PolicyBroker:
         self.approval_ttl_seconds = approval_ttl_seconds
         self._pending = {}
 
+    def _expire_pending(self, now=None):
+        current = monotonic() if now is None else now
+        for action_id, proposal in tuple(self._pending.items()):
+            if current >= proposal.expires_at:
+                self._pending.pop(action_id, None)
+                database.log_event(action_id, "expired", proposal.target)
+
     def _create(self, operation, target, parameters):
         if self.emergency_stopped:
             raise PermissionError("Emergency stop is active.")
+        now = monotonic()
+        self._expire_pending(now)
         params = tuple(str(x) for x in parameters)
         proposal = ActionProposal(
             action_id=str(uuid4()), operation=operation, target=str(target),
             parameters=params,
             fingerprint=_fingerprint(operation, str(target), params),
-            expires_at=monotonic() + self.approval_ttl_seconds
+            expires_at=now + self.approval_ttl_seconds
         )
         self._pending[proposal.action_id] = proposal
         database.log_event(proposal.action_id, "proposed", f"{operation}: {target}")
@@ -300,6 +309,7 @@ class PolicyBroker:
     def pending_actions(self):
         """Return bounded, non-secret metadata for currently valid pending approvals."""
         now = monotonic()
+        self._expire_pending(now)
         pending = []
         for proposal in tuple(self._pending.values()):
             remaining = proposal.expires_at - now
