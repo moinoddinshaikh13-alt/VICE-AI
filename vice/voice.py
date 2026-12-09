@@ -362,6 +362,12 @@ def _capture_speech_frames(stream, *, sample_rate=16000, frame_ms=30,
     return captured
 
 
+def _vosk_supports_language(language) -> bool:
+    """The bundled Vosk model is English-only; never use it for auto/Hindi speech."""
+    value = str(language or "auto").strip().lower().replace("_", "-")
+    return value in {"en", "english", "en-us", "en-gb"}
+
+
 def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
@@ -378,6 +384,11 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
     selected_engine = str(engine or "auto").lower()
     if selected_engine not in {"auto", "faster-whisper", "vosk"}:
         raise VoiceUnavailable(f"Unsupported speech recognition engine: {selected_engine}")
+    vosk_language_ok = _vosk_supports_language(language)
+    if selected_engine == "vosk" and not vosk_language_ok:
+        raise VoiceUnavailable(
+            "The bundled Vosk fallback is English-only. Choose English explicitly or use Faster-Whisper for auto/Hindi/Hinglish speech."
+        )
     try:
         max_seconds = max(3, min(float(seconds), 60))
         frame_samples = int(16000 * 30 / 1000)
@@ -410,7 +421,13 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                     raise VoiceUnavailable(
                         f"Faster-Whisper could not be loaded or run: {exc}"
                     ) from exc
-                # In auto mode, continue to the independent Vosk backend.
+                # Do not feed auto-detected Hindi/Hinglish speech to the bundled
+                # English-only Vosk model and return plausible-looking gibberish.
+                if not vosk_language_ok:
+                    raise VoiceUnavailable(
+                        f"Faster-Whisper failed: {exc}. The Vosk fallback only supports English; "
+                        "select English explicitly or restore Faster-Whisper for multilingual speech."
+                    ) from exc
 
         try:
             from vosk import Model, KaldiRecognizer
