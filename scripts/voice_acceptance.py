@@ -144,10 +144,18 @@ def _resolve_microphone(selector: str | None):
     except Exception as exc:
         raise RuntimeError(f"Could not inspect the selected microphone: {exc}") from exc
 
+    hostapi_index = info.get("hostapi")
+    try:
+        hostapi_name = sd.query_hostapis(hostapi_index).get("name")
+    except Exception:
+        hostapi_name = None
     return device, {
         "portaudio_index": device,
         "name": info.get("name"),
-        "hostapi": info.get("hostapi"),
+        "hostapi_index": hostapi_index,
+        "hostapi_name": hostapi_name,
+        "max_input_channels": info.get("max_input_channels"),
+        "default_samplerate": info.get("default_samplerate"),
         "core_audio_default": endpoint,
     }
 
@@ -259,6 +267,7 @@ def run_benchmark(args) -> dict:
         "reference_text": reference,
         "audio_saved_to": str(audio_path) if audio_path else None,
         "results": results,
+        "environment_after_benchmark": _environment_snapshot(),
     }
     output_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\nBenchmark report saved: {output_path}")
