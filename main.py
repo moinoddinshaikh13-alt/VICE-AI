@@ -644,7 +644,7 @@ class ViceApp:
         selected_engine = next(
             (label for label, code in self._asr_engine_options.items()
              if code == configured_engine),
-            "Auto · Recommended",
+            "Auto · Qwen → Parakeet → Whisper",
         )
         self.asr_engine_choice_var = tk.StringVar(value=selected_engine)
         self.asr_engine_selector = ttk.Combobox(
