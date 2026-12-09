@@ -63,12 +63,14 @@ class PackageReleaseTests(unittest.TestCase):
                 for required_asr_file in (
                     "setup_asr_models.bat",
                     "setup_asr_models.py",
+                    "setup_vad_model.py",
                     "qwen-asr-requirements.txt",
                     "qwen-asr-torch-requirements.txt",
                     "vice/asr.py",
                     "vice/qwen_asr_worker.py",
                     "tests/test_asr.py",
                     "tests/test_asr_setup.py",
+                    "tests/test_vad_setup.py",
                 ):
                     self.assertIn(required_asr_file, names)
                 self.assertIn("vice/core_audio.py", names)
