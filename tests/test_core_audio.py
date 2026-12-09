@@ -117,8 +117,10 @@ class CoreAudioNotificationTests(unittest.TestCase):
                 "eRender", 0, "eConsole", 0, "new-speakers"
             )
             monitor.close()
-        self.assertEqual(calls[0], ("changed",))
-        self.assertEqual(calls[1][0], "unregister")
+        self.assertEqual(calls[0], ("coinit",))
+        self.assertIn(("changed",), calls)
+        self.assertTrue(any(item[0] == "unregister" for item in calls))
+        self.assertEqual(calls[-1], ("couninit",))
 
 
 if __name__ == "__main__":
