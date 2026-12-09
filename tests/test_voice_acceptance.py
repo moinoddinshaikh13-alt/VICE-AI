@@ -28,6 +28,17 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             1 / 5,
         )
 
+    def test_unicode_word_and_character_metrics_support_hindi(self):
+        reference = "वीसी open chrome"
+        self.assertEqual(
+            voice_acceptance.word_error_rate(reference, "वीसी open chrome"),
+            0.0,
+        )
+        self.assertEqual(
+            voice_acceptance.character_error_rate("नमस्ते", "नमस्ते"),
+            0.0,
+        )
+
     def test_empty_reference_disables_error_rate(self):
         self.assertIsNone(voice_acceptance.word_error_rate("", "some transcript"))
         self.assertIsNone(voice_acceptance.character_error_rate("", "some transcript"))
