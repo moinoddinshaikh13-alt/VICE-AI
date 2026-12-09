@@ -800,7 +800,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
     modules = {}
     for label, module in (
         ("Faster-Whisper speech recognition", "faster_whisper"),
-        ("Vosk speech recognition", "vosk"),
+        ("Vosk wake-word compatibility", "vosk"),
         ("Microphone audio input", "sounddevice"),
         ("NumPy audio processing", "numpy"),
         ("Local speech output", "pyttsx3"),
@@ -818,13 +818,13 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         elif module == "piper":
             detail = "Optional: install piper-tts and a local voice model to enable neural voices."
         elif module == "vosk":
-            detail = "Compatibility fallback for speech recognition and wake-word detection."
+            detail = "Optional compatibility fallback for wake-word detection only; not a full-sentence ASR provider."
         elif module == "sherpa_onnx":
-            detail = "Primary dedicated keyword-spotting runtime; Vosk remains the fallback."
+            detail = "Sherpa-ONNX runtime for primary keyword spotting and optional Parakeet ASR; Vosk remains a wake-word fallback."
         elif module == "pycaw":
-            detail = "Core Audio endpoint IDs and device-change notifications; host-API selection remains the fallback."
+            detail = "Direct Core Audio default endpoint lookup and device-change notifications; PortAudio WASAPI endpoint IDs are preferred for mapping."
         elif module == "faster_whisper":
-            detail = "Missing package: faster-whisper. Vosk can still provide fallback speech input."
+            detail = "Missing package: faster-whisper. Install the ASR models or restore Faster-Whisper for full-sentence speech input."
         else:
             detail = f"Missing package: {module}. Run setup_voice_model.bat."
         add(label, present, detail)
@@ -839,9 +839,35 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
         model / "graph" / "HCLr.fst",
     )
     model_ok = model.is_dir() and all(item.is_file() for item in model_files)
-    add("Vosk model", model_ok,
-        f"Model files found at {model}." if model_ok else
-        f"Vosk model is missing or incomplete at {model}; Faster-Whisper does not require this model.")
+    add("Vosk wake-word compatibility model", model_ok,
+        f"Compatibility model files found at {model}." if model_ok else
+        f"Optional Vosk wake-word fallback model is missing or incomplete at {model}; Sherpa KWS does not require it.")
+
+    try:
+        from .asr import get_asr_status
+        asr_status = get_asr_status()
+    except Exception as exc:
+        asr_status = {
+            "qwen_ready": False,
+            "parakeet_ready": False,
+            "faster_whisper_ready": modules["faster_whisper"],
+        }
+        add("ASR model diagnostics", False, f"Could not inspect ASR model status: {exc}")
+
+    add(
+        "Qwen3-ASR 0.6B",
+        asr_status.get("qwen_ready", False),
+        "Isolated Python 3.12 worker and local model are ready."
+        if asr_status.get("qwen_ready") else
+        "Optional primary multilingual model is not installed; run setup_asr_models.bat. Auto mode can use available fallbacks.",
+    )
+    add(
+        "Parakeet TDT 0.6B v3",
+        asr_status.get("parakeet_ready", False),
+        "Local int8 ONNX model and sherpa-onnx runtime are ready."
+        if asr_status.get("parakeet_ready") else
+        "Optional English/European-language fallback is not installed; run setup_asr_models.bat.",
+    )
 
     keyword_model = Path(keyword_model_path).expanduser() if keyword_model_path else None
     keyword_model_ok = False
@@ -896,7 +922,9 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
     microphone_ok = next((item["ready"] for item in checks if item["check"] == "Microphone device"), False)
     ready = {
         "listen": microphone_ok and modules["numpy"] and (
-            modules["faster_whisper"] or (modules["vosk"] and model_ok)
+            asr_status.get("faster_whisper_ready", modules["faster_whisper"])
+            or asr_status.get("qwen_ready", False)
+            or asr_status.get("parakeet_ready", False)
         ),
         "speak": modules["pyttsx3"] or modules["piper"],
         "wake_word": microphone_ok and (sherpa_wake_ready or vosk_wake_ready),
