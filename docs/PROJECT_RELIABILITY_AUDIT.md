@@ -7,7 +7,7 @@
 
 ### Audio input and microphone selection
 - Added a Voice Settings microphone selector with refresh and persistence.
-- Prefer Windows Core Audio stable endpoint identity when available; use the ordinary endpoint ID as fallback.
+- Prefer Windows Core Audio stable endpoint identity when available; use the ordinary endpoint ID as fallback. Pycaw/Sherpa packages are optional add-ons; the installer retains PortAudio/Vosk fallback behaviour if they cannot be installed.
 - Map the selected endpoint to one unique PortAudio/WASAPI capture device. VICE refuses ambiguous duplicate-name mappings rather than silently choosing the wrong microphone.
 - Initialize COM in the thread that performs Core Audio enumeration or notification registration.
 - Register capture-device notifications for the wake listener. Reopen the stream after default-device changes; keep retrying the same selected endpoint while it is disconnected.
