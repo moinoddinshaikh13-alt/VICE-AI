@@ -78,6 +78,15 @@ class PolicyTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.broker.approve(p.action_id, p.fingerprint)
 
+    def test_expired_pending_approvals_are_pruned_and_logged(self):
+        broker = PolicyBroker(approval_ttl_seconds=1)
+        with patch("vice.policy.monotonic", side_effect=[100.0, 102.0]), \
+             patch("vice.policy.database.log_event") as log_event:
+            proposal = broker.propose_open("notepad", ["notepad.exe"])
+            self.assertEqual(broker.pending_actions(), [])
+        self.assertNotIn(proposal.action_id, broker._pending)
+        log_event.assert_any_call(proposal.action_id, "expired", "notepad")
+
     def test_expired_approval_rejected(self):
         p = self.broker.propose_open("notepad", ["notepad.exe"])
         with patch("vice.policy.monotonic", return_value=p.expires_at + 1):
