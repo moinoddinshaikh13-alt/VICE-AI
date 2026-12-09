@@ -565,7 +565,7 @@ class ViceApp:
         self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
         tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
-        tk.Label(engine_card, text="STT  ·  Qwen3-ASR / Parakeet / Faster-Whisper\nKWS  ·  Sherpa-ONNX / Vosk compatibility\nTTS  ·  Piper / Windows TTS",
+        tk.Label(engine_card, text="STT  ·  Qwen3-ASR → Parakeet → Faster-Whisper\nKWS  ·  Sherpa-ONNX → Vosk (compatibility only)\nTTS  ·  Piper / Windows TTS",
                   bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
                   justify="left").pack(anchor="w", padx=10, pady=(0, 9))
 
@@ -632,7 +632,7 @@ class ViceApp:
         tk.Label(voice_card, text="RECOGNITION ENGINE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
         self._asr_engine_options = {
-            "Auto · Recommended": "auto",
+            "Auto · Qwen → Parakeet → Whisper": "auto",
             "Qwen3-ASR · Multilingual": "qwen3-asr",
             "Parakeet TDT · Supported European languages": "parakeet",
             "Faster-Whisper · Multilingual": "faster-whisper",
@@ -654,6 +654,12 @@ class ViceApp:
         )
         self.asr_engine_selector.pack(fill="x", padx=8, pady=(0, 6))
         self.asr_engine_selector.bind("<<ComboboxSelected>>", self._save_asr_engine)
+        tk.Label(
+            voice_card,
+            text="Auto uses Qwen first, then Parakeet only for supported languages, then Faster-Whisper. Vosk is wake-word compatibility only. Parakeet requires an explicit supported language (for example, English).",
+            bg="#0b120d", fg="#71877a", font=("Segoe UI", 7),
+            wraplength=250, justify="left",
+        ).pack(anchor="w", padx=9, pady=(0, 7))
 
         tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
@@ -903,7 +909,12 @@ class ViceApp:
         except Exception as exc:
             self._append("Vice", f"Could not save recognition engine: {exc}")
             return False
-        self.status.set(f"Speech recognition engine set to {label}.")
+        if engine == "parakeet" and str(self.cfg.get("asr_language", "auto")).lower() in {"", "auto"}:
+            self.status.set(
+                "Parakeet needs a supported explicit language. Select English or another supported language; Hindi/Hinglish use Qwen or Faster-Whisper."
+            )
+        else:
+            self.status.set(f"Speech recognition engine set to {label}.")
         return True
 
     def _refresh_voice_profiles(self):
