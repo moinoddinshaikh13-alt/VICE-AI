@@ -1,0 +1,248 @@
+"""Install VICE's local Qwen3-ASR and NVIDIA Parakeet models.
+
+The Qwen Transformers environment and both model caches live under LocalAppData
+so updates to the VICE source folder do not reinstall or redownload them.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+import venv
+from pathlib import Path, PurePosixPath
+
+QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
+QWEN_MODEL_REVISION = "7f1569a"
+PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+PARAKEET_URL = (
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+    + PARAKEET_MODEL_NAME + ".tar.bz2"
+)
+PARAKEET_SHA256 = "5793d0fd72f1ecbca7fb0a5d52a44e35f5e4ed5f45c9a87e5fbb9f6d2d5c1d9e"
+PARAKEET_ARCHIVE_SIZE = 487170055
+PARAKEET_REQUIRED_FILES = (
+    "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt",
+)
+
+
+def _data_root() -> Path:
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        return Path(local) / "ViceAI"
+    return Path.home() / ".viceai"
+
+
+def _qwen_python() -> Path:
+    return _data_root() / "asr-environments" / "qwen3-asr-py312" / "Scripts" / "python.exe"
+
+
+def _qwen_model_dir() -> Path:
+    return _data_root() / "models" / "Qwen3-ASR-0.6B-hf"
+
+
+def _parakeet_model_dir() -> Path:
+    return _data_root() / "models" / PARAKEET_MODEL_NAME
+
+
+def _parakeet_ready(path: Path) -> bool:
+    return all((path / name).is_file() for name in PARAKEET_REQUIRED_FILES)
+
+
+def _qwen_ready(path: Path) -> bool:
+    return (path / "config.json").is_file() and any(path.glob("*.safetensors"))
+
+
+def _run(command: list[str], *, timeout: int = 1800) -> None:
+    print("+", subprocess.list2cmdline(command))
+    subprocess.run(command, check=True, timeout=timeout)
+
+
+def _download(url: str, destination: Path) -> None:
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "VICE-AI-ASR-Setup/1.0"}
+    )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        with destination.open("wb") as output:
+            shutil.copyfileobj(response, output, length=1024 * 1024)
+
+
+def _verify_parakeet_archive(path: Path) -> None:
+    if path.stat().st_size != PARAKEET_ARCHIVE_SIZE:
+        raise RuntimeError(
+            f"Parakeet archive size mismatch: expected {PARAKEET_ARCHIVE_SIZE}, "
+            f"received {path.stat().st_size} bytes."
+        )
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != PARAKEET_SHA256:
+        raise RuntimeError("Parakeet archive SHA-256 did not match the pinned digest.")
+
+
+def _safe_extract(archive_path: Path, destination: Path) -> None:
+    root = destination.resolve()
+    with tarfile.open(archive_path, "r:bz2") as archive:
+        members = archive.getmembers()
+        for member in members:
+            path = PurePosixPath(member.name.replace("\\", "/"))
+            if (
+                path.is_absolute()
+                or any(part in {"..", ""} for part in path.parts)
+                or member.issym()
+                or member.islnk()
+                or member.isdev()
+                or not (member.isfile() or member.isdir())
+            ):
+                raise RuntimeError(f"Refusing unsafe Parakeet archive entry: {member.name}")
+            target = (destination.joinpath(*path.parts)).resolve()
+            if os.path.commonpath((str(root), str(target))) != str(root):
+                raise RuntimeError(f"Refusing Parakeet archive path traversal: {member.name}")
+        archive.extractall(destination, members=members)
+
+
+def install_parakeet() -> bool:
+    root = _data_root() / "models"
+    root.mkdir(parents=True, exist_ok=True)
+    model_dir = _parakeet_model_dir()
+    if _parakeet_ready(model_dir):
+        print(f"Parakeet model already installed: {model_dir}")
+        return True
+
+    archive_path = root / f"{PARAKEET_MODEL_NAME}.tar.bz2"
+    try:
+        print("Downloading NVIDIA Parakeet TDT 0.6B v3 (int8) from the sherpa-onnx release...")
+        _download(PARAKEET_URL, archive_path)
+        _verify_parakeet_archive(archive_path)
+        with tempfile.TemporaryDirectory(prefix="vice-parakeet-", dir=root) as temp:
+            extraction = Path(temp)
+            _safe_extract(archive_path, extraction)
+            source = extraction / PARAKEET_MODEL_NAME
+            if not _parakeet_ready(source):
+                candidates = [p for p in extraction.rglob("tokens.txt") if _parakeet_ready(p.parent)]
+                if len(candidates) != 1:
+                    raise RuntimeError("The Parakeet archive did not contain one complete model directory.")
+                source = candidates[0].parent
+            staging = root / f".{PARAKEET_MODEL_NAME}.staging"
+            if staging.exists():
+                shutil.rmtree(staging, ignore_errors=True)
+            shutil.copytree(source, staging)
+            if not _parakeet_ready(staging):
+                raise RuntimeError("Parakeet model failed its staged integrity check.")
+            (staging / "VICE_MODEL_NOTICE.txt").write_text(
+                "NVIDIA NeMo Parakeet TDT 0.6B v3, converted to ONNX for sherpa-onnx. "
+                "Model license: CC-BY-4.0. Source: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 "
+                "Runtime/model conversion: https://github.com/k2-fsa/sherpa-onnx\n",
+                encoding="utf-8",
+            )
+            if model_dir.exists():
+                shutil.rmtree(model_dir)
+            staging.replace(model_dir)
+        print(f"Parakeet model installed: {model_dir}")
+        return True
+    except Exception as exc:
+        print(f"Parakeet setup failed: {exc}", file=sys.stderr)
+        return False
+    finally:
+        archive_path.unlink(missing_ok=True)
+
+
+def install_qwen() -> bool:
+    if sys.version_info[:2] != (3, 12):
+        print(
+            "Qwen's isolated environment must be created with Python 3.12. "
+            "Run setup_asr_models.bat from the VICE Python 3.12 installation.",
+            file=sys.stderr,
+        )
+        return False
+
+    environment_dir = _data_root() / "asr-environments" / "qwen3-asr-py312"
+    python = _qwen_python()
+    environment_dir.parent.mkdir(parents=True, exist_ok=True)
+    if not python.is_file():
+        print(f"Creating isolated Qwen environment: {environment_dir}")
+        venv.EnvBuilder(with_pip=True, clear=False).create(environment_dir)
+        if not python.is_file():
+            raise RuntimeError("The isolated Qwen Python environment was not created.")
+
+    requirements = Path(__file__).resolve().parent / "qwen-asr-requirements.txt"
+    torch_requirements = Path(__file__).resolve().parent / "qwen-asr-torch-requirements.txt"
+    _run([str(python), "-m", "pip", "install", "--upgrade", "pip"], timeout=600)
+
+    # Prefer the CUDA 12.8 wheel. If the wheel index is unavailable, use the
+    # official CPU wheel index; the worker also falls back to CPU at runtime.
+    try:
+        _run([
+            str(python), "-m", "pip", "install",
+            "--index-url", "https://download.pytorch.org/whl/cu128",
+            "-r", str(torch_requirements),
+        ])
+    except subprocess.CalledProcessError:
+        print("CUDA 12.8 PyTorch install failed; trying the official CPU wheel.")
+        _run([
+            str(python), "-m", "pip", "install",
+            "--index-url", "https://download.pytorch.org/whl/cpu",
+            "-r", str(torch_requirements),
+        ])
+
+    _run([str(python), "-m", "pip", "install", "-r", str(requirements)], timeout=1800)
+    _run([str(python), "-m", "pip", "check"], timeout=600)
+
+    model_dir = _qwen_model_dir()
+    model_dir.parent.mkdir(parents=True, exist_ok=True)
+    if not _qwen_ready(model_dir):
+        print(f"Downloading {QWEN_MODEL_ID} at pinned revision {QWEN_MODEL_REVISION}...")
+        download_code = (
+            "from huggingface_hub import snapshot_download; "
+            f"snapshot_download(repo_id={QWEN_MODEL_ID!r}, "
+            f"revision={QWEN_MODEL_REVISION!r}, local_dir={str(model_dir)!r})"
+        )
+        _run([str(python), "-c", download_code], timeout=3600)
+    if not _qwen_ready(model_dir):
+        raise RuntimeError("Qwen3-ASR model download did not produce config.json and safetensors.")
+    (model_dir / "VICE_MODEL_NOTICE.txt").write_text(
+        f"{QWEN_MODEL_ID} at Hugging Face revision {QWEN_MODEL_REVISION}. "
+        "Model license: Apache-2.0. Source: https://huggingface.co/" + QWEN_MODEL_ID + "\n",
+        encoding="utf-8",
+    )
+    print(f"Qwen3-ASR model installed: {model_dir}")
+    return True
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Install VICE's offline ASR models.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--qwen-only", action="store_true")
+    group.add_argument("--parakeet-only", action="store_true")
+    group.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    if args.check:
+        print(f"Qwen environment: {'READY' if _qwen_python().is_file() else 'MISSING'}")
+        print(f"Qwen model: {'READY' if _qwen_ready(_qwen_model_dir()) else 'MISSING'}")
+        print(f"Parakeet model: {'READY' if _parakeet_ready(_parakeet_model_dir()) else 'MISSING'}")
+        return 0
+
+    results = []
+    if not args.parakeet_only:
+        try:
+            results.append(("Qwen3-ASR", install_qwen()))
+        except Exception as exc:
+            print(f"Qwen setup failed: {exc}", file=sys.stderr)
+            results.append(("Qwen3-ASR", False))
+    if not args.qwen_only:
+        results.append(("Parakeet TDT v3", install_parakeet()))
+
+    for name, ready in results:
+        print(f"{name}: {'READY' if ready else 'NOT INSTALLED'}")
+    return 0 if all(ready for _name, ready in results) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
