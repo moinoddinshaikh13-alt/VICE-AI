@@ -81,13 +81,16 @@ def install(*, force: bool = False) -> bool:
             raise RuntimeError(f"Silero VAD SHA-256 mismatch: {actual}")
         os.replace(temporary, destination)
         notice = destination.parent / "MODEL_NOTICE.txt"
-        notice.write_text(
-            "Silero VAD ONNX model\n"
-            "Source: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx\n"
-            "Model license: MIT\n"
-            f"SHA-256: {MODEL_SHA256}\n",
-            encoding="utf-8",
-        )
+        try:
+            notice.write_text(
+                "Silero VAD ONNX model\n"
+                "Source: https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx\n"
+                "Model license: MIT\n"
+                f"SHA-256: {MODEL_SHA256}\n",
+                encoding="utf-8",
+            )
+        except OSError as exc:
+            print(f"Warning: could not write model notice: {exc}")
         print(f"Silero VAD installed: {destination}")
         return True
     except Exception as exc:
