@@ -471,7 +471,15 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
             audio = None
             for attempt in range(4):
                 device_changed.clear()
-                selected_input = resolve_input_device(sd, input_device)
+                try:
+                    selected_input = resolve_input_device(sd, input_device)
+                except VoiceUnavailable:
+                    # Windows may report the endpoint-change notification just
+                    # before the new default endpoint becomes enumerable.
+                    if monitor is not None and attempt < 3:
+                        device_changed.wait(0.25)
+                        continue
+                    raise
                 try:
                     with sd.InputStream(
                         samplerate=16000, channels=1, dtype="int16",
