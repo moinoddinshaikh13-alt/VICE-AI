@@ -63,16 +63,19 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                     return (b"\\x00\\x00" * count, False)
 
             class FakeKeywordStream:
+                def __init__(self):
+                    self.pending = True
+
                 def accept_waveform(self, _sample_rate, _samples):
-                    return None
+                    self.pending = True
 
             class FakeSpotter:
                 def create_stream(self):
                     return FakeKeywordStream()
-                def is_ready(self, _stream):
-                    return True
-                def decode_stream(self, _stream):
-                    return None
+                def is_ready(self, stream):
+                    return stream.pending
+                def decode_stream(self, stream):
+                    stream.pending = False
                 def get_result(self, _stream):
                     return "VICE"
 
