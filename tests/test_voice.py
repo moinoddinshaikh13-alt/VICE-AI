@@ -212,7 +212,7 @@ class VoiceReadinessTests(unittest.TestCase):
             model = self._model(root)
             with patch("importlib.util.find_spec", return_value=object()), patch(
                 "vice.asr.get_asr_status", return_value={
-                    "qwen_ready": True, "parakeet_ready": True,
+                    "qwen_ready": False, "parakeet_ready": False,
                     "faster_whisper_ready": True,
                 }
             ), patch.dict("sys.modules", {"sounddevice": fake_audio}):
@@ -220,7 +220,10 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertTrue(result["listen"])
         self.assertTrue(result["wake_word"])
         self.assertTrue(result["speak"])
-        self.assertTrue(all(item["ready"] for item in result["checks"]))
+        self.assertTrue(result["all_ready"])
+        self.assertTrue(all(item["ready"] for item in result["checks"] if item.get("required", True)))
+        self.assertTrue(any(item["check"] == "Qwen3-ASR 0.6B" and not item["ready"] for item in result["checks"]))
+        self.assertTrue(any(item["check"] == "Parakeet TDT 0.6B v3" and not item["ready"] for item in result["checks"]))
 
     def test_missing_optional_packages_are_reported_without_crashing(self):
         with tempfile.TemporaryDirectory() as root:
