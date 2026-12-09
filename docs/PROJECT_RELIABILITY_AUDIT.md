@@ -1,79 +1,107 @@
 # VICE project reliability audit — PR #15
 
-**Audit target:** `feature/phase1-8-integrated-completion`  
-**Scope:** voice input, wake-word reliability, local dictation, chat lifecycle, desktop startup, approval lifecycle, and the existing browser/network security path.
+**Audit date:** 2026-12-10  
+**Audit target:** feature/phase1-8-integrated-completion  
+**Scope:** audio capture, Windows microphone selection, wake-word detection, local ASR, dictation, chat lifecycle, desktop startup, approval lifecycle, dependency installation, CI and the existing browser/network security path.
 
-## Changes implemented in this pass
+## Changes implemented in source
 
 ### Audio input and microphone selection
-- Added a Voice Settings microphone selector with refresh and persistence.
-- Prefer Windows Core Audio stable endpoint identity when available; use the ordinary endpoint ID as fallback. Pycaw/Sherpa packages are optional add-ons; the installer retains PortAudio/Vosk fallback behaviour if they cannot be installed.
-- Map the selected endpoint to one unique PortAudio/WASAPI capture device. VICE refuses ambiguous duplicate-name mappings rather than silently choosing the wrong microphone.
-- Initialize COM in the thread that performs Core Audio enumeration or notification registration.
-- Register capture-device notifications for the wake listener. Reopen the stream after default-device changes; keep retrying the same selected endpoint while it is disconnected.
-- Show a RECONNECTING state instead of reporting the listener as active while the stream is unavailable.
-- Keep legacy friendly-name configuration compatible.
+
+- Voice Settings exposes microphone selection, refresh and persistence.
+- Windows default capture is queried directly through IMMDeviceEnumerator.GetDefaultAudioEndpoint. VICE prefers eConsole for voice commands and falls back to eCommunications; eMultimedia is not used.
+- The Core Audio endpoint ID is matched to the actual PortAudio/WASAPI capture device through PaWasapi_GetIMMDevice when that extension is exported. VICE compares exact endpoint IDs, not numeric device indexes or display names.
+- PortAudio's IMMDevice pointer is borrowed. VICE takes a temporary AddRef, reads IMMDevice.GetId, releases the temporary reference and balances COM initialization.
+- Older PortAudio builds use a unique WASAPI friendly-name match only when the endpoint-ID extension is unavailable. Ambiguous matches fail closed; MME/WDM aliases are not substituted for a WASAPI endpoint.
+- Wake-word and push-to-talk use the same resolver. Both register Core Audio endpoint notifications and safely reopen streams after default-device changes. Push-to-talk retries transient endpoint-enumeration failures during a handoff.
+- Windows-default mode follows the Windows default endpoint. An explicitly selected microphone remains selected. Temporary loss reports RECONNECTING rather than silently switching to another device.
+- Legacy friendly-name configuration remains supported.
 
 ### Wake word
-- Added Sherpa-ONNX open-vocabulary keyword spotting as the primary detector, with the local phrases `VICE` and `HEY VICE`.
-- Use the small CPU Zipformer KWS model with 100 ms frames.
-- Added a setup script that downloads the model to LocalAppData, verifies the pinned release SHA-256, rejects unsafe archive entries, generates the custom keyword file, and reuses the cached model across VICE updates.
-- Retained Vosk as a compatibility fallback when the Sherpa model is absent or cannot initialize.
+
+- Sherpa-ONNX open-vocabulary keyword spotting is the primary local detector for VICE and HEY VICE.
+- The local CPU KWS model uses 100 ms audio frames. The installer downloads it to LocalAppData, verifies the pinned SHA-256, rejects unsafe archive entries, generates the keyword file and reuses the cache across VICE updates.
+- Vosk remains a compatibility fallback only when Sherpa KWS is absent or cannot initialize. The Vosk small model is not a full-sentence transcription fallback.
+- The Vosk model installer/readiness check validates the official small-en-us-0.15 archive layout (am/final.mdl, conf/model.conf, graph/Gr.fst and graph/HCLr.fst); it no longer incorrectly requires graph/words.txt.
 - Wake-word listening remains opt-in and OFF by default.
 
-### Speech recognition and dictation
-- Added a Voice Settings recognition-language selector for Auto, English, Hindi and commonly used Indian languages. It stores `asr_language` separately from `voice_language`, so changing transcription language does not unexpectedly change VICE's spoken reply language.
-- Normalize language labels to model codes.
-- Restrict the bundled English-only Vosk fallback to explicitly selected English. Auto/Hindi/Hinglish speech reports a Faster-Whisper failure instead of silently returning English-only misrecognition.
-- Added a DICTATE control. It uses local capture/ASR without the VICE command prompt and copies the transcript verbatim to the clipboard. It does not rewrite text with an LLM, save dictation into chat history, or inject keystrokes into another application.
-- Added clipboard size and empty-result guards.
+### Speech recognition and model routing
 
-### Other reliability fixes found during the wider audit
-- Windows app autostart now preserves the shared virtual-environment interpreter path instead of resolving it to a possible base-Python path.
-- Expired PolicyBroker approvals are pruned from memory and logged, preventing stale pending proposals from accumulating.
-- Automatic chat titles now normalize actual CR/LF characters into a single line.
-- A plain “open settings” request now asks whether the user means VICE's device panel or Windows Settings; the Windows choice still goes through the normal approved app-launch path. Unclear replies do not trigger an action or leave the clarification state stuck.
-- Ollama streaming now surfaces server-side errors returned in HTTP 200 streams and rejects empty completed responses; tests also assert Quick/Think flags are forwarded.
+- The local ASR router integrates Qwen3-ASR 0.6B-HF, NVIDIA Parakeet TDT 0.6B v3 int8 ONNX and Faster-Whisper.
+- Qwen3-ASR runs in a persistent worker process with a separate Python 3.12 Transformers/PyTorch environment. The model revision is pinned; weights and environment are cached under LocalAppData, not in the repository.
+- The Qwen worker uses CUDA only when at least 4 GiB of VRAM is free; otherwise it uses CPU. This is a conservative starting policy and still requires benchmarking alongside Ollama.
+- Parakeet uses the sherpa-onnx OfflineRecognizer on CPU. It is restricted to its supported European-language set and is never sent Hindi/Hinglish.
+- Windows Auto mode uses Qwen first and Faster-Whisper as fallback. Parakeet is available for explicit supervised testing but remains gated out of Windows Auto until its NeMo-TDT decoder passes target-device acceptance. Other platforms may use the language-aware Parakeet Auto route.
+- Faster-Whisper remains the multilingual fallback for languages unsupported by Qwen/Parakeet and for provider failures. Vosk is explicitly rejected for full-sentence ASR.
+- setup_asr_models.bat installs Qwen and Parakeet on demand. It reuses the persistent Qwen environment and model caches on later VICE source updates. The Parakeet archive is size/SHA-256 verified and safely extracted to a staging directory before publication.
+- ASR recognition language is stored separately from VICE's spoken-reply language.
+
+### Dictation
+
+- DICTATE uses local capture and ASR without the VICE command prompt or an LLM rewrite, then copies the exact transcript to the clipboard.
+- Dictation is not saved into chat history and does not inject keystrokes into another application.
+- A global hotkey, focused-app context, custom dictionary, writing styles, cleanup/formatting and automatic text insertion remain future work.
+
+### Other reliability fixes from the wider audit
+
+- Windows app autostart preserves the shared virtual-environment interpreter path instead of resolving it to a possible base-Python path.
+- Expired PolicyBroker approvals are pruned from memory and logged.
+- Automatic chat titles normalize actual CR/LF characters into one line.
+- An ambiguous “open settings” request asks whether the user means VICE settings or Windows Settings; the Windows choice still uses the normal approved app-launch path.
+- Ollama streaming surfaces server-side errors returned in HTTP 200 streams and rejects empty completed responses; Quick/Think routing flags have regression coverage.
+- Project version metadata is synchronized, with a regression test preventing pyproject.toml and VERSION.txt drift.
+- Qwen's isolated requirements are excluded from the shared VICE Python-environment fingerprint so installing/updating the large ASR stack does not rotate the main shared environment.
 
 ### Tests added or extended
-- Core Audio endpoint identity, endpoint fallback, notification callback lifecycle and COM initialization.
-- Stable-ID-to-WASAPI mapping and fail-closed behaviour for ambiguous devices.
-- Sherpa KWS model configuration, runtime wiring and Vosk fallback readiness.
-- KWS model installer SHA-256 verification, safe archive extraction and cache reuse.
-- English-only Vosk fallback and ASR language normalization.
-- Verbatim clipboard dictation and size limits.
-- Shared-environment autostart interpreter selection.
-- Expired approval pruning.
-- Multiline conversation-title normalization.
+
+- Core Audio default-role selection, exact IMMDevice endpoint-ID mapping, borrowed COM pointer ownership, endpoint notifications and ambiguous-device rejection.
+- Push-to-talk endpoint-change recovery, retry after transient endpoint lookup failure and stream cleanup.
+- Sherpa KWS model configuration, runtime wiring and Vosk wake-word compatibility fallback.
+- Vosk model archive layout validation.
+- Qwen-primary ASR routing, Parakeet language restrictions/platform gate, Faster-Whisper fallback and Vosk full-sentence rejection.
+- Qwen worker WAV transport, Parakeet model installer SHA-256 checks and safe tar extraction.
+- Shared-environment fingerprint tests for isolated Qwen dependency manifests.
+- Verbatim clipboard dictation and size limits, autostart interpreter selection, expired approval pruning, multiline chat-title normalization and settings disambiguation.
 
 ## Deliberately not changed
 
 - No database schema changes.
-- No changes to the main branch; all work is on the existing PR branch.
-- No model weights or user runtime secrets are committed.
-- Qwen3-ASR-0.6B-HF is documented as a Hindi/multilingual evaluation candidate, not silently installed or made the default. It needs a separate Transformers 5.13+ environment and target-device accuracy/latency/VRAM measurements before routing traffic to it.
-- Dictation currently copies to the clipboard. A global hotkey and automatic insertion into other applications are not enabled; the existing approval-bound desktop typing path is kept separate.
+- No changes to the main branch; all implementation remains on PR #15's existing feature branch.
+- No model weights, private runtime secrets or user configuration are committed.
+- The new model providers and installers are integrated in source, but the large models still require installation on the target laptop. Their accuracy, latency, GPU/RAM use and interaction with Ollama have not been accepted on the HP Victus.
+- Parakeet Auto routing remains disabled on Windows until its NeMo-TDT decoder passes a real Windows acceptance test.
+- Dictation remains clipboard-only; global typing is not enabled and the existing approval-bound desktop typing path remains separate.
 
 ## Acceptance still outstanding
 
 ### Automated / clean-install validation
-- Run the latest PR-head workflow matrix, including a clean Windows installation of `voice-requirements.txt` and imports of Sherpa-ONNX and Pycaw.
-- At the time of this audit update, the latest GitHub Actions runs were queued rather than completed. Queued is not a pass or a failure; no passing result is claimed for these new changes.
+
+- The last verified full PR matrix was run #1151 on earlier commit a1ffd445 and passed 13/13 jobs.
+- The current PR HEAD contains subsequent Core Audio, ASR provider, installer, dependency-audit and regression-test changes. The old green run does not validate these commits; a fresh full matrix must pass against the exact current HEAD.
+- Clean Windows installation must exercise the updated voice requirements, Sherpa/Pycaw imports, all regression tests and the package manifest.
+- Qwen's separate requirements and PyTorch runtime are included in dependency audit/SBOM steps without installing the multi-gigabyte model in CI.
 
 ### Physical Windows acceptance
-1. Select the Intel Smart Sound microphone, Bluetooth headset and any USB microphone; confirm the actual endpoint used.
-2. Change Windows' default input while VICE is listening.
-3. Disconnect/reconnect the selected Bluetooth/USB endpoint and verify automatic recovery without switching to another microphone.
-4. Measure wake-word false accepts, missed detections and latency for both phrases in quiet and noisy conditions.
-5. Compare English, Hindi and Hinglish transcripts against manually checked samples.
-6. Verify dictation clipboard output and paste behaviour in Notepad, a browser text field and a document editor.
-7. Measure warm/cold ASR latency and GPU/RAM use while Ollama is loaded.
+
+1. Start with the Intel Smart Sound microphone as the Windows default. Confirm the exact endpoint ID and active WASAPI device.
+2. Connect the Bluetooth/USB headset and let Windows change its default input. Without restarting VICE, verify wake-word and push-to-talk capture reopen on the new endpoint.
+3. Disconnect/reconnect the headset and verify recovery to the laptop microphone without restarting or silently selecting an unrelated device.
+4. Repeat endpoint changes during an active push-to-talk recording; verify partial audio is handled safely and capture restarts on the new default.
+5. Measure wake-word false accepts, missed detections and latency for VICE/HEY VICE in quiet and noisy conditions.
+6. Install Qwen and Parakeet; compare English, Hindi and Hinglish transcripts against manually checked recordings. Report WER/CER, cold/warm latency, RAM/VRAM and behavior with Ollama loaded/unloaded.
+7. Explicitly test Parakeet on Windows with supported English clips. Enable its Auto route only after the NeMo-TDT decoder returns correct non-empty output reliably.
+8. Verify Faster-Whisper fallback when either new model is absent, fails to load or returns unusable output.
+9. Verify temporary WAV cleanup after success, provider failure and worker timeout.
+10. Test TTS playback/interruption, dictation clipboard output and paste behaviour in Notepad, a browser text field and a document editor.
+11. Run long-duration listening, sleep/resume and repeated headset-switch cycles.
 
 ### Remaining project release gates
-- Target-Windows GUI acceptance for chat lifecycle, long transcripts and busy-chat selection.
-- Live application-launch postcondition checks and physical UI acceptance of the settings clarification flow (parser-level coverage is added).
-- Browser DNS-pinning regression review and independent security review.
-- Physical Android acceptance.
-- Final end-to-end reliability and release review.
 
-**Status:** code changes are committed to the existing draft PR; automated and physical acceptance are not yet complete.
+- Target-Windows GUI acceptance for chat lifecycle, long transcripts, busy-chat selection and responsive layout.
+- Live application-launch postcondition checks and physical UI acceptance of settings clarification.
+- Browser DNS-pinning regression review and independent security review.
+- Physical Android pairing, transfer, notification and reconnection acceptance.
+- Reconcile PR #15's two-commit divergence from main before merge review; the two main-side commits add then remove the same temporary test file, but the branch history still needs reconciliation.
+- Final end-to-end reliability, packaging, clean-install/upgrade and release review.
+
+**Status:** substantial code-side corrections and ASR integration are committed to the existing draft PR. The current HEAD is not yet CI-verified or release-ready; physical HP Victus and Android acceptance remain open.
