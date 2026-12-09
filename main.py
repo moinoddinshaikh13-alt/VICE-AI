@@ -560,7 +560,7 @@ class ViceApp:
         self.ollama_status_var = tk.StringVar(value="CHECKING LOCAL OLLAMA...")
         tk.Label(engine_card, textvariable=self.ollama_status_var, bg="#0b120d",
                  fg="#9bffc7", font=("JetBrains Mono", 8)).pack(anchor="w", padx=10, pady=8)
-        tk.Label(engine_card, text="STT  ·  Vosk (local) / Faster-Whisper (future)\\nTTS  ·  Piper (primary) / Windows TTS (fallback)",
+        tk.Label(engine_card, text="STT  ·  Faster-Whisper (primary) / Vosk (fallback)\\nTTS  ·  Piper (primary) / Windows TTS (fallback)",
                  bg="#0b120d", fg="#91a69a", font=("Segoe UI", 8),
                  justify="left").pack(anchor="w", padx=10, pady=(0, 9))
 
@@ -573,8 +573,22 @@ class ViceApp:
         voice_card = tk.Frame(drawer_body, bg="#0b120d", highlightthickness=1,
                               highlightbackground="#174d35")
         voice_card.pack(fill="x", pady=(3, 9))
-        tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
+        tk.Label(voice_card, text="MICROPHONE INPUT", bg="#0b120d", fg="#91a69a",
                  font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(8, 3))
+        self.audio_input_choice_var = tk.StringVar(value="Discovering microphones...")
+        self.audio_input_selector = ttk.Combobox(
+            voice_card, textvariable=self.audio_input_choice_var, values=(),
+            state="disabled", style="Model.TCombobox", width=31
+        )
+        self.audio_input_selector.pack(fill="x", padx=8, pady=(0, 4))
+        self.audio_input_selector.bind("<<ComboboxSelected>>", self._save_audio_input_device)
+        button(voice_card, "REFRESH MICROPHONES", self._refresh_audio_inputs,
+               kind="quiet", padx=7, pady=4).pack(fill="x", padx=7, pady=(0, 7))
+        self._audio_input_by_label = {}
+        self._audio_input_refresh_running = False
+
+        tk.Label(voice_card, text="VOICE", bg="#0b120d", fg="#91a69a",
+                 font=("JetBrains Mono", 7, "bold")).pack(anchor="w", padx=9, pady=(2, 3))
         self.voice_choice_var = tk.StringVar(value="Loading local voices...")
         self.voice_selector = ttk.Combobox(
             voice_card, textvariable=self.voice_choice_var, values=(),
@@ -624,6 +638,7 @@ class ViceApp:
         self._voice_profiles_by_label = {}
         self._voice_refresh_running = False
         self._voice_install_running = False
+        self.root.after(250, self._refresh_audio_inputs)
         self.root.after(250, self._refresh_voice_profiles)
         self.auto_unload_var = tk.BooleanVar(value=False)
         tk.Checkbutton(drawer_body, text="Auto-Unload (planned)", variable=self.auto_unload_var,
@@ -707,6 +722,83 @@ class ViceApp:
         self._refresh_model_options()
         self._monitor_after_id = self.root.after(1000, self._poll_system_monitor)
 
+
+    def _refresh_audio_inputs(self):
+        """Discover current capture endpoints without blocking the Tk event loop."""
+        if getattr(self, "_audio_input_refresh_running", False):
+            return
+        self._audio_input_refresh_running = True
+
+        def worker():
+            try:
+                import sounddevice as sd
+                from vice.voice import list_input_devices
+                devices = list_input_devices(sd)
+                error = None
+            except Exception as exc:
+                devices, error = [], str(exc)
+            try:
+                self.root.after(0, self._apply_audio_inputs, devices, error)
+            except Exception:
+                self._audio_input_refresh_running = False
+
+        threading.Thread(target=worker, name="VICE-AudioDeviceDiscovery", daemon=True).start()
+
+    def _apply_audio_inputs(self, devices, error=None):
+        self._audio_input_refresh_running = False
+        mapping = {"Windows default": "default"}
+        labels = ["Windows default"]
+        for item in devices or []:
+            label = item["label"]
+            if label in mapping:
+                continue
+            mapping[label] = item["selector"]
+            labels.append(label)
+        self._audio_input_by_label = mapping
+        configured = str(self.cfg.get("voice_input_device", "default") or "default")
+        selected = next((label for label, selector in mapping.items() if selector == configured), None)
+        if selected is None:
+            selected = f"Unavailable — {configured}"
+            labels.append(selected)
+        self.audio_input_selector.configure(values=labels, state="readonly" if devices else "disabled")
+        self.audio_input_choice_var.set(selected)
+        if error:
+            self.voice_status_var.set(f"Microphone discovery failed: {error}")
+        elif not devices:
+            self.voice_status_var.set("No microphone inputs were found. Check Windows microphone permissions.")
+        elif configured != "default" and selected.startswith("Unavailable"):
+            self.voice_status_var.set("The saved microphone is unavailable. Choose another input or Windows default.")
+        else:
+            self.voice_status_var.set(f"{len(devices)} microphone input(s) detected.")
+
+    def _save_audio_input_device(self, _event=None):
+        label = self.audio_input_choice_var.get()
+        selector = self._audio_input_by_label.get(label)
+        if not selector:
+            return False
+        if selector == self.cfg.get("voice_input_device", "default"):
+            return True
+        try:
+            save_config_updates({"voice_input_device": selector})
+            self.cfg["voice_input_device"] = selector
+        except Exception as exc:
+            self._append("Vice", f"Could not save microphone selection: {exc}")
+            return False
+
+        # A running wake listener owns an open stream. Reopen it against the newly
+        # selected endpoint rather than leaving the old microphone silently active.
+        if self.wake_listener:
+            try:
+                self.wake_listener.stop()
+            except Exception:
+                pass
+            self.wake_listener = None
+            self._set_voice_state("READY")
+        self.status.set(f"Microphone input saved: {label}")
+        self._append("Vice", f"Microphone input changed to {label}.")
+        if self.wake_enabled and not self.busy and not self.listening:
+            self.root.after(300, self._start_wakeword)
+        return True
 
     def _refresh_voice_profiles(self):
         if getattr(self, "_voice_refresh_running", False):
@@ -2721,7 +2813,10 @@ class ViceApp:
                 model_path = __import__("pathlib").Path(configured_model)
                 if not model_path.is_absolute():
                     model_path = __import__("pathlib").Path(__file__).resolve().parent / model_path
-                report = inspect_voice_setup(str(model_path))
+                report = inspect_voice_setup(
+                    str(model_path),
+                    input_device=self.cfg.get("voice_input_device", "default"),
+                )
                 lines = ["VICE VOICE READINESS", "=" * 22]
                 for item in report["checks"]:
                     status = "OK" if item["ready"] else "NEEDS ATTENTION"
