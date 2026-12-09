@@ -91,7 +91,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 - [x] Faster-Whisper push-to-talk adapter with configurable language/prompt, cached model loading and CUDA-to-CPU fallback.
 - [x] Sherpa-ONNX open-vocabulary keyword spotting as the primary wake-word engine; Vosk retained as a compatibility fallback.
-- [x] Windows default capture endpoint lookup through IMMDeviceEnumerator.GetDefaultAudioEndpoint, preferring eCommunications and falling back to eConsole.
+- [x] Windows default capture endpoint lookup through IMMDeviceEnumerator.GetDefaultAudioEndpoint, preferring eConsole for voice commands and falling back to eCommunications.
 - [x] Exact Core Audio IMMDevice endpoint-ID to PortAudio/WASAPI mapping through PaWasapi_GetIMMDevice when exported; guarded unique-name fallback for older PortAudio DLLs; ambiguity fails closed.
 - [x] Shared microphone resolver for wake-word and push-to-talk, with Core Audio endpoint-change notifications and stream-reopen recovery.
 - [x] Vosk compatibility-model installer/readiness checks aligned with the official small-en-us-0.15 archive (compiled Gr.fst/HCLr.fst, no graph/words.txt requirement).
