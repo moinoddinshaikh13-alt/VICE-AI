@@ -76,6 +76,17 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
             fake_audio.RawInputStream = lambda **_kwargs: FakeStream()
             fake_sherpa = ModuleType("sherpa_onnx")
             fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+
+            class FakeSamples:
+                def astype(self, _dtype):
+                    return self
+                def __truediv__(self, _value):
+                    return self
+
+            fake_numpy = ModuleType("numpy")
+            fake_numpy.int16 = object()
+            fake_numpy.float32 = object()
+            fake_numpy.frombuffer = lambda _data, dtype=None: FakeSamples()
             woke = threading.Event()
             listener = WakeWordListener(
                 str(Path(root) / "missing-vosk"),
@@ -83,7 +94,11 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
             )
             with patch.dict(
                 sys.modules,
-                {"sounddevice": fake_audio, "sherpa_onnx": fake_sherpa},
+                {
+                    "sounddevice": fake_audio,
+                    "sherpa_onnx": fake_sherpa,
+                    "numpy": fake_numpy,
+                },
             ):
                 listener.start(woke.set)
                 self.assertTrue(woke.wait(3))
