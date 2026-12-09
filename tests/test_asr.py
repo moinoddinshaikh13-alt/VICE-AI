@@ -77,7 +77,7 @@ class ASRRoutingTests(unittest.TestCase):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",
             side_effect=ASRUnavailable("Qwen model not installed"),
-        ), patch(
+        ), patch("vice.asr.PARAKEET_AUTO_ENABLED", True), patch(
             "vice.asr._parakeet_transcribe",
             return_value=ASRResult("open the browser", "parakeet-tdt-0.6b-v3"),
         ) as parakeet, patch("vice.asr._run_faster_whisper") as faster:
@@ -86,11 +86,28 @@ class ASRRoutingTests(unittest.TestCase):
         parakeet.assert_called_once_with(self.audio)
         faster.assert_not_called()
 
+    def test_auto_skips_parakeet_when_platform_policy_disables_it(self):
+        with patch(
+            "vice.asr._QWEN_WORKER.transcribe",
+            side_effect=ASRUnavailable("Qwen environment missing"),
+        ), patch("vice.asr.PARAKEET_AUTO_ENABLED", False), patch(
+            "vice.asr._parakeet_transcribe"
+        ) as parakeet, patch(
+            "vice.asr._run_faster_whisper",
+            return_value=ASRResult("open the browser", "faster-whisper", "en"),
+        ) as faster:
+            result = transcribe_audio(self.audio, engine="auto", language="en")
+        self.assertEqual(result.engine, "faster-whisper")
+        parakeet.assert_not_called()
+        faster.assert_called_once()
+
     def test_auto_never_sends_hindi_to_parakeet(self):
         with patch(
             "vice.asr._QWEN_WORKER.transcribe",
             side_effect=ASRUnavailable("Qwen model not installed"),
-        ), patch("vice.asr._parakeet_transcribe") as parakeet, patch(
+        ), patch("vice.asr.PARAKEET_AUTO_ENABLED", True), patch(
+            "vice.asr._parakeet_transcribe"
+        ) as parakeet, patch(
             "vice.asr._run_faster_whisper",
             return_value=ASRResult("नमस्ते दुनिया", "faster-whisper", "hi"),
         ) as faster:
