@@ -22,6 +22,7 @@ jobs:
   linux-python-tests:
     name: Linux Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -37,14 +38,15 @@ jobs:
             requirements-test.txt
       - name: Install core dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt
-      - name: Run Python regression suite
-        run: python -m unittest discover -s tests -v
+      - name: Run Python regression suite with periodic hang diagnostics
+        run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -69,14 +71,15 @@ jobs:
           python -m pip install -r security-requirements.txt
       - name: Verify native Tkinter and Tcl runtime
         run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
-      - name: Run complete regression and real-driver tests
-        run: python -m unittest discover -s tests -v
+      - name: Run complete regression and real-driver tests with periodic hang diagnostics
+        run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
   windows-python-314:
     name: Windows Python 3.14 core compatibility
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -90,8 +93,8 @@ jobs:
         run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
       - name: Verify native Tkinter and Tcl runtime
         run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
-      - name: Run Python regression and Windows API smoke tests
-        run: python -m unittest discover -s tests -v
+      - name: Run Python regression and Windows API smoke tests with periodic hang diagnostics
+        run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
