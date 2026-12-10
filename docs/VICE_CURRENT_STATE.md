@@ -1,6 +1,6 @@
 # VICE current development state
 
-Last updated: 2026-12-10 (validated source HEAD `cbeeab1b`; PR #15 remains open/draft; latest full CI run #1342 passed 13/13)
+Last updated: 2026-12-10 (validated source HEAD `b018feca`; PR #15 remains open/draft; latest full CI run #1359 passed 13/13)
 Version: 0.85.0-dev
 Development branch: `feature/phase1-8-integrated-completion`
 
@@ -28,7 +28,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Windows default-microphone mode now queries the actual Core Audio capture endpoint through `IMMDeviceEnumerator.GetDefaultAudioEndpoint`, preferring `eConsole` for voice commands and falling back to `eCommunications`. The endpoint's stable ID (when exposed) or ordinary IMMDevice endpoint ID is resolved before stream creation.
 - PortAudio/WASAPI mapping prefers exact endpoint-ID equality through `PaWasapi_GetIMMDevice`. The returned COM pointer is borrowed from PortAudio; VICE takes and releases a temporary reference while reading `IMMDevice.GetId`. If the PortAudio build does not export that extension, VICE permits only a unique WASAPI friendly-name match and rejects ambiguity. MME/WDM aliases are not accepted as a substitute for a Core Audio endpoint.
 - Wake-word and push-to-talk share the same input resolver. Push-to-talk listens for Core Audio endpoint notifications and reopens capture if Windows changes the default device during an utterance. A selected explicit microphone remains selected; Windows-default mode follows the new default endpoint.
-- Faster-Whisper model caching, configurable ASR language/prompt, Windows NVIDIA CUDA DLL discovery, CUDA-to-CPU fallback, isolated Qwen worker/model installation, Parakeet ONNX installation, engine selection and ASR readiness diagnostics are implemented in source. Qwen readiness now checks the pinned processor/tokenizer/chat-template/model assets rather than only config/weights. New deterministic ASR routing tests have been added and the latest full CI run #1342 passed 13/13 jobs with 682 tests per regression suite. Physical target-device acceptance is still required before treating the voice integration as fully validated. English/Hindi/Hinglish benchmarking and model-memory arbitration with Ollama remain outstanding. Silero VAD is integrated through Sherpa-ONNX with adaptive RMS fallback; its acoustic performance still needs target-device acceptance.
+- Faster-Whisper model caching, configurable ASR language/prompt, Windows NVIDIA CUDA DLL discovery, CUDA-to-CPU fallback, isolated Qwen worker/model installation, Parakeet ONNX installation, engine selection and ASR readiness diagnostics are implemented in source. Qwen readiness now checks the pinned processor/tokenizer/chat-template/model assets rather than only config/weights. New deterministic ASR routing tests have been added and the latest full CI run #1359 passed 13/13 jobs with 687 tests per regression suite. Physical target-device acceptance is still required before treating the voice integration as fully validated. English/Hindi/Hinglish benchmarking and model-memory arbitration with Ollama remain outstanding. Silero VAD is integrated through Sherpa-ONNX with adaptive RMS fallback; its acoustic performance still needs target-device acceptance.
 - Local queued speech output, Stop Speech, Piper voice catalogue/selection and Windows TTS fallback are preserved. No TTS replacement is part of this voice-input change.
 - The current DICTATE action copies the recognized transcript verbatim to the clipboard. A complete global hotkey, focused-app context engine, style-aware cleanup and automatic text insertion are not yet complete.
 - Python 3.12 remains the recommended Windows environment for the tested CUDA/DLL path. Other supported environments may use CPU fallback when compatible dependencies are available.
@@ -53,11 +53,11 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-- Latest full PR validation: [run #1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574), **13/13 jobs passed** on source HEAD `cbeeab1b`.
-- Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed **682 tests each**; Windows Python 3.14 core compatibility passed.
-- Windows clean-install/package smoke passed **682 tests** and verified installed application/config imports plus Sherpa-ONNX/Pycaw voice runtime imports.
+- Latest full PR validation: [run #1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827), **13/13 jobs passed** on source HEAD `b018feca`.
+- Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed **687 tests each**; Windows Python 3.14 core compatibility passed.
+- Windows clean-install/package smoke passed **687 tests** and verified installed application/config imports plus Sherpa-ONNX/Pycaw voice runtime imports; Qwen3-ASR and Parakeet readiness checks passed.
 - Android debug build/JVM tests, Linux and Windows dependency audits, and SBOM generation passed. Four artifacts were produced: Windows/Linux dependency evidence, Android debug APK, and Phase 1 test package with checksum.
-- The workflow now uses one PR validation matrix per source-branch update (no duplicate push/PR matrices), checkout/setup-python Node 24-compatible actions, and skips docs-only PR changes. Python 3.12+ tar extraction explicitly uses the `data` filter; Python 3.11 retains a compatible manually validated path.
+- The workflow uses one PR validation matrix per source-branch update, Node 24-compatible checkout/setup-python/artifact/Java/Android/Gradle actions, a `contents: read` token, basic Gradle caching and docs-only path filtering. Python 3.12+ tar extraction explicitly uses the `data` filter; Python 3.11 retains a compatible manually validated path.
 - CI does not validate the user's physical microphone, headset, speaker, GPU/VRAM behavior, local Ollama model quality or Android phone. PR #15 remains open, draft and unmerged. Main remains untouched; the feature branch is still two commits behind main and must not be merged/rebased without review.
 
 ## What is not complete

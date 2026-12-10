@@ -51,7 +51,7 @@ Still required:
 
 ## CI evidence
 
-The last verified full PR matrix was run #1151 on commit `a1ffd445` and passed 13/13 jobs. The current PR #15 HEAD includes subsequent voice, Core Audio, Vosk model-validation, version-metadata and regression-test changes. Those commits require a fresh workflow run; the previous green run does not validate the current HEAD. CI evidence must be recorded against the exact commit being reviewed.
+The latest verified full PR matrix is [run #1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827) on source HEAD `b018feca`; all 13 jobs passed. Linux and Windows Python 3.11–3.14 regression suites passed 687 tests each, the Windows 3.14 core compatibility job passed, Android debug build and both dependency audits/SBOMs passed, and the clean Windows install/package smoke passed 687 tests. This validates automated source, packaging and CI behavior; microphone/wake-word, GUI, physical Android and independent security acceptance remain separate gates.
 ## Acceptance rule
 
 Do not mark either phase complete until the automated verification script and all applicable live-device checks in `docs/PHASE2_3_ACCEPTANCE.md` pass. Record unavailable voices or unsupported hardware honestly; do not count a source-level implementation as a successful hardware test.

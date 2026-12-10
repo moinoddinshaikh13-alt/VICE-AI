@@ -2,8 +2,8 @@
 
 **Source:** defects reported while testing a local aites5 archive. Repository fixes below are on feature/phase1-8-integrated-completion; the local archive was downloaded on December 2 and is older than the current GitHub branch.
 
-**Latest audited source HEAD:** `cbeeab1bccc8b4323ba9d04b5d6bedc36fb1edef`.  
-**Latest full CI:** [run #1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574) passed **13/13 jobs**; 682 tests passed in each Linux/Windows Python regression suite and in the clean Windows package test. Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke passed.  
+**Latest audited source HEAD:** `b018fecad589b503bb78c68e2be2d2d6668f7060`.  
+**Latest full CI:** [run #1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827) passed **13/13 jobs**; 687 tests passed in each Linux/Windows Python regression suite and in the clean Windows package test. Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke passed.  
 **PR #15:** open, draft and unmerged. Main remains unchanged; branch is two commits behind main and must not be rebased/merged without explicit review.
 
 ## Status legend
@@ -31,10 +31,10 @@
 | BUG-012 | Typing mistakes prevented commands from being understood | Near-match action verbs and unambiguous app names are normalized against the local inventory; ambiguous matches are rejected. | Test common typos and ensure ambiguous targets ask for clarification |
 | BUG-013 | Spoken sentences and partially recognized words were not interpreted reliably | Wake-prefix stripping and conservative multiword/partial-token matching now feed the same command path; unknown/ambiguous targets are not guessed. | **Device test pending:** actual Faster-Whisper transcripts, accent/noise cases and command execution |
 
-| BUG-014 | FC 26 fuzzy matching could select an uninstaller/repair/setup entry if it appeared in the app inventory | Maintenance/uninstaller labels are now filtered from Start Menu, packaged-app, Steam and registry sources and from explicit app-name matching. Regression tests cover uninstaller-only and real-game-plus-uninstaller inventories. | **Source + CI:** passed run #1342; actual game presence/launch still requires target-PC acceptance |
-| BUG-015 | File Explorer launched by absolute explorer.exe path could be reported as failed because its launcher process exits/reuses an existing process | Absolute Explorer paths are recognized by Windows basename and opened with ShellExecute; absence of a process handle is reported as unverified, not failed. | **Source + CI:** passed run #1342; verify the Explorer window/folder on target Windows |
+| BUG-014 | FC 26 fuzzy matching could select an uninstaller/repair/setup entry if it appeared in the app inventory | Maintenance/uninstaller labels are now filtered from Start Menu, packaged-app, Steam and registry sources and from explicit app-name matching. Regression tests cover uninstaller-only and real-game-plus-uninstaller inventories. | **Source + CI:** passed run #1359; actual game presence/launch still requires target-PC acceptance |
+| BUG-015 | File Explorer launched by absolute explorer.exe path could be reported as failed because its launcher process exits/reuses an existing process | Absolute Explorer paths are recognized by Windows basename and opened with ShellExecute; absence of a process handle is reported as unverified, not failed. | **Source + CI:** passed run #1359; verify the Explorer window/folder on target Windows |
 | BUG-016 | Python 3.14 emitted a tarfile extraction-filter deprecation warning | The Parakeet archive extractor now passes the explicit data filter on Python 3.12+ and retains the validated Python 3.11-compatible path. | **Source + CI:** both version branches covered and run #1342 passed |
-| BUG-017 | Duplicate push and PR events caused redundant full CI matrices and superseded pending runs | Removed the separate push trigger, unified concurrency by source branch, retained manual dispatch and excluded docs-only PR changes. Checkout/setup-python actions upgraded to Node 24-compatible majors. | **Source + CI:** run #1342 passed; one PR matrix per source-branch update |
+| BUG-017 | Duplicate push and PR events caused redundant full CI matrices and superseded pending runs | Removed the separate push trigger, unified concurrency by source branch, retained manual dispatch and excluded docs-only PR changes. Checkout/setup-python, artifact, Java, Android SDK and Gradle actions upgraded to Node 24-compatible majors; CI token is read-only. | **Source + CI:** run #1342 passed; one PR matrix per source-branch update |
 
 
 ## Additional audit findings fixed (not user-reported entries)
@@ -56,4 +56,4 @@ Do not use that older archive to validate the December 6 branch fixes. A fresh t
 
 ## Acceptance boundary
 
-The CI result #1342 proves automated source, test, packaging and clean-installer checks on source HEAD cbeeab1b. It does not prove microphone/wake-word performance, visual scrolling behavior, successful opening of the user's installed WhatsApp/FC 26 applications, or File Management Settings behavior. BUG-008 remains unimplemented until the intended screen is identified. Do not mark this register fully closed until applicable target-Windows acceptance is recorded.
+The CI result #1359 proves automated source, test, packaging and clean-installer checks on source HEAD `b018fecad589b503bb78c68e2be2d2d6668f7060`. It does not prove microphone/wake-word performance, visual scrolling behavior, successful opening of the user's installed WhatsApp/FC 26 applications, or File Management Settings behavior. BUG-008 remains unimplemented until the intended screen is identified. Do not mark this register fully closed until applicable target-Windows acceptance is recorded.

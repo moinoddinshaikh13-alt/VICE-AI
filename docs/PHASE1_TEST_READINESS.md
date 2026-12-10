@@ -4,12 +4,12 @@ Current integrated development branch: feature/phase1-8-integrated-completion (0
 
 ## Current PR #15 validation boundary — 2026-12-10
 
-The latest validated source HEAD is cbeeab1b. PR run #1342 passed **13/13 jobs**.
+The latest validated source HEAD is `b018feca`. PR run [#1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827) passed **13/13 jobs**.
 
-- Linux Python 3.11–3.14: 682 tests passed on each version.
-- Windows Python 3.11–3.14 security matrix: 682 tests passed on each version.
+- Linux Python 3.11–3.14: 687 tests passed on each version.
+- Windows Python 3.11–3.14 security matrix: 687 tests passed on each version.
 - Windows Python 3.14 core compatibility: passed.
-- Windows clean-install/package smoke: 682 tests passed; installed application/config imports and Sherpa-ONNX/Pycaw runtime imports passed.
+- Windows clean-install/package smoke: 687 tests passed; installed application/config imports and Sherpa-ONNX/Pycaw runtime imports passed. Qwen3-ASR and Parakeet readiness checks passed.
 - Android companion debug build/JVM tests: passed.
 - Linux and Windows dependency audits and SBOM generation: passed.
 - Four artifacts were generated: Linux dependency evidence, Windows dependency evidence, Android debug APK, and Phase 1 test package plus checksum.
@@ -19,13 +19,13 @@ The same source batch includes:
 - FC 26 typo matching cannot resolve to an uninstaller/repair/setup entry.
 - Explorer uses ShellExecute for absolute explorer.exe paths and is reported as unverified rather than a false process failure.
 - Parakeet archive extraction uses the explicit data filter on Python 3.12+ while preserving Python 3.11 compatibility.
-- GitHub Actions checkout/setup-python were upgraded to Node 24-compatible major versions; docs-only PR changes no longer start the full platform matrix.
+- GitHub Actions checkout/setup-python, artifact upload/download, Java, Android SDK and Gradle actions use Node 24-compatible releases. The workflow token is limited to `contents: read`; Gradle uses basic caching. Docs-only PR changes skip the full matrix.
 
 **Acceptance boundary:** CI proves source, automated tests, dependency evidence, packaging and clean-install smoke. It does not prove microphone/wake-word performance, visual scrolling behavior, successful opening of the user's installed WhatsApp/FC 26 applications, physical Android pairing or independent security review.
 
 ## CI gate — latest source HEAD passed
 
-- Run #1342 passed all 13 jobs on source HEAD cbeeab1b; 682 tests passed in each full regression suite and in the clean Windows package test.
+- Run #1359 passed all 13 jobs on source HEAD `b018feca`; 687 tests passed in each full regression suite and in the clean Windows package test.
 - The workflow now runs one full PR matrix per source-branch update. Docs-only changes are excluded from the platform matrix; workflow_dispatch remains available for a manual full run.
 - The feature branch remains two commits behind main. Do not merge or rebase without an explicit branch-history review.
 - No merge to main has been performed or authorized.
@@ -48,7 +48,7 @@ The same source batch includes:
 - [x] Prevent FC 26 matching from choosing an uninstaller/repair entry when the real game is absent or present.
 - [x] Launch absolute-path Explorer targets through ShellExecute; do not treat Explorer's short-lived/reused process as a failed launch.
 - [x] Use Python 3.12+ tarfile data extraction filter with a Python 3.11-compatible fallback.
-- [x] Upgrade checkout/setup-python actions to Node 24-compatible major versions and remove duplicate push/PR matrices.
+- [x] Upgrade checkout/setup-python, artifact, Java, Android SDK and Gradle actions to Node 24-compatible major versions; enforce read-only CI token permissions and remove duplicate push/PR matrices.
 - [ ] Validate actual Start Menu shortcut targets and window-level postconditions on the HP Victus; ShellExecute remains unverified when no observable window handle is available.
 
 ## Remaining before broader/stable release
