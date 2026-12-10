@@ -15,6 +15,18 @@ _APP_CACHE_AT = 0.0
 _APP_CACHE_LOCK = threading.Lock()
 _APP_CACHE_SECONDS = 30.0
 
+_UNSAFE_REGISTERED_APP_BASENAMES = {
+    "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
+    "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe",
+    "installutil.exe", "reg.exe", "schtasks.exe", "taskkill.exe",
+    "sc.exe", "net.exe", "net1.exe", "certutil.exe", "bitsadmin.exe",
+}
+_UNSAFE_REGISTERED_APP_PATTERN = re.compile(
+    r"(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
+    r"update(?:r)?|maintenance(?:tool)?)\.exe",
+    re.I,
+)
+
 
 def _parse_start_apps(output):
     """Parse Get-StartApps JSON and retain only launchable packaged-app IDs."""
@@ -77,6 +89,8 @@ def _parse_display_icon(value):
             return None
         candidate = match.group(1).strip().strip('"')
     candidate = os.path.expandvars(candidate)
+    if ntpath.splitext(candidate)[1].casefold() != ".exe":
+        return None
     path = Path(candidate).expanduser()
     try:
         return str(path.resolve(strict=True)) if path.is_file() else None
@@ -109,7 +123,11 @@ def _is_safe_registered_app(display_name, executable, uninstall_commands=()):
     if not name or len(name) > 100 or not target:
         return False
     basename = ntpath.basename(target).casefold()
-    if re.fullmatch(r"(?:unins\d*|uninstall(?:er)?|uninst)\.exe", basename):
+    if (
+        ntpath.splitext(basename)[1] != ".exe"
+        or basename in _UNSAFE_REGISTERED_APP_BASENAMES
+        or _UNSAFE_REGISTERED_APP_PATTERN.fullmatch(basename)
+    ):
         return False
     target_key = ntpath.normcase(ntpath.normpath(target))
     for command in uninstall_commands or ():
