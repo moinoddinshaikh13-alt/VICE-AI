@@ -75,13 +75,31 @@
 - Parakeet Auto routing remains disabled on Windows until its NeMo-TDT decoder passes a real Windows acceptance test.
 - Dictation remains clipboard-only; global typing is not enabled and the existing approval-bound desktop typing path remains separate.
 
+
+## Follow-up reliability fixes — 2026-12-10 (source HEAD cbeeab1b)
+
+### Application discovery and launch correctness
+- Registry application candidates must resolve to executable .exe targets; non-executable DisplayIcon files and known command hosts/install helpers are rejected.
+- Common uninstaller, installer, repair, setup and updater labels are excluded across Start Menu, packaged-app, Steam and registry inventory sources and from explicit app-name matching.
+- FC 26 fuzzy matching can no longer select an uninstaller/repair/setup entry; the real game remains the preferred safe match.
+- Absolute-path Explorer launches now use ShellExecute and return an unverified result when Windows provides no process handle, instead of being reported as failed because Explorer reuses an existing process.
+- Remaining limitation: Start Menu shortcut target paths are not yet independently inspected at execution time; actual window-level postconditions and HP Victus acceptance remain required.
+
+### Archive extraction and CI reliability
+- Parakeet tar extraction keeps the manual member/path/symlink/device validation and now passes the explicit `data` filter on Python 3.12+; Python 3.11 uses the compatible validated extraction call. Regression tests cover both branches.
+- GitHub Actions checkout/setup-python were upgraded to Node 24-compatible major versions. The latest run emitted no Node 20 action deprecation or Python 3.14 tarfile extraction deprecation warnings.
+- Validation now runs once per PR source-branch update rather than duplicating the full matrix on both push and PR events. Docs-only changes are excluded from the full matrix; manual workflow dispatch remains available.
+
+
 ## Acceptance still outstanding
 
 ### Automated / clean-install validation
 
-- The last verified full PR matrix was run #1151 on earlier commit a1ffd445 and passed 13/13 jobs.
-- The current PR HEAD contains subsequent Core Audio, ASR provider, installer, dependency-audit and regression-test changes. The old green run does not validate these commits; a fresh full matrix must pass against the exact current HEAD.
-- Clean Windows installation must exercise the updated voice requirements, Sherpa/Pycaw imports, all regression tests and the package manifest.
+- Latest full PR matrix [#1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574) passed 13/13 jobs on source HEAD cbeeab1b.
+- Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed 682 tests each; Windows 3.14 core compatibility passed.
+- Clean Windows installation/package smoke passed 682 tests, installed application/config imports, Sherpa-ONNX/Pycaw runtime imports and package/checksum generation.
+- Android debug build/JVM tests, Linux/Windows dependency audits and SBOM generation passed. Four artifacts were generated.
+- Checkout/setup-python now use Node 24-compatible major versions; docs-only PR updates skip the full matrix, and duplicate push/PR matrices are removed.
 - Qwen's separate requirements and PyTorch runtime are included in dependency audit/SBOM steps without installing the multi-gigabyte model in CI.
 
 ### Physical Windows acceptance
@@ -108,4 +126,4 @@
 - Reconcile PR #15's two-commit divergence from main before merge review; the two main-side commits add then remove the same temporary test file, but the branch history still needs reconciliation.
 - Final end-to-end reliability, packaging, clean-install/upgrade and release review.
 
-**Status:** substantial code-side corrections and ASR integration are committed to the existing draft PR. The current HEAD is not yet CI-verified or release-ready; physical HP Victus and Android acceptance remain open.
+**Status:** source HEAD cbeeab1b is fully CI-verified (13/13 jobs, 682 tests in each full regression/clean-package suite). The PR remains draft and unmerged. Physical HP Victus and Android acceptance, shortcut target/window postconditions, independent security review and final release hardening remain open.
