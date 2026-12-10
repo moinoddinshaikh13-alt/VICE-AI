@@ -12,10 +12,12 @@ from vice.asr import (
     ASRUnavailable,
     PARAKEET_LANGUAGES,
     QWEN_LANGUAGES,
+    QWEN_REQUIRED_FILES,
     _QwenASRWorker,
     _language_code,
     _usable_transcript,
     _write_audio_wav,
+    qwen_model_is_ready,
     transcribe_audio,
 )
 
@@ -33,6 +35,21 @@ class ASRLanguageTests(unittest.TestCase):
         self.assertIn("en", QWEN_LANGUAGES)
         self.assertIn("en", PARAKEET_LANGUAGES)
         self.assertNotIn("hi", PARAKEET_LANGUAGES)
+
+    def test_qwen_runtime_readiness_requires_complete_model_assets(self):
+        with tempfile.TemporaryDirectory() as root:
+            model_dir = Path(root)
+            with patch("vice.asr.qwen_model_directory", return_value=model_dir):
+                self.assertFalse(qwen_model_is_ready())
+                (model_dir / "config.json").write_text("{}", encoding="utf-8")
+                (model_dir / "model.safetensors").write_bytes(b"weights")
+                self.assertFalse(qwen_model_is_ready())
+                for name in QWEN_REQUIRED_FILES:
+                    asset = model_dir / name
+                    if name == "model.safetensors":
+                        continue
+                    asset.write_text("{}", encoding="utf-8")
+                self.assertTrue(qwen_model_is_ready())
 
     def test_transcript_guard_rejects_empty_or_repetitive_output(self):
         audio = array("h", [100] * 16000)
