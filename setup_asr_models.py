@@ -196,25 +196,27 @@ def install_qwen() -> bool:
     torch_requirements = Path(__file__).resolve().parent / "qwen-asr-torch-requirements.txt"
     _run([str(python), "-m", "pip", "install", "--upgrade", "pip"], timeout=600)
 
-    # Prefer CUDA 12.8, but verify that the installed torch runtime imports.
-    # A wheel can install successfully while its native DLLs still fail to load.
+    # PyTorch 2.13.0 no longer publishes CUDA 12.8 wheels. Use the official
+    # CUDA 13.0 channel and verify native imports; fall back to the official CPU
+    # wheel if the GPU wheel cannot install or load on this Windows machine.
     try:
         _run([
             str(python), "-m", "pip", "install",
-            "--index-url", "https://download.pytorch.org/whl/cu128",
+            "--retries", "5", "--timeout", "30",
+            "--index-url", "https://download.pytorch.org/whl/cu130",
             "-r", str(torch_requirements),
         ])
         _run([str(python), "-c", "import torch; print(torch.__version__)"], timeout=180)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
         print("CUDA 12.8 PyTorch install/import failed; force-reinstalling the official CPU wheel.")
         _run([
-            str(python), "-m", "pip", "install", "--force-reinstall",
+            str(python), "-m", "pip", "install", "--force-reinstall", "--retries", "5", "--timeout", "30",
             "--index-url", "https://download.pytorch.org/whl/cpu",
             "-r", str(torch_requirements),
         ])
         _run([str(python), "-c", "import torch; print(torch.__version__)"], timeout=180)
 
-    _run([str(python), "-m", "pip", "install", "-r", str(requirements)], timeout=1800)
+    _run([str(python), "-m", "pip", "install", "--retries", "5", "--timeout", "30", "-r", str(requirements)], timeout=1800)
     _run([
         str(python), "-c",
         "import torch, transformers, soundfile, librosa; "
