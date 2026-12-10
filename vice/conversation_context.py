@@ -8,14 +8,14 @@ import re
 
 
 _SECRET_ASSIGNMENT_RE = re.compile(
-    r"(?i)\\b(password|passwd|passphrase|api[_ -]?key|access[_ -]?token|"
-    r"refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|authorization|secret)\\b"
-    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+    r"(?i)\b(password|passwd|passphrase|api[_ -]?key|access[_ -]?token|"
+    r"refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|authorization|secret)\b"
+    r"(\s*[:=]\s*)([^\s,;]+)"
 )
-_BEARER_TOKEN_RE = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}")
-_TOKEN_PREFIX_RE = re.compile(r"\\b(?:sk-(?:proj-)?|gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{12,}\\b")
-_JWT_RE = re.compile(r"\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b")
-_AWS_KEY_RE = re.compile(r"\\bAKIA[0-9A-Z]{16}\\b")
+_BEARER_TOKEN_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}")
+_TOKEN_PREFIX_RE = re.compile(r"\b(?:sk-(?:proj-)?|gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{12,}\b")
+_JWT_RE = re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b")
+_AWS_KEY_RE = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 
 
 def _bounded_int(value, default, minimum, maximum):
