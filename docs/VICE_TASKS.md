@@ -703,3 +703,25 @@ Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop 
 - [ ] Improve/verify window-level postconditions for ShellExecute launches.
 
 Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTED_BUG_REGISTER_2026-12-06.md).
+
+## 0.85.2-dev — Phase 1 reliability, application safety and verified CI (2026-12-10)
+
+- [x] Correct Faster-Whisper acceptance-benchmark adapter/signature and use the configured recording sample rate.
+- [x] Strengthen Qwen model readiness so a partial model cache is not treated as installed; verify required pinned processor/tokenizer/chat-template/weight assets.
+- [x] Exclude non-EXE registry icon targets and common command hosts/install helpers from app inventory.
+- [x] Exclude obvious installer, uninstaller, repair, setup and updater labels across Start Menu, packaged-app, Steam and registry sources and explicit app matching.
+- [x] Prevent FC 26 fuzzy matching from selecting an uninstaller/repair/setup entry.
+- [x] Route absolute-path Explorer launchers through ShellExecute and report unverified window state rather than false process failure.
+- [x] Use explicit tarfile data extraction filter on Python 3.12+ while preserving the validated Python 3.11-compatible path.
+- [x] Remove duplicate push/PR full-matrix triggers; use one source-branch concurrency group and keep manual workflow dispatch.
+- [x] Upgrade checkout/setup-python to Node 24-compatible major versions and exclude docs-only PR updates from the full matrix.
+- [x] Validate source HEAD cbeeab1b with PR run [#1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574): 13/13 jobs passed; 682 tests passed in each Linux/Windows regression suite and the clean Windows package test; Android build, audits/SBOMs and four artifacts passed.
+- [ ] Target-HP Victus acceptance: real microphone endpoint switching, wake-word accuracy, VAD boundaries, ASR English/Hindi/Hinglish WER/CER and latency, Ollama VRAM coexistence, TTS interruption and long-duration listening.
+- [ ] Target-Windows GUI acceptance: chat deletion/selection, responsive layout, all scroll surfaces, real app discovery/launch, Explorer folder opening and observable window postconditions.
+- [ ] Identify the exact File Management Settings page/control; do not invent a new page before the user identifies it.
+- [ ] Physical Android pairing, transfer, notifications and reconnection acceptance.
+- [ ] Independent security review and release hardening.
+
+**Canonical roadmap:** continue using the user's original ten phases and the three separate requirements (Electron conversion, background operation, Windows installation/packaging) in [VICE_MASTER_ROADMAP.md](VICE_MASTER_ROADMAP.md). The Phase 1–8 integration document is a historical implementation workstream map, not the canonical phase order.
+
+**Branch safety:** PR #15 remains open/draft/unmerged. Main is unchanged. The feature branch is two commits behind main; do not merge or rebase without explicit review.
