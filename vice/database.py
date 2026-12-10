@@ -68,6 +68,13 @@ def initialize():
             created_at TEXT NOT NULL,
             conversation_id INTEGER REFERENCES conversations(id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS conversation_summaries (
+            conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+            summary TEXT NOT NULL CHECK(length(summary) BETWEEN 1 AND 3500),
+            covered_count INTEGER NOT NULL CHECK(covered_count BETWEEN 1 AND 1000000),
+            prefix_digest TEXT NOT NULL CHECK(length(prefix_digest) = 64),
+            updated_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS audit_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             action_id TEXT NOT NULL,
@@ -279,6 +286,57 @@ def add_message(role, content, conversation_id=None):
                     str(content).strip().replace("\r", " ").replace("\n", " ").split()
                 )[:48] or "New chat"
                 db.execute("UPDATE conversations SET title=? WHERE id=?", (title, int(conversation_id)))
+
+
+def get_conversation_summary(conversation_id):
+    """Return the bounded local summary record for one chat, if present."""
+    with _db() as db:
+        row = db.execute(
+            "SELECT summary,covered_count,prefix_digest,updated_at "
+            "FROM conversation_summaries WHERE conversation_id=?",
+            (int(conversation_id),),
+        ).fetchone()
+    if row is None:
+        return None
+    return {
+        "summary": str(row[0]),
+        "covered_count": int(row[1]),
+        "prefix_digest": str(row[2]),
+        "updated_at": str(row[3]),
+    }
+
+
+def save_conversation_summary(conversation_id, *, summary, covered_count, prefix_digest):
+    """Persist a redacted, digest-bound summary for an existing conversation."""
+    summary = str(summary or "").strip()
+    digest = str(prefix_digest or "").lower()
+    covered = int(covered_count)
+    if not summary or len(summary) > 3500:
+        raise ValueError("Conversation summary must contain 1 to 3500 characters.")
+    if not 1 <= covered <= 1000000:
+        raise ValueError("Conversation summary coverage is outside the supported range.")
+    if len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+        raise ValueError("Conversation summary digest must be a SHA-256 hex digest.")
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        db.execute(
+            "INSERT INTO conversation_summaries(conversation_id,summary,covered_count,prefix_digest,updated_at) "
+            "VALUES(?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET "
+            "summary=excluded.summary,covered_count=excluded.covered_count,"
+            "prefix_digest=excluded.prefix_digest,updated_at=excluded.updated_at",
+            (int(conversation_id), summary, covered, digest, now),
+        )
+    return True
+
+
+def delete_conversation_summary(conversation_id):
+    """Delete only the summary record; original conversation messages are untouched."""
+    with _db() as db:
+        cursor = db.execute(
+            "DELETE FROM conversation_summaries WHERE conversation_id=?",
+            (int(conversation_id),),
+        )
+        return cursor.rowcount == 1
 
 
 def recent_messages(limit=30, conversation_id=None):
