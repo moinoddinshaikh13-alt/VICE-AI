@@ -19,6 +19,12 @@ class SpeechTextTests(unittest.TestCase):
     def test_urls_are_not_spoken_character_by_character(self):
         self.assertIn("link shown in the chat", prepare_speech_text("Visit https://example.com"))
 
+    def test_arithmetic_operators_are_spoken(self):
+        self.assertIn("25 times 16", prepare_speech_text("25*16"))
+        self.assertIn("250 plus 150 equals 400", prepare_speech_text("250 + 150 = 400"))
+        self.assertIn("10 minus 6", prepare_speech_text("10 - 6"))
+        self.assertIn("8 divided by 2", prepare_speech_text("8/2"))
+
     def test_empty_input(self):
         self.assertEqual(prepare_speech_text(""), "")
 
