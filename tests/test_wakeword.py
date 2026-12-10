@@ -157,7 +157,20 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                     if samplerate == 16000:
                         raise ValueError("Invalid sample rate")
                 def query_devices(self, device=None, kind=None):
-                    return {"default_samplerate": 48000.0}
+                    # Model the PortAudio device inventory explicitly. The test
+                    # selects legacy index 14, so that index must exist in this
+                    # isolated fake inventory rather than relying on a real host.
+                    devices = [
+                        {"name": f"Fake output {index}", "max_input_channels": 0,
+                         "default_samplerate": 44100.0}
+                        for index in range(14)
+                    ]
+                    devices.append({
+                        "name": "Fake 48 kHz microphone",
+                        "max_input_channels": 1,
+                        "default_samplerate": 48000.0,
+                    })
+                    return devices if device is None else devices[int(device)]
                 def RawInputStream(self, **kwargs):
                     opened.update(kwargs)
                     return FakeStream()
