@@ -124,6 +124,54 @@ class ASRSetupSafetyTests(unittest.TestCase):
             self.assertEqual(destination.read_bytes(), b"verified")
             self.assertEqual(open_url.call_count, 2)
 
+    def test_safe_extractor_uses_data_filter_on_supported_python(self):
+        class FakeArchive:
+            def __init__(self):
+                self.extract_kwargs = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def getmembers(self):
+                return [tarfile.TarInfo("model/tokens.txt")]
+            def extractall(self, _destination, members, **kwargs):
+                self.members = members
+                self.extract_kwargs = kwargs
+
+        with tempfile.TemporaryDirectory() as root:
+            destination = Path(root) / "out"
+            destination.mkdir()
+            archive = FakeArchive()
+            with patch("setup_asr_models.tarfile.open", return_value=archive), patch.object(
+                setup_asr_models.sys, "version_info", (3, 12, 0)
+            ):
+                setup_asr_models._safe_extract(Path(root) / "unused.tar", destination)
+            self.assertEqual(archive.extract_kwargs, {"filter": "data"})
+
+    def test_safe_extractor_keeps_python311_compatible_call(self):
+        class FakeArchive:
+            def __init__(self):
+                self.extract_kwargs = None
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def getmembers(self):
+                return [tarfile.TarInfo("model/tokens.txt")]
+            def extractall(self, _destination, members, **kwargs):
+                self.members = members
+                self.extract_kwargs = kwargs
+
+        with tempfile.TemporaryDirectory() as root:
+            destination = Path(root) / "out"
+            destination.mkdir()
+            archive = FakeArchive()
+            with patch("setup_asr_models.tarfile.open", return_value=archive), patch.object(
+                setup_asr_models.sys, "version_info", (3, 11, 9)
+            ):
+                setup_asr_models._safe_extract(Path(root) / "unused.tar", destination)
+            self.assertEqual(archive.extract_kwargs, {})
+
     def test_safe_extractor_accepts_regular_model_files(self):
         with tempfile.TemporaryDirectory() as root:
             archive_path = Path(root) / "safe.tar"
