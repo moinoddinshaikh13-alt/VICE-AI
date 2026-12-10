@@ -1,10 +1,9 @@
 name: VICE validation
 
 on:
-  # Feature-branch changes are validated by pull_request; avoid running the
-  # same 11-job matrix twice for both push and pull_request events.
-  push:
-    branches: [main]
+  # PR commits are validated once by pull_request. Manual dispatch remains
+  # available for deliberate branch validation; do not create push-only
+  # check suites with zero jobs on feature branches.
   pull_request:
     branches: [main]
   workflow_dispatch:
