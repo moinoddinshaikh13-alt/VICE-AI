@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -54,7 +55,7 @@ class ConversationTitleTests(unittest.TestCase):
 
     def test_existing_summary_table_is_migrated_with_user_edit_flag(self):
         conversation_id = database.create_conversation()
-        with sqlite3.connect(self.db_path) as connection:
+        with closing(sqlite3.connect(self.db_path)) as connection:
             connection.execute("DROP TABLE conversation_summaries")
             connection.execute(
                 "CREATE TABLE conversation_summaries ("
@@ -68,6 +69,7 @@ class ConversationTitleTests(unittest.TestCase):
                 "VALUES(?,?,?,?,?)",
                 (conversation_id, "Legacy summary", 1, "d" * 64, "2026-12-10T00:00:00+00:00"),
             )
+            connection.commit()
         database.initialize()
         saved = database.get_conversation_summary(conversation_id)
         self.assertEqual(saved["summary"], "Legacy summary")
