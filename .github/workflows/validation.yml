@@ -1,9 +1,10 @@
 name: VICE validation
 
 on:
-  # PR commits are validated once by pull_request. Manual dispatch remains
-  # available for deliberate branch validation; do not create push-only
-  # check suites with zero jobs on feature branches.
+  # Validate feature-branch pushes as well as PR updates. Restrict push
+  # validation to this development branch to avoid duplicate main runs.
+  push:
+    branches: [feature/phase1-8-integrated-completion]
   pull_request:
     branches: [main]
   workflow_dispatch:
