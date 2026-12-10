@@ -14,6 +14,12 @@ def prepare_speech_text(value: str) -> str:
     text = re.sub(r"\[([^\]]+)\]\((?:https?://)[^)]+\)", r"\1", text)
     text = re.sub(r"https?://\S+", " link shown in the chat ", text)
     text = re.sub(r"(?<=\d)\s*%", " percent", text)
+    # Speak arithmetic operators before Markdown cleanup can interpret * as emphasis.
+    text = re.sub(r"(?<=\d)\s*\*\s*(?=\d)", " times ", text)
+    text = re.sub(r"(?<=\d)\s*\+\s*(?=\d)", " plus ", text)
+    text = re.sub(r"(?<=\d)\s*[-−]\s*(?=\d)", " minus ", text)
+    text = re.sub(r"(?<=\d)\s*/\s*(?=\d)", " divided by ", text)
+    text = text.replace("＋", " plus ").replace("−", " minus ")
     for symbol, spoken in (("₹", " rupees "), ("$", " dollars "), ("€", " euros "), ("£", " pounds "),
                            ("&", " and "), ("≥", " greater than or equal to "), ("≤", " less than or equal to "),
                            ("≠", " not equal to "), ("≈", " approximately "), ("→", " then "),
