@@ -177,6 +177,67 @@ class ConversationContextTests(unittest.TestCase):
         self.assertNotIn("sk-12345678901234567890", result_text)
         self.assertIn("[redacted]", result_text)
 
+    def test_persisted_summary_is_reused_after_process_cache_reset(self):
+        history = [{"role": "user", "content": f"message-{index}"} for index in range(40)]
+        client = FakeSummaryClient()
+        stored = {}
+        def load(_conversation_id):
+            return dict(stored) if stored else None
+        def save(_conversation_id, entry):
+            stored.clear()
+            stored.update(entry)
+
+        first = build_conversation_context(
+            history, client=client, cache={}, conversation_id=8,
+            max_messages=8, summary_threshold=5,
+            load_summary=load, save_summary=save,
+        )
+        self.assertIn("Earlier conversation summary", first[0]["content"])
+        self.assertEqual(stored["covered_count"], 32)
+        extended = history + [
+            {"role": "assistant", "content": f"new-{index}"}
+            for index in range(40, 44)
+        ]
+        second = build_conversation_context(
+            extended, client=client, cache={}, conversation_id=8,
+            max_messages=8, summary_threshold=5,
+            load_summary=load, save_summary=save,
+        )
+        self.assertEqual(len(client.calls), 1)
+        self.assertIn("Earlier conversation summary", second[0]["content"])
+        self.assertIn("new-40", [item["content"] for item in second])
+        self.assertEqual(stored["covered_count"], 32)
+
+    def test_changed_prefix_deletes_stale_persisted_summary_before_rebuild(self):
+        history = [{"role": "user", "content": f"message-{index}"} for index in range(30)]
+        client = FakeSummaryClient()
+        stored = {}
+        deleted = []
+        def load(_conversation_id):
+            return dict(stored) if stored else None
+        def save(_conversation_id, entry):
+            stored.clear()
+            stored.update(entry)
+        def delete(conversation_id):
+            deleted.append(conversation_id)
+            stored.clear()
+
+        build_conversation_context(
+            history, client=client, cache={}, conversation_id=9,
+            max_messages=8, summary_threshold=5,
+            load_summary=load, save_summary=save,
+        )
+        edited = list(history)
+        edited[0] = {"role": "user", "content": "corrected first message"}
+        build_conversation_context(
+            edited, client=client, cache={}, conversation_id=9,
+            max_messages=8, summary_threshold=5,
+            load_summary=load, save_summary=save, delete_summary=delete,
+        )
+        self.assertEqual(deleted, [9])
+        self.assertEqual(len(client.calls), 2)
+        self.assertTrue(stored)
+
     def test_invalid_model_summary_falls_back_without_inventing_context(self):
         history = [{"role": "user", "content": f"message-{i}"} for i in range(30)]
         client = FakeSummaryClient([{"summary": 123}])
