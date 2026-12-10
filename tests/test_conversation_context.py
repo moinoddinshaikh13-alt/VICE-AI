@@ -3,6 +3,7 @@ import unittest
 
 from vice.conversation_context import (
     build_conversation_context, trim_conversation_history,
+    sanitize_conversation_summary,
 )
 
 
@@ -19,6 +20,14 @@ class FakeSummaryClient:
 
 
 class ConversationContextTests(unittest.TestCase):
+    def test_user_summary_edit_is_bounded_and_redacted(self):
+        result = sanitize_conversation_summary(
+            "Project note; api_key=sk-proj-12345678901234567890"
+        )
+        self.assertNotIn("sk-proj-12345678901234567890", result)
+        self.assertIn("[redacted]", result)
+        self.assertLessEqual(len(sanitize_conversation_summary("x" * 5000)), 3500)
+
     def test_preserves_order_and_roles(self):
         messages = [
             {"role": "user", "content": "first"},
