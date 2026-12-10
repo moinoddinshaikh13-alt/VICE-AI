@@ -169,8 +169,8 @@ def build_conversation_context(
 ):
     """Build context with optional cached local summaries of older transcript messages.
 
-    Summaries are process-local and regenerated after restart. The cache is keyed by
-    conversation ID and validated against a digest of the covered transcript prefix.
+    Summaries may be loaded from and saved to the local database through optional
+    callbacks. Each is validated against a digest of the covered transcript prefix.
     Recent messages remain verbatim; unprocessed messages since the cached summary
     remain verbatim until enough accumulate for an incremental local summary.
     """
