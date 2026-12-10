@@ -10,9 +10,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # Give every workflow run its own group. Later pushes must not cancel either
-  # an active run or an older pending run; related edits should still be batched.
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  # Keep one active run and only the newest pending run per PR/branch. This
+  # prevents rapid commits from building an unbounded queue; active runs finish.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 permissions:

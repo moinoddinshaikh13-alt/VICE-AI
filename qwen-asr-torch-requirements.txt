@@ -1,2 +1,2 @@
-# The installer selects the official CUDA 12.8 index first and CPU index on failure.
+# PyTorch 2.13.0: official CUDA 13.0 wheel first, CPU wheel fallback.
 torch==2.13.0
