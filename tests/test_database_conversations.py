@@ -28,11 +28,13 @@ class ConversationTitleTests(unittest.TestCase):
             summary="Redacted summary",
             covered_count=12,
             prefix_digest=digest,
+            user_edited=True,
         ))
         saved = database.get_conversation_summary(conversation_id)
         self.assertEqual(saved["summary"], "Redacted summary")
         self.assertEqual(saved["covered_count"], 12)
         self.assertEqual(saved["prefix_digest"], digest)
+        self.assertTrue(saved["user_edited"])
         with self.assertRaises(ValueError):
             database.save_conversation_summary(
                 conversation_id,
