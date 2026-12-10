@@ -90,6 +90,32 @@ class CaptureRateSelectionTests(unittest.TestCase):
 
 @unittest.skipIf(np is None, "NumPy is an optional voice dependency")
 class ResampledInputStreamTests(unittest.TestCase):
+    def test_accepts_rawinputstream_byte_buffers(self):
+        class FakeRawInputStream:
+            def __init__(self):
+                self.samples = np.arange(1440, dtype=np.int16)
+                self.read_sizes = []
+            def read(self, count):
+                self.read_sizes.append(count)
+                return self.samples[:count].tobytes(), False
+
+        fake_av = types.SimpleNamespace(
+            AudioFrame=FakeAudioFrame,
+            AudioResampler=FakeAudioResampler,
+        )
+        native = FakeRawInputStream()
+        with patch.dict(sys.modules, {"av": fake_av}):
+            stream = _ResampledInputStream(
+                native, input_rate=48000, output_rate=16000
+            )
+            frame, overflow = stream.read(480)
+
+        self.assertEqual(frame.shape, (480, 1))
+        self.assertEqual(frame.dtype, np.int16)
+        np.testing.assert_array_equal(frame.reshape(-1), np.arange(1440, dtype=np.int16)[::3])
+        self.assertFalse(overflow)
+        self.assertEqual(native.read_sizes, [1440])
+
     def test_returns_fixed_size_16khz_frames_from_48khz_input(self):
         fake_av = types.SimpleNamespace(
             AudioFrame=FakeAudioFrame,
