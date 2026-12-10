@@ -24,6 +24,11 @@ logger = logging.getLogger(__name__)
 
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
 QWEN_MODEL_REVISION = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
+QWEN_REQUIRED_FILES = (
+    "config.json", "generation_config.json", "processor_config.json",
+    "tokenizer.json", "tokenizer_config.json", "chat_template.jinja",
+    "model.safetensors",
+)
 PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 # NeMo-TDT empty-output reports on Windows keep Auto on Faster-Whisper until
 # Parakeet has passed target-device acceptance. Explicit selection remains available.
@@ -81,11 +86,9 @@ def parakeet_model_directory() -> Path:
 
 
 def qwen_model_is_ready() -> bool:
+    """Return true only when all pinned model, tokenizer and processor assets exist."""
     model_dir = qwen_model_directory()
-    return (
-        (model_dir / "config.json").is_file()
-        and any(model_dir.glob("*.safetensors"))
-    )
+    return all((model_dir / name).is_file() for name in QWEN_REQUIRED_FILES)
 
 
 def parakeet_model_is_ready() -> bool:
