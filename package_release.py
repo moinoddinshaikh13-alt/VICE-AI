@@ -144,7 +144,7 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
     manifest = {
         "product": "VICE AI",
         "version": version,
-        "package_type": "phase1-test-source-android-debug-and-security-evidence" if apk and evidence_dir else ("phase1-test-source-and-android-debug" if apk else "development-source"),
+        "package_type": "phase1-test-source-android-debug-and-security-evidence" if apk and evidence_dir else ("phase1-test-source-and-security-evidence" if evidence_dir else ("phase1-test-source-and-android-debug" if apk else "development-source")),
         "file_count": len(files) + 1,
         "files": {name: sha256(data) for name, data in sorted(files.items())},
         "excluded_runtime_data": True,
