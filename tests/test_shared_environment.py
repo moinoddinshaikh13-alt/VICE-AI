@@ -7,6 +7,7 @@ from pathlib import Path
 from scripts.ensure_shared_environment import (
     _portable_shared_environment_root, _shared_environment_path,
     dependency_fingerprint, environment_key, ensure_environment,
+    requirement_manifests,
 )
 
 class SharedEnvironmentFingerprintTests(unittest.TestCase):
@@ -40,6 +41,17 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             qwen_manifest.write_text("transformers==5.18.1\n", encoding="utf-8")
             torch_manifest.write_text("torch==2.11.1\n", encoding="utf-8")
             self.assertEqual(before_asr_change, dependency_fingerprint(root))
+
+            # Optional Core Audio/KWS support is installed on demand into the
+            # shared environment. Updating it must not rotate the core cache.
+            optional_voice = root / "voice-optional-requirements.txt"
+            optional_voice.write_text("sherpa-onnx==2.0.3\\n", encoding="utf-8")
+            before_optional_voice_change = dependency_fingerprint(root)
+            optional_voice.write_text("sherpa-onnx==2.0.4\\n", encoding="utf-8")
+            self.assertEqual(before_optional_voice_change, dependency_fingerprint(root))
+            self.assertNotIn("voice-optional-requirements.txt", {
+                path.name for path in requirement_manifests(root)
+            })
 
     def test_environment_key_changes_when_dependency_manifest_changes(self):
         with tempfile.TemporaryDirectory() as directory:
