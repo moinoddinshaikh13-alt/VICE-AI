@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from vice.conversation_context import (
@@ -120,6 +121,61 @@ class ConversationContextTests(unittest.TestCase):
             max_messages=8, summary_threshold=5,
         )
         self.assertEqual(len(client.calls), 2)
+
+    def test_oversized_first_older_message_is_not_partially_marked_as_summarized(self):
+        history = [{"role": "user", "content": "x" * 25000}] + [
+            {"role": "assistant", "content": f"message-{index}"}
+            for index in range(1, 15)
+        ]
+        client = FakeSummaryClient()
+        result = build_conversation_context(
+            history, client=client, cache={}, conversation_id=5,
+            max_messages=8, summary_threshold=5,
+        )
+        self.assertEqual(client.calls, [])
+        self.assertFalse(any("Earlier conversation summary" in item["content"] for item in result))
+        self.assertEqual(
+            [item["content"] for item in result[-8:]],
+            [f"message-{index}" for index in range(7, 15)],
+        )
+        self.assertFalse(any(item["content"] == "x" * 18000 for item in result))
+
+    def test_invalid_summary_limits_fall_back_to_safe_defaults(self):
+        history = [
+            {"role": "user" if index % 2 == 0 else "assistant", "content": f"message-{index}"}
+            for index in range(40)
+        ]
+        client = FakeSummaryClient()
+        result = build_conversation_context(
+            history, client=client, cache={}, conversation_id=6,
+            max_messages="invalid", summary_threshold="invalid",
+            summary_refresh_messages="invalid",
+        )
+        self.assertEqual(len(client.calls), 1)
+        self.assertIn("Earlier conversation summary", result[0]["content"])
+        self.assertEqual([item["content"] for item in result[-24:]], [f"message-{index}" for index in range(16, 40)])
+
+    def test_summary_redacts_secret_like_values_before_and_after_model(self):
+        history = [{"role": "user", "content": f"message-{index}"} for index in range(30)]
+        history[0]["content"] = (
+            "api_key=sk-proj-12345678901234567890 "
+            "Authorization: Bearer abcdefghijklmnop"
+        )
+        client = FakeSummaryClient([
+            {"summary": "password=hunter2 and sk-12345678901234567890"}
+        ])
+        result = build_conversation_context(
+            history, client=client, cache={}, conversation_id=7,
+            max_messages=8, summary_threshold=5,
+        )
+        payload = json.loads(client.calls[0][0][0]["content"])
+        payload_text = json.dumps(payload)
+        result_text = json.dumps(result)
+        self.assertNotIn("sk-proj-12345678901234567890", payload_text)
+        self.assertNotIn("abcdefghijklmnop", payload_text)
+        self.assertNotIn("hunter2", result_text)
+        self.assertNotIn("sk-12345678901234567890", result_text)
+        self.assertIn("[redacted]", result_text)
 
     def test_invalid_model_summary_falls_back_without_inventing_context(self):
         history = [{"role": "user", "content": f"message-{i}"} for i in range(30)]
