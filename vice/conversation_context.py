@@ -158,6 +158,9 @@ def build_conversation_context(
     max_messages=24,
     summary_threshold=12,
     summary_refresh_messages=8,
+    load_summary=None,
+    save_summary=None,
+    delete_summary=None,
 ):
     """Build context with optional cached local summaries of older transcript messages.
 
@@ -179,6 +182,13 @@ def build_conversation_context(
 
     key = str(conversation_id) if conversation_id is not None else "default"
     entry = cache.get(key)
+    if entry is None and callable(load_summary):
+        try:
+            entry = load_summary(conversation_id)
+        except Exception:
+            entry = None
+        if isinstance(entry, dict):
+            cache[key] = entry
     summary = ""
     covered = 0
     delta = []
@@ -199,6 +209,22 @@ def build_conversation_context(
             delta = older[covered:]
         else:
             entry = None
+            cache.pop(key, None)
+            if callable(delete_summary):
+                try:
+                    delete_summary(conversation_id)
+                except Exception:
+                    pass
+
+    def persist_summary(record):
+        cache[key] = record
+        if callable(save_summary):
+            try:
+                save_summary(conversation_id, record)
+            except Exception:
+                # Summaries are an optional context aid; a storage problem must
+                # never block an otherwise valid chat response.
+                pass
 
     if not summary:
         summary, covered = _generate_summary(older, client)
@@ -207,11 +233,11 @@ def build_conversation_context(
                 items, max_chars=max_chars, max_messages=count + 8
             )
         delta = older[covered:]
-        cache[key] = {
+        persist_summary({
             "covered_count": covered,
             "prefix_digest": _message_digest(older[:covered]),
             "summary": summary,
-        }
+        })
     elif len(delta) >= refresh_threshold:
         updated, newly_covered = _generate_summary(
             delta, client, previous_summary=summary
@@ -220,11 +246,11 @@ def build_conversation_context(
             summary = updated
             covered += newly_covered
             delta = older[covered:]
-            cache[key] = {
+            persist_summary({
                 "covered_count": covered,
                 "prefix_digest": _message_digest(older[:covered]),
                 "summary": summary,
-            }
+            })
 
     # Bound process-local cache growth when users create many separate chats.
     while len(cache) > 12:
