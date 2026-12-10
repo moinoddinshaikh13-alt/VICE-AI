@@ -17,6 +17,12 @@ SUPPORTED = {
 MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
 
+_UNSAFE_APP_LABEL_PATTERN = re.compile(
+    r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b",
+    re.I,
+)
+
 
 _ACTION_VERBS = (
     "open", "launch", "start", "close", "quit", "find", "search", "locate",
@@ -138,7 +144,10 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         "", target, flags=re.I
     ).strip()
     target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
-    names = [str(name).strip() for name in (available_app_names or []) if str(name).strip()]
+    names = [
+        name for name in (str(value).strip() for value in (available_app_names or []))
+        if name and not _UNSAFE_APP_LABEL_PATTERN.search(name)
+    ]
     exact = [name for name in names if name.casefold() == target.casefold()]
     if len(exact) == 1:
         return exact[0]
