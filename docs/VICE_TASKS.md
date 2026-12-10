@@ -704,7 +704,7 @@ Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop 
 
 Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTED_BUG_REGISTER_2026-12-06.md).
 
-## 0.85.2-dev — Phase 1 reliability, application safety and verified CI (2026-12-10)
+## Phase 1 follow-up — reliability, application safety and verified CI (2026-12-10)
 
 - [x] Correct Faster-Whisper acceptance-benchmark adapter/signature and use the configured recording sample rate.
 - [x] Strengthen Qwen model readiness so a partial model cache is not treated as installed; verify required pinned processor/tokenizer/chat-template/weight assets.
