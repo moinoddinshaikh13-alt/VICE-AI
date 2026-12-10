@@ -114,7 +114,11 @@ class WakeWordListener:
         )
         try:
             import sounddevice as sd
-            from .voice import resolve_input_device
+            from .voice import (
+                _ResampledInputStream,
+                _select_capture_sample_rate,
+                resolve_input_device,
+            )
         except ImportError as exc:
             raise WakeWordUnavailable("Install voice-requirements.txt to enable offline wake-word detection.") from exc
 
@@ -183,13 +187,28 @@ class WakeWordListener:
                         else:
                             keyword_stream = spotter.create_stream()
 
+                        capture_rate = _select_capture_sample_rate(
+                            sd, selected_input, target_rate=self.sample_rate
+                        )
+                        native_blocksize = max(
+                            1, int(round(1600 * capture_rate / self.sample_rate))
+                        )
                         with sd.RawInputStream(
-                            samplerate=self.sample_rate,
-                            blocksize=1600,
+                            samplerate=capture_rate,
+                            blocksize=native_blocksize,
                             dtype="int16",
                             channels=1,
                             device=selected_input,
-                        ) as stream:
+                        ) as native_stream:
+                            stream = (
+                                _ResampledInputStream(
+                                    native_stream,
+                                    input_rate=capture_rate,
+                                    output_rate=self.sample_rate,
+                                )
+                                if capture_rate != self.sample_rate
+                                else native_stream
+                            )
                             retry_count = 0
                             recovering_endpoint = False
                             self.listening = True

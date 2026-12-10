@@ -667,7 +667,10 @@ class _ResampledInputStream:
             )
             data, input_overflow = self._stream.read(input_samples)
             overflowed = overflowed or bool(input_overflow)
-            samples = self._np.asarray(data, dtype=self._np.int16)
+            if isinstance(data, (bytes, bytearray, memoryview)):
+                samples = self._np.frombuffer(data, dtype=self._np.int16)
+            else:
+                samples = self._np.asarray(data, dtype=self._np.int16)
             if samples.ndim == 2:
                 samples = samples[:, 0]
             samples = samples.reshape(-1)
