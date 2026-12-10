@@ -21,6 +21,11 @@ from pathlib import Path, PurePosixPath
 
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
 QWEN_MODEL_REVISION = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
+QWEN_REQUIRED_FILES = (
+    "config.json", "generation_config.json", "processor_config.json",
+    "tokenizer.json", "tokenizer_config.json", "chat_template.jinja",
+    "model.safetensors",
+)
 PARAKEET_MODEL_NAME = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 PARAKEET_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
@@ -57,7 +62,8 @@ def _parakeet_ready(path: Path) -> bool:
 
 
 def _qwen_ready(path: Path) -> bool:
-    return (path / "config.json").is_file() and any(path.glob("*.safetensors"))
+    """Treat a Qwen cache as ready only when every pinned runtime asset exists."""
+    return all((path / name).is_file() for name in QWEN_REQUIRED_FILES)
 
 
 def _run(command: list[str], *, timeout: int = 1800) -> None:
