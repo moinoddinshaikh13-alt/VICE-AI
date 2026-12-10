@@ -88,7 +88,7 @@ class ASRRoutingTests(unittest.TestCase):
 
     def test_parakeet_rejects_odd_length_pcm_before_loading_native_provider(self):
         with self.assertRaisesRegex(ASRUnavailable, "not aligned to 16-bit PCM"):
-            transcribe_audio(b"\\x00", engine="parakeet", language="en")
+            transcribe_audio(bytes([0]), engine="parakeet", language="en")
 
     def test_shared_pcm_converter_normalizes_float_samples_for_onnx(self):
         try:
