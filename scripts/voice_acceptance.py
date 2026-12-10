@@ -214,7 +214,6 @@ def run_benchmark(args) -> dict:
             try:
                 result = transcribe_audio(
                     audio,
-                    sample_rate=SAMPLE_RATE,
                     language=args.language,
                     engine=engine,
                     initial_prompt=args.initial_prompt or None,
