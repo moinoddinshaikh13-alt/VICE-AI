@@ -137,13 +137,18 @@ class ASRSetupSafetyTests(unittest.TestCase):
             setup_asr_models._safe_extract(archive_path, destination)
             self.assertEqual((destination / "model" / "tokens.txt").read_bytes(), b"model")
 
-    def test_qwen_model_readiness_requires_config_and_weights(self):
+    def test_qwen_model_readiness_requires_all_processor_and_weight_assets(self):
         with tempfile.TemporaryDirectory() as root:
             model = Path(root)
             self.assertFalse(setup_asr_models._qwen_ready(model))
             (model / "config.json").write_text("{}", encoding="utf-8")
-            self.assertFalse(setup_asr_models._qwen_ready(model))
             (model / "model.safetensors").write_bytes(b"weights")
+            self.assertFalse(setup_asr_models._qwen_ready(model))
+            for name in setup_asr_models.QWEN_REQUIRED_FILES:
+                asset = model / name
+                if name == "model.safetensors":
+                    continue
+                asset.write_text("{}", encoding="utf-8")
             self.assertTrue(setup_asr_models._qwen_ready(model))
 
     def test_parakeet_readiness_requires_all_model_files(self):
