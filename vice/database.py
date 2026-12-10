@@ -73,6 +73,7 @@ def initialize():
             summary TEXT NOT NULL CHECK(length(summary) BETWEEN 1 AND 3500),
             covered_count INTEGER NOT NULL CHECK(covered_count BETWEEN 1 AND 1000000),
             prefix_digest TEXT NOT NULL CHECK(length(prefix_digest) = 64),
+            user_edited INTEGER NOT NULL DEFAULT 0 CHECK(user_edited IN (0,1)),
             updated_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS audit_events (
@@ -167,6 +168,9 @@ def initialize():
         CREATE INDEX IF NOT EXISTS idx_workflow_definitions_due
             ON workflow_definitions(enabled, pending_approval, next_run_at);
         """)
+        summary_columns = {row[1] for row in db.execute("PRAGMA table_info(conversation_summaries)").fetchall()}
+        if "user_edited" not in summary_columns:
+            db.execute("ALTER TABLE conversation_summaries ADD COLUMN user_edited INTEGER NOT NULL DEFAULT 0 CHECK(user_edited IN (0,1))")
         recurring_columns = {row[1] for row in db.execute("PRAGMA table_info(recurring_reminders)").fetchall()}
         if "paused_at" not in recurring_columns:
             db.execute("ALTER TABLE recurring_reminders ADD COLUMN paused_at TEXT")
@@ -292,7 +296,7 @@ def get_conversation_summary(conversation_id):
     """Return the bounded local summary record for one chat, if present."""
     with _db() as db:
         row = db.execute(
-            "SELECT summary,covered_count,prefix_digest,updated_at "
+            "SELECT summary,covered_count,prefix_digest,user_edited,updated_at "
             "FROM conversation_summaries WHERE conversation_id=?",
             (int(conversation_id),),
         ).fetchone()
@@ -302,11 +306,12 @@ def get_conversation_summary(conversation_id):
         "summary": str(row[0]),
         "covered_count": int(row[1]),
         "prefix_digest": str(row[2]),
-        "updated_at": str(row[3]),
+        "user_edited": bool(row[3]),
+        "updated_at": str(row[4]),
     }
 
 
-def save_conversation_summary(conversation_id, *, summary, covered_count, prefix_digest):
+def save_conversation_summary(conversation_id, *, summary, covered_count, prefix_digest, user_edited=False):
     """Persist a redacted, digest-bound summary for an existing conversation."""
     summary = str(summary or "").strip()
     digest = str(prefix_digest or "").lower()
@@ -320,11 +325,12 @@ def save_conversation_summary(conversation_id, *, summary, covered_count, prefix
     now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
         db.execute(
-            "INSERT INTO conversation_summaries(conversation_id,summary,covered_count,prefix_digest,updated_at) "
-            "VALUES(?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET "
+            "INSERT INTO conversation_summaries(conversation_id,summary,covered_count,prefix_digest,user_edited,updated_at) "
+            "VALUES(?,?,?,?,?,?) ON CONFLICT(conversation_id) DO UPDATE SET "
             "summary=excluded.summary,covered_count=excluded.covered_count,"
-            "prefix_digest=excluded.prefix_digest,updated_at=excluded.updated_at",
-            (int(conversation_id), summary, covered, digest, now),
+            "prefix_digest=excluded.prefix_digest,user_edited=excluded.user_edited,"
+            "updated_at=excluded.updated_at",
+            (int(conversation_id), summary, covered, digest, int(bool(user_edited)), now),
         )
     return True
 
