@@ -203,8 +203,8 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                 input_device="14",
                 keyword_model_path=str(model),
             )
-            with patch("vice.core_audio.get_default_capture_endpoint", return_value=None), \\
-                 patch.object(voice, "_ResampledInputStream", FakeResampledStream), \\
+            with patch("vice.core_audio.get_default_capture_endpoint", return_value=None), \
+                 patch.object(voice, "_ResampledInputStream", FakeResampledStream), \
                  patch.dict(sys.modules, {
                      "sounddevice": fake_audio,
                      "sherpa_onnx": fake_sherpa,
