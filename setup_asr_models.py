@@ -127,7 +127,13 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
             target = (destination.joinpath(*path.parts)).resolve()
             if os.path.commonpath((str(root), str(target))) != str(root):
                 raise RuntimeError(f"Refusing Parakeet archive path traversal: {member.name}")
-        archive.extractall(destination, members=members)
+        if sys.version_info >= (3, 12):
+            # Use the explicit data filter on runtimes that support it. The
+            # archive members are validated above as well, and Python 3.11
+            # retains the same manual checks without the unavailable keyword.
+            archive.extractall(destination, members=members, filter="data")
+        else:
+            archive.extractall(destination, members=members)
 
 
 def install_parakeet() -> bool:
