@@ -275,8 +275,12 @@ def build_conversation_context(
             "Recent messages below take precedence when details conflict.]\n" + summary
         ),
     }
+    # Keep a user-edited summary visible while bounding the unprocessed tail.
+    # Automatic summaries refresh before their delta reaches this limit; manual
+    # summaries remain stable and therefore retain only the newest bounded delta.
+    visible_delta = delta[-max(0, 100 - count - 1):]
     return trim_conversation_history(
-        [summary_message, *delta, *recent],
+        [summary_message, *visible_delta, *recent],
         max_chars=max_chars,
-        max_messages=count + 9,
+        max_messages=count + len(visible_delta) + 1,
     )

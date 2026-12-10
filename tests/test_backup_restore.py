@@ -60,6 +60,7 @@ class BackupRestoreTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='table'"
             ).fetchall()}
         self.assertIn("conversations", tables)
+        self.assertIn("conversation_summaries", tables)
         self.assertIn("battery_samples", tables)
         _validate_backup_database(self.db)
 

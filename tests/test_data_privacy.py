@@ -52,7 +52,8 @@ class DataPrivacyTests(unittest.TestCase):
         result = delete_data("chat")
         self.assertEqual(result["messages"], 1)
         self.assertEqual(result["conversation_summaries"], 1)
-        self.assertEqual(result["conversations"], 1)
+        # initialize() creates one empty default conversation before the test chat.
+        self.assertEqual(result["conversations"], 2)
         report = data_inventory()
         self.assertEqual(report["tables"]["conversation_summaries"], 0)
         self.assertEqual(report["tables"]["messages"], 0)
