@@ -244,18 +244,12 @@ jobs:
       - windows-python-314
       - dependency-security
       - windows-dependency-security
-      - android-debug-build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Download verified Android debug APK
-        uses: actions/download-artifact@v8
-        with:
-          name: vice-android-debug-${{ github.sha }}
-          path: android-apk
       - name: Download Linux dependency lock, audit and SBOM
         uses: actions/download-artifact@v8
         with:
@@ -266,12 +260,11 @@ jobs:
         with:
           name: vice-windows-dependency-security-${{ github.sha }}
           path: release-evidence/windows
-      - name: Build clean source + APK package
+      - name: Build clean Windows source and security-evidence package
         shell: pwsh
         run: |
           $packagePath = Join-Path $env:RUNNER_TEMP "VICE_AI-Phase1-Test.zip"
-          $apkPath = Join-Path $env:GITHUB_WORKSPACE "android-apk\app-debug.apk"
-          python package_release.py --output $packagePath --android-apk $apkPath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
+          python package_release.py --output $packagePath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
       - name: Exercise Windows installer in disposable runner directory
         shell: pwsh
         run: |
