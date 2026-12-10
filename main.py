@@ -43,7 +43,10 @@ from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
 from vice.chat_formatting import markdown_segments
-from vice.conversation_context import trim_conversation_history, build_conversation_context
+from vice.conversation_context import (
+    trim_conversation_history, build_conversation_context,
+    sanitize_conversation_summary,
+)
 from vice.model_router import select_model_for_request, should_use_think
 from vice.internal_commands import parse_internal_command, resolve_settings_choice
 from vice.startup import (startup_status, enable_startup, disable_startup,
@@ -2196,6 +2199,7 @@ class ViceApp:
                         summary=entry["summary"],
                         covered_count=entry["covered_count"],
                         prefix_digest=entry["prefix_digest"],
+                        user_edited=entry.get("user_edited", False),
                     ),
                     delete_summary=database.delete_conversation_summary,
                 )
@@ -2786,7 +2790,10 @@ class ViceApp:
         if command == "/browser":
             self._browser_command(arg)
         elif command == "/summary":
-            mode = arg.strip().lower() or "status"
+            summary_args = arg.strip()
+            summary_parts = summary_args.split(maxsplit=1)
+            mode = summary_parts[0].lower() if summary_parts else "status"
+            edit_text = summary_parts[1] if len(summary_parts) > 1 else ""
             if mode in {"on", "enable"}:
                 self.cfg["conversation_summaries_enabled"] = True
                 save_config_updates({"conversation_summaries_enabled": True})
@@ -2809,12 +2816,38 @@ class ViceApp:
                     self._append("Vice", "Earlier conversation summary (local, fallible context):\n" + entry["summary"])
                 else:
                     self._append("Vice", "No summary is cached for this chat yet. Enable summaries and continue a longer conversation.")
+            elif mode == "edit":
+                entry = self._conversation_summary_cache.get(str(self.current_conversation_id))
+                if entry is None:
+                    entry = database.get_conversation_summary(self.current_conversation_id)
+                edited = sanitize_conversation_summary(edit_text)
+                if not entry or not entry.get("summary"):
+                    self._append("Vice", "There is no saved summary to edit yet. Enable summaries and continue a longer conversation first.")
+                elif not edit_text.strip():
+                    self._append("Vice", "Usage: /summary edit <your revised summary>")
+                elif len(edit_text.strip()) > 3500:
+                    self._append("Vice", "A saved summary can contain at most 3500 characters.")
+                elif not edited:
+                    self._append("Vice", "The revised summary is empty after safety filtering.")
+                else:
+                    entry = dict(entry)
+                    entry["summary"] = edited
+                    entry["user_edited"] = True
+                    database.save_conversation_summary(
+                        self.current_conversation_id,
+                        summary=entry["summary"],
+                        covered_count=entry["covered_count"],
+                        prefix_digest=entry["prefix_digest"],
+                        user_edited=True,
+                    )
+                    self._conversation_summary_cache[str(self.current_conversation_id)] = entry
+                    self._append("Vice", "Your revised summary was saved locally. VICE will preserve it instead of automatically rewriting it.")
             elif mode == "clear":
                 self._conversation_summary_cache.pop(str(self.current_conversation_id), None)
                 database.delete_conversation_summary(self.current_conversation_id)
                 self._append("Vice", "The saved summary for this chat was deleted. Original chat messages were not changed.")
             else:
-                self._append("Vice", "Usage: /summary on | off | status | show | clear")
+                self._append("Vice", "Usage: /summary on | off | status | show | edit <text> | clear")
         elif command == "/tasks":
             items = list_workflows()
             lines = [f"#{item['id']} [{item['status']}] {item['description']}" for item in items]
