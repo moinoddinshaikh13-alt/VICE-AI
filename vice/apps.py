@@ -27,6 +27,18 @@ _UNSAFE_REGISTERED_APP_PATTERN = re.compile(
     re.I,
 )
 
+_UNSAFE_APP_LABEL_PATTERN = re.compile(
+    r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b",
+    re.I,
+)
+
+
+def _is_safe_app_label(value):
+    """Exclude maintenance shortcuts and labels from the user-launchable inventory."""
+    label = str(value or "").strip()
+    return bool(label and len(label) <= 100 and not _UNSAFE_APP_LABEL_PATTERN.search(label))
+
 
 def _parse_start_apps(output):
     """Parse Get-StartApps JSON and retain only launchable packaged-app IDs."""
@@ -44,7 +56,7 @@ def _parse_start_apps(output):
             continue
         name = str(item.get("Name") or "").strip()
         app_id = str(item.get("AppID") or "").strip()
-        if (not name or len(name) > 100 or not app_id or len(app_id) > 260
+        if (not _is_safe_app_label(name) or not app_id or len(app_id) > 260
                 or not re.fullmatch(r"[A-Za-z0-9._!+-]+", app_id)
                 or "!" not in app_id):
             continue
@@ -120,7 +132,7 @@ def _is_safe_registered_app(display_name, executable, uninstall_commands=()):
     """Reject registry entries whose icon points at an uninstaller/registered uninstall command."""
     name = str(display_name or "").strip()
     target = str(executable or "").strip()
-    if not name or len(name) > 100 or not target:
+    if not _is_safe_app_label(name) or not target:
         return False
     basename = ntpath.basename(target).casefold()
     if (
@@ -360,7 +372,8 @@ def _discover_steam_apps():
                         or resolved_common not in resolved_install.parents
                     ):
                         continue
-                    found.setdefault(name.casefold(), [f"steam://rungameid/{app_id}"])
+                    if _is_safe_app_label(name):
+                        found.setdefault(name.casefold(), [f"steam://rungameid/{app_id}"])
                 except (OSError, RuntimeError, ValueError):
                     continue
     return found
@@ -387,7 +400,7 @@ def _discover_applications_uncached():
             for item in shortcuts:
                 try:
                     label = item.stem.strip()
-                    if label and len(label) < 100:
+                    if _is_safe_app_label(label):
                         found.setdefault(label.casefold(), [str(item)])
                 except OSError:
                     continue
@@ -476,10 +489,10 @@ def launch_application(command):
         ):
             os.startfile(values[0])
             return None
-        if first in {"explorer.exe", "explorer"} and len(values) > 1:
+        if ntpath.basename(first) in {"explorer.exe", "explorer"}:
             # Explorer reuses its existing process; its short-lived launcher PID
             # is not evidence that the requested folder/app failed to open.
-            os.startfile(values[1])
+            os.startfile(values[1] if len(values) > 1 else values[0])
             return None
     return subprocess.Popen(values, shell=False)
 
