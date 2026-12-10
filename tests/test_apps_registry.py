@@ -22,6 +22,28 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
             self.assertIsNone(_parse_display_icon('"C:\\Games\\FC26.exe",0'))
         self.assertIsNone(_parse_display_icon("uninstall.exe /remove"))
 
+    def test_rejects_non_executable_display_icon_files(self):
+        self.assertIsNone(_parse_display_icon('"C:\\Games\\icon.ico"'))
+        self.assertIsNone(_parse_display_icon('"C:\\Games\\helper.dll"'))
+        self.assertIsNone(_parse_display_icon('"C:\\Games\\helper.bat"'))
+
+    def test_rejects_installers_updaters_and_system_command_hosts(self):
+        unsafe_names = (
+            "setup.exe", "install.exe", "installer.exe", "repair.exe",
+            "update.exe", "updater.exe", "maintenance.exe", "cmd.exe",
+            "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
+            "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe",
+        )
+        for name in unsafe_names:
+            with self.subTest(name=name):
+                self.assertFalse(
+                    _is_safe_registered_app("Example App", rf"C:\\Windows\\{name}")
+                )
+
+    def test_rejects_non_executable_registered_app_targets(self):
+        self.assertFalse(_is_safe_registered_app("Example App", r"C:\\Apps\\helper.dll"))
+        self.assertFalse(_is_safe_registered_app("Example App", r"C:\\Apps\\helper.bat"))
+
 
     def test_rejects_registered_uninstaller_as_an_application(self):
         self.assertFalse(
