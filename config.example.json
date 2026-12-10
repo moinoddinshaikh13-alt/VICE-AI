@@ -29,6 +29,7 @@
   "piper_voice_id": "en_US-amy-medium",
   "response_mode": "auto",
   "conversation_context_chars": 24000,
+  "conversation_summaries_enabled": false,
   "fast_model": "qwen3:4b-instruct-2507-q4_K_M",
   "reasoning_model": "qwen3:4b",
   "semantic_memory_enabled": false,
