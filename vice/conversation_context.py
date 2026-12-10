@@ -4,18 +4,44 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+
+
+_SECRET_ASSIGNMENT_RE = re.compile(
+    r"(?i)\\b(password|passwd|passphrase|api[_ -]?key|access[_ -]?token|"
+    r"refresh[_ -]?token|client[_ -]?secret|private[_ -]?key|authorization|secret)\\b"
+    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+)
+_BEARER_TOKEN_RE = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]{8,}")
+_TOKEN_PREFIX_RE = re.compile(r"\\b(?:sk-(?:proj-)?|gh[pousr]_|xox[baprs]-)[A-Za-z0-9_-]{12,}\\b")
+_JWT_RE = re.compile(r"\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b")
+_AWS_KEY_RE = re.compile(r"\\bAKIA[0-9A-Z]{16}\\b")
+
+
+def _bounded_int(value, default, minimum, maximum):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = default
+    return max(minimum, min(parsed, maximum))
+
+
+def _redact_sensitive_text(value):
+    text = str(value or "")
+    text = _BEARER_TOKEN_RE.sub("Bearer [redacted]", text)
+    text = _SECRET_ASSIGNMENT_RE.sub(
+        lambda match: f"{match.group(1)}{match.group(2)}[redacted]", text
+    )
+    text = _TOKEN_PREFIX_RE.sub("[redacted]", text)
+    text = _JWT_RE.sub("[redacted]", text)
+    text = _AWS_KEY_RE.sub("[redacted]", text)
+    return text
 
 
 def trim_conversation_history(messages, max_chars: int = 24000, max_messages: int = 24):
     """Keep the newest complete messages within a conservative character budget."""
-    try:
-        budget = max(2000, min(int(max_chars), 100000))
-    except (TypeError, ValueError):
-        budget = 24000
-    try:
-        count = max(2, min(int(max_messages), 100))
-    except (TypeError, ValueError):
-        count = 24
+    budget = _bounded_int(max_chars, 24000, 2000, 100000)
+    count = _bounded_int(max_messages, 24, 2, 100)
 
     recent = list(messages or [])[-count:]
     selected = []
@@ -55,10 +81,11 @@ def _message_digest(messages):
 
 def _bounded_prefix(messages, max_chars=18000, max_messages=100):
     """Select an oldest-first transcript prefix and report exactly how many messages it covers."""
-    budget = max(2000, min(int(max_chars), 30000))
+    budget = _bounded_int(max_chars, 18000, 2000, 30000)
+    limit = _bounded_int(max_messages, 100, 1, 100)
     selected = []
     used = 0
-    for message in list(messages or [])[:max(1, min(int(max_messages), 100))]:
+    for message in list(messages or [])[:limit]:
         if not isinstance(message, dict):
             continue
         content = str(message.get("content", ""))
@@ -66,10 +93,12 @@ def _bounded_prefix(messages, max_chars=18000, max_messages=100):
         if remaining <= 0:
             break
         if len(content) > remaining:
+            # Never mark a partially summarized message as fully covered. If the
+            # first older message alone exceeds the summary budget, fall back to
+            # verbatim recent-history trimming instead of silently losing its tail.
             if not selected:
-                content = content[:remaining]
-            else:
-                break
+                return [], 0
+            break
         item = dict(message)
         item["content"] = content
         selected.append(item)
@@ -84,9 +113,14 @@ def _generate_summary(messages, client, previous_summary=""):
     bounded, covered_count = _bounded_prefix(messages)
     if not bounded:
         return None, 0
+    safe_messages = []
+    for message in bounded:
+        item = dict(message)
+        item["content"] = _redact_sensitive_text(item.get("content", ""))
+        safe_messages.append(item)
     payload = {
-        "previous_summary": str(previous_summary or "")[:3500],
-        "new_messages": bounded,
+        "previous_summary": _redact_sensitive_text(previous_summary)[:3500],
+        "new_messages": safe_messages,
     }
     system = (
         "You summarize a user's prior conversation for continuity. Return JSON only with exactly "
@@ -108,7 +142,7 @@ def _generate_summary(messages, client, previous_summary=""):
     summary = result.get("summary")
     if not isinstance(summary, str):
         return None, 0
-    summary = summary.strip()
+    summary = _redact_sensitive_text(summary.strip())
     if not summary:
         return None, 0
     return summary[:3500], covered_count
@@ -133,10 +167,12 @@ def build_conversation_context(
     remain verbatim until enough accumulate for an incremental local summary.
     """
     items = [dict(item) for item in (messages or []) if isinstance(item, dict)]
-    count = max(2, min(int(max_messages), 80))
+    count = _bounded_int(max_messages, 24, 2, 80)
+    threshold = _bounded_int(summary_threshold, 12, 1, 100)
+    refresh_threshold = _bounded_int(summary_refresh_messages, 8, 1, 100)
     older = items[:-count]
     recent = items[-count:]
-    if len(older) < max(1, int(summary_threshold)) or client is None or not isinstance(cache, dict):
+    if len(older) < threshold or client is None or not isinstance(cache, dict):
         return trim_conversation_history(
             items, max_chars=max_chars, max_messages=count + 8
         )
@@ -176,7 +212,7 @@ def build_conversation_context(
             "prefix_digest": _message_digest(older[:covered]),
             "summary": summary,
         }
-    elif len(delta) >= max(1, int(summary_refresh_messages)):
+    elif len(delta) >= refresh_threshold:
         updated, newly_covered = _generate_summary(
             delta, client, previous_summary=summary
         )
