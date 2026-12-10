@@ -3,7 +3,10 @@ import types
 import unittest
 from unittest.mock import patch
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 from vice.voice import _ResampledInputStream, _select_capture_sample_rate
 
@@ -72,8 +75,8 @@ class CaptureRateSelectionTests(unittest.TestCase):
 
             @staticmethod
             def query_devices(device, kind):
-                self.assertEqual(device, 14)
-                self.assertEqual(kind, "input")
+                if device != 14 or kind != "input":
+                    raise AssertionError("Unexpected device query")
                 return {"default_samplerate": 48000.0}
 
         self.assertEqual(_select_capture_sample_rate(SoundDevice, 14), 48000)
