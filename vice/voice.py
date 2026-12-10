@@ -601,13 +601,19 @@ def normalize_asr_language(language):
 
 def _select_capture_sample_rate(sd, device, *, target_rate=16000):
     """Use 16 kHz directly when supported; otherwise use the device's native rate."""
+    check_input_settings = getattr(sd, "check_input_settings", None)
+    query_devices = getattr(sd, "query_devices", None)
+    # Lightweight test doubles and older sounddevice wrappers may not expose
+    # capability-query methods. Preserve their historical 16 kHz contract.
+    if not callable(check_input_settings) or not callable(query_devices):
+        return int(target_rate)
     try:
-        sd.check_input_settings(
+        check_input_settings(
             device=device, channels=1, dtype="int16", samplerate=target_rate
         )
         return int(target_rate)
     except Exception:
-        info = sd.query_devices(device, "input") if device is not None else sd.query_devices(kind="input")
+        info = query_devices(device, "input") if device is not None else query_devices(kind="input")
         native_rate = int(round(float(info.get("default_samplerate") or 0)))
         if native_rate <= 0:
             raise VoiceUnavailable(
