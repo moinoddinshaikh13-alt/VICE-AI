@@ -98,7 +98,6 @@ jobs:
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
-    timeout-minutes: 20
   dependency-security:
     name: Dependency lock, audit and SBOM
     runs-on: ubuntu-latest
