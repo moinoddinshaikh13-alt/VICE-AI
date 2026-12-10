@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from vice.apps import launch_result_is_process_verified, verify_process_launch
+from vice.apps import launch_application, launch_result_is_process_verified, verify_process_launch
 
 
 class VerifyProcessLaunchTests(unittest.TestCase):
@@ -46,6 +46,32 @@ class VerifyProcessLaunchTests(unittest.TestCase):
                 return None
 
         self.assertTrue(verify_process_launch(RunningProcess(), wait_seconds=0))
+
+
+class ExplorerLaunchTests(unittest.TestCase):
+    def test_absolute_explorer_executable_uses_shell_execute_without_false_failure(self):
+        executable = r"C:\Windows\explorer.exe"
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.os.startfile", create=True
+        ) as startfile, patch("vice.apps.subprocess.Popen") as popen:
+            result = launch_application([executable])
+
+        self.assertIsNone(result)
+        startfile.assert_called_once_with(executable)
+        popen.assert_not_called()
+        self.assertIsNone(verify_process_launch(result))
+
+    def test_explorer_folder_target_still_uses_shell_execute(self):
+        executable = r"C:\Windows\explorer.exe"
+        folder = r"C:\Users\Test\Downloads"
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.os.startfile", create=True
+        ) as startfile, patch("vice.apps.subprocess.Popen") as popen:
+            result = launch_application([executable, folder])
+
+        self.assertIsNone(result)
+        startfile.assert_called_once_with(folder)
+        popen.assert_not_called()
 
 
 class LaunchResultEvidenceTests(unittest.TestCase):
