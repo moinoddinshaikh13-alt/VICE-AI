@@ -85,6 +85,39 @@ class PackageReleaseTests(unittest.TestCase):
                     import hashlib
                     self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
 
+    def test_builds_windows_source_and_security_evidence_without_android_apk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            temp = Path(folder)
+            evidence = temp / "evidence"
+            (evidence / "linux").mkdir(parents=True)
+            (evidence / "windows").mkdir(parents=True)
+            files = {
+                "linux/uv.lock": "lock",
+                "linux/vice-release-requirements.txt": "linux requirements",
+                "linux/pip-audit.json": "{}",
+                "linux/sbom.cdx.json": "{}",
+                "windows/vice-release-requirements-win.txt": "windows requirements",
+                "windows/pip-audit-windows.json": "{}",
+                "windows/sbom-windows.cdx.json": "{}",
+            }
+            for name, value in files.items():
+                (evidence / name).write_text(value, encoding="utf-8")
+
+            output = temp / "VICE-windows-test.zip"
+            result = build(ROOT, output, evidence_dir=evidence)
+            self.assertTrue(output.is_file())
+            self.assertTrue(output.with_suffix(".zip.sha256").is_file())
+            with zipfile.ZipFile(output) as archive:
+                names = set(archive.namelist())
+                self.assertNotIn("android-artifacts/VICE-Android-debug.apk", names)
+                self.assertIn("release-evidence/uv.lock", names)
+                manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
+                self.assertEqual(
+                    manifest["package_type"],
+                    "phase1-test-source-and-security-evidence",
+                )
+                self.assertEqual(manifest["file_count"], len(names))
+
     def test_refuses_output_inside_source_tree(self):
         with self.assertRaisesRegex(ValueError, "outside the source tree"):
             build(ROOT, ROOT / "should-not-be-created.zip")
