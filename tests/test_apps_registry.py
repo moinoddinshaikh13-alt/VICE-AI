@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from vice.apps import (
-    _command_executable, _is_safe_registered_app, _parse_app_path_entry,
+    _command_executable, _is_safe_app_label, _is_safe_registered_app, _parse_app_path_entry,
     _parse_display_icon, _parse_steam_library_paths, _parse_steam_app_manifest,
 )
 
@@ -39,6 +39,15 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
                 self.assertFalse(
                     _is_safe_registered_app("Example App", rf"C:\\Windows\\{name}")
                 )
+
+    def test_rejects_maintenance_and_uninstaller_labels(self):
+        unsafe_labels = (
+            "EA SPORTS FC 26 Uninstall", "Example App Repair",
+            "Example App Setup", "Example App Updater",
+        )
+        for label in unsafe_labels:
+            with self.subTest(label=label):
+                self.assertFalse(_is_safe_app_label(label))
 
     def test_rejects_non_executable_registered_app_targets(self):
         self.assertFalse(_is_safe_registered_app("Example App", r"C:\\Apps\\helper.dll"))
