@@ -19,14 +19,14 @@ The same source batch includes:
 - FC 26 typo matching cannot resolve to an uninstaller/repair/setup entry.
 - Explorer uses ShellExecute for absolute explorer.exe paths and is reported as unverified rather than a false process failure.
 - Parakeet archive extraction uses the explicit data filter on Python 3.12+ while preserving Python 3.11 compatibility.
-- GitHub Actions checkout/setup-python, artifact upload/download, Java, Android SDK and Gradle actions use Node 24-compatible releases. The workflow token is limited to `contents: read`; Gradle uses basic caching. Docs-only PR changes skip the full matrix.
+- GitHub Actions checkout/setup-python, artifact upload/download, Java, Android SDK and Gradle actions use Node 24-compatible releases. The workflow token is limited to `contents: read`; Gradle uses basic caching. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix.
 
 **Acceptance boundary:** CI proves source, automated tests, dependency evidence, packaging and clean-install smoke. It does not prove microphone/wake-word performance, visual scrolling behavior, successful opening of the user's installed WhatsApp/FC 26 applications, physical Android pairing or independent security review.
 
 ## CI gate — latest source HEAD passed
 
 - Run #1359 passed all 13 jobs on source HEAD `b018feca`; 687 tests passed in each full regression suite and in the clean Windows package test.
-- The workflow now runs one full PR matrix per source-branch update. Docs-only changes are excluded from the platform matrix; workflow_dispatch remains available for a manual full run.
+- The workflow now runs one full PR matrix per source-branch update. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix. `workflow_dispatch` remains available for a manual full run.
 - The feature branch remains two commits behind main. Do not merge or rebase without an explicit branch-history review.
 - No merge to main has been performed or authorized.
 

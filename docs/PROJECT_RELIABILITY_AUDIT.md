@@ -88,7 +88,7 @@
 ### Archive extraction and CI reliability
 - Parakeet tar extraction keeps the manual member/path/symlink/device validation and now passes the explicit `data` filter on Python 3.12+; Python 3.11 uses the compatible validated extraction call. Regression tests cover both branches.
 - GitHub Actions checkout/setup-python, artifact, Java, Android SDK and Gradle actions use Node 24-compatible releases; the workflow token is explicitly `contents: read`, and Gradle uses basic caching. Run #1359 emitted no Node 20 action-runtime deprecation warning. The Android SDK Manager CLI still emits a non-blocking deprecation notice.
-- Validation now runs once per PR source-branch update rather than duplicating the full matrix on both push and PR events. Docs-only changes are excluded from the full matrix; manual workflow dispatch remains available.
+- Validation now runs once per PR source-branch update rather than duplicating the full matrix on both push and PR events. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix. Manual workflow dispatch remains available.
 
 
 ## Acceptance still outstanding
@@ -99,7 +99,7 @@
 - Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed 687 tests each; Windows 3.14 core compatibility passed.
 - Clean Windows installation/package smoke passed 687 tests, installed application/config imports, Sherpa-ONNX/Pycaw runtime imports, Qwen3-ASR/Parakeet readiness and package/checksum generation.
 - Android debug build/JVM tests, Linux/Windows dependency audits and SBOM generation passed. Four artifacts were generated.
-- Checkout/setup-python, artifact, Java, Android SDK and Gradle actions use Node 24-compatible releases; `contents: read` is enforced, docs-only PR updates skip the full matrix, and duplicate push/PR matrices are removed.
+- Checkout/setup-python, artifact, Java, Android SDK and Gradle actions use Node 24-compatible releases; `contents: read` is enforced, the `paths-ignore` filter skips fully documentation-only PR diffs, and duplicate push/PR matrices are removed; docs-only commits in this mixed PR can still retrigger CI.
 - Qwen's separate requirements and PyTorch runtime are included in dependency audit/SBOM steps without installing the multi-gigabyte model in CI.
 
 ### Physical Windows acceptance

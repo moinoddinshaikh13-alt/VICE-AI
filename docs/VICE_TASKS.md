@@ -714,7 +714,7 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 - [x] Route absolute-path Explorer launchers through ShellExecute and report unverified window state rather than false process failure.
 - [x] Use explicit tarfile data extraction filter on Python 3.12+ while preserving the validated Python 3.11-compatible path.
 - [x] Remove duplicate push/PR full-matrix triggers; use one source-branch concurrency group and keep manual workflow dispatch.
-- [x] Upgrade checkout/setup-python, artifact, Java, Android SDK and Gradle actions to Node 24-compatible major versions; enforce read-only CI token permissions and exclude docs-only PR updates from the full matrix.
+- [x] Upgrade checkout/setup-python, artifact, Java, Android SDK and Gradle actions to Node 24-compatible major versions; enforce read-only CI token permissions and skip PRs whose aggregate changed-file set is documentation-only (docs-only commits in a mixed code PR may still retrigger the matrix).
 - [x] Validate source HEAD `b018feca` with PR run [#1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827): 13/13 jobs passed; 687 tests passed in each Linux/Windows regression suite and the clean Windows package test; Android build, audits/SBOMs and four artifacts passed.
 - [ ] Target-HP Victus acceptance: real microphone endpoint switching, wake-word accuracy, VAD boundaries, ASR English/Hindi/Hinglish WER/CER and latency, Ollama VRAM coexistence, TTS interruption and long-duration listening.
 - [ ] Target-Windows GUI acceptance: chat deletion/selection, responsive layout, all scroll surfaces, real app discovery/launch, Explorer folder opening and observable window postconditions.
