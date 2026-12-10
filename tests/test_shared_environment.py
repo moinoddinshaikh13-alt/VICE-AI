@@ -11,7 +11,7 @@ from scripts.ensure_shared_environment import (
 )
 
 class SharedEnvironmentFingerprintTests(unittest.TestCase):
-    def test_fingerprint_includes_optional_dependency_manifests(self):
+    def test_fingerprint_tracks_shared_manifests_but_not_optional_voice_addons(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "requirements.txt").write_text("requests==2.34.2\n", encoding="utf-8")
