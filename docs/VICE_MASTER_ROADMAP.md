@@ -2,13 +2,37 @@
 
 **Audit date:** 2026-12-10  
 **Audited branch:** `feature/phase1-8-integrated-completion`  
-**Audited application/test branch:** `feature/phase1-8-integrated-completion` at `978b8752697096ebc7d7676a88a589e7a87e413b`, tracked by PR #15. The current Core Audio, wake-word, Qwen/Parakeet ASR, installer and test changes require fresh validation.  
+**Validated source HEAD:** `cbeeab1bccc8b4323ba9d04b5d6bedc36fb1edef`, tracked by PR #15.  
 **PR:** [#15](https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/15) — open, draft, not merged  
-**Latest fully successful baseline CI:** run #1151 passed **13/13 jobs** on commit `a1ffd445`. Current PR validation run #48416009862 was created for commit `978b8752` and is queued; it has not passed yet. Feature-branch validation now runs through pull_request only to avoid duplicate push/PR matrices. Run #1151 predates the current Core Audio, ASR provider, model-installer and dependency-audit changes. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs, and Windows clean-install/package smoke.  
+**Latest full CI:** [run #1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574) passed **13/13 jobs** on `cbeeab1b`; 682 tests passed in each full Python regression job and in the clean Windows package test. Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOMs, and Windows clean-install/package smoke all passed. Four artifacts were generated.  
 **Latest code change:** the branch includes exact foreground-window identity binding for desktop-input approvals, risk-specific approval explanations, Permissions & Safety status, workflow result evidence, source-anchored document citations, editable memory records, selected Windows window/brightness postconditions, safer Steam game discovery, persisted approval-gated workflow definitions, an opt-in Windows background queue worker and IANA/DST-aware scheduling. It also includes the Core Audio endpoint resolver and notification recovery shared by wake-word/PTT, Sherpa-ONNX VICE/HEY VICE keyword spotting with Vosk wake-word-only compatibility, Qwen3-ASR 0.6B in a persistent isolated Python 3.12 worker, Parakeet TDT 0.6B v3 int8 ONNX provider, language-aware Faster-Whisper fallback, CUDA-to-CPU recovery, persistent model installers/caches, and clipboard-only local DICTATE. Physical Windows accuracy/latency acceptance remains pending. ShellExecute launches without a process handle remain explicitly unverified.  
-**Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`.
+**Main:** unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. The feature branch remains unmerged and must not be rebased or merged without explicit review.
 
-This is the canonical checklist for the user's preferred 10-phase roadmap and the three requirements kept outside phase numbering. It reconciles the existing source tree, tests and documentation. It does not replace the detailed engineering history in `VICE_TASKS.md`, `VICE_CURRENT_STATE.md`, `PHASE1_TEST_READINESS.md`, or the Phase 1–8 integration workstream document.
+This document preserves the user's canonical 10-phase roadmap. The detailed checklists below are repository implementation workstreams, not a replacement or renumbering of those phases. The separate Electron, background-operation and Windows installation/packaging requirements remain outside phase numbering. The Phase 1–8 integration document is a historical execution map only.
+
+## Canonical 10-phase roadmap — source of truth
+
+1. **Repairs, bug fixes, security and regression** — [~] source fixes and automated regression are substantially advanced; physical Windows GUI/audio acceptance and independent security review remain.
+2. **ChatGPT-level conversational intelligence** — [~] local streaming, context handling and follow-up foundations exist; broader conversation quality, long-history summaries and adversarial acceptance remain.
+3. **Quick / Think / Auto** — [~] mode routing, model selection and Ollama think flags have automated coverage; real-model latency, VRAM and quality acceptance on the HP Victus remain.
+4. **Complete voice-first experience** — [~] local wake word, ASR providers, VAD, TTS and clipboard dictation are integrated; continuous streaming, partial transcripts, barge-in and lifecycle integration remain incomplete, with physical microphone testing outstanding.
+5. **VICE self-control and internal interface** — [~] internal commands, chat lifecycle and settings/mode controls exist; complete workspace/panel navigation, permission dashboard and verified self-state reporting remain.
+6. **Advanced computer control** — [~] application discovery/launch, browser automation, Windows controls and file operations have foundations; shortcut-target validation, comprehensive postconditions and physical Windows acceptance remain.
+7. **Long-term memory and personalization** — [~] explicit local memory CRUD/search exists; semantic/vector memory, review/expiry and complete derived-data deletion/export remain.
+8. **Task execution and productivity** — [~] reminders, scheduler worker, workflow persistence and review/recovery foundations exist; durable multi-step execution, idempotency and safe background scheduling remain.
+9. **Knowledge and research** — [~] document extraction, bounded browser reading, OCR/local vision and summarization exist; provenance-complete citations, multi-source orchestration and durable local RAG remain.
+10. **Android companion and ecosystem** — [~] companion source and CI debug build exist; physical pairing, transfer, notifications and reconnect acceptance remain.
+
+### Three separate requirements — not numbered phases
+
+- **Electron conversion:** [ ] not implemented; the current desktop application remains Tkinter. Keep this as a separate architectural requirement, not a phase rename.
+- **Background operation:** [~] autostart and a Windows scheduler worker exist; full always-on/system-tray lifecycle, pause/stop behavior and device acceptance remain.
+- **Windows installation and packaging:** [~] shared-environment installation, release packaging, checksum, clean-install smoke and voice-runtime import checks pass CI; signing/release hardening and target-PC acceptance remain.
+
+### Implementation-workstream mapping
+
+The repository audit sections below retain their existing detailed checklists. Their mapping to the canonical roadmap is: Workstream 1 → Phase 1; Workstream 2 → Phases 2–3; Workstream 3 → Phase 4; Workstream 4 → Phases 5–6; Workstream 5 → Phase 7; Workstream 6 → Phase 8; Workstream 7 → Phase 9; Workstream 8 → Phase 6; Workstream 9 → Phase 10; Workstream 10 → cross-phase reliability/release gates.
+
 
 ## Status legend
 
@@ -16,13 +40,13 @@ This is the canonical checklist for the user's preferred 10-phase roadmap and th
 - [~] **Partial / acceptance pending:** some implementation exists, but it is incomplete, has only contract-level coverage, or still requires target-device validation.
 - [ ] **Not complete:** not found in the current branch, not implemented, or still needs substantive work.
 
-**Verification boundary:** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Qwen3-ASR/Parakeet/Faster-Whisper ASR routing, Sherpa-ONNX wake-word detection with Vosk wake-word compatibility, Core Audio default endpoint resolution, exact PortAudio/WASAPI endpoint-ID mapping, wake-word/PTT endpoint-change recovery, Silero VAD with adaptive RMS fallback, expanded app inventory and mouse-wheel routing. The last full matrix run #1151 passed 13/13 on the earlier `a1ffd445` HEAD; current PR run #48416009862 is queued for `978b8752`. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
+**Verification boundary (validated at `cbeeab1b`):** the integrated branch includes the Playwright DNS-pinning proxy, Windows UI/app-launch work, Qwen3-ASR/Parakeet/Faster-Whisper ASR routing, Sherpa-ONNX wake-word detection with Vosk wake-word compatibility, Core Audio default endpoint resolution, exact PortAudio/WASAPI endpoint-ID mapping, wake-word/PTT endpoint-change recovery, Silero VAD with adaptive RMS fallback, expanded app inventory and mouse-wheel routing. The latest full matrix run #1342 passed 13/13 on `cbeeab1b`; it includes the updated application-label filtering, Explorer launch handling, version-aware tar extraction filter, and Node 24-compatible GitHub Actions. Target-PC GUI/audio acceptance, physical Android testing and independent security review remain separate gates.
 
 **Completion rule:** do not mark a whole phase complete until all required implementation, automated tests, target-device checks, security gates and documented acceptance criteria for that phase pass.
 
 ---
 
-## Phase 1 — Repairs, security and verification
+## Implementation workstream 1 — Repairs, security and verification
 
 ### Historical UI defects BUG-001 to BUG-010
 
@@ -71,7 +95,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 2 — Conversational intelligence
+## Implementation workstream 2 — Conversational intelligence
 
 - [x] Local Ollama chat and streamed responses.
 - [x] Natural-conversation guidance and separation of ordinary chat from action planning.
@@ -87,7 +111,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 3 — Voice-first experience
+## Implementation workstream 3 — Voice-first experience
 
 - [x] Faster-Whisper push-to-talk adapter with configurable language/prompt, cached model loading and CUDA-to-CPU fallback.
 - [x] Sherpa-ONNX open-vocabulary keyword spotting as the primary wake-word engine; Vosk retained as a compatibility fallback.
@@ -112,7 +136,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 **Phase 3 status: PARTIALLY IMPLEMENTED.** The Qwen/Parakeet/Faster-Whisper routing, separate model installers and engine selector are integrated in source, with deterministic regression tests added. Current CI validation, real model installation, English/Hindi/Hinglish benchmarking, physical HP Victus audio acceptance, barge-in and the remaining VICE Flow capabilities are still open.
 ---
 
-## Phase 4 — Self-control and advanced computer use
+## Implementation workstream 4 — Self-control and advanced computer use
 
 - [x] Internal command parser and foundations for Voice Core, Chats, workspace navigation, chat rename and response-mode controls.
 - [x] PolicyBroker and provenance-aware permission checks integrated; unknown/mutating/browser/desktop-input actions remain confirmation-gated.
@@ -133,7 +157,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 5 — Memory and personalization
+## Implementation workstream 5 — Memory and personalization
 
 - [x] Explicit local memory create/list/search/delete-one/delete-all foundations.
 - [x] Lexical recall of explicitly saved memories.
@@ -151,7 +175,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 6 — Task execution and productivity
+## Implementation workstream 6 — Task execution and productivity
 
 - [x] Constrained local-model task planning with validated allowlisted operations.
 - [x] Per-action approval, task history and review-only recovery foundations.
@@ -176,7 +200,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 7 — Research and knowledge
+## Implementation workstream 7 — Research and knowledge
 
 - [x] Read bounded public web pages through validated HTTP(S) retrieval.
 - [x] Isolated browser workflows with bounded page inspection and approved browser actions.
@@ -194,7 +218,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 8 — Windows system control
+## Implementation workstream 8 — Windows system control
 
 - [x] Read-only system/resource/storage/process/network/battery reporting.
 - [x] Live CPU/GPU/RAM/VRAM/network monitor foundations with one-second refresh and unavailable-state handling.
@@ -213,7 +237,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 9 — Android companion and ecosystem
+## Implementation workstream 9 — Android companion and ecosystem
 
 - [x] Kotlin/Jetpack Compose Android companion source.
 - [x] Secure pairing foundations, TLS certificate pinning, Android Keystore token protection, HMAC request signing, replay protection and device revocation.
@@ -233,7 +257,7 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 
 ---
 
-## Phase 10 — Reliability and final release
+## Implementation workstream 10 — Reliability and final release
 
 - [x] Automated validation workflow across Linux/Windows Python 3.11–3.14.
 - [x] Windows SQLCipher/DPAPI/ACL test jobs.
