@@ -13,10 +13,18 @@ import venv
 
 def requirement_manifests(project_root: Path) -> list[Path]:
     candidates = {project_root / "requirements.txt"}
-    isolated_asr_manifests = {"qwen-asr-requirements.txt", "qwen-asr-torch-requirements.txt"}
+    separately_managed_manifests = {
+        "dev-security-requirements.txt",
+        "qwen-asr-requirements.txt",
+        "qwen-asr-torch-requirements.txt",
+        # Installed on demand by setup_voice_model.bat into the shared
+        # environment. Changes here must update that add-on, not rotate the
+        # core environment and force every VICE copy to create a duplicate.
+        "voice-optional-requirements.txt",
+    }
     candidates.update(
         p for p in project_root.glob("*-requirements*.txt")
-        if p.name != "dev-security-requirements.txt" and p.name not in isolated_asr_manifests
+        if p.name not in separately_managed_manifests
     )
     return sorted((p for p in candidates if p.is_file()), key=lambda p: p.name.casefold())
 
