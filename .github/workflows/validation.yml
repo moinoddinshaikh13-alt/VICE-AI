@@ -1,22 +1,15 @@
-name: VICE validation
-
 on:
-  # Validate feature-branch pushes as well as PR updates. Restrict push
-  # validation to this development branch to avoid duplicate main runs.
-  push:
-    branches: [feature/phase1-8-integrated-completion]
+  # Every push to an open PR's source branch emits a pull_request:synchronize
+  # event, so a separate push trigger would run the full matrix twice.
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  # Keep one active run and only the newest pending run per PR/branch. This
-  # prevents rapid commits from building an unbounded queue; active runs finish.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Use the source-branch ref for both PR and manual runs. Keep one active run
+  # and only the newest pending run; superseded pending runs are not test failures.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
   cancel-in-progress: false
-
-permissions:
-  contents: read
 
 jobs:
   linux-python-tests:
