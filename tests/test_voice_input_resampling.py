@@ -66,6 +66,12 @@ class CaptureRateSelectionTests(unittest.TestCase):
 
         self.assertEqual(_select_capture_sample_rate(SoundDevice, 14), 16000)
 
+    def test_preserves_16khz_for_legacy_audio_test_doubles(self):
+        class LegacySoundDevice:
+            pass
+
+        self.assertEqual(_select_capture_sample_rate(LegacySoundDevice, 14), 16000)
+
     def test_falls_back_to_device_native_rate(self):
         class SoundDevice:
             @staticmethod
