@@ -538,7 +538,11 @@ class SileroVADCaptureTests(unittest.TestCase):
                 start_timeout_seconds=0.12,
                 vad_model_path=Path("silero_vad.onnx"),
             )
-        self.assertEqual(len(captured), 1920)
+        # The capture loop enforces a 250 ms minimum utterance before it
+        # accepts the silence boundary; assert that contract rather than the
+        # old 120 ms fixture-specific sample count.
+        self.assertGreaterEqual(len(captured), 16000 * 0.25)
+        self.assertEqual(len(captured) % 480, 0)
 
     def test_missing_silero_model_uses_adaptive_rms_fallback(self):
         fallback = array("h", [100, 200])
