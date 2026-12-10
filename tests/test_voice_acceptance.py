@@ -100,5 +100,52 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
                 voice_acceptance.run_benchmark(args)
 
 
+    def test_benchmark_runs_transcription_with_supported_asr_arguments(self):
+        import tempfile
+
+        audio = [500] * voice_acceptance.SAMPLE_RATE
+        args = SimpleNamespace(
+            include_parakeet=False,
+            language="en",
+            engines="faster-whisper",
+            device=None,
+            duration=1,
+            output=None,
+            save_audio=False,
+            repeat=1,
+            reference=None,
+            initial_prompt="",
+        )
+        expected = SimpleNamespace(
+            text="open notepad",
+            engine="faster-whisper",
+            language="en",
+        )
+        with tempfile.TemporaryDirectory() as root, patch.object(
+            voice_acceptance, "_data_root", return_value=Path(root)
+        ), patch.object(
+            voice_acceptance, "_resolve_microphone", return_value=(2, {"name": "Test mic"})
+        ), patch.object(
+            voice_acceptance, "_record_audio", return_value=audio
+        ), patch.object(
+            voice_acceptance, "_environment_snapshot", return_value={}
+        ), patch(
+            "vice.asr.get_asr_status", return_value={"faster_whisper_ready": True}
+        ), patch(
+            "vice.asr.transcribe_audio", return_value=expected
+        ) as transcribe:
+            report = voice_acceptance.run_benchmark(args)
+
+        self.assertIsNone(report["results"][0]["error"])
+        self.assertEqual(report["results"][0]["engine_used"], "faster-whisper")
+        self.assertEqual(report["results"][0]["text"], "open notepad")
+        transcribe.assert_called_once_with(
+            audio,
+            language="en",
+            engine="faster-whisper",
+            initial_prompt=None,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
