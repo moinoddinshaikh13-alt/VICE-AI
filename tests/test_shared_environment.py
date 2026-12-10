@@ -45,10 +45,12 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             # Optional Core Audio/KWS support is installed on demand into the
             # shared environment. Updating it must not rotate the core cache.
             optional_voice = root / "voice-optional-requirements.txt"
-            optional_voice.write_text("sherpa-onnx==2.0.3\\n", encoding="utf-8")
+            optional_voice.write_text("sherpa-onnx==2.0.3\n", encoding="utf-8")
             before_optional_voice_change = dependency_fingerprint(root)
-            optional_voice.write_text("sherpa-onnx==2.0.4\\n", encoding="utf-8")
+            before_optional_voice_key = environment_key(root, Path(sys.executable))
+            optional_voice.write_text("sherpa-onnx==2.0.4\n", encoding="utf-8")
             self.assertEqual(before_optional_voice_change, dependency_fingerprint(root))
+            self.assertEqual(before_optional_voice_key, environment_key(root, Path(sys.executable)))
             self.assertNotIn("voice-optional-requirements.txt", {
                 path.name for path in requirement_manifests(root)
             })
