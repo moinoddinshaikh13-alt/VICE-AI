@@ -1,6 +1,6 @@
 # VICE current development state
 
-Last updated: 2026-12-10 (PR #15 is the source of truth; commits after CI run #1151 require fresh validation)
+Last updated: 2026-12-10 (validated source HEAD `cbeeab1b`; PR #15 remains open/draft; latest full CI run #1342 passed 13/13)
 Version: 0.85.0-dev
 Development branch: `feature/phase1-8-integrated-completion`
 
@@ -18,6 +18,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Transcript sizing for long wrapped messages and protection against stale chat selection while a response is active.
 - Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching. Inventory combines Start Menu shortcuts, registered packaged apps, uninstall-registry entries and validated local Steam libraries; results are cached and warmed in the background. Windows Settings, Recycle Bin and common shell locations have explicit launch targets. App discovery breadth still needs acceptance against the user's actual installed applications.
 - Live CPU/GPU/RAM/VRAM/network telemetry with one-second UI refresh; system, storage, battery, process and network reports.
+- Application inventory now rejects non-executable registry targets and obvious installer/updater/uninstaller labels. FC 26 matching cannot select an uninstaller entry. Explorer ShellExecute launches handle absolute `explorer.exe` paths and are truthfully reported as unverified when no process handle is available.
 - Voice Core, Chats, Applications, settings and utility workflows remain within the existing desktop application.
 
 ### Voice
@@ -27,11 +28,11 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 - Windows default-microphone mode now queries the actual Core Audio capture endpoint through `IMMDeviceEnumerator.GetDefaultAudioEndpoint`, preferring `eConsole` for voice commands and falling back to `eCommunications`. The endpoint's stable ID (when exposed) or ordinary IMMDevice endpoint ID is resolved before stream creation.
 - PortAudio/WASAPI mapping prefers exact endpoint-ID equality through `PaWasapi_GetIMMDevice`. The returned COM pointer is borrowed from PortAudio; VICE takes and releases a temporary reference while reading `IMMDevice.GetId`. If the PortAudio build does not export that extension, VICE permits only a unique WASAPI friendly-name match and rejects ambiguity. MME/WDM aliases are not accepted as a substitute for a Core Audio endpoint.
 - Wake-word and push-to-talk share the same input resolver. Push-to-talk listens for Core Audio endpoint notifications and reopens capture if Windows changes the default device during an utterance. A selected explicit microphone remains selected; Windows-default mode follows the new default endpoint.
-- Faster-Whisper model caching, configurable ASR language/prompt, Windows NVIDIA CUDA DLL discovery, CUDA-to-CPU fallback, isolated Qwen worker/model installation, Parakeet ONNX installation, engine selection and ASR readiness diagnostics are implemented in source. New deterministic ASR routing tests have been added; the latest CI run and target-device tests must pass before treating the integration as validated. English/Hindi/Hinglish benchmarking and model-memory arbitration with Ollama remain outstanding. Silero VAD is integrated through Sherpa-ONNX with adaptive RMS fallback; its acoustic performance still needs target-device acceptance.
+- Faster-Whisper model caching, configurable ASR language/prompt, Windows NVIDIA CUDA DLL discovery, CUDA-to-CPU fallback, isolated Qwen worker/model installation, Parakeet ONNX installation, engine selection and ASR readiness diagnostics are implemented in source. Qwen readiness now checks the pinned processor/tokenizer/chat-template/model assets rather than only config/weights. New deterministic ASR routing tests have been added; the latest CI run and target-device tests must pass before treating the integration as validated. English/Hindi/Hinglish benchmarking and model-memory arbitration with Ollama remain outstanding. Silero VAD is integrated through Sherpa-ONNX with adaptive RMS fallback; its acoustic performance still needs target-device acceptance.
 - Local queued speech output, Stop Speech, Piper voice catalogue/selection and Windows TTS fallback are preserved. No TTS replacement is part of this voice-input change.
 - The current DICTATE action copies the recognized transcript verbatim to the clipboard. A complete global hotkey, focused-app context engine, style-aware cleanup and automatic text insertion are not yet complete.
 - Python 3.12 remains the recommended Windows environment for the tested CUDA/DLL path. Other supported environments may use CPU fallback when compatible dependencies are available.
-- Still pending: physical HP Victus tests for default endpoint switching, headset disconnect/reconnect, wake-word false accepts/misses, English/Hindi/Hinglish recognition, TTS playback/interruption, long-duration listening and latency while Ollama is running.
+- Still pending: physical HP Victus tests for default endpoint switching, headset disconnect/reconnect, wake-word false accepts/misses, English/Hindi/Hinglish recognition, TTS playback/interruption, long-duration listening and latency while Ollama is running. The `VoiceLifecycle` class is currently a scaffold instantiated by the UI but its transitions are not wired through the live voice pipeline; continuous streaming and barge-in remain incomplete.
 ### Actions, privacy and security foundations
 
 - Risk-based permission checks and PolicyBroker approval for state-changing, external, browser and desktop-input actions.
@@ -52,18 +53,25 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-The last verified full PR matrix is run #1151 on commit `a1ffd445`, which passed 13/13 jobs. That historical result covered Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL checks, Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke. The current PR #15 HEAD has moved beyond that commit with the Vosk model-layout correction, project-version synchronization, direct Core Audio default-endpoint resolution, exact PortAudio/WASAPI IMMDevice matching, push-to-talk endpoint-change recovery and new regression tests. These newer commits do not inherit the old green status: a fresh CI run must validate the current HEAD before it is called green. CI does not validate the user's physical microphone, headset, speaker, local Ollama model quality or Android phone. PR #15 remains open, unmerged and subject to branch reconciliation; main remains untouched.
+- Latest full PR validation: [run #1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574), **13/13 jobs passed** on source HEAD `cbeeab1b`.
+- Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed **682 tests each**; Windows Python 3.14 core compatibility passed.
+- Windows clean-install/package smoke passed **682 tests** and verified installed application/config imports plus Sherpa-ONNX/Pycaw voice runtime imports.
+- Android debug build/JVM tests, Linux and Windows dependency audits, and SBOM generation passed. Four artifacts were produced: Windows/Linux dependency evidence, Android debug APK, and Phase 1 test package with checksum.
+- The workflow now uses one PR validation matrix per source-branch update (no duplicate push/PR matrices), checkout/setup-python Node 24-compatible actions, and skips docs-only PR changes. Python 3.12+ tar extraction explicitly uses the `data` filter; Python 3.11 retains a compatible manually validated path.
+- CI does not validate the user's physical microphone, headset, speaker, GPU/VRAM behavior, local Ollama model quality or Android phone. PR #15 remains open, draft and unmerged. Main remains untouched; the feature branch is still two commits behind main and must not be merged/rebased without review.
+
 ## What is not complete
 
 - Target Windows 11 GUI/runtime acceptance for chat lifecycle, long transcripts, responsive layout, mouse-wheel scrolling, app discovery/launch and system controls. The current branch does not contain a dedicated File Management Settings page; see the user-reported bug register.
 - Confirm the explicit destination convention on-device: “open settings” opens Windows Settings; “open VICE settings” opens VICE's internal settings drawer.
-- Phase 2/3 acceptance with the user's actual Ollama models, GPU/VRAM, microphone, speakers, Vosk and selected TTS voices.
+- Canonical Phase 2/3 acceptance: conversational follow-ups/long-history behavior and Quick/Think/Auto routing with the user's actual Ollama models, GPU/VRAM and latency. These are separate from Phase 4 physical voice acceptance with microphone, speakers, wake word, ASR and selected TTS voices.
 - Residual browser DNS-rebinding/TOCTOU review, LAN/firewall review, retention/deletion review and independent security assessment.
 - Complete self-control across all panels/settings and operation-specific postcondition evidence for every adapter. Background due-queueing while the main window is closed is implemented as an opt-in worker, but it requires target-Windows startup/shutdown, sleep/resume and crash-recovery acceptance; it does not execute actions.
 - Semantic/vector memory and complete deletion lifecycle; citation-backed multi-source web research, local knowledge base and RAG. Current source citations validate local document anchors only.
 - Physical Android acceptance and optional broader companion features.
-- Electron conversion. The audited desktop UI remains Tkinter; Electron is not part of this test package.
-- Polished Windows installer with upgrade/repair/rollback/uninstall and signed release artifacts.
+- Electron conversion remains a separate, not-yet-implemented requirement; the desktop UI remains Tkinter.
+- Background operation is partial: an opt-in Windows due-workflow worker and autostart foundations exist, but full system-tray/always-on lifecycle and target-device acceptance remain.
+- Windows installation/packaging is automated and CI-clean; polished upgrade/repair/rollback/uninstall behavior and signed release artifacts remain.
 - Final end-to-end reliability/release acceptance.
 
 Do not interpret unchecked items as implemented. Do not declare a phase complete until its implementation, automated tests and applicable target-device/security acceptance evidence are recorded.
