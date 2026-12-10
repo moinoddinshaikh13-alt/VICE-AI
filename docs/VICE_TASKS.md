@@ -725,3 +725,23 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 **Canonical roadmap:** continue using the user's original ten phases and the three separate requirements (Electron conversion, background operation, Windows installation/packaging) in [VICE_MASTER_ROADMAP.md](VICE_MASTER_ROADMAP.md). The Phase 1–8 integration document is a historical implementation workstream map, not the canonical phase order.
 
 **Branch safety:** PR #15 remains open/draft/unmerged. Main is unchanged. The feature branch is two commits behind main; do not merge or rebase without explicit review.
+
+
+## Phase 2 follow-up — durable summaries and instruction-boundary hardening (2026-12-10)
+
+- [x] Add a digest-bound `conversation_summaries` table with bounded summary text, coverage count, update timestamp and explicit user-edit flag.
+- [x] Add database load/save/delete APIs and an additive migration for existing summary tables.
+- [x] Hydrate summaries after restart and persist generated/incremental summaries; reject stale transcript-prefix digests.
+- [x] Add `/summary edit <text>`; filter common credential patterns and preserve user edits rather than overwriting them automatically.
+- [x] Ensure `/summary clear`, chat deletion and privacy chat-data deletion remove summary records; include summary counts in the data inventory.
+- [x] Update backup validation to allow the optional summary table while preserving compatibility with older backup archives.
+- [x] Add regression coverage for persistence, restart reuse, prefix invalidation, user-edit retention, schema migration, privacy deletion and backup compatibility.
+- [x] Harden conversation, task-planner and browser-planner instruction boundaries for quoted/pasted/webpage content; test malicious embedded instructions.
+- [x] Validate source HEAD `668287f7` with PR run [#1386](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48553408710): 13/13 jobs passed; 702 tests in each Linux/Windows regression suite and the clean Windows package test; Android build, dependency audits/SBOMs and four artifacts passed.
+- [ ] Target-HP Victus acceptance: summary accuracy, long-history follow-up recall, persistence after restart and manual-edit behavior using the installed Ollama models.
+- [ ] Broader end-to-end prompt-injection acceptance across documents and live browser pages.
+- [ ] Target-Windows GUI acceptance, physical Android pairing and independent security/release review remain open.
+
+**Privacy note:** summary text is filtered for common credential patterns, but this is heuristic filtering, not complete data-loss prevention. Summary storage uses the same local database and encryption setting as chat history; database encryption remains OFF by default.
+
+**Branch safety:** PR #15 remains open/draft/unmerged. Main remains untouched. Do not merge or rebase without explicit branch-history review.

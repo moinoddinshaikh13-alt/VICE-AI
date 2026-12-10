@@ -9,6 +9,23 @@ Run scripts/verify_phase2_3.ps1 from the repository after installing dependencie
 - [ ] Restart VICE and confirm the selected response mode persists.
 - [ ] Continue a long conversation; confirm the recent-context budget prevents oversized history payloads without breaking follow-ups.
 
+
+### Phase 2 automated summary/security checks
+
+- [x] Persist a generated summary in the local conversation database and reuse it with a fresh process cache.
+- [x] Validate the saved summary against the exact covered transcript-prefix digest; discard and rebuild after earlier messages change.
+- [x] Bound summary length and filter common credential patterns before model summarization, after model output and for manual edits.
+- [x] Preserve user-edited summaries rather than automatically replacing them during incremental growth.
+- [x] Verify `/summary clear` removes the summary but preserves original chat messages; verify deleting a chat and deleting the chat privacy category remove summaries.
+- [x] Migrate an existing summary table that predates the user-edit flag; accept the new table in plaintext and encrypted backup validation while keeping older backups restorable.
+- [x] Add prompt-boundary regression tests for quoted conversation content, task-planner input and webpage snapshots.
+- [ ] On the HP Victus, enable `/summary on`, build a long conversation, restart VICE, and verify `/summary show` and context reuse.
+- [ ] Test `/summary edit <text>` across restart and several new turns; confirm the manual summary remains unchanged.
+- [ ] Test `/summary clear`, chat deletion and privacy chat-data deletion in the running UI. Confirm original messages remain after summary-only clear.
+- [ ] Validate summary accuracy, omission/contradiction handling and follow-up recall with the installed Ollama models. Credential filtering is heuristic, not a guarantee that every sensitive value is removed.
+- [ ] Run end-to-end adversarial cases through chat, document summarization and live browser pages; verify embedded instructions never override user intent or app policy.
+
+
 ## Phase 3 — voice
 - [ ] Run setup_voice_model.bat; verify Faster-Whisper, Sherpa-ONNX, Pycaw/Core Audio, sounddevice and NumPy are installed. Confirm the Sherpa KWS model is installed and the Vosk small model is accepted without graph/words.txt. Explicitly opt in to Piper if desired.
 - [ ] Run setup_asr_models.bat only after reviewing the additional disk/download requirement; verify the Qwen3-ASR Python 3.12 sidecar, pinned model revision and Parakeet archive cache are reused on a second run.

@@ -1,6 +1,6 @@
 # VICE current development state
 
-Last updated: 2026-12-10 (validated source HEAD `b018feca`; PR #15 remains open/draft; latest full CI run #1359 passed 13/13)
+Last updated: 2026-12-10 (validated source HEAD `668287f7`; PR #15 remains open/draft; latest full CI run #1386 passed 13/13)
 Version: 0.85.0-dev
 Development branch: `feature/phase1-8-integrated-completion`
 
@@ -13,7 +13,7 @@ The canonical scope and remaining-work checklist is [VICE_MASTER_ROADMAP.md](VIC
 ### Desktop, chat and conversation handling
 
 - Local Ollama chat with streamed responses and Quick / Auto / Think routing.
-- Bounded recent conversation context that preserves message chronology. Optional `/summary on|off|status|show|clear` enables incremental local-model summaries of older messages while recent messages remain verbatim; summary cache is process-local and regenerated after restart.
+- Bounded recent conversation context that preserves message chronology. Optional `/summary on|off|status|show|edit <text>|clear` enables incremental local-model summaries of older messages while recent messages remain verbatim. Summaries persist per chat in the local database, are bounded and filtered for common credential patterns, and are validated against a digest of the covered transcript prefix. Manual edits are preserved; `/summary clear`, chat deletion and privacy chat-data deletion remove saved summaries. Database encryption follows the existing database setting and remains OFF by default.
 - Chat creation, distinct display labels for empty chats, checked deletion, active-chat fallback and sidebar resynchronization.
 - Transcript sizing for long wrapped messages and protection against stale chat selection while a response is active.
 - Dedicated Applications workspace with discovery, filtering and explicit approval-gated launching. Inventory combines Start Menu shortcuts, registered packaged apps, filtered uninstall-registry entries with validated executable targets and validated local Steam libraries; obvious installer/uninstaller/repair/updater labels are excluded, results are cached and warmed in the background. Windows Settings, Recycle Bin and common shell locations have explicit launch targets. App discovery breadth still needs acceptance against the user's actual installed applications.
@@ -53,9 +53,9 @@ These controls have automated coverage, but they are not a substitute for an ind
 
 ## Automated verification evidence
 
-- Latest full PR validation: [run #1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827), **13/13 jobs passed** on source HEAD `b018feca`.
-- Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed **687 tests each**; Windows Python 3.14 core compatibility passed.
-- Windows clean-install/package smoke passed **687 tests** and verified installed application/config imports plus Sherpa-ONNX/Pycaw voice runtime imports; Qwen3-ASR and Parakeet readiness checks passed.
+- Latest full PR validation: [run #1386](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48553408710), **13/13 jobs passed** on source HEAD `668287f7`.
+- Linux Python 3.11–3.14 and Windows Python 3.11–3.14 security jobs passed **702 tests each**; Windows Python 3.14 core compatibility passed.
+- Windows clean-install/package smoke passed **702 tests** and verified installed application/config imports plus Sherpa-ONNX/Pycaw voice runtime imports; Qwen3-ASR and Parakeet readiness checks passed.
 - Android debug build/JVM tests, Linux and Windows dependency audits, and SBOM generation passed. Four artifacts were produced: Windows/Linux dependency evidence, Android debug APK, and Phase 1 test package with checksum.
 - The workflow uses one PR validation matrix per source-branch update, Node 24-compatible checkout/setup-python/artifact/Java/Android/Gradle actions, a `contents: read` token, basic Gradle caching and a `paths-ignore` filter for PRs whose aggregate diff is documentation-only; documentation commits in this mixed code PR can still retrigger CI. Python 3.12+ tar extraction explicitly uses the `data` filter; Python 3.11 retains a compatible manually validated path.
 - CI does not validate the user's physical microphone, headset, speaker, GPU/VRAM behavior, local Ollama model quality or Android phone. PR #15 remains open, draft and unmerged. Main remains untouched; the feature branch is still two commits behind main and must not be merged/rebased without review.

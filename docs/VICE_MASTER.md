@@ -43,7 +43,9 @@ The original architecture and trust-boundary principles in this document remain 
 
 ## Integrated branch checkpoint — 2026-12-10
 
-The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The validated source HEAD is `b018fecad589b503bb78c68e2be2d2d6668f7060`. GitHub Actions PR run [#1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827) passed 13/13 jobs, with 687 tests passing in each full regression suite and in the clean Windows package test. Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke all passed. Four artifacts were generated, including the Phase 1 test package and checksum.
+The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The validated source HEAD is `668287f711fc5ff5164db8f6e0ae707aa0706a60`. GitHub Actions PR run [#1386](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48553408710) passed 13/13 jobs, with 702 tests passing in each Linux/Windows Python regression suite and in the clean Windows package test. Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke all passed. Four artifacts were generated, including the Phase 1 test package and checksum.
+
+Phase 2 now includes digest-bound persistent local conversation summaries, manual summary editing, summary deletion tied to chat/privacy deletion, backup compatibility, and tested untrusted-content boundaries for chat/task/browser planning. Target-device model-quality and voice acceptance remain open.
 
 The branch remains two commits behind main; do not merge or rebase without explicit history review. Main remains untouched. This CI result does not constitute physical Windows/Android acceptance or an independent security review.
 

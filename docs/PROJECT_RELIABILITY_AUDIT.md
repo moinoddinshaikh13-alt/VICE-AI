@@ -76,7 +76,7 @@
 - Dictation remains clipboard-only; global typing is not enabled and the existing approval-bound desktop typing path remains separate.
 
 
-## Follow-up reliability fixes — 2026-12-10 (source HEAD b018feca)
+## Follow-up reliability fixes — 2026-12-10 (source HEAD 668287f7)
 
 ### Application discovery and launch correctness
 - Registry application candidates must resolve to executable .exe targets; non-executable DisplayIcon files and known command hosts/install helpers are rejected.
@@ -89,6 +89,17 @@
 - Parakeet tar extraction keeps the manual member/path/symlink/device validation and now passes the explicit `data` filter on Python 3.12+; Python 3.11 uses the compatible validated extraction call. Regression tests cover both branches.
 - GitHub Actions checkout/setup-python, artifact, Java, Android SDK and Gradle actions use Node 24-compatible releases; the workflow token is explicitly `contents: read`, and Gradle uses basic caching. Run #1359 emitted no Node 20 action-runtime deprecation warning. The Android SDK Manager CLI still emits a non-blocking deprecation notice.
 - Validation now runs once per PR source-branch update rather than duplicating the full matrix on both push and PR events. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix. Manual workflow dispatch remains available.
+
+
+
+### Conversation summary persistence, privacy and backup compatibility
+- A dedicated `conversation_summaries` row is keyed to each conversation with a bounded summary, covered-message count, SHA-256 prefix digest, user-edit flag and update time.
+- The context builder hydrates persisted summaries after restart, invalidates a summary when the covered transcript prefix changes, and persists new/incremental summaries through optional database callbacks. Storage failures do not block a chat response.
+- Model-generated and user-edited summaries are filtered for common credential patterns. This is heuristic filtering, not a guarantee that every sensitive value is removed.
+- `/summary edit <text>` marks a summary as user-edited so incremental turns do not silently overwrite it. `/summary clear` removes only the summary; chat deletion and the chat privacy deletion category remove summaries as well.
+- The summary table is included in data inventory and backup schema allowlisting. Existing databases gain the user-edit flag additively; older backup archives remain restorable.
+- Regression tests cover restart reuse, digest invalidation, user-edit retention, schema migration, privacy deletion and backup compatibility. Prompt-injection contract tests cover chat, task planning and webpage text.
+- Full validation [run #1386](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48553408710) passed 13/13 jobs on source HEAD 668287f7 with 702 tests per Linux/Windows regression suite and clean Windows package test.
 
 
 ## Acceptance still outstanding
@@ -126,4 +137,4 @@
 - Reconcile PR #15's two-commit divergence from main before merge review; the two main-side commits add then remove the same temporary test file, but the branch history still needs reconciliation.
 - Final end-to-end reliability, packaging, clean-install/upgrade and release review.
 
-**Status:** source HEAD `b018feca` is fully CI-verified (13/13 jobs, 687 tests in each full regression/clean-package suite). The PR remains draft and unmerged. Physical HP Victus and Android acceptance, shortcut target/window postconditions, independent security review and final release hardening remain open.
+**Status:** source HEAD `668287f7` is fully CI-verified (13/13 jobs, 702 tests in each full regression/clean-package suite). The PR remains draft and unmerged. Physical HP Victus and Android acceptance, shortcut target/window postconditions, independent security review and final release hardening remain open.

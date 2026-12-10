@@ -2797,7 +2797,7 @@ class ViceApp:
             if mode in {"on", "enable"}:
                 self.cfg["conversation_summaries_enabled"] = True
                 save_config_updates({"conversation_summaries_enabled": True})
-                self._append("Vice", "Local conversation summaries enabled. Older chat history may be summarized by your installed Ollama model. Redacted summaries are saved locally with this chat and removed when the chat is deleted or you use /summary clear.")
+                self._append("Vice", "Local conversation summaries enabled. Older chat history may be summarized by your installed Ollama model. Summaries are filtered for common credential patterns and saved in VICE's local database. Database encryption follows your existing setting (OFF by default). Use /summary edit <text> to revise a saved summary or /summary clear to delete it; deleting the chat also deletes its summary.")
             elif mode in {"off", "disable"}:
                 self.cfg["conversation_summaries_enabled"] = False
                 save_config_updates({"conversation_summaries_enabled": False})
