@@ -98,6 +98,7 @@ jobs:
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
+    timeout-minutes: 20
   dependency-security:
     name: Dependency lock, audit and SBOM
     runs-on: ubuntu-latest
@@ -138,6 +139,7 @@ jobs:
 
 
 
+    timeout-minutes: 20
   windows-dependency-security:
     name: Windows dependency audit and SBOM
     needs:
@@ -183,6 +185,7 @@ jobs:
             sbom-qwen-windows.cdx.json
           if-no-files-found: warn
 
+    timeout-minutes: 35
   android-debug-build:
     name: Android companion debug build
     runs-on: ubuntu-latest
@@ -228,6 +231,7 @@ jobs:
           if-no-files-found: error
 
 
+    timeout-minutes: 45
   windows-package-and-installer-smoke:
     name: Windows clean install smoke and Phase 1 package
     needs:
