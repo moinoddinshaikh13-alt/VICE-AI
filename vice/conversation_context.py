@@ -38,6 +38,11 @@ def _redact_sensitive_text(value):
     return text
 
 
+def sanitize_conversation_summary(value):
+    """Bound and redact a user- or model-authored local conversation summary."""
+    return _redact_sensitive_text(str(value or "").strip())[:3500]
+
+
 def trim_conversation_history(messages, max_chars: int = 24000, max_messages: int = 24):
     """Keep the newest complete messages within a conservative character budget."""
     budget = _bounded_int(max_chars, 24000, 2000, 100000)
@@ -142,7 +147,7 @@ def _generate_summary(messages, client, previous_summary=""):
     summary = result.get("summary")
     if not isinstance(summary, str):
         return None, 0
-    summary = _redact_sensitive_text(summary.strip())
+    summary = sanitize_conversation_summary(summary)
     if not summary:
         return None, 0
     return summary[:3500], covered_count
@@ -192,6 +197,7 @@ def build_conversation_context(
     summary = ""
     covered = 0
     delta = []
+    user_edited = False
     if isinstance(entry, dict):
         try:
             covered = int(entry.get("covered_count", 0))
@@ -207,6 +213,7 @@ def build_conversation_context(
         if valid:
             summary = previous
             delta = older[covered:]
+            user_edited = bool(entry.get("user_edited", False))
         else:
             entry = None
             cache.pop(key, None)
@@ -237,8 +244,9 @@ def build_conversation_context(
             "covered_count": covered,
             "prefix_digest": _message_digest(older[:covered]),
             "summary": summary,
+            "user_edited": False,
         })
-    elif len(delta) >= refresh_threshold:
+    elif len(delta) >= refresh_threshold and not user_edited:
         updated, newly_covered = _generate_summary(
             delta, client, previous_summary=summary
         )
@@ -250,6 +258,7 @@ def build_conversation_context(
                 "covered_count": covered,
                 "prefix_digest": _message_digest(older[:covered]),
                 "summary": summary,
+                "user_edited": False,
             })
 
     # Bound process-local cache growth when users create many separate chats.
