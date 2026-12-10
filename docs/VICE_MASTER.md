@@ -13,14 +13,14 @@ Vice is a privacy-first personal assistant across Windows and Android. The user 
 - Prefer local/free software; no paid service without explicit consent.
 - Never claim success without verification.
 
-## Initial implementation
-See `VICE_CURRENT_STATE.md`. Current code is a Windows foundation with local Ollama chat, SQLite history, explicit command-based allowlisted application launching, read-only filename search and emergency stop.
+## Initial implementation baseline (historical)
+The original starter was a Windows/Tkinter foundation with local Ollama chat, SQLite history, explicit allowlisted application launching and emergency stop. The current implementation is substantially broader; use `VICE_CURRENT_STATE.md` and `VICE_MASTER_ROADMAP.md` for the audited state.
 
-## Deferred architecture
-Secure pairing and an initial authenticated PC-phone API are implemented. The API supports allowlisted app launch with phone-side approval and phone-to-PC uploads. PC-to-phone transfer, broader Android operations, voice/wake word, browser interaction, scheduling, approved memory and advanced task planning remain future milestones. They are not implemented by this starter.
+## Current architecture status
+Secure PC-phone pairing foundations, authenticated API, phone-side approval and bounded transfer foundations exist. Local voice, wake word, ASR/VAD/TTS, browser interaction, Windows controls, scheduling, explicit memory and advanced task planning have partial or substantial implementations. Physical Windows/Android acceptance and the remaining roadmap gates are tracked in `VICE_MASTER_ROADMAP.md`; do not infer completion from source presence alone.
 
 ## Technology decisions
-- Python 3.10+
+- Python 3.11–3.14 validated in CI; Python 3.12 is the recommended Windows target environment
 - Tkinter for the initial desktop UI (standard library)
 - Ollama loopback HTTP API
 - SQLite
@@ -28,7 +28,12 @@ Secure pairing and an initial authenticated PC-phone API are implemented. The AP
 - `requests` for the Ollama HTTP client
 
 ## Security boundaries
-No arbitrary command execution, no deletion or overwrite tools, no public network listener, no screenshot capture, no background microphone, no credentials storage.
+- No unrestricted shell or model-generated command execution; state-changing actions remain allowlisted and PolicyBroker/approval-gated.
+- External pages, documents, filenames, transcripts and memory are untrusted input.
+- Wake-word listening is opt-in; no silent cloud fallback or automatic model installation.
+- Sensitive local storage uses DPAPI/SQLCipher-capable paths, but encryption remains OFF by default and requires supervised migration/backup testing.
+- ShellExecute launches without an observable process/window postcondition are reported as unverified, not confirmed.
+- Screenshot/OCR and bounded browser/system-control features exist behind explicit policy; they are not unrestricted desktop surveillance.
 
 ## Current execution roadmap linkage
 
@@ -36,8 +41,10 @@ The user's preferred ten-phase roadmap and the three separate requirements are t
 
 The original architecture and trust-boundary principles in this document remain authoritative. The historical operation-level checklist in [VICE_TASKS.md](VICE_TASKS.md), implementation notes in [VICE_CURRENT_STATE.md](VICE_CURRENT_STATE.md), and the coordinated branch integration map in [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md) remain supporting records. The Phase 1–8 integration map has a different phase grouping/order; do not use its phase labels to replace the user's preferred ten-phase order.
 
-## Integrated branch checkpoint — 2026-12-06
+## Integrated branch checkpoint — 2026-12-10
 
-The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The latest integrated source commit is `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`; GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed 13/13 jobs, including the Windows clean-install/package smoke. The source + Android APK test package and checksum were uploaded. `main` remains untouched. This does not constitute Windows/Android physical-device acceptance or an independent security review.
+The active development branch is `feature/phase1-8-integrated-completion`. PR #15 remains open, draft and unmerged. The validated source HEAD is `cbeeab1bccc8b4323ba9d04b5d6bedc36fb1edef`. GitHub Actions PR run [#1342](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48541628574) passed 13/13 jobs, with 682 tests passing in each full regression suite and in the clean Windows package test. Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOMs and Windows clean-install/package smoke all passed. Four artifacts were generated, including the Phase 1 test package and checksum.
 
-The `main` branch remains untouched. No PR merge is authorized by this document.
+The branch remains two commits behind main; do not merge or rebase without explicit history review. Main remains untouched. This CI result does not constitute physical Windows/Android acceptance or an independent security review.
+
+Electron conversion, full background/system-tray operation and final signed Windows installer/release hardening remain separate requirements outside the ten numbered phases. See `VICE_MASTER_ROADMAP.md`.
