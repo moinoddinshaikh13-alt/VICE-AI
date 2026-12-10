@@ -69,6 +69,22 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             "Calculator",
         )
 
+    def test_fc26_matching_never_selects_uninstaller_or_maintenance_entries(self):
+        from vice.task_planner import resolve_explicit_app_launch
+
+        self.assertIsNone(
+            resolve_explicit_app_launch("open fc26", ["EA SPORTS FC 26 Uninstall"])
+        )
+        self.assertEqual(
+            resolve_explicit_app_launch(
+                "open fc26", ["EA SPORTS FC 26 Uninstall", "EA SPORTS FC 26"]
+            ),
+            "EA SPORTS FC 26",
+        )
+        self.assertIsNone(
+            resolve_explicit_app_launch("open repair notepad", ["Repair Notepad"])
+        )
+
     def test_explicit_app_launch_rejects_unknown_ambiguous_and_compound_targets(self):
         from vice.task_planner import resolve_explicit_app_launch, is_simple_app_launch_request
         self.assertFalse(is_simple_app_launch_request("open notepad then calculator"))
