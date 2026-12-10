@@ -82,6 +82,7 @@ class CaptureRateSelectionTests(unittest.TestCase):
         self.assertEqual(_select_capture_sample_rate(SoundDevice, 14), 48000)
 
 
+@unittest.skipIf(np is None, "NumPy is an optional voice dependency")
 class ResampledInputStreamTests(unittest.TestCase):
     def test_returns_fixed_size_16khz_frames_from_48khz_input(self):
         fake_av = types.SimpleNamespace(
