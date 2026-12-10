@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice.database import initialize, add_message, add_memory, add_reminder
+from vice.database import create_conversation, save_conversation_summary
 from vice.database import data_inventory, delete_data, add_recurring_reminder
 from vice.database import save_paired_device, log_event
 
@@ -37,6 +38,25 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertEqual(report["tables"]["messages"], 1)
         self.assertEqual(report["tables"]["user_memories"], 0)
         self.assertEqual(report["tables"]["reminders"], 1)
+
+    def test_chat_privacy_deletion_includes_saved_conversation_summaries(self):
+        conversation_id = create_conversation()
+        add_message("user", "private conversation", conversation_id)
+        save_conversation_summary(
+            conversation_id,
+            summary="redacted context",
+            covered_count=1,
+            prefix_digest="e" * 64,
+        )
+        self.assertEqual(data_inventory()["tables"]["conversation_summaries"], 1)
+        result = delete_data("chat")
+        self.assertEqual(result["messages"], 1)
+        self.assertEqual(result["conversation_summaries"], 1)
+        self.assertEqual(result["conversations"], 1)
+        report = data_inventory()
+        self.assertEqual(report["tables"]["conversation_summaries"], 0)
+        self.assertEqual(report["tables"]["messages"], 0)
+        self.assertEqual(report["tables"]["conversations"], 0)
 
     def test_delete_tasks_and_reminders(self):
         add_reminder("one time", "2030-01-01T00:00:00+00:00")
