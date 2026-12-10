@@ -598,6 +598,92 @@ def normalize_asr_language(language):
     return value
 
 
+
+def _select_capture_sample_rate(sd, device, *, target_rate=16000):
+    """Use 16 kHz directly when supported; otherwise use the device's native rate."""
+    try:
+        sd.check_input_settings(
+            device=device, channels=1, dtype="int16", samplerate=target_rate
+        )
+        return int(target_rate)
+    except Exception:
+        info = sd.query_devices(device, "input") if device is not None else sd.query_devices(kind="input")
+        native_rate = int(round(float(info.get("default_samplerate") or 0)))
+        if native_rate <= 0:
+            raise VoiceUnavailable(
+                "The selected microphone does not report a usable native sample rate."
+            )
+        try:
+            sd.check_input_settings(
+                device=device, channels=1, dtype="int16", samplerate=native_rate
+            )
+        except Exception as exc:
+            raise VoiceUnavailable(
+                f"The selected microphone does not support its reported native rate "
+                f"of {native_rate} Hz: {exc}"
+            ) from exc
+        return native_rate
+
+
+class _ResampledInputStream:
+    """Adapt a native-rate mono int16 stream to fixed-size 16 kHz reads for VAD."""
+
+    def __init__(self, stream, *, input_rate, output_rate=16000):
+        if int(input_rate) == int(output_rate):
+            raise ValueError("A resampling adapter is unnecessary when rates match.")
+        try:
+            import av
+            import numpy as np
+        except ImportError as exc:
+            raise VoiceUnavailable(
+                "This microphone requires sample-rate conversion, but PyAV is unavailable. "
+                "Install the Faster-Whisper voice dependencies and retry."
+            ) from exc
+
+        self._stream = stream
+        self._av = av
+        self._np = np
+        self._input_rate = int(input_rate)
+        self._output_rate = int(output_rate)
+        self._resampler = av.AudioResampler(
+            format="s16", layout="mono", rate=self._output_rate
+        )
+        self._pending = bytearray()
+
+    def read(self, frame_samples):
+        """Return exactly frame_samples mono int16 samples at the target rate."""
+        frame_samples = int(frame_samples)
+        required_bytes = frame_samples * 2
+        overflowed = False
+        while len(self._pending) < required_bytes:
+            input_samples = max(
+                1, int(round(frame_samples * self._input_rate / self._output_rate))
+            )
+            data, input_overflow = self._stream.read(input_samples)
+            overflowed = overflowed or bool(input_overflow)
+            samples = self._np.asarray(data, dtype=self._np.int16)
+            if samples.ndim == 2:
+                samples = samples[:, 0]
+            samples = samples.reshape(-1)
+            if samples.size == 0:
+                continue
+
+            frame = self._av.AudioFrame.from_ndarray(
+                samples.reshape(1, -1).copy(), format="s16", layout="mono"
+            )
+            frame.sample_rate = self._input_rate
+            for converted in self._resampler.resample(frame):
+                output = self._np.asarray(
+                    converted.to_ndarray(), dtype=self._np.int16
+                ).reshape(-1)
+                self._pending.extend(output.tobytes())
+
+        chunk = bytes(self._pending[:required_bytes])
+        del self._pending[:required_bytes]
+        result = self._np.frombuffer(chunk, dtype=self._np.int16).reshape(-1, 1)
+        return result, overflowed
+
+
 def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
@@ -643,17 +729,32 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                         continue
                     raise
                 try:
+                    capture_rate = _select_capture_sample_rate(sd, selected_input)
+                    capture_frame_samples = int(capture_rate * 30 / 1000)
                     with sd.InputStream(
-                        samplerate=16000, channels=1, dtype="int16",
-                        blocksize=frame_samples, device=selected_input,
-                    ) as stream:
-                        audio = _capture_speech_frames(
-                            stream, sample_rate=16000, frame_ms=30,
-                            max_seconds=max_seconds, silence_seconds=silence_seconds,
-                            start_timeout_seconds=start_timeout_seconds,
-                            device_changed=device_changed,
-                            vad_model_path=_silero_vad_model_path(),
-                        )
+                        samplerate=capture_rate, channels=1, dtype="int16",
+                        blocksize=capture_frame_samples, device=selected_input,
+                    ) as native_stream:
+                        if capture_rate == 16000:
+                            stream = native_stream
+                            audio = _capture_speech_frames(
+                                stream, sample_rate=16000, frame_ms=30,
+                                max_seconds=max_seconds, silence_seconds=silence_seconds,
+                                start_timeout_seconds=start_timeout_seconds,
+                                device_changed=device_changed,
+                                vad_model_path=_silero_vad_model_path(),
+                            )
+                        else:
+                            stream = _ResampledInputStream(
+                                native_stream, input_rate=capture_rate, output_rate=16000
+                            )
+                            audio = _capture_speech_frames(
+                                stream, sample_rate=16000, frame_ms=30,
+                                max_seconds=max_seconds, silence_seconds=silence_seconds,
+                                start_timeout_seconds=start_timeout_seconds,
+                                device_changed=device_changed,
+                                vad_model_path=_silero_vad_model_path(),
+                            )
                 except Exception:
                     # Some drivers terminate read() before the Core Audio
                     # notification arrives. Give the callback a brief chance
