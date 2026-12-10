@@ -721,7 +721,7 @@ def accept_request_nonce(device_id, nonce, timestamp, now=None, window_seconds=1
 
 
 _DATA_TABLES = {
-    "chat": ("messages", "conversations"),
+    "chat": ("messages", "conversation_summaries", "conversations"),
     "audit": ("audit_events",),
     "tasks": ("task_runs", "workflow_definitions"),
     "memories": ("user_memories",),
@@ -736,7 +736,7 @@ def data_inventory():
     from pathlib import Path
     path = database_path()
     tables = (
-        "messages", "conversations", "audit_events", "paired_devices", "request_nonces",
+        "messages", "conversations", "conversation_summaries", "audit_events", "paired_devices", "request_nonces",
         "user_memories", "reminders", "recurring_reminders", "battery_samples",
         "task_runs", "task_steps", "workflow_definitions",
     )
