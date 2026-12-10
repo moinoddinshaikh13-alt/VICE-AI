@@ -2190,6 +2190,14 @@ class ViceApp:
                     conversation_id=self.pending_conversation_id,
                     max_chars=self.cfg.get("conversation_context_chars", 24000),
                     max_messages=24,
+                    load_summary=database.get_conversation_summary,
+                    save_summary=lambda conversation_id, entry: database.save_conversation_summary(
+                        conversation_id,
+                        summary=entry["summary"],
+                        covered_count=entry["covered_count"],
+                        prefix_digest=entry["prefix_digest"],
+                    ),
+                    delete_summary=database.delete_conversation_summary,
                 )
             else:
                 context_messages = trim_conversation_history(
@@ -2782,7 +2790,7 @@ class ViceApp:
             if mode in {"on", "enable"}:
                 self.cfg["conversation_summaries_enabled"] = True
                 save_config_updates({"conversation_summaries_enabled": True})
-                self._append("Vice", "Local conversation summaries enabled. Older chat history may be summarized by your installed Ollama model; summaries stay in memory and are regenerated after restart.")
+                self._append("Vice", "Local conversation summaries enabled. Older chat history may be summarized by your installed Ollama model. Redacted summaries are saved locally with this chat and removed when the chat is deleted or you use /summary clear.")
             elif mode in {"off", "disable"}:
                 self.cfg["conversation_summaries_enabled"] = False
                 save_config_updates({"conversation_summaries_enabled": False})
@@ -2793,13 +2801,18 @@ class ViceApp:
                 self._append("Vice", f"Local conversation summaries are {'ON' if enabled else 'OFF'}. Use /summary on or /summary off to change this setting.")
             elif mode == "show":
                 entry = self._conversation_summary_cache.get(str(self.current_conversation_id))
+                if entry is None:
+                    entry = database.get_conversation_summary(self.current_conversation_id)
+                    if entry:
+                        self._conversation_summary_cache[str(self.current_conversation_id)] = entry
                 if entry and entry.get("summary"):
                     self._append("Vice", "Earlier conversation summary (local, fallible context):\n" + entry["summary"])
                 else:
                     self._append("Vice", "No summary is cached for this chat yet. Enable summaries and continue a longer conversation.")
             elif mode == "clear":
                 self._conversation_summary_cache.pop(str(self.current_conversation_id), None)
-                self._append("Vice", "The in-memory summary cache for this chat was cleared. Stored messages were not changed.")
+                database.delete_conversation_summary(self.current_conversation_id)
+                self._append("Vice", "The saved summary for this chat was deleted. Original chat messages were not changed.")
             else:
                 self._append("Vice", "Usage: /summary on | off | status | show | clear")
         elif command == "/tasks":
