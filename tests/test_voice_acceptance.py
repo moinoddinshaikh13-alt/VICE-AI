@@ -132,6 +132,8 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
         ), patch(
             "vice.asr.get_asr_status", return_value={"faster_whisper_ready": True}
         ), patch(
+            "vice.voice._transcribe_with_faster_whisper"
+        ) as faster_adapter, patch(
             "vice.asr.transcribe_audio", return_value=expected
         ) as transcribe:
             report = voice_acceptance.run_benchmark(args)
@@ -144,6 +146,7 @@ class VoiceAcceptanceMetricsTests(unittest.TestCase):
             language="en",
             engine="faster-whisper",
             initial_prompt=None,
+            faster_whisper_transcriber=faster_adapter,
         )
 
 
