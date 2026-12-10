@@ -167,6 +167,7 @@ def _resolve_microphone(selector: str | None):
 
 def run_benchmark(args) -> dict:
     from vice.asr import PARAKEET_LANGUAGES, _language_code, get_asr_status, transcribe_audio
+    from vice.voice import _transcribe_with_faster_whisper
 
     engines = list(dict.fromkeys(
         list(args.engines.split(",")) + (["parakeet"] if args.include_parakeet else [])
@@ -217,6 +218,7 @@ def run_benchmark(args) -> dict:
                     language=args.language,
                     engine=engine,
                     initial_prompt=args.initial_prompt or None,
+                    faster_whisper_transcriber=_transcribe_with_faster_whisper,
                 )
                 elapsed = time.perf_counter() - started
                 text = result.text
