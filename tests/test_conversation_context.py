@@ -238,6 +238,37 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual(len(client.calls), 2)
         self.assertTrue(stored)
 
+    def test_user_edited_summary_is_preserved_during_incremental_growth(self):
+        history = [{"role": "user", "content": f"message-{index}"} for index in range(30)]
+        client = FakeSummaryClient()
+        stored = {
+            "summary": "User-corrected summary.",
+            "covered_count": 22,
+            "prefix_digest": None,
+            "user_edited": True,
+        }
+        from vice.conversation_context import _message_digest
+        stored["prefix_digest"] = _message_digest(history[:22])
+        def load(_conversation_id):
+            return dict(stored)
+        def save(_conversation_id, entry):
+            stored.update(entry)
+
+        extended = history + [
+            {"role": "assistant", "content": f"new-{index}"}
+            for index in range(30, 42)
+        ]
+        result = build_conversation_context(
+            extended, client=client, cache={}, conversation_id=10,
+            max_messages=8, summary_threshold=5, summary_refresh_messages=4,
+            load_summary=load, save_summary=save,
+        )
+        self.assertEqual(client.calls, [])
+        self.assertIn("User-corrected summary.", result[0]["content"])
+        self.assertTrue(stored["user_edited"])
+        self.assertEqual(stored["covered_count"], 22)
+        self.assertIn("new-30", [item["content"] for item in result])
+
     def test_invalid_model_summary_falls_back_without_inventing_context(self):
         history = [{"role": "user", "content": f"message-{i}"} for i in range(30)]
         client = FakeSummaryClient([{"summary": 123}])
