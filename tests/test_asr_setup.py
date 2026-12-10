@@ -20,6 +20,14 @@ class ASRSetupSafetyTests(unittest.TestCase):
         }
         self.assertIn("transformers==5.27.0", entries)
         self.assertIn("huggingface_hub==2.6.0", entries)
+        self.assertIn("setuptools==84.2.1", entries)
+        torch_requirements = requirements.with_name("qwen-asr-torch-requirements.txt")
+        self.assertIn("torch==2.13.0", torch_requirements.read_text(encoding="utf-8"))
+
+    def test_qwen_installer_uses_supported_patched_cuda_wheel_channel(self):
+        script = (Path(__file__).resolve().parents[1] / "setup_asr_models.py").read_text(encoding="utf-8")
+        self.assertIn("https://download.pytorch.org/whl/cu130", script)
+        self.assertNotIn("https://download.pytorch.org/whl/cu128", script)
 
     def test_upstream_model_artifacts_are_pinned_to_current_revisions(self):
         self.assertEqual(
