@@ -11,6 +11,11 @@ on:
       - '*.md'
   workflow_dispatch:
 
+# All jobs only check out source and publish runtime artifacts; keep the
+# repository token read-only even if repository defaults are more permissive.
+permissions:
+  contents: read
+
 concurrency:
   # Use the source-branch ref for both PR and manual runs. Keep one active run
   # and only the newest pending run; superseded pending runs are not test failures.

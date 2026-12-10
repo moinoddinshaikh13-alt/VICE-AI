@@ -15,6 +15,7 @@ from vice.asr import (
     QWEN_REQUIRED_FILES,
     _QwenASRWorker,
     _language_code,
+    _audio_bytes,
     _usable_transcript,
     _write_audio_wav,
     qwen_model_is_ready,
@@ -84,6 +85,20 @@ class ASRRoutingTests(unittest.TestCase):
                 transcribe_audio(self.audio, engine="vosk", language="en")
         qwen.assert_not_called()
         parakeet.assert_not_called()
+
+    def test_parakeet_rejects_odd_length_pcm_before_loading_native_provider(self):
+        with self.assertRaisesRegex(ASRUnavailable, "not aligned to 16-bit PCM"):
+            transcribe_audio(b"\\x00", engine="parakeet", language="en")
+
+    def test_shared_pcm_converter_normalizes_float_samples_for_onnx(self):
+        try:
+            import numpy as np
+        except ImportError:
+            self.skipTest("NumPy is an optional voice dependency.")
+        pcm = _audio_bytes(np.array([0.5, -0.5], dtype=np.float32))
+        samples = np.frombuffer(pcm, dtype=np.int16)
+        self.assertGreater(int(samples[0]), 16000)
+        self.assertLess(int(samples[1]), -16000)
 
     def test_explicit_faster_whisper_uses_the_supplied_adapter(self):
         adapter = Mock(return_value="open the browser")

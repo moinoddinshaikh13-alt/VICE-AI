@@ -365,6 +365,10 @@ _PARAKEET_LOCK = threading.Lock()
 
 
 def _parakeet_transcribe(audio) -> ASRResult:
+    # Share the same PCM normalization and alignment checks used by Qwen and
+    # WAV transport. This handles normalized float arrays and rejects odd
+    # byte buffers before the optional native recognizer is initialized.
+    pcm_audio = _audio_bytes(audio)
     model_dir = parakeet_model_directory()
     if not parakeet_model_is_ready():
         raise ASRUnavailable(
@@ -395,13 +399,7 @@ def _parakeet_transcribe(audio) -> ASRResult:
             except Exception as exc:
                 raise ASRUnavailable(f"Could not initialize Parakeet TDT: {exc}") from exc
 
-        if isinstance(audio, array):
-            samples = np.frombuffer(audio.tobytes(), dtype=np.int16)
-        elif isinstance(audio, (bytes, bytearray, memoryview)):
-            samples = np.frombuffer(bytes(audio), dtype=np.int16)
-        else:
-            samples = np.asarray(audio)
-        samples = samples.astype(np.float32) / 32768.0
+        samples = np.frombuffer(pcm_audio, dtype=np.int16).astype(np.float32) / 32768.0
         stream = _PARAKEET_RECOGNIZER.create_stream()
         stream.accept_waveform(16000, samples)
         try:
