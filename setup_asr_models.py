@@ -208,7 +208,7 @@ def install_qwen() -> bool:
         ])
         _run([str(python), "-c", "import torch; print(torch.__version__)"], timeout=180)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
-        print("CUDA 12.8 PyTorch install/import failed; force-reinstalling the official CPU wheel.")
+        print("CUDA 13.0 PyTorch install/import failed; force-reinstalling the official CPU wheel.")
         _run([
             str(python), "-m", "pip", "install", "--force-reinstall", "--retries", "5", "--timeout", "30",
             "--index-url", "https://download.pytorch.org/whl/cpu",

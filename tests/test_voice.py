@@ -229,7 +229,8 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertTrue(all(item["ready"] for item in result["checks"] if item.get("required", True)))
         self.assertTrue(any(item["check"] == "Qwen3-ASR 0.6B" and not item["ready"] for item in result["checks"]))
         self.assertTrue(any(item["check"] == "Parakeet TDT 0.6B v3" and not item["ready"] for item in result["checks"]))
-        self.assertFalse(result["vad"])
+        silero_vad = next(item for item in result["checks"] if item["check"] == "Silero VAD")
+        self.assertFalse(silero_vad["ready"])
 
     def test_missing_optional_packages_are_reported_without_crashing(self):
         with tempfile.TemporaryDirectory() as root:
@@ -478,15 +479,21 @@ class SileroVADCaptureTests(unittest.TestCase):
 
             def create_stream(self):
                 class FakeStream:
+                    def __init__(self):
+                        self.ready = False
+
                     def accept_waveform(self, _sample_rate, _samples):
-                        return None
+                        self.ready = True
+
                 return FakeStream()
 
-            def is_ready(self, _stream):
-                return True
+            def is_ready(self, stream):
+                return stream.ready
 
-            def process(self, _stream):
-                return None
+            def process(self, stream):
+                # Processing consumes the one pending frame, just like the
+                # real detector; the capture loop must not spin indefinitely.
+                stream.ready = False
 
             def is_speech_detected(self, _stream):
                 return next(self.states, False)
