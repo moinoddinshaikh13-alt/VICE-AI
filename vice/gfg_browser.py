@@ -85,7 +85,8 @@ class GFGBrowserCompanion:
             raise GFGBrowserError("The current page is outside the GeeksforGeeks domain.")
         popups = self.browser.unexpected_popups()
         if popups:
-            return {"state": "NEEDS_USER_ACTION", "url": status["url"], "unexpected_popups": popups,
+            return {"state": "NEEDS_USER_ACTION", "url": self._display_url(status["url"]),
+                    "unexpected_popups": popups,
                     "message": "An unexpected popup appeared. Automation stopped; inspect and close it yourself."}
         snapshot = self.browser.inspect()
         url, text = snapshot["url"], snapshot.get("text", "")
@@ -119,7 +120,12 @@ class GFGBrowserCompanion:
             and re.fullmatch(r"\s*(my courses|my learning|your courses)\s*", item.get("label", ""), re.I)
         ]
         if len(candidates) != 1:
-            return {"state": "NEEDS_USER_ACTION", "candidates": candidates,
+            safe_candidates = [
+                {"id": item["id"], "label": item["label"],
+                 "destination": self._display_url(item["href"])}
+                for item in candidates
+            ]
+            return {"state": "NEEDS_USER_ACTION", "candidates": safe_candidates,
                     "message": "VICE could not identify exactly one My Courses link. Navigate manually, then use /gfg inspect."}
         link = candidates[0]
         if not self._is_gfg_url(link["href"]):

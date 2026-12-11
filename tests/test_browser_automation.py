@@ -96,6 +96,19 @@ class BrowserPolicyTests(unittest.TestCase):
 
 
 class GFGManualAuthenticationSafetyTests(unittest.TestCase):
+
+    def test_gfg_mode_clears_permissions_and_blocks_media_capture(self):
+        browser = BrowserAutomation()
+        browser._context = Mock()
+        browser._page = Mock()
+        browser._page.is_closed.return_value = False
+        browser.set_gfg_mode(True)
+        browser._context.clear_permissions.assert_called_once_with()
+        script = browser._context.add_init_script.call_args.args[0]
+        self.assertIn("getUserMedia", script)
+        self.assertIn("getDisplayMedia", script)
+        browser._page.evaluate.assert_called_once_with(script)
+
     def test_gfg_domain_scope_excludes_lookalike_hosts(self):
         self.assertTrue(BrowserAutomation._is_gfg_host("geeksforgeeks.org"))
         self.assertTrue(BrowserAutomation._is_gfg_host("auth.geeksforgeeks.org"))

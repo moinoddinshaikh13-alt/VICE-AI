@@ -171,9 +171,13 @@ class BrowserAutomation:
         if self._context is not None:
             allowed_domains = set(self._allowed_domains)
             navigation_count = self._navigation_count
+            gfg_mode = self._gfg_mode
+            popup_policy = self._popup_policy
             self.close()
             self._allowed_domains = allowed_domains
             self._navigation_count = navigation_count
+            self._gfg_mode = gfg_mode
+            self._popup_policy = popup_policy if gfg_mode else "close"
         self._load_playwright()
         chromium = self._playwright.chromium
         self._network_proxy = PinnedHTTPProxy()
@@ -260,6 +264,8 @@ class BrowserAutomation:
         pages = self._context.pages
         self._page = pages[0] if pages else self._context.new_page()
         self._page.set_default_timeout(ACTION_TIMEOUT_MS)
+        if self._gfg_mode:
+            self._apply_gfg_privacy_guards()
         self._page.on("download", lambda download: download.cancel())
         self._page.on("popup", self._handle_popup)
 
@@ -304,6 +310,27 @@ class BrowserAutomation:
         except Exception:
             return False
 
+
+    def _apply_gfg_privacy_guards(self):
+        if not self._gfg_mode or self._context is None:
+            return
+        script = """(() => {
+          if (!/(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname)) return;
+          const media = navigator.mediaDevices;
+          if (!media) return;
+          const denied = () => Promise.reject(new DOMException(
+            'VICE blocks camera, microphone and screen capture during GFG class sessions.',
+            'NotAllowedError'
+          ));
+          try { Object.defineProperty(media, 'getUserMedia', {value: denied, configurable: false, writable: false}); } catch (_) {}
+          try { Object.defineProperty(media, 'getDisplayMedia', {value: denied, configurable: false, writable: false}); } catch (_) {}
+        })();"""
+        # Clear any previously granted site permissions in VICE's isolated context.
+        self._context.clear_permissions()
+        self._context.add_init_script(script)
+        if self._page is not None and not self._page.is_closed():
+            self._page.evaluate(script)
+
     def set_gfg_mode(self, enabled=True):
         self._assert_owner()
         self._gfg_mode = bool(enabled)
@@ -312,6 +339,7 @@ class BrowserAutomation:
         if self._gfg_mode:
             self._allowed_domains.add("geeksforgeeks.org")
             self._popup_policy = "report"
+            self._apply_gfg_privacy_guards()
         else:
             self._popup_policy = "close"
         return self._gfg_mode

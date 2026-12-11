@@ -75,6 +75,17 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.assertEqual(result["url"], "https://www.geeksforgeeks.org/courses/")
         self.assertEqual(result["links"][0]["destination"], "https://www.geeksforgeeks.org/course/python/")
 
+
+    def test_unexpected_popup_result_redacts_current_page_query(self):
+        self.browser.status.return_value = {
+            "open": True, "url": "https://www.geeksforgeeks.org/dashboard/?session=private",
+            "persistent": True,
+        }
+        self.browser.unexpected_popups.return_value = [{"url": "https://ads.example/"}]
+        result = self.adapter.inspect()
+        self.assertEqual(result["url"], "https://www.geeksforgeeks.org/dashboard/")
+        self.assertNotIn("private", str(result))
+
     def test_inspection_stops_on_unexpected_popup(self):
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/", "persistent": True}
         self.browser.unexpected_popups.return_value = [{"url": "https://ads.example/"}]
