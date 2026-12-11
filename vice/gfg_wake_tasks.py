@@ -7,7 +7,7 @@ they never open a browser or join/record a class.
 from __future__ import annotations
 
 import csv
-from datetime import datetime, timezone
+from datetime import datetime
 import os
 from pathlib import Path
 import re
@@ -104,6 +104,7 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
     settings = ET.SubElement(root, _tag("Settings"))
     values = {
         "MultipleInstancesPolicy": "IgnoreNew",
+        "AllowStartOnDemand": "true",
         "DisallowStartIfOnBatteries": "false",
         "StopIfGoingOnBatteries": "false",
         "AllowHardTerminate": "true",
@@ -117,6 +118,9 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
     }
     for name, value in values.items():
         ET.SubElement(settings, _tag(name)).text = value
+    restart = ET.SubElement(settings, _tag("RestartOnFailure"))
+    ET.SubElement(restart, _tag("Interval")).text = "PT1M"
+    ET.SubElement(restart, _tag("Count")).text = "3"
 
     actions = ET.SubElement(root, _tag("Actions"), {"Context": "Author"})
     action = ET.SubElement(actions, _tag("Exec"))
@@ -178,6 +182,7 @@ def gfg_wake_task_status(schedule_id):
 
 def enable_all_gfg_wake_tasks(schedules):
     """Register all eligible schedules; roll back tasks created in this call on error."""
+    _windows_only()
     created = []
     try:
         for item in schedules:
@@ -195,6 +200,7 @@ def enable_all_gfg_wake_tasks(schedules):
 
 
 def disable_all_gfg_wake_tasks(schedules):
+    _windows_only()
     errors = []
     for item in schedules:
         try:
