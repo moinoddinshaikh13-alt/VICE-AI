@@ -5,7 +5,7 @@ camera/microphone controls, authorize audio, or record a lecture.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from .gfg_companion import GFGClassWorkflow, GFGWorkflowError
 from .gfg_scheduler import get_gfg_schedule, set_gfg_schedule_state
