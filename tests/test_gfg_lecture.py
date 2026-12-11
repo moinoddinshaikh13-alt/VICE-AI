@@ -117,6 +117,49 @@ class GFGLectureTests(unittest.TestCase):
         self.assertEqual(segment.kind, "unclear")
         self.assertEqual(segment.text, "")
 
+    def test_loopback_error_restarts_real_capture_and_returns_to_audio_state(self):
+        workflow = joined_workflow()
+        starts = []
+        class FailingCapture(FakeCapture):
+            def start(self):
+                starts.append("failed")
+            def get_chunk(self, timeout=1.0):
+                raise RuntimeError("default speaker changed")
+        class RecoveredCapture(FakeCapture):
+            def start(self):
+                starts.append("recovered")
+        captures = iter([FailingCapture(), RecoveredCapture()])
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **kwargs: next(captures),
+            transcriber=lambda *_args, **_kwargs: SimpleNamespace(
+                text="test", engine="fake-asr", language="en",
+            ),
+        )
+        self.assertTrue(session.start())
+        self.assertEqual(workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        self.assertIsNone(session.process_next(timeout=0))
+        self.assertEqual(starts, ["failed", "recovered"])
+        self.assertEqual(workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        self.assertEqual(workflow.recovery_attempts, 0)
+        self.assertIsInstance(session.capture, RecoveredCapture)
+
+    def test_loopback_recovery_stops_after_three_failed_restarts(self):
+        workflow = joined_workflow()
+        class BrokenCapture(FakeCapture):
+            def start(self):
+                raise RuntimeError("speaker unavailable")
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **kwargs: FakeCapture(),
+        )
+        self.assertTrue(session.start())
+        session.capture = BrokenCapture()
+        self.assertFalse(session.recover_capture("speaker disconnected"))
+        self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
+        self.assertEqual(workflow.recovery_attempts, 3)
+        self.assertIsNone(session.capture)
+
     def test_pdf_export_creates_file_without_overwriting(self):
         workflow = joined_workflow()
         notes = build_study_notes(workflow, [

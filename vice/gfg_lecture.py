@@ -259,6 +259,17 @@ class GFGLectureAudioSession:
         self._last_drop_count = 0
         self._previous_prompt = ""
 
+    def _new_capture(self):
+        factory = self.capture_factory
+        if factory is None:
+            from .gfg_audio import LoopbackAudioCapture
+            factory = LoopbackAudioCapture
+        return factory(
+            class_audio_permitted=self.class_audio_permitted,
+            user_opted_in=self.user_opted_in,
+            speaker_id=self.speaker_id,
+        )
+
     def start(self):
         if self.workflow.state != "JOIN_VERIFIED":
             raise RuntimeError("Lecture capture requires verified class attendance.")
@@ -269,25 +280,69 @@ class GFGLectureAudioSession:
         if not allowed:
             return False
         try:
-            factory = self.capture_factory
-            if factory is None:
-                from .gfg_audio import LoopbackAudioCapture
-                factory = LoopbackAudioCapture
-            self.capture = factory(
-                class_audio_permitted=self.class_audio_permitted,
-                user_opted_in=self.user_opted_in,
-                speaker_id=self.speaker_id,
-            )
+            self.capture = self._new_capture()
             self.capture.start()
             return True
         except Exception as exc:
             self.workflow.require_user_action(f"Lecture audio capture could not start: {exc}")
             raise
 
+    def recover_capture(self, reason="Lecture loopback capture stopped unexpectedly"):
+        """Restart the real output loopback, with no more than three attempts."""
+        if not self.workflow.audio_capture_authorized:
+            raise RuntimeError("Loopback recovery requires previously authorized audio capture.")
+        if self.workflow.state not in {"AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
+            raise RuntimeError("Loopback recovery is only valid during active lecture capture.")
+        previous = self.capture
+        self.capture = None
+        if previous is not None:
+            try:
+                previous.stop()
+            except Exception:
+                # The old stream may already have failed; a fresh instance is
+                # still required and the coordinator records each bounded try.
+                pass
+
+        while self.workflow.state in {"AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
+            attempt = self.workflow.start_recovery(reason)
+            if attempt is None:
+                return False
+            candidate = None
+            try:
+                candidate = self._new_capture()
+                candidate.start()
+                self.capture = candidate
+                self.workflow.recovery_succeeded(
+                    "A new WASAPI loopback recorder opened and passed its startup check."
+                )
+                return True
+            except Exception as exc:
+                if candidate is not None:
+                    try:
+                        candidate.stop()
+                    except Exception:
+                        pass
+                self.capture = None
+                self.workflow.recovery_failed(str(exc))
+                if self.workflow.state == "NEEDS_USER_ACTION":
+                    return False
+        return False
+
     def process_next(self, timeout=1.0):
         if self.capture is None:
             return None
-        chunk = self.capture.get_chunk(timeout=timeout)
+        try:
+            chunk = self.capture.get_chunk(timeout=timeout)
+        except Exception as exc:
+            recovered = self.recover_capture(str(exc))
+            if recovered:
+                return None
+            now = datetime.now(timezone.utc).isoformat()
+            segment = TranscriptSegment(
+                start_time=now, end_time=now, text="", kind="unclear",
+            )
+            self.segments.append(segment)
+            return segment
         if chunk is None:
             return None
         if chunk.dropped_before > self._last_drop_count:

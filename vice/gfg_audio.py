@@ -141,6 +141,7 @@ class LoopbackAudioCapture:
         self._error = None
         self._dropped = 0
         self._started = False
+        self._ready = threading.Event()
         self._active_speaker_id = None
         self.speaker_name = ""
 
@@ -148,16 +149,36 @@ class LoopbackAudioCapture:
     def dropped_chunks(self):
         return self._dropped
 
-    def start(self):
+    def start(self, timeout=8.0):
+        """Start capture and wait until the WASAPI recorder is actually open."""
         if self._started or self._thread is not None:
             raise LoopbackUnavailable("Create a new loopback capture instance for each capture/recovery attempt.")
         self._started = True
         self._stop.clear()
         self._error = None
+        self._ready.clear()
         self._thread = threading.Thread(
             target=self._capture_worker, name="VICE-GFG-Loopback", daemon=True
         )
         self._thread.start()
+        if not self._ready.wait(timeout=max(0.1, float(timeout))):
+            error = self._error
+            try:
+                self.stop()
+            except Exception:
+                pass
+            if error is not None:
+                raise error
+            raise LoopbackUnavailable(
+                "WASAPI loopback did not become ready before the startup timeout."
+            )
+        if self._error is not None:
+            error = self._error
+            try:
+                self.stop()
+            except Exception:
+                pass
+            raise error
 
     def _capture_worker(self):
         try:
@@ -183,6 +204,7 @@ class LoopbackAudioCapture:
                 samplerate=self.source_rate, channels=[0, 1],
                 blocksize=frames_per_block,
             ) as recorder:
+                self._ready.set()
                 while not self._stop.is_set():
                     if time.monotonic() - last_device_check >= 5.0:
                         last_device_check = time.monotonic()
@@ -225,6 +247,7 @@ class LoopbackAudioCapture:
                 self._error = exc if isinstance(exc, LoopbackUnavailable) else LoopbackUnavailable(
                     f"Windows speaker loopback stopped: {exc}"
                 )
+            self._ready.set()
 
     def _enqueue(self, chunk):
         try:
