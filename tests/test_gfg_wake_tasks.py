@@ -21,6 +21,20 @@ class GFGWakeTaskTests(unittest.TestCase):
         expected = datetime.fromisoformat(value).astimezone().isoformat(timespec="seconds")
         self.assertEqual(_local_start_boundary(value), expected)
 
+    def test_bulk_enable_skips_tasks_already_registered(self):
+        schedules = [
+            {"id": 1, "enabled": True, "status": "scheduled", "scheduled_start_utc": "2099-01-01T10:00:00+00:00"},
+            {"id": 2, "enabled": True, "status": "scheduled", "scheduled_start_utc": "2099-01-02T10:00:00+00:00"},
+        ]
+        with patch("vice.gfg_wake_tasks._windows_only"), \
+             patch("vice.gfg_wake_tasks.gfg_wake_task_status", side_effect=[
+                 {"registered": True}, {"registered": False},
+             ]), \
+             patch("vice.gfg_wake_tasks.register_gfg_wake_task") as register:
+            from vice.gfg_wake_tasks import enable_all_gfg_wake_tasks
+            self.assertEqual(enable_all_gfg_wake_tasks(schedules), [2])
+        register.assert_called_once_with(2, schedules[1]["scheduled_start_utc"])
+
     def test_task_registration_is_windows_only(self):
         with patch("vice.gfg_wake_tasks.os.name", "posix"):
             with self.assertRaises(RuntimeError):
