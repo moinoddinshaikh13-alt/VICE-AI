@@ -46,6 +46,10 @@ class BrowserAutomation:
         self._typed_data_entered = False
         self._approved_navigation = False
         self._network_proxy = None
+        self._gfg_mode = False
+        self._gfg_manual_auth_enabled = False
+        self._popup_policy = "close"
+        self._unexpected_popups = []
 
     def _load_persistence_preference(self):
         try:
@@ -120,17 +124,19 @@ class BrowserAutomation:
             safe_url = validate_public_url(request.url)
             host = (urlparse(safe_url).hostname or "").lower().rstrip(".")
             resource_type = request.resource_type
-            if request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
-                route.abort()
-                return
             is_main_frame = False
             try:
                 is_main_frame = request.is_navigation_request() and request.frame.parent_frame is None
             except Exception:
                 is_main_frame = request.is_navigation_request()
 
+            method = request.method.upper()
+            if method not in {"GET", "HEAD", "OPTIONS"}:
+                if not self._consume_gfg_auth_approval(request, host, is_main_frame, method):
+                    route.abort()
+                    return
             if is_main_frame:
-                if host not in self._allowed_domains:
+                if host not in self._allowed_domains and not (self._gfg_mode and self._is_gfg_host(host)):
                     route.abort()
                     return
                 current = self._page.url if self._page else ""
@@ -219,7 +225,14 @@ class BrowserAutomation:
                 const safeSearch = form && form.getAttribute('data-vice-safe-search') === 'true' &&
                   (form.method || 'get').toLowerCase() === 'get' && action && action.origin === location.origin &&
                   ['google.com','www.google.com','bing.com','www.bing.com','duckduckgo.com','www.duckduckgo.com'].includes(location.hostname.toLowerCase());
-                if (safeSearch) return;
+                const manualGfgAuth = form && event.isTrusted && window.__VICE_GFG_MANUAL_AUTH === true &&
+                  (form.method || 'get').toLowerCase() === 'post' && action && action.origin === location.origin &&
+                  /(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname) &&
+                  !!form.querySelector('input[type="password"]');
+                if (safeSearch || manualGfgAuth) {
+                  if (manualGfgAuth) window.__VICE_GFG_TRUSTED_SUBMIT = {action: action.href, at: Date.now()};
+                  return;
+                }
                 event.preventDefault();
                 event.stopImmediatePropagation();
               }, true);
@@ -238,7 +251,91 @@ class BrowserAutomation:
         self._page = pages[0] if pages else self._context.new_page()
         self._page.set_default_timeout(ACTION_TIMEOUT_MS)
         self._page.on("download", lambda download: download.cancel())
-        self._page.on("popup", lambda popup: popup.close())
+        self._page.on("popup", self._handle_popup)
+
+
+    @staticmethod
+    def _is_gfg_host(host):
+        value = str(host or "").lower().rstrip(".")
+        return value == "geeksforgeeks.org" or value.endswith(".geeksforgeeks.org")
+
+    def _handle_popup(self, popup):
+        try:
+            if self._popup_policy == "report":
+                parsed = urlparse(popup.url)
+                safe_url = f"{parsed.scheme}://{parsed.netloc}{parsed.path}" if parsed.scheme and parsed.netloc else ""
+                self._unexpected_popups.append({"url": safe_url[:500]})
+                return
+            popup.close()
+        except Exception:
+            pass
+
+    def _consume_gfg_auth_approval(self, request, host, is_main_frame, method):
+        if not (self._gfg_mode and self._gfg_manual_auth_enabled and method == "POST"
+                and is_main_frame and self._is_gfg_host(host)):
+            return False
+        try:
+            current_url = urlparse(self._page.url)
+            request_url = urlparse(request.url)
+            current_host = (current_url.hostname or "").lower().rstrip(".")
+            if not self._is_gfg_host(current_host) or request_url.scheme != "https":
+                return False
+            if request_url.netloc.lower() != current_url.netloc.lower():
+                return False
+            approval = self._page.evaluate("""() => {
+                const value = window.__VICE_GFG_TRUSTED_SUBMIT;
+                window.__VICE_GFG_TRUSTED_SUBMIT = null;
+                if (!value || !value.action || !value.at || Date.now() - value.at > 10000) return null;
+                return value.action;
+            }""")
+            return approval == request.url
+        except Exception:
+            return False
+
+    def set_gfg_mode(self, enabled=True):
+        self._assert_owner()
+        self._gfg_mode = bool(enabled)
+        self._gfg_manual_auth_enabled = False
+        self._unexpected_popups.clear()
+        if self._gfg_mode:
+            self._allowed_domains.add("geeksforgeeks.org")
+            self._popup_policy = "report"
+        else:
+            self._popup_policy = "close"
+        return self._gfg_mode
+
+    def enable_gfg_manual_auth(self):
+        """Permit only a trusted user-submitted same-origin POST password form."""
+        self._assert_owner()
+        if not self._gfg_mode or self._page is None or self._page.is_closed():
+            raise BrowserAutomationError("Open a GFG page in GFG mode before enabling manual login.")
+        host = (urlparse(self._page.url).hostname or "").lower().rstrip(".")
+        if not self._is_gfg_host(host) or not self._page.url.startswith("https://"):
+            raise BrowserAutomationError("Manual login is restricted to HTTPS GeeksforGeeks pages.")
+        form = self._page.evaluate("""() => {
+            const forms = Array.from(document.forms).filter(form =>
+                (form.method || "get").toLowerCase() === "post" &&
+                !!form.querySelector('input[type="password"]')
+            );
+            if (forms.length !== 1) return null;
+            const form = forms[0];
+            const action = new URL(form.getAttribute("action") || location.href, location.href);
+            if (action.origin !== location.origin) return null;
+            return {action: action.pathname, host: location.hostname};
+        }""")
+        if not form:
+            raise BrowserAutomationError(
+                "A single same-origin password form using POST was not found. "
+                "VICE will not enable broad form submission."
+            )
+        self._context.add_init_script("window.__VICE_GFG_MANUAL_AUTH = true;")
+        self._page.evaluate("window.__VICE_GFG_MANUAL_AUTH = true;")
+        self._gfg_manual_auth_enabled = True
+        return {"host": form["host"], "path": form["action"], "credentials_read_by_vice": False}
+
+    def unexpected_popups(self):
+        self._assert_owner()
+        return list(self._unexpected_popups)
 
     @property
     def current_url(self):
@@ -255,6 +352,8 @@ class BrowserAutomation:
             "persistent": self._persistent,
             "allowed_domains": sorted(self._allowed_domains),
             "navigations": self._navigation_count,
+            "unexpected_popups": list(self._unexpected_popups),
+            "gfg_mode": self._gfg_mode,
         }
 
     def navigate(self, url):
@@ -262,7 +361,7 @@ class BrowserAutomation:
         self._check_cancelled()
         safe = validate_public_url(url)
         host = (urlparse(safe).hostname or "").lower().rstrip(".")
-        if self._allowed_domains and host not in self._allowed_domains:
+        if self._allowed_domains and host not in self._allowed_domains and not (self._gfg_mode and self._is_gfg_host(host)):
             raise BrowserAutomationError(
                 f"{host} is not on this browser session's domain allowlist. "
                 f"Approve /browser allow {host} first."
@@ -444,7 +543,7 @@ class BrowserAutomation:
         if expected_href:
             safe = validate_public_url(expected_href)
             host = (urlparse(safe).hostname or "").lower().rstrip(".")
-            if host not in self._allowed_domains:
+            if host not in self._allowed_domains and not (self._gfg_mode and self._is_gfg_host(host)):
                 raise BrowserAutomationError(f"{host} is not allowed. Approve /browser allow {host} first.")
         locator = self._page.locator(f'[data-vice-element-id="{str(element_id)}"]')
         if locator.count() != 1 or not locator.is_visible() or locator.is_disabled():
@@ -593,6 +692,10 @@ class BrowserAutomation:
             self._approved_navigation = False
             self._navigation_count = 0
             self._allowed_domains.clear()
+            self._gfg_mode = False
+            self._gfg_manual_auth_enabled = False
+            self._popup_policy = "close"
+            self._unexpected_popups.clear()
 
     def clear_persistent_profile(self):
         self._assert_owner()

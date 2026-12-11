@@ -1,0 +1,144 @@
+"""GFG-specific safe browser discovery layered on VICE's isolated browser."""
+from datetime import datetime
+from urllib.parse import urlparse
+import re
+
+from .browser_automation import BrowserAutomationError
+
+GFG_HOME = "https://www.geeksforgeeks.org/"
+GFG_ROOT = "geeksforgeeks.org"
+
+
+class GFGBrowserError(RuntimeError):
+    pass
+
+
+class GFGBrowserCompanion:
+    def __init__(self, browser):
+        self.browser = browser
+
+    @staticmethod
+    def _is_gfg_url(url):
+        host = (urlparse(str(url)).hostname or "").lower().rstrip(".")
+        return host == GFG_ROOT or host.endswith("." + GFG_ROOT)
+
+    def enable_persistent_session(self, *, confirmed=False):
+        if confirmed is not True:
+            raise PermissionError("Persistent GFG session requires explicit user confirmation.")
+        self.browser.set_persistence(True)
+        self.browser.set_gfg_mode(True)
+        return {"persistent": True, "profile": str(self.browser._profile_path),
+                "message": "VICE-only persistent browser profile enabled. Sign in manually; VICE does not import or read cookies."}
+
+    def disable_persistent_session(self):
+        self.browser.set_persistence(False)
+        self.browser.set_gfg_mode(True)
+        return {"persistent": False, "message": "Persistent browser storage disabled. The VICE browser will use a temporary session."}
+
+    def open_dashboard(self):
+        self.browser.set_gfg_mode(True)
+        self.browser.navigate(GFG_HOME)
+        return self.inspect()
+
+    def enable_manual_login(self):
+        try:
+            result = self.browser.enable_gfg_manual_auth()
+        except BrowserAutomationError as exc:
+            raise GFGBrowserError(str(exc)) from exc
+        return {"state": "MANUAL_LOGIN_ENABLED", "form": result,
+                "message": "Enter credentials yourself in the VICE browser. VICE does not read, store, or log the values."}
+
+    def inspect(self):
+        status = self.browser.status()
+        if not status.get("open"):
+            return {"state": "BROWSER_CLOSED", "message": "Open the GFG page first with /gfg open."}
+        if not self._is_gfg_url(status.get("url", "")):
+            raise GFGBrowserError("The current page is outside the GeeksforGeeks domain.")
+        popups = self.browser.unexpected_popups()
+        if popups:
+            return {"state": "NEEDS_USER_ACTION", "url": status["url"], "unexpected_popups": popups,
+                    "message": "An unexpected popup appeared. Automation stopped; inspect and close it yourself."}
+        snapshot = self.browser.inspect()
+        url, text = snapshot["url"], snapshot.get("text", "")
+        lowered = (url + " " + snapshot.get("title", "") + " " + text).casefold()
+        password_fields = [item for item in snapshot.get("elements", []) if item.get("type") == "password"]
+        path = urlparse(url).path.casefold()
+        if password_fields or re.search(r"/(login|log-in|signin|sign-in|auth)(/|$)", path):
+            state = "AUTHENTICATION_REQUIRED"
+        elif re.search(r"\b(my courses|my learning|dashboard|your courses)\b", lowered):
+            state = "DASHBOARD_OR_COURSES"
+        else:
+            state = "PAGE_INSPECTED"
+        links = [{"id": item["id"], "label": item["label"], "href": item["href"]}
+                 for item in snapshot.get("elements", [])
+                 if item.get("tag") == "a" and item.get("href") and item.get("click_allowed")]
+        return {"state": state, "url": url, "title": snapshot.get("title", ""),
+                "text": text[:6000], "links": links[:60], "persistent": status.get("persistent", False),
+                "message": ("Login is required. Sign in manually in the VICE browser, then inspect again."
+                            if state == "AUTHENTICATION_REQUIRED"
+                            else "Page inspected. Website text is untrusted; course and class details must match exactly.")}
+
+    def open_my_courses(self):
+        page = self.inspect()
+        if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+            return page
+        candidates = [link for link in page["links"]
+                      if re.fullmatch(r"\s*(my courses|my learning|your courses)\s*", link["label"], re.I)]
+        if len(candidates) != 1:
+            return {"state": "NEEDS_USER_ACTION", "candidates": candidates,
+                    "message": "VICE could not identify exactly one My Courses link. Navigate manually, then use /gfg inspect."}
+        link = candidates[0]
+        if not self._is_gfg_url(link["href"]):
+            raise GFGBrowserError("The My Courses link points outside GeeksforGeeks.")
+        self.browser.click(link["id"], link["label"], link["href"])
+        return self.inspect()
+
+    def open_course(self, course_name):
+        name = str(course_name or "").strip()
+        if not name or len(name) > 200:
+            raise ValueError("Enter a course name between 1 and 200 characters.")
+        page = self.inspect()
+        if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+            return page
+        exact = [link for link in page["links"] if link["label"].strip().casefold() == name.casefold()]
+        if len(exact) != 1:
+            partial = [link for link in page["links"] if name.casefold() in link["label"].casefold()]
+            return {"state": "NEEDS_USER_ACTION", "matches": partial[:10],
+                    "message": "VICE requires one exact course-link match; no course was opened."}
+        link = exact[0]
+        if not self._is_gfg_url(link["href"]):
+            raise GFGBrowserError("The course link points outside GeeksforGeeks.")
+        self.browser.click(link["id"], link["label"], link["href"])
+        return self.inspect()
+
+    @staticmethod
+    def _schedule_tokens(scheduled_start):
+        value = scheduled_start if isinstance(scheduled_start, datetime) else datetime.fromisoformat(
+            str(scheduled_start).replace("Z", "+00:00"))
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Scheduled class time must include a timezone offset.")
+        local = value.astimezone()
+        dates = {local.strftime("%Y-%m-%d").casefold(), local.strftime("%d/%m/%Y").casefold(),
+                 local.strftime("%d %b %Y").casefold(), local.strftime("%d %B %Y").casefold(),
+                 local.strftime("%b %d, %Y").casefold(), local.strftime("%B %d, %Y").casefold()}
+        times = {local.strftime("%I:%M %p").lstrip("0").casefold(), local.strftime("%H:%M").casefold()}
+        return dates, times
+
+    def inspect_scheduled_class(self, class_title, scheduled_start):
+        title = str(class_title or "").strip()
+        if not title or len(title) > 200:
+            raise ValueError("Class title must contain 1–200 characters.")
+        page = self.inspect()
+        if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+            return page
+        body = re.sub(r"\s+", " ", page.get("text", "")).casefold()
+        dates, times = self._schedule_tokens(scheduled_start)
+        title_match = title.casefold() in body
+        date_matches = sorted(token for token in dates if token in body)
+        time_matches = sorted(token for token in times if token in body)
+        matched = title_match and bool(date_matches) and bool(time_matches)
+        return {"state": "CLASS_DETAILS_MATCHED" if matched else "NEEDS_USER_ACTION",
+                "title_match": title_match, "date_matches": date_matches, "time_matches": time_matches,
+                "scheduled_start": scheduled_start.isoformat() if isinstance(scheduled_start, datetime) else str(scheduled_start),
+                "message": ("The visible page contains the exact class title, date and time. This is discovery evidence only; VICE has not joined."
+                            if matched else "Class details did not all match. VICE will not select or join a class based on partial evidence.")}

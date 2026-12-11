@@ -13,6 +13,7 @@ from vice.permission_policy import is_explicitly_requested, requires_confirmatio
 from vice.agent import execute_approved, search_files
 from vice.documents import validate_document_citations
 from vice.browser_automation import BrowserAutomation
+from vice.gfg_browser import GFGBrowserCompanion
 from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, TaskStep,
                                 looks_like_action_request, is_simple_app_launch_request,
@@ -126,6 +127,7 @@ class ViceApp:
             style=self.cfg.get("voice_style", "natural"),
         )
         self.browser = BrowserAutomation()
+        self.gfg_browser = GFGBrowserCompanion(self.browser)
         self.browser_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vice-browser")
         self.desktop_worker = DesktopActionWorker()
         try:
@@ -2789,6 +2791,8 @@ class ViceApp:
         arg = parts[1] if len(parts) > 1 else ""
         if command == "/browser":
             self._browser_command(arg)
+        elif command == "/gfg":
+            self._gfg_command(arg)
         elif command == "/summary":
             summary_args = arg.strip()
             summary_parts = summary_args.split(maxsplit=1)
@@ -4944,6 +4948,60 @@ New in 0.19.0:
         self.status.set("Inspecting isolated browser page…")
         future = self.browser_executor.submit(self.browser.inspect)
         future.add_done_callback(lambda result: self._browser_future_done(result, "inspect"))
+
+
+    def _gfg_command(self, arg):
+        parts = arg.strip().split(maxsplit=1)
+        if not parts:
+            self._append("Vice", "GFG usage: /gfg open | inspect | session on/off | login | courses | course <exact name> | class <title> | <ISO-time-with-offset>")
+            return
+        action = parts[0].lower()
+        value = parts[1].strip() if len(parts) > 1 else ""
+        try:
+            if action == "session":
+                if value.lower() == "on":
+                    approved = messagebox.askyesno(
+                        "Enable GFG browser session",
+                        "Allow VICE to keep a separate GeeksforGeeks sign-in session in its own browser profile?\n\n"
+                        "This does not import Chrome cookies. You must sign in manually. VICE will not read or store your password."
+                    )
+                    if not approved:
+                        self._append("Vice", "Persistent GFG browser session was not enabled.")
+                        return
+                    task = lambda: self.gfg_browser.enable_persistent_session(confirmed=True)
+                elif value.lower() == "off":
+                    task = self.gfg_browser.disable_persistent_session
+                else:
+                    raise ValueError("Use /gfg session on or /gfg session off.")
+            elif action == "open":
+                task = self.gfg_browser.open_dashboard
+            elif action == "inspect":
+                task = self.gfg_browser.inspect
+            elif action == "login":
+                task = self.gfg_browser.enable_manual_login
+            elif action == "courses":
+                task = self.gfg_browser.open_my_courses
+            elif action == "course":
+                if not value:
+                    raise ValueError("Use /gfg course <exact visible course name>.")
+                task = lambda: self.gfg_browser.open_course(value)
+            elif action == "class":
+                if "|" not in value:
+                    raise ValueError("Use /gfg class <exact class title> | <ISO date/time with timezone>.")
+                title, start = [part.strip() for part in value.split("|", 1)]
+                task = lambda: self.gfg_browser.inspect_scheduled_class(title, start)
+            else:
+                raise ValueError("Unknown GFG action. Use /gfg for the command list.")
+            if self.broker.emergency_stopped:
+                self._append("Vice", "Emergency Stop is active. GFG browser action was not started.")
+                return
+            self.busy = True
+            self._set_send_button_state("disabled")
+            self.status.set("GFG browser task running…")
+            future = self.browser_executor.submit(task)
+            future.add_done_callback(lambda result: self._browser_future_done(result, "gfg"))
+        except Exception as exc:
+            self._append("Vice", f"GFG command could not start: {exc}")
 
     def _browser_command(self, arg):
         parts = arg.strip().split(maxsplit=1)
