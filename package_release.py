@@ -39,6 +39,8 @@ REQUIRED = {
     "tests/test_core_audio.py", "tests/test_wakeword.py", "tests/test_asr.py",
     "tests/test_asr_setup.py", "tests/test_vad_setup.py", "tests/test_voice_acceptance.py",
     "tests/test_wakeword_setup.py", "tests/test_dictation.py",
+    "vice/gfg_orchestrator.py", "vice/gfg_scheduler.py",
+    "tests/test_gfg_orchestrator.py", "tests/test_gfg_scheduler.py",
     "android/app/build.gradle.kts",
     "android/app/src/main/java/com/viceai/app/MainActivity.kt",
     "android/app/src/main/java/com/viceai/app/VicePairingClient.kt",
