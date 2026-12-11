@@ -34,6 +34,10 @@ def run(schedule_id):
         except Exception:
             pass
         return True
+    if latest and latest["status"] == "scheduled":
+        # Let Task Scheduler's bounded RestartOnFailure retry after a short delay
+        # if the trigger was dispatched just before the stored instant.
+        return None
     return bool(due)
 
 
@@ -42,11 +46,12 @@ def main():
     parser.add_argument("--schedule-id", type=int, required=True)
     args = parser.parse_args()
     try:
-        run(args.schedule_id)
+        result = run(args.schedule_id)
     except Exception:
-        # The foreground app and normal reminder worker remain the recovery path.
+        # Task Scheduler retries transient failures; the foreground app and normal
+        # reminder worker remain the recovery path if those retries are exhausted.
         return 1
-    return 0
+    return 1 if result is None else 0
 
 
 if __name__ == "__main__":
