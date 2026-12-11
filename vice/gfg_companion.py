@@ -263,6 +263,10 @@ class GFGClassWorkflow:
         self.transition(target, f"Recovery succeeded: {detail}")
         self.recovery_attempts = 0
         self._recovery_return_state = "MONITORING"
+        self._record(
+            "recovery_budget_reset",
+            "Successful recovery reset the bounded retry counter.",
+        )
     def recovery_failed(self, reason):
         if self.state != "RECOVERING" or self.recovery_attempts < 1:
             raise GFGWorkflowError("No recovery attempt is active.")
@@ -338,6 +342,7 @@ class GFGClassWorkflow:
                  "audio_capture_authorized": False, "notes_generated": False,
                  "pdf_generated": False, "cleanup_completed": False}
         attempts = 0
+        recovery_return_state = "MONITORING"
         joined_at, class_ended_at = None, None
         for step in record.get("steps", []):
             if step.get("operation") != "gfg_state":
@@ -348,13 +353,20 @@ class GFGClassWorkflow:
                 continue
             if event.get("event") == "created":
                 metadata = event
+            previous_state = state
             if event.get("state") in STATES:
                 state = event["state"]
+                if state == "RECOVERING" and previous_state in {"MONITORING", "AUDIO_CAPTURE_ACTIVE"}:
+                    recovery_return_state = previous_state
                 if state == "JOIN_VERIFIED":
                     joined_at = event.get("timestamp") or joined_at
                 elif state == "CLASS_ENDED":
                     class_ended_at = event.get("timestamp") or class_ended_at
-            attempts = max(attempts, int(event.get("recovery_attempt", 0) or 0))
+            if "recovery_attempt" in event:
+                try:
+                    attempts = max(0, int(event.get("recovery_attempt") or 0))
+                except (TypeError, ValueError):
+                    pass
             flags["privacy_verified"] |= event.get("event") == "privacy_verified"
             flags["join_verified"] |= event.get("state") == "JOIN_VERIFIED"
             flags["audio_capture_authorized"] |= event.get("state") == "AUDIO_CAPTURE_ACTIVE"
@@ -371,9 +383,7 @@ class GFGClassWorkflow:
             event_writer=event_writer, finish_writer=finish_writer, record_initial=False,
         )
         session.state, session.recovery_attempts = state, attempts
-        session._recovery_return_state = (
-            "AUDIO_CAPTURE_ACTIVE" if flags["audio_capture_authorized"] else "MONITORING"
-        )
+        session._recovery_return_state = recovery_return_state
         session.joined_at, session.class_ended_at = joined_at, class_ended_at
         for key, value in flags.items():
             setattr(session, key, value)

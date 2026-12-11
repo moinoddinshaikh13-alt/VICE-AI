@@ -156,6 +156,63 @@ class GFGClassWorkflowTests(unittest.TestCase):
                 create_run("Python", "Lecture 1", "2026-12-15T12:30:00+00:00")
         conn.close()
 
+    def test_resume_replays_recovery_state_and_resets_retry_budget(self):
+        events = [
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "created", "state": "SCHEDULED", "course_name": "Python",
+                "class_title": "Lecture 1", "scheduled_start": "2026-12-15T12:30:00+00:00",
+                "instance_id": "abc123", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "privacy_verified", "state": "PRIVACY_CHECK", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "transition", "state": "JOIN_VERIFIED", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "transition", "state": "AUDIO_CAPTURE_ACTIVE", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "transition", "state": "MONITORING", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "transition", "state": "RECOVERING", "recovery_attempt": 1})},
+            {"operation": "gfg_state", "result": json.dumps({
+                "event": "recovery_failed", "state": "RECOVERING", "recovery_attempt": 1})},
+        ]
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE task_runs (id INTEGER PRIMARY KEY, status TEXT, updated_at TEXT, source TEXT)")
+        conn.execute("INSERT INTO task_runs VALUES(7,'needs_attention','old','gfg_class')")
+        conn.commit()
+
+        @contextmanager
+        def fake_db():
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        def event_writer(_run_id, operation, _target, _status, result, _error):
+            events.append({"operation": operation, "result": result})
+
+        with patch(
+            "vice.gfg_companion.get_workflow",
+            side_effect=lambda _run_id: {"source": "gfg_class", "steps": events},
+        ), patch("vice.gfg_companion.database._db", fake_db):
+            resumed = GFGClassWorkflow.resume(
+                7, event_writer=event_writer, finish_writer=lambda *_args: None
+            )
+            self.assertEqual(resumed.state, "RECOVERING")
+            self.assertEqual(resumed.recovery_attempts, 1)
+            # Audio had been authorized, but recovery began from MONITORING.
+            self.assertEqual(resumed._recovery_return_state, "MONITORING")
+            resumed.recovery_succeeded("browser/player recovered")
+            self.assertEqual(resumed.state, "MONITORING")
+            self.assertEqual(resumed.recovery_attempts, 0)
+            resumed_again = GFGClassWorkflow.resume(
+                7, event_writer=event_writer, finish_writer=lambda *_args: None
+            )
+        self.assertEqual(resumed_again.state, "MONITORING")
+        self.assertEqual(resumed_again.recovery_attempts, 0)
+        conn.close()
+
     def test_resume_restores_state_and_privacy(self):
         events = [
             {"operation": "gfg_state", "result": json.dumps({
