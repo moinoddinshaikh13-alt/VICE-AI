@@ -14,7 +14,8 @@ class GFGScheduleDatabaseTests(unittest.TestCase):
             with patch("vice.database.database_path", return_value=target), \
                  patch("vice.database.database_encryption_enabled", return_value=False):
                 database.initialize()
-            with sqlite3.connect(target) as db:
+            db = sqlite3.connect(target)
+            try:
                 columns = {
                     row[1] for row in db.execute("PRAGMA table_info(gfg_class_schedules)")
                 }
@@ -35,6 +36,8 @@ class GFGScheduleDatabaseTests(unittest.TestCase):
                 self.assertEqual(
                     db.execute("PRAGMA integrity_check").fetchone()[0], "ok"
                 )
+            finally:
+                db.close()
 
 
 if __name__ == "__main__":
