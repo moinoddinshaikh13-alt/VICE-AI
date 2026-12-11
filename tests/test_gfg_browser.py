@@ -126,6 +126,20 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", scheduled)
         self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
 
+    def test_class_title_matching_rejects_partial_word_matches(self):
+        from datetime import datetime, timezone
+        self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
+        self.browser.unexpected_popups.return_value = []
+        self.browser.inspect.return_value = {
+            "url": "https://www.geeksforgeeks.org/courses/python/", "title": "Python",
+            "text": "Queueing - Live Class on 15 Dec 2026 at 6:00 PM", "elements": [],
+        }
+        result = self.adapter.inspect_scheduled_class(
+            "Queue", datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc)
+        )
+        self.assertFalse(result["title_match"])
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+
     def test_scheduled_class_requires_title_date_and_time(self):
         from datetime import datetime, timezone
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
