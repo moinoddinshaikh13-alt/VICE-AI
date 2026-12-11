@@ -59,6 +59,73 @@ class StreamingChatTests(unittest.TestCase):
         self.assertFalse(payload["think"])
         self.assertEqual(payload["options"]["num_predict"], 512)
 
+    def test_continues_when_ollama_reports_output_length_limit(self):
+        responses = [
+            _FakeResponse([
+                json.dumps({
+                    "message": {"content": "The first part."},
+                    "done": True,
+                    "done_reason": "length",
+                })
+            ]),
+            _FakeResponse([
+                json.dumps({
+                    "message": {"content": " The conclusion."},
+                    "done": True,
+                    "done_reason": "stop",
+                })
+            ]),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain this fully"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(answer, "The first part. The conclusion.")
+        self.assertEqual(chunks, ["The first part.", " The conclusion."])
+        self.assertEqual(post.call_count, 2)
+        continuation_messages = post.call_args_list[1].kwargs["json"]["messages"]
+        self.assertIn(
+            {"role": "assistant", "content": "The first part."},
+            continuation_messages,
+        )
+        self.assertIn("Continue the previous answer", continuation_messages[-1]["content"])
+
+    def test_unterminated_stream_preserves_partial_text_and_marks_it_incomplete(self):
+        response = _FakeResponse([
+            json.dumps({"message": {"content": "Partial answer"}, "done": False})
+        ])
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", return_value=response):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain this"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertTrue(answer.startswith("Partial answer"))
+        self.assertIn("text above is partial", answer)
+        self.assertEqual(chunks[-1], answer[len("Partial answer"):])
+
+    def test_repeated_output_limit_is_bounded_and_marks_partial_answer(self):
+        responses = [
+            _FakeResponse([json.dumps({
+                "message": {"content": part}, "done": True, "done_reason": "length"
+            })])
+            for part in ("Part one.", " Part two.", " Part three.")
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain at length"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(post.call_count, 3)
+        self.assertIn("Part one. Part two. Part three.", answer)
+        self.assertIn("reached the output limit repeatedly", answer)
+
     def test_chat_json_rejects_malformed_and_non_object_model_output(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         for payload in (
