@@ -42,6 +42,7 @@ class GFGLectureTests(unittest.TestCase):
         self.assertEqual(classify_transcript("A queue is defined as FIFO."), "definition")
         self.assertEqual(classify_transcript("For example, enqueue 5."), "example")
         self.assertEqual(classify_transcript("Step 1: initialize the array."), "procedure")
+        self.assertEqual(classify_transcript("A student asked why this is FIFO."), "student_interaction")
         self.assertEqual(classify_transcript("Time complexity = O(n)."), "formula")
         self.assertEqual(classify_transcript(""), "unclear")
 

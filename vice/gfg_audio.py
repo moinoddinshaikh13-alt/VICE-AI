@@ -44,10 +44,14 @@ def list_loopback_speakers(soundcard_module=None):
         speakers = soundcard_module.all_speakers()
     except Exception as exc:
         raise LoopbackUnavailable(f"Could not enumerate Windows output devices: {exc}") from exc
-    return [
-        {"id": str(speaker.id), "name": str(speaker.name), "channels": int(speaker.channels)}
-        for speaker in speakers
-    ]
+    results = []
+    for speaker in speakers:
+        channel_value = speaker.channels
+        channel_count = len(channel_value) if isinstance(channel_value, (list, tuple)) else int(channel_value)
+        results.append({
+            "id": str(speaker.id), "name": str(speaker.name), "channels": channel_count,
+        })
+    return results
 
 
 def _resolve_loopback_microphone(soundcard_module, speaker_id=None):

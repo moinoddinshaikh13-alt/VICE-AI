@@ -23,6 +23,7 @@ _KIND_PATTERNS = (
     ("definition", re.compile(r"\b(is defined as|means|refers to|definition of)\b", re.I)),
     ("example", re.compile(r"\b(for example|for instance|example|suppose|consider)\b", re.I)),
     ("procedure", re.compile(r"\b(algorithm|procedure|step\s*\d+|first,|next,|finally,)\b", re.I)),
+    ("student_interaction", re.compile(r"\b(student asked|student question|question from a student|someone asked|in the chat.*asked)\b", re.I)),
     ("warning", re.compile(r"\b(important|注意|remember|be careful|warning|note that)\b", re.I)),
 )
 _FORMULA = re.compile(r"(=|≤|≥|≠|→|∑|√|\bO\s*\([^)]*\))")
@@ -54,6 +55,7 @@ def build_study_notes(workflow, segments, *, audio_capture_used=True):
         "formula": "Formulas and expressions",
         "example": "Examples",
         "procedure": "Algorithms and procedures",
+        "student_interaction": "Questions and student interactions (speaker not independently identified)",
         "warning": "Important notes and warnings",
         "explanation": "Instructor explanations",
         "unclear": "Unclear audio and items to revisit",
@@ -144,7 +146,7 @@ def save_notes_pdf(notes, destination):
         from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
         from reportlab.lib.units import mm
         from reportlab.platypus import (
-            SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, KeepTogether,
+            SimpleDocTemplate, Paragraph, Spacer, KeepTogether,
         )
     except ImportError as exc:
         raise RuntimeError(
@@ -289,7 +291,6 @@ class GFGLectureAudioSession:
         if chunk is None:
             return None
         if chunk.dropped_before > self._last_drop_count:
-            dropped = chunk.dropped_before - self._last_drop_count
             self.segments.append(TranscriptSegment(
                 start_time=chunk.start_time, end_time=chunk.start_time, text="",
                 kind="unclear",
