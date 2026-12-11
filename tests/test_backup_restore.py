@@ -62,6 +62,7 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertIn("conversations", tables)
         self.assertIn("conversation_summaries", tables)
         self.assertIn("battery_samples", tables)
+        self.assertIn("gfg_class_schedules", tables)
         _validate_backup_database(self.db)
 
     def test_unknown_application_table_is_still_rejected(self):
