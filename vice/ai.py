@@ -200,7 +200,7 @@ class OllamaClient:
                     on_chunk(notice)
                     return "".join(parts) + notice
                 raise OllamaError(
-                    "Ollama ended the stream before returning a completed answer."
+                    "Ollama ended the stream without returning an answer or completion signal."
                 )
 
             if done_reason == "length":
