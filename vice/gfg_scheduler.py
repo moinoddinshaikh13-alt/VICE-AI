@@ -89,7 +89,10 @@ def list_gfg_schedules(limit=30):
 
 
 def cancel_gfg_schedule(schedule_id):
-    now = datetime.now(timezone.utc).isoformat()
+    now_dt = datetime.now(timezone.utc)
+    if start.astimezone(timezone.utc) <= now_dt:
+        raise ValueError("GFG class start must be in the future.")
+    now = now_dt.isoformat()
     with database._db() as db:
         cursor = db.execute(
             """UPDATE gfg_class_schedules
