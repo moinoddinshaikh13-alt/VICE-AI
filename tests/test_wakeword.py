@@ -256,6 +256,12 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
 
 
 class WakeWordResultTests(unittest.TestCase):
+    def test_endpoint_recovery_retries_are_bounded(self):
+        from vice.wakeword import _retry_stream_allowed
+        self.assertTrue(_retry_stream_allowed(1, True))
+        self.assertTrue(_retry_stream_allowed(8, True))
+        self.assertFalse(_retry_stream_allowed(9, True))
+        self.assertFalse(_retry_stream_allowed(1, False))
     def test_detects_confident_exact_wake_word(self):
         self.assertTrue(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.91}]})))
 

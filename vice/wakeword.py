@@ -79,6 +79,10 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
         provider="cpu",
     )
 
+def _retry_stream_allowed(retry_count, monitor_available):
+    """Permit bounded retries only when endpoint-change monitoring is active."""
+    return bool(monitor_available) and int(retry_count) <= 8
+
 
 class WakeWordListener:
     def __init__(self, model_path: str, wake_word: str = "vice", sample_rate: int = 16000,
@@ -283,7 +287,7 @@ class WakeWordListener:
                             device_changed.clear()
                             retry_count = 0
                         retry_count += 1
-                        if monitor is None or (not recovering_endpoint and retry_count > 8):
+                        if not _retry_stream_allowed(retry_count, monitor is not None):
                             if on_error:
                                 on_error(str(exc))
                             break

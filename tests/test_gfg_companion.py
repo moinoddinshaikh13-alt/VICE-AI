@@ -81,10 +81,28 @@ class GFGClassWorkflowTests(unittest.TestCase):
         self.reach_joined()
         self.workflow.begin_monitoring()
         self.assertEqual(self.workflow.start_recovery("temporary freeze"), 1)
+        self.assertEqual(self.workflow.state, "RECOVERING")
         self.workflow.recovery_succeeded("player resumed")
         self.assertEqual(self.workflow.state, "MONITORING")
         self.assertEqual(self.workflow.recovery_attempts, 0)
 
+    def test_audio_capture_recovery_transitions_and_restores_capture_state(self):
+        self.reach_joined()
+        self.workflow.authorize_audio_capture(class_audio_permitted=True, user_opted_in=True)
+        self.assertEqual(self.workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        self.assertEqual(self.workflow.start_recovery("speaker endpoint changed"), 1)
+        self.assertEqual(self.workflow.state, "RECOVERING")
+        self.workflow.recovery_succeeded("loopback stream reopened")
+        self.assertEqual(self.workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        self.assertEqual(self.workflow.recovery_attempts, 0)
+
+    def test_audio_capture_recovery_stops_after_three_failures(self):
+        self.reach_joined()
+        self.workflow.authorize_audio_capture(class_audio_permitted=True, user_opted_in=True)
+        for attempt in (1, 2, 3):
+            self.assertEqual(self.workflow.start_recovery("loopback stream stopped"), attempt)
+            self.workflow.recovery_failed("output device unavailable")
+        self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
     def test_audio_capture_requires_notes_and_pdf_before_completion(self):
         self.reach_joined()
         self.workflow.authorize_audio_capture(class_audio_permitted=True, user_opted_in=True)

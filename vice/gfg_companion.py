@@ -33,7 +33,7 @@ _ALLOWED = {
     "JOIN_VERIFIED": {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "CLASS_ENDED", "CLEANUP"},
     "AUDIO_CAPTURE_ACTIVE": {"MONITORING", "RECOVERING", "CLASS_ENDED", "CLEANUP"},
     "MONITORING": {"RECOVERING", "CLASS_ENDED", "CLEANUP"},
-    "RECOVERING": {"MONITORING"},
+    "RECOVERING": {"MONITORING", "AUDIO_CAPTURE_ACTIVE"}
     "CLASS_ENDED": {"PROCESSING_NOTES", "CLEANUP"},
     "PROCESSING_NOTES": {"PDF_GENERATED", "CLEANUP"},
     "PDF_GENERATED": {"CLEANUP"},
@@ -125,6 +125,7 @@ class GFGClassWorkflow:
         )
         self.state = "SCHEDULED"
         self.recovery_attempts = 0
+        self._recovery_return_state = "MONITORING"
         self.privacy_verified = False
         self.join_verified = False
         self.joined_at = None
@@ -246,7 +247,8 @@ class GFGClassWorkflow:
             self.transition("NEEDS_USER_ACTION", "Three recovery attempts exhausted.")
             return None
         self.recovery_attempts += 1
-        if self.state == "MONITORING":
+        if self.state != "RECOVERING":
+            self._recovery_return_state = self.state
             self.transition("RECOVERING", f"Recovery {self.recovery_attempts}/3: {reason}")
         else:
             self._record("recovery_attempt", f"Recovery {self.recovery_attempts}/3: {_safe_detail(reason)}")
@@ -255,9 +257,12 @@ class GFGClassWorkflow:
     def recovery_succeeded(self, detail=""):
         if self.state != "RECOVERING" or self.recovery_attempts < 1:
             raise GFGWorkflowError("No recovery attempt is active.")
-        self.transition("MONITORING", f"Recovery succeeded: {detail}")
+        target = self._recovery_return_state
+        if target not in {"MONITORING", "AUDIO_CAPTURE_ACTIVE"}:
+            target = "MONITORING"
+        self.transition(target, f"Recovery succeeded: {detail}")
         self.recovery_attempts = 0
-
+        self._recovery_return_state = "MONITORING"
     def recovery_failed(self, reason):
         if self.state != "RECOVERING" or self.recovery_attempts < 1:
             raise GFGWorkflowError("No recovery attempt is active.")
@@ -366,6 +371,9 @@ class GFGClassWorkflow:
             event_writer=event_writer, finish_writer=finish_writer, record_initial=False,
         )
         session.state, session.recovery_attempts = state, attempts
+        session._recovery_return_state = (
+            "AUDIO_CAPTURE_ACTIVE" if flags["audio_capture_authorized"] else "MONITORING"
+        )
         session.joined_at, session.class_ended_at = joined_at, class_ended_at
         for key, value in flags.items():
             setattr(session, key, value)

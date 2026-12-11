@@ -7,6 +7,12 @@ from vice import gfg_audio
 
 
 class LoopbackAudioTests(unittest.TestCase):
+    def test_chunk_timestamps_follow_sample_offsets_not_processing_time(self):
+        from datetime import datetime, timedelta, timezone
+        origin = datetime(2026, 12, 15, 12, 30, tzinfo=timezone.utc)
+        start, end = gfg_audio._chunk_time_range(origin, 160000, 160000)
+        self.assertEqual(start, origin + timedelta(seconds=10))
+        self.assertEqual(end, origin + timedelta(seconds=20))
     def test_capture_requires_both_provider_permission_and_user_opt_in(self):
         with patch.object(gfg_audio.os, "name", "nt"):
             with self.assertRaisesRegex(gfg_audio.LoopbackUnavailable, "both required"):

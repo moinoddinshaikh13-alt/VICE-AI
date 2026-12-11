@@ -104,6 +104,12 @@ def _stereo_to_mono_16khz(audio, *, source_rate=48000):
         mono = np.interp(target_positions, source_positions, mono).astype(np.float32)
     return np.clip(mono, -1.0, 1.0).astype(np.float32, copy=False)
 
+def _chunk_time_range(capture_started_at, emitted_samples, sample_count):
+    """Map sample offsets to stable UTC timestamps independent of processing delay."""
+    start = capture_started_at + timedelta(seconds=int(emitted_samples) / 16000)
+    end = start + timedelta(seconds=int(sample_count) / 16000)
+    return start, end
+
 
 class LoopbackAudioCapture:
     """Capture speaker output into a bounded queue; raw audio is never persisted."""
@@ -169,6 +175,8 @@ class LoopbackAudioCapture:
             frames_per_block = max(480, int(self.source_rate / 10))
             last_device_check = time.monotonic()
             target_chunk_samples = self.chunk_seconds * 16000
+            capture_started_at = datetime.now(timezone.utc)
+            emitted_samples = 0
             pending = []
             pending_samples = 0
             with loopback.recorder(
@@ -203,8 +211,10 @@ class LoopbackAudioCapture:
                         remainder = joined[target_chunk_samples:].copy()
                         pending = [remainder] if remainder.size else []
                         pending_samples = int(remainder.size)
-                        end = datetime.now(timezone.utc)
-                        start = end - timedelta(seconds=self.chunk_seconds)
+                        start, end = _chunk_time_range(
+                            capture_started_at, emitted_samples, len(chunk)
+                        )
+                        emitted_samples += len(chunk)
                         self._enqueue(AudioChunk(
                             samples=chunk, sample_rate=16000,
                             start_time=start.isoformat(), end_time=end.isoformat(),
