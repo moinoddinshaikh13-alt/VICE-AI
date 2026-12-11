@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 
 from .config import load_config
 from .gfg_scheduler import get_gfg_schedule
-from .gfg_scheduler import set_gfg_schedule_state
 from .gfg_wake_tasks import remove_gfg_wake_task
 from .scheduler_worker import queue_due_gfg_classes
 
