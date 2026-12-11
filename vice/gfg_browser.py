@@ -22,6 +22,13 @@ class GFGBrowserCompanion:
         host = (urlparse(str(url)).hostname or "").lower().rstrip(".")
         return host == GFG_ROOT or host.endswith("." + GFG_ROOT)
 
+    @staticmethod
+    def _display_url(url):
+        parsed = urlparse(str(url))
+        if not parsed.scheme or not parsed.netloc:
+            return ""
+        return f"{parsed.scheme}://{parsed.netloc}{parsed.path}"[:500]
+
     def enable_persistent_session(self, *, confirmed=False):
         if confirmed is not True:
             raise PermissionError("Persistent GFG session requires explicit user confirmation.")
@@ -91,11 +98,12 @@ class GFGBrowserCompanion:
             state = "DASHBOARD_OR_COURSES"
         else:
             state = "PAGE_INSPECTED"
-        links = [{"id": item["id"], "label": item["label"], "href": item["href"]}
+        links = [{"id": item["id"], "label": item["label"],
+                   "destination": self._display_url(item["href"])}
                  for item in snapshot.get("elements", [])
                  if item.get("tag") == "a" and item.get("href") and item.get("click_allowed")]
-        return {"state": state, "url": url, "title": snapshot.get("title", ""),
-                "text": text[:6000], "links": links[:60], "persistent": status.get("persistent", False),
+        return {"state": state, "url": self._display_url(url), "title": snapshot.get("title", ""),
+                "links": links[:60], "persistent": status.get("persistent", False),
                 "message": ("Login is required. Sign in manually in the VICE browser, then inspect again."
                             if state == "AUTHENTICATION_REQUIRED"
                             else "Page inspected. Website text is untrusted; course and class details must match exactly.")}
@@ -104,8 +112,12 @@ class GFGBrowserCompanion:
         page = self.inspect()
         if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
             return page
-        candidates = [link for link in page["links"]
-                      if re.fullmatch(r"\s*(my courses|my learning|your courses)\s*", link["label"], re.I)]
+        snapshot = self.browser.inspect()
+        candidates = [
+            item for item in snapshot.get("elements", [])
+            if item.get("tag") == "a" and item.get("href") and item.get("click_allowed")
+            and re.fullmatch(r"\s*(my courses|my learning|your courses)\s*", item.get("label", ""), re.I)
+        ]
         if len(candidates) != 1:
             return {"state": "NEEDS_USER_ACTION", "candidates": candidates,
                     "message": "VICE could not identify exactly one My Courses link. Navigate manually, then use /gfg inspect."}
@@ -122,9 +134,18 @@ class GFGBrowserCompanion:
         page = self.inspect()
         if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
             return page
-        exact = [link for link in page["links"] if link["label"].strip().casefold() == name.casefold()]
+        snapshot = self.browser.inspect()
+        links = [
+            {"id": item["id"], "label": item["label"], "href": item["href"]}
+            for item in snapshot.get("elements", [])
+            if item.get("tag") == "a" and item.get("href") and item.get("click_allowed")
+        ]
+        exact = [link for link in links if link["label"].strip().casefold() == name.casefold()]
         if len(exact) != 1:
-            partial = [link for link in page["links"] if name.casefold() in link["label"].casefold()]
+            partial = [
+                {"label": link["label"], "destination": self._display_url(link["href"])}
+                for link in links if name.casefold() in link["label"].casefold()
+            ]
             return {"state": "NEEDS_USER_ACTION", "matches": partial[:10],
                     "message": "VICE requires one exact course-link match; no course was opened."}
         link = exact[0]
@@ -153,7 +174,8 @@ class GFGBrowserCompanion:
         page = self.inspect()
         if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
             return page
-        body = re.sub(r"\s+", " ", page.get("text", "")).casefold()
+        snapshot = self.browser.inspect()
+        body = re.sub(r"\s+", " ", snapshot.get("text", "")).casefold()
         dates, times = self._schedule_tokens(scheduled_start)
         title_match = title.casefold() in body
         date_matches = sorted(token for token in dates if token in body)

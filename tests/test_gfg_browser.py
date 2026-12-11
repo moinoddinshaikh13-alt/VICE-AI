@@ -53,6 +53,28 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.browser.enable_gfg_manual_auth.assert_called_once_with()
         self.assertEqual(result["state"], "MANUAL_LOGIN_ENABLED")
 
+
+    def test_inspection_redacts_query_strings_and_does_not_return_page_body(self):
+        self.browser.status.return_value = {
+            "open": True, "url": "https://www.geeksforgeeks.org/courses/?token=private",
+            "persistent": True,
+        }
+        self.browser.unexpected_popups.return_value = []
+        self.browser.inspect.return_value = {
+            "url": "https://www.geeksforgeeks.org/courses/?token=private",
+            "title": "Courses", "text": "PRIVATE ACCOUNT DETAILS",
+            "elements": [{
+                "id": "v1", "tag": "a", "label": "Python DSA",
+                "href": "https://www.geeksforgeeks.org/course/python/?session=secret",
+                "click_allowed": True,
+            }],
+        }
+        result = self.adapter.inspect()
+        self.assertNotIn("text", result)
+        self.assertNotIn("PRIVATE ACCOUNT DETAILS", str(result))
+        self.assertEqual(result["url"], "https://www.geeksforgeeks.org/courses/")
+        self.assertEqual(result["links"][0]["destination"], "https://www.geeksforgeeks.org/course/python/")
+
     def test_inspection_stops_on_unexpected_popup(self):
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/", "persistent": True}
         self.browser.unexpected_popups.return_value = [{"url": "https://ads.example/"}]
