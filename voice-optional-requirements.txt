@@ -2,3 +2,5 @@
 # VICE retains PortAudio/Vosk fallbacks if either package is unavailable.
 pycaw==20260927
 sherpa-onnx==2.0.4
+sentencepiece==0.2.3
+pypinyin==0.55.0

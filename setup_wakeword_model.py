@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -29,10 +30,22 @@ REQUIRED_FILES = (
 )
 
 
+def _model_files_ready(model_dir: Path) -> bool:
+    return all((model_dir / name).is_file() for name in REQUIRED_FILES)
+
+
+def _keywords_are_ready(keyword_file: Path) -> bool:
+    try:
+        generated = keyword_file.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return "@VICE" in generated and "@HEY_VICE" in generated
+
+
 def _model_is_ready(model_dir: Path) -> bool:
-    return all((model_dir / name).is_file() for name in REQUIRED_FILES) and (
+    return _model_files_ready(model_dir) and _keywords_are_ready(
         model_dir / "keywords.txt"
-    ).is_file()
+    )
 
 
 def _download(url: str, destination: Path) -> None:
@@ -70,8 +83,10 @@ def _safe_extract(archive_path: Path, destination: Path) -> None:
 
 
 def _generate_keywords(model_dir: Path) -> None:
+    """Regenerate both wake phrases without risking the last usable keyword file."""
     raw_keywords = model_dir / "keywords_raw.txt"
     keyword_file = model_dir / "keywords.txt"
+    temporary_keyword_file = model_dir / "keywords.txt.tmp"
     raw_keywords.write_text(
         "VICE @VICE\nHEY VICE @HEY_VICE\n",
         encoding="utf-8",
@@ -80,63 +95,95 @@ def _generate_keywords(model_dir: Path) -> None:
     if not cli.is_file():
         found = shutil.which("sherpa-onnx-cli") or shutil.which("sherpa-onnx-cli.exe")
         if not found:
-            raise RuntimeError("sherpa-onnx-cli was not installed with sherpa-onnx.")
+            raise RuntimeError(
+                "sherpa-onnx-cli was not installed in this voice environment. "
+                "Install voice-optional-requirements.txt with the VICE Python interpreter."
+            )
         cli = Path(found)
-    subprocess.run(
-        [
-            str(cli),
-            "text2token",
-            "--tokens",
-            str(model_dir / "tokens.txt"),
-            "--tokens-type",
-            "phone+ppinyin",
-            "--lexicon",
-            str(model_dir / "en.phone"),
-            str(raw_keywords),
-            str(keyword_file),
-        ],
-        check=True,
-        timeout=120,
-    )
-    generated = keyword_file.read_text(encoding="utf-8")
-    if "@VICE" not in generated or "@HEY_VICE" not in generated:
-        raise RuntimeError("The generated keyword list does not contain both VICE phrases.")
+    try:
+        subprocess.run(
+            [
+                str(cli), "text2token", "--tokens", str(model_dir / "tokens.txt"),
+                "--tokens-type", "phone+ppinyin", "--lexicon", str(model_dir / "en.phone"),
+                str(raw_keywords), str(temporary_keyword_file),
+            ],
+            check=True, timeout=120,
+        )
+        if not _keywords_are_ready(temporary_keyword_file):
+            raise RuntimeError("The generated keyword list does not contain both VICE phrases.")
+        temporary_keyword_file.replace(keyword_file)
+    finally:
+        temporary_keyword_file.unlink(missing_ok=True)
 
 
 def main() -> int:
     local_app_data = os.environ.get("LOCALAPPDATA")
     root = (
         Path(local_app_data) / "ViceAI" / "models"
-        if local_app_data
-        else Path(__file__).resolve().parent / "models"
+        if local_app_data else Path(__file__).resolve().parent / "models"
     )
     root.mkdir(parents=True, exist_ok=True)
     model_dir = root / MODEL_NAME
-    if _model_is_ready(model_dir):
-        print(f"Sherpa wake-word model already installed: {model_dir}")
-        return 0
 
-    if model_dir.exists():
-        shutil.rmtree(model_dir)
+    # Reuse complete model assets, but explicitly regenerate the configured phrases.
+    if _model_files_ready(model_dir):
+        had_valid_keywords = _keywords_are_ready(model_dir / "keywords.txt")
+        try:
+            _generate_keywords(model_dir)
+            if not _model_is_ready(model_dir):
+                raise RuntimeError("The Sherpa wake-word model failed its final integrity check.")
+            print(f"Sherpa wake-word model verified; VICE and HEY VICE keywords regenerated: {model_dir}")
+            return 0
+        except Exception as exc:
+            if had_valid_keywords:
+                print(f"Keyword regeneration failed; preserving the previously verified model: {exc}", file=sys.stderr)
+                return 0
+            print(f"Sherpa wake-word keyword generation failed: {exc}", file=sys.stderr)
+            return 1
+
     archive_path = root / f"{MODEL_NAME}.tar.bz2"
+    staging_root = Path(tempfile.mkdtemp(prefix=f".{MODEL_NAME}-", dir=root))
+    backup_dir = root / f".{MODEL_NAME}.previous"
+    moved_existing = False
     try:
         print("Downloading the small offline VICE wake-word model...")
         _download(MODEL_URL, archive_path)
         _verify_sha256(archive_path)
-        _safe_extract(archive_path, root)
-        if not all((model_dir / name).is_file() for name in REQUIRED_FILES):
+        _safe_extract(archive_path, staging_root)
+        staged_model_dir = staging_root / MODEL_NAME
+        if not _model_files_ready(staged_model_dir):
             raise RuntimeError("The downloaded archive is missing required ONNX model files.")
-        _generate_keywords(model_dir)
-        if not _model_is_ready(model_dir):
-            raise RuntimeError("The Sherpa wake-word model failed its final integrity check.")
-        print(f"Sherpa wake-word model installed: {model_dir}")
+        _generate_keywords(staged_model_dir)
+        if not _model_is_ready(staged_model_dir):
+            raise RuntimeError("The staged Sherpa wake-word model failed its integrity check.")
+
+        # Replace an incomplete installation only after the staged model is verified.
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+        if model_dir.exists():
+            shutil.move(str(model_dir), str(backup_dir))
+            moved_existing = True
+        try:
+            os.replace(staged_model_dir, model_dir)
+        except Exception:
+            if moved_existing and backup_dir.exists() and not model_dir.exists():
+                shutil.move(str(backup_dir), str(model_dir))
+                moved_existing = False
+            raise
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir, ignore_errors=True)
+        print(f"Sherpa wake-word model installed and verified: {model_dir}")
         return 0
     except Exception as exc:
-        if model_dir.exists():
-            shutil.rmtree(model_dir, ignore_errors=True)
-        print(f"Sherpa wake-word setup failed: {exc}", file=sys.stderr)
+        if moved_existing and backup_dir.exists() and not model_dir.exists():
+            try:
+                shutil.move(str(backup_dir), str(model_dir))
+            except OSError:
+                print(f"WARNING: previous model backup remains at {backup_dir}", file=sys.stderr)
+        print(f"Sherpa wake-word setup failed; existing model data was preserved: {exc}", file=sys.stderr)
         return 1
     finally:
+        shutil.rmtree(staging_root, ignore_errors=True)
         try:
             archive_path.unlink(missing_ok=True)
         except OSError:
