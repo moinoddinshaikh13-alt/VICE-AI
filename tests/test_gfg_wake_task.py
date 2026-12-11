@@ -33,6 +33,19 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
         queue.assert_not_called()
         remove.assert_not_called()
 
+    def test_early_trigger_returns_retry_signal_when_schedule_is_still_scheduled(self):
+        scheduled = {"id": 11, "enabled": True, "status": "scheduled"}
+        with patch("vice.gfg_wake_task.get_gfg_schedule", side_effect=[scheduled, scheduled]), \\
+             patch("vice.gfg_wake_task.load_config", return_value={
+                 "gfg_wake_to_run_enabled": True,
+                 "gfg_class_scheduler_enabled": True,
+             }), \\
+             patch("vice.gfg_wake_task.time.sleep"), \\
+             patch("vice.gfg_wake_task.queue_due_gfg_classes", return_value=[]), \\
+             patch("vice.gfg_wake_task.remove_gfg_wake_task") as remove:
+            self.assertIsNone(run(11))
+        remove.assert_not_called()
+
     def test_cancelled_schedule_removes_its_task_without_loading_config(self):
         cancelled = {"id": 10, "enabled": False, "status": "cancelled"}
         with patch("vice.gfg_wake_task.get_gfg_schedule", return_value=cancelled), \
