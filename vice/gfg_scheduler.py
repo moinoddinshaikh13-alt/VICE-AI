@@ -40,16 +40,24 @@ def schedule_gfg_class(course_name, class_title, scheduled_start):
     start = _parse_start(scheduled_start)
     instance = _instance_id(course, title, start)
     now = datetime.now(timezone.utc).isoformat()
-    with database._db() as db:
-        cursor = db.execute(
-            """INSERT INTO gfg_class_schedules(
-                   instance_id,course_name,class_title,scheduled_start_utc,display_offset,
-                   status,enabled,created_at,updated_at
-               ) VALUES(?,?,?,?,?,'scheduled',1,?,?)""",
-            (instance, course, title, start.astimezone(timezone.utc).isoformat(),
-             start.strftime("%z"), now, now),
-        )
-        return int(cursor.lastrowid)
+    try:
+        with database._db() as db:
+            cursor = db.execute(
+                """INSERT INTO gfg_class_schedules(
+                       instance_id,course_name,class_title,scheduled_start_utc,display_offset,
+                       status,enabled,created_at,updated_at
+                   ) VALUES(?,?,?,?,?,'scheduled',1,?,?)""",
+                (instance, course, title, start.astimezone(timezone.utc).isoformat(),
+                 start.strftime("%z"), now, now),
+            )
+            return int(cursor.lastrowid)
+    except Exception as exc:
+        import sqlite3
+        if isinstance(exc, sqlite3.IntegrityError) and "instance_id" in str(exc):
+            raise DuplicateGFGSchedule(
+                "This exact GFG course, class and start time is already scheduled."
+            ) from exc
+        raise
 
 
 def get_gfg_schedule(schedule_id):
