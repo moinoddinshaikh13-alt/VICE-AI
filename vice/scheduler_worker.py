@@ -11,6 +11,7 @@ import time
 
 from .config import load_config
 from .workflow_store import claim_due_workflows
+from .gfg_scheduler import claim_due_gfg_classes
 from .windows_notifications import show_windows_toast
 
 POLL_SECONDS = 30
@@ -32,6 +33,22 @@ def queue_due_workflows(config=None, *, now=None):
         show_windows_toast(
             "VICE workflow approval needed",
             f"{count} saved workflow(s) are due. Open VICE to review and approve each step.",
+        )
+    return due
+
+
+def queue_due_gfg_classes(config=None, *, now=None):
+    """Queue due GFG reminders and notify the user; never opens or joins a class."""
+    cfg = config if isinstance(config, dict) else load_config()
+    if not cfg.get("gfg_class_scheduler_enabled", False):
+        return []
+    if cfg.get("workflow_scheduler_paused", False):
+        return []
+    due = claim_due_gfg_classes(now=now, limit=MAX_DUE_PER_POLL)
+    if due and cfg.get("windows_notifications_enabled", False):
+        show_windows_toast(
+            "VICE GFG class reminder",
+            f"{len(due)} GeeksforGeeks class(es) are due. Open VICE to prepare and verify the class.",
         )
     return due
 
@@ -87,13 +104,21 @@ def run_forever(*, sleep=time.sleep):
                 cfg = load_config()
             except Exception:
                 cfg = {}
-            if not cfg.get("workflow_scheduler_background_enabled", False):
+            if not (
+                cfg.get("workflow_scheduler_background_enabled", False)
+                or cfg.get("gfg_class_scheduler_enabled", False)
+            ):
                 return
             try:
                 queue_due_workflows(cfg)
             except Exception:
                 # Keep the worker alive; the foreground UI reports detailed
                 # failures when it next checks the persisted approval queue.
+                pass
+            try:
+                queue_due_gfg_classes(cfg)
+            except Exception:
+                # A malformed GFG reminder must not stop generic workflow scheduling.
                 pass
             sleep(POLL_SECONDS)
     finally:
