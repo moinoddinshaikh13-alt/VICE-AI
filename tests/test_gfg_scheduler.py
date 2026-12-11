@@ -55,7 +55,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
 
     def test_duplicate_class_instance_is_rejected_across_offsets(self):
         schedule_gfg_class("Python", "Queues", "2026-12-15T18:00:00+05:30")
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaisesRegex(DuplicateGFGSchedule, "already scheduled"):
             schedule_gfg_class(" python ", " queues ", "2026-12-15T12:30:00+00:00")
 
     def test_schedule_requires_explicit_timezone_and_bounded_names(self):
