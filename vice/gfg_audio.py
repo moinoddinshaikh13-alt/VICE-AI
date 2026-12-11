@@ -63,7 +63,9 @@ def _resolve_loopback_microphone(soundcard_module, speaker_id=None):
                     f"Selected speaker ID matched {len(matches)} output devices; refusing to guess."
                 )
             speaker = matches[0]
-        if int(speaker.channels) < 2:
+        channel_value = speaker.channels
+        channel_count = len(channel_value) if isinstance(channel_value, (list, tuple)) else int(channel_value)
+        if channel_count < 2:
             raise LoopbackUnavailable(
                 "The selected output exposes fewer than two channels; safe stereo loopback is unavailable."
             )
@@ -129,6 +131,7 @@ class LoopbackAudioCapture:
         self._error = None
         self._dropped = 0
         self._started = False
+        self._active_speaker_id = None
         self.speaker_name = ""
 
     @property
@@ -136,9 +139,11 @@ class LoopbackAudioCapture:
         return self._dropped
 
     def start(self):
-        if self._started:
-            return
+        if self._started or self._thread is not None:
+            raise LoopbackUnavailable("Create a new loopback capture instance for each capture/recovery attempt.")
         self._started = True
+        self._stop.clear()
+        self._error = None
         self._thread = threading.Thread(
             target=self._capture_worker, name="VICE-GFG-Loopback", daemon=True
         )
@@ -154,9 +159,11 @@ class LoopbackAudioCapture:
                 ) from exc
             speaker, loopback = _resolve_loopback_microphone(soundcard, self.speaker_id)
             self.speaker_name = str(speaker.name)
+            self._active_speaker_id = str(speaker.id)
             if self._stop.is_set():
                 return
             frames_per_block = max(480, int(self.source_rate / 10))
+            last_device_check = time.monotonic()
             target_chunk_samples = self.chunk_seconds * 16000
             pending = []
             pending_samples = 0
@@ -165,6 +172,20 @@ class LoopbackAudioCapture:
                 blocksize=frames_per_block,
             ) as recorder:
                 while not self._stop.is_set():
+                    if time.monotonic() - last_device_check >= 5.0:
+                        last_device_check = time.monotonic()
+                        if self.speaker_id is None:
+                            current_default = soundcard.default_speaker()
+                            if str(current_default.id) != self._active_speaker_id:
+                                raise LoopbackDeviceChanged(
+                                    "Windows' default output device changed during lecture capture."
+                                )
+                        else:
+                            available_ids = {str(item.id) for item in soundcard.all_speakers()}
+                            if self._active_speaker_id not in available_ids:
+                                raise LoopbackDeviceChanged(
+                                    "The selected output device was disconnected during lecture capture."
+                                )
                     block = recorder.record(numframes=frames_per_block)
                     converted = _stereo_to_mono_16khz(block, source_rate=self.source_rate)
                     if converted.size == 0:
