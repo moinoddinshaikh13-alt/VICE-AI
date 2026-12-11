@@ -4580,7 +4580,12 @@ New in 0.19.0:
         if self.broker.emergency_stopped:
             self._append("Vice", "Emergency stop is active. Resume before proposing actions.")
             return False
-        apps = getattr(self, "discovered_apps", None) or discover_applications()
+        try:
+            apps = getattr(self, "discovered_apps", None) or discover_applications()
+        except Exception as exc:
+            self._last_action_error = f"Application discovery failed: {exc}"
+            self._append("Vice", f"Cannot inspect installed applications: {exc}")
+            return False
         self.discovered_apps = apps
         key = app.strip().lower()
         if key not in apps:

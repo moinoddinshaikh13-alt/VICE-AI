@@ -41,14 +41,21 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         verified = verify_process_launch(process)
         if verified is True:
             message = f"Application launch verified at process level: {proposal.target}"
+            event = "executed"
         elif verified is False:
-            raise RuntimeError(f"Application process exited immediately: {proposal.target}")
+            message = (
+                f"The launcher process exited before VICE could verify it: {proposal.target}. "
+                "It may have handed the request to an existing application process; "
+                "VICE cannot confirm whether the application window appeared."
+            )
+            event = "unverified"
         else:
             message = (
                 f"Windows accepted the launch request for {proposal.target}; "
                 "VICE cannot independently confirm that its window appeared."
             )
-        database.log_event(proposal.action_id, "executed", message)
+            event = "unverified"
+        database.log_event(proposal.action_id, event, message)
         return message
 
     if proposal.operation == "read_file":

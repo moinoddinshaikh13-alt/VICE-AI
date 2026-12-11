@@ -48,13 +48,18 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual([item["content"][0] for item in result], ["b", "c"])
         self.assertLessEqual(sum(len(item["content"]) for item in result), 2400)
 
-    def test_truncates_only_an_oversized_newest_message(self):
+    def test_oversized_newest_message_preserves_both_ends_and_marks_omission(self):
+        original = "BEGIN" + ("m" * 2992) + "END"
         result = trim_conversation_history(
-            [{"role": "user", "content": "x" * 3000}],
+            [{"role": "user", "content": original}],
             max_chars=2000,
         )
+        content = result[0]["content"]
         self.assertEqual(len(result), 1)
-        self.assertEqual(len(result[0]["content"]), 2000)
+        self.assertEqual(len(content), 2000)
+        self.assertTrue(content.startswith("BEGIN"))
+        self.assertTrue(content.endswith("END"))
+        self.assertIn("[... middle omitted due to context limit ...]", content)
 
     def test_caps_message_count(self):
         messages = [{"role": "user", "content": str(index)} for index in range(8)]

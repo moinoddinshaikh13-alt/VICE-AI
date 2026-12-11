@@ -108,23 +108,27 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(self.proposal())
         self.assertIn("cannot independently confirm", result)
         self.assertNotIn("launch verified", result.lower())
-        log_event.assert_called_once()
+        log_event.assert_called_once_with("launch-test", "unverified", result)
 
     def test_spawned_process_survival_is_reported_as_process_level_only(self):
         process = object()
         with patch("vice.agent.launch_application", return_value=process), patch(
             "vice.agent.verify_process_launch", return_value=True
-        ), patch("vice.database.log_event"):
+        ), patch("vice.database.log_event") as log_event:
             result = execute_approved(self.proposal())
         self.assertIn("verified at process level", result)
         self.assertNotIn("window appeared", result.lower())
+        log_event.assert_called_once_with("launch-test", "executed", result)
 
-    def test_early_process_exit_is_reported_as_failure(self):
+    def test_early_launcher_exit_is_reported_as_unverified_handoff(self):
         with patch("vice.agent.launch_application", return_value=object()), patch(
             "vice.agent.verify_process_launch", return_value=False
-        ), patch("vice.database.log_event"):
-            with self.assertRaisesRegex(RuntimeError, "exited immediately"):
-                execute_approved(self.proposal())
+        ), patch("vice.database.log_event") as log_event:
+            result = execute_approved(self.proposal())
+        self.assertIn("exited before VICE could verify", result)
+        self.assertIn("may have handed the request", result)
+        self.assertIn("cannot confirm whether the application window appeared", result)
+        log_event.assert_called_once_with("launch-test", "unverified", result)
 
 
 class DesktopApprovalIdentityTests(unittest.TestCase):

@@ -44,7 +44,7 @@ def sanitize_conversation_summary(value):
 
 
 def trim_conversation_history(messages, max_chars: int = 24000, max_messages: int = 24):
-    """Keep the newest complete messages within a conservative character budget."""
+    """Keep recent messages within budget; mark the omitted middle of an oversized newest message."""
     budget = _bounded_int(max_chars, 24000, 2000, 100000)
     count = _bounded_int(max_messages, 24, 2, 100)
 
@@ -60,7 +60,16 @@ def trim_conversation_history(messages, max_chars: int = 24000, max_messages: in
             break
         if len(content) > remaining:
             if not selected:
-                content = content[:remaining]
+                marker = "\n[... middle omitted due to context limit ...]\n"
+                if remaining <= len(marker):
+                    content = content[:remaining]
+                else:
+                    available = remaining - len(marker)
+                    head_size = (available + 1) // 2
+                    tail_size = available - head_size
+                    content = content[:head_size] + marker + (
+                        content[-tail_size:] if tail_size else ""
+                    )
             else:
                 break
         item = dict(message)
