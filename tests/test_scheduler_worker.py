@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from vice.scheduler_worker import queue_due_workflows
+from vice.scheduler_worker import queue_due_workflows, queue_due_gfg_classes
 
 
 class BackgroundWorkflowSchedulerTests(unittest.TestCase):
@@ -75,6 +75,53 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
              patch("vice.scheduler_worker.queue_due_workflows") as queue:
             run_forever(sleep=lambda _seconds: None)
         queue.assert_called_once_with(configs[0])
+        kernel32.CloseHandle.assert_called_once_with(7)
+
+    def test_gfg_scheduler_disabled_does_not_claim_classes(self):
+        with patch("vice.scheduler_worker.claim_due_gfg_classes") as claim, \
+             patch("vice.scheduler_worker.show_windows_toast") as toast:
+            self.assertEqual(queue_due_gfg_classes({
+                "gfg_class_scheduler_enabled": False,
+            }), [])
+        claim.assert_not_called()
+        toast.assert_not_called()
+
+    def test_gfg_due_reminder_is_generic_and_never_exposes_course_details(self):
+        due = [{
+            "id": 5, "course_name": "Private Course", "class_title": "Secret Class",
+            "scheduled_start_utc": "2026-12-15T12:30:00+00:00",
+        }]
+        with patch("vice.scheduler_worker.claim_due_gfg_classes", return_value=due) as claim, \
+             patch("vice.scheduler_worker.show_windows_toast", return_value=True) as toast:
+            result = queue_due_gfg_classes({
+                "gfg_class_scheduler_enabled": True,
+                "workflow_scheduler_paused": False,
+                "windows_notifications_enabled": True,
+            })
+        self.assertEqual(result, due)
+        claim.assert_called_once()
+        title, message = toast.call_args.args
+        self.assertEqual(title, "VICE GFG class reminder")
+        self.assertIn("1 GeeksforGeeks class(es) are due", message)
+        self.assertNotIn("Private Course", message)
+        self.assertNotIn("Secret Class", message)
+
+    def test_worker_stays_running_for_gfg_scheduler_without_generic_scheduler(self):
+        from vice.scheduler_worker import run_forever
+        kernel32 = Mock()
+        lock = (kernel32, 7)
+        configs = [
+            {"workflow_scheduler_background_enabled": False, "gfg_class_scheduler_enabled": True},
+            {"workflow_scheduler_background_enabled": False, "gfg_class_scheduler_enabled": False},
+        ]
+        with patch("vice.scheduler_worker.sys.platform", "win32"), \
+             patch("vice.scheduler_worker._acquire_single_instance_lock", return_value=lock), \
+             patch("vice.scheduler_worker.load_config", side_effect=configs), \
+             patch("vice.scheduler_worker.queue_due_workflows") as queue_workflows, \
+             patch("vice.scheduler_worker.queue_due_gfg_classes") as queue_gfg:
+            run_forever(sleep=lambda _seconds: None)
+        queue_workflows.assert_called_once_with(configs[0])
+        queue_gfg.assert_called_once_with(configs[0])
         kernel32.CloseHandle.assert_called_once_with(7)
 
     def test_existing_windows_mutex_is_closed_and_second_worker_exits(self):
