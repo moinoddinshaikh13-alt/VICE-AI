@@ -96,7 +96,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
             result = queue_due_gfg_classes({
                 "gfg_class_scheduler_enabled": True,
                 "workflow_scheduler_paused": False,
-                "windows_notifications_enabled": True,
+                "windows_notifications_enabled": False,
             })
         self.assertEqual(result, due)
         claim.assert_called_once()
