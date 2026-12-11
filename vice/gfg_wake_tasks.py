@@ -166,7 +166,10 @@ def remove_gfg_wake_task(schedule_id):
         timeout=30, shell=False,
     )
     if query.returncode != 0:
-        return False
+        detail = (query.stdout + " " + query.stderr).casefold()
+        if any(marker in detail for marker in ("cannot find", "does not exist", "not found")):
+            return False
+        raise RuntimeError("Windows could not verify removal of the GFG wake task.")
     raise RuntimeError("Windows could not remove the GFG wake task.")
 
 
