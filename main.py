@@ -16,6 +16,9 @@ from vice.browser_automation import BrowserAutomation
 from vice.gfg_browser import GFGBrowserCompanion
 from vice.gfg_orchestrator import prepare_scheduled_class
 from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
+from vice.gfg_wake_tasks import (enable_all_gfg_wake_tasks, disable_all_gfg_wake_tasks,
+                                 register_gfg_wake_task, remove_gfg_wake_task,
+                                 gfg_wake_task_status)
 from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, TaskStep,
                                 looks_like_action_request, is_simple_app_launch_request,
@@ -4961,7 +4964,7 @@ New in 0.19.0:
                 "GFG usage: /gfg open | inspect | session on/off | login | courses | "
                 "course <exact name> | class <title> | <ISO time> | "
                 "schedule <course> | <class title> | <ISO time with offset> | "
-                "scheduled | prepare <schedule id> | cancel <schedule id>"
+                "scheduled | prepare <schedule id> | cancel <schedule id> | wake on/off/status"
             )
             return
         action = parts[0].lower()
@@ -4974,6 +4977,17 @@ New in 0.19.0:
                         "Use /gfg schedule <course> | <class title> | <ISO date/time with timezone offset>."
                     )
                 schedule_id = schedule_gfg_class(fields[0], fields[1], fields[2])
+                wake_message = ""
+                if self.cfg.get("gfg_wake_to_run_enabled", False):
+                    try:
+                        saved = next(item for item in list_gfg_schedules(100) if item["id"] == schedule_id)
+                        register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
+                        wake_message = " Windows WakeToRun task registered."
+                    except Exception as wake_exc:
+                        wake_message = (
+                            " WakeToRun task registration failed; ordinary reminders remain available "
+                            f"({type(wake_exc).__name__})."
+                        )
                 reminder_message = "The class schedule is saved. Enable background GFG reminders? VICE will only notify you; it will not wake the PC, open the class, join, or record."
                 if self.cfg.get("gfg_class_scheduler_enabled", False):
                     enabled_message = "Background GFG reminders are already enabled."
@@ -4995,7 +5009,7 @@ New in 0.19.0:
                 self._append(
                     "Vice",
                     f"GFG class schedule #{schedule_id} saved for {fields[1]} "
-                    f"({fields[2]}). {enabled_message}"
+                    f"({fields[2]}). {enabled_message}{wake_message}"
                 )
                 return
             if action == "scheduled":
@@ -5018,8 +5032,83 @@ New in 0.19.0:
                 if not cancel_gfg_schedule(schedule_id):
                     self._append("Vice", "That GFG schedule could not be cancelled; it may already be active or terminal.")
                 else:
+                    try:
+                        remove_gfg_wake_task(schedule_id)
+                    except Exception:
+                        pass
                     self._append("Vice", f"GFG class reminder #{schedule_id} cancelled.")
                 return
+            if action == "wake":
+                mode = value.lower()
+                if mode == "on":
+                    if self.cfg.get("gfg_wake_to_run_enabled", False):
+                        self._append("Vice", "Windows WakeToRun is already enabled. Use /gfg wake status.")
+                        return
+                    approved = messagebox.askyesno(
+                        "Enable Windows WakeToRun",
+                        "Allow VICE to register one Windows Task Scheduler wake task for each saved future GFG class?\n\n"
+                        "Tasks run as your current Windows user with least privilege. They wake only when Windows, "
+                        "firmware and power settings permit. They only show reminders; they never join or record. "
+                        "They cannot power on a fully shut-down PC."
+                    )
+                    if not approved:
+                        self._append("Vice", "Windows WakeToRun was not enabled.")
+                        return
+                    schedules = list_gfg_schedules(100)
+                    created = enable_all_gfg_wake_tasks(schedules)
+                    try:
+                        save_config_updates({
+                            "gfg_class_scheduler_enabled": True,
+                            "gfg_wake_to_run_enabled": True,
+                        })
+                    except Exception:
+                        for task_id in reversed(created):
+                            try:
+                                remove_gfg_wake_task(task_id)
+                            except Exception:
+                                pass
+                        raise
+                    self.cfg["gfg_class_scheduler_enabled"] = True
+                    self.cfg["gfg_wake_to_run_enabled"] = True
+                    try:
+                        if (self.background_scheduler_process is None
+                                or self.background_scheduler_process.poll() is not None):
+                            self.background_scheduler_process = start_scheduler_worker()
+                    except Exception:
+                        pass
+                    self._append(
+                        "Vice",
+                        f"Windows WakeToRun enabled. Registered {len(created)} future class task(s). "
+                        "New GFG schedules will also receive a wake task."
+                    )
+                    return
+                if mode == "off":
+                    disable_all_gfg_wake_tasks(list_gfg_schedules(100))
+                    save_config_updates({"gfg_wake_to_run_enabled": False})
+                    self.cfg["gfg_wake_to_run_enabled"] = False
+                    self._append(
+                        "Vice",
+                        "Windows WakeToRun disabled and VICE wake tasks removed. "
+                        "Ordinary GFG reminders remain enabled if previously opted in."
+                    )
+                    return
+                if mode == "status":
+                    states = []
+                    for item in list_gfg_schedules(100):
+                        if item["status"] != "scheduled" or not item["enabled"]:
+                            continue
+                        try:
+                            registered = gfg_wake_task_status(item["id"])["registered"]
+                        except Exception:
+                            registered = False
+                        states.append(f"#{item['id']}: " + ("wake task registered" if registered else "no wake task"))
+                    summary = "\n".join(states) if states else "No future enabled class schedules."
+                    self._append(
+                        "Vice",
+                        f"Windows WakeToRun: {'enabled' if self.cfg.get('gfg_wake_to_run_enabled', False) else 'disabled'}\n{summary}"
+                    )
+                    return
+                raise ValueError("Use /gfg wake on, /gfg wake off, or /gfg wake status.")
             if action == "prepare":
                 schedule_id = int(value)
                 if self.broker.emergency_stopped:
