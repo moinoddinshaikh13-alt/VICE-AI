@@ -167,6 +167,24 @@ def initialize():
         );
         CREATE INDEX IF NOT EXISTS idx_workflow_definitions_due
             ON workflow_definitions(enabled, pending_approval, next_run_at);
+        CREATE TABLE IF NOT EXISTS gfg_class_schedules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            instance_id TEXT NOT NULL UNIQUE CHECK(length(instance_id) = 24),
+            course_name TEXT NOT NULL CHECK(length(course_name) BETWEEN 1 AND 200),
+            class_title TEXT NOT NULL CHECK(length(class_title) BETWEEN 1 AND 200),
+            scheduled_start_utc TEXT NOT NULL,
+            display_offset TEXT NOT NULL CHECK(length(display_offset) = 5),
+            status TEXT NOT NULL CHECK(status IN (
+                'scheduled','due','preparing','class_found','needs_user_action',
+                'completed','failed','cancelled'
+            )),
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+            workflow_run_id INTEGER REFERENCES task_runs(id) ON DELETE SET NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_gfg_class_schedules_due
+            ON gfg_class_schedules(enabled, status, scheduled_start_utc);
         """)
         summary_columns = {row[1] for row in db.execute("PRAGMA table_info(conversation_summaries)").fetchall()}
         if "user_edited" not in summary_columns:
