@@ -39,5 +39,6 @@
   "workflow_scheduler_enabled": false,
   "workflow_scheduler_paused": false,
   "workflow_scheduler_background_enabled": false,
-  "gfg_class_scheduler_enabled": false
+  "gfg_class_scheduler_enabled": false,
+  "gfg_wake_to_run_enabled": false
 }
