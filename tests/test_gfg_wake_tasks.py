@@ -52,6 +52,14 @@ class GFGWakeTaskTests(unittest.TestCase):
             root.findtext("t:Settings/t:DisallowStartIfOnBatteries", namespaces=ns),
             "false",
         )
+        self.assertEqual(
+            root.findtext("t:Settings/t:RestartOnFailure/t:Interval", namespaces=ns),
+            "PT1M",
+        )
+        self.assertEqual(
+            root.findtext("t:Settings/t:RestartOnFailure/t:Count", namespaces=ns),
+            "3",
+        )
         self.assertIn(
             "vice.gfg_wake_task",
             root.findtext("t:Actions/t:Exec/t:Arguments", namespaces=ns),
