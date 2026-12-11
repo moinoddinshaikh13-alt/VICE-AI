@@ -31,6 +31,28 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.browser.navigate.assert_called_once_with("https://www.geeksforgeeks.org/")
         self.assertEqual(result["state"], "PAGE_INSPECTED")
 
+
+    def test_manual_login_opens_one_exact_same_site_signin_link(self):
+        self.browser.status.return_value = {
+            "open": True, "url": "https://www.geeksforgeeks.org/", "persistent": True,
+        }
+        self.browser.inspect.side_effect = [
+            {"url": "https://www.geeksforgeeks.org/", "title": "Home", "text": "",
+             "elements": [{"id": "v3", "tag": "a", "label": "Sign in",
+                           "href": "https://www.geeksforgeeks.org/login/",
+                           "click_allowed": False}]},
+            {"url": "https://www.geeksforgeeks.org/login/", "title": "Login", "text": "Sign in",
+             "elements": [{"id": "v1", "type": "password"}]},
+        ]
+        self.browser.enable_gfg_manual_auth.return_value = {
+            "host": "www.geeksforgeeks.org", "path": "/login/",
+            "credentials_read_by_vice": False,
+        }
+        result = self.adapter.enable_manual_login()
+        self.browser.navigate.assert_called_once_with("https://www.geeksforgeeks.org/login/")
+        self.browser.enable_gfg_manual_auth.assert_called_once_with()
+        self.assertEqual(result["state"], "MANUAL_LOGIN_ENABLED")
+
     def test_inspection_stops_on_unexpected_popup(self):
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/", "persistent": True}
         self.browser.unexpected_popups.return_value = [{"url": "https://ads.example/"}]

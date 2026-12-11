@@ -50,7 +50,7 @@ class GFGBrowserCompanion:
             candidates = [
                 item for item in snapshot.get("elements", [])
                 if item.get("tag") == "a" and item.get("href")
-                and re.fullmatch(r"\\s*(log ?in|sign ?in)\\s*", item.get("label", ""), re.I)
+                and re.fullmatch(r"\s*(log ?in|sign ?in)\s*", item.get("label", ""), re.I)
                 and self._is_gfg_url(item["href"])
             ]
             if len(candidates) != 1:
