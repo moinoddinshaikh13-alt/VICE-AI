@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone, timedelta
 from unittest.mock import patch
 
-from vice.gfg_scheduler import (
+from vice.gfg_scheduler import DuplicateGFGSchedule, (
     schedule_gfg_class, get_gfg_schedule, list_gfg_schedules,
     cancel_gfg_schedule, claim_due_gfg_classes, set_gfg_schedule_state,
 )
