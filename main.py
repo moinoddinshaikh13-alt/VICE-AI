@@ -4343,6 +4343,9 @@ New in 0.19.0:
                 on_reconnecting=lambda error: self.root.after(
                     0, self._wakeword_reconnecting, listener, error
                 ),
+                on_detector=lambda mode: self.root.after(
+                    0, self._wakeword_detector_status, listener, mode
+                ),
             )
             self.wake_listener = listener
             self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
@@ -4360,6 +4363,12 @@ New in 0.19.0:
             if hasattr(self, "wake_badge_var"):
                 self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
             self._append("Vice", f"Cannot enable wake word: {exc}")
+
+    def _wakeword_detector_status(self, listener, mode):
+        """Expose the detector that actually opened the microphone stream."""
+        if self.wake_listener is not listener or not self.wake_enabled:
+            return
+        self.voice_status_var.set(f"Wake-word engine: {mode}")
 
     def _wakeword_ready(self, listener):
         if self.wake_listener is not listener or not self.wake_enabled:

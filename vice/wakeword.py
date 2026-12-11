@@ -95,7 +95,7 @@ class WakeWordListener:
         if self.wake_word != "vice":
             raise ValueError("VICE wake phrase is fixed to 'vice' in this release.")
 
-    def start(self, on_wake, on_error=None, on_ready=None, on_reconnecting=None):
+    def start(self, on_wake, on_error=None, on_ready=None, on_reconnecting=None, on_detector=None):
         if self._thread and self._thread.is_alive():
             return
         # The official small-en-us-0.15 model does not ship graph/words.txt.
@@ -212,6 +212,8 @@ class WakeWordListener:
                             retry_count = 0
                             recovering_endpoint = False
                             self.listening = True
+                            if on_detector:
+                                on_detector("Sherpa ONNX KWS" if detector_mode == "sherpa" else "Vosk fallback")
                             if on_ready:
                                 on_ready()
                             partial_candidate = ""

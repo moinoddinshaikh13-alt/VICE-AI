@@ -97,6 +97,7 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
             woke = threading.Event()
             ready = threading.Event()
             errors = []
+            detector_modes = []
             listener = WakeWordListener(
                 str(Path(root) / "missing-vosk"),
                 keyword_model_path=str(model),
@@ -114,11 +115,13 @@ class SherpaWakeWordRuntimeTests(unittest.TestCase):
                         woke.set,
                         on_error=errors.append,
                         on_ready=ready.set,
+                        on_detector=detector_modes.append,
                     )
                     self.assertTrue(
                         ready.wait(3),
                         f"Wake-word listener did not become ready; errors: {errors!r}",
                     )
+                    self.assertEqual(detector_modes, ["Sherpa ONNX KWS"])
                     self.assertTrue(
                         woke.wait(3),
                         f"Sherpa listener became ready but did not detect the fake wake word; errors: {errors!r}",
