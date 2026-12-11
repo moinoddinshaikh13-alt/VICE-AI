@@ -5011,7 +5011,7 @@ New in 0.19.0:
                         f"{item['class_title']} | {due} | offset {item['display_offset']}"
                     )
                 lines.append("Use /gfg prepare ID to verify a class or /gfg cancel ID to cancel its reminder.")
-                self._append("Vice", "\\n".join(lines))
+                self._append("Vice", "\n".join(lines))
                 return
             if action == "cancel":
                 schedule_id = int(value)
@@ -5038,7 +5038,7 @@ New in 0.19.0:
                 if value.lower() == "on":
                     approved = messagebox.askyesno(
                         "Enable GFG browser session",
-                        "Allow VICE to keep a separate GeeksforGeeks sign-in session in its own browser profile?\\n\\n"
+                        "Allow VICE to keep a separate GeeksforGeeks sign-in session in its own browser profile?\n\n"
                         "This does not import Chrome cookies. You must sign in manually. VICE will not read or store your password."
                     )
                     if not approved:
