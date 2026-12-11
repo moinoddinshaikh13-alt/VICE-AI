@@ -80,7 +80,7 @@ def get_gfg_schedule(schedule_id):
 
 
 def list_gfg_schedules(limit=30):
-    count = max(1, min(int(limit), 100))
+    count = max(1, min(int(limit), 1000))
     with database._db() as db:
         ids = [row[0] for row in db.execute(
             "SELECT id FROM gfg_class_schedules ORDER BY scheduled_start_utc,id LIMIT ?",
