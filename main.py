@@ -4981,7 +4981,8 @@ New in 0.19.0:
                     save_config_updates({"gfg_class_scheduler_enabled": True})
                     self.cfg["gfg_class_scheduler_enabled"] = True
                     try:
-                        if self.background_scheduler_process is None:
+                        if (self.background_scheduler_process is None
+                                or self.background_scheduler_process.poll() is not None):
                             self.background_scheduler_process = start_scheduler_worker()
                         enabled_message = "Background GFG reminders enabled."
                     except Exception as exc:
