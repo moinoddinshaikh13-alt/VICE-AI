@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 
 from .config import ROOT
 
-TASK_PREFIX = r"\\VICE AI GFG Class "
+TASK_PREFIX = r"\VICE AI GFG Class "
 _NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
 ET.register_namespace("", _NS)
 
@@ -56,7 +56,7 @@ def _current_user_sid():
     if not rows or len(rows[0]) < 2:
         raise RuntimeError("Could not identify the current Windows user SID.")
     sid = rows[0][-1].strip()
-    if not re.fullmatch(r"S-\\d-\\d+(?:-\\d+)+", sid):
+    if not re.fullmatch(r"S-\d-\d+(?:-\d+)+", sid):
         raise RuntimeError("Windows returned an invalid current-user SID.")
     return sid
 
@@ -75,7 +75,7 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
     """Return a deterministic Task Scheduler XML document for one saved class."""
     _windows_only()
     sid = user_sid or _current_user_sid()
-    if not re.fullmatch(r"S-\\d-\\d+(?:-\\d+)+", str(sid)):
+    if not re.fullmatch(r"S-\d-\d+(?:-\d+)+", str(sid)):
         raise ValueError("A valid Windows user SID is required.")
     python = Path(__import__("sys").executable).absolute()
     pythonw = python.with_name("pythonw.exe")
