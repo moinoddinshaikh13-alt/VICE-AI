@@ -54,6 +54,17 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Audit events for proposed, approved, rejected, completed and failed actions.
 - Unit tests for policy/approval primitives.
 
+## GeeksforGeeks class reminders and Windows WakeToRun
+
+GFG class schedules are one-time, timezone-aware records. After saving a class with `/gfg schedule COURSE | CLASS TITLE | ISO-8601-TIME-WITH-OFFSET`, ordinary background reminders can be enabled separately. Windows wake scheduling is a second, explicit opt-in:
+
+- `/gfg wake on` asks for confirmation and registers one per-class Windows Task Scheduler task for each saved future class.
+- `/gfg wake status` reports whether WakeToRun is enabled and which future class tasks are registered.
+- `/gfg wake off` removes VICE's GFG wake tasks and disables WakeToRun. Ordinary reminders are left unchanged.
+- `/gfg scheduled` lists saved classes; `/gfg cancel ID` cancels a class and removes its associated wake task.
+
+Each task uses the current Windows user's interactive token at least privilege. It only queues a reminder; it does not open the browser, join a class, activate camera/microphone, or record. WakeToRun is not a promise that the PC will power on: Windows wake timers, device firmware, Modern Standby/S3 support, AC/battery state and power policy all affect whether a sleeping/hibernating PC can wake. A fully shut-down PC cannot be powered on by this feature. The screen may remain off after Windows wakes. VICE does not silently change system-wide power settings. Keep the user session signed in for the interactive-token task to run.
+
 ## Important limitations
 - VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
