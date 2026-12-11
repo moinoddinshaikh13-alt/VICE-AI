@@ -15,7 +15,7 @@ from vice.documents import validate_document_citations
 from vice.browser_automation import BrowserAutomation
 from vice.gfg_browser import GFGBrowserCompanion
 from vice.gfg_orchestrator import prepare_scheduled_class
-from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
+from vice.gfg_scheduler import schedule_gfg_class, get_gfg_schedule, list_gfg_schedules, cancel_gfg_schedule
 from vice.gfg_wake_tasks import (enable_all_gfg_wake_tasks, disable_all_gfg_wake_tasks,
                                  register_gfg_wake_task, remove_gfg_wake_task,
                                  gfg_wake_task_status)
@@ -4980,7 +4980,9 @@ New in 0.19.0:
                 wake_message = ""
                 if self.cfg.get("gfg_wake_to_run_enabled", False):
                     try:
-                        saved = next(item for item in list_gfg_schedules(100) if item["id"] == schedule_id)
+                        saved = get_gfg_schedule(schedule_id)
+                        if saved is None:
+                            raise ValueError("Saved GFG schedule disappeared before wake-task registration.")
                         register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
                         wake_message = " Windows WakeToRun task registered."
                     except Exception as wake_exc:
@@ -5083,7 +5085,7 @@ New in 0.19.0:
                     )
                     return
                 if mode == "off":
-                    disable_all_gfg_wake_tasks(list_gfg_schedules(100))
+                    disable_all_gfg_wake_tasks(list_gfg_schedules(1000))
                     save_config_updates({"gfg_wake_to_run_enabled": False})
                     self.cfg["gfg_wake_to_run_enabled"] = False
                     self._append(
