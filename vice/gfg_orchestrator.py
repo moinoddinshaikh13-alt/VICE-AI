@@ -70,6 +70,7 @@ def prepare_scheduled_class(schedule_id, browser_companion, *, workflow_factory=
                 "automatic_join": False,
             }
         workflow.transition("BROWSER_OPENING", "User requested a fresh GFG discovery attempt.")
+        set_gfg_schedule_state(schedule_id, "preparing", workflow_run_id=workflow.run_id)
     else:
         factory = workflow_factory or GFGClassWorkflow.create
         workflow = factory(
