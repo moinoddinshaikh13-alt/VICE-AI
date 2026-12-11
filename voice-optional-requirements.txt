@@ -5,3 +5,4 @@ sherpa-onnx==2.0.4
 sentencepiece==0.2.3
 pypinyin==0.55.0
 soundcard==0.4.6
+reportlab==5.1.3

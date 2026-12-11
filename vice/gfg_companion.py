@@ -31,7 +31,7 @@ _ALLOWED = {
     "JOINING": {"PRIVACY_CHECK"},
     "PRIVACY_CHECK": {"JOIN_VERIFIED"},
     "JOIN_VERIFIED": {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "CLASS_ENDED", "CLEANUP"},
-    "AUDIO_CAPTURE_ACTIVE": {"MONITORING", "CLASS_ENDED", "CLEANUP"},
+    "AUDIO_CAPTURE_ACTIVE": {"MONITORING", "RECOVERING", "CLASS_ENDED", "CLEANUP"},
     "MONITORING": {"RECOVERING", "CLASS_ENDED", "CLEANUP"},
     "RECOVERING": {"MONITORING"},
     "CLASS_ENDED": {"PROCESSING_NOTES", "CLEANUP"},
@@ -237,8 +237,8 @@ class GFGClassWorkflow:
         self.transition("MONITORING", "Session monitoring started.")
 
     def start_recovery(self, reason):
-        if self.state not in {"MONITORING", "RECOVERING"}:
-            raise GFGWorkflowError("Recovery is only allowed during class monitoring.")
+        if self.state not in {"MONITORING", "AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
+            raise GFGWorkflowError("Recovery is only allowed during class monitoring or audio capture.")
         if self.recovery_attempts >= 3:
             self.transition("NEEDS_USER_ACTION", "Three recovery attempts exhausted.")
             return None
