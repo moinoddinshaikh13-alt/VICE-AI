@@ -58,6 +58,8 @@ class GFGPreparationTests(unittest.TestCase):
         self.browser.open_my_courses.assert_called_once()
         self.browser.open_course.assert_called_once_with("Python DSA")
         self.browser.inspect_scheduled_class.assert_called_once()
+        scheduled_arg = self.browser.inspect_scheduled_class.call_args.args[1]
+        self.assertEqual(str(scheduled_arg.utcoffset()), "5:30:00")
         self.assertEqual(self.workflow.transitions[-1][0], "CLASS_FOUND")
         self.assertNotIn("JOINING", [state for state, _ in self.workflow.transitions])
 
