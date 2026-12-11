@@ -1,6 +1,5 @@
 import json
 import sqlite3
-import tempfile
 import unittest
 from contextlib import contextmanager
 from unittest.mock import patch
@@ -114,34 +113,30 @@ class GFGClassWorkflowTests(unittest.TestCase):
         self.assertEqual(a, b)
 
     def test_duplicate_scheduler_wakeup_is_rejected(self):
-        with tempfile.NamedTemporaryFile(suffix=".db") as file:
-            conn = sqlite3.connect(file.name)
-            conn.execute("""CREATE TABLE task_runs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, description TEXT NOT NULL,
-                source TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL, max_steps INTEGER NOT NULL)""")
-            conn.commit()
+        conn = sqlite3.connect(":memory:")
+        conn.execute("""CREATE TABLE task_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, description TEXT NOT NULL,
+            source TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL, max_steps INTEGER NOT NULL)""")
+        conn.commit()
 
-            @contextmanager
-            def fake_db():
-                try:
-                    yield conn
-                    conn.commit()
-                except Exception:
-                    conn.rollback()
-                    raise
+        @contextmanager
+        def fake_db():
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
 
-            with patch("vice.gfg_companion.database._db", fake_db):
-                run_id, instance = __import__("vice.gfg_companion", fromlist=["create_class_run"]).create_class_run(
-                    "Python", "Lecture 1", "2026-12-15T18:00:00+05:30"
-                )
-                self.assertGreater(run_id, 0)
-                self.assertEqual(len(instance), 24)
-                with self.assertRaises(DuplicateClassInstance):
-                    __import__("vice.gfg_companion", fromlist=["create_class_run"]).create_class_run(
-                        "Python", "Lecture 1", "2026-12-15T12:30:00+00:00"
-                    )
-            conn.close()
+        with patch("vice.gfg_companion.database._db", fake_db):
+            create_run = __import__("vice.gfg_companion", fromlist=["create_class_run"]).create_class_run
+            run_id, instance = create_run("Python", "Lecture 1", "2026-12-15T18:00:00+05:30")
+            self.assertGreater(run_id, 0)
+            self.assertEqual(len(instance), 24)
+            with self.assertRaises(DuplicateClassInstance):
+                create_run("Python", "Lecture 1", "2026-12-15T12:30:00+00:00")
+        conn.close()
 
     def test_resume_restores_state_and_privacy(self):
         events = [
