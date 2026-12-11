@@ -42,9 +42,9 @@ _ALLOWED = {
                           "MONITORING", "PROCESSING_NOTES", "CLEANUP"},
 }
 _SECRET = re.compile(
-    r"(?i)\\b(password|passcode|token|cookie|set-cookie|sessionid|secret)\\b\\s*[:=]\\s*[^\\s,;]+"
+    r"(?i)\b(password|passcode|token|cookie|set-cookie|sessionid|secret)\b\s*[:=]\s*[^\s,;]+"
 )
-_AUTH = re.compile(r"(?i)\\bauthorization\\s*[:=]\\s*(?:bearer\\s+)?[^\\s,;]+")
+_AUTH = re.compile(r"(?i)\bauthorization\s*[:=]\s*(?:bearer\s+)?[^\s,;]+")
 
 
 class GFGWorkflowError(RuntimeError):
@@ -69,7 +69,7 @@ def _parse_start(value):
 
 def class_instance_id(course, title, scheduled_start):
     start = _parse_start(scheduled_start)
-    value = "\\x1f".join((str(course).strip().casefold(),
+    value = chr(31).join((str(course).strip().casefold(),
                            str(title).strip().casefold(), start.isoformat()))
     return hashlib.sha256(value.encode("utf-8")).hexdigest()[:24]
 
@@ -78,7 +78,7 @@ def _safe_detail(value):
     text = str(value or "").strip()
     text = _SECRET.sub("[REDACTED]", text)
     text = _AUTH.sub("Authorization=[REDACTED]", text)
-    return re.sub(r"[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f]", " ", text)[:500]
+    return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", " ", text)[:500]
 
 
 def create_class_run(course_name, class_title, scheduled_start):
