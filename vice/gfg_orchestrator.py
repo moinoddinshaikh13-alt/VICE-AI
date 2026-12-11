@@ -50,7 +50,7 @@ def prepare_scheduled_class(schedule_id, browser_companion, *, workflow_factory=
         raise ValueError("GFG schedule was not found.")
     if not schedule["enabled"] or schedule["status"] in {"cancelled", "completed", "failed"}:
         raise ValueError("This GFG schedule is disabled or terminal.")
-    start = datetime.fromisoformat(schedule["scheduled_start_utc"].replace("Z", "+00:00"))
+    start = _scheduled_datetime(schedule)
 
     if schedule["workflow_run_id"]:
         resume = workflow_resumer or GFGClassWorkflow.resume
