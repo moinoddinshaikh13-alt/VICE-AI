@@ -166,7 +166,8 @@ class GFGBrowserCompanion:
             str(scheduled_start).replace("Z", "+00:00"))
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("Scheduled class time must include a timezone offset.")
-        local = value.astimezone()
+        # The schedule carries an explicit offset; use it rather than the PC timezone.
+        local = value
         dates = {local.strftime("%Y-%m-%d").casefold(), local.strftime("%d/%m/%Y").casefold(),
                  local.strftime("%d %b %Y").casefold(), local.strftime("%d %B %Y").casefold(),
                  local.strftime("%b %d, %Y").casefold(), local.strftime("%B %d, %Y").casefold()}
