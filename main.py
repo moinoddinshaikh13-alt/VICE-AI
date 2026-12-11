@@ -14,6 +14,8 @@ from vice.agent import execute_approved, search_files
 from vice.documents import validate_document_citations
 from vice.browser_automation import BrowserAutomation
 from vice.gfg_browser import GFGBrowserCompanion
+from vice.gfg_orchestrator import prepare_scheduled_class
+from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
 from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, TaskStep,
                                 looks_like_action_request, is_simple_app_launch_request,
@@ -80,7 +82,8 @@ class ViceApp:
         initialize()
         self.background_scheduler_process = None
         self.background_scheduler_start_error = ""
-        if self.cfg.get("workflow_scheduler_background_enabled", False):
+        if (self.cfg.get("workflow_scheduler_background_enabled", False)
+                or self.cfg.get("gfg_class_scheduler_enabled", False)):
             try:
                 self.background_scheduler_process = start_scheduler_worker()
             except Exception as exc:
@@ -4953,16 +4956,88 @@ New in 0.19.0:
     def _gfg_command(self, arg):
         parts = arg.strip().split(maxsplit=1)
         if not parts:
-            self._append("Vice", "GFG usage: /gfg open | inspect | session on/off | login | courses | course <exact name> | class <title> | <ISO-time-with-offset>")
+            self._append(
+                "Vice",
+                "GFG usage: /gfg open | inspect | session on/off | login | courses | "
+                "course <exact name> | class <title> | <ISO time> | "
+                "schedule <course> | <class title> | <ISO time with offset> | "
+                "scheduled | prepare <schedule id> | cancel <schedule id>"
+            )
             return
         action = parts[0].lower()
         value = parts[1].strip() if len(parts) > 1 else ""
         try:
+            if action == "schedule":
+                fields = [item.strip() for item in value.split("|")]
+                if len(fields) != 3 or not all(fields):
+                    raise ValueError(
+                        "Use /gfg schedule <course> | <class title> | <ISO date/time with timezone offset>."
+                    )
+                schedule_id = schedule_gfg_class(fields[0], fields[1], fields[2])
+                reminder_message = "The class schedule is saved. Enable background GFG reminders? VICE will only notify you; it will not wake the PC, open the class, join, or record."
+                if self.cfg.get("gfg_class_scheduler_enabled", False):
+                    enabled_message = "Background GFG reminders are already enabled."
+                elif messagebox.askyesno("Enable GFG class reminders", reminder_message):
+                    save_config_updates({"gfg_class_scheduler_enabled": True})
+                    self.cfg["gfg_class_scheduler_enabled"] = True
+                    try:
+                        if self.background_scheduler_process is None:
+                            self.background_scheduler_process = start_scheduler_worker()
+                        enabled_message = "Background GFG reminders enabled."
+                    except Exception as exc:
+                        enabled_message = (
+                            "The schedule was saved, but the background reminder worker "
+                            f"could not start ({type(exc).__name__})."
+                        )
+                else:
+                    enabled_message = "Background reminders remain disabled; the schedule is saved."
+                self._append(
+                    "Vice",
+                    f"GFG class schedule #{schedule_id} saved for {fields[1]} "
+                    f"({fields[2]}). {enabled_message}"
+                )
+                return
+            if action == "scheduled":
+                schedules = list_gfg_schedules(30)
+                if not schedules:
+                    self._append("Vice", "No GFG class schedules are saved.")
+                    return
+                lines = ["Saved GFG class schedules:"]
+                for item in schedules:
+                    due = item["scheduled_start_utc"]
+                    lines.append(
+                        f"#{item['id']} [{item['status']}] {item['course_name']} — "
+                        f"{item['class_title']} | {due} | offset {item['display_offset']}"
+                    )
+                lines.append("Use /gfg prepare ID to verify a class or /gfg cancel ID to cancel its reminder.")
+                self._append("Vice", "\\n".join(lines))
+                return
+            if action == "cancel":
+                schedule_id = int(value)
+                if not cancel_gfg_schedule(schedule_id):
+                    self._append("Vice", "That GFG schedule could not be cancelled; it may already be active or terminal.")
+                else:
+                    self._append("Vice", f"GFG class reminder #{schedule_id} cancelled.")
+                return
+            if action == "prepare":
+                schedule_id = int(value)
+                if self.broker.emergency_stopped:
+                    self._append("Vice", "Emergency Stop is active. GFG preparation was not started.")
+                    return
+                self.busy = True
+                self._set_send_button_state("disabled")
+                self.status.set("Preparing and verifying GFG class…")
+                future = self.browser_executor.submit(
+                    prepare_scheduled_class, schedule_id, self.gfg_browser
+                )
+                future.add_done_callback(lambda result: self._browser_future_done(result, "gfg"))
+                return
+
             if action == "session":
                 if value.lower() == "on":
                     approved = messagebox.askyesno(
                         "Enable GFG browser session",
-                        "Allow VICE to keep a separate GeeksforGeeks sign-in session in its own browser profile?\n\n"
+                        "Allow VICE to keep a separate GeeksforGeeks sign-in session in its own browser profile?\\n\\n"
                         "This does not import Chrome cookies. You must sign in manually. VICE will not read or store your password."
                     )
                     if not approved:
