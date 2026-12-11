@@ -188,6 +188,8 @@ def enable_all_gfg_wake_tasks(schedules):
     try:
         for item in schedules:
             if item.get("enabled") and item.get("status") == "scheduled":
+                if gfg_wake_task_status(item["id"])["registered"]:
+                    continue
                 register_gfg_wake_task(item["id"], item["scheduled_start_utc"])
                 created.append(item["id"])
     except Exception:
