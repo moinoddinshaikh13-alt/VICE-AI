@@ -115,47 +115,130 @@ class OllamaClient:
             raise OllamaError("Ollama returned an unexpected response.") from exc
 
     def chat_stream(self, messages, system_prompt, on_chunk, think=False):
-        """Stream local Ollama tokens so the UI can show the first words immediately."""
-        payload = {
-            "model": self.model,
-            "stream": True,
-            "keep_alive": "10m",
-            "think": bool(think),
-            "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages,
-            "options": {"num_predict": 1024 if think else 512},
-        }
+        """Stream local Ollama output and continue safely when its token limit is reached.
+
+        A disconnected or unterminated stream is never silently reported as a
+        complete answer. If some text was already delivered, preserve it and
+        append a visible incomplete-response notice.
+        """
+        options = {"num_predict": 1024 if think else 512}
+        request_messages = [dict(message) for message in messages]
         parts = []
-        try:
-            with self.session.post(
-                self.base_url + "/api/chat", json=payload, timeout=self.timeout, stream=True
-            ) as response:
-                response.raise_for_status()
-                for line in response.iter_lines(decode_unicode=True):
-                    if not line:
-                        continue
-                    try:
-                        item = __import__("json").loads(line)
-                    except (TypeError, ValueError):
-                        continue
-                    stream_error = item.get("error")
-                    if stream_error:
-                        raise OllamaError(f"Ollama stream error: {str(stream_error)[:1000]}")
-                    message = item.get("message") or {}
-                    chunk = message.get("content") or ""
-                    if chunk:
-                        parts.append(chunk)
-                        on_chunk(chunk)
-                    if item.get("done"):
-                        break
-            answer = "".join(parts)
-            if not answer.strip():
-                raise OllamaError("Ollama completed the stream without returning an answer.")
-            return answer
-        except requests.RequestException as exc:
-            raise OllamaError(
-                "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
-                f"Technical detail: {exc}"
-            ) from exc
+        continuations = 0
+        max_continuations = 2
+
+        while True:
+            request_parts = []
+            done_received = False
+            done_reason = ""
+            payload = {
+                "model": self.model,
+                "stream": True,
+                "keep_alive": "10m",
+                "think": bool(think),
+                "messages": [
+                    {"role": "system", "content": conversation_system_prompt(system_prompt)}
+                ] + request_messages,
+                "options": options,
+            }
+            try:
+                with self.session.post(
+                    self.base_url + "/api/chat", json=payload,
+                    timeout=self.timeout, stream=True
+                ) as response:
+                    response.raise_for_status()
+                    for line in response.iter_lines(decode_unicode=True):
+                        if not line:
+                            continue
+                        try:
+                            item = __import__("json").loads(line)
+                        except (TypeError, ValueError):
+                            continue
+                        stream_error = item.get("error")
+                        if stream_error:
+                            raise OllamaError(
+                                f"Ollama stream error: {str(stream_error)[:1000]}"
+                            )
+                        message = item.get("message") or {}
+                        chunk = message.get("content") or ""
+                        if chunk:
+                            request_parts.append(chunk)
+                            parts.append(chunk)
+                            on_chunk(chunk)
+                        if item.get("done"):
+                            done_received = True
+                            done_reason = str(item.get("done_reason") or "").casefold()
+                            break
+            except requests.RequestException as exc:
+                if parts:
+                    notice = (
+                        "\\n\\n[VICE: The connection ended before this response was complete. "
+                        "The text above is partial; ask me to continue.]"
+                    )
+                    on_chunk(notice)
+                    return "".join(parts) + notice
+                raise OllamaError(
+                    "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
+                    f"Technical detail: {exc}"
+                ) from exc
+            except OllamaError:
+                if parts:
+                    notice = (
+                        "\\n\\n[VICE: Ollama stopped generation before this response was complete. "
+                        "The text above is partial; ask me to continue.]"
+                    )
+                    on_chunk(notice)
+                    return "".join(parts) + notice
+                raise
+
+            if not done_received:
+                if parts:
+                    notice = (
+                        "\\n\\n[VICE: Ollama ended the stream without a completion signal. "
+                        "The text above is partial; ask me to continue.]"
+                    )
+                    on_chunk(notice)
+                    return "".join(parts) + notice
+                raise OllamaError(
+                    "Ollama ended the stream before returning a completed answer."
+                )
+
+            if done_reason == "length":
+                segment = "".join(request_parts)
+                if not segment:
+                    notice = (
+                        "\\n\\n[VICE: Ollama reached its output limit without producing "
+                        "more answer text. The response may be incomplete.]"
+                    )
+                    if parts:
+                        on_chunk(notice)
+                        return "".join(parts) + notice
+                    raise OllamaError("Ollama reached its output limit without returning an answer.")
+                if continuations >= max_continuations:
+                    notice = (
+                        "\\n\\n[VICE: This answer reached the output limit repeatedly. "
+                        "The text above may be incomplete; ask me to continue.]"
+                    )
+                    on_chunk(notice)
+                    return "".join(parts) + notice
+                request_messages.extend([
+                    {"role": "assistant", "content": segment},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Continue the previous answer from exactly where it stopped. "
+                            "Do not repeat text already provided. Finish the explanation naturally."
+                        ),
+                    },
+                ])
+                continuations += 1
+                continue
+            break
+
+        answer = "".join(parts)
+        if not answer.strip():
+            raise OllamaError("Ollama completed the stream without returning an answer.")
+        return answer
 
     def chat_json(self, messages, system_prompt):
         """Ask the local Ollama model for JSON. The caller must validate every field."""
