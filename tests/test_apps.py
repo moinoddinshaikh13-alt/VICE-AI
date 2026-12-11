@@ -1,6 +1,8 @@
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+import vice.apps as apps
 from vice.apps import launch_application, launch_result_is_process_verified, verify_process_launch
 
 
@@ -46,6 +48,22 @@ class VerifyProcessLaunchTests(unittest.TestCase):
                 return None
 
         self.assertTrue(verify_process_launch(RunningProcess(), wait_seconds=0))
+
+
+class ApplicationDiscoveryTests(unittest.TestCase):
+    def test_app_paths_entries_are_not_nested_when_merged(self):
+        executable = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+        with patch("vice.apps.sys.platform", "win32"), patch.object(
+            Path, "exists", return_value=False
+        ), patch("vice.apps._discover_packaged_apps", return_value={}), patch(
+            "vice.apps._discover_registry_apps", return_value={}
+        ), patch("vice.apps._discover_app_paths", return_value={"chrome": [executable]}), patch(
+            "vice.apps._discover_steam_apps", return_value={}
+        ), patch("vice.apps.shutil.which", return_value=None):
+            discovered = apps._discover_applications_uncached()
+
+        self.assertEqual(discovered["chrome"], [executable])
+        self.assertIsInstance(discovered["chrome"][0], str)
 
 
 class ExplorerLaunchTests(unittest.TestCase):
