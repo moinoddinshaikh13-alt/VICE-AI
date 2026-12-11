@@ -73,7 +73,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
         schedule_id = schedule_gfg_class(
             "Python", "Queues", "2099-12-15T18:00:00+05:30"
         )
-        now = datetime(2026, 12, 15, 13, 0, tzinfo=timezone.utc)
+        now = datetime(2099, 12, 15, 13, 0, tzinfo=timezone.utc)
         due = claim_due_gfg_classes(now=now)
         self.assertEqual([item["id"] for item in due], [schedule_id])
         self.assertEqual(claim_due_gfg_classes(now=now), [])
@@ -83,7 +83,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
         schedule_id = schedule_gfg_class(
             "Python", "Queues", "2099-12-15T18:00:00+05:30"
         )
-        now = datetime(2026, 12, 15, 11, 0, tzinfo=timezone.utc)
+        now = datetime(2099, 12, 15, 11, 0, tzinfo=timezone.utc)
         self.assertEqual(claim_due_gfg_classes(now=now), [])
         self.assertEqual(get_gfg_schedule(schedule_id)["status"], "scheduled")
 
