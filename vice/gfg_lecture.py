@@ -76,6 +76,8 @@ def build_study_notes(workflow, segments, *, audio_capture_used=True):
         "course_name": workflow.course_name,
         "class_title": workflow.class_title,
         "scheduled_start": workflow.scheduled_start.isoformat(),
+        "actual_join_time": workflow.joined_at,
+        "class_end_time": workflow.class_ended_at,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "audio_capture_used": bool(audio_capture_used),
         "topics": topics,
@@ -92,6 +94,8 @@ def render_notes_markdown(notes):
         f"# {notes['course_name']} — {notes['class_title']}",
         "",
         f"- Scheduled start: {notes['scheduled_start']}",
+        f"- Actual join time: {notes['actual_join_time'] or 'Not recorded'}",
+        f"- Class end time: {notes['class_end_time'] or 'Not recorded'}",
         f"- Notes generated: {notes['generated_at']}",
         f"- Lecture audio captured: {'Yes' if notes['audio_capture_used'] else 'No'}",
         "",
@@ -168,6 +172,8 @@ def save_notes_pdf(notes, destination):
     story = [
         Paragraph(escape(f"{notes['course_name']} — {notes['class_title']}"), title_style),
         Paragraph(f"<b>Scheduled:</b> {escape(notes['scheduled_start'])}", body_style),
+        Paragraph(f"<b>Actual join:</b> {escape(notes['actual_join_time'] or 'Not recorded')}", body_style),
+        Paragraph(f"<b>Class ended:</b> {escape(notes['class_end_time'] or 'Not recorded')}", body_style),
         Paragraph(f"<b>Generated:</b> {escape(notes['generated_at'])}", body_style),
         Paragraph(
             f"<b>Lecture audio captured:</b> {'Yes' if notes['audio_capture_used'] else 'No'}",
@@ -209,16 +215,23 @@ def save_notes_pdf(notes, destination):
         canvas.drawRightString(A4[0] - 18 * mm, 12 * mm, f"Page {document.page}")
         canvas.restoreState()
 
+    if target.exists():
+        raise FileExistsError(f"Refusing to overwrite existing notes PDF: {target}")
+    created = False
     try:
         with target.open("xb") as output:
+            created = True
             doc = SimpleDocTemplate(
                 output, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
                 topMargin=18 * mm, bottomMargin=20 * mm, title=notes["class_title"],
                 author="VICE AI",
             )
             doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    except FileExistsError:
+        raise
     except Exception:
-        target.unlink(missing_ok=True)
+        if created:
+            target.unlink(missing_ok=True)
         raise
     return target
 

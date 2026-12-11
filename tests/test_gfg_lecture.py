@@ -125,8 +125,10 @@ class GFGLectureTests(unittest.TestCase):
             path = save_notes_pdf(notes, Path(root) / "notes.pdf")
             self.assertTrue(path.is_file())
             self.assertGreater(path.stat().st_size, 500)
+            original = path.read_bytes()
             with self.assertRaises(FileExistsError):
                 save_notes_pdf(notes, path)
+            self.assertEqual(path.read_bytes(), original)
 
 
 if __name__ == "__main__":

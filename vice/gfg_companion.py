@@ -127,6 +127,8 @@ class GFGClassWorkflow:
         self.recovery_attempts = 0
         self.privacy_verified = False
         self.join_verified = False
+        self.joined_at = None
+        self.class_ended_at = None
         self.audio_capture_authorized = False
         self.notes_generated = False
         self.pdf_generated = False
@@ -213,6 +215,7 @@ class GFGClassWorkflow:
             self.transition("NEEDS_USER_ACTION", "Could not verify the intended class was joined.")
             return False
         self.join_verified = True
+        self.joined_at = datetime.now(timezone.utc).isoformat()
         self.transition("JOIN_VERIFIED", "Room and independent joined-state evidence confirmed.")
         return True
 
@@ -274,6 +277,7 @@ class GFGClassWorkflow:
             self._record("class_end_not_confirmed",
                          "Silence/inactivity alone cannot end a class workflow.")
             return False
+        self.class_ended_at = datetime.now(timezone.utc).isoformat()
         self.transition("CLASS_ENDED", "Platform completion indicator confirmed.")
         return True
 
@@ -329,6 +333,7 @@ class GFGClassWorkflow:
                  "audio_capture_authorized": False, "notes_generated": False,
                  "pdf_generated": False, "cleanup_completed": False}
         attempts = 0
+        joined_at, class_ended_at = None, None
         for step in record.get("steps", []):
             if step.get("operation") != "gfg_state":
                 continue
@@ -340,6 +345,10 @@ class GFGClassWorkflow:
                 metadata = event
             if event.get("state") in STATES:
                 state = event["state"]
+                if state == "JOIN_VERIFIED":
+                    joined_at = event.get("timestamp") or joined_at
+                elif state == "CLASS_ENDED":
+                    class_ended_at = event.get("timestamp") or class_ended_at
             attempts = max(attempts, int(event.get("recovery_attempt", 0) or 0))
             flags["privacy_verified"] |= event.get("event") == "privacy_verified"
             flags["join_verified"] |= event.get("state") == "JOIN_VERIFIED"
@@ -357,6 +366,7 @@ class GFGClassWorkflow:
             event_writer=event_writer, finish_writer=finish_writer, record_initial=False,
         )
         session.state, session.recovery_attempts = state, attempts
+        session.joined_at, session.class_ended_at = joined_at, class_ended_at
         for key, value in flags.items():
             setattr(session, key, value)
         with database._db() as db:
