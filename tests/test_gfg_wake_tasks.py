@@ -18,9 +18,7 @@ class GFGWakeTaskTests(unittest.TestCase):
 
     def test_local_boundary_converts_the_instant_to_machine_local_time(self):
         value = "2099-12-15T12:30:00+00:00"
-        expected = datetime.fromisoformat(value).astimezone().replace(
-            tzinfo=None
-        ).isoformat(timespec="seconds")
+        expected = datetime.fromisoformat(value).astimezone().isoformat(timespec="seconds")
         self.assertEqual(_local_start_boundary(value), expected)
 
     def test_task_registration_is_windows_only(self):
