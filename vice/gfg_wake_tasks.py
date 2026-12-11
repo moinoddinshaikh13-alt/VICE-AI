@@ -83,17 +83,15 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
     if not pythonw.is_file() or not entrypoint.is_file():
         raise FileNotFoundError("VICE's virtual-environment pythonw.exe or wake helper is missing.")
 
-    root = ET.Element(_tag("Task"), {"version": "1.4"})
+    root = ET.Element(_tag("Task"), {"version": "1.3"})
     registration = ET.SubElement(root, _tag("RegistrationInfo"))
     ET.SubElement(registration, _tag("Description")).text = (
         "VICE GFG class reminder. Wakes the PC when supported and displays a reminder only."
     )
-    ET.SubElement(registration, _tag("URI")).text = _task_name(schedule_id)
-
     triggers = ET.SubElement(root, _tag("Triggers"))
     trigger = ET.SubElement(triggers, _tag("TimeTrigger"))
-    ET.SubElement(trigger, _tag("StartBoundary")).text = _local_start_boundary(scheduled_start_utc)
     ET.SubElement(trigger, _tag("Enabled")).text = "true"
+    ET.SubElement(trigger, _tag("StartBoundary")).text = _local_start_boundary(scheduled_start_utc)
 
     principal = ET.SubElement(root, _tag("Principals"))
     user = ET.SubElement(principal, _tag("Principal"), {"id": "Author"})
