@@ -52,6 +52,14 @@ def prepare_scheduled_class(schedule_id, browser_companion, *, workflow_factory=
         raise ValueError("This GFG schedule is disabled or terminal.")
     start = _scheduled_datetime(schedule)
 
+    if schedule["status"] == "class_found":
+        return {
+            "state": "CLASS_FOUND", "schedule_id": int(schedule_id),
+            "workflow_run_id": schedule["workflow_run_id"],
+            "message": "This class was already verified. No browser action was repeated.",
+            "automatic_join": False,
+        }
+
     if schedule["workflow_run_id"]:
         resume = workflow_resumer or GFGClassWorkflow.resume
         workflow = resume(schedule["workflow_run_id"])
