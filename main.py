@@ -5061,7 +5061,7 @@ New in 0.19.0:
                     if not approved:
                         self._append("Vice", "Windows WakeToRun was not enabled.")
                         return
-                    schedules = list_gfg_schedules(100)
+                    schedules = list_gfg_schedules(1000)
                     created = enable_all_gfg_wake_tasks(schedules)
                     try:
                         save_config_updates({
