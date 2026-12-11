@@ -114,6 +114,18 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         with self.assertRaises(GFGBrowserError):
             self.adapter.open_course("Python DSA")
 
+    def test_explicit_schedule_offset_is_used_instead_of_host_timezone(self):
+        from datetime import datetime, timedelta, timezone
+        self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
+        self.browser.unexpected_popups.return_value = []
+        self.browser.inspect.return_value = {
+            "url": "https://www.geeksforgeeks.org/courses/python/", "title": "Python",
+            "text": "Queues - Live Class on 15 Dec 2026 at 6:00 PM", "elements": [],
+        }
+        scheduled = datetime(2026, 12, 15, 18, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        result = self.adapter.inspect_scheduled_class("Queues - Live Class", scheduled)
+        self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
+
     def test_scheduled_class_requires_title_date_and_time(self):
         from datetime import datetime, timezone
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
