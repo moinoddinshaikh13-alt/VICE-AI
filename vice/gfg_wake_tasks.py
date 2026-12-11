@@ -127,7 +127,7 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
         f"-m vice.gfg_wake_task --schedule-id {int(schedule_id)}"
     )
     ET.SubElement(action, _tag("WorkingDirectory")).text = str(Path(ROOT).resolve())
-    return ET.tostring(root, encoding="unicode", xml_declaration=True)
+    return ET.tostring(root, encoding="unicode")
 
 
 def register_gfg_wake_task(schedule_id, scheduled_start_utc):
