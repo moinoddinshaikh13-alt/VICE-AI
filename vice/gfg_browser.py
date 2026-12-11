@@ -184,7 +184,7 @@ class GFGBrowserCompanion:
         snapshot = self.browser.inspect()
         body = re.sub(r"\s+", " ", snapshot.get("text", "")).casefold()
         dates, times = self._schedule_tokens(scheduled_start)
-        title_match = title.casefold() in body
+        title_match = bool(re.search(r"(?<!\\w)" + re.escape(title.casefold()) + r"(?!\\w)", body))
         date_matches = sorted(token for token in dates if token in body)
         time_matches = sorted(token for token in times if token in body)
         matched = title_match and bool(date_matches) and bool(time_matches)
