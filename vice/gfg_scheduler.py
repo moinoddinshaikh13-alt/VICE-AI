@@ -11,6 +11,10 @@ import hashlib
 from . import database
 
 
+class DuplicateGFGSchedule(ValueError):
+    """A class with the same course, title and instant is already scheduled."""
+
+
 def _parse_start(value):
     try:
         parsed = value if isinstance(value, datetime) else datetime.fromisoformat(
