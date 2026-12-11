@@ -4,7 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from vice.browser_automation import BrowserAutomation
+from types import SimpleNamespace
+
+from vice.browser_automation import BrowserAutomation, BrowserAutomationError
 from vice.policy import PolicyBroker
 from vice.database import initialize
 
@@ -90,6 +92,72 @@ class BrowserPolicyTests(unittest.TestCase):
                 second._save_persistence_preference(False)
                 third = BrowserAutomation()
                 self.assertFalse(third._persistent)
+
+
+
+class GFGManualAuthenticationSafetyTests(unittest.TestCase):
+    def test_gfg_domain_scope_excludes_lookalike_hosts(self):
+        self.assertTrue(BrowserAutomation._is_gfg_host("geeksforgeeks.org"))
+        self.assertTrue(BrowserAutomation._is_gfg_host("auth.geeksforgeeks.org"))
+        self.assertFalse(BrowserAutomation._is_gfg_host("geeksforgeeks.org.evil.example"))
+        self.assertFalse(BrowserAutomation._is_gfg_host("evil-geeksforgeeks.org"))
+
+    def test_manual_login_requires_recognized_password_post_endpoint(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._page = Mock()
+        browser._page.url = "https://www.geeksforgeeks.org/account/password/"
+        browser._page.is_closed.return_value = False
+        browser._page.evaluate.return_value = {
+            "action": "/account/password/change", "host": "www.geeksforgeeks.org"
+        }
+        browser._context = Mock()
+        with self.assertRaisesRegex(BrowserAutomationError, "recognized sign-in endpoint"):
+            browser.enable_gfg_manual_auth()
+        browser._context.add_init_script.assert_not_called()
+
+    def test_manual_login_enables_only_recognized_signin_form(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._page = Mock()
+        browser._page.url = "https://www.geeksforgeeks.org/user/login/"
+        browser._page.is_closed.return_value = False
+        browser._page.evaluate.return_value = {
+            "action": "/user/login/", "host": "www.geeksforgeeks.org"
+        }
+        browser._context = Mock()
+        result = browser.enable_gfg_manual_auth()
+        self.assertEqual(result["path"], "/user/login/")
+        self.assertFalse(result["credentials_read_by_vice"])
+        self.assertTrue(browser._gfg_manual_auth_enabled)
+        browser._context.add_init_script.assert_called_once()
+
+    def test_post_route_requires_exact_trusted_signin_action(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._gfg_manual_auth_enabled = True
+        browser._page = Mock()
+        browser._page.url = "https://www.geeksforgeeks.org/user/login/"
+        approved = "https://www.geeksforgeeks.org/user/login/"
+        browser._page.evaluate.return_value = approved
+        request = SimpleNamespace(url=approved)
+        self.assertTrue(browser._consume_gfg_auth_approval(
+            request, "www.geeksforgeeks.org", True, "POST"
+        ))
+        request.url = "https://www.geeksforgeeks.org/account/password/change"
+        browser._page.evaluate.return_value = request.url
+        self.assertFalse(browser._consume_gfg_auth_approval(
+            request, "www.geeksforgeeks.org", True, "POST"
+        ))
+
+    def test_gfg_popup_is_reported_without_auto_closing(self):
+        browser = BrowserAutomation()
+        browser._popup_policy = "report"
+        popup = Mock()
+        popup.url = "https://ads.example/path?token=secret"
+        browser._handle_popup(popup)
+        popup.close.assert_not_called()
+        self.assertEqual(browser._unexpected_popups, [{"url": "https://ads.example/path"}])
 
 
 if __name__ == "__main__":
