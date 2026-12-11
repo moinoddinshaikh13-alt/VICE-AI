@@ -64,6 +64,11 @@ class GFGClassSchedulerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             schedule_gfg_class("", "Queues", "2026-12-15T18:00:00+05:30")
 
+    def test_past_class_start_is_rejected(self):
+        past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        with self.assertRaisesRegex(ValueError, "must be in the future"):
+            schedule_gfg_class("Python", "Queues", past)
+
     def test_due_claim_is_atomic_and_only_claims_once(self):
         schedule_id = schedule_gfg_class(
             "Python", "Queues", "2026-12-15T18:00:00+05:30"
