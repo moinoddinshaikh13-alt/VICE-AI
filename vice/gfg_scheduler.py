@@ -37,7 +37,10 @@ def schedule_gfg_class(course_name, class_title, scheduled_start):
         raise ValueError("Course name and class title must each contain 1–200 characters.")
     start = _parse_start(scheduled_start)
     instance = _instance_id(course, title, start)
-    now = datetime.now(timezone.utc).isoformat()
+    now_dt = datetime.now(timezone.utc)
+    if start.astimezone(timezone.utc) <= now_dt:
+        raise ValueError("GFG class start must be in the future.")
+    now = now_dt.isoformat()
     try:
         with database._db() as db:
             cursor = db.execute(
@@ -87,10 +90,7 @@ def list_gfg_schedules(limit=30):
 
 
 def cancel_gfg_schedule(schedule_id):
-    now_dt = datetime.now(timezone.utc)
-    if start.astimezone(timezone.utc) <= now_dt:
-        raise ValueError("GFG class start must be in the future.")
-    now = now_dt.isoformat()
+    now = datetime.now(timezone.utc).isoformat()
     with database._db() as db:
         cursor = db.execute(
             """UPDATE gfg_class_schedules
