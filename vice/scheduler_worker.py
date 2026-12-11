@@ -28,7 +28,7 @@ def queue_due_workflows(config=None, *, now=None):
     if cfg.get("workflow_scheduler_paused", False):
         return []
     due = claim_due_workflows(now=now, limit=MAX_DUE_PER_POLL)
-    if due and cfg.get("windows_notifications_enabled", False):
+    if due: 
         count = len(due)
         show_windows_toast(
             "VICE workflow approval needed",
