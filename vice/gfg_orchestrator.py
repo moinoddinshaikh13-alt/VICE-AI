@@ -14,6 +14,21 @@ from .gfg_scheduler import get_gfg_schedule, set_gfg_schedule_state
 _BLOCKED_PAGE_STATES = {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}
 
 
+def _scheduled_datetime(schedule):
+    utc_start = datetime.fromisoformat(
+        schedule["scheduled_start_utc"].replace("Z", "+00:00")
+    )
+    offset = str(schedule["display_offset"])
+    if len(offset) != 5 or offset[0] not in {"+", "-"} or not offset[1:].isdigit():
+        raise ValueError("Saved GFG schedule has an invalid UTC offset.")
+    minutes = int(offset[1:3]) * 60 + int(offset[3:5])
+    if minutes > 14 * 60:
+        raise ValueError("Saved GFG schedule UTC offset is out of range.")
+    if offset[0] == "-":
+        minutes = -minutes
+    return utc_start.astimezone(timezone(timedelta(minutes=minutes)))
+
+
 def _needs_user(workflow, schedule_id, message):
     if workflow.state not in {"NEEDS_USER_ACTION", "FAILED", "CANCELLED"}:
         workflow.require_user_action(message)
