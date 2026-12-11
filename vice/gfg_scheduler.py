@@ -6,8 +6,6 @@ the browser, joins a class, or captures audio.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import hashlib
-
 from . import database
 
 
