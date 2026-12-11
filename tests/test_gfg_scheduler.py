@@ -46,23 +46,23 @@ class GFGClassSchedulerTests(unittest.TestCase):
 
     def test_schedule_normalizes_offset_and_persists_original_offset(self):
         schedule_id = schedule_gfg_class(
-            "Python DSA", "Queues", "2026-12-15T18:00:00+05:30"
+            "Python DSA", "Queues", "2099-12-15T18:00:00+05:30"
         )
         item = get_gfg_schedule(schedule_id)
-        self.assertEqual(item["scheduled_start_utc"], "2026-12-15T12:30:00+00:00")
+        self.assertEqual(item["scheduled_start_utc"], "2099-12-15T12:30:00+00:00")
         self.assertEqual(item["display_offset"], "+0530")
         self.assertEqual(item["status"], "scheduled")
 
     def test_duplicate_class_instance_is_rejected_across_offsets(self):
-        schedule_gfg_class("Python", "Queues", "2026-12-15T18:00:00+05:30")
+        schedule_gfg_class("Python", "Queues", "2099-12-15T18:00:00+05:30")
         with self.assertRaisesRegex(DuplicateGFGSchedule, "already scheduled"):
-            schedule_gfg_class(" python ", " queues ", "2026-12-15T12:30:00+00:00")
+            schedule_gfg_class(" python ", " queues ", "2099-12-15T12:30:00+00:00")
 
     def test_schedule_requires_explicit_timezone_and_bounded_names(self):
         with self.assertRaisesRegex(ValueError, "timezone offset"):
-            schedule_gfg_class("Python", "Queues", "2026-12-15T18:00:00")
+            schedule_gfg_class("Python", "Queues", "2099-12-15T18:00:00")
         with self.assertRaises(ValueError):
-            schedule_gfg_class("", "Queues", "2026-12-15T18:00:00+05:30")
+            schedule_gfg_class("", "Queues", "2099-12-15T18:00:00+05:30")
 
     def test_past_class_start_is_rejected(self):
         past = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
@@ -71,7 +71,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
 
     def test_due_claim_is_atomic_and_only_claims_once(self):
         schedule_id = schedule_gfg_class(
-            "Python", "Queues", "2026-12-15T18:00:00+05:30"
+            "Python", "Queues", "2099-12-15T18:00:00+05:30"
         )
         now = datetime(2026, 12, 15, 13, 0, tzinfo=timezone.utc)
         due = claim_due_gfg_classes(now=now)
@@ -81,7 +81,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
 
     def test_future_schedule_is_not_claimed(self):
         schedule_id = schedule_gfg_class(
-            "Python", "Queues", "2026-12-15T18:00:00+05:30"
+            "Python", "Queues", "2099-12-15T18:00:00+05:30"
         )
         now = datetime(2026, 12, 15, 11, 0, tzinfo=timezone.utc)
         self.assertEqual(claim_due_gfg_classes(now=now), [])
@@ -89,7 +89,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
 
     def test_cancel_is_terminal_for_reminder_claiming(self):
         schedule_id = schedule_gfg_class(
-            "Python", "Queues", "2026-12-15T18:00:00+05:30"
+            "Python", "Queues", "2099-12-15T18:00:00+05:30"
         )
         self.assertTrue(cancel_gfg_schedule(schedule_id))
         self.assertFalse(cancel_gfg_schedule(schedule_id))
@@ -99,7 +99,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
 
     def test_schedule_state_links_workflow_run(self):
         schedule_id = schedule_gfg_class(
-            "Python", "Queues", "2026-12-15T18:00:00+05:30"
+            "Python", "Queues", "2099-12-15T18:00:00+05:30"
         )
         self.assertTrue(set_gfg_schedule_state(schedule_id, "preparing", workflow_run_id=22))
         item = get_gfg_schedule(schedule_id)
@@ -107,8 +107,8 @@ class GFGClassSchedulerTests(unittest.TestCase):
         self.assertEqual(item["status"], "preparing")
 
     def test_list_is_bounded_and_ordered(self):
-        first = schedule_gfg_class("Python", "A", "2026-12-15T18:00:00+05:30")
-        second = schedule_gfg_class("Python", "B", "2026-12-16T18:00:00+05:30")
+        first = schedule_gfg_class("Python", "A", "2099-12-15T18:00:00+05:30")
+        second = schedule_gfg_class("Python", "B", "2099-12-16T18:00:00+05:30")
         self.assertEqual([x["id"] for x in list_gfg_schedules()], [first, second])
 
 
