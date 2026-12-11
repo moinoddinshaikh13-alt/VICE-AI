@@ -66,9 +66,9 @@ def _local_start_boundary(utc_value):
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise ValueError("Saved GFG schedule time is missing its timezone.")
     local = parsed.astimezone()
-    # Task Scheduler interprets a boundary without an offset in the machine's
-    # local time zone. Convert the UTC instant first, including future DST.
-    return local.replace(tzinfo=None).isoformat(timespec="seconds")
+    # Preserve the machine-local UTC offset in the XML. Task Scheduler accepts
+    # an explicit offset, so the trigger remains the same instant across DST.
+    return local.isoformat(timespec="seconds")
 
 
 def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
