@@ -149,12 +149,15 @@ class GFGLectureTests(unittest.TestCase):
         class BrokenCapture(FakeCapture):
             def start(self):
                 raise RuntimeError("speaker unavailable")
+        creations = [0]
+        def make_capture(**kwargs):
+            creations[0] += 1
+            return FakeCapture() if creations[0] == 1 else BrokenCapture()
         session = GFGLectureAudioSession(
             workflow, class_audio_permitted=True, user_opted_in=True,
-            capture_factory=lambda **kwargs: FakeCapture(),
+            capture_factory=make_capture,
         )
         self.assertTrue(session.start())
-        session.capture = BrokenCapture()
         self.assertFalse(session.recover_capture("speaker disconnected"))
         self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
         self.assertEqual(workflow.recovery_attempts, 3)
