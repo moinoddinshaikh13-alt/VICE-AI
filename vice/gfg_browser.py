@@ -41,6 +41,28 @@ class GFGBrowserCompanion:
         return self.inspect()
 
     def enable_manual_login(self):
+        status = self.browser.status()
+        if not status.get("open") or not self._is_gfg_url(status.get("url", "")):
+            raise GFGBrowserError("Open the GeeksforGeeks page first with /gfg open.")
+        snapshot = self.browser.inspect()
+        has_password = any(item.get("type") == "password" for item in snapshot.get("elements", []))
+        if not has_password:
+            candidates = [
+                item for item in snapshot.get("elements", [])
+                if item.get("tag") == "a" and item.get("href")
+                and re.fullmatch(r"\\s*(log ?in|sign ?in)\\s*", item.get("label", ""), re.I)
+                and self._is_gfg_url(item["href"])
+            ]
+            if len(candidates) != 1:
+                raise GFGBrowserError(
+                    "VICE could not identify exactly one same-site sign-in link. Open the sign-in page manually, then run /gfg login."
+                )
+            self.browser.navigate(candidates[0]["href"])
+            snapshot = self.browser.inspect()
+            if not any(item.get("type") == "password" for item in snapshot.get("elements", [])):
+                raise GFGBrowserError(
+                    "The sign-in page did not expose a standard password form. VICE will not enable a broader submission route."
+                )
         try:
             result = self.browser.enable_gfg_manual_auth()
         except BrowserAutomationError as exc:

@@ -240,7 +240,16 @@ class BrowserAutomation:
                 const submit = event.target && event.target.closest
                   ? event.target.closest('button[type=submit],input[type=submit],input[type=image]')
                   : null;
-                if (submit) {
+                const form = submit && submit.closest('form');
+                let action = null;
+                try { action = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
+                const allowedManualGfgLogin = submit && event.isTrusted &&
+                  window.__VICE_GFG_MANUAL_AUTH === true && form &&
+                  (form.method || 'get').toLowerCase() === 'post' && action &&
+                  action.origin === location.origin &&
+                  /(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname) &&
+                  !!form.querySelector('input[type="password"]');
+                if (submit && !allowedManualGfgLogin) {
                   event.preventDefault();
                   event.stopImmediatePropagation();
                 }
