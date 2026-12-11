@@ -23,10 +23,15 @@ class GFGScheduleDatabaseTests(unittest.TestCase):
                     "scheduled_start_utc", "display_offset", "status",
                     "enabled", "workflow_run_id", "created_at", "updated_at",
                 }.issubset(columns))
-                indexes = {
+                indexes = [
                     row[1] for row in db.execute("PRAGMA index_list(gfg_class_schedules)")
+                ]
+                indexed_columns = {
+                    info[2]
+                    for index_name in indexes
+                    for info in db.execute(f"PRAGMA index_info('{index_name}')")
                 }
-                self.assertTrue(any("instance_id" in name for name in indexes))
+                self.assertIn("instance_id", indexed_columns)
                 self.assertEqual(
                     db.execute("PRAGMA integrity_check").fetchone()[0], "ok"
                 )
