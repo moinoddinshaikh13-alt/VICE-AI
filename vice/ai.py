@@ -172,7 +172,7 @@ class OllamaClient:
             except requests.RequestException as exc:
                 if parts:
                     notice = (
-                        "\\n\\n[VICE: The connection ended before this response was complete. "
+                        "\n\n[VICE: The connection ended before this response was complete. "
                         "The text above is partial; ask me to continue.]"
                     )
                     on_chunk(notice)
@@ -184,7 +184,7 @@ class OllamaClient:
             except OllamaError:
                 if parts:
                     notice = (
-                        "\\n\\n[VICE: Ollama stopped generation before this response was complete. "
+                        "\n\n[VICE: Ollama stopped generation before this response was complete. "
                         "The text above is partial; ask me to continue.]"
                     )
                     on_chunk(notice)
@@ -194,7 +194,7 @@ class OllamaClient:
             if not done_received:
                 if parts:
                     notice = (
-                        "\\n\\n[VICE: Ollama ended the stream without a completion signal. "
+                        "\n\n[VICE: Ollama ended the stream without a completion signal. "
                         "The text above is partial; ask me to continue.]"
                     )
                     on_chunk(notice)
@@ -207,7 +207,7 @@ class OllamaClient:
                 segment = "".join(request_parts)
                 if not segment:
                     notice = (
-                        "\\n\\n[VICE: Ollama reached its output limit without producing "
+                        "\n\n[VICE: Ollama reached its output limit without producing "
                         "more answer text. The response may be incomplete.]"
                     )
                     if parts:
@@ -216,7 +216,7 @@ class OllamaClient:
                     raise OllamaError("Ollama reached its output limit without returning an answer.")
                 if continuations >= max_continuations:
                     notice = (
-                        "\\n\\n[VICE: This answer reached the output limit repeatedly. "
+                        "\n\n[VICE: This answer reached the output limit repeatedly. "
                         "The text above may be incomplete; ask me to continue.]"
                     )
                     on_chunk(notice)
