@@ -5044,7 +5044,12 @@ New in 0.19.0:
                 mode = value.lower()
                 if mode == "on":
                     if self.cfg.get("gfg_wake_to_run_enabled", False):
-                        self._append("Vice", "Windows WakeToRun is already enabled. Use /gfg wake status.")
+                        repaired = enable_all_gfg_wake_tasks(list_gfg_schedules(1000))
+                        self._append(
+                            "Vice",
+                            f"Windows WakeToRun remains enabled. Ensured wake tasks for "
+                            f"{len(repaired)} previously unregistered future class(es)."
+                        )
                         return
                     approved = messagebox.askyesno(
                         "Enable Windows WakeToRun",
