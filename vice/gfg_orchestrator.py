@@ -128,7 +128,7 @@ def prepare_scheduled_class(schedule_id, browser_companion, *, workflow_factory=
             "message": "Class details verified in the VICE browser. Joining remains a separate, disabled stage.",
             "automatic_join": False,
         }
-    except (GFGWorkflowError, ValueError):
+    except GFGWorkflowError:
         raise
     except Exception as exc:
         # Do not persist arbitrary browser exceptions: they may contain page URLs.
