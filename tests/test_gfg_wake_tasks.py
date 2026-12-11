@@ -36,7 +36,13 @@ class GFGWakeTaskTests(unittest.TestCase):
              patch("vice.gfg_wake_tasks._current_user_sid", return_value="S-1-5-21-1"):
             xml = build_gfg_wake_task_xml(4, "2099-12-15T12:30:00+00:00")
         root = ET.fromstring(xml)
+        self.assertEqual(root.attrib["version"], "1.3")
         ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+        trigger = root.find("t:Triggers/t:TimeTrigger", ns)
+        self.assertEqual(
+            [child.tag.rsplit("}", 1)[-1] for child in trigger],
+            ["Enabled", "StartBoundary"],
+        )
         self.assertEqual(
             root.findtext("t:Principals/t:Principal/t:LogonType", namespaces=ns),
             "InteractiveToken",
