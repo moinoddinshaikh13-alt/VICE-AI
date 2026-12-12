@@ -3,7 +3,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import vice.apps as apps
-from vice.apps import launch_application, launch_result_is_process_verified, verify_process_launch
+from vice.apps import (launch_application, launch_result_is_process_verified,
+                       launch_result_is_shell_handoff, verify_process_launch)
 
 
 class VerifyProcessLaunchTests(unittest.TestCase):
@@ -107,6 +108,15 @@ class LaunchResultEvidenceTests(unittest.TestCase):
                 "VICE cannot independently confirm that its window appeared."
             )
         )
+
+    def test_shell_execute_handoff_is_distinguished_from_process_verification(self):
+        result = (
+            "Windows accepted the launch request for Recycle Bin; "
+            "VICE cannot independently confirm that its window appeared."
+        )
+        self.assertFalse(launch_result_is_process_verified(result))
+        self.assertTrue(launch_result_is_shell_handoff(result))
+        self.assertFalse(launch_result_is_shell_handoff("Application launch verified at process level: Notepad"))
 
     def test_empty_or_unexpected_result_is_not_verification(self):
         self.assertFalse(launch_result_is_process_verified(""))
