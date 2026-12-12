@@ -47,6 +47,10 @@ def queue_due_gfg_classes(config=None, *, now=None):
         return []
     if cfg.get("workflow_scheduler_paused", False):
         return []
+    # Do not claim a due reminder when the user has disabled its only
+    # background delivery channel; leave it pending for the foreground UI.
+    if not cfg.get("windows_notifications_enabled", False):
+        return []
     due = claim_due_gfg_classes(now=now, limit=MAX_DUE_PER_POLL)
     if due and cfg.get("windows_notifications_enabled", False):
         show_windows_toast(
