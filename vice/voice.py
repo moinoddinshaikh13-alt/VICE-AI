@@ -422,6 +422,7 @@ def _capture_speech_frames_silero(
     speech_started = False
     start_mode = None
     speech_samples = 0
+    ready_notified = False
 
     try:
         for frame_index in range(start_limit + speech_limit):
@@ -562,7 +563,6 @@ def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
     silence_run = 0
     speech_started = False
     speech_samples = 0
-    ready_notified = False
     ready_notified = False
 
     for frame_index in range(start_limit + speech_limit):
