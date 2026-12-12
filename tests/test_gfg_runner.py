@@ -209,7 +209,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         self.assertTrue(result["automatic_join"])
         self.assertFalse(result["audio_capture_used"])
         self.assertEqual(result["audio_capture_error"], "speaker endpoint unavailable")
-        self.assertEqual(workflow.state, "CLEANUP")
+        self.assertEqual(workflow.state, "COMPLETED")
         self.assertTrue(any(
             "Attendance monitoring will continue" in str(call)
             for call in notify.call_args_list
