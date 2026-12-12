@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
+from importlib.util import find_spec
 from datetime import datetime, timezone
 
 from .browser_automation import BrowserAutomation
@@ -137,6 +138,29 @@ def run_scheduled_class(
         return _needs_user_action(
             schedule_id, None,
             "Windows notifications are disabled. Re-enable them before scheduled GFG attendance so VICE can report completion or failures.",
+            notify,
+        )
+
+    if find_spec("reportlab") is None:
+        return _needs_user_action(
+            schedule_id, None,
+            "PDF export is unavailable. Run setup_voice_model.bat to install the GFG note-export dependencies.",
+            notify,
+        )
+    if notify is show_windows_toast and find_spec("winotify") is None:
+        return _needs_user_action(
+            schedule_id, None,
+            "Windows toast support is missing. Run install_notifications.bat before unattended GFG attendance.",
+            notify,
+        )
+    if (
+        cfg.get("gfg_class_audio_permitted", False) is True
+        and cfg.get("gfg_class_audio_opted_in", False) is True
+        and (find_spec("soundcard") is None or find_spec("numpy") is None)
+    ):
+        return _needs_user_action(
+            schedule_id, None,
+            "Loopback dependencies are missing. Run setup_voice_model.bat before enabling GFG lecture audio.",
             notify,
         )
 
