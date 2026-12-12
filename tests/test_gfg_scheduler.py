@@ -106,6 +106,27 @@ class GFGClassSchedulerTests(unittest.TestCase):
         self.assertEqual(item["workflow_run_id"], 22)
         self.assertEqual(item["status"], "preparing")
 
+    def test_schedule_state_transitions_reject_terminal_restarts(self):
+        schedule_id = schedule_gfg_class(
+            "Python", "Queues", "2099-12-15T18:00:00+05:30"
+        )
+        self.assertTrue(set_gfg_schedule_state(schedule_id, "preparing"))
+        self.assertTrue(set_gfg_schedule_state(schedule_id, "class_found"))
+        with self.assertRaisesRegex(ValueError, "preparing -> preparing"):
+            set_gfg_schedule_state(schedule_id, "preparing")
+        self.assertEqual(get_gfg_schedule(schedule_id)["status"], "class_found")
+
+    def test_cancelled_schedule_cannot_be_reopened(self):
+        schedule_id = schedule_gfg_class(
+            "Python", "Queues", "2099-12-15T18:00:00+05:30"
+        )
+        self.assertTrue(cancel_gfg_schedule(schedule_id))
+        with self.assertRaisesRegex(ValueError, "cancelled -> preparing"):
+            set_gfg_schedule_state(schedule_id, "preparing")
+
+    def test_state_update_returns_false_for_unknown_schedule(self):
+        self.assertFalse(set_gfg_schedule_state(999999, "preparing"))
+
     def test_list_is_bounded_and_ordered(self):
         first = schedule_gfg_class("Python", "A", "2099-12-15T18:00:00+05:30")
         second = schedule_gfg_class("Python", "B", "2099-12-16T18:00:00+05:30")
