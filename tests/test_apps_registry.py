@@ -239,7 +239,7 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
             KEY_WOW64_64KEY = 2
             KEY_WOW64_32KEY = 4
             def OpenKey(self, hive, path, *args):
-                if path == r"SOFTWARE\\EA Sports":
+                if path == r"SOFTWARE\EA Sports":
                     return Key("root")
                 if path == "EA SPORTS FC 26":
                     return Key("game")
