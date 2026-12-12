@@ -94,8 +94,9 @@ def _workflow(state):
         workflow.transition(item, "test setup")
     if state in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
         workflow.transition("CLASS_OPENING", "test setup")
-        workflow.transition("JOINING", "test setup")
         workflow.transition("PRIVACY_CHECK", "test setup")
+        workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        workflow.transition("JOINING", "test setup")
         workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
         workflow.verify_joined({"room_visible": True, "session_indicator": True})
         workflow.record_class_url("https://www.geeksforgeeks.org/classroom/123/?token=discard")
