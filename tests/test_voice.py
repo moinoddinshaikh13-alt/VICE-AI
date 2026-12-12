@@ -322,12 +322,17 @@ class VoiceReadinessTests(unittest.TestCase):
                     return array("h", [0] * 480), False
 
         fake_audio = SimpleNamespace(InputStream=lambda **_kwargs: FakeStream())
+        ready = []
         with patch.dict("sys.modules", {
             "sounddevice": fake_audio,
             "faster_whisper": SimpleNamespace(),
         }), patch("vice.voice._transcribe_with_faster_whisper", return_value="open notepad") as transcribe:
-            result = listen_once("unused-vosk-model", seconds=3, engine="auto")
+            result = listen_once(
+                "unused-vosk-model", seconds=3, engine="auto",
+                on_stream_ready=lambda: ready.append(True),
+            )
         self.assertEqual(result, "open notepad")
+        self.assertEqual(ready, [True])
         transcribe.assert_called_once()
 
     def test_faster_whisper_does_not_require_a_vosk_model_for_listening(self):
