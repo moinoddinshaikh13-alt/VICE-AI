@@ -18,9 +18,11 @@ def joined_workflow():
     )
     for state in (
         "PREPARING", "BROWSER_OPENING", "AUTHENTICATION_CHECK", "DASHBOARD_OPEN",
-        "COURSE_FOUND", "CLASS_FOUND", "CLASS_OPENING", "JOINING", "PRIVACY_CHECK",
+        "COURSE_FOUND", "CLASS_FOUND", "CLASS_OPENING", "PRIVACY_CHECK",
     ):
         workflow.transition(state, "test")
+    workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+    workflow.transition("JOINING", "single permitted Join attempt")
     workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
     workflow.verify_joined({"room_visible": True, "session_indicator": True})
     return workflow
