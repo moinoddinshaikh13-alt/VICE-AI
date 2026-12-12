@@ -31,6 +31,13 @@ def get_desktop_path() -> Path:
     pointer = ctypes.c_wchar_p()
     shell32 = ctypes.windll.shell32
     ole32 = ctypes.windll.ole32
+    shell32.SHGetKnownFolderPath.argtypes = [
+        ctypes.POINTER(GUID), wintypes.DWORD, wintypes.HANDLE,
+        ctypes.POINTER(ctypes.c_wchar_p),
+    ]
+    shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+    ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+    ole32.CoTaskMemFree.restype = None
     result = shell32.SHGetKnownFolderPath(
         ctypes.byref(guid), 0, None, ctypes.byref(pointer)
     )
