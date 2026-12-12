@@ -269,6 +269,25 @@ class GFGClassWorkflow:
         self._record("audio_capture_revoked", str(reason))
         return True
 
+    def abandon_audio_capture(self, reason):
+        """Disable failed loopback capture without abandoning a verified class."""
+        if not self.join_verified:
+            raise GFGWorkflowError("Audio capture can only be abandoned after a verified class join.")
+        if self.state not in {
+            "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING", "NEEDS_USER_ACTION"
+        }:
+            raise GFGWorkflowError("Loopback capture cannot be abandoned in the current workflow state.")
+        self.audio_capture_authorized = False
+        self.recovery_attempts = 0
+        self._recovery_return_state = "MONITORING"
+        if self.state != "MONITORING":
+            self.transition(
+                "MONITORING",
+                "Loopback audio capture was abandoned; attendance monitoring continues.",
+            )
+        self._record("audio_capture_abandoned", str(reason))
+        return True
+
     def begin_monitoring(self):
         if self.state not in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE"}:
             raise GFGWorkflowError("Monitoring requires a verified joined class.")
