@@ -96,7 +96,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
             result = queue_due_gfg_classes({
                 "gfg_class_scheduler_enabled": True,
                 "workflow_scheduler_paused": False,
-                "windows_notifications_enabled": False,
+                "windows_notifications_enabled": True,
             })
         self.assertEqual(result, due)
         claim.assert_called_once()
@@ -105,6 +105,44 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
         self.assertIn("1 GeeksforGeeks class(es) are due", message)
         self.assertNotIn("Private Course", message)
         self.assertNotIn("Secret Class", message)
+
+    def test_gfg_scheduler_respects_windows_notification_opt_in(self):
+        due = [{"id": 5, "course_name": "Private Course"}]
+        with patch("vice.scheduler_worker.claim_due_gfg_classes", return_value=due), \
+             patch("vice.scheduler_worker.show_windows_toast") as toast:
+            self.assertEqual(queue_due_gfg_classes({
+                "gfg_class_scheduler_enabled": True,
+                "workflow_scheduler_paused": False,
+                "windows_notifications_enabled": False,
+            }), due)
+        toast.assert_not_called()
+
+    def test_background_poll_failures_are_logged_without_exception_content(self):
+        from vice.scheduler_worker import run_forever
+        kernel32 = Mock()
+        lock = (kernel32, 7)
+        enabled = {
+            "workflow_scheduler_background_enabled": True,
+            "workflow_scheduler_enabled": True,
+            "gfg_class_scheduler_enabled": True,
+        }
+        disabled = {
+            "workflow_scheduler_background_enabled": False,
+            "gfg_class_scheduler_enabled": False,
+        }
+        with patch("vice.scheduler_worker.sys.platform", "win32"), \
+             patch("vice.scheduler_worker._acquire_single_instance_lock", return_value=lock), \
+             patch("vice.scheduler_worker.load_config", side_effect=[enabled, disabled]), \
+             patch("vice.scheduler_worker.queue_due_workflows", side_effect=RuntimeError("private path")), \
+             patch("vice.scheduler_worker.queue_due_gfg_classes", side_effect=ValueError("secret title")), \
+             self.assertLogs("vice.scheduler_worker", level="WARNING") as captured:
+            run_forever(sleep=lambda _seconds: None)
+        output = "\\n".join(captured.output)
+        self.assertIn("workflow poll failed (RuntimeError)", output)
+        self.assertIn("GFG reminder poll failed (ValueError)", output)
+        self.assertNotIn("private path", output)
+        self.assertNotIn("secret title", output)
+        kernel32.CloseHandle.assert_called_once_with(7)
 
     def test_worker_stays_running_for_gfg_scheduler_without_generic_scheduler(self):
         from vice.scheduler_worker import run_forever
