@@ -99,5 +99,24 @@ class ConfigPreferenceTests(unittest.TestCase):
         known_folder.assert_not_called()
 
 
+    def test_configured_desktop_alias_uses_redirected_known_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            conventional = base / "Desktop"
+            conventional.mkdir()
+            redirected = base / "OneDrive" / "Desktop"
+            redirected.mkdir(parents=True)
+            path = base / "config.json"
+            path.write_text(json.dumps({"search_roots": [str(conventional)]}), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path), patch(
+                "pathlib.Path.home", return_value=base
+            ), patch(
+                "vice.windows_paths.get_known_folder_path",
+                return_value=redirected,
+            ):
+                loaded = config.load_config()
+        self.assertEqual(loaded["search_roots"], [str(redirected)])
+
+
 if __name__ == "__main__":
     unittest.main()
