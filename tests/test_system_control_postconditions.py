@@ -69,6 +69,19 @@ class SystemControlPostconditionTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "could not read back"):
                 set_brightness(50)
 
+    def test_windows_uses_native_window_api_without_pygetwindow(self):
+        expected = "Window action 'restore' verified for: Windows Settings"
+        with patch("vice.system_controls.sys.platform", "win32"), patch(
+            "vice.system_controls._native_window_action", return_value=expected
+        ) as native:
+            result = window_action("restore", "Windows Settings", verification_timeout=1.5)
+        self.assertEqual(result, expected)
+        native.assert_called_once_with("restore", "Windows Settings", 1.5)
+
+    def test_empty_window_title_is_rejected_before_platform_calls(self):
+        with self.assertRaisesRegex(ValueError, "non-empty"):
+            window_action("activate", "  ")
+
 
 if __name__ == "__main__":
     unittest.main()
