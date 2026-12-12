@@ -50,6 +50,7 @@ from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
 from vice.capabilities import build_runtime_capability_context, resolve_capability_query
+from vice.natural_reminders import is_reminder_request, parse_natural_reminder
 from vice.chat_formatting import markdown_segments
 from vice.conversation_context import (
     trim_conversation_history, build_conversation_context,
@@ -2131,6 +2132,28 @@ class ViceApp:
             if capability_answer is not None:
                 self.root.after(0, self._finish_answer, capability_answer)
                 return
+            if is_reminder_request(self.pending_user_request):
+                reminder = parse_natural_reminder(self.pending_user_request)
+                if reminder is None:
+                    self.root.after(
+                        0, self._finish_unsupported_task,
+                        "I can save a one-time reminder, but I need both what to remind you about "
+                        "and an exact time. Try: 'Remind me in 20 minutes to submit the assignment' "
+                        "or 'Remind me to attend class tomorrow at 9am'."
+                    )
+                    return
+                try:
+                    schedule = parse_schedule(reminder["schedule"])
+                except Exception as exc:
+                    self.root.after(
+                        0, self._finish_unsupported_task,
+                        f"I couldn't validate that reminder time: {exc} No reminder was saved."
+                    )
+                    return
+                self.root.after(
+                    0, self._confirm_natural_reminder, schedule, reminder["content"]
+                )
+                return
             local_report = resolve_local_query(self.pending_user_request)
             if local_report is not None:
                 self.root.after(0, self._finish_answer, local_report)
@@ -2312,6 +2335,34 @@ class ViceApp:
         self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
+
+    def _confirm_natural_reminder(self, schedule, content):
+        """Confirm and save a reminder parsed from an explicit natural-language request."""
+        try:
+            preview = (
+                f"Save this local reminder?\\n\\n"
+                f"When: {schedule['local_display']}\\n"
+                f"Timezone: {schedule['timezone']}\\n"
+                f"Reminder: {content[:500]}\\n\\n"
+                "VICE will notify you while the desktop app is running."
+            )
+            if not messagebox.askyesno("Confirm reminder", preview):
+                self._append("Vice", "Reminder was not saved.")
+            else:
+                reminder_id = add_reminder(content, schedule["due_at"])
+                self._append(
+                    "Vice",
+                    f"Reminder #{reminder_id} saved locally for {schedule['local_display']}."
+                )
+        except Exception as exc:
+            self._append("Vice", f"Reminder was not saved: {exc}")
+        finally:
+            self.busy = False
+            self._set_send_button_state("normal")
+            self.status.set(f"Model: {self.active_model} · Local")
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+            if self.wake_enabled:
+                self.root.after(500, self._start_wakeword)
 
     def _abort_task_after_history_error(self, message, status="failed"):
         """Stop a plan when its durable execution evidence cannot be maintained."""
