@@ -13,9 +13,11 @@ class FakeLectureSession:
         self.segments = []
 
     def start(self):
-        return self.workflow.authorize_audio_capture(
-            class_audio_permitted=False, user_opted_in=False
-        )
+        if self.workflow.state == "JOIN_VERIFIED":
+            return self.workflow.authorize_audio_capture(
+                class_audio_permitted=False, user_opted_in=False
+            )
+        return False
 
     def process_next(self, timeout=1.0):
         return None
@@ -202,6 +204,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         companion = FakeCompanion(privacy={
             "camera_enabled": True, "microphone_muted": True,
         })
+        companion.inspect_session = Mock()
         workflow = _workflow("CLASS_FOUND")
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
              patch("vice.gfg_runner.prepare_scheduled_class", return_value={
@@ -214,7 +217,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
             )
         self.assertEqual(result["state"], "NEEDS_USER_ACTION")
         self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
-        companion.inspect_session.assert_not_called() if isinstance(companion.inspect_session, Mock) else None
+        companion.inspect_session.assert_not_called()
         set_state.assert_called_with(4, "needs_user_action", workflow_run_id=5)
 
 
