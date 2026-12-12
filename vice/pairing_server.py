@@ -85,9 +85,7 @@ class VicePairingServer:
         with self.chat_sessions_lock:
             if key not in self.chat_sessions:
                 if len(self.chat_sessions) >= 32:
-                    oldest = next(iter(self.chat_sessions))
-                    self.chat_sessions.pop(oldest, None)
-                    self.chat_session_locks.pop(oldest, None)
+                    raise RuntimeError("The paired-chat session limit has been reached. Restart the companion service to release inactive sessions.")
                 self.chat_sessions[key] = []
                 self.chat_session_locks[key] = threading.Lock()
             return self.chat_sessions[key], self.chat_session_locks[key]
