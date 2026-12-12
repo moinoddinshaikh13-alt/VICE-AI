@@ -5626,25 +5626,15 @@ New in 0.19.0:
             self.wake_listener = None
         self._listen_cancel_event = threading.Event()
         self.listening = True
-        self._set_voice_state("LISTENING")
-        self._set_assistant_mode(
-            "listening",
-            "DICTATION  ·  SPEAK NOW" if mode == "dictation" else "LISTENING  ·  SPEAK NOW",
-        )
+        self._listen_mode = mode
+        self._set_voice_state("STARTING")
+        self._set_assistant_mode("starting", "OPENING MICROPHONE  ·  PLEASE WAIT")
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_max_capture_seconds", 30)), 60))
         silence_seconds = max(0.35, min(float(self.cfg.get("voice_silence_seconds", 0.85)), 2.5))
         start_timeout_seconds = max(2.0, min(float(self.cfg.get("voice_start_timeout_seconds", 8)), 15.0))
         self.listen_btn.configure(state="disabled")
         self.dictate_btn.configure(state="disabled")
-        self.status.set(
-            (
-                f"Dictating locally · speech will be copied to the clipboard after {silence_seconds:.1f}s of silence "
-                f"(max {self.capture_seconds}s)…"
-            ) if mode == "dictation" else (
-                f"Listening · speak naturally; stopping after {silence_seconds:.1f}s of silence "
-                f"(max {self.capture_seconds}s)…"
-            )
-        )
+        self.status.set("Opening microphone…")
         configured_model = __import__("pathlib").Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
         model_path = str(configured_model if configured_model.is_absolute() else __import__("pathlib").Path(__file__).resolve().parent / configured_model)
         def worker():
@@ -5667,12 +5657,34 @@ New in 0.19.0:
                     start_timeout_seconds=start_timeout_seconds,
                     input_device=self.cfg.get("voice_input_device", "default"),
                     cancel_event=self._listen_cancel_event,
+                    on_stream_ready=lambda: self.root.after(0, self._voice_capture_ready),
                 )
                 error = None
             except VoiceUnavailable as exc:
                 text, error = "", str(exc)
             self.root.after(0, self._finish_listen, text, error, mode)
         threading.Thread(target=worker, daemon=True).start()
+
+    def _voice_capture_ready(self):
+        """Update the UI only after the microphone stream has actually opened."""
+        if not self.listening or self.broker.emergency_stopped:
+            return
+        mode = getattr(self, "_listen_mode", "command")
+        self._set_voice_state("LISTENING")
+        self._set_assistant_mode(
+            "listening",
+            "DICTATION  ·  SPEAK NOW" if mode == "dictation" else "LISTENING  ·  SPEAK NOW",
+        )
+        silence_seconds = max(0.35, min(float(self.cfg.get("voice_silence_seconds", 0.85)), 2.5))
+        self.status.set(
+            (
+                f"Dictating locally · speech will be copied to the clipboard after {silence_seconds:.1f}s of silence "
+                f"(max {self.capture_seconds}s)…"
+            ) if mode == "dictation" else (
+                f"Listening · speak naturally; stopping after {silence_seconds:.1f}s of silence "
+                f"(max {self.capture_seconds}s)…"
+            )
+        )
 
     def _finish_listen(self, text, error, mode="command"):
         self.listening = False
