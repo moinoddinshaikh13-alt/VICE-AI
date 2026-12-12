@@ -250,5 +250,58 @@ class GFGClassWorkflowTests(unittest.TestCase):
         conn.close()
 
 
+
+    def test_class_recovery_url_persists_only_https_gfg_origin_and_path(self):
+        saved = self.workflow.record_class_url(
+            "https://www.geeksforgeeks.org/classroom/123/?token=private#player"
+        )
+        self.assertEqual(saved, "https://www.geeksforgeeks.org/classroom/123/")
+        payload = json.loads(self.events[-1][4])
+        self.assertEqual(payload["class_url"], saved)
+        self.assertNotIn("private", self.events[-1][4])
+
+    def test_class_recovery_url_rejects_non_gfg_and_sensitive_paths(self):
+        with self.assertRaisesRegex(GFGWorkflowError, "HTTPS GeeksforGeeks"):
+            self.workflow.record_class_url("https://evil.example/classroom/123")
+        with self.assertRaisesRegex(GFGWorkflowError, "sensitive-looking"):
+            self.workflow.record_class_url(
+                "https://www.geeksforgeeks.org/classroom/session-token-123"
+            )
+
+    def test_resume_restores_sanitized_class_recovery_url(self):
+        self.workflow.record_class_url(
+            "https://www.geeksforgeeks.org/classroom/123/?session=private"
+        )
+        steps = [
+            {"operation": event[1], "result": event[4]}
+            for event in self.events
+        ]
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE task_runs (id INTEGER PRIMARY KEY, status TEXT, updated_at TEXT, source TEXT)")
+        conn.execute("INSERT INTO task_runs VALUES(7,'needs_attention','old','gfg_class')")
+        conn.commit()
+
+        @contextmanager
+        def fake_db():
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        with patch(
+            "vice.gfg_companion.get_workflow",
+            return_value={"source": "gfg_class", "steps": steps},
+        ), patch("vice.gfg_companion.database._db", fake_db):
+            resumed = GFGClassWorkflow.resume(
+                7, event_writer=lambda *_args: None, finish_writer=lambda *_args: None
+            )
+        self.assertEqual(
+            resumed.class_url, "https://www.geeksforgeeks.org/classroom/123/"
+        )
+        self.assertNotIn("private", resumed.class_url)
+        conn.close()
+
 if __name__ == "__main__":
     unittest.main()
