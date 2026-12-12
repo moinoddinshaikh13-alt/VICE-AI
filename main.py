@@ -43,6 +43,7 @@ from vice.encrypted_backup import create_encrypted_backup, list_encrypted_backup
 from vice.user_data_transfer import export_user_data, import_user_data
 from vice.system_intelligence import system_report, storage_report, process_report, battery_report, network_report
 from vice.file_manager import inventory_report, find_duplicates
+from vice.windows_paths import get_desktop_path, resolve_desktop_folder_target
 from vice.desktop_inspection import capture_screenshot, ocr_image
 from vice.productivity_exports import export_calendar_event, export_email_draft
 from vice.desktop_inspection import list_windows as list_open_windows
@@ -2504,7 +2505,16 @@ class ViceApp:
                 return True
 
             if step.operation == "create_folder":
-                proposal = self.broker.propose_create_folder(step.target, self.cfg["search_roots"])
+                # Windows may redirect Desktop into OneDrive or another known
+                # folder. Resolve the actual shell-known location rather than
+                # guessing Path.home() / "Desktop" or trusting a model path.
+                folder_target = resolve_desktop_folder_target(
+                    step.target, self.pending_user_request
+                )
+                folder_roots = list(self.cfg["search_roots"])
+                if folder_target != step.target:
+                    folder_roots.append(str(get_desktop_path()))
+                proposal = self.broker.propose_create_folder(folder_target, folder_roots)
                 result = self._approve_and_execute(proposal, "Create folder", f"Create this folder:\\n{proposal.target}")
                 if result is None: return False
                 self._append("Vice", result)
