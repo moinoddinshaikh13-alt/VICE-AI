@@ -233,6 +233,15 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertTrue(window.mode_box.isEnabled())
         self.assertTrue(window.stop_btn.isHidden())
 
+
+    def test_chat_task_closes_active_http_response_when_cancelled(self):
+        task = _ChatTask(Mock(), [], "system", False)
+        response = Mock()
+        task._set_response(response)
+        task.cancel()
+        self.assertTrue(task.cancel_event.is_set())
+        response.close.assert_called_once()
+
     def test_new_conversation_is_blocked_while_streaming(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
