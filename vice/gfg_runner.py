@@ -209,7 +209,7 @@ def run_scheduled_class(
         cfg.get("gfg_class_audio_permitted", False) is True
         and cfg.get("gfg_class_audio_opted_in", False) is True
     ):
-        asr_ready, asr_status = _asr_engine_ready(cfg)
+        asr_ready, _asr_status = _asr_engine_ready(cfg)
         if not asr_ready:
             return _needs_user_action(
                 schedule_id, None,
