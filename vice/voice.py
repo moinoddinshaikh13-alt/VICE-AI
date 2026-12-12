@@ -433,7 +433,7 @@ def _capture_speech_frames_silero(
                 stream, frame_samples, cancel_event=cancel_event,
                 device_changed=device_changed,
             )
-            if data and not ready_notified:
+            if data is not None and len(data) > 0 and not ready_notified:
                 ready_notified = True
                 if on_first_frame is not None:
                     try:
