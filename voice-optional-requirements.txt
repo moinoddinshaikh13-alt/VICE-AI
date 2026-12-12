@@ -1,5 +1,5 @@
-# Optional Windows Core Audio endpoint identity/notifications and Sherpa KWS.
-# VICE retains PortAudio/Vosk fallbacks if either package is unavailable.
+# Windows Core Audio endpoint identity/notifications and Sherpa-ONNX CPU KWS.
+# PortAudio default routing remains available if Core Audio integration is unavailable.
 pycaw==20260927
 sherpa-onnx==2.0.4
 sentencepiece==0.2.3
