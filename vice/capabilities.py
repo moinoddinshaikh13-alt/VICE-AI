@@ -23,6 +23,7 @@ def build_runtime_capability_context(
     wake_listener_alive=False,
     wake_listener_listening=False,
     push_to_talk_active=False,
+    push_to_talk_starting=False,
     emergency_stopped=False,
 ):
     """Describe only capabilities and states that the application can substantiate."""
@@ -44,7 +45,9 @@ def build_runtime_capability_context(
     if emergency_stopped:
         input_state = "Emergency Stop is active; VICE has requested microphone capture shutdown and will discard any late speech result."
     elif push_to_talk_active:
-        input_state = "Push-to-talk capture is currently active."
+        input_state = "Push-to-talk capture is currently active and audio frames are arriving."
+    elif push_to_talk_starting:
+        input_state = "Push-to-talk was requested; the microphone stream is opening and audio frames are not yet confirmed."
     else:
         input_state = "Push-to-talk uses the microphone only while the user activates a listening action."
 
