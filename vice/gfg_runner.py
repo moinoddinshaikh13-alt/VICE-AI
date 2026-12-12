@@ -39,7 +39,7 @@ def _needs_user_action(schedule_id, workflow, message, notify):
         set_gfg_schedule_state(
             schedule_id, "needs_user_action", workflow_run_id=run_id
         )
-    except (ValueError, RuntimeError):
+    except Exception:
         logger.exception("Could not persist GFG needs-user-action state.")
     _notify(notify, "VICE GFG class needs attention", safe_message)
     return {
@@ -396,8 +396,10 @@ def run_scheduled_class(
         workflow.begin_cleanup()
         if lecture.capture is not None:
             lecture.stop_capture()
+            lecture.capture = None
         if owned_browser:
             companion.browser.shutdown()
+            owned_browser = False
         workflow.mark_cleanup_completed(
             "Loopback capture stopped, buffered chunks processed, and the VICE browser session closed."
         )
