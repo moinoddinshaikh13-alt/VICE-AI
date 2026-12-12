@@ -317,6 +317,10 @@ class WakeWordListener:
         """Whether the capture worker still owns (or is releasing) its audio stream."""
         return bool(self._thread and self._thread.is_alive())
 
+    @property
+    def stop_requested(self):
+        return self._stop.is_set()
+
     def stop(self, *, wait=False, timeout=3):
         """Request capture shutdown without blocking Tk unless a caller opts in."""
         self._stop.set()
