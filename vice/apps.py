@@ -502,6 +502,12 @@ def launch_result_is_process_verified(result):
     return str(result or "").startswith("Application launch verified at process level:")
 
 
+def launch_result_is_shell_handoff(result):
+    """Identify a successful Windows ShellExecute handoff without claiming a visible window."""
+    value = str(result or "").casefold()
+    return value.startswith("windows accepted the launch request for ") and "cannot independently confirm" in value
+
+
 def verify_process_launch(process, wait_seconds=0.8):
     """
     Check that a spawned process survives a short startup window.
