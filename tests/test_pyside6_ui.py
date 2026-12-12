@@ -60,6 +60,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         })()
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
+        self.assertTrue(window.nav_buttons["⌘   Applications"].isEnabled())
         self.assertTrue(window.nav_buttons["◷   Reminders"].isEnabled())
         self.assertTrue(window.nav_buttons["▤   Activity"].isEnabled())
 
