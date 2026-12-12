@@ -138,9 +138,11 @@ class GFGLectureTests(unittest.TestCase):
         )
         self.assertTrue(session.start())
         self.assertEqual(workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        workflow.begin_monitoring()
+        self.assertEqual(workflow.state, "MONITORING")
         self.assertIsNone(session.process_next(timeout=0))
         self.assertEqual(starts, ["failed", "recovered"])
-        self.assertEqual(workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        self.assertEqual(workflow.state, "MONITORING")
         self.assertEqual(workflow.recovery_attempts, 0)
         self.assertIsInstance(session.capture, RecoveredCapture)
 
@@ -158,6 +160,7 @@ class GFGLectureTests(unittest.TestCase):
             capture_factory=make_capture,
         )
         self.assertTrue(session.start())
+        workflow.begin_monitoring()
         self.assertFalse(session.recover_capture("speaker disconnected"))
         self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
         self.assertEqual(workflow.recovery_attempts, 3)
