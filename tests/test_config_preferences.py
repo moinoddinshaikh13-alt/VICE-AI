@@ -55,6 +55,15 @@ class ConfigPreferenceTests(unittest.TestCase):
         values = json.loads(example.read_text(encoding="utf-8"))
         self.assertEqual(values["asr_language"], "auto")
         self.assertEqual(values["voice_language"], "auto")
+        self.assertEqual(
+            values["search_roots"],
+            [
+                "%USERPROFILE%\\Documents",
+                "%USERPROFILE%\\Desktop",
+                "%USERPROFILE%\\Downloads",
+                "%USERPROFILE%\\Pictures",
+            ],
+        )
 
     def test_empty_update_is_rejected(self):
         with self.assertRaises(ValueError):
