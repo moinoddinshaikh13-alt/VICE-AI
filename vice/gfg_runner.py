@@ -179,20 +179,20 @@ def run_scheduled_class(
         return _needs_user_action(
             schedule_id, None,
             "Windows notifications are disabled. Re-enable them before scheduled GFG attendance so VICE can report completion or failures.",
-            notify,
+            notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
 
     if find_spec("reportlab") is None:
         return _needs_user_action(
             schedule_id, None,
             "PDF export is unavailable. Run setup_voice_model.bat to install the GFG note-export dependencies.",
-            notify,
+            notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
     if notify is show_windows_toast and find_spec("winotify") is None:
         return _needs_user_action(
             schedule_id, None,
             "Windows toast support is missing. Run install_notifications.bat before unattended GFG attendance.",
-            notify,
+            notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
     if (
         cfg.get("gfg_class_audio_permitted", False) is True
@@ -202,7 +202,7 @@ def run_scheduled_class(
         return _needs_user_action(
             schedule_id, None,
             "Loopback dependencies are missing. Run setup_voice_model.bat before enabling GFG lecture audio.",
-            notify,
+            notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
 
     if (
@@ -214,7 +214,7 @@ def run_scheduled_class(
             return _needs_user_action(
                 schedule_id, None,
                 "The selected local ASR engine is not ready. Install/download the selected Qwen3-ASR or Faster-Whisper model before enabling GFG lecture audio.",
-                notify,
+                notify, workflow_run_id=schedule.get("workflow_run_id"),
             )
 
     owned_browser = browser_companion is None
