@@ -52,6 +52,18 @@ class WorkflowStoreTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             finish_workflow(999999, "completed", "No such run")
 
+    def test_shell_handoff_can_be_recorded_without_claiming_window_verification(self):
+        run_id = begin_workflow("Open Recycle Bin")
+        step_id = record_step(
+            run_id, "open_app", "recycle bin", "accepted_unverified",
+            "Windows accepted the launch request; target window not verified.",
+            "Please check the target window.",
+        )
+        result = get_workflow(run_id)
+        self.assertGreater(step_id, 0)
+        self.assertEqual(result["steps"][0]["status"], "accepted_unverified")
+        self.assertIn("not verified", result["steps"][0]["result"])
+
     def test_step_status_is_validated(self):
         run_id = begin_workflow("Status test")
         with self.assertRaises(ValueError):
