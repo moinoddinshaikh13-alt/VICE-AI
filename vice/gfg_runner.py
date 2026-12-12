@@ -30,6 +30,23 @@ def _notify(callback, title, message):
         return False
 
 
+def _asr_engine_ready(config):
+    from .asr import get_asr_status
+
+    status = get_asr_status()
+    engine = str(config.get("gfg_asr_engine", "auto") or "auto").casefold().replace("_", "-")
+    if engine == "auto":
+        return bool(status.get("qwen_ready") or status.get("faster_whisper_ready")), status
+    if engine == "qwen3-asr":
+        return bool(status.get("qwen_ready")), status
+    if engine == "faster-whisper":
+        return bool(status.get("faster_whisper_ready")), status
+    if engine == "parakeet":
+        language = str(config.get("gfg_asr_language", "auto") or "auto").casefold()
+        return bool(status.get("parakeet_ready") and language not in {"auto", "automatic", ""}), status
+    return False, status
+
+
 def _open_dashboard_with_profile_retry(companion, deadline, sleep, monotonic, notify):
     warned = False
     while True:
@@ -185,6 +202,18 @@ def run_scheduled_class(
             "Loopback dependencies are missing. Run setup_voice_model.bat before enabling GFG lecture audio.",
             notify,
         )
+
+    if (
+        cfg.get("gfg_class_audio_permitted", False) is True
+        and cfg.get("gfg_class_audio_opted_in", False) is True
+    ):
+        asr_ready, asr_status = _asr_engine_ready(cfg)
+        if not asr_ready:
+            return _needs_user_action(
+                schedule_id, None,
+                "The selected local ASR engine is not ready. Install/download the selected Qwen3-ASR or Faster-Whisper model before enabling GFG lecture audio.",
+                notify,
+            )
 
     owned_browser = browser_companion is None
     companion = browser_companion
