@@ -173,5 +173,130 @@ class GFGManualAuthenticationSafetyTests(unittest.TestCase):
         self.assertEqual(browser._unexpected_popups, [{"url": "https://ads.example/path"}])
 
 
+
+class GFGJoinAutomationTests(unittest.TestCase):
+    def _browser(self, candidate):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._page = Mock()
+        browser._page.url = "https://www.geeksforgeeks.org/courses/python-dsa/queues/"
+        browser._page.is_closed.return_value = False
+        browser._page.title.return_value = "Queues - Live Class"
+        body = Mock()
+        body.inner_text.return_value = "Queues - Live Class on 15 Dec 2026"
+        controls = Mock()
+        controls.evaluate_all.return_value = [candidate]
+        control = Mock()
+        controls.nth.return_value = control
+        browser._page.locator.side_effect = lambda selector: body if selector == "body" else controls
+        browser._page.evaluate.return_value = True
+        browser._page.wait_for_load_state.return_value = None
+        browser._page.wait_for_timeout.return_value = None
+        browser._current_url = browser._page.url
+        return browser, controls, control
+
+    def test_gfg_join_uses_one_exact_visible_button_and_one_use_post(self):
+        candidate = {
+            "index": 0, "tag": "button", "type": "submit", "label": "Join Class",
+            "href": "", "disabled": False, "visible": True, "targetBlank": False,
+            "formMethod": "post",
+            "formAction": "https://www.geeksforgeeks.org/api/class/join",
+        }
+        browser, controls, control = self._browser(candidate)
+        request = SimpleNamespace(url="https://www.geeksforgeeks.org/api/class/join")
+        control.click.side_effect = lambda **_kwargs: self.assertTrue(
+            browser._consume_gfg_join_approval(request, "www.geeksforgeeks.org", "POST")
+        )
+        result = browser.join_gfg_class("Queues - Live Class")
+        self.assertTrue(result["clicked"])
+        self.assertEqual(result["label"], "Join Class")
+        control.click.assert_called_once()
+        self.assertIsNone(browser._gfg_join_approval)
+
+    def test_gfg_join_rejects_ambiguous_controls_without_clicking(self):
+        candidate = {
+            "index": 0, "tag": "button", "type": "button", "label": "Join",
+            "href": "", "disabled": False, "visible": True, "targetBlank": False,
+            "formMethod": "", "formAction": None,
+        }
+        browser, controls, control = self._browser(candidate)
+        controls.evaluate_all.return_value = [candidate, dict(candidate, index=1)]
+        with self.assertRaisesRegex(BrowserAutomationError, "found 2"):
+            browser.join_gfg_class("Queues - Live Class")
+        control.click.assert_not_called()
+
+    def test_gfg_join_rejects_non_gfg_form_action(self):
+        candidate = {
+            "index": 0, "tag": "button", "type": "submit", "label": "Join Class",
+            "href": "", "disabled": False, "visible": True, "targetBlank": False,
+            "formMethod": "post", "formAction": "https://evil.example/api/class/join",
+        }
+        browser, _controls, control = self._browser(candidate)
+        with self.assertRaisesRegex(BrowserAutomationError, "outside the HTTPS"):
+            browser.join_gfg_class("Queues - Live Class")
+        control.click.assert_not_called()
+
+    def test_gfg_join_post_approval_is_same_site_path_scoped_and_single_use(self):
+        import time
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._gfg_join_approval = {
+            "form_action": None, "expires_at": time.monotonic() + 5,
+        }
+        request = SimpleNamespace(url="https://www.geeksforgeeks.org/api/attendance/join")
+        self.assertTrue(browser._consume_gfg_join_approval(
+            request, "www.geeksforgeeks.org", "POST"
+        ))
+        self.assertFalse(browser._consume_gfg_join_approval(
+            request, "www.geeksforgeeks.org", "POST"
+        ))
+
+    def test_gfg_join_post_approval_rejects_other_host_and_unrelated_path(self):
+        import time
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._gfg_join_approval = {
+            "form_action": None, "expires_at": time.monotonic() + 5,
+        }
+        request = SimpleNamespace(url="https://evil.example/api/class/join")
+        self.assertFalse(browser._consume_gfg_join_approval(
+            request, "evil.example", "POST"
+        ))
+        request.url = "https://www.geeksforgeeks.org/api/account/update"
+        self.assertFalse(browser._consume_gfg_join_approval(
+            request, "www.geeksforgeeks.org", "POST"
+        ))
+
+    def test_gfg_privacy_check_requires_the_page_deny_guard_marker(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._page = Mock()
+        browser._page.is_closed.return_value = False
+        browser._page.evaluate.return_value = True
+        result = browser.inspect_gfg_privacy()
+        self.assertFalse(result["camera_enabled"])
+        self.assertTrue(result["microphone_muted"])
+        self.assertTrue(result["screen_capture_blocked"])
+
+    def test_gfg_session_inspection_returns_explicit_join_and_end_evidence(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._page = Mock()
+        browser._page.url = "https://www.geeksforgeeks.org/classroom/123/"
+        browser._page.is_closed.return_value = False
+        body = Mock()
+        body.inner_text.return_value = "Queues - Live Class"
+        browser._page.locator.return_value = body
+        browser._page.evaluate.return_value = {
+            "roomVisible": True, "sessionIndicator": True, "playerActive": True,
+            "playerCompleted": False, "joinVisible": False, "endedMessage": False,
+        }
+        result = browser.inspect_gfg_session("Queues - Live Class")
+        self.assertTrue(result["room_visible"])
+        self.assertTrue(result["session_indicator"])
+        self.assertTrue(result["player_active"])
+        self.assertFalse(result["class_ended_message"])
+
+
 if __name__ == "__main__":
     unittest.main()
