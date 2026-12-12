@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import logging
 import math
+import html
+import threading
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer, QUrl
 from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -58,6 +60,16 @@ QTextBrowser { background: transparent; border: 0; padding: 8px; }
 QComboBox { background: #0B1420; border: 1px solid #2B3C53; border-radius: 8px; padding: 8px 10px; }
 QSplitter::handle { background: #1A2738; width: 1px; }
 """
+
+class SafeMarkdownBrowser(QTextBrowser):
+    """Render local Markdown without loading remote or arbitrary file resources."""
+
+    def loadResource(self, resource_type, name):
+        url = QUrl(name)
+        if url.scheme().casefold() != "qrc":
+            return None
+        return super().loadResource(resource_type, name)
+
 
 class NeuralOrbWidget(QWidget):
     """Lightweight animated VICE orb; animation is visual-only and low-cost."""
@@ -137,6 +149,23 @@ class _ChatTask(QRunnable):
         self.client, self.messages = client, messages
         self.system_prompt, self.think = system_prompt, think
         self.signals = _Signals()
+        self.cancel_event = threading.Event()
+        self._response_lock = threading.Lock()
+        self._response = None
+
+    def _set_response(self, response):
+        with self._response_lock:
+            self._response = response
+
+    def cancel(self):
+        self.cancel_event.set()
+        with self._response_lock:
+            response = self._response
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
 
     @Slot()
     def run(self):
@@ -146,6 +175,8 @@ class _ChatTask(QRunnable):
                 self.messages, self.system_prompt,
                 lambda chunk: (parts.append(chunk), self.signals.chunk.emit(chunk)),
                 think=self.think,
+                cancel_event=self.cancel_event,
+                on_response=self._set_response,
             )
             self.signals.finished.emit(answer)
         except Exception as exc:
@@ -208,6 +239,7 @@ class ViceWindow(QMainWindow):
         self.policy = PolicyBroker()
         self.conversation_id = database.get_or_create_conversation()
         self.busy = False
+        self._active_chat_task = None
         self._answer_parts: list[str] = []
         self._visible_messages: list[dict[str, str]] = []
         self._build()
@@ -324,7 +356,7 @@ class ViceWindow(QMainWindow):
         hero_layout.addWidget(self.orb_status)
         center_layout.addWidget(hero)
 
-        self.transcript = QTextBrowser()
+        self.transcript = SafeMarkdownBrowser()
         self.transcript.setOpenExternalLinks(False)
         self.transcript.setOpenLinks(False)
         self.transcript.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -340,6 +372,11 @@ class ViceWindow(QMainWindow):
         self.prompt.setPlaceholderText("Ask VICE anything…")
         self.prompt.returnPressed.connect(self._send)
         compose.addWidget(self.prompt, 1)
+        self.stop_btn = QPushButton("Stop")
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.setVisible(False)
+        self.stop_btn.clicked.connect(self._stop_generation)
+        compose.addWidget(self.stop_btn)
         self.send_btn = QPushButton("Send  ↗")
         self.send_btn.setObjectName("Primary")
         self.send_btn.clicked.connect(self._send)
@@ -463,11 +500,15 @@ class ViceWindow(QMainWindow):
 
     @staticmethod
     def _markdown_escape_user_text(value: str) -> str:
-        # User messages are rendered as literal text, not interpreted Markdown.
-        special = "\\\\`*_{}[]()#+-.!|>"
-        return "".join("\\\\" + char if char in special else char for char in str(value))
+        # Escape HTML first, then Markdown punctuation, so user input remains literal.
+        escaped = html.escape(str(value), quote=False)
+        special = "\\\\`*_{}[]()#+-.!|"
+        return "".join("\\\\" + char if char in special else char for char in escaped)
 
     def _render_transcript(self):
+        scrollbar = self.transcript.verticalScrollBar()
+        was_at_bottom = scrollbar.value() >= scrollbar.maximum() - 4
+        previous_scroll = scrollbar.value()
         blocks = []
         for message in self._visible_messages:
             role = message.get("role", "assistant")
@@ -476,12 +517,21 @@ class ViceWindow(QMainWindow):
                 rendered = self._markdown_escape_user_text(content)
                 blocks.append(f'<span style="color:#72E4D1"><b>YOU</b></span>\\n\\n{rendered}')
             else:
-                # QTextBrowser's Markdown renderer handles headings, lists,
-                # inline emphasis, links and fenced code in assistant replies.
-                blocks.append(f'<span style="color:#9DB4CC"><b>VICE</b></span>\\n\\n{content}')
+                # Preserve Markdown formatting but escape raw HTML from model output.
+                safe_content = html.escape(content, quote=False)
+                blocks.append(f'<span style="color:#9DB4CC"><b>VICE</b></span>\\n\\n{safe_content}')
         self.transcript.setMarkdown("\\n\\n---\\n\\n".join(blocks))
-        self.transcript.moveCursor(QTextCursor.MoveOperation.End)
-        self.transcript.ensureCursorVisible()
+        self.transcript.document().setDefaultStyleSheet(
+            "body { color: #E8EEF7; } "
+            "pre { background: #0B1420; border: 1px solid #2B3C53; padding: 10px; } "
+            "code { font-family: Consolas, monospace; color: #9FE8DA; } "
+            "a { color: #72E4D1; }"
+        )
+        if was_at_bottom:
+            self.transcript.moveCursor(QTextCursor.MoveOperation.End)
+            self.transcript.ensureCursorVisible()
+        else:
+            scrollbar.setValue(min(previous_scroll, scrollbar.maximum()))
 
     def _transcript_context_menu(self, position):
         menu = self.transcript.createStandardContextMenu()
@@ -565,6 +615,8 @@ class ViceWindow(QMainWindow):
             QMessageBox.warning(self, "Could not delete conversation", str(exc))
 
     def _new_conversation(self):
+        if self.busy:
+            return
         self.conversation_id = database.create_conversation()
         self._load_conversation(self.conversation_id)
         self.prompt.setFocus()
@@ -593,12 +645,33 @@ class ViceWindow(QMainWindow):
         think = should_use_think(text, mode)
         selected = select_model_for_request(text, self.config, self.client, mode=mode)
         self.client.model = selected
+        if self.model_box.findText(selected) < 0:
+            self.model_box.addItem(selected)
+        self.model_box.blockSignals(True)
+        self.model_box.setCurrentText(selected)
+        self.model_box.blockSignals(False)
+        self.core_card.value_label.setText(selected)
         task = _ChatTask(self.client, history, self.config.get("system_prompt", ""), think)
         task.signals.chunk.connect(self._on_chunk)
         task.signals.finished.connect(self._on_finished)
         task.signals.failed.connect(self._on_failed)
         self._answer_parts = []
+        self._active_chat_task = task
+        self.new_chat_btn.setEnabled(False)
+        self.conversation_list.setEnabled(False)
+        self.model_box.setEnabled(False)
+        self.mode_box.setEnabled(False)
+        self.stop_btn.setVisible(True)
+        self.stop_btn.setEnabled(True)
         self.pool.start(task)
+
+    def _stop_generation(self):
+        task = self._active_chat_task
+        if task is None:
+            return
+        self.stop_btn.setEnabled(False)
+        self.status_label.setText("●  STOPPING GENERATION")
+        task.cancel()
 
     @Slot(str)
     def _on_chunk(self, chunk: str):
@@ -835,7 +908,14 @@ class ViceWindow(QMainWindow):
 
     def _finish_request(self, error=False):
         self.busy = False
+        self._active_chat_task = None
         self.send_btn.setEnabled(True)
+        self.stop_btn.setEnabled(False)
+        self.stop_btn.setVisible(False)
+        self.new_chat_btn.setEnabled(True)
+        self.conversation_list.setEnabled(True)
+        self.model_box.setEnabled(bool(self.model_box.count()))
+        self.mode_box.setEnabled(True)
         self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
         self.orb.set_active(False)
         self.orb_status.setText("Standing by • Say “VICE” or type a message" if not error else "Request failed • Check local model status")
