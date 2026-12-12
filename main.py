@@ -5359,6 +5359,28 @@ New in 0.19.0:
                         raise ValueError(
                             "Install loopback, NumPy and PDF dependencies first by running setup_voice_model.bat."
                         ) from exc
+                    from vice.asr import get_asr_status
+                    asr_status = get_asr_status()
+                    asr_engine = str(self.cfg.get("gfg_asr_engine", "auto")).casefold().replace("_", "-")
+                    if asr_engine == "auto":
+                        asr_ready = asr_status.get("qwen_ready") or asr_status.get("faster_whisper_ready")
+                    elif asr_engine == "qwen3-asr":
+                        asr_ready = asr_status.get("qwen_ready")
+                    elif asr_engine == "faster-whisper":
+                        asr_ready = asr_status.get("faster_whisper_ready")
+                    elif asr_engine == "parakeet":
+                        asr_ready = (
+                            asr_status.get("parakeet_ready")
+                            and str(self.cfg.get("gfg_asr_language", "auto")).casefold()
+                            not in {"auto", "automatic", ""}
+                        )
+                    else:
+                        asr_ready = False
+                    if not asr_ready:
+                        raise ValueError(
+                            "The selected local ASR engine is not ready. Run setup_asr_models.bat "
+                            "or install the selected Faster-Whisper model before enabling lecture audio."
+                        )
                     if (self.cfg.get("gfg_class_audio_permitted", False)
                             and self.cfg.get("gfg_class_audio_opted_in", False)):
                         self._append("Vice", "GFG lecture audio processing is already enabled.")
@@ -5399,6 +5421,7 @@ New in 0.19.0:
                         "GFG provider permission: " + ("confirmed" if permitted else "not confirmed")
                         + "\nUser audio opt-in: " + ("enabled" if opted_in else "disabled")
                         + "\nEffective capture: " + ("enabled" if permitted and opted_in else "disabled")
+                        + "\nASR engine: " + str(self.cfg.get("gfg_asr_engine", "auto"))
                     )
                     return
                 raise ValueError("Use /gfg audio on, /gfg audio off, or /gfg audio status.")
