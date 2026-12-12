@@ -40,6 +40,12 @@ class RuntimeCapabilityTests(unittest.TestCase):
         self.assertIn("C:/Users/Test/Documents", context)
         self.assertIn("actual Windows Desktop known-folder", context)
 
+    def test_gfg_privacy_limits_are_explicit(self):
+        context = build_runtime_capability_context({})
+        self.assertIn("does not automatically join a class", context)
+        self.assertIn("answer polls/quizzes", context)
+        self.assertIn("record lecture audio", context)
+
     def test_reminder_background_limit_is_explicit(self):
         context = build_runtime_capability_context(
             {"workflow_scheduler_background_enabled": False},
