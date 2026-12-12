@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import logging
 import time
+from datetime import datetime, timezone
 
 from .browser_automation import BrowserAutomation
 from .gfg_browser import GFGBrowserCompanion
 from .gfg_companion import GFGClassWorkflow, TERMINAL
 from .gfg_lecture import GFGLectureAudioSession
-from .gfg_orchestrator import prepare_scheduled_class
+from .gfg_orchestrator import prepare_scheduled_class, _scheduled_datetime
 from .gfg_scheduler import get_gfg_schedule, set_gfg_schedule_state
 from .windows_notifications import show_windows_toast
 
@@ -112,6 +113,15 @@ def run_scheduled_class(
         raise ValueError("GFG schedule was not found.")
     if not schedule["enabled"] or schedule["status"] in {"cancelled", "completed", "failed"}:
         raise ValueError("This GFG schedule is disabled or terminal.")
+    if schedule["status"] == "scheduled":
+        scheduled_utc = datetime.fromisoformat(
+            str(schedule["scheduled_start_utc"]).replace("Z", "+00:00")
+        )
+        if scheduled_utc.tzinfo is None or scheduled_utc > datetime.now(timezone.utc):
+            return {
+                "state": "NOT_DUE", "schedule_id": int(schedule_id),
+                "automatic_join": False, "message": "The saved class start time has not arrived.",
+            }
     if not cfg.get("gfg_auto_join_enabled", False):
         _notify(
             notify, "VICE GFG class reminder",
@@ -142,71 +152,136 @@ def run_scheduled_class(
                 notify,
             )
 
-        login_wait = max(0, min(int(cfg.get("gfg_login_wait_seconds", 300)), 900))
-        deadline = monotonic() + login_wait
-        while True:
-            prepared = prepare_scheduled_class(
-                schedule_id, companion,
-                workflow_factory=workflow_factory,
-                workflow_resumer=workflow_resumer,
-            )
-            if prepared.get("state") == "CLASS_FOUND":
-                break
-            message = str(prepared.get("message") or "")
-            if (
-                prepared.get("state") == "NEEDS_USER_ACTION"
-                and "sign in" in message.casefold()
-                and monotonic() < deadline
-            ):
-                sleep(10)
-                continue
-            workflow_id = prepared.get("workflow_run_id")
-            if workflow_id:
-                resume = workflow_resumer or GFGClassWorkflow.resume
-                workflow = resume(workflow_id)
-            return _needs_user_action(schedule_id, workflow, message, notify)
-
-        workflow_id = prepared.get("workflow_run_id")
-        if not workflow_id:
-            raise RuntimeError("Verified class discovery did not return a workflow run ID.")
         resume = workflow_resumer or GFGClassWorkflow.resume
-        workflow = resume(workflow_id)
+        if schedule.get("workflow_run_id"):
+            try:
+                workflow = resume(schedule["workflow_run_id"])
+            except Exception:
+                workflow = None
 
-        if workflow.state != "CLASS_FOUND":
+        active_states = {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}
+        if workflow is None or workflow.state not in active_states | {"CLASS_FOUND"}:
+            login_wait = max(0, min(int(cfg.get("gfg_login_wait_seconds", 300)), 900))
+            deadline = monotonic() + login_wait
+            while True:
+                prepared = prepare_scheduled_class(
+                    schedule_id, companion,
+                    workflow_factory=workflow_factory,
+                    workflow_resumer=workflow_resumer,
+                )
+                if prepared.get("state") == "CLASS_FOUND":
+                    workflow_id = prepared.get("workflow_run_id")
+                    if not workflow_id:
+                        raise RuntimeError("Verified class discovery did not return a workflow run ID.")
+                    workflow = resume(workflow_id)
+                    break
+                message = str(prepared.get("message") or "")
+                if (
+                    prepared.get("state") == "NEEDS_USER_ACTION"
+                    and "sign in" in message.casefold()
+                    and monotonic() < deadline
+                ):
+                    sleep(10)
+                    continue
+                workflow_id = prepared.get("workflow_run_id")
+                if workflow_id:
+                    workflow = resume(workflow_id)
+                return _needs_user_action(schedule_id, workflow, message, notify)
+
+        if workflow.state == "CLASS_FOUND":
+            if workflow.class_url:
+                page = companion.reopen_class_url(workflow.class_url)
+                if page.get("state") in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+                    return _needs_user_action(
+                        schedule_id, workflow, page.get("message") or "The saved GFG class page needs attention.", notify
+                    )
+            else:
+                courses = companion.open_my_courses()
+                if courses.get("state") in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+                    return _needs_user_action(
+                        schedule_id, workflow, courses.get("message") or "My Courses needs attention.", notify
+                    )
+                course = companion.open_course(schedule["course_name"])
+                if course.get("state") in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+                    return _needs_user_action(
+                        schedule_id, workflow, course.get("message") or "The exact course could not be reopened.", notify
+                    )
+            class_result = companion.inspect_scheduled_class(
+                schedule["class_title"], _scheduled_datetime(schedule)
+            )
+            if class_result.get("state") != "CLASS_DETAILS_MATCHED":
+                return _needs_user_action(
+                    schedule_id, workflow,
+                    class_result.get("message") or "The class title, date and time could not be reverified.",
+                    notify,
+                )
+            workflow.record_class_url(companion.current_class_url())
+            workflow.transition("CLASS_OPENING", "Opening the exact class whose title, date and time were verified.")
+            workflow.transition("JOINING", "Using the dedicated one-use GFG Join operation.")
+            joined = companion.join_scheduled_class(schedule["class_title"])
+            if not isinstance(joined, dict) or joined.get("clicked") is not True:
+                return _needs_user_action(
+                    schedule_id, workflow, "VICE could not verify that the exact Join control was activated.", notify
+                )
+
+            workflow.transition("PRIVACY_CHECK", "Checking VICE's enforced camera, microphone and screen-capture blocks.")
+            privacy = companion.verify_privacy()
+            if not workflow.verify_privacy(
+                camera_enabled=privacy.get("camera_enabled"),
+                microphone_muted=privacy.get("microphone_muted"),
+            ):
+                return _needs_user_action(
+                    schedule_id, workflow, "Camera/microphone privacy could not be verified; attendance automation stopped.",
+                    notify,
+                )
+
+            evidence = companion.inspect_session(schedule["class_title"])
+            if not workflow.verify_joined(evidence):
+                return _needs_user_action(
+                    schedule_id, workflow,
+                    "The classroom and an independent joined-state signal were not both verified.",
+                    notify,
+                )
+            workflow.record_class_url(companion.current_class_url())
+
+        elif workflow.state in active_states and workflow.join_verified:
+            if not workflow.class_url:
+                return _needs_user_action(
+                    schedule_id, workflow,
+                    "The previous session has no sanitized recovery page. Open the same GFG class manually.",
+                    notify,
+                )
+            page = companion.reopen_class_url(workflow.class_url)
+            if page.get("state") in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
+                return _needs_user_action(
+                    schedule_id, workflow, page.get("message") or "The saved GFG classroom needs attention.", notify
+                )
+            privacy = companion.verify_privacy()
+            if (
+                not workflow.privacy_verified
+                or privacy.get("camera_enabled") is not False
+                or privacy.get("microphone_muted") is not True
+            ):
+                return _needs_user_action(
+                    schedule_id, workflow, "Privacy safeguards could not be reverified after restart.", notify
+                )
+            evidence = companion.inspect_session(schedule["class_title"])
+            if not _joined_evidence(evidence):
+                if not _recover_browser(companion, workflow, schedule["class_title"], workflow.class_url):
+                    return _needs_user_action(
+                        schedule_id, workflow,
+                        "VICE could not recover the previously verified GFG classroom after restart.",
+                        notify,
+                    )
+            workflow.record_class_url(companion.current_class_url())
+        else:
             return _needs_user_action(
                 schedule_id, workflow,
-                f"Class discovery stopped in {workflow.state}; inspect the saved workflow before retrying.",
+                f"Saved class workflow stopped in {workflow.state}; VICE will not repeat a possibly completed Join action.",
                 notify,
             )
 
-        workflow.transition("CLASS_OPENING", "Opening the exact class whose title, date and time were verified.")
-        workflow.transition("JOINING", "Using the dedicated one-use GFG Join operation.")
-        joined = companion.join_scheduled_class(schedule["class_title"])
-        if not isinstance(joined, dict) or joined.get("clicked") is not True:
-            return _needs_user_action(
-                schedule_id, workflow, "VICE could not verify that the exact Join control was activated.", notify
-            )
-
-        workflow.transition("PRIVACY_CHECK", "Checking VICE's enforced camera, microphone and screen-capture blocks.")
-        privacy = companion.verify_privacy()
-        if not workflow.verify_privacy(
-            camera_enabled=privacy.get("camera_enabled"),
-            microphone_muted=privacy.get("microphone_muted"),
-        ):
-            return _needs_user_action(
-                schedule_id, workflow, "Camera/microphone privacy could not be verified; attendance automation stopped.",
-                notify,
-            )
-
-        evidence = companion.inspect_session(schedule["class_title"])
-        if not workflow.verify_joined(evidence):
-            return _needs_user_action(
-                schedule_id, workflow,
-                "The classroom and an independent joined-state signal were not both verified.",
-                notify,
-            )
-
-        class_url = companion.current_class_url()
+        class_url = workflow.class_url
         lecture = GFGLectureAudioSession(
             workflow,
             class_audio_permitted=cfg.get("gfg_class_audio_permitted", False) is True,
