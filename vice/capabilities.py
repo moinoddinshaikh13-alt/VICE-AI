@@ -22,6 +22,7 @@ def build_runtime_capability_context(
     wake_enabled=False,
     wake_listener_alive=False,
     wake_listener_listening=False,
+    wake_word_stopping=False,
     push_to_talk_active=False,
     push_to_talk_starting=False,
     emergency_stopped=False,
@@ -44,12 +45,20 @@ def build_runtime_capability_context(
 
     if emergency_stopped:
         input_state = "Emergency Stop is active; VICE has requested microphone capture shutdown and will discard any late speech result."
+    elif wake_word_stopping:
+        input_state = "Wake-word listening is stopping; the microphone stream remains open only until its capture thread releases the device."
+    elif wake_enabled and wake_listener_alive and wake_listener_listening:
+        input_state = "Wake-word listener is actively capturing from the microphone."
+    elif wake_enabled and wake_listener_alive:
+        input_state = "Wake-word listener is starting or recovering; active microphone capture is not yet confirmed."
+    elif wake_enabled:
+        input_state = "Wake-word is enabled in settings, but microphone capture is not currently confirmed."
     elif push_to_talk_active:
         input_state = "Push-to-talk capture is currently active and audio frames are arriving."
     elif push_to_talk_starting:
         input_state = "Push-to-talk was requested; the microphone stream is opening and audio frames are not yet confirmed."
     else:
-        input_state = "Push-to-talk uses the microphone only while the user activates a listening action."
+        input_state = "The microphone is used only while the user activates push-to-talk; wake-word listening is OFF."
 
     root_text = ", ".join(roots) if roots else "No configured search roots are currently available."
     reminder_background = (
