@@ -329,6 +329,7 @@ class WakeWordListener:
                                 else native_stream
                             )
 
+                            last_status_emit = time.monotonic()
                             while not self._stop.is_set() and not self._device_changed.is_set():
                                 data, overflowed = _read_audio_frames(
                                     stream,
@@ -377,12 +378,13 @@ class WakeWordListener:
 
                                 # Emit a low-frequency heartbeat so the UI can
                                 # distinguish live capture from a stalled worker.
-                                if int(now * 4) % 20 == 0:
+                                if now - last_status_emit >= 5.0:
                                     self._set_status(
                                         "LISTENING",
                                         audio_frames=self._snapshot()["audio_frames"],
                                         last_audio_at=now,
                                     )
+                                    last_status_emit = now
 
                         if self._stop.is_set() or self._triggered.is_set():
                             break
