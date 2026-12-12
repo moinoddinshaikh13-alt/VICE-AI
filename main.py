@@ -4427,7 +4427,8 @@ New in 0.19.0:
         """Wait asynchronously for the old capture thread to release its device."""
         listener = self.wake_listener
         if listener is not None and listener.is_alive:
-            self.root.after(50, self._finish_wakeword_stop)
+            if listener.stop_requested:
+                self.root.after(50, self._finish_wakeword_stop)
             return
         if listener is not None:
             self.wake_listener = None
@@ -5610,6 +5611,8 @@ New in 0.19.0:
             raise ValueError(f"Unsupported voice capture mode: {mode}")
         if self.broker.emergency_stopped:
             self._append("Vice", "Emergency Stop is active. Resume actions before starting microphone capture.")
+            return
+        if self.listening:
             return
         self.speech.stop()
         if self.busy:
