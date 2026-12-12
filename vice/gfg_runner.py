@@ -224,6 +224,26 @@ def run_scheduled_class(
         if companion is None:
             companion = GFGBrowserCompanion(BrowserAutomation())
 
+        resume = workflow_resumer or GFGClassWorkflow.resume
+        if schedule.get("workflow_run_id"):
+            try:
+                workflow = resume(schedule["workflow_run_id"])
+            except Exception:
+                workflow = None
+        if workflow is not None and workflow.join_attempted and not workflow.join_verified:
+            return _needs_user_action(
+                schedule_id, workflow,
+                "A Join attempt was already made, but the joined state was not independently verified. "
+                "VICE will not click Join again; inspect the class manually.",
+                notify,
+            )
+        if workflow is not None and workflow.state == "NEEDS_USER_ACTION" and workflow.join_verified:
+            return _needs_user_action(
+                schedule_id, workflow,
+                "The class was already joined, but its workflow needs manual recovery. VICE will not rejoin it.",
+                notify,
+            )
+
         # A scheduled task is a new process: only VICE's explicitly enabled
         # persistent profile can carry the user's manually authenticated session.
         login_wait = max(0, min(int(cfg.get("gfg_login_wait_seconds", 300)), 900))
@@ -233,20 +253,17 @@ def run_scheduled_class(
         )
         if dashboard.get("persistent") is not True:
             return _needs_user_action(
-                schedule_id, None,
+                schedule_id, workflow,
                 "Enable the VICE-only persistent GFG session with /gfg session on, sign in manually, then retry.",
                 notify,
             )
 
-        resume = workflow_resumer or GFGClassWorkflow.resume
-        if schedule.get("workflow_run_id"):
-            try:
-                workflow = resume(schedule["workflow_run_id"])
-            except Exception:
-                workflow = None
-
-        active_states = {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}
-        if workflow is None or workflow.state not in active_states | {"CLASS_FOUND"}:
+        active_states = {
+            "JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING",
+            "CLASS_ENDED", "PROCESSING_NOTES", "PDF_GENERATED", "CLEANUP",
+        }
+        prejoin_states = {"CLASS_FOUND", "CLASS_OPENING", "PRIVACY_CHECK"}
+        if workflow is None or workflow.state not in active_states | prejoin_states:
             while True:
                 prepared = prepare_scheduled_class(
                     schedule_id, companion,
@@ -272,7 +289,7 @@ def run_scheduled_class(
                     workflow = resume(workflow_id)
                 return _needs_user_action(schedule_id, workflow, message, notify)
 
-        if workflow.state == "CLASS_FOUND":
+        if workflow.state in prejoin_states:
             if workflow.class_url:
                 page = companion.reopen_class_url(workflow.class_url)
                 if page.get("state") in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
@@ -300,15 +317,12 @@ def run_scheduled_class(
                     notify,
                 )
             workflow.record_class_url(companion.current_class_url())
-            workflow.transition("CLASS_OPENING", "Opening the exact class whose title, date and time were verified.")
-            workflow.transition("JOINING", "Using the dedicated one-use GFG Join operation.")
-            joined = companion.join_scheduled_class(schedule["class_title"])
-            if not isinstance(joined, dict) or joined.get("clicked") is not True:
-                return _needs_user_action(
-                    schedule_id, workflow, "VICE could not verify that the exact Join control was activated.", notify
-                )
+            if workflow.state == "CLASS_FOUND":
+                workflow.transition("CLASS_OPENING", "Opening the exact class whose title, date and time were verified.")
+                workflow.transition("PRIVACY_CHECK", "Checking enforced camera, microphone and screen-capture blocks before Join.")
+            elif workflow.state == "CLASS_OPENING":
+                workflow.transition("PRIVACY_CHECK", "Rechecking privacy before the one permitted Join attempt.")
 
-            workflow.transition("PRIVACY_CHECK", "Checking VICE's enforced camera, microphone and screen-capture blocks.")
             privacy = companion.verify_privacy()
             if not workflow.verify_privacy(
                 camera_enabled=privacy.get("camera_enabled"),
@@ -316,6 +330,24 @@ def run_scheduled_class(
             ):
                 return _needs_user_action(
                     schedule_id, workflow, "Camera/microphone privacy could not be verified; attendance automation stopped.",
+                    notify,
+                )
+
+            workflow.transition("JOINING", "Using the dedicated one-use GFG Join operation after privacy verification.")
+            joined = companion.join_scheduled_class(schedule["class_title"])
+            if not isinstance(joined, dict) or joined.get("clicked") is not True:
+                return _needs_user_action(
+                    schedule_id, workflow, "VICE could not verify that the exact Join control was activated.", notify
+                )
+
+            privacy_after_join = companion.verify_privacy()
+            if not workflow.verify_privacy(
+                camera_enabled=privacy_after_join.get("camera_enabled"),
+                microphone_muted=privacy_after_join.get("microphone_muted"),
+            ):
+                return _needs_user_action(
+                    schedule_id, workflow,
+                    "Camera/microphone privacy changed after Join; attendance automation stopped.",
                     notify,
                 )
 
