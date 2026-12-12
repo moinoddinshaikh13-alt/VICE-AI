@@ -268,6 +268,18 @@ class GFGJoinAutomationTests(unittest.TestCase):
         ))
 
 
+
+    def test_gfg_media_guard_is_injected_without_host_filter_for_cross_origin_frames(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._context = Mock()
+        browser._page = None
+        browser._apply_gfg_privacy_guards()
+        script = browser._context.add_init_script.call_args.args[0]
+        self.assertIn("getUserMedia", script)
+        self.assertIn("getDisplayMedia", script)
+        self.assertNotIn("geeksforgeeks", script.casefold())
+
     def test_gfg_launch_profile_denies_all_permission_prompts(self):
         browser = BrowserAutomation()
         normal_args = browser._browser_launch_args()
