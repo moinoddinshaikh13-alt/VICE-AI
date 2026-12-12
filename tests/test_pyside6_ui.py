@@ -136,6 +136,55 @@ class PySide6WorkspaceTests(unittest.TestCase):
         create.assert_called_once()
         self.assertEqual(window.conversation_id, 8)
 
+    def test_assistant_markdown_is_rendered_and_user_text_is_literal(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [
+            {"role": "user", "content": "# Do not render this as a heading"},
+            {"role": "assistant", "content": "# Answer\\n\\n- first item\\n- second item"},
+        ]
+        window._render_transcript()
+        rendered = window.transcript.document().toHtml()
+        self.assertIn("Answer", rendered)
+        self.assertIn("first item", rendered)
+        self.assertNotIn("<h1", rendered.lower())
+
+    def test_copy_latest_response_copies_assistant_text_to_clipboard(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": "Latest **answer**"},
+        ]
+        window._copy_latest_response()
+        self.assertEqual(QApplication.clipboard().text(), "Latest **answer**")
+        self.assertEqual(window.status_label.text(), "●  RESPONSE COPIED")
+
+    def test_streaming_updates_only_the_pending_assistant_message(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [
+            {"role": "user", "content": "Explain"},
+            {"role": "assistant", "content": ""},
+        ]
+        window._answer_parts = []
+        window._on_chunk("**hello**")
+        self.assertEqual(window._visible_messages[0]["content"], "Explain")
+        self.assertEqual(window._visible_messages[1]["content"], "**hello**")
+        self.assertIn("hello", window.transcript.document().toPlainText())
+
     def test_new_conversation_uses_existing_database_api(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
