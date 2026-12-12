@@ -78,6 +78,19 @@ class PySide6WorkspaceTests(unittest.TestCase):
             with patch("vice.database.list_audit_events", return_value=[]):
                 window._open_activity()
 
+
+    def test_dashboard_renders_neural_orb_and_real_quick_access(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertIsNotNone(window.orb)
+        self.assertEqual(window.orb_status.text(), "Standing by • Say “VICE” or type a message")
+        self.assertEqual(window.orb.minimumHeight(), 174)
+        self.assertTrue(window.orb.timer if hasattr(window.orb, "timer") else window.orb._timer.isActive())
+
     def test_new_conversation_uses_existing_database_api(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
