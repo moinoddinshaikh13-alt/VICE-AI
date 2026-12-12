@@ -286,6 +286,9 @@ class GFGLectureAudioSession:
             if not self.workflow.audio_capture_authorized:
                 return False
             if not (self.class_audio_permitted and self.user_opted_in):
+                self.workflow.revoke_audio_capture(
+                    "Provider permission or user opt-in was revoked; no further lecture audio will be captured."
+                )
                 return False
         else:
             raise RuntimeError("Lecture capture requires verified class attendance.")
