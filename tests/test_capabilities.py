@@ -45,6 +45,7 @@ class RuntimeCapabilityTests(unittest.TestCase):
             "What can you do?",
             "Do you use the microphone?",
             "Do you have access to my files?",
+            "Can you access system files?",
             "Are you listening?",
         ):
             with self.subTest(question=question):
