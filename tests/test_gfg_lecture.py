@@ -199,7 +199,7 @@ class GFGLectureTests(unittest.TestCase):
             samples=[0.0] * 16000, sample_rate=16000,
             start_time="start", end_time="end",
         ))
-        session._last_consent_check = 0.0
+        session._last_consent_check = -100.0
         self.assertIsNone(session.process_next(timeout=0))
         self.assertTrue(capture.stopped)
         self.assertIsNone(session.capture)
