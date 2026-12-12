@@ -12,7 +12,7 @@ import threading
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
@@ -316,7 +316,7 @@ class ViceWindow(QMainWindow):
     def _on_chunk(self, chunk: str):
         self._answer_parts.append(chunk)
         # Streaming text is rendered safely as plain text.
-        self.transcript.moveCursor(self.transcript.textCursor().End)
+        self.transcript.moveCursor(QTextCursor.MoveOperation.End)
         self.transcript.insertPlainText(chunk)
         self.transcript.ensureCursorVisible()
 
