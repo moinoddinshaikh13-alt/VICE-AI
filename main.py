@@ -887,7 +887,7 @@ class ViceApp:
                 self.wake_listener.stop()
             except Exception:
                 pass
-            self.wake_listener = None
+            # Keep the stopped listener reference until its capture thread exits.
             self._set_voice_state("READY")
         self.status.set(f"Microphone input saved: {label}")
         self._append("Vice", f"Microphone input changed to {label}.")
@@ -4397,7 +4397,6 @@ New in 0.19.0:
             self._set_voice_state("READY")
             if self.wake_listener:
                 self.wake_listener.stop()
-                self.wake_listener = None
             self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
             self.wake_state_var.set("OFF")
             if hasattr(self, "wake_badge_var"):
@@ -4468,7 +4467,6 @@ New in 0.19.0:
         except Exception as exc:
             self._set_voice_state("ERROR")
             self.wake_enabled = False
-            self.wake_listener = None
             self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
             self.wake_state_var.set("OFF")
             if hasattr(self, "wake_badge_var"):
@@ -4512,7 +4510,6 @@ New in 0.19.0:
             except Exception:
                 pass
         self.wake_enabled = False
-        self.wake_listener = None
         self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
         self.wake_state_var.set("OFF")
         if hasattr(self, "wake_badge_var"):
@@ -4525,7 +4522,6 @@ New in 0.19.0:
     def _on_wakeword(self):
         if self.wake_listener:
             self.wake_listener.stop()
-            self.wake_listener = None
         self._append("Vice", "Wake word detected. Listening until you finish speaking.")
         self._listen()
 
@@ -5591,7 +5587,6 @@ New in 0.19.0:
             return
         if self.wake_listener:
             self.wake_listener.stop()
-            self.wake_listener = None
         self._listen_cancel_event = threading.Event()
         self.listening = True
         self._set_voice_state("LISTENING")
@@ -5684,7 +5679,6 @@ New in 0.19.0:
             return
         if self.wake_listener:
             self.wake_listener.stop()
-            self.wake_listener = None
         self.speech.speak(self.last_answer[:4000])
         self._set_voice_state("SPEAKING")
         self._set_assistant_mode("speaking", "VICE IS SPEAKING  ·  USE STOP SPEECH TO INTERRUPT")
@@ -5737,7 +5731,6 @@ New in 0.19.0:
         self._listen_cancel_event.set()
         if self.wake_listener:
             self.wake_listener.stop()
-            self.wake_listener = None
         self.wake_enabled = False
         if hasattr(self, "wake_state_var"):
             self.wake_state_var.set("OFF")
