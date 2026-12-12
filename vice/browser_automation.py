@@ -378,16 +378,23 @@ class BrowserAutomation:
         if not self._gfg_mode or self._context is None:
             return
         script = """(() => {
-          if (!/(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname)) return;
-          window.__VICE_GFG_MEDIA_BLOCKED = true;
-          const media = navigator.mediaDevices;
-          if (!media) return;
           const denied = () => Promise.reject(new DOMException(
             'VICE blocks camera, microphone and screen capture during GFG class sessions.',
             'NotAllowedError'
           ));
-          try { Object.defineProperty(media, 'getUserMedia', {value: denied, configurable: false, writable: false}); } catch (_) {}
-          try { Object.defineProperty(media, 'getDisplayMedia', {value: denied, configurable: false, writable: false}); } catch (_) {}
+          let blocked = true;
+          const media = navigator.mediaDevices;
+          if (media) {
+            try { Object.defineProperty(media, 'getUserMedia', {value: denied, configurable: false, writable: false}); }
+            catch (_) { blocked = false; }
+            try { Object.defineProperty(media, 'getDisplayMedia', {value: denied, configurable: false, writable: false}); }
+            catch (_) { blocked = false; }
+          }
+          try { Object.defineProperty(navigator, 'getUserMedia', {value: denied, configurable: false, writable: false}); }
+          catch (_) {}
+          try { Object.defineProperty(navigator, 'webkitGetUserMedia', {value: denied, configurable: false, writable: false}); }
+          catch (_) {}
+          window.__VICE_GFG_MEDIA_BLOCKED = blocked;
         })();"""
         # Clear any previously granted site permissions in VICE's isolated context.
         self._context.clear_permissions()
