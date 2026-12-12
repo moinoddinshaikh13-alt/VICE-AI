@@ -21,11 +21,13 @@ class GFGClassWorkflowTests(unittest.TestCase):
     def reach_privacy(self):
         for state in ("PREPARING", "BROWSER_OPENING", "AUTHENTICATION_CHECK",
                       "DASHBOARD_OPEN", "COURSE_FOUND", "CLASS_FOUND",
-                      "CLASS_OPENING", "JOINING", "PRIVACY_CHECK"):
+                      "CLASS_OPENING", "PRIVACY_CHECK"):
             self.workflow.transition(state, "test")
 
     def reach_joined(self):
         self.reach_privacy()
+        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True))
+        self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True))
         self.assertTrue(self.workflow.verify_joined({"room_visible": True, "session_indicator": True}))
 
@@ -53,12 +55,14 @@ class GFGClassWorkflowTests(unittest.TestCase):
     def test_join_click_alone_does_not_verify_attendance(self):
         self.reach_privacy()
         self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertFalse(self.workflow.verify_joined({"room_visible": False, "join_clicked": True}))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
 
     def test_join_requires_room_and_independent_signal(self):
         self.reach_privacy()
         self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertFalse(self.workflow.verify_joined({"room_visible": True}))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
 
