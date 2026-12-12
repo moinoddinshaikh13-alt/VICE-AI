@@ -40,7 +40,10 @@ def _sherpa_model_files(model_path: Path) -> tuple[Path, ...]:
 
 def _model_is_ready(model_path: Path) -> bool:
     files = _sherpa_model_files(model_path)
-    if not all(path.is_file() and path.stat().st_size > 0 for path in files):
+    try:
+        if not all(path.is_file() and path.stat().st_size > 0 for path in files):
+            return False
+    except OSError:
         return False
     try:
         keywords = (model_path / "keywords.txt").read_text(encoding="utf-8")
@@ -441,7 +444,11 @@ class WakeWordListener:
                         monitor.close()
                     except Exception:
                         logger.debug("Could not close Core Audio notification monitor.", exc_info=True)
-                final_state = "TRIGGERED" if self._triggered.is_set() else "STOPPED"
+                if self._triggered.is_set():
+                    final_state = "TRIGGERED"
+                else:
+                    with self._lock:
+                        final_state = "ERROR" if self._status["state"] == "ERROR" else "STOPPED"
                 self._set_status(final_state, listening=False, worker_alive=False)
                 logger.info("Wake-word service stopped: state=%s.", final_state)
 
