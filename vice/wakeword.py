@@ -1,56 +1,34 @@
-"""Opt-in offline wake-word listener with Sherpa-ONNX KWS and Vosk fallback.
+"""Reliable, opt-in, offline VICE wake-word service.
 
-Sherpa open-vocabulary keyword spotting is preferred when its model is installed.
-Vosk remains a compatibility fallback and must not use a forced one-word grammar.
+The wake-word path is deliberately separate from full-sentence ASR:
+Sherpa-ONNX streaming KWS runs on CPU, while the existing voice pipeline owns
+speech recognition after a confirmed wake event. The service owns exactly one
+microphone stream and reports health from the capture worker, not thread state.
 """
-import json
+from __future__ import annotations
+
 import logging
-import string
 import threading
 import time
 from pathlib import Path
+from typing import Callable
 
 logger = logging.getLogger(__name__)
 
+SAMPLE_RATE = 16000
+FRAME_SAMPLES = 1280                 # 80 ms at 16 kHz
+FRAME_SECONDS = FRAME_SAMPLES / SAMPLE_RATE
+STABLE_STREAM_SECONDS = 30.0
+MAX_RETRY_DELAY_SECONDS = 8.0
+WAKE_PHRASES = frozenset({"vice", "hey vice"})
+
 
 class WakeWordUnavailable(RuntimeError):
-    pass
+    """Raised when the local wake-word runtime or model is unavailable."""
 
 
-def _has_wake_word(result_text: str, wake_word: str = "vice", min_confidence: float = 0.72) -> bool:
-    """Match the exact wake token; reject low-confidence Vosk word results."""
-    try:
-        payload = json.loads(result_text or "{}")
-    except (TypeError, ValueError):
-        return False
-    target = wake_word.strip().lower()
-    if not target:
-        return False
-    # Partial hypotheses have no confidence score; the listener applies a
-    # consecutive-match gate before accepting them. This helper only checks
-    # exact token boundaries, never substrings such as "device".
-    if "partial" in payload:
-        partial = str(payload.get("partial") or "").lower().split()
-        return target in [word.strip(string.punctuation) for word in partial]
-    words = payload.get("result")
-    if isinstance(words, list):
-        for item in words:
-            if not isinstance(item, dict):
-                continue
-            token = str(item.get("word") or "").strip(string.punctuation).lower()
-            try:
-                confidence = float(item.get("conf", 0.0))
-            except (TypeError, ValueError):
-                continue
-            if token == target and confidence >= min_confidence:
-                return True
-        return False
-    # Text-only final payloads have no word confidence; fail closed.
-    return False
-
-
-def _sherpa_model_files(model_path: Path):
-    """Return required streaming KWS files, or an empty tuple when incomplete."""
+def _sherpa_model_files(model_path: Path) -> tuple[Path, ...]:
+    """Required assets for the pinned streaming Zipformer KWS model."""
     return (
         model_path / "tokens.txt",
         model_path / "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
@@ -60,310 +38,425 @@ def _sherpa_model_files(model_path: Path):
     )
 
 
-def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
-    """Create the small CPU open-vocabulary spotter for VICE / HEY VICE."""
-    if sherpa_onnx_module is None:
-        import sherpa_onnx as sherpa_onnx_module
-    files = _sherpa_model_files(Path(model_path))
-    if not all(path.is_file() for path in files):
-        raise WakeWordUnavailable(f"Open-vocabulary wake-word model is incomplete: {model_path}")
-    tokens, encoder, decoder, joiner, keywords = files
-    return sherpa_onnx_module.KeywordSpotter(
-        tokens=str(tokens),
-        encoder=str(encoder),
-        decoder=str(decoder),
-        joiner=str(joiner),
-        num_threads=1,
-        sample_rate=16000,
-        feature_dim=80,
-        max_active_paths=4,
-        keywords_file=str(keywords),
-        keywords_score=1.0,
-        keywords_threshold=0.25,
-        num_trailing_blanks=1,
-        provider="cpu",
-    )
-
-def _retry_stream_allowed(retry_count, monitor_available):
-    """Permit bounded recovery retries even when endpoint notifications are unavailable.
-
-    Core Audio notifications accelerate recovery, but their absence must not turn a
-    transient PortAudio/device error into a permanently disabled wake listener.
-    Each retry re-resolves the configured/default endpoint and remains bounded.
-    """
+def _model_is_ready(model_path: Path) -> bool:
+    files = _sherpa_model_files(model_path)
+    if not all(path.is_file() and path.stat().st_size > 0 for path in files):
+        return False
     try:
-        return 0 < int(retry_count) <= 8
+        keywords = (model_path / "keywords.txt").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return "@VICE" in keywords and "@HEY_VICE" in keywords
+
+
+def _normalize_keyword_result(result) -> str:
+    """Normalize Sherpa's string/result-object variants to a phrase."""
+    if result is None:
+        return ""
+    if isinstance(result, str):
+        value = result
+    elif isinstance(result, dict):
+        value = result.get("keyword") or result.get("text") or ""
+    else:
+        value = getattr(result, "keyword", None) or getattr(result, "text", None) or str(result)
+    value = str(value).strip().casefold().replace("_", " ")
+    return " ".join(value.split())
+
+
+def _is_vice_keyword(result) -> bool:
+    """Accept only the configured wake phrases, never arbitrary non-empty output."""
+    return _normalize_keyword_result(result) in WAKE_PHRASES
+
+
+def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
+    """Build one CPU-only streaming spotter with conservative resource use."""
+    if sherpa_onnx_module is None:
+        try:
+            import sherpa_onnx as sherpa_onnx_module
+        except ImportError as exc:
+            raise WakeWordUnavailable(
+                "Sherpa-ONNX is not installed. Run setup_voice_model.bat to install the offline wake-word runtime."
+            ) from exc
+
+    model_path = Path(model_path)
+    if not _model_is_ready(model_path):
+        raise WakeWordUnavailable(
+            f"The VICE wake-word model is missing or incomplete at {model_path}. "
+            "Run setup_voice_model.bat to install or repair it."
+        )
+
+    files = _sherpa_model_files(model_path)
+    tokens, encoder, decoder, joiner, keywords = files
+    try:
+        return sherpa_onnx_module.KeywordSpotter(
+            tokens=str(tokens),
+            encoder=str(encoder),
+            decoder=str(decoder),
+            joiner=str(joiner),
+            num_threads=1,
+            sample_rate=SAMPLE_RATE,
+            feature_dim=80,
+            max_active_paths=4,
+            keywords_file=str(keywords),
+            keywords_score=1.0,
+            keywords_threshold=0.25,
+            num_trailing_blanks=1,
+            provider="cpu",
+        )
+    except Exception as exc:
+        raise WakeWordUnavailable(
+            f"Sherpa-ONNX could not initialize the VICE keyword model: {type(exc).__name__}: {exc}"
+        ) from exc
+
+
+def _retry_stream_allowed(retry_count, monitor_available=True):
+    """Compatibility helper: recovery is allowed independently of notifications."""
+    try:
+        return int(retry_count) > 0
     except (TypeError, ValueError):
         return False
 
 
 class WakeWordListener:
-    def __init__(self, model_path: str, wake_word: str = "vice", sample_rate: int = 16000,
-                 input_device=None, keyword_model_path=None):
+    """Single-owner microphone service with explicit, observable lifecycle.
+
+    Existing callback arguments remain supported. on_status is optional and
+    receives a fresh immutable-by-convention status dictionary on transitions
+    and audio heartbeats.
+    """
+
+    def __init__(
+        self,
+        model_path: str,
+        wake_word: str = "vice",
+        sample_rate: int = SAMPLE_RATE,
+        input_device=None,
+        keyword_model_path=None,
+    ):
         self.model_path = Path(model_path)
-        self.wake_word = wake_word.strip().lower()
-        self.sample_rate = sample_rate
+        self.wake_word = str(wake_word or "").strip().casefold()
+        self.sample_rate = int(sample_rate)
         self.input_device = input_device
         self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
-        self._stop = threading.Event()
-        self._thread = None
-        self.listening = False
-        self._triggered = threading.Event()
         if self.wake_word != "vice":
-            raise ValueError("VICE wake phrase is fixed to 'vice' in this release.")
+            raise ValueError("VICE's configured wake phrase is 'VICE'.")
+        if self.sample_rate != SAMPLE_RATE:
+            raise ValueError("The VICE Sherpa KWS model requires 16 kHz audio.")
 
-    def start(self, on_wake, on_error=None, on_ready=None, on_reconnecting=None, on_detector=None):
-        if self._thread and self._thread.is_alive():
-            return
-        # The official small-en-us-0.15 model does not ship graph/words.txt.
-        # Vosk loads its compiled graph from Gr.fst and HCLr.fst instead.
-        vosk_required = (
-            self.model_path / "am" / "final.mdl",
-            self.model_path / "conf" / "model.conf",
-            self.model_path / "graph" / "Gr.fst",
-            self.model_path / "graph" / "HCLr.fst",
-        )
-        vosk_ready = self.model_path.is_dir() and all(path.is_file() for path in vosk_required)
-        sherpa_ready = (
-            self.keyword_model_path is not None
-            and self.keyword_model_path.is_dir()
-            and all(path.is_file() for path in _sherpa_model_files(self.keyword_model_path))
-        )
-        try:
-            import sounddevice as sd
-            from .voice import (
-                _ResampledInputStream,
-                _read_audio_frames,
-                _select_capture_sample_rate,
-                resolve_input_device,
-            )
-        except ImportError as exc:
-            raise WakeWordUnavailable("Install voice-requirements.txt to enable offline wake-word detection.") from exc
-
-        sherpa_onnx = None
-        if sherpa_ready:
-            try:
-                import sherpa_onnx
-            except ImportError:
-                sherpa_ready = False
-        Model = KaldiRecognizer = None
-        if vosk_ready:
-            try:
-                from vosk import Model, KaldiRecognizer
-            except ImportError:
-                vosk_ready = False
-        if not sherpa_ready and not vosk_ready:
-            raise WakeWordUnavailable(
-                "Neither a complete Sherpa KWS model nor the Vosk fallback is available. "
-                "Run setup_voice_model.bat."
-            )
-
-        self._stop.clear()
-        self._triggered.clear()
+        self._stop = threading.Event()
+        self._device_changed = threading.Event()
+        self._thread = None
+        self._lock = threading.RLock()
+        self._status = {
+            "state": "STOPPED",
+            "detector": "Sherpa-ONNX CPU KWS",
+            "listening": False,
+            "worker_alive": False,
+            "sample_rate": SAMPLE_RATE,
+            "frame_ms": 80,
+            "input_device": None,
+            "input_host_api": None,
+            "audio_frames": 0,
+            "last_audio_at": None,
+            "last_detection_at": None,
+            "detections": 0,
+            "retry_count": 0,
+            "last_error": None,
+        }
+        self._triggered = threading.Event()
         self.listening = False
 
-        def worker():
-            monitor = None
-            device_changed = threading.Event()
-            try:
-                detector_mode = "sherpa"
-                spotter = None
-                model = None
-                if sherpa_ready:
-                    try:
-                        spotter = _create_sherpa_keyword_spotter(
-                            self.keyword_model_path, sherpa_onnx
-                        )
-                    except Exception:
-                        if not vosk_ready:
-                            raise
-                        detector_mode = "vosk"
-                else:
-                    detector_mode = "vosk"
+    def _snapshot(self):
+        with self._lock:
+            result = dict(self._status)
+            result["worker_alive"] = bool(self._thread and self._thread.is_alive())
+            result["listening"] = bool(self.listening)
+            return result
 
-                if detector_mode == "vosk":
-                    model = Model(str(self.model_path))
-                else:
-                    import numpy as np
+    @property
+    def status(self):
+        return self._snapshot()
 
-                try:
-                    from .core_audio import register_capture_device_notifications
-                    monitor = register_capture_device_notifications(device_changed.set)
-                except Exception:
-                    monitor = None
-
-                retry_count = 0
-                recovering_endpoint = False
-                while not self._stop.is_set() and not self._triggered.is_set():
-                    try:
-                        selected_input = resolve_input_device(sd, self.input_device)
-                        recognizer = None
-                        keyword_stream = None
-                        if detector_mode == "vosk":
-                            recognizer = KaldiRecognizer(model, self.sample_rate)
-                            recognizer.SetWords(True)
-                        else:
-                            keyword_stream = spotter.create_stream()
-
-                        capture_rate = _select_capture_sample_rate(
-                            sd, selected_input, target_rate=self.sample_rate
-                        )
-                        native_blocksize = max(
-                            1, int(round(1600 * capture_rate / self.sample_rate))
-                        )
-                        with sd.RawInputStream(
-                            samplerate=capture_rate,
-                            blocksize=native_blocksize,
-                            dtype="int16",
-                            channels=1,
-                            device=selected_input,
-                        ) as native_stream:
-                            stream = (
-                                _ResampledInputStream(
-                                    native_stream,
-                                    input_rate=capture_rate,
-                                    output_rate=self.sample_rate,
-                                )
-                                if capture_rate != self.sample_rate
-                                else native_stream
-                            )
-                            retry_count = 0
-                            recovering_endpoint = False
-                            self.listening = True
-                            logger.info(
-                                "Wake-word microphone stream opened: detector=%s sample_rate=%s.",
-                                detector_mode, capture_rate,
-                            )
-                            if on_detector:
-                                on_detector("Sherpa ONNX KWS" if detector_mode == "sherpa" else "Vosk fallback")
-                            if on_ready:
-                                on_ready()
-                            last_heartbeat = time.monotonic()
-                            audio_blocks = 0
-                            partial_candidate = ""
-                            partial_matches = 0
-                            while (
-                                not self._stop.is_set()
-                                and not self._triggered.is_set()
-                                and not device_changed.is_set()
-                            ):
-                                data, _overflowed = _read_audio_frames(
-                                    stream, 1600, cancel_event=self._stop,
-                                    device_changed=device_changed,
-                                )
-                                if self._stop.is_set() or device_changed.is_set():
-                                    break
-                                audio_bytes = bytes(data)
-                                audio_blocks += 1
-                                now = time.monotonic()
-                                if now - last_heartbeat >= 30:
-                                    logger.info(
-                                        "Wake-word detector active without a match: detector=%s blocks=%s.",
-                                        detector_mode, audio_blocks,
-                                    )
-                                    last_heartbeat = now
-                                    audio_blocks = 0
-                                if detector_mode == "sherpa":
-                                    samples = (
-                                        np.frombuffer(audio_bytes, dtype=np.int16)
-                                        .astype(np.float32) / 32768.0
-                                    )
-                                    keyword_stream.accept_waveform(self.sample_rate, samples)
-                                    while spotter.is_ready(keyword_stream):
-                                        spotter.decode_stream(keyword_stream)
-                                    detected = bool(str(spotter.get_result(keyword_stream)).strip())
-                                elif recognizer.AcceptWaveform(audio_bytes):
-                                    detected = _has_wake_word(
-                                        recognizer.Result(), self.wake_word
-                                    )
-                                    partial_candidate = ""
-                                    partial_matches = 0
-                                else:
-                                    partial_result = recognizer.PartialResult()
-                                    try:
-                                        partial_payload = json.loads(partial_result or "{}")
-                                        partial_text = str(
-                                            partial_payload.get("partial") or ""
-                                        ).strip().lower()
-                                    except (TypeError, ValueError):
-                                        partial_text = ""
-                                    if _has_wake_word(partial_result, self.wake_word):
-                                        if partial_text == partial_candidate:
-                                            partial_matches += 1
-                                        else:
-                                            partial_candidate = partial_text
-                                            partial_matches = 1
-                                    else:
-                                        partial_candidate = ""
-                                        partial_matches = 0
-                                    detected = partial_matches >= 3
-                                if detected:
-                                    logger.info("Wake-word match detected by %s.", detector_mode)
-                                    self._triggered.set()
-                                    self._stop.set()
-                                    on_wake()
-                                    break
-
-                        self.listening = False
-                        if self._stop.is_set() or self._triggered.is_set():
-                            break
-                        if device_changed.is_set():
-                            recovering_endpoint = True
-                            device_changed.clear()
-                            retry_count = 0
-                            continue
-                        raise RuntimeError("The microphone stream ended unexpectedly.")
-                    except Exception as exc:
-                        self.listening = False
-                        logger.warning(
-                            "Wake-word capture attempt %s failed (%s).",
-                            retry_count + 1, type(exc).__name__,
-                        )
-                        if self._stop.is_set():
-                            break
-                        if device_changed.is_set():
-                            recovering_endpoint = True
-                            device_changed.clear()
-                            retry_count = 0
-                        retry_count += 1
-                        if not _retry_stream_allowed(retry_count, monitor is not None):
-                            if on_error:
-                                on_error(str(exc))
-                            break
-                        if on_reconnecting:
-                            on_reconnecting(str(exc))
-                        # Keep retrying the same saved endpoint after a Windows
-                        # device-change notification; never switch to another mic.
-                        delay = 1.0 if recovering_endpoint else min(0.5 * retry_count, 2.0)
-                        self._stop.wait(delay)
-                        device_changed.clear()
-            except Exception as exc:
-                if not self._stop.is_set() and on_error:
-                    on_error(str(exc))
-            finally:
-                self.listening = False
-                if monitor is not None:
-                    try:
-                        monitor.close()
-                    except Exception:
-                        pass
-
-        self._thread = threading.Thread(target=worker, name="VICE-WakeWord", daemon=True)
-        self._thread.start()
+    @property
+    def state(self):
+        return self._snapshot()["state"]
 
     @property
     def is_alive(self):
-        """Whether the capture worker still owns (or is releasing) its audio stream."""
         return bool(self._thread and self._thread.is_alive())
 
     @property
     def stop_requested(self):
         return self._stop.is_set()
 
+    def _set_status(self, state=None, *, error=None, clear_error=False, **updates):
+        with self._lock:
+            if state is not None:
+                self._status["state"] = state
+            if clear_error:
+                self._status["last_error"] = None
+            elif error is not None:
+                self._status["last_error"] = str(error)[:500]
+            self._status.update(updates)
+            self.listening = self._status["state"] == "LISTENING"
+            snapshot = dict(self._status)
+            snapshot["worker_alive"] = bool(self._thread and self._thread.is_alive())
+            snapshot["listening"] = self.listening
+        callback = getattr(self, "_on_status", None)
+        if callback:
+            try:
+                callback(snapshot)
+            except Exception:
+                logger.exception("Wake-word status callback failed.")
+        return snapshot
+
+    def start(
+        self,
+        on_wake: Callable[[], None],
+        on_error=None,
+        on_ready=None,
+        on_reconnecting=None,
+        on_detector=None,
+        on_status=None,
+    ):
+        """Start detection once; repeated start calls never create a second stream."""
+        if not callable(on_wake):
+            raise TypeError("on_wake must be callable.")
+        if self.is_alive:
+            return False
+
+        self._on_status = on_status
+        self._stop.clear()
+        self._device_changed.clear()
+        self._triggered.clear()
+        self._set_status(
+            "STARTING",
+            clear_error=True,
+            input_device=None,
+            input_host_api=None,
+            audio_frames=0,
+            last_audio_at=None,
+            retry_count=0,
+        )
+
+        model_path = self.keyword_model_path
+        if model_path is None:
+            model_path = self.model_path
+        if not _model_is_ready(model_path):
+            message = (
+                f"VICE's Sherpa wake-word model is missing or incomplete at {model_path}. "
+                "Run setup_voice_model.bat."
+            )
+            self._set_status("ERROR", error=message)
+            if on_error:
+                on_error(message)
+            raise WakeWordUnavailable(message)
+
+        def worker():
+            monitor = None
+            try:
+                import numpy as np
+                import sounddevice as sd
+                from .voice import _read_audio_frames, _select_capture_sample_rate, resolve_input_device
+
+                spotter = _create_sherpa_keyword_spotter(model_path)
+                keyword_stream = spotter.create_stream()
+
+                try:
+                    from .core_audio import register_capture_device_notifications
+                    monitor = register_capture_device_notifications(self._device_changed.set)
+                except Exception as exc:
+                    logger.info("Core Audio device notifications unavailable: %s", type(exc).__name__)
+
+                retry_count = 0
+                stream_opened_at = None
+                while not self._stop.is_set() and not self._triggered.is_set():
+                    native_stream = None
+                    try:
+                        # Resolve the default endpoint on every open/reopen. The
+                        # resolver maps IMMDevice identity to the WASAPI device;
+                        # numeric PortAudio indexes are never persisted here.
+                        selected_input = resolve_input_device(sd, self.input_device)
+                        devices = sd.query_devices()
+                        info = (
+                            sd.query_devices(kind="input")
+                            if selected_input is None
+                            else devices[int(selected_input)]
+                        )
+                        host = ""
+                        try:
+                            host = str(sd.query_hostapis(info["hostapi"]).get("name", ""))
+                        except Exception:
+                            pass
+                        capture_rate = _select_capture_sample_rate(
+                            sd, selected_input, target_rate=SAMPLE_RATE
+                        )
+                        native_blocksize = max(
+                            1, int(round(FRAME_SAMPLES * capture_rate / SAMPLE_RATE))
+                        )
+                        native_stream = sd.RawInputStream(
+                            samplerate=capture_rate,
+                            blocksize=native_blocksize,
+                            dtype="int16",
+                            channels=1,
+                            device=selected_input,
+                        )
+                        with native_stream:
+                            stream_opened_at = time.monotonic()
+                            self._device_changed.clear()
+                            keyword_stream = spotter.create_stream()
+                            self._set_status(
+                                "LISTENING",
+                                clear_error=True,
+                                input_device=str(info.get("name", "Windows default microphone")),
+                                input_host_api=host or None,
+                                sample_rate=capture_rate,
+                                retry_count=retry_count,
+                            )
+                            if on_detector:
+                                on_detector("Sherpa-ONNX CPU KWS")
+                            if on_ready:
+                                on_ready()
+
+                            from .voice import _ResampledInputStream
+                            stream = (
+                                _ResampledInputStream(
+                                    native_stream,
+                                    input_rate=capture_rate,
+                                    output_rate=SAMPLE_RATE,
+                                )
+                                if capture_rate != SAMPLE_RATE
+                                else native_stream
+                            )
+
+                            while not self._stop.is_set() and not self._device_changed.is_set():
+                                data, overflowed = _read_audio_frames(
+                                    stream,
+                                    FRAME_SAMPLES,
+                                    cancel_event=self._stop,
+                                    device_changed=self._device_changed,
+                                    timeout_seconds=2.5,
+                                )
+                                if self._stop.is_set() or self._device_changed.is_set():
+                                    break
+                                audio = bytes(data)
+                                if not audio:
+                                    continue
+                                samples = (
+                                    np.frombuffer(audio, dtype=np.int16)
+                                    .astype(np.float32)
+                                    / 32768.0
+                                )
+                                if samples.size == 0:
+                                    continue
+                                keyword_stream.accept_waveform(SAMPLE_RATE, samples)
+                                while spotter.is_ready(keyword_stream):
+                                    spotter.decode_stream(keyword_stream)
+
+                                now = time.monotonic()
+                                with self._lock:
+                                    self._status["audio_frames"] += 1
+                                    self._status["last_audio_at"] = now
+                                if overflowed:
+                                    logger.debug("Wake-word input overflow; continuing with next audio frame.")
+
+                                result = spotter.get_result(keyword_stream)
+                                if _is_vice_keyword(result):
+                                    with self._lock:
+                                        self._status["detections"] += 1
+                                        self._status["last_detection_at"] = now
+                                    self._set_status("TRIGGERED")
+                                    logger.info("VICE wake phrase detected.")
+                                    self._triggered.set()
+                                    try:
+                                        on_wake()
+                                    except Exception:
+                                        logger.exception("VICE wake callback failed.")
+                                    self._stop.set()
+                                    break
+
+                                # Emit a low-frequency heartbeat so the UI can
+                                # distinguish live capture from a stalled worker.
+                                if int(now * 4) % 20 == 0:
+                                    self._set_status(
+                                        "LISTENING",
+                                        audio_frames=self._snapshot()["audio_frames"],
+                                        last_audio_at=now,
+                                    )
+
+                        if self._stop.is_set() or self._triggered.is_set():
+                            break
+                        if self._device_changed.is_set():
+                            self._device_changed.clear()
+                            retry_count = 0
+                            self._set_status("RECOVERING", retry_count=retry_count)
+                            continue
+                        raise RuntimeError("The microphone stream closed unexpectedly.")
+
+                    except Exception as exc:
+                        if self._stop.is_set():
+                            break
+                        now = time.monotonic()
+                        if stream_opened_at is not None and now - stream_opened_at >= STABLE_STREAM_SECONDS:
+                            retry_count = 0
+                        retry_count += 1
+                        delay = min(0.5 * (2 ** min(retry_count - 1, 4)), MAX_RETRY_DELAY_SECONDS)
+                        self._set_status(
+                            "RECOVERING",
+                            error=f"{type(exc).__name__}: {exc}",
+                            retry_count=retry_count,
+                        )
+                        logger.warning(
+                            "Wake-word stream recovery attempt %s in %.1fs (%s).",
+                            retry_count, delay, type(exc).__name__,
+                        )
+                        if on_reconnecting:
+                            try:
+                                on_reconnecting(str(exc))
+                            except Exception:
+                                logger.exception("Wake-word reconnect callback failed.")
+                        # A device notification means resolve the new Windows
+                        # default immediately; ordinary failures use backoff.
+                        if self._device_changed.is_set():
+                            self._device_changed.clear()
+                            delay = 0.15
+                        self._stop.wait(delay)
+
+            except Exception as exc:
+                if not self._stop.is_set():
+                    message = str(exc)
+                    self._set_status("ERROR", error=f"{type(exc).__name__}: {message}")
+                    logger.exception("Wake-word service stopped unexpectedly.")
+                    if on_error:
+                        try:
+                            on_error(message)
+                        except Exception:
+                            logger.exception("Wake-word error callback failed.")
+            finally:
+                self.listening = False
+                if monitor is not None:
+                    try:
+                        monitor.close()
+                    except Exception:
+                        logger.debug("Could not close Core Audio notification monitor.", exc_info=True)
+                final_state = "TRIGGERED" if self._triggered.is_set() else "STOPPED"
+                self._set_status(final_state, listening=False, worker_alive=False)
+                logger.info("Wake-word service stopped: state=%s.", final_state)
+
+        self._thread = threading.Thread(
+            target=worker,
+            name="VICE-WakeWord",
+            daemon=True,
+        )
+        self._thread.start()
+        return True
+
     def stop(self, *, wait=False, timeout=3):
-        """Request capture shutdown without blocking Tk unless a caller opts in."""
+        """Request a clean stop; optionally wait for exclusive mic release."""
         self._stop.set()
+        self._device_changed.set()
         if wait and self._thread and self._thread.is_alive():
             if threading.current_thread() is not self._thread:
                 self._thread.join(timeout=max(0.0, float(timeout)))
-        self.listening = False
+        if not self.is_alive:
+            self._set_status("STOPPED", listening=False)
