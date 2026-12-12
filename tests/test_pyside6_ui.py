@@ -356,7 +356,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
              ]), \
              patch("vice.pyside6_app.select_model_for_request", return_value="qwen3:4b"), \
              patch("vice.pyside6_app.should_use_think", return_value=False), \
-             patch.object(window.pool, "start") as start:
+             patch("vice.pyside6_app.QThreadPool.start") as start:
             window._send()
         start.assert_called_once()
         self.assertTrue(window.busy)
