@@ -292,6 +292,11 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Test/security dependency installation failed." }
             & $py -m pip install -r voice-requirements.txt -r voice-optional-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Voice dependency installation failed." }
+            & $py -m pip install -r desktop-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Desktop UI dependency installation failed." }
+            $env:QT_QPA_PLATFORM = "offscreen"
+            & $py -c "from PySide6.QtWidgets import QApplication; from vice.pyside6_app import ViceWindow; print('PySide6 desktop UI import: PASS')"
+            if ($LASTEXITCODE -ne 0) { throw "PySide6 desktop UI import failed." }
             & $py -c "import sherpa_onnx; from pycaw.pycaw import AudioUtilities; print('Sherpa-ONNX/Pycaw voice runtime import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Voice runtime import smoke failed." }
             & $py -m unittest discover -s tests -v
