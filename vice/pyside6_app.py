@@ -296,7 +296,16 @@ class ViceWindow(QMainWindow):
 
     def _refresh_models(self):
         current = self.client.model
-        self.model_box.setEnabled(False)
+        # Keep the configured model visible immediately; installed-model
+        # discovery is asynchronous and may take several seconds or fail when
+        # Ollama is starting. The selector must never appear blank meanwhile.
+        self.model_box.blockSignals(True)
+        self.model_box.clear()
+        if current:
+            self.model_box.addItem(current)
+            self.model_box.setCurrentText(current)
+        self.model_box.blockSignals(False)
+        self.model_box.setEnabled(bool(current))
         self.status_label.setText("●  CHECKING LOCAL MODELS")
         task = _ModelListTask(self.client)
         task.signals.models.connect(self._on_models_loaded)
