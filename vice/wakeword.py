@@ -276,6 +276,10 @@ class WakeWordListener:
                 while not self._stop.is_set() and not self._triggered.is_set():
                     native_stream = None
                     try:
+                        # Consume stale notifications before resolving. Any device
+                        # change after this point remains signalled until this stream
+                        # is closed, so a rapid headset swap cannot be lost in a race.
+                        self._device_changed.clear()
                         # Resolve the default endpoint on every open/reopen. The
                         # resolver maps IMMDevice identity to the WASAPI device;
                         # numeric PortAudio indexes are never persisted here.
@@ -306,7 +310,6 @@ class WakeWordListener:
                         )
                         with native_stream:
                             stream_opened_at = time.monotonic()
-                            self._device_changed.clear()
                             keyword_stream = spotter.create_stream()
                             self._set_status(
                                 "LISTENING",
