@@ -18,12 +18,12 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
-    QDialogButtonBox, QMenu, QInputDialog,
+    QMenu, QInputDialog,
     QVBoxLayout, QWidget,
 )
 
 from . import database
-from .ai import OllamaClient, OllamaError
+from .ai import OllamaClient
 from .config import load_config
 from .model_router import select_model_for_request, should_use_think
 from .automation import add_reminder, list_reminders, cancel_reminder
@@ -350,7 +350,7 @@ class ViceWindow(QMainWindow):
         orb_caption.setObjectName("Eyebrow")
         orb_caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         hero_layout.addWidget(orb_caption)
-        self.orb_status = QLabel("Standing by • Say “VICE” or type a message")
+        self.orb_status = QLabel("Standing by • Type a message")
         self.orb_status.setObjectName("Muted")
         self.orb_status.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         hero_layout.addWidget(self.orb_status)
@@ -918,7 +918,7 @@ class ViceWindow(QMainWindow):
         self.mode_box.setEnabled(True)
         self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
         self.orb.set_active(False)
-        self.orb_status.setText("Standing by • Say “VICE” or type a message" if not error else "Request failed • Check local model status")
+        self.orb_status.setText("Standing by • Type a message" if not error else "Request failed • Check local model status")
         self._refresh_conversations()
         self.prompt.setFocus()
 
