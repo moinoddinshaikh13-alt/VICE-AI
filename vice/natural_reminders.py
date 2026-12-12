@@ -22,6 +22,13 @@ _SUFFIX = re.compile(
 )
 
 
+def is_reminder_request(request: str) -> bool:
+    return bool(re.match(
+        r"^\\s*(?:hey\\s+vice[, :]\\s*)?(?:please\\s+)?remind\\s+me\\b",
+        str(request or ""), re.I
+    ))
+
+
 def parse_natural_reminder(request: str) -> dict | None:
     """Return {schedule, content} only for an explicit one-time reminder request."""
     text = str(request or "").strip()
