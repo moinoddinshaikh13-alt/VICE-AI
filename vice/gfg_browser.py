@@ -177,11 +177,14 @@ class GFGBrowserCompanion:
         status = self.browser.status()
         url = str(status.get("url") or "")
         parsed = urlparse(url)
-        if parsed.scheme != "https" or not self._is_gfg_url(url):
-            raise GFGBrowserError("The current page is not an HTTPS GeeksforGeeks class page.")
+        if (
+            parsed.scheme != "https" or not self._is_gfg_url(url)
+            or parsed.username or parsed.password or parsed.port not in (None, 443)
+        ):
+            raise GFGBrowserError("The current page is not a clean HTTPS GeeksforGeeks class page.")
         # Query strings and fragments may contain short-lived session tokens;
         # recovery persists only the origin and path.
-        return f"{parsed.scheme}://{parsed.netloc}{parsed.path or '/'}"
+        return f"https://{(parsed.hostname or '').lower()}{parsed.path or '/'}"
 
     def reopen_class_url(self, url):
         """Reopen only a previously captured HTTPS GeeksforGeeks origin/path."""
@@ -189,7 +192,8 @@ class GFGBrowserCompanion:
         parsed = urlparse(value)
         if (
             parsed.scheme != "https" or not self._is_gfg_url(value)
-            or parsed.query or parsed.fragment
+            or parsed.query or parsed.fragment or parsed.username or parsed.password
+            or parsed.port not in (None, 443)
         ):
             raise GFGBrowserError("Recovery requires a sanitized HTTPS GFG origin/path without query or fragment.")
         self.browser.navigate(value)
