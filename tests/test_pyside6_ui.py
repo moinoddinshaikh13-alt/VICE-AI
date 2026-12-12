@@ -428,5 +428,18 @@ class PySide6WorkspaceTests(unittest.TestCase):
         window._on_models_loaded({"qwen3:4b", "qwen3:8b"})
         self.assertFalse(window.model_box.isEnabled())
 
+
+    def test_closing_workspace_cancels_active_local_generation(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        task = Mock()
+        window._active_chat_task = task
+        window.close()
+        task.cancel.assert_called_once()
+        self.assertIsNone(window._active_chat_task)
+
 if __name__ == "__main__":
     unittest.main()
