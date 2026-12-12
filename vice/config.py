@@ -8,13 +8,47 @@ ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
+def _default_user_search_roots():
+    """Return only the user's standard data folders, including redirected locations."""
+    from .windows_paths import get_known_folder_path
+
+    roots = []
+    seen = set()
+    for name in ("documents", "desktop", "downloads", "pictures"):
+        try:
+            path = get_known_folder_path(name)
+            if not path.is_dir():
+                continue
+            resolved = path.resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
+            roots.append(str(resolved))
+    return roots
+
+
 def load_config():
     with CONFIG_PATH.open("r", encoding="utf-8") as f:
         cfg = json.load(f)
-    cfg["search_roots"] = [
-        str(Path(os.path.expandvars(p)).expanduser())
+    configured_roots = [
+        Path(os.path.expandvars(p)).expanduser()
         for p in cfg.get("search_roots", [])
     ]
+
+    # Older generated configs shipped with Documents as the sole default.
+    # Expand that unchanged default to the user's standard data folders, but
+    # never broaden an explicitly customized root list.
+    legacy_documents = (Path.home() / "Documents").resolve(strict=False)
+    is_legacy_default = (
+        len(configured_roots) == 1
+        and configured_roots[0].resolve(strict=False) == legacy_documents
+    )
+    if not configured_roots or is_legacy_default:
+        cfg["search_roots"] = _default_user_search_roots()
+    else:
+        cfg["search_roots"] = [str(path) for path in configured_roots]
     return cfg
 
 def database_path():
