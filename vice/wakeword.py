@@ -120,6 +120,7 @@ class WakeWordListener:
             import sounddevice as sd
             from .voice import (
                 _ResampledInputStream,
+                _read_audio_frames,
                 _select_capture_sample_rate,
                 resolve_input_device,
             )
@@ -227,7 +228,12 @@ class WakeWordListener:
                                 and not self._triggered.is_set()
                                 and not device_changed.is_set()
                             ):
-                                data, _overflowed = stream.read(1600)
+                                data, _overflowed = _read_audio_frames(
+                                    stream, 1600, cancel_event=self._stop,
+                                    device_changed=device_changed,
+                                )
+                                if self._stop.is_set() or device_changed.is_set():
+                                    break
                                 audio_bytes = bytes(data)
                                 if detector_mode == "sherpa":
                                     samples = (
