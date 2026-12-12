@@ -120,6 +120,28 @@ class GFGLectureTests(unittest.TestCase):
         self.assertEqual(segment.kind, "unclear")
         self.assertEqual(segment.text, "")
 
+
+    def test_initial_loopback_start_failure_keeps_verified_class_in_monitoring(self):
+        workflow = joined_workflow()
+
+        class BrokenCapture:
+            def start(self):
+                raise RuntimeError("speaker endpoint unavailable")
+
+            def stop(self):
+                return None
+
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **_kwargs: BrokenCapture(),
+        )
+        self.assertFalse(session.start())
+        self.assertEqual(workflow.state, "MONITORING")
+        self.assertFalse(workflow.audio_capture_authorized)
+        self.assertEqual(workflow.recovery_attempts, 0)
+        self.assertIsNone(session.capture)
+        self.assertIn("speaker endpoint unavailable", session.capture_error)
+
     def test_loopback_error_restarts_real_capture_and_returns_to_audio_state(self):
         workflow = joined_workflow()
         starts = []
@@ -165,9 +187,11 @@ class GFGLectureTests(unittest.TestCase):
         self.assertTrue(session.start())
         workflow.begin_monitoring()
         self.assertFalse(session.recover_capture("speaker disconnected"))
-        self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
-        self.assertEqual(workflow.recovery_attempts, 3)
+        self.assertEqual(workflow.state, "MONITORING")
+        self.assertEqual(workflow.recovery_attempts, 0)
+        self.assertFalse(workflow.audio_capture_authorized)
         self.assertIsNone(session.capture)
+        self.assertTrue(session.capture_error)
 
     def test_pdf_export_creates_file_without_overwriting(self):
         workflow = joined_workflow()
