@@ -151,6 +151,7 @@ class ViceApp:
         self.wake_listener = None
         self.wake_enabled = False
         self.listening = False
+        self._listen_cancel_event = threading.Event()
         self.voice_lifecycle = VoiceLifecycle()
         self.system_monitor = SystemMonitor()
         self.available_models = {self.active_model}
@@ -2319,7 +2320,8 @@ class ViceApp:
         self._set_send_button_state("normal")
         self.status.set(f"Model: {self.active_model} · {self.response_mode.upper()} · Local")
         self.model_state_var.set(self.active_model)
-        if getattr(self, "auto_speak", None) and self.auto_speak.get():
+        if (getattr(self, "auto_speak", None) and self.auto_speak.get()
+                and not self.broker.emergency_stopped):
             # Transition directly from thinking to speaking; do not briefly recenter the Orb.
             self._speak_last()
         else:
@@ -4312,6 +4314,7 @@ New in 0.19.0:
             show_windows_toast(title, message)
 
     def _on_close(self):
+        self._listen_cancel_event.set()
         try:
             if self._monitor_after_id:
                 self.root.after_cancel(self._monitor_after_id)
@@ -4386,6 +4389,9 @@ New in 0.19.0:
             return
 
     def _toggle_wakeword(self):
+        if self.broker.emergency_stopped:
+            self._append("Vice", "Emergency Stop is active. Resume actions before enabling wake-word listening.")
+            return
         if self.wake_enabled:
             self.wake_enabled = False
             self._set_voice_state("READY")
@@ -5577,12 +5583,16 @@ New in 0.19.0:
     def _listen(self, mode="command"):
         if mode not in {"command", "dictation"}:
             raise ValueError(f"Unsupported voice capture mode: {mode}")
+        if self.broker.emergency_stopped:
+            self._append("Vice", "Emergency Stop is active. Resume actions before starting microphone capture.")
+            return
         self.speech.stop()
         if self.busy:
             return
         if self.wake_listener:
             self.wake_listener.stop()
             self.wake_listener = None
+        self._listen_cancel_event = threading.Event()
         self.listening = True
         self._set_voice_state("LISTENING")
         self._set_assistant_mode(
@@ -5624,6 +5634,7 @@ New in 0.19.0:
                     silence_seconds=silence_seconds,
                     start_timeout_seconds=start_timeout_seconds,
                     input_device=self.cfg.get("voice_input_device", "default"),
+                    cancel_event=self._listen_cancel_event,
                 )
                 error = None
             except VoiceUnavailable as exc:
@@ -5637,6 +5648,10 @@ New in 0.19.0:
         self.listen_btn.configure(state="normal")
         self.dictate_btn.configure(state="normal")
         self.status.set(f"Model: {self.active_model} · Local")
+        if self.broker.emergency_stopped:
+            self._append("Vice", "Voice capture was cancelled by Emergency Stop. No speech action was processed.")
+            self._set_assistant_mode("idle", "EMERGENCY STOP ACTIVE  ·  VOICE INPUT STOPPED")
+            return
         if error:
             messagebox.showerror("Voice unavailable", error)
         elif text and mode == "dictation":
@@ -5661,6 +5676,9 @@ New in 0.19.0:
             self.root.after(500, self._start_wakeword)
 
     def _speak_last(self):
+        if self.broker.emergency_stopped:
+            self._append("Vice", "Emergency Stop is active. Speech output is blocked until you resume.")
+            return
         if not self.last_answer:
             messagebox.showinfo("Vice", "There is no response to speak yet.")
             return
@@ -5716,6 +5734,12 @@ New in 0.19.0:
 
     def _stop(self):
         self.broker.stop()
+        self._listen_cancel_event.set()
+        if self.wake_listener:
+            self.wake_listener.stop()
+            self.wake_listener = None
+        self.wake_enabled = False
+        self.speech.stop()
         self.desktop_worker.cancel()
         if self.active_browser_workflow:
             finish_workflow(self.active_browser_workflow["run_id"], "cancelled", "Stopped by Emergency Stop.")
@@ -5723,7 +5747,7 @@ New in 0.19.0:
         self.browser.cancel()
         self.stop_btn.configure(state="disabled")
         self.resume_btn.configure(state="disabled")
-        self._append("Vice", "Emergency stop active. Cancelling browser work…")
+        self._append("Vice", "Emergency stop active. Microphone capture and speech output stopped; cancelling browser work…")
         try:
             future = self.browser_executor.submit(self.browser.close)
             future.add_done_callback(self._browser_stop_done)
