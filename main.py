@@ -23,7 +23,8 @@ from vice.plan_engine import ConstrainedPlanner
 from vice.task_planner import (NaturalLanguageTaskPlanner, InterpretedRequest, TaskStep,
                                 looks_like_action_request, is_simple_app_launch_request,
                                 resolve_explicit_app_launch)
-from vice.apps import discover_applications, launch_result_is_process_verified
+from vice.apps import (discover_applications, launch_result_is_process_verified,
+                       launch_result_is_shell_handoff)
 from vice.voice import listen_once, speak_local, VoiceUnavailable, SpeechController, inspect_voice_setup
 from vice.voice_lifecycle import VoiceLifecycle
 from vice.voice_manager import VoiceManager, parse_voice_command, SAMPLE_TEXT, VOICE_SAMPLE_TEXTS, VOICE_STYLES
@@ -2484,19 +2485,18 @@ class ViceApp:
             action_result = getattr(self, "_last_action_result", None)
             action_error = str(getattr(self, "_last_action_error", "") or "")
             result_summary = summarize_step_result(step.operation, action_result)
-            launch_unverified = (
+            launch_handoff = (
                 step.operation == "open_app"
-                and isinstance(action_result, str)
-                and "cannot independently confirm" in action_result.casefold()
+                and launch_result_is_shell_handoff(action_result)
             )
             step_status = (
-                "verification_failed" if launch_unverified
+                "accepted_unverified" if launch_handoff
                 else "completed" if completed
                 else "rejected" if action_error.startswith("Rejected by user")
                 else "failed"
             )
-            if launch_unverified:
-                action_error = "Windows accepted the launch request, but VICE could not verify an application process/window."
+            if launch_handoff:
+                action_error = "Windows accepted the launch request; the target window was not independently verified."
             if step.operation == "summarize_file" and completed:
                 self.pending_summary_workflow_id = self.active_workflow_id
                 self.pending_summary_target = step.target
@@ -2519,9 +2519,14 @@ class ViceApp:
                 )
                 return
             if not completed:
-                self._append("Vice", "This step was rejected, failed, or could not be verified. Remaining steps were cancelled.")
-                if self.active_workflow_id:
-                    finish_workflow(self.active_workflow_id, "needs_attention", "Stopped at a rejected or failed step; inspect /task ID.")
+                if launch_handoff:
+                    self._append("Vice", "Windows accepted the launch request. I cannot confirm that the application window appeared, so please check it before continuing. No further plan steps were run.")
+                    if self.active_workflow_id:
+                        finish_workflow(self.active_workflow_id, "needs_attention", "Windows accepted a shell launch request, but the target window could not be independently verified.")
+                else:
+                    self._append("Vice", "This step was rejected, failed, or could not be verified. Remaining steps were cancelled.")
+                    if self.active_workflow_id:
+                        finish_workflow(self.active_workflow_id, "needs_attention", "Stopped at a rejected or failed step; inspect /task ID.")
                 self.active_workflow_id = None
                 self.busy = False
                 self._set_send_button_state("normal")
