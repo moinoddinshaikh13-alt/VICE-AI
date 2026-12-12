@@ -59,5 +59,16 @@ class LocalIntentTests(unittest.TestCase):
         self.assertIsNone(resolve_local_query("x" * 501))
 
 
+    def test_windows_settings_is_not_misrouted_as_window_inventory(self):
+        with patch("vice.local_intents.list_windows", return_value="WINDOWS") as report:
+            self.assertIsNone(resolve_local_query("open Windows Settings"))
+            report.assert_not_called()
+
+    def test_explicit_open_window_inventory_phrases_still_route(self):
+        with patch("vice.local_intents.list_windows", return_value="WINDOWS") as report:
+            self.assertEqual(resolve_local_query("show open windows"), "WINDOWS")
+            report.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
