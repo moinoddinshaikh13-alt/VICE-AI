@@ -254,6 +254,17 @@ class GFGClassWorkflow:
             self.transition("MONITORING", "Class attended without lecture-audio capture.")
         return allowed
 
+    def revoke_audio_capture(self, reason="User audio-capture permission is no longer enabled."):
+        """Stop future loopback capture when either required authorization is revoked."""
+        if self.state not in {"AUDIO_CAPTURE_ACTIVE", "MONITORING"}:
+            raise GFGWorkflowError("Audio authorization can only be revoked during class monitoring.")
+        self.audio_capture_authorized = False
+        if self.state == "AUDIO_CAPTURE_ACTIVE":
+            self.transition("MONITORING", str(reason))
+        else:
+            self._record("audio_capture_revoked", str(reason))
+        return True
+
     def begin_monitoring(self):
         if self.state not in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE"}:
             raise GFGWorkflowError("Monitoring requires a verified joined class.")
@@ -391,7 +402,10 @@ class GFGClassWorkflow:
                     pass
             flags["privacy_verified"] |= event.get("event") == "privacy_verified"
             flags["join_verified"] |= event.get("state") == "JOIN_VERIFIED"
-            flags["audio_capture_authorized"] |= event.get("state") == "AUDIO_CAPTURE_ACTIVE"
+            if event.get("event") == "audio_capture_revoked":
+                flags["audio_capture_authorized"] = False
+            elif event.get("state") == "AUDIO_CAPTURE_ACTIVE":
+                flags["audio_capture_authorized"] = True
             flags["notes_generated"] |= event.get("event") == "notes_generated"
             flags["pdf_generated"] |= event.get("state") == "PDF_GENERATED"
             flags["cleanup_completed"] |= event.get("event") == "cleanup_completed"
