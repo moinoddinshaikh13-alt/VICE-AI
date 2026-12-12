@@ -38,6 +38,20 @@ class WorkflowStoreTests(unittest.TestCase):
         self.assertIn(failed, ids)
         self.assertNotIn(done, ids)
 
+    def test_recoverable_workflows_filters_before_applying_limit(self):
+        failed = begin_workflow("Older recoverable action")
+        finish_workflow(failed, "failed", "Needs retry")
+        for index in range(25):
+            completed = begin_workflow(f"Recent completed action {index}")
+            finish_workflow(completed, "completed", "Done")
+        ids = [item["id"] for item in recoverable_workflows(limit=5)]
+        self.assertIn(failed, ids)
+        self.assertEqual(len(ids), 1)
+
+    def test_finish_workflow_rejects_a_nonexistent_run_id(self):
+        with self.assertRaises(KeyError):
+            finish_workflow(999999, "completed", "No such run")
+
     def test_step_status_is_validated(self):
         run_id = begin_workflow("Status test")
         with self.assertRaises(ValueError):
