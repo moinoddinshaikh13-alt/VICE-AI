@@ -6,14 +6,23 @@ import sys
 from pathlib import Path
 
 
-_DESKTOP_TOKEN = re.compile(r"\bdesktop\b", re.I)
-_DESKTOP_FOLDER_ID = "B4BFCC3A-DB2C-424C-B029-7FE99A87C641"
+_DESKTOP_TOKEN = re.compile(r"\\bdesktop\\b", re.I)
+_KNOWN_FOLDER_IDS = {
+    "desktop": ("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "Desktop"),
+    "documents": ("FDD39AD0-238F-46AF-ADB4-6C85480369C7", "Documents"),
+    "downloads": ("374DE290-123F-4565-9164-39C4925E467B", "Downloads"),
+    "pictures": ("33E28130-4E1E-4676-835A-98395C3BC3BB", "Pictures"),
+}
 
 
-def get_desktop_path() -> Path:
-    """Return the actual Windows Desktop known folder, including OneDrive redirection."""
+def get_known_folder_path(name: str) -> Path:
+    """Resolve a Windows user-known folder, including OneDrive redirection."""
+    key = str(name or "").strip().casefold()
+    if key not in _KNOWN_FOLDER_IDS:
+        raise ValueError(f"Unsupported Windows known folder: {name!r}")
+    guid_text, fallback_name = _KNOWN_FOLDER_IDS[key]
     if sys.platform != "win32":
-        return Path.home() / "Desktop"
+        return Path.home() / fallback_name
 
     import ctypes
     from ctypes import wintypes
@@ -27,7 +36,7 @@ def get_desktop_path() -> Path:
             ("Data4", ctypes.c_ubyte * 8),
         ]
 
-    guid = GUID.from_buffer_copy(UUID(_DESKTOP_FOLDER_ID).bytes_le)
+    guid = GUID.from_buffer_copy(UUID(guid_text).bytes_le)
     pointer = ctypes.c_wchar_p()
     shell32 = ctypes.windll.shell32
     ole32 = ctypes.windll.ole32
@@ -42,14 +51,19 @@ def get_desktop_path() -> Path:
         ctypes.byref(guid), 0, None, ctypes.byref(pointer)
     )
     if result != 0 or not pointer.value:
-        raise OSError(f"Windows could not resolve the Desktop known folder (HRESULT {result}).")
+        raise OSError(f"Windows could not resolve the {key} known folder (HRESULT {result}).")
     try:
         path = Path(pointer.value)
     finally:
         ole32.CoTaskMemFree(ctypes.cast(pointer, ctypes.c_void_p))
     if not path.is_dir():
-        raise FileNotFoundError("The Windows Desktop folder is not currently available.")
+        raise FileNotFoundError(f"The Windows {key} folder is not currently available.")
     return path
+
+
+def get_desktop_path() -> Path:
+    """Return the actual Windows Desktop known folder, including OneDrive redirection."""
+    return get_known_folder_path("desktop")
 
 
 def resolve_desktop_folder_target(target_text: str, request_text: str) -> str:
