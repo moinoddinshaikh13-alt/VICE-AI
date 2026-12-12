@@ -9,7 +9,8 @@ _CAPABILITY_QUESTION = re.compile(
     r"what can i ask you to do|do you use (?:the )?microphone|"
     r"are you using (?:the )?microphone|are you listening|"
     r"is (?:the )?wake word (?:on|active)|"
-    r"do you have access to (?:my )?(?:system )?(?:files|desktop|computer)|"\n    r"can you access (?:my )?(?:system )?(?:files|desktop|computer)|"
+    r"do you have access to (?:my )?(?:system )?(?:files|desktop|computer)|"
+    r"can you access (?:my )?(?:system )?(?:files|desktop|computer)|"
     r"what files can you access|where can you access files)\b",
     re.I,
 )
