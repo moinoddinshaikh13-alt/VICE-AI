@@ -28,9 +28,9 @@ _ALLOWED = {
     "DASHBOARD_OPEN": {"COURSE_FOUND"},
     "COURSE_FOUND": {"CLASS_FOUND"},
     "CLASS_FOUND": {"CLASS_OPENING"},
-    "CLASS_OPENING": {"JOINING"},
-    "JOINING": {"PRIVACY_CHECK"},
-    "PRIVACY_CHECK": {"JOIN_VERIFIED"},
+    "CLASS_OPENING": {"PRIVACY_CHECK"},
+    "PRIVACY_CHECK": {"JOINING"},
+    "JOINING": {"JOIN_VERIFIED"},
     "JOIN_VERIFIED": {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "CLASS_ENDED", "CLEANUP"},
     "AUDIO_CAPTURE_ACTIVE": {"MONITORING", "RECOVERING", "CLASS_ENDED", "CLEANUP"},
     "MONITORING": {"RECOVERING", "CLASS_ENDED", "CLEANUP"},
@@ -40,7 +40,7 @@ _ALLOWED = {
     "PDF_GENERATED": {"CLEANUP"},
     "CLEANUP": {"COMPLETED"},
     "NEEDS_USER_ACTION": {"AUTHENTICATION_CHECK", "BROWSER_OPENING", "CLASS_OPENING",
-                          "MONITORING", "PROCESSING_NOTES", "CLEANUP"},
+                          "PRIVACY_CHECK", "MONITORING", "PROCESSING_NOTES", "CLEANUP"},
 }
 _SECRET = re.compile(
     r"(?i)\b(password|passcode|token|cookie|set-cookie|sessionid|secret)\b\s*[:=]\s*[^\s,;]+"
@@ -128,6 +128,7 @@ class GFGClassWorkflow:
         self.recovery_attempts = 0
         self._recovery_return_state = "MONITORING"
         self.privacy_verified = False
+        self.join_attempted = False
         self.join_verified = False
         self.joined_at = None
         self.class_url = ""
@@ -174,12 +175,16 @@ class GFGClassWorkflow:
             "NEEDS_USER_ACTION", "FAILED", "CANCELLED"
         }:
             raise GFGWorkflowError(f"Invalid transition: {self.state} -> {target}.")
+        if target == "JOINING" and not self.privacy_verified:
+            raise GFGWorkflowError("Camera/microphone privacy must be verified before clicking Join.")
         if target == "JOIN_VERIFIED" and not self.privacy_verified:
-            raise GFGWorkflowError("Camera/microphone privacy must be verified before attendance.")
+            raise GFGWorkflowError("Camera/microphone privacy must remain verified before attendance.")
         if target == "COMPLETED" and not self.cleanup_completed:
             raise GFGWorkflowError("Cleanup must be verified before completion.")
         previous = self.state
         self.state = target
+        if target == "JOINING":
+            self.join_attempted = True
         self._record("transition", f"{previous} -> {target}: {_safe_detail(detail)}")
         if target in TERMINAL:
             self._finish(self.run_id, "completed" if target == "COMPLETED" else target.lower(),
@@ -205,8 +210,8 @@ class GFGClassWorkflow:
         return self.class_url
 
     def verify_privacy(self, *, camera_enabled, microphone_muted):
-        if self.state != "PRIVACY_CHECK":
-            raise GFGWorkflowError("Privacy can only be checked after the join attempt.")
+        if self.state not in {"PRIVACY_CHECK", "JOINING"}:
+            raise GFGWorkflowError("Privacy must be checked before Join and rechecked after the attempt.")
         if not isinstance(camera_enabled, bool) or not isinstance(microphone_muted, bool):
             raise ValueError("Explicit boolean camera/microphone UI evidence is required.")
         if camera_enabled or not microphone_muted:
@@ -220,8 +225,8 @@ class GFGClassWorkflow:
         return True
 
     def verify_joined(self, evidence):
-        if self.state != "PRIVACY_CHECK" or not self.privacy_verified:
-            raise GFGWorkflowError("Verify privacy before verifying attendance.")
+        if self.state != "JOINING" or not self.privacy_verified or not self.join_attempted:
+            raise GFGWorkflowError("Verify privacy and make the single Join attempt before verifying attendance.")
         if not isinstance(evidence, dict):
             raise ValueError("Join evidence must be a mapping of explicit UI signals.")
         room = evidence.get("room_visible") is True
@@ -367,7 +372,7 @@ class GFGClassWorkflow:
         if not record or record.get("source") != "gfg_class":
             raise GFGWorkflowError("Run is not a stored GFG class workflow.")
         metadata, state = None, "SCHEDULED"
-        flags = {"privacy_verified": False, "join_verified": False,
+        flags = {"privacy_verified": False, "join_attempted": False, "join_verified": False,
                  "audio_capture_authorized": False, "notes_generated": False,
                  "pdf_generated": False, "cleanup_completed": False}
         attempts = 0
@@ -400,6 +405,11 @@ class GFGClassWorkflow:
                 except (TypeError, ValueError):
                     pass
             flags["privacy_verified"] |= event.get("event") == "privacy_verified"
+            flags["join_attempted"] |= event.get("state") in {
+                "JOINING", "JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING",
+                "RECOVERING", "CLASS_ENDED", "PROCESSING_NOTES", "PDF_GENERATED",
+                "CLEANUP", "COMPLETED",
+            }
             flags["join_verified"] |= event.get("state") == "JOIN_VERIFIED"
             if event.get("event") == "audio_capture_revoked":
                 flags["audio_capture_authorized"] = False
