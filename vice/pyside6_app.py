@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
-    QDialogButtonBox,
+    QDialogButtonBox, QMenu, QInputDialog,
     QVBoxLayout, QWidget,
 )
 
@@ -262,8 +262,14 @@ class ViceWindow(QMainWindow):
         history_label = QLabel("RECENT CONVERSATIONS")
         history_label.setObjectName("Eyebrow")
         side.addWidget(history_label)
+        self.conversation_search = QLineEdit()
+        self.conversation_search.setPlaceholderText("Search conversations…")
+        self.conversation_search.textChanged.connect(self._filter_conversations)
+        side.addWidget(self.conversation_search)
         self.conversation_list = QListWidget()
         self.conversation_list.currentItemChanged.connect(self._conversation_selected)
+        self.conversation_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.conversation_list.customContextMenuRequested.connect(self._conversation_context_menu)
         side.addWidget(self.conversation_list, 1)
         side.addWidget(QLabel("LOCAL • PRIVATE • OLLAMA"))
         outer.addWidget(sidebar)
@@ -455,6 +461,64 @@ class ViceWindow(QMainWindow):
     def _conversation_selected(self, current, _previous):
         if current is not None and not self.busy:
             self._load_conversation(current.data(Qt.UserRole))
+
+    def _filter_conversations(self, query: str):
+        term = str(query or "").strip().casefold()
+        for index in range(self.conversation_list.count()):
+            item = self.conversation_list.item(index)
+            item.setHidden(term not in item.text().casefold())
+
+    def _conversation_context_menu(self, position):
+        item = self.conversation_list.itemAt(position)
+        if item is None or self.busy:
+            return
+        menu = QMenu(self)
+        rename_action = menu.addAction("Rename conversation")
+        delete_action = menu.addAction("Delete conversation")
+        selected = menu.exec(self.conversation_list.mapToGlobal(position))
+        conversation_id = int(item.data(Qt.UserRole))
+        if selected == rename_action:
+            self._rename_conversation(conversation_id, item.text())
+        elif selected == delete_action:
+            self._delete_conversation(conversation_id)
+
+    def _rename_conversation(self, conversation_id: int, current_title: str):
+        title, accepted = QInputDialog.getText(
+            self, "Rename conversation", "Conversation title:",
+            QLineEdit.EchoMode.Normal, current_title,
+        )
+        if not accepted:
+            return
+        try:
+            if not database.rename_conversation(conversation_id, title):
+                QMessageBox.information(self, "Not renamed", "That conversation no longer exists.")
+                return
+            self._refresh_conversations()
+            self._filter_conversations(self.conversation_search.text())
+        except Exception as exc:
+            QMessageBox.warning(self, "Could not rename conversation", str(exc))
+
+    def _delete_conversation(self, conversation_id: int):
+        answer = QMessageBox.question(
+            self, "Delete conversation",
+            "Delete this conversation and its messages permanently?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            if not database.delete_conversation(conversation_id):
+                QMessageBox.information(self, "Not deleted", "That conversation no longer exists.")
+                return
+            if int(conversation_id) == self.conversation_id:
+                self.conversation_id = database.create_conversation()
+                self._load_conversation(self.conversation_id)
+            else:
+                self._refresh_conversations()
+                self._filter_conversations(self.conversation_search.text())
+        except Exception as exc:
+            QMessageBox.warning(self, "Could not delete conversation", str(exc))
 
     def _new_conversation(self):
         self.conversation_id = database.create_conversation()
