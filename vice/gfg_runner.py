@@ -133,6 +133,13 @@ def run_scheduled_class(
             "message": "Enable GFG automatic joining explicitly before scheduled attendance.",
         }
 
+    if cfg.get("windows_notifications_enabled", False) is not True:
+        return _needs_user_action(
+            schedule_id, None,
+            "Windows notifications are disabled. Re-enable them before scheduled GFG attendance so VICE can report completion or failures.",
+            notify,
+        )
+
     owned_browser = browser_companion is None
     companion = browser_companion
     workflow = None
