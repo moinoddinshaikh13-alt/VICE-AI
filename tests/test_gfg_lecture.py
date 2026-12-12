@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from vice.gfg_companion import GFGClassWorkflow
 from vice.gfg_lecture import (
