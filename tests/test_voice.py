@@ -570,5 +570,22 @@ class SileroVADCaptureTests(unittest.TestCase):
 
 
 
+class VoiceCaptureCancellationTests(unittest.TestCase):
+    def test_rms_capture_stops_before_read_when_cancelled(self):
+        import threading
+
+        cancelled = threading.Event()
+        cancelled.set()
+
+        class Stream:
+            def read(self, _count):
+                raise AssertionError("Cancelled capture must not read another microphone frame.")
+
+        result = voice_module._capture_speech_frames_rms(
+            Stream(), cancel_event=cancelled
+        )
+        self.assertEqual(len(result), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
