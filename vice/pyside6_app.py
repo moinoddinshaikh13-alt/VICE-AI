@@ -11,7 +11,7 @@ import logging
 import math
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer
-from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient
+from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
@@ -209,6 +209,7 @@ class ViceWindow(QMainWindow):
         self.conversation_id = database.get_or_create_conversation()
         self.busy = False
         self._answer_parts: list[str] = []
+        self._visible_messages: list[dict[str, str]] = []
         self._build()
         self._refresh_models()
         self._refresh_conversations()
@@ -325,6 +326,10 @@ class ViceWindow(QMainWindow):
 
         self.transcript = QTextBrowser()
         self.transcript.setOpenExternalLinks(False)
+        self.transcript.setOpenLinks(False)
+        self.transcript.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.transcript.customContextMenuRequested.connect(self._transcript_context_menu)
+        self.transcript.setPlaceholderText("Your conversation will appear here.")
         self.transcript.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         center_layout.addWidget(self.transcript, 1)
 
@@ -452,11 +457,50 @@ class ViceWindow(QMainWindow):
 
     def _load_conversation(self, conversation_id: int):
         self.conversation_id = int(conversation_id)
-        rows = database.recent_messages(100, self.conversation_id)
-        self.transcript.clear()
-        for item in rows:
-            self._append_message(item["role"], item["content"])
+        self._visible_messages = list(database.recent_messages(100, self.conversation_id))
+        self._render_transcript()
         self._refresh_conversations()
+
+    @staticmethod
+    def _markdown_escape_user_text(value: str) -> str:
+        # User messages are rendered as literal text, not interpreted Markdown.
+        special = "\\\\`*_{}[]()#+-.!|>"
+        return "".join("\\\\" + char if char in special else char for char in str(value))
+
+    def _render_transcript(self):
+        blocks = []
+        for message in self._visible_messages:
+            role = message.get("role", "assistant")
+            content = str(message.get("content", ""))
+            if role == "user":
+                rendered = self._markdown_escape_user_text(content)
+                blocks.append(f'<span style="color:#72E4D1"><b>YOU</b></span>\\n\\n{rendered}')
+            else:
+                # QTextBrowser's Markdown renderer handles headings, lists,
+                # inline emphasis, links and fenced code in assistant replies.
+                blocks.append(f'<span style="color:#9DB4CC"><b>VICE</b></span>\\n\\n{content}')
+        self.transcript.setMarkdown("\\n\\n---\\n\\n".join(blocks))
+        self.transcript.moveCursor(QTextCursor.MoveOperation.End)
+        self.transcript.ensureCursorVisible()
+
+    def _transcript_context_menu(self, position):
+        menu = self.transcript.createStandardContextMenu()
+        menu.addSeparator()
+        copy_response = QAction("Copy latest VICE response", menu)
+        copy_response.setEnabled(any(
+            item.get("role") == "assistant" and item.get("content")
+            for item in self._visible_messages
+        ))
+        copy_response.triggered.connect(self._copy_latest_response)
+        menu.addAction(copy_response)
+        menu.exec(self.transcript.mapToGlobal(position))
+
+    def _copy_latest_response(self):
+        for item in reversed(self._visible_messages):
+            if item.get("role") == "assistant" and item.get("content"):
+                QApplication.clipboard().setText(str(item["content"]))
+                self.status_label.setText("●  RESPONSE COPIED")
+                return
 
     def _conversation_selected(self, current, _previous):
         if current is not None and not self.busy:
@@ -526,11 +570,8 @@ class ViceWindow(QMainWindow):
         self.prompt.setFocus()
 
     def _append_message(self, role: str, content: str):
-        safe = str(content).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        if role == "user":
-            self.transcript.append(f'<p style="color:#72E4D1"><b>YOU</b></p><p>{safe}</p>')
-        else:
-            self.transcript.append(f'<p style="color:#9DB4CC"><b>VICE</b></p><p>{safe}</p>')
+        self._visible_messages.append({"role": role, "content": str(content)})
+        self._render_transcript()
 
     def _send(self):
         if self.busy:
@@ -546,6 +587,7 @@ class ViceWindow(QMainWindow):
         self.orb_status.setText("Thinking • local model active")
         database.add_message("user", text, self.conversation_id)
         self._append_message("user", text)
+        self._append_message("assistant", "")
         history = database.recent_messages(30, self.conversation_id)
         mode = self.mode_box.currentText().lower()
         think = should_use_think(text, mode)
@@ -561,19 +603,26 @@ class ViceWindow(QMainWindow):
     @Slot(str)
     def _on_chunk(self, chunk: str):
         self._answer_parts.append(chunk)
-        # Streaming text is rendered safely as plain text.
-        self.transcript.moveCursor(QTextCursor.MoveOperation.End)
-        self.transcript.insertPlainText(chunk)
-        self.transcript.ensureCursorVisible()
+        if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
+            self._visible_messages[-1]["content"] = "".join(self._answer_parts)
+            self._render_transcript()
 
     @Slot(str)
     def _on_finished(self, answer: str):
         database.add_message("assistant", answer, self.conversation_id)
+        if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
+            self._visible_messages[-1]["content"] = answer
+        self._render_transcript()
         self._finish_request()
 
     @Slot(str)
     def _on_failed(self, message: str):
-        self._append_message("assistant", f"Unable to complete the request: {message}")
+        failure = f"Unable to complete the request: {message}"
+        if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
+            self._visible_messages[-1]["content"] = failure
+        else:
+            self._visible_messages.append({"role": "assistant", "content": failure})
+        self._render_transcript()
         self._finish_request(error=True)
 
     def _open_applications(self):
