@@ -6,8 +6,11 @@ audio, or bypasses the foreground VICE approval flow.
 """
 from __future__ import annotations
 
+import logging
 import sys
 import time
+
+logger = logging.getLogger(__name__)
 
 from .config import load_config
 from .workflow_store import claim_due_workflows
@@ -45,7 +48,7 @@ def queue_due_gfg_classes(config=None, *, now=None):
     if cfg.get("workflow_scheduler_paused", False):
         return []
     due = claim_due_gfg_classes(now=now, limit=MAX_DUE_PER_POLL)
-    if due:
+    if due and cfg.get("windows_notifications_enabled", False):
         show_windows_toast(
             "VICE GFG class reminder",
             f"{len(due)} GeeksforGeeks class(es) are due. Open VICE to prepare and verify the class.",
@@ -102,7 +105,8 @@ def run_forever(*, sleep=time.sleep):
         while True:
             try:
                 cfg = load_config()
-            except Exception:
+            except Exception as exc:
+                logger.warning("Background scheduler config reload failed (%s).", type(exc).__name__)
                 cfg = {}
             if not (
                 cfg.get("workflow_scheduler_background_enabled", False)
@@ -111,15 +115,14 @@ def run_forever(*, sleep=time.sleep):
                 return
             try:
                 queue_due_workflows(cfg)
-            except Exception:
-                # Keep the worker alive; the foreground UI reports detailed
-                # failures when it next checks the persisted approval queue.
-                pass
+            except Exception as exc:
+                # Keep the worker alive, but never silently discard a failed poll.
+                logger.warning("Background workflow poll failed (%s).", type(exc).__name__)
             try:
                 queue_due_gfg_classes(cfg)
-            except Exception:
+            except Exception as exc:
                 # A malformed GFG reminder must not stop generic workflow scheduling.
-                pass
+                logger.warning("Background GFG reminder poll failed (%s).", type(exc).__name__)
             sleep(POLL_SECONDS)
     finally:
         _release_single_instance_lock(lock)
