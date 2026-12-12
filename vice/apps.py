@@ -388,7 +388,7 @@ _EA_GAME_EXECUTABLES = {
 
 def _resolve_ea_game_executable(display_name, install_dir):
     """Resolve a known EA game only from its registered install directory."""
-    key = re.sub(r"\\s+", " ", str(display_name or "").casefold()).strip()
+    key = re.sub(r"\s+", " ", str(display_name or "").casefold()).strip()
     expected = _EA_GAME_EXECUTABLES.get(key)
     raw = str(install_dir or "").strip()
     if not expected or not raw or len(raw) > 1024:
