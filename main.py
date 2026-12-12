@@ -4352,8 +4352,16 @@ New in 0.19.0:
         return str(configured)
 
     def _start_wakeword(self):
-        if not self.wake_enabled or self.wake_listener or self.busy or self.listening:
+        if not self.wake_enabled or self.busy or self.listening:
             return
+        if self.wake_listener is not None:
+            if self.wake_listener.is_alive:
+                # A stopped worker may still be unwinding a blocking audio read.
+                # Do not open a second microphone stream until it has exited.
+                if self.wake_listener.stop_requested:
+                    self.root.after(250, self._start_wakeword)
+                return
+            self.wake_listener = None
         self._set_voice_state("STARTING")
         pathlib = __import__("pathlib")
         configured_model = pathlib.Path(self.cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
