@@ -475,7 +475,8 @@ def run_scheduled_class(
         if lecture.capture_error:
             _notify(
                 notify,
-                "VICE joined the GFG class, but loopback audio capture failed. "
+                "VICE GFG audio warning",
+                "VICE joined the class, but loopback audio capture failed. "
                 "Attendance monitoring will continue without further lecture audio.",
             )
             audio_failure_notified = True
@@ -495,7 +496,8 @@ def run_scheduled_class(
                 if lecture.capture_error and not audio_failure_notified:
                     _notify(
                         notify,
-                        "VICE lost GFG loopback audio after three recovery attempts. "
+                        "VICE GFG audio warning",
+                        "Loopback audio stopped after three recovery attempts. "
                         "Attendance monitoring will continue; the transcript may be incomplete.",
                     )
                     audio_failure_notified = True
