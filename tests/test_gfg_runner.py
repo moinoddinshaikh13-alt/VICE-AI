@@ -2,8 +2,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from vice.browser_automation import BrowserAutomationError
 from vice.gfg_companion import GFGClassWorkflow
-from vice.gfg_runner import run_scheduled_class
+from vice.gfg_runner import run_scheduled_class, _open_dashboard_with_profile_retry
 
 
 class FakeLectureSession:
@@ -124,6 +125,33 @@ class GFGScheduledRunnerTests(unittest.TestCase):
             "gfg_monitor_interval_seconds": 30,
             "gfg_max_session_minutes": 15,
         }
+
+
+    def test_runner_waits_for_vice_browser_profile_lock_to_be_released(self):
+        companion = FakeCompanion()
+        companion.open_dashboard = Mock(side_effect=[
+            BrowserAutomationError(
+                "The VICE-only GFG browser profile is already open in another process."
+            ),
+            {"state": "PAGE_INSPECTED", "persistent": True},
+        ])
+        clock = [0.0]
+        notify = Mock()
+
+        def monotonic():
+            return clock[0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        result = _open_dashboard_with_profile_retry(
+            companion, deadline=20.0, sleep=sleep,
+            monotonic=monotonic, notify=notify,
+        )
+        self.assertTrue(result["persistent"])
+        self.assertEqual(companion.open_dashboard.call_count, 2)
+        notify.assert_called_once()
+        self.assertEqual(clock[0], 10.0)
 
     def test_auto_join_disabled_never_opens_browser(self):
         companion = FakeCompanion()
