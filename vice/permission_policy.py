@@ -44,9 +44,20 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     if not verbs:
         return False
     target_pattern = re.compile(r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])")
+    # The planner may normalize a user's short app alias to its full inventory
+    # label (for example, "Explorer" -> "File Explorer"). Preserve provenance
+    # for that uniquely resolved app without granting authority to other targets.
+    app_alias_pattern = None
+    if str(operation or "").strip().lower() in {"open_app", "open_application"}:
+        target_tokens = re.findall(r"[a-z0-9]+", value)
+        if len(target_tokens) >= 2:
+            suffix = " ".join(target_tokens[-(2 if len(target_tokens) >= 3 else 1):])
+            app_alias_pattern = re.compile(
+                r"(?<![a-z0-9])" + re.escape(suffix) + r"(?![a-z0-9])"
+            )
     clauses = re.split(r"\s+(?:and then|then|and)\s+|[,;]\s*", text)
     for clause in clauses:
-        if target_pattern.search(clause) and re.search(verbs, clause):
+        if (target_pattern.search(clause) or (app_alias_pattern and app_alias_pattern.search(clause))) and re.search(verbs, clause):
             if not re.search(r"\b(?:don't|do not|never)\b", clause):
                 return True
     return False
