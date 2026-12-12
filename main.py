@@ -5739,6 +5739,12 @@ New in 0.19.0:
             self.wake_listener.stop()
             self.wake_listener = None
         self.wake_enabled = False
+        if hasattr(self, "wake_state_var"):
+            self.wake_state_var.set("OFF")
+        if hasattr(self, "wake_btn"):
+            self.wake_btn.configure(text='ENABLE WAKE WORD "VICE"')
+        if hasattr(self, "wake_badge_var"):
+            self._set_wake_badge(False)
         self.speech.stop()
         self.desktop_worker.cancel()
         if self.active_browser_workflow:
