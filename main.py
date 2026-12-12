@@ -2041,6 +2041,15 @@ class ViceApp:
 
     def _send(self, message=None):
         if self.busy:
+            self.status.set(
+                "VICE is still processing the previous request. This message was not sent; "
+                "the text remains in the input box."
+            )
+            self._append(
+                "Vice",
+                "I'm still processing the previous request. I haven't queued or acted on "
+                "another message; resend it after this response finishes."
+            )
             return
         self.pending_conversation_id = self.current_conversation_id
         if message is None:
