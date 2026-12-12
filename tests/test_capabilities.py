@@ -1,0 +1,62 @@
+import unittest
+
+from vice.capabilities import (
+    build_runtime_capability_context,
+    resolve_capability_query,
+)
+
+
+class RuntimeCapabilityTests(unittest.TestCase):
+    def test_microphone_state_never_claims_no_microphone_when_capture_is_active(self):
+        context = build_runtime_capability_context(
+            {"search_roots": ["C:/Users/Test/Documents"]},
+            wake_enabled=True,
+            wake_listener_alive=True,
+            wake_listener_listening=True,
+        )
+        self.assertIn("microphone stream is open", context)
+        self.assertNotIn("does not use a microphone", context)
+
+    def test_enabled_but_unconfirmed_listener_is_not_reported_as_active(self):
+        context = build_runtime_capability_context(
+            {}, wake_enabled=True, wake_listener_alive=True,
+            wake_listener_listening=False,
+        )
+        self.assertIn("active capture stream is not currently confirmed", context)
+
+    def test_file_access_is_described_as_bounded(self):
+        context = build_runtime_capability_context(
+            {"search_roots": ["C:/Users/Test/Documents"]},
+        )
+        self.assertIn("not unrestricted access", context)
+        self.assertIn("C:/Users/Test/Documents", context)
+        self.assertIn("actual Windows Desktop known-folder", context)
+
+    def test_reminder_background_limit_is_explicit(self):
+        context = build_runtime_capability_context(
+            {"workflow_scheduler_background_enabled": False},
+        )
+        self.assertIn("ordinary reminders are checked while the foreground VICE application is running", context)
+        self.assertIn("background workflow/GFG worker is disabled", context)
+
+    def test_capability_questions_are_answered_deterministically(self):
+        context = build_runtime_capability_context({})
+        for question in (
+            "What can you do?",
+            "Do you use the microphone?",
+            "Do you have access to my files?",
+            "Are you listening?",
+        ):
+            with self.subTest(question=question):
+                answer = resolve_capability_query(question, context)
+                self.assertIsNotNone(answer)
+                self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+
+    def test_action_requests_are_not_swallowed_as_capability_questions(self):
+        self.assertIsNone(
+            resolve_capability_query("Create a folder on my Desktop", "facts")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
