@@ -5628,7 +5628,7 @@ New in 0.19.0:
         self.listening = True
         self._listen_mode = mode
         self._set_voice_state("STARTING")
-        self._set_assistant_mode("starting", "OPENING MICROPHONE  ·  PLEASE WAIT")
+        self._set_assistant_mode("idle", "OPENING MICROPHONE  ·  PLEASE WAIT")
         self.capture_seconds = max(3, min(int(self.cfg.get("voice_max_capture_seconds", 30)), 60))
         silence_seconds = max(0.35, min(float(self.cfg.get("voice_silence_seconds", 0.85)), 2.5))
         start_timeout_seconds = max(2.0, min(float(self.cfg.get("voice_start_timeout_seconds", 8)), 15.0))
