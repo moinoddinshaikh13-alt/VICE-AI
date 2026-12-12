@@ -4552,6 +4552,9 @@ New in 0.19.0:
                 on_detector=lambda mode: self.root.after(
                     0, self._wakeword_detector_status, listener, mode
                 ),
+                on_status=lambda snapshot: self.root.after(
+                    0, self._wakeword_runtime_status, listener, snapshot
+                ),
             )
             self.wake_listener = listener
             self.wake_btn.configure(text="STOP WAKE-WORD LISTENING")
@@ -4568,6 +4571,27 @@ New in 0.19.0:
             if hasattr(self, "wake_badge_var"):
                 self.wake_badge_var.set('●  WAKE WORD: "VICE" OFF')
             self._append("Vice", f"Cannot enable wake word: {exc}")
+
+    def _wakeword_runtime_status(self, listener, snapshot):
+        """Display real capture health, not merely the listener thread state."""
+        if self.wake_listener is not listener or not self.wake_enabled:
+            return
+        state = str(snapshot.get("state", "UNKNOWN")).upper()
+        if state == "LISTENING":
+            device = snapshot.get("input_device") or "Windows default microphone"
+            frames = int(snapshot.get("audio_frames", 0) or 0)
+            self.voice_status_var.set(
+                f"Wake-word capture healthy · {device} · {frames} audio frames"
+            )
+        elif state == "RECOVERING":
+            self.voice_status_var.set(
+                f"Wake-word recovery · attempt {snapshot.get('retry_count', 0)} · "
+                f"{snapshot.get('last_error') or 'reopening microphone'}"
+            )
+        elif state == "ERROR":
+            self.voice_status_var.set(
+                f"Wake-word error · {snapshot.get('last_error') or 'unknown detector error'}"
+            )
 
     def _wakeword_detector_status(self, listener, mode):
         """Expose the detector that actually opened the microphone stream."""
