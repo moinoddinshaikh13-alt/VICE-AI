@@ -18,19 +18,56 @@ class LocalIntentTests(unittest.TestCase):
         with patch("vice.local_intents.battery_report", return_value="BATTERY"):
             self.assertEqual(resolve_local_query("Check my battery status"), "BATTERY")
 
+
+    def test_routes_natural_battery_percentage_questions(self):
+        with patch("vice.local_intents.battery_report", return_value="BATTERY") as report:
+            for question in (
+                "What's my battery percentage?",
+                "What is my battery level?",
+                "Tell me my battery percentage",
+                "Battery percentage please",
+            ):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "BATTERY")
+            self.assertEqual(report.call_count, 4)
+
     def test_routes_process_question(self):
         with patch("vice.local_intents.process_report", return_value="PROCESSES"):
             self.assertEqual(resolve_local_query("What is using the most memory?"), "PROCESSES")
+
+    def test_routes_installed_apps_request(self):
+        with patch("vice.local_intents.discover_applications", return_value={"notepad": ["notepad.exe"], "calculator": ["calc.exe"]}):
+            result = resolve_local_query("List installed apps")
+        self.assertIn("- notepad", result)
+        self.assertIn("- calculator", result)
+        self.assertIn("launch requires approval", result)
+
+    def test_routes_diagnostics_request(self):
+        with patch("vice.local_intents.run_diagnostics", return_value=[{"status": "OK", "check": "Test", "detail": "Passed"}]):
+            with patch("vice.local_intents.format_diagnostics", return_value="DIAGNOSTICS"):
+                self.assertEqual(resolve_local_query("Run diagnostics"), "DIAGNOSTICS")
 
     def test_does_not_route_educational_questions(self):
         self.assertIsNone(resolve_local_query("How do I check battery health?"))
         self.assertIsNone(resolve_local_query("What is RAM?"))
         self.assertIsNone(resolve_local_query("Explain network adapters"))
+        self.assertIsNone(resolve_local_query("What are application diagnostics?"))
 
     def test_ambiguous_request_falls_through(self):
         self.assertIsNone(resolve_local_query("I am worried about my computer"))
         self.assertIsNone(resolve_local_query(""))
         self.assertIsNone(resolve_local_query("x" * 501))
+
+
+    def test_windows_settings_is_not_misrouted_as_window_inventory(self):
+        with patch("vice.local_intents.list_windows", return_value="WINDOWS") as report:
+            self.assertIsNone(resolve_local_query("open Windows Settings"))
+            report.assert_not_called()
+
+    def test_explicit_open_window_inventory_phrases_still_route(self):
+        with patch("vice.local_intents.list_windows", return_value="WINDOWS") as report:
+            self.assertEqual(resolve_local_query("show open windows"), "WINDOWS")
+            report.assert_called_once()
 
 
 if __name__ == "__main__":
