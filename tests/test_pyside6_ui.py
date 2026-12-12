@@ -150,6 +150,8 @@ class PySide6WorkspaceTests(unittest.TestCase):
         ]
         window._render_transcript()
         rendered = window.transcript.document().toHtml()
+        self.assertIn("YOU", rendered)
+        self.assertIn("VICE", rendered)
         self.assertIn("Answer", rendered)
         self.assertIn("first item", rendered)
         self.assertIn("<h1", rendered.lower())
