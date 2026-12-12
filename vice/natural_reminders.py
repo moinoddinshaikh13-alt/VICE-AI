@@ -45,15 +45,15 @@ def parse_natural_reminder(request: str) -> dict | None:
 
 
 _GFG_PREFIX = re.compile(
-    r"^\\s*(?:hey\\s+vice[, :]\\s*)?(?:please\\s+)?"
-    r"(?:schedule|add)\\s+(?:my\\s+)?(?:gfg|geeksforgeeks)\\s+class\\b",
+    r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?"
+    r"(?:schedule|add)\s+(?:my\s+)?(?:gfg|geeksforgeeks)\s+class\b",
     re.I,
 )
 _GFG_DETAILS = re.compile(
-    r"^\\s*(?:hey\\s+vice[, :]\\s*)?(?:please\\s+)?"
-    r"(?:schedule|add)\\s+(?:my\\s+)?(?:gfg|geeksforgeeks)\\s+class\\s+"
-    r"(?:for|in)\\s+(?P<course>.+?)\\s+(?:called|titled|named)\\s+"
-    r"(?P<details>.+?)\\s*$",
+    r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?"
+    r"(?:schedule|add)\s+(?:my\s+)?(?:gfg|geeksforgeeks)\s+class\s+"
+    r"(?:for|in)\s+(?P<course>.+?)\s+(?:called|titled|named)\s+"
+    r"(?P<details>.+?)\s*$",
     re.I,
 )
 
