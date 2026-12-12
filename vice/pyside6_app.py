@@ -691,7 +691,12 @@ class ViceWindow(QMainWindow):
             return
         self.stop_btn.setEnabled(False)
         self.status_label.setText("●  STOPPING GENERATION")
-        task.cancel()
+        try:
+            task.cancel()
+        except Exception:
+            # The cancellation event is already set; the worker will stop at
+            # its next stream boundary even if closing the socket failed.
+            logger.exception("Could not close the active response while stopping generation")
 
     @Slot(str)
     def _on_chunk(self, chunk: str):
