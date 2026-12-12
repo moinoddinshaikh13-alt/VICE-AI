@@ -2213,14 +2213,14 @@ class ViceApp:
                     self.root.after(0, self._finish_task_plan, interpreted)
                     return
                 if not interpreted or interpreted.kind != "plan":
-                    if interpreted and interpreted.kind == "unsupported" and interpreted.explanation:
-                        explanation = interpreted.explanation
-                    else:
-                        explanation = (
-                            "I could not validate this as a supported computer action. "
-                            "No action was taken. Please specify the exact app, file, folder, "
-                            "or destination you want me to use."
-                        )
+                    # Planner explanations are model-generated and may contain
+                    # false capability claims. Use deterministic application wording.
+                    explanation = (
+                        "I couldn't validate this request as a supported action within VICE's "
+                        "current policy and configured access limits. No action was taken. "
+                        "Please specify the exact app, file, folder, or destination so I can "
+                        "check whether the application supports it."
+                    )
                     self.root.after(0, self._finish_unsupported_task, explanation)
                     return
 
