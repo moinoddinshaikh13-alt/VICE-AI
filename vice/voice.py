@@ -20,6 +20,36 @@ class _SileroVADUnavailable(RuntimeError):
     pass
 
 
+def _read_audio_frames(
+    stream, frame_samples, *, cancel_event=None, device_changed=None,
+    timeout_seconds=2.0,
+):
+    """Read a complete audio block without waiting forever on a stalled device."""
+    try:
+        available = getattr(stream, "read_available")
+    except AttributeError:
+        return stream.read(frame_samples)
+    deadline = time.monotonic() + max(0.05, float(timeout_seconds))
+    while True:
+        if ((cancel_event is not None and cancel_event.is_set())
+                or (device_changed is not None and device_changed.is_set())):
+            return b"", False
+        try:
+            available_frames = int(stream.read_available)
+        except Exception as exc:
+            raise VoiceUnavailable(
+                "The microphone stopped responding while VICE checked for audio frames."
+            ) from exc
+        if available_frames >= int(frame_samples):
+            return stream.read(frame_samples)
+        if time.monotonic() >= deadline:
+            raise VoiceUnavailable(
+                f"The microphone delivered no complete audio block for {timeout_seconds:g} seconds. "
+                "Check the selected Windows input device and try again."
+            )
+        time.sleep(0.01)
+
+
 _WHISPER_MODELS = {}
 _WHISPER_MODEL_LOCK = threading.Lock()
 _CUDA_DLL_HANDLES = []
@@ -398,7 +428,10 @@ def _capture_speech_frames_silero(
             if ((device_changed is not None and device_changed.is_set())
                     or (cancel_event is not None and cancel_event.is_set())):
                 break
-            data, _overflowed = stream.read(frame_samples)
+            data, _overflowed = _read_audio_frames(
+                stream, frame_samples, cancel_event=cancel_event,
+                device_changed=device_changed,
+            )
             raw = bytes(data)
             if len(raw) % 2:
                 raw = raw[:-1]
@@ -659,6 +692,12 @@ class _ResampledInputStream:
             format="s16", layout="mono", rate=self._output_rate
         )
         self._pending = bytearray()
+
+    @property
+    def read_available(self):
+        """Expose target-rate availability for the bounded audio-read watchdog."""
+        available = int(self._stream.read_available)
+        return max(0, int(available * self._output_rate / self._input_rate))
 
     def read(self, frame_samples):
         """Return exactly frame_samples mono int16 samples at the target rate."""
