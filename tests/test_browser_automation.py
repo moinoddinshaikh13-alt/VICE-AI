@@ -283,7 +283,9 @@ class GFGJoinAutomationTests(unittest.TestCase):
     def test_gfg_launch_profile_denies_all_permission_prompts(self):
         browser = BrowserAutomation()
         normal_args = browser._browser_launch_args()
-        self.assertEqual(normal_args, [])
+        self.assertNotIn("--deny-permission-prompts", normal_args)
+        self.assertIn("--disable-quic", normal_args)
+        self.assertIn("--force-webrtc-ip-handling-policy=disable_non_proxied_udp", normal_args)
         browser._gfg_mode = True
         gfg_args = browser._browser_launch_args()
         self.assertIn("--deny-permission-prompts", gfg_args)
