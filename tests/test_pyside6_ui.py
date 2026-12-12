@@ -12,7 +12,8 @@ HAS_QT = importlib.util.find_spec("PySide6") is not None
 if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    from vice.pyside6_app import ViceWindow
+    from PySide6.QtCore import QUrl
+    from vice.pyside6_app import ViceWindow, SafeMarkdownBrowser, _ChatTask
 
 
 @unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
@@ -144,14 +145,16 @@ class PySide6WorkspaceTests(unittest.TestCase):
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
         window._visible_messages = [
-            {"role": "user", "content": "# Do not render this as a heading"},
-            {"role": "assistant", "content": "# Answer\\n\\n- first item\\n- second item"},
+            {"role": "user", "content": "# Do not render this as a heading <script>alert(1)</script>"},
+            {"role": "assistant", "content": "# Answer\\n\\n- first item\\n- second item\\n\\n<script>alert('x')</script>"},
         ]
         window._render_transcript()
         rendered = window.transcript.document().toHtml()
         self.assertIn("Answer", rendered)
         self.assertIn("first item", rendered)
-        self.assertNotIn("<h1", rendered.lower())
+        self.assertIn("<h1", rendered.lower())
+        self.assertNotIn("<script", rendered.lower())
+        self.assertIn("&lt;script&gt;", rendered.lower())
 
     def test_copy_latest_response_copies_assistant_text_to_clipboard(self):
         client = type("Client", (), {
@@ -198,6 +201,50 @@ class PySide6WorkspaceTests(unittest.TestCase):
                 create.assert_called_once()
                 self.assertEqual(window.conversation_id, 8)
 
+
+
+    def test_markdown_browser_blocks_remote_and_file_resources(self):
+        browser = SafeMarkdownBrowser()
+        self.addCleanup(browser.deleteLater)
+        self.assertIsNone(browser.loadResource(2, QUrl("https://example.invalid/pixel.png")))
+        self.assertIsNone(browser.loadResource(2, QUrl("file:///C:/Windows/win.ini")))
+        self.assertIsNone(browser.loadResource(2, QUrl("data:text/html,hello")))
+
+    def test_stop_generation_cancels_stream_and_restores_controls(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        task = Mock()
+        window._active_chat_task = task
+        window.busy = True
+        window.stop_btn.setVisible(True)
+        window.stop_btn.setEnabled(True)
+        window._stop_generation()
+        task.cancel.assert_called_once()
+        self.assertFalse(window.stop_btn.isEnabled())
+        window._finish_request()
+        self.assertTrue(window.send_btn.isEnabled())
+        self.assertTrue(window.new_chat_btn.isEnabled())
+        self.assertTrue(window.conversation_list.isEnabled())
+        self.assertTrue(window.model_box.isEnabled())
+        self.assertTrue(window.mode_box.isEnabled())
+        self.assertTrue(window.stop_btn.isHidden())
+
+    def test_new_conversation_is_blocked_while_streaming(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.busy = True
+        with patch("vice.pyside6_app.database.create_conversation") as create:
+            window._new_conversation()
+        create.assert_not_called()
+        self.assertEqual(window.conversation_id, 7)
 
 if __name__ == "__main__":
     unittest.main()
