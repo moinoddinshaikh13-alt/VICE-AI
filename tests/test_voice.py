@@ -586,6 +586,39 @@ class VoiceCaptureCancellationTests(unittest.TestCase):
         )
         self.assertEqual(len(result), 0)
 
+    def test_stalled_audio_stream_fails_within_watchdog_limit(self):
+        class StalledStream:
+            @property
+            def read_available(self):
+                return 0
+            def read(self, _count):
+                raise AssertionError("A stalled stream must not enter a blocking read.")
+
+        with self.assertRaisesRegex(VoiceUnavailable, "no complete audio block"):
+            voice_module._read_audio_frames(
+                StalledStream(), 1600, timeout_seconds=0.05
+            )
+
+    def test_audio_read_watchdog_returns_promptly_when_cancelled(self):
+        import threading
+
+        cancelled = threading.Event()
+        cancelled.set()
+
+        class StalledStream:
+            @property
+            def read_available(self):
+                return 0
+            def read(self, _count):
+                raise AssertionError("Cancelled stream must not block.")
+
+        self.assertEqual(
+            voice_module._read_audio_frames(
+                StalledStream(), 1600, cancel_event=cancelled
+            ),
+            (b"", False),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
