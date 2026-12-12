@@ -112,7 +112,7 @@ class GFGClassSchedulerTests(unittest.TestCase):
         )
         self.assertTrue(set_gfg_schedule_state(schedule_id, "preparing"))
         self.assertTrue(set_gfg_schedule_state(schedule_id, "class_found"))
-        with self.assertRaisesRegex(ValueError, "preparing -> preparing"):
+        with self.assertRaisesRegex(ValueError, "class_found -> preparing"):
             set_gfg_schedule_state(schedule_id, "preparing")
         self.assertEqual(get_gfg_schedule(schedule_id)["status"], "class_found")
 
