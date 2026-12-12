@@ -2391,7 +2391,8 @@ class ViceApp:
                 f"Class: {class_title}\n"
                 f"When: {schedule['local_display']}\n"
                 f"Timezone: {schedule['timezone']}\n\n"
-                "This creates a reminder only. It will not wake the PC, open or join the class, "
+                "This saves the class schedule and reminder. If Windows WakeToRun is already enabled, "
+                "VICE may register the corresponding wake task. It will not automatically open or join the class, "
                 "enable camera/microphone, answer polls, or record the lecture."
             )
             if not messagebox.askyesno("Confirm GFG class schedule", preview):
