@@ -4415,12 +4415,28 @@ New in 0.19.0:
             if hasattr(self, "wake_badge_var"):
                 self._set_wake_badge(False)
                 self.wake_badge.configure(fg="#91a69a", bg="#102018")
-            self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
-            self.status.set("Wake word OFF · microphone released")
-            self._append("Vice", "Wake-word listening stopped. Microphone released.")
+            self._set_assistant_mode("idle", "WAKE WORD OFF  ·  RELEASING MICROPHONE")
+            self.status.set("Wake word OFF · releasing microphone…")
+            self._append("Vice", "Wake-word listening stopped. Waiting for the microphone stream to close.")
+            self.root.after(50, self._finish_wakeword_stop)
             return
         self.wake_enabled = True
         self._start_wakeword()
+
+    def _finish_wakeword_stop(self):
+        """Wait asynchronously for the old capture thread to release its device."""
+        listener = self.wake_listener
+        if listener is not None and listener.is_alive:
+            self.root.after(50, self._finish_wakeword_stop)
+            return
+        if listener is not None:
+            self.wake_listener = None
+        if self.broker.emergency_stopped:
+            self.status.set("Emergency Stop active · microphone released")
+            self._set_assistant_mode("idle", "EMERGENCY STOP ACTIVE  ·  MICROPHONE RELEASED")
+        elif not self.wake_enabled and not self.listening and not self.busy:
+            self.status.set("Wake word OFF · microphone released")
+            self._set_assistant_mode("idle", "WAKE WORD OFF  ·  MICROPHONE RELEASED")
 
     def _get_keyword_model_path(self):
         pathlib = __import__("pathlib")
@@ -5600,6 +5616,11 @@ New in 0.19.0:
             return
         if self.wake_listener:
             self.wake_listener.stop()
+            if self.wake_listener.is_alive:
+                self.status.set("Waiting for wake-word microphone stream to close…")
+                self.root.after(50, self._listen, mode)
+                return
+            self.wake_listener = None
         self._listen_cancel_event = threading.Event()
         self.listening = True
         self._set_voice_state("LISTENING")
@@ -5744,6 +5765,7 @@ New in 0.19.0:
         self._listen_cancel_event.set()
         if self.wake_listener:
             self.wake_listener.stop()
+            self.root.after(50, self._finish_wakeword_stop)
         self.wake_enabled = False
         if hasattr(self, "wake_state_var"):
             self.wake_state_var.set("OFF")
