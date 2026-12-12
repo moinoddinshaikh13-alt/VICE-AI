@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import sqlite3
+import uuid
 import zipfile
 from contextlib import closing
 from datetime import datetime, timezone
@@ -26,12 +27,18 @@ def create_backup(destination=None):
     db_path = database_path()
     if not db_path.exists():
         raise FileNotFoundError("VICE database does not exist yet. Start VICE before creating a backup.")
-    snapshot = target.with_suffix(".snapshot.tmp")
+    token = uuid.uuid4().hex
+    snapshot = target.with_name(f".{target.name}.{token}.snapshot.tmp")
+    staged_archive = target.with_name(f".{target.name}.{token}.archive.tmp")
+    verified_db = target.with_name(f".{target.name}.{token}.verify.tmp")
     try:
-        with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(snapshot)) as copy:
-            source.backup(copy)
-            copy.execute("DELETE FROM paired_devices")
-            copy.commit()
+        # Serialize the SQLite snapshot against VICE's normal database transactions.
+        with database.database_exclusive():
+            with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(snapshot)) as copy:
+                source.backup(copy)
+                copy.execute("DELETE FROM paired_devices")
+                copy.commit()
+        _validate_backup_database(snapshot)
         metadata = {
             "format": "vice-backup-v1",
             "created_at": datetime.now(timezone.utc).isoformat(),
@@ -39,16 +46,30 @@ def create_backup(destination=None):
             "config": "config.json",
             "security_note": "Paired-device records excluded. This archive may still contain personal chat, memories, reminders, local device history and task history; keep it private."
         }
-        with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(staged_archive, "x", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(snapshot, "vice.db")
             archive.write(CONFIG_PATH, "config.json")
             archive.writestr("backup.json", json.dumps(metadata, indent=2))
+        # Re-open and verify the exact bytes that will be published, not just the
+        # in-memory source snapshot. A partial/corrupt archive is never exposed.
+        with zipfile.ZipFile(staged_archive, "r") as archive:
+            if archive.testzip() is not None:
+                raise ValueError("Staged backup archive failed its CRC integrity check.")
+            if set(archive.namelist()) != {"vice.db", "config.json", "backup.json"}:
+                raise ValueError("Staged backup archive contains unexpected files.")
+            with archive.open("vice.db", "r") as source, verified_db.open("xb") as destination:
+                shutil.copyfileobj(source, destination)
+        _validate_backup_database(verified_db)
+        # Hard-link publication is atomic and refuses to overwrite a destination
+        # created by another process after the initial existence check.
+        os.link(staged_archive, target)
         return target
     finally:
-        try:
-            snapshot.unlink(missing_ok=True)
-        except OSError:
-            pass
+        for temporary in (snapshot, staged_archive, verified_db):
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def list_backups():
