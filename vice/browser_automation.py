@@ -51,6 +51,7 @@ class BrowserAutomation:
         self._gfg_mode = False
         self._gfg_manual_auth_enabled = False
         self._gfg_join_approval = None
+        self._gfg_permission_prompts_denied = False
         self._popup_policy = "close"
         self._unexpected_popups = []
 
@@ -234,6 +235,7 @@ class BrowserAutomation:
                 self._network_proxy.stop()
                 self._network_proxy = None
             raise
+        self._gfg_permission_prompts_denied = bool(self._gfg_mode)
         self._context.route("**/*", self._guard_route)
         self._context.add_init_script("""
             (() => {
@@ -768,9 +770,10 @@ class BrowserAutomation:
         self._check_cancelled()
         if not self._gfg_mode or self._page is None or self._page.is_closed():
             raise BrowserAutomationError("A live GFG page is required for the privacy check.")
-        blocked = self._page.evaluate(
+        page_guard = self._page.evaluate(
             "() => window.__VICE_GFG_MEDIA_BLOCKED === true"
         ) is True
+        blocked = page_guard and self._gfg_permission_prompts_denied is True
         return {
             "camera_enabled": not blocked,
             "microphone_muted": blocked,
@@ -970,6 +973,7 @@ class BrowserAutomation:
             self._gfg_mode = False
             self._gfg_manual_auth_enabled = False
             self._gfg_join_approval = None
+            self._gfg_permission_prompts_denied = False
             self._popup_policy = "close"
             self._unexpected_popups.clear()
 
