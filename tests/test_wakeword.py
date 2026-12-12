@@ -1,0 +1,252 @@
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+from vice.wakeword import (
+    FRAME_SAMPLES,
+    SAMPLE_RATE,
+    WakeWordListener,
+    WakeWordUnavailable,
+    _create_sherpa_keyword_spotter,
+    _is_vice_keyword,
+    _model_is_ready,
+    _normalize_keyword_result,
+    _retry_stream_allowed,
+    _sherpa_model_files,
+)
+
+
+class ModelValidationTests(unittest.TestCase):
+    def make_model(self, root):
+        model = Path(root) / "sherpa-kws"
+        model.mkdir()
+        for path in _sherpa_model_files(model):
+            path.write_bytes(b"fixture")
+        (model / "keywords.txt").write_text(
+            "v i s @VICE\nh e y v i s @HEY_VICE\n", encoding="utf-8"
+        )
+        return model
+
+    def test_model_requires_all_nonempty_assets_and_both_keywords(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = self.make_model(root)
+            self.assertTrue(_model_is_ready(model))
+            (model / "keywords.txt").write_text("v i s @VICE\n", encoding="utf-8")
+            self.assertFalse(_model_is_ready(model))
+
+    def test_model_rejects_empty_asset(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = self.make_model(root)
+            (model / "tokens.txt").write_bytes(b"")
+            self.assertFalse(_model_is_ready(model))
+
+    def test_creates_single_thread_cpu_streaming_spotter(self):
+        captured = {}
+        fake = SimpleNamespace(
+            KeywordSpotter=lambda **kwargs: captured.update(kwargs) or object()
+        )
+        with tempfile.TemporaryDirectory() as root:
+            model = self.make_model(root)
+            spotter = _create_sherpa_keyword_spotter(model, fake)
+        self.assertIsNotNone(spotter)
+        self.assertEqual(captured["num_threads"], 1)
+        self.assertEqual(captured["provider"], "cpu")
+        self.assertEqual(captured["sample_rate"], SAMPLE_RATE)
+        self.assertEqual(captured["keywords_file"], str(model / "keywords.txt"))
+
+    def test_incomplete_model_fails_with_setup_guidance(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(WakeWordUnavailable, "setup_voice_model"):
+                _create_sherpa_keyword_spotter(Path(root), SimpleNamespace(KeywordSpotter=lambda **_: object()))
+
+
+class KeywordResultTests(unittest.TestCase):
+    def test_normalizes_supported_sherpa_result_shapes(self):
+        self.assertEqual(_normalize_keyword_result(" VICE "), "vice")
+        self.assertEqual(_normalize_keyword_result("HEY_VICE"), "hey vice")
+        self.assertEqual(_normalize_keyword_result({"keyword": "HEY VICE"}), "hey vice")
+        self.assertEqual(_normalize_keyword_result(SimpleNamespace(keyword="VICE")), "vice")
+
+    def test_accepts_only_configured_keywords(self):
+        self.assertTrue(_is_vice_keyword("VICE"))
+        self.assertTrue(_is_vice_keyword("hey vice"))
+        self.assertFalse(_is_vice_keyword("device"))
+        self.assertFalse(_is_vice_keyword("advice"))
+        self.assertFalse(_is_vice_keyword("hello vice assistant"))
+        self.assertFalse(_is_vice_keyword(""))
+        self.assertFalse(_is_vice_keyword(None))
+
+
+class LifecycleTests(unittest.TestCase):
+    def test_initial_state_is_stopped_and_not_listening(self):
+        listener = WakeWordListener("unused", keyword_model_path="unused")
+        self.assertEqual(listener.state, "STOPPED")
+        self.assertFalse(listener.is_alive)
+        self.assertFalse(listener.listening)
+        self.assertFalse(listener.stop_requested)
+
+    def test_invalid_model_fails_before_creating_worker(self):
+        errors = []
+        listener = WakeWordListener("unused", keyword_model_path="missing")
+        with self.assertRaises(WakeWordUnavailable):
+            listener.start(lambda: None, on_error=errors.append)
+        self.assertEqual(listener.state, "ERROR")
+        self.assertFalse(listener.is_alive)
+        self.assertEqual(len(errors), 1)
+
+    def test_start_requires_callable_callback(self):
+        listener = WakeWordListener("unused", keyword_model_path="unused")
+        with self.assertRaises(TypeError):
+            listener.start(None)
+
+    def test_only_16khz_model_rate_is_accepted(self):
+        with self.assertRaises(ValueError):
+            WakeWordListener("unused", sample_rate=48000)
+
+    def test_retry_policy_accepts_recovery_and_rejects_invalid_values(self):
+        self.assertTrue(_retry_stream_allowed(1, True))
+        self.assertTrue(_retry_stream_allowed(99, False))
+        self.assertFalse(_retry_stream_allowed(0, True))
+        self.assertFalse(_retry_stream_allowed("invalid", True))
+
+    def test_stop_is_idempotent_and_sets_stop_requested(self):
+        listener = WakeWordListener("unused", keyword_model_path="unused")
+        listener.stop()
+        listener.stop()
+        self.assertTrue(listener.stop_requested)
+        self.assertEqual(listener.state, "STOPPED")
+
+    def test_status_snapshot_is_a_copy(self):
+        listener = WakeWordListener("unused", keyword_model_path="unused")
+        snapshot = listener.status
+        snapshot["state"] = "CORRUPTED"
+        self.assertEqual(listener.state, "STOPPED")
+
+
+
+class RuntimeDetectionTests(unittest.TestCase):
+    def test_cpu_detector_opens_stream_resamples_and_triggers_exact_keyword(self):
+        import sys
+        import threading
+        from contextlib import ExitStack
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice import voice
+
+        with tempfile.TemporaryDirectory() as root:
+            model = ModelValidationTests().make_model(root)
+            opened = {}
+            resampled = {}
+            ready = threading.Event()
+            woke = threading.Event()
+            errors = []
+            detector_names = []
+
+            class FakeNativeStream:
+                def __enter__(self):
+                    return self
+                def __exit__(self, *_args):
+                    return False
+                def read(self, count):
+                    return (b"\\x00\\x00" * count, False)
+
+            class FakeResampledStream:
+                def __init__(self, stream, *, input_rate, output_rate):
+                    resampled.update(input_rate=input_rate, output_rate=output_rate)
+                    self.stream = stream
+                def read(self, count):
+                    self.stream.read(count * 3)
+                    return (b"\\x00\\x00" * count, False)
+
+            class FakeSamples:
+                size = FRAME_SAMPLES
+                def astype(self, _dtype):
+                    return self
+                def __truediv__(self, _value):
+                    return self
+
+            fake_numpy = ModuleType("numpy")
+            fake_numpy.int16 = object()
+            fake_numpy.float32 = object()
+            fake_numpy.frombuffer = lambda _data, dtype=None: FakeSamples()
+
+            class FakeKeywordStream:
+                def __init__(self):
+                    self.sample_rate = None
+                def accept_waveform(self, sample_rate, _samples):
+                    self.sample_rate = sample_rate
+
+            class FakeSpotter:
+                def create_stream(self):
+                    return FakeKeywordStream()
+                def is_ready(self, _stream):
+                    return False
+                def decode_stream(self, _stream):
+                    pass
+                def get_result(self, _stream):
+                    return "VICE"
+
+            fake_sherpa = ModuleType("sherpa_onnx")
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+
+            fake_audio = ModuleType("sounddevice")
+            devices = [{
+                "name": "Fake microphone",
+                "max_input_channels": 1,
+                "default_samplerate": 48000.0,
+                "hostapi": 0,
+            }]
+            def query_devices(device=None, kind=None):
+                if kind == "input":
+                    return dict(devices[0])
+                return devices if device is None else devices[int(device)]
+            fake_audio.query_devices = query_devices
+            fake_audio.query_hostapis = lambda _index: {"name": "Windows WASAPI"}
+            def raw_input_stream(**kwargs):
+                opened.update(kwargs)
+                return FakeNativeStream()
+            fake_audio.RawInputStream = raw_input_stream
+
+            listener = WakeWordListener(
+                str(Path(root) / "unused"),
+                input_device="0",
+                keyword_model_path=str(model),
+            )
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(sys.modules, {
+                    "numpy": fake_numpy,
+                    "sherpa_onnx": fake_sherpa,
+                    "sounddevice": fake_audio,
+                }))
+                stack.enter_context(patch.object(voice, "resolve_input_device", return_value=0))
+                stack.enter_context(patch.object(voice, "_select_capture_sample_rate", return_value=48000))
+                stack.enter_context(patch.object(voice, "_ResampledInputStream", FakeResampledStream))
+                stack.enter_context(patch.object(
+                    voice, "_read_audio_frames",
+                    side_effect=lambda stream, count, **_kwargs: stream.read(count),
+                ))
+                stack.enter_context(patch(
+                    "vice.core_audio.register_capture_device_notifications", return_value=None
+                ))
+                listener.start(
+                    woke.set,
+                    on_error=errors.append,
+                    on_ready=ready.set,
+                    on_detector=detector_names.append,
+                )
+                self.assertTrue(ready.wait(3), f"Listener did not become ready: {errors!r}")
+                self.assertTrue(woke.wait(3), f"Wake word did not trigger: {errors!r}")
+                listener.stop(wait=True, timeout=2)
+
+            self.assertEqual(opened["samplerate"], 48000)
+            self.assertEqual(opened["blocksize"], FRAME_SAMPLES * 3)
+            self.assertEqual(resampled, {"input_rate": 48000, "output_rate": SAMPLE_RATE})
+            self.assertEqual(detector_names, ["Sherpa-ONNX CPU KWS"])
+            self.assertEqual(listener.status["state"], "TRIGGERED")
+            self.assertGreaterEqual(listener.status["audio_frames"], 1)
+            self.assertEqual(errors, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

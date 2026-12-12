@@ -548,3 +548,200 @@ Legend: [x] source implemented; [ ] pending verification or implementation.
 - [ ] Execute all CI jobs and fix any real SQLCipher, Windows API, dependency or Gradle failures.
 - [ ] Review the generated dependency reports and remediate any vulnerabilities before the package job can pass.
 - [ ] Generate the final evidence-bearing Windows + Android test package.
+
+
+## 0.78.1-dev — Phase 1 CI gate
+
+- [x] Python 3.11–3.14 regression matrix on Linux.
+- [x] Python 3.11–3.14 Windows matrix, including real SQLCipher/DPAPI/ACL tests.
+- [x] Real SQLCipher migration, encrypted backup/restore, wrong-key rejection and key-rotation/recovery tests on disposable databases.
+- [x] Pairing credential and request-nonce removal from encrypted backup data.
+- [x] Android Gradle debug APK build and JVM unit tests.
+- [x] Linux and Windows dependency lock, pip-audit and CycloneDX SBOM.
+- [x] Windows clean install-only smoke and first-run configuration.
+- [x] Source + APK Phase 1 package, manifest and SHA-256 verification.
+- [ ] Stage 7: supervised installation and integration testing on the user's Windows PC.
+- [ ] Stage 7: emulator/physical Android pairing and transfer tests.
+- [ ] Windows hardware acceptance (microphone, wake word, Bluetooth, monitors, display controls).
+- [ ] Independent security review before production/sensitive use.
+
+Latest CI run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46145862223
+
+
+## 0.79.0-dev — Phase 2 conversational intelligence and Phase 3 voice-first expansion
+
+### Phase 2 — Conversational intelligence
+- [x] Retain natural conversation guidance and streamed responses.
+- [x] Add three response modes: Quick always uses the fast model, Auto routes by request complexity, and Think always prefers the reasoning model.
+- [x] Keep short everyday requests on the configured fast model in Auto mode.
+- [x] Route complex requests to an installed reasoning model and enable extended thinking in Auto mode.
+- [x] Make explicit Think mode select the reasoning model even for short requests.
+- [x] Fall back safely when optional fast/reasoning models are not installed; never download a model automatically.
+- [x] Add routing tests for quick requests, ambiguous casual wording, complex tasks, explicit Think and model fallback.
+- [ ] Validate model routing, first-token latency and answer quality with the user's actual local Ollama models.
+- [x] Add a bounded, chronology-preserving recent conversation context window to avoid sending oversized histories.
+- [ ] Add model-generated long-context summaries and user-editable semantic memory lifecycle after storage/deletion review.
+
+### Phase 3 — Voice-first experience
+- [x] Add modular voice catalogue and voice selection manager.
+- [x] Prefer Piper TTS when the selected local model is installed; retain Windows TTS fallback.
+- [x] Add US English, UK English, Hindi, Malayalam, Marathi and Telugu Piper voice profiles.
+- [x] Switch response language with an explicitly selected Indian-language voice; return to Auto for English/system voices.
+- [x] Add discovery, preview, selection and persistent voice preferences in Settings.
+- [x] Add speaking-speed adjustment and persistence.
+- [x] Add Natural, Friendly, Professional and Calm delivery presets with saved preferences.
+- [x] Add spoken commands for voice selection, supported gender/accent presets, delivery style, speed and default reset.
+- [x] Add explicit optional Piper voice-pack installation; no silent model downloads.
+- [x] Add unit tests for voice catalogue, model-file completeness, install validation, command parsing and preference persistence.
+- [ ] Verify Piper installation/model download and audio playback on target Windows/Python 3.14 laptop.
+- [ ] Verify Windows TTS fallback, interruption, device loss/recovery, wake-word and microphone behavior.
+- [ ] Add a genuine Indian-English voice profile when a suitable installed system voice or licensed Piper model is available.
+- [ ] Implement pitch controls if a selected engine exposes a reliable pitch API.
+- [ ] Implement Faster-Whisper streaming STT and Android voice/TTS separately.
+
+See docs/VOICE_SETTINGS.md, docs/PHASE2_3_STATUS.md and docs/PHASE2_3_ACCEPTANCE.md; run scripts/verify_phase2_3.ps1 for local automated verification.
+
+
+## 0.80.0-dev — Phase 1 Applications workspace
+
+- [x] Replace transcript-only `/apps` discovery output with a dedicated Applications workspace.
+- [x] Add filterable, vertically scrollable discovered-application cards and refresh/navigation controls.
+- [x] Keep every application launch on the existing proposal and PolicyBroker approval path; discovery never launches an app.
+- [x] Add UI contract coverage for workspace navigation, scrolling and approval preservation.
+- [x] GitHub Actions validation for PR #13: both push and pull-request runs passed all 13 jobs, including Linux/Windows Python matrix, Windows clean-install/package, Android debug build and dependency/SBOM audits.
+- [ ] Perform target-Windows visual/runtime acceptance for Applications discovery, filtering, resizing and approved app launch.
+
+PR: https://github.com/moinoddinshaikh13-alt/VICE-AI/pull/13
+CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997 and https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761905405
+
+
+## 0.81.0-dev — Integrated Phase 1–8 completion workstream
+
+- [x] Create a dedicated integrated completion branch from PR #14 head: `feature/phase1-8-integrated-completion`.
+- [x] Establish `docs/VICE_PHASE1_8_MASTER_EXECUTION.md` with the exact current 10-phase roadmap order, full Phase 1–8 execution scope, the three separate requirements (Electron, background operation, Windows installation/packaging), integration ledger and completion gates.
+- [x] Confirm PR #14's final GitHub Actions run completed successfully, including all 13 jobs: Python Linux/Windows matrix, SQLCipher/DPAPI/ACL, Android debug build, Linux/Windows dependency audits and SBOM, Windows clean-install and package gate.
+- [x] Record that PR #9's risk-based permission engine is a sibling branch and is not included in the PR #12–#14 ancestry; deliberate integration is required.
+- [ ] Reconcile every original-plan requirement and every historical task/bug into the current 10-phase roadmap; do not drop or silently narrow requirements.
+- [ ] Integrate and regression-test all open PR work (#7–#14), including PR #9 permission controls, without overwriting working features.
+- [ ] Complete implementation and integrated validation for Phases 1–8 and all three separate requirements.
+- [ ] Complete supervised Windows/Android device acceptance and independent security review before release claims.
+
+Execution branch: `feature/phase1-8-integrated-completion` (based on PR #14 head `ecabdc785ca246c1fdf53f1d9587d40a77f93ff1`).
+PR #14 CI: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46763522616
+Master execution map: [VICE_PHASE1_8_MASTER_EXECUTION.md](VICE_PHASE1_8_MASTER_EXECUTION.md)
+
+
+## 0.82.0-dev — Integrated permission policy and battery history
+
+- [x] Reconcile PR #9 risk-based permission requirements into the integrated branch without blind cherry-picking.
+- [x] Default unknown actions to confirmation; require direct user-request provenance before skipping a second dialog for low-impact read-only operations.
+- [x] Preserve PolicyBroker one-use approval, fingerprint, expiry, audit and Emergency Stop enforcement for all proposals.
+- [x] Keep file mutations, desktop input, browser interactions, external submissions and unknown actions confirmation-gated.
+- [x] Allow short installed-application display names, resolved only against discovered app inventory; reject paths/commands and never execute model-supplied shell text.
+- [x] Add permission-policy, task-planner and UI contract regression tests.
+- [x] Add additive local `battery_samples` storage with five-minute sampling throttle, seven-day/500-row retention, charge/discharge rate and bounded remaining-time fallback.
+- [x] Expose battery-history inventory and confirmed `/delete-data device-history` deletion.
+- [x] Keep new battery history compatible with plaintext/encrypted backup validation and legacy backups.
+- [x] Fix Android Gradle retry handling under Bash `errexit`.
+- [x] Give each GitHub Actions run a unique concurrency group so active and pending runs are not automatically superseded.
+- [x] Latest integrated validation [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): 13/13 jobs passed; 418 tests, Windows security matrix, Android debug build, dependency/SBOM and Windows clean-install/package gates.
+- [ ] Validate battery-rate accuracy on the target HP Victus under real charging/discharging cycles.
+- [ ] Continue the remaining Phase 1–8 work and three separate requirements; this milestone does not declare any phase complete.
+
+
+## 0.83.0-dev — Recurring reminder lifecycle controls
+
+- [x] Add additive `paused_at` migration for existing recurring reminder databases.
+- [x] Add pause/resume operations and ensure paused reminders are excluded from due claims.
+- [x] Resume overdue reminders without burst-replaying missed occurrences.
+- [x] Add confirmed editing of reminder text, interval and next due time.
+- [x] Keep cancellation available for paused reminders and clear paused state on cancellation.
+- [x] Show paused/active/cancelled status in recurring reminder list.
+- [x] Add database migration, scheduling, edit validation and lifecycle regression tests.
+- [x] Validate latest integrated branch in [run #665](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46771453911): 13/13 jobs passed, including 425-test Linux/Windows validation, Android, dependency/SBOM and Windows clean-install/package gates.
+- [ ] Add run-now controls, persistent multi-step workflow definitions and background execution; Phase 8 remains incomplete.
+
+
+## 0.84.0-dev — BUG-011 chat lifecycle and sidebar synchronisation
+
+- [x] Give empty default-title chats distinct stable display labels ("New chat #ID") without changing persisted titles or the existing automatic title-on-first-message behavior.
+- [x] Check the boolean result of deleting the selected conversation; handle database exceptions and stale selections without claiming success.
+- [x] After deletion, preserve the active chat when deleting an inactive chat; when deleting the active chat, select the newest remaining conversation or create a fresh one if none remain.
+- [x] Clear old Listbox selection before selecting the current conversation; scroll the selected row into view.
+- [x] Add database regression tests for four empty chats, unique display labels, automatic title generation, repeated deletions, message cascade and database reinitialization.
+- [x] Add UI source-contract regression checks for deletion-result handling and sidebar resynchronization.
+- [x] Run the complete GitHub Actions matrix: [run #683](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46846320192), 13/13 jobs passed on `fc33aeceb99761715e3959f07cec19571ac13853`.
+- [ ] Perform target-Windows GUI acceptance: create four empty chats, delete active/inactive chats in sequence, test stale selection, restart VICE, and verify deleted rows do not return.
+- [ ] Do not mark BUG-011 fully accepted until target-Windows GUI acceptance passes.
+
+Implementation commits: `dd0d766` (database display titles), `22a025d` (desktop deletion and selection), `aa2ba67` (conversation regression tests), `59b4995` (UI contract tests).
+
+
+## 0.85.0-dev — Phase 1 transcript and busy-selection regressions
+
+- [x] Expand batched transcript message widgets to their full wrapped content height before updating the scroll region.
+- [x] Reuse the same text-height helper for ordinary non-batched message insertion.
+- [x] Restore active chat selection when a Chats Listbox selection event occurs while VICE is busy.
+- [x] Restore active recent-chat selection during a busy response.
+- [x] Add regression coverage for transcript sizing and both busy-selection paths.
+- [ ] Run the complete GitHub Actions matrix on the final code/documentation head.
+- [ ] Verify long multi-page transcripts, scroll position, chat switching while streaming and sidebar selection on the target Windows laptop.
+
+## 0.85.1-dev — User-reported voice, application and UI bug batch (2026-12-06)
+
+- [x] Replace fixed seven-second push-to-talk capture with adaptive RMS VAD, 300 ms pre-roll, silence hangover, start timeout and bounded maximum capture.
+- [x] Make wake-word status report ACTIVE only after the Vosk microphone stream opens.
+- [x] Add typo-tolerant command-verb and application-name matching, including partial multiword transcripts and leading wake-word prefixes.
+- [x] Add explicit Windows Settings, Recycle Bin and common system-location launch targets through the local allowlisted application inventory.
+- [x] Expand application discovery to Start Menu shortcuts, Windows registered packaged apps and uninstall-registry entries with valid executable paths; cache and pre-warm the inventory.
+- [x] Route mouse-wheel scrolling to Applications, the settings drawer and nested chat transcript content.
+- [x] Distinguish ShellExecute acceptance from verified application-window appearance in launch reporting.
+- [x] Add regression tests for VAD, command normalization, packaged-app parsing, registry icon parsing, voice settings routing and scroll contracts.
+- [x] Validate current code commit 617421aeff682d84276d47173c56f947fe9ebefe: push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900), both 13/13 jobs passed.
+- [ ] Verify wake-word accuracy, VAD quality, app launches/inventory and scrolling on the HP Victus.
+- [ ] Identify the File Management Settings UI reported by the user; no dedicated page with that name exists in the current source.
+- [ ] Improve/verify window-level postconditions for ShellExecute launches.
+
+Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTED_BUG_REGISTER_2026-12-06.md).
+
+## Phase 1 follow-up — reliability, application safety and verified CI (2026-12-10)
+
+- [x] Correct Faster-Whisper acceptance-benchmark adapter/signature and use the configured recording sample rate.
+- [x] Strengthen Qwen model readiness so a partial model cache is not treated as installed; verify required pinned processor/tokenizer/chat-template/weight assets.
+- [x] Exclude non-EXE registry icon targets and common command hosts/install helpers from app inventory.
+- [x] Exclude obvious installer, uninstaller, repair, setup and updater labels across Start Menu, packaged-app, Steam and registry sources and explicit app matching.
+- [x] Prevent FC 26 fuzzy matching from selecting an uninstaller/repair/setup entry.
+- [x] Route absolute-path Explorer launchers through ShellExecute and report unverified window state rather than false process failure.
+- [x] Use explicit tarfile data extraction filter on Python 3.12+ while preserving the validated Python 3.11-compatible path.
+- [x] Remove duplicate push/PR full-matrix triggers; use one source-branch concurrency group and keep manual workflow dispatch.
+- [x] Upgrade checkout/setup-python, artifact, Java, Android SDK and Gradle actions to Node 24-compatible major versions; enforce read-only CI token permissions and skip PRs whose aggregate changed-file set is documentation-only (docs-only commits in a mixed code PR may still retrigger the matrix).
+- [x] Validate source HEAD `b018feca` with PR run [#1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827): 13/13 jobs passed; 687 tests passed in each Linux/Windows regression suite and the clean Windows package test; Android build, audits/SBOMs and four artifacts passed.
+- [ ] Target-HP Victus acceptance: real microphone endpoint switching, wake-word accuracy, VAD boundaries, ASR English/Hindi/Hinglish WER/CER and latency, Ollama VRAM coexistence, TTS interruption and long-duration listening.
+- [ ] Target-Windows GUI acceptance: chat deletion/selection, responsive layout, all scroll surfaces, real app discovery/launch, Explorer folder opening and observable window postconditions.
+- [ ] Identify the exact File Management Settings page/control; do not invent a new page before the user identifies it.
+- [ ] Physical Android pairing, transfer, notifications and reconnection acceptance.
+- [ ] Independent security review and release hardening.
+
+**Canonical roadmap:** continue using the user's original ten phases and the three separate requirements (Electron conversion, background operation, Windows installation/packaging) in [VICE_MASTER_ROADMAP.md](VICE_MASTER_ROADMAP.md). The Phase 1–8 integration document is a historical implementation workstream map, not the canonical phase order.
+
+**Branch safety:** PR #15 remains open/draft/unmerged. Main is unchanged. The feature branch is two commits behind main; do not merge or rebase without explicit review.
+
+
+## Phase 2 follow-up — durable summaries and instruction-boundary hardening (2026-12-10)
+
+- [x] Add a digest-bound `conversation_summaries` table with bounded summary text, coverage count, update timestamp and explicit user-edit flag.
+- [x] Add database load/save/delete APIs and an additive migration for existing summary tables.
+- [x] Hydrate summaries after restart and persist generated/incremental summaries; reject stale transcript-prefix digests.
+- [x] Add `/summary edit <text>`; filter common credential patterns and preserve user edits rather than overwriting them automatically.
+- [x] Ensure `/summary clear`, chat deletion and privacy chat-data deletion remove summary records; include summary counts in the data inventory.
+- [x] Update backup validation to allow the optional summary table while preserving compatibility with older backup archives.
+- [x] Add regression coverage for persistence, restart reuse, prefix invalidation, user-edit retention, schema migration, privacy deletion and backup compatibility.
+- [x] Harden conversation, task-planner and browser-planner instruction boundaries for quoted/pasted/webpage content; test malicious embedded instructions.
+- [x] Validate source HEAD `668287f7` with PR run [#1386](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48553408710): 13/13 jobs passed; 702 tests in each Linux/Windows regression suite and the clean Windows package test; Android build, dependency audits/SBOMs and four artifacts passed.
+- [ ] Target-HP Victus acceptance: summary accuracy, long-history follow-up recall, persistence after restart and manual-edit behavior using the installed Ollama models.
+- [ ] Broader end-to-end prompt-injection acceptance across documents and live browser pages.
+- [ ] Target-Windows GUI acceptance, physical Android pairing and independent security/release review remain open.
+
+**Privacy note:** summary text is filtered for common credential patterns, but this is heuristic filtering, not complete data-loss prevention. Summary storage uses the same local database and encryption setting as chat history; database encryption remains OFF by default.
+
+**Branch safety:** PR #15 remains open/draft/unmerged. Main remains untouched. Do not merge or rebase without explicit branch-history review.

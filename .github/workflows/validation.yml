@@ -1,24 +1,39 @@
 name: VICE validation
 
 on:
-  push:
+  # Every push to an open PR's source branch emits a pull_request:synchronize
+  # event, so a separate push trigger would run the full matrix twice.
   pull_request:
+    branches: [main]
+    # Documentation-only edits do not need the full platform matrix.
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
 
+# All jobs only check out source and publish runtime artifacts; keep the
+# repository token read-only even if repository defaults are more permissive.
 permissions:
   contents: read
+
+concurrency:
+  # Use the source-branch ref for both PR and manual runs. Keep one active run
+  # and only the newest pending run; superseded pending runs are not test failures.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   linux-python-tests:
     name: Linux Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -27,21 +42,22 @@ jobs:
             requirements-test.txt
       - name: Install core dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt
-      - name: Run Python regression suite
-        run: python -m unittest discover -s tests -v
+      - name: Run Python regression suite with periodic hang diagnostics
+        run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
   windows-security-tests:
     name: Windows Python ${{ matrix.python-version }} — SQLCipher, DPAPI and ACL
     runs-on: windows-latest
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14']
+        python-version: ['3.11', '3.12', '3.13', '3.14']
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -57,17 +73,20 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install -r security-requirements.txt
-      - name: Run complete regression and real-driver tests
-        run: python -m unittest discover -s tests -v
+      - name: Verify native Tkinter and Tcl runtime
+        run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
+      - name: Run complete regression and real-driver tests with periodic hang diagnostics
+        run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
   windows-python-314:
     name: Windows Python 3.14 core compatibility
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
           cache: pip
@@ -76,17 +95,20 @@ jobs:
             requirements-test.txt
       - name: Install core dependencies
         run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
-      - name: Run Python regression and Windows API smoke tests
-        run: python -m unittest discover -s tests -v
+      - name: Verify native Tkinter and Tcl runtime
+        run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
+      - name: Run Python regression and Windows API smoke tests with periodic hang diagnostics
+        run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
-        run: python -m compileall -q main.py setup_model.py vice tests
+        run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
 
   dependency-security:
     name: Dependency lock, audit and SBOM
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install uv and pip-audit
@@ -97,12 +119,17 @@ jobs:
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
         run: pip-audit -r vice-release-requirements.txt --format json --output pip-audit.json
+      - name: Audit isolated Qwen ASR dependencies
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen.json
+      - name: Generate isolated Qwen ASR CycloneDX SBOM
+        if: always()
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format cyclonedx-json --output sbom-qwen.cdx.json
       - name: Generate CycloneDX SBOM
         if: always()
         run: pip-audit -r vice-release-requirements.txt --format cyclonedx-json --output sbom.cdx.json
       - name: Upload lock, audit and SBOM
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vice-dependency-security-${{ github.sha }}
           path: |
@@ -110,6 +137,8 @@ jobs:
             vice-release-requirements.txt
             pip-audit.json
             sbom.cdx.json
+            pip-audit-qwen.json
+            sbom-qwen.cdx.json
           if-no-files-found: warn
 
 
@@ -119,13 +148,14 @@ jobs:
     needs:
       - dependency-security
     runs-on: windows-latest
+    timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Download resolved universal lockfile
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: vice-dependency-security-${{ github.sha }}
           path: dependency-artifacts
@@ -138,40 +168,68 @@ jobs:
           uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements-win.txt
       - name: Audit Windows dependency set
         run: pip-audit -r vice-release-requirements-win.txt --format json --output pip-audit-windows.json
+      - name: Audit isolated Qwen ASR dependencies on Windows
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format json --output pip-audit-qwen-windows.json
+      - name: Generate Windows Qwen ASR CycloneDX SBOM
+        if: always()
+        run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format cyclonedx-json --output sbom-qwen-windows.cdx.json
       - name: Generate Windows CycloneDX SBOM
         if: always()
         run: pip-audit -r vice-release-requirements-win.txt --format cyclonedx-json --output sbom-windows.cdx.json
       - name: Upload Windows dependency audit and SBOM
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vice-windows-dependency-security-${{ github.sha }}
           path: |
             vice-release-requirements-win.txt
             pip-audit-windows.json
             sbom-windows.cdx.json
+            pip-audit-qwen-windows.json
+            sbom-qwen-windows.cdx.json
           if-no-files-found: warn
 
   android-debug-build:
     name: Android companion debug build
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: 'platforms;android-35 build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
-      - name: Build debug APK and run Android unit tests
+          cache-provider: basic
+      - name: Build debug APK and run Android unit tests (retry transient repository throttling)
         working-directory: android
-        run: gradle --no-daemon assembleDebug testDebugUnitTest
+        shell: bash
+        run: |
+          # Maven Central can temporarily return HTTP 429 during hosted-runner
+          # dependency resolution. Retry the same deterministic build with
+          # bounded backoff; real compilation/test failures still fail the job.
+          for attempt in 1 2 3; do
+            echo "Android build/test attempt ${attempt}/3"
+            if gradle --no-daemon assembleDebug testDebugUnitTest; then
+              exit 0
+            else
+              status=$?
+            fi
+            if [ "${attempt}" -lt 3 ]; then
+              delay=$((attempt * 20))
+              echo "Gradle failed (exit ${status}); retrying in ${delay}s for transient repository/network errors."
+              sleep "${delay}"
+            fi
+          done
+          echo "Android build/tests failed after 3 attempts."
+          exit 1
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vice-android-debug-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -189,30 +247,30 @@ jobs:
       - android-debug-build
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Download verified Android debug APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: vice-android-debug-${{ github.sha }}
           path: android-apk
       - name: Download Linux dependency lock, audit and SBOM
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: vice-dependency-security-${{ github.sha }}
           path: release-evidence/linux
       - name: Download Windows dependency audit and SBOM
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: vice-windows-dependency-security-${{ github.sha }}
           path: release-evidence/windows
-      - name: Build clean source + APK package
+      - name: Build clean source + Android APK package
         shell: pwsh
         run: |
           $packagePath = Join-Path $env:RUNNER_TEMP "VICE_AI-Phase1-Test.zip"
-          $apkPath = Join-Path $env:GITHUB_WORKSPACE "android-apk\app-debug.apk"
+          $apkPath = Join-Path $env:GITHUB_WORKSPACE "android-apk\\app-debug.apk"
           python package_release.py --output $packagePath --android-apk $apkPath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
       - name: Exercise Windows installer in disposable runner directory
         shell: pwsh
@@ -223,7 +281,7 @@ jobs:
           Expand-Archive -LiteralPath $packagePath -DestinationPath $installRoot
           Push-Location $installRoot
           try {
-            $env:PY_PYTHON = "3.12"
+            $env:VICE_PYTHON_VERSION = "3.12"
             $env:VICE_INSTALL_ONLY = "1"
             cmd.exe /c install_and_run.bat
             if ($LASTEXITCODE -ne 0) { throw "VICE installer smoke test failed." }
@@ -232,6 +290,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Installed VICE import/config smoke failed." }
             & $py -m pip install -r requirements-test.txt -r security-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Test/security dependency installation failed." }
+            & $py -m pip install -r voice-requirements.txt -r voice-optional-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Voice dependency installation failed." }
+            & $py -c "import sherpa_onnx; from pycaw.pycaw import AudioUtilities; print('Sherpa-ONNX/Pycaw voice runtime import: PASS')"
+            if ($LASTEXITCODE -ne 0) { throw "Voice runtime import smoke failed." }
             & $py -m unittest discover -s tests -v
             if ($LASTEXITCODE -ne 0) { throw "Packaged-source regression tests failed." }
           }
@@ -239,7 +301,7 @@ jobs:
             Pop-Location
           }
       - name: Upload Phase 1 test package and checksum
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: vice-phase1-test-package-${{ github.sha }}
           path: |

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice.database import initialize, add_message, add_memory, add_reminder
+from vice.database import create_conversation, save_conversation_summary
 from vice.database import data_inventory, delete_data, add_recurring_reminder
 from vice.database import save_paired_device, log_event
 
@@ -38,6 +39,26 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertEqual(report["tables"]["user_memories"], 0)
         self.assertEqual(report["tables"]["reminders"], 1)
 
+    def test_chat_privacy_deletion_includes_saved_conversation_summaries(self):
+        conversation_id = create_conversation()
+        add_message("user", "private conversation", conversation_id)
+        save_conversation_summary(
+            conversation_id,
+            summary="redacted context",
+            covered_count=1,
+            prefix_digest="e" * 64,
+        )
+        self.assertEqual(data_inventory()["tables"]["conversation_summaries"], 1)
+        result = delete_data("chat")
+        self.assertEqual(result["messages"], 1)
+        self.assertEqual(result["conversation_summaries"], 1)
+        # initialize() creates one empty default conversation before the test chat.
+        self.assertEqual(result["conversations"], 2)
+        report = data_inventory()
+        self.assertEqual(report["tables"]["conversation_summaries"], 0)
+        self.assertEqual(report["tables"]["messages"], 0)
+        self.assertEqual(report["tables"]["conversations"], 0)
+
     def test_delete_tasks_and_reminders(self):
         add_reminder("one time", "2030-01-01T00:00:00+00:00")
         add_recurring_reminder("repeat", "2030-01-01T00:00:00+00:00", 60)
@@ -46,6 +67,18 @@ class DataPrivacyTests(unittest.TestCase):
         self.assertEqual(result["recurring_reminders"], 1)
         self.assertEqual(data_inventory()["tables"]["reminders"], 0)
         self.assertEqual(data_inventory()["tables"]["recurring_reminders"], 0)
+
+
+    def test_delete_tasks_also_deletes_saved_workflow_definitions(self):
+        from vice.workflow_store import create_workflow_definition, list_workflow_definitions
+        create_workflow_definition(
+            "Test workflow", "Test description",
+            [{"operation": "open_app", "target": "Notepad"}],
+        )
+        self.assertEqual(len(list_workflow_definitions()), 1)
+        result = delete_data("tasks")
+        self.assertEqual(result["workflow_definitions"], 1)
+        self.assertEqual(list_workflow_definitions(), [])
 
     def test_invalid_category_never_deletes_data(self):
         add_message("user", "keep")
