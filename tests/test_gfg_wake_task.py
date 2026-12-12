@@ -9,7 +9,7 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
         scheduled = {"id": 8, "enabled": True, "status": "scheduled"}
         due = {"id": 8, "enabled": True, "status": "due",
                "course_name": "Python", "class_title": "Queues"}
-        with patch("vice.gfg_wake_task.get_gfg_schedule", side_effect=[scheduled, due]), \
+        with patch("vice.gfg_wake_task.get_gfg_schedule", side_effect=[scheduled, scheduled, due]), \
              patch("vice.gfg_wake_task.load_config", return_value={
                  "gfg_wake_to_run_enabled": True,
                  "windows_notifications_enabled": True,
@@ -38,7 +38,7 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
 
     def test_early_trigger_returns_retry_signal_when_schedule_is_still_scheduled(self):
         scheduled = {"id": 11, "enabled": True, "status": "scheduled"}
-        with patch("vice.gfg_wake_task.get_gfg_schedule", side_effect=[scheduled, scheduled]), \
+        with patch("vice.gfg_wake_task.get_gfg_schedule", side_effect=[scheduled, scheduled, scheduled]), \
              patch("vice.gfg_wake_task.load_config", return_value={
                  "gfg_wake_to_run_enabled": True,
                  "gfg_class_scheduler_enabled": True,
@@ -69,7 +69,7 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
             "gfg_auto_join_enabled": True,
         }
         with patch("vice.gfg_wake_task.get_gfg_schedule",
-                   side_effect=[scheduled, due, completed]), \
+                   side_effect=[scheduled, scheduled, due, completed]), \
              patch("vice.gfg_wake_task.load_config", return_value=config), \
              patch("vice.gfg_wake_task.time.sleep"), \
              patch("vice.gfg_wake_task.claim_due_gfg_classes", return_value=[due]), \
