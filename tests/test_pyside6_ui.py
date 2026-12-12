@@ -350,13 +350,14 @@ class PySide6WorkspaceTests(unittest.TestCase):
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
         window.prompt.setText("Explain this")
+        start = Mock()
+        window.pool = type("Pool", (), {"start": start})()
         with patch("vice.pyside6_app.database.add_message"), \
              patch("vice.pyside6_app.database.recent_messages", return_value=[
                  {"role": "user", "content": "Explain this"}
              ]), \
              patch("vice.pyside6_app.select_model_for_request", return_value="qwen3:4b"), \
-             patch("vice.pyside6_app.should_use_think", return_value=False), \
-             patch("vice.pyside6_app.QThreadPool.start") as start:
+             patch("vice.pyside6_app.should_use_think", return_value=False):
             window._send()
         start.assert_called_once()
         self.assertTrue(window.busy)
