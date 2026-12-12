@@ -62,6 +62,59 @@ class PairingServerIntegrationTests(unittest.TestCase):
         conn.close()
         return status, json.loads(raw.decode())
 
+    def test_phone_chat_is_isolated_from_desktop_and_other_paired_devices(self):
+        first_id, first_token = self.pair_device()
+        second_code = self.owner.manager.create_pairing_code()
+        self.owner.pair_code = second_code
+        status, second = self.request("POST", "/v1/pair",
+            {"code": second_code, "device_name": "Second phone"},
+            {"Content-Type": "application/json"})
+        self.assertEqual(status, 200)
+        second_id, second_token = second["device_id"], second["token"]
+
+        desktop_conversation = database.create_conversation("Desktop chat")
+        database.add_message("user", "desktop-only context", desktop_conversation)
+        before = database.recent_messages(10, desktop_conversation)
+
+        class FakeClient:
+            def __init__(self, *_args):
+                self.model = "local"
+            def chat(self, messages, _system):
+                return " | ".join(item["content"] for item in messages)
+
+        config = {
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "model": "local",
+            "system_prompt": "test",
+            "request_timeout_seconds": 10,
+            "semantic_memory_enabled": False,
+        }
+
+        def send_chat(device_id, token, message):
+            body = json.dumps({"message": message}).encode()
+            headers = self.auth_headers("POST", "/v1/chat", body, device_id, token,
+                                        {"Content-Type": "application/json"})
+            return self.request("POST", "/v1/chat", body, headers)
+
+        with patch("vice.pairing_server.load_config", return_value=config), \\
+             patch("vice.pairing_server.OllamaClient", FakeClient), \\
+             patch("vice.pairing_server.select_model_for_request", return_value="local"), \\
+             patch("vice.pairing_server.search_memories", return_value=[]):
+            status, first_reply = send_chat(first_id, first_token, "phone one secret context")
+            self.assertEqual(status, 200)
+            status, second_reply = send_chat(second_id, second_token, "phone two separate context")
+            self.assertEqual(status, 200)
+            status, followup = send_chat(first_id, first_token, "continue phone one")
+            self.assertEqual(status, 200)
+
+        self.assertNotIn("desktop-only context", first_reply["answer"])
+        self.assertNotIn("phone one secret context", second_reply["answer"])
+        self.assertIn("phone one secret context", followup["answer"])
+        self.assertNotIn("phone two separate context", followup["answer"])
+        self.assertEqual(database.recent_messages(10, desktop_conversation), before)
+        self.assertEqual(len(self.owner.chat_sessions[first_id]), 4)
+        self.assertEqual(len(self.owner.chat_sessions[second_id]), 2)
+
     def test_pair_then_authenticated_ping_then_revoke(self):
         status, pair = self.request("POST", "/v1/pair",
             {"code": self.code, "device_name": "Test Android"},
