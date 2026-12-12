@@ -128,6 +128,30 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         }
 
 
+
+    def test_unverified_join_attempt_is_never_clicked_twice_after_resume(self):
+        workflow = _workflow("CLASS_FOUND")
+        workflow.transition("CLASS_OPENING", "test setup")
+        workflow.transition("PRIVACY_CHECK", "test setup")
+        workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        workflow.transition("JOINING", "one permitted Join attempt")
+        workflow.require_user_action("join result was uncertain")
+        schedule = dict(self.schedule, status="needs_user_action", workflow_run_id=5)
+        companion = FakeCompanion()
+        companion.open_dashboard = Mock()
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state"), \
+             patch("vice.gfg_runner.prepare_scheduled_class") as prepare:
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        self.assertFalse(result["automatic_join"])
+        companion.open_dashboard.assert_not_called()
+        companion.join_scheduled_class.assert_not_called()
+        prepare.assert_not_called()
+
     def test_runner_waits_for_vice_browser_profile_lock_to_be_released(self):
         companion = FakeCompanion()
         companion.open_dashboard = Mock(side_effect=[
