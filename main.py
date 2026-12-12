@@ -2212,12 +2212,16 @@ class ViceApp:
                 if interpreted and interpreted.kind == "plan":
                     self.root.after(0, self._finish_task_plan, interpreted)
                     return
-                if interpreted and interpreted.kind == "unsupported":
-                    self.root.after(
-                        0, self._finish_unsupported_task,
-                        interpreted.explanation or
-                        "I cannot safely perform that requested action yet. No action was taken."
-                    )
+                if not interpreted or interpreted.kind != "plan":
+                    if interpreted and interpreted.kind == "unsupported" and interpreted.explanation:
+                        explanation = interpreted.explanation
+                    else:
+                        explanation = (
+                            "I could not validate this as a supported computer action. "
+                            "No action was taken. Please specify the exact app, file, folder, "
+                            "or destination you want me to use."
+                        )
+                    self.root.after(0, self._finish_unsupported_task, explanation)
                     return
 
             memory_hits = (search_memories_semantic(self.pending_user_request, self.client, limit=5)
