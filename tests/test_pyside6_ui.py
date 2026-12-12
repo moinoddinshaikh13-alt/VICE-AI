@@ -370,5 +370,63 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertFalse(window.busy)
         self.assertTrue(window.send_btn.isEnabled())
 
+
+    def test_empty_finished_response_becomes_an_explicit_retry_message(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [{"role": "assistant", "content": ""}]
+        with patch("vice.pyside6_app.database.add_message") as add:
+            window._on_finished("   ")
+        self.assertIn("returned an empty response", window._visible_messages[-1]["content"])
+        add.assert_called_once_with("assistant", window._visible_messages[-1]["content"], 7)
+        self.assertFalse(window.busy)
+
+    def test_generated_answer_remains_visible_if_history_persistence_fails(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.busy = True
+        window._visible_messages = [{"role": "assistant", "content": ""}]
+        with patch("vice.pyside6_app.database.add_message", side_effect=OSError("database locked")):
+            window._on_finished("Useful answer")
+        self.assertIn("Useful answer", window._visible_messages[-1]["content"])
+        self.assertIn("could not be saved", window._visible_messages[-1]["content"])
+        self.assertFalse(window.busy)
+        self.assertTrue(window.send_btn.isEnabled())
+
+    def test_user_message_save_failure_does_not_leave_ui_busy(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.prompt.setText("Do not lose this message")
+        with patch("vice.pyside6_app.database.add_message", side_effect=OSError("database locked")):
+            window._send()
+        self.assertFalse(window.busy)
+        self.assertIn("Do not lose this message", window._visible_messages[0]["content"])
+        self.assertIn("Unable to save this message locally", window._visible_messages[-1]["content"])
+        self.assertTrue(window.send_btn.isEnabled())
+
+    def test_async_model_refresh_does_not_reenable_selector_during_generation(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.busy = True
+        window.model_box.setEnabled(False)
+        window._on_models_loaded({"qwen3:4b", "qwen3:8b"})
+        self.assertFalse(window.model_box.isEnabled())
+
 if __name__ == "__main__":
     unittest.main()
