@@ -35,6 +35,11 @@ class SystemControlPostconditionTests(unittest.TestCase):
             getAllWindows=lambda: [self.window],
             getActiveWindow=lambda: self.window if self.window.active else None,
         )
+        # These fake pygetwindow tests exercise the non-Windows adapter.
+        # Windows has a separate native Win32 implementation and routing test.
+        self.platform = patch("vice.system_controls.sys.platform", "linux")
+        self.platform.start()
+        self.addCleanup(self.platform.stop)
         self.modules = patch.dict(sys.modules, {"pygetwindow": self.pygetwindow})
         self.modules.start()
         self.addCleanup(self.modules.stop)
