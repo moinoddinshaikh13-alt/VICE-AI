@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
+    QDialogButtonBox,
     QVBoxLayout, QWidget,
 )
 
@@ -25,6 +26,9 @@ from .ai import OllamaClient, OllamaError
 from .config import load_config
 from .model_router import select_model_for_request, should_use_think
 from .automation import add_reminder, list_reminders, cancel_reminder
+from .apps import discover_applications
+from .policy import PolicyBroker
+from .agent import execute_approved
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +64,8 @@ class _Signals(QObject):
     finished = Signal(str)
     failed = Signal(str)
     models = Signal(object)
+    apps = Signal(object)
+    result = Signal(object)
 
 class _ChatTask(QRunnable):
     def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
@@ -97,6 +103,33 @@ class _ModelListTask(QRunnable):
             self.signals.failed.emit(str(exc))
 
 
+class _AppDiscoveryTask(QRunnable):
+    def __init__(self):
+        super().__init__()
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.apps.emit(discover_applications(refresh=True))
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
+class _ApprovedActionTask(QRunnable):
+    def __init__(self, proposal):
+        super().__init__()
+        self.proposal = proposal
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.result.emit(execute_approved(self.proposal))
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
 class ViceWindow(QMainWindow):
     """Polished PySide6 workspace backed by VICE's existing local services."""
 
@@ -109,6 +142,7 @@ class ViceWindow(QMainWindow):
             self.config.get("request_timeout_seconds", 180),
         )
         self.pool = QThreadPool.globalInstance()
+        self.policy = PolicyBroker()
         self.conversation_id = database.get_or_create_conversation()
         self.busy = False
         self._answer_parts: list[str] = []
@@ -152,9 +186,11 @@ class ViceWindow(QMainWindow):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
-            button.setEnabled(label in {"◈   Workspace", "◷   Reminders", "▤   Activity"})
+            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "▤   Activity"})
             self.nav_buttons[label] = button
-            if label == "◷   Reminders":
+            if label == "⌘   Applications":
+                button.clicked.connect(self._open_applications)
+            elif label == "◷   Reminders":
                 button.clicked.connect(self._open_reminders)
             elif label == "▤   Activity":
                 button.clicked.connect(self._open_activity)
@@ -374,6 +410,102 @@ class ViceWindow(QMainWindow):
     def _on_failed(self, message: str):
         self._append_message("assistant", f"Unable to complete the request: {message}")
         self._finish_request(error=True)
+
+    def _open_applications(self):
+        """Discover and launch local applications through VICE's approval broker."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("VICE — Applications")
+        dialog.resize(620, 620)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("APPLICATION LIBRARY")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        description = QLabel("Discovered local apps and games. Launches require explicit approval and use VICE's policy broker.")
+        description.setObjectName("Muted")
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        search = QLineEdit()
+        search.setPlaceholderText("Filter applications…")
+        layout.addWidget(search)
+        items = QListWidget()
+        layout.addWidget(items, 1)
+        controls = QHBoxLayout()
+        refresh = QPushButton("Refresh library")
+        launch = QPushButton("Launch selected")
+        launch.setObjectName("Primary")
+        controls.addWidget(refresh)
+        controls.addStretch(1)
+        controls.addWidget(launch)
+        layout.addLayout(controls)
+        status = QLabel("Discovering installed applications…")
+        status.setObjectName("Muted")
+        layout.addWidget(status)
+
+        inventory = {}
+
+        def populate(found):
+            inventory.clear()
+            inventory.update(found)
+            items.clear()
+            for name, command in sorted(found.items()):
+                row = QListWidgetItem(name.title())
+                row.setData(Qt.UserRole, (name, command))
+                items.addItem(row)
+            status.setText(f"{len(found)} launch entries discovered locally.")
+
+        def filter_items(value):
+            term = value.strip().casefold()
+            for index in range(items.count()):
+                row = items.item(index)
+                row.setHidden(term not in row.text().casefold())
+
+        def discover():
+            status.setText("Scanning Start Menu, registered apps and supported game libraries…")
+            refresh.setEnabled(False)
+            task = _AppDiscoveryTask()
+            task.signals.apps.connect(lambda found: (populate(found), refresh.setEnabled(True)))
+            task.signals.failed.connect(lambda message: (status.setText(f"Discovery failed: {message}"), refresh.setEnabled(True)))
+            self.pool.start(task)
+
+        def launch_selected():
+            row = items.currentItem()
+            if row is None:
+                QMessageBox.information(dialog, "Select an application", "Choose an application first.")
+                return
+            name, command = row.data(Qt.UserRole)
+            try:
+                proposal = self.policy.propose_open(name, command)
+                answer = QMessageBox.question(
+                    dialog, "Approve application launch",
+                    f"Allow VICE to launch {name.title()}?\n\n"
+                    f"Command: {' '.join(command)}\n\n"
+                    "This approval is one-use and expires automatically.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self.policy.reject(proposal.action_id)
+                    status.setText("Launch cancelled; no application was started.")
+                    return
+                approved = self.policy.approve(proposal.action_id, proposal.fingerprint)
+                launch.setEnabled(False)
+                status.setText(f"Launching {name.title()}…")
+                task = _ApprovedActionTask(approved)
+                task.signals.result.connect(
+                    lambda result: (status.setText(str(result)), launch.setEnabled(True))
+                )
+                task.signals.failed.connect(
+                    lambda message: (status.setText(f"Launch failed: {message}"), launch.setEnabled(True))
+                )
+                self.pool.start(task)
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Launch not approved", str(exc))
+
+        search.textChanged.connect(filter_items)
+        refresh.clicked.connect(discover)
+        launch.clicked.connect(launch_selected)
+        discover()
+        dialog.exec()
 
     def _open_reminders(self):
         """Open the real local reminder manager backed by VICE's reminder service."""
