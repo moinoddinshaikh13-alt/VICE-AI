@@ -258,5 +258,117 @@ class PySide6WorkspaceTests(unittest.TestCase):
         create.assert_not_called()
         self.assertEqual(window.conversation_id, 7)
 
+
+    def test_empty_pending_assistant_message_renders_without_glitch(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [
+            {"role": "user", "content": "Hello"},
+            {"role": "assistant", "content": ""},
+        ]
+        window._render_transcript()
+        rendered = window.transcript.document().toHtml()
+        self.assertIn("YOU", rendered)
+        self.assertIn("VICE", rendered)
+        self.assertNotIn("None", rendered)
+
+    def test_conversation_reload_renders_messages_from_existing_store(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        messages = [
+            {"role": "user", "content": "Earlier question"},
+            {"role": "assistant", "content": "Earlier answer"},
+        ]
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.database.recent_messages", return_value=messages) as recent:
+            window._load_conversation(8)
+        recent.assert_called_once_with(100, 8)
+        self.assertEqual(window.conversation_id, 8)
+        self.assertEqual(window._visible_messages, messages)
+        self.assertIn("Earlier answer", window.transcript.document().toPlainText())
+
+    def test_failed_request_replaces_pending_response_and_restores_controls(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [
+            {"role": "user", "content": "Explain"},
+            {"role": "assistant", "content": "partial"},
+        ]
+        window.busy = True
+        window.send_btn.setEnabled(False)
+        window.new_chat_btn.setEnabled(False)
+        window.conversation_list.setEnabled(False)
+        window.model_box.setEnabled(False)
+        window.mode_box.setEnabled(False)
+        window.stop_btn.setVisible(True)
+        window.stop_btn.setEnabled(True)
+        window._on_failed("Ollama is unavailable")
+        self.assertIn("Unable to complete the request", window._visible_messages[-1]["content"])
+        self.assertIn("Ollama is unavailable", window._visible_messages[-1]["content"])
+        self.assertFalse(window.busy)
+        self.assertTrue(window.send_btn.isEnabled())
+        self.assertTrue(window.new_chat_btn.isEnabled())
+        self.assertTrue(window.conversation_list.isEnabled())
+        self.assertTrue(window.model_box.isEnabled())
+        self.assertTrue(window.mode_box.isEnabled())
+        self.assertTrue(window.stop_btn.isHidden())
+
+    def test_finished_response_persists_once_and_updates_pending_message(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._visible_messages = [
+            {"role": "user", "content": "Explain"},
+            {"role": "assistant", "content": ""},
+        ]
+        with patch("vice.pyside6_app.database.add_message") as add:
+            window._on_finished("Complete answer")
+        add.assert_called_once_with("assistant", "Complete answer", 7)
+        self.assertEqual(window._visible_messages[-1]["content"], "Complete answer")
+        self.assertFalse(window.busy)
+        self.assertTrue(window.send_btn.isEnabled())
+
+    def test_send_enters_generation_state_and_disables_conflicting_controls(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.prompt.setText("Explain this")
+        with patch("vice.pyside6_app.database.add_message"), \
+             patch("vice.pyside6_app.database.recent_messages", return_value=[
+                 {"role": "user", "content": "Explain this"}
+             ]), \
+             patch("vice.pyside6_app.select_model_for_request", return_value="qwen3:4b"), \
+             patch("vice.pyside6_app.should_use_think", return_value=False), \
+             patch.object(window.pool, "start") as start:
+            window._send()
+        start.assert_called_once()
+        self.assertTrue(window.busy)
+        self.assertFalse(window.send_btn.isEnabled())
+        self.assertFalse(window.new_chat_btn.isEnabled())
+        self.assertFalse(window.conversation_list.isEnabled())
+        self.assertFalse(window.model_box.isEnabled())
+        self.assertFalse(window.mode_box.isEnabled())
+        self.assertFalse(window.stop_btn.isHidden())
+        window._finish_request()
+        self.assertFalse(window.busy)
+        self.assertTrue(window.send_btn.isEnabled())
+
 if __name__ == "__main__":
     unittest.main()
