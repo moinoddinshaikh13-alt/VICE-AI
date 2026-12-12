@@ -267,6 +267,16 @@ class GFGJoinAutomationTests(unittest.TestCase):
             request, "www.geeksforgeeks.org", "POST"
         ))
 
+
+    def test_gfg_launch_profile_denies_all_permission_prompts(self):
+        browser = BrowserAutomation()
+        normal_args = browser._browser_launch_args()
+        self.assertNotIn("--deny-permission-prompts", normal_args)
+        browser._gfg_mode = True
+        gfg_args = browser._browser_launch_args()
+        self.assertIn("--deny-permission-prompts", gfg_args)
+        self.assertIn("--force-webrtc-ip-handling-policy=disable_non_proxied_udp", gfg_args)
+
     def test_gfg_privacy_check_requires_the_page_deny_guard_marker(self):
         browser = BrowserAutomation()
         browser._gfg_mode = True
