@@ -59,6 +59,7 @@ class _Signals(QObject):
     chunk = Signal(str)
     finished = Signal(str)
     failed = Signal(str)
+    models = Signal(object)
 
 class _ChatTask(QRunnable):
     def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
@@ -80,6 +81,21 @@ class _ChatTask(QRunnable):
             self.signals.finished.emit(answer)
         except Exception as exc:
             self.signals.failed.emit(str(exc))
+
+class _ModelListTask(QRunnable):
+    """Resolve installed Ollama models away from the Qt event thread."""
+    def __init__(self, client):
+        super().__init__()
+        self.client = client
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.models.emit(self.client.available_models() or [])
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
 
 class ViceWindow(QMainWindow):
     """Polished PySide6 workspace backed by VICE's existing local services."""
@@ -244,15 +260,37 @@ class ViceWindow(QMainWindow):
 
     def _refresh_models(self):
         current = self.client.model
-        installed = sorted(self.client.available_models() or [])
-        values = installed or [current]
+        self.model_box.setEnabled(False)
+        self.status_label.setText("●  CHECKING LOCAL MODELS")
+        task = _ModelListTask(self.client)
+        task.signals.models.connect(self._on_models_loaded)
+        task.signals.failed.connect(self._on_models_failed)
+        self.pool.start(task)
+
+    @Slot(object)
+    def _on_models_loaded(self, installed):
+        current = self.client.model
+        values = sorted(str(item) for item in installed)
         if current not in values:
             values.insert(0, current)
         self.model_box.blockSignals(True)
         self.model_box.clear()
-        self.model_box.addItems(values)
+        self.model_box.addItems(values or [current])
         self.model_box.setCurrentText(current)
         self.model_box.blockSignals(False)
+        self.model_box.setEnabled(True)
+        self.status_label.setText("●  LOCAL CORE • READY")
+
+    @Slot(str)
+    def _on_models_failed(self, message):
+        # Keep the configured model selectable when Ollama is offline.
+        self.model_box.blockSignals(True)
+        self.model_box.clear()
+        self.model_box.addItem(self.client.model)
+        self.model_box.blockSignals(False)
+        self.model_box.setEnabled(True)
+        self.status_label.setText("●  OLLAMA UNAVAILABLE")
+        logger.warning("Could not query local Ollama models: %s", message)
 
     def _model_selected(self, model: str):
         if model:
