@@ -8,11 +8,10 @@ slices rather than faked in the UI.
 from __future__ import annotations
 
 import logging
-import threading
-from typing import Any
+import math
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
-from PySide6.QtGui import QTextCursor
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer
+from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
@@ -37,6 +36,7 @@ QMainWindow, QWidget#Root { background: #090D14; color: #E8EEF7; }
 QWidget { color: #E8EEF7; font-family: "Segoe UI"; font-size: 10pt; }
 QFrame#Sidebar { background: #0D1420; border-right: 1px solid #202B3A; }
 QFrame#Topbar, QFrame#Composer { background: #101A28; border: 1px solid #243247; border-radius: 14px; }
+QFrame#Hero { background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #101C31,stop:0.55 #11172B,stop:1 #17142D); border: 1px solid #2B3B5A; border-radius: 20px; }
 QFrame#Card { background: #101A28; border: 1px solid #243247; border-radius: 16px; }
 QLabel#Brand { color: #72E4D1; font-size: 17pt; font-weight: 800; letter-spacing: 2px; }
 QLabel#Eyebrow { color: #7F93AA; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
@@ -58,6 +58,69 @@ QTextBrowser { background: transparent; border: 0; padding: 8px; }
 QComboBox { background: #0B1420; border: 1px solid #2B3C53; border-radius: 8px; padding: 8px 10px; }
 QSplitter::handle { background: #1A2738; width: 1px; }
 """
+
+class NeuralOrbWidget(QWidget):
+    """Lightweight animated VICE orb; animation is visual-only and low-cost."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(174)
+        self.setMaximumHeight(196)
+        self._phase = 0.0
+        self._active = False
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start()
+
+    def set_active(self, active: bool):
+        self._active = bool(active)
+        self.update()
+
+    def _tick(self):
+        self._phase = (self._phase + (0.045 if self._active else 0.018)) % (2 * math.pi)
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        cx, cy = w / 2, h / 2
+        radius = min(66, h * 0.36)
+        pulse = 1.0 + (0.045 if self._active else 0.018) * math.sin(self._phase * 2.0)
+        r = radius * pulse
+        halo = QRadialGradient(cx, cy, radius * 2.35)
+        halo.setColorAt(0.0, QColor(57, 120, 190, 54))
+        halo.setColorAt(0.48, QColor(87, 65, 190, 22))
+        halo.setColorAt(1.0, QColor(8, 13, 22, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        painter.drawEllipse(int(cx - radius * 2.35), int(cy - radius * 1.35),
+                            int(radius * 4.7), int(radius * 2.7))
+        for index, (scale, alpha) in enumerate(((1.48, 70), (1.22, 105), (1.04, 150))):
+            pen = QPen(QColor(87 + index * 28, 112 + index * 18, 255, alpha))
+            pen.setWidthF(1.0 if index < 2 else 1.5)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(int(cx - r * scale), int(cy - r * scale),
+                                int(r * 2 * scale), int(r * 2 * scale))
+        core = QRadialGradient(cx - r * 0.28, cy - r * 0.32, r * 1.65)
+        core.setColorAt(0.0, QColor(190, 235, 255, 245))
+        core.setColorAt(0.22, QColor(93, 190, 255, 235))
+        core.setColorAt(0.58, QColor(90, 91, 224, 225))
+        core.setColorAt(1.0, QColor(22, 31, 79, 245))
+        painter.setPen(QPen(QColor(129, 190, 255, 185), 1.2))
+        painter.setBrush(core)
+        painter.drawEllipse(int(cx - r), int(cy - r), int(r * 2), int(r * 2))
+        painter.setPen(QPen(QColor(188, 231, 255, 175), 1.1))
+        orbit = r * 1.62
+        angle = self._phase
+        px = cx + math.cos(angle) * orbit
+        py = cy + math.sin(angle * 1.35) * orbit * 0.42
+        painter.setBrush(QColor(117, 224, 255, 220))
+        painter.drawEllipse(int(px - 3), int(py - 3), 6, 6)
+        painter.end()
+
 
 class _Signals(QObject):
     chunk = Signal(str)
@@ -228,13 +291,31 @@ class ViceWindow(QMainWindow):
         center_layout.addWidget(topbar)
 
         heading = QVBoxLayout()
-        title = QLabel("Your workspace")
+        heading.setSpacing(5)
+        title = QLabel("Good to see you.")
         title.setObjectName("Title")
         heading.addWidget(title)
-        subtitle = QLabel("A calm command center for conversation, voice and local automation.")
+        subtitle = QLabel("Your local intelligence workspace is ready.")
         subtitle.setObjectName("Muted")
         heading.addWidget(subtitle)
         center_layout.addLayout(heading)
+
+        hero = QFrame()
+        hero.setObjectName("Hero")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(18, 7, 18, 12)
+        hero_layout.setSpacing(2)
+        self.orb = NeuralOrbWidget()
+        hero_layout.addWidget(self.orb, alignment=Qt.AlignmentFlag.AlignHCenter)
+        orb_caption = QLabel("VICE  •  PERSONAL AI")
+        orb_caption.setObjectName("Eyebrow")
+        orb_caption.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        hero_layout.addWidget(orb_caption)
+        self.orb_status = QLabel("Standing by • Say “VICE” or type a message")
+        self.orb_status.setObjectName("Muted")
+        self.orb_status.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        hero_layout.addWidget(self.orb_status)
+        center_layout.addWidget(hero)
 
         self.transcript = QTextBrowser()
         self.transcript.setOpenExternalLinks(False)
@@ -268,10 +349,19 @@ class ViceWindow(QMainWindow):
         inspect.addWidget(self.core_card)
         self.db_card = self._info_card("CONVERSATION STORE", "SQLite • ready")
         inspect.addWidget(self.db_card)
-        self.voice_card = self._info_card("VOICE ENGINE", "Status not yet connected")
+        self.voice_card = self._info_card("VOICE ENGINE", "Not connected in this UI slice")
         inspect.addWidget(self.voice_card)
-        self.action_card = self._info_card("ACTION BROKER", "Existing policy layer")
+        self.action_card = self._info_card("ACTION BROKER", "Approval gate available")
         inspect.addWidget(self.action_card)
+        quick_title = QLabel("QUICK ACCESS")
+        quick_title.setObjectName("Eyebrow")
+        inspect.addWidget(quick_title)
+        for label, handler in (("Open applications", self._open_applications),
+                               ("Manage reminders", self._open_reminders),
+                               ("View activity", self._open_activity)):
+            shortcut = QPushButton(label)
+            shortcut.clicked.connect(handler)
+            inspect.addWidget(shortcut)
         inspect.addStretch(1)
         hint = QLabel("Capabilities are shown only when the matching service is connected.")
         hint.setWordWrap(True)
@@ -388,6 +478,8 @@ class ViceWindow(QMainWindow):
         self.busy = True
         self.send_btn.setEnabled(False)
         self.status_label.setText("●  GENERATING LOCALLY")
+        self.orb.set_active(True)
+        self.orb_status.setText("Thinking • local model active")
         database.add_message("user", text, self.conversation_id)
         self._append_message("user", text)
         history = database.recent_messages(30, self.conversation_id)
@@ -632,6 +724,8 @@ class ViceWindow(QMainWindow):
         self.busy = False
         self.send_btn.setEnabled(True)
         self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
+        self.orb.set_active(False)
+        self.orb_status.setText("Standing by • Say “VICE” or type a message" if not error else "Request failed • Check local model status")
         self._refresh_conversations()
         self.prompt.setFocus()
 
