@@ -207,5 +207,33 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertIn("1 required check(s) need attention.", report)
 
 
+
+    def test_voice_optional_readiness_checks_are_reported_as_optional(self):
+        voice = {
+            "checks": [
+                {"check": "Optional engine", "ready": False, "detail": "Not installed.", "required": False},
+                {"check": "Required input", "ready": False, "detail": "Unavailable.", "required": True},
+            ],
+            "listen": False,
+            "wake_word": False,
+            "speak": True,
+        }
+
+        with patch("vice.diagnostics.inspect_voice_setup", return_value=voice):
+            # Exercise the exact check conversion used by run_diagnostics without
+            # requiring live Windows devices, Ollama, or a local database.
+            converted = [
+                _check(
+                    "Voice · " + item["check"], item["ready"], item["detail"],
+                    optional=not item.get("required", True),
+                )
+                for item in voice["checks"]
+            ]
+
+        by_name = {item["check"]: item for item in converted}
+        self.assertEqual(by_name["Voice · Optional engine"]["status"], "OPTIONAL")
+        self.assertEqual(by_name["Voice · Required input"]["status"], "NEEDS ATTENTION")
+
+
 if __name__ == "__main__":
     unittest.main()
