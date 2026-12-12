@@ -68,11 +68,11 @@ def _open_dashboard_with_profile_retry(companion, deadline, sleep, monotonic, no
             sleep(min(10.0, remaining))
 
 
-def _needs_user_action(schedule_id, workflow, message, notify):
+def _needs_user_action(schedule_id, workflow, message, notify, workflow_run_id=None):
     safe_message = str(message or "GFG automation needs your attention.")[:400]
     if workflow is not None and workflow.state not in TERMINAL and workflow.state != "NEEDS_USER_ACTION":
         workflow.require_user_action(safe_message)
-    run_id = workflow.run_id if workflow is not None else None
+    run_id = workflow.run_id if workflow is not None else workflow_run_id
     try:
         set_gfg_schedule_state(
             schedule_id, "needs_user_action", workflow_run_id=run_id
@@ -230,8 +230,19 @@ def run_scheduled_class(
         if schedule.get("workflow_run_id"):
             try:
                 workflow = resume(schedule["workflow_run_id"])
-            except Exception:
-                workflow = None
+            except Exception as exc:
+                return _needs_user_action(
+                    schedule_id, None,
+                    "The existing GFG workflow could not be restored. VICE will not create a new Join attempt. "
+                    f"Recovery error: {type(exc).__name__}.",
+                    notify, workflow_run_id=schedule["workflow_run_id"],
+                )
+            if workflow is None:
+                return _needs_user_action(
+                    schedule_id, None,
+                    "The existing GFG workflow record is missing. VICE will not create a new Join attempt.",
+                    notify, workflow_run_id=schedule["workflow_run_id"],
+                )
         if workflow is not None and workflow.join_attempted and not workflow.join_verified:
             return _needs_user_action(
                 schedule_id, workflow,
@@ -285,7 +296,21 @@ def run_scheduled_class(
                     workflow_id = prepared.get("workflow_run_id")
                     if not workflow_id:
                         raise RuntimeError("Verified class discovery did not return a workflow run ID.")
-                    workflow = resume(workflow_id)
+                    try:
+                        workflow = resume(workflow_id)
+                    except Exception as exc:
+                        return _needs_user_action(
+                            schedule_id, None,
+                            "The prepared GFG workflow could not be restored. VICE will not attempt Join. "
+                            f"Recovery error: {type(exc).__name__}.",
+                            notify, workflow_run_id=workflow_id,
+                        )
+                    if workflow is None:
+                        return _needs_user_action(
+                            schedule_id, None,
+                            "The prepared GFG workflow record is missing; VICE will not attempt Join.",
+                            notify, workflow_run_id=workflow_id,
+                        )
                     break
                 message = str(prepared.get("message") or "")
                 if (
@@ -297,7 +322,21 @@ def run_scheduled_class(
                     continue
                 workflow_id = prepared.get("workflow_run_id")
                 if workflow_id:
-                    workflow = resume(workflow_id)
+                    try:
+                        workflow = resume(workflow_id)
+                    except Exception as exc:
+                        return _needs_user_action(
+                            schedule_id, None,
+                            "The prepared GFG workflow could not be restored. VICE will not create another Join attempt. "
+                            f"Recovery error: {type(exc).__name__}.",
+                            notify, workflow_run_id=workflow_id,
+                        )
+                    if workflow is None:
+                        return _needs_user_action(
+                            schedule_id, None,
+                            "The prepared GFG workflow record is missing; VICE will not create another Join attempt.",
+                            notify, workflow_run_id=workflow_id,
+                        )
                 return _needs_user_action(schedule_id, workflow, message, notify)
 
         if workflow.state in prejoin_states:
