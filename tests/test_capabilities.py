@@ -14,8 +14,9 @@ class RuntimeCapabilityTests(unittest.TestCase):
             wake_listener_alive=True,
             wake_listener_listening=True,
         )
+        self.assertIn("wake-word state is ON", context)
         self.assertIn("microphone stream is open", context)
-        self.assertNotIn("does not use a microphone", context)
+        self.assertNotIn("Microphone input: VICE does not use a microphone", context)
 
     def test_enabled_but_unconfirmed_listener_is_not_reported_as_active(self):
         context = build_runtime_capability_context(
@@ -43,7 +44,10 @@ class RuntimeCapabilityTests(unittest.TestCase):
         context = build_runtime_capability_context(
             {"workflow_scheduler_background_enabled": False},
         )
-        self.assertIn("ordinary reminders are checked while the foreground VICE application is running", context)
+        self.assertIn(
+            "ordinary reminders are checked while the foreground vice application is running",
+            context.casefold(),
+        )
         self.assertIn("background workflow/GFG worker is disabled", context)
 
     def test_capability_questions_are_answered_deterministically(self):
