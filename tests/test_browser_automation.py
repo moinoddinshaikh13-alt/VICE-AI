@@ -270,6 +270,7 @@ class GFGJoinAutomationTests(unittest.TestCase):
     def test_gfg_privacy_check_requires_the_page_deny_guard_marker(self):
         browser = BrowserAutomation()
         browser._gfg_mode = True
+        browser._gfg_permission_prompts_denied = True
         browser._page = Mock()
         browser._page.is_closed.return_value = False
         browser._page.evaluate.return_value = True
@@ -277,6 +278,19 @@ class GFGJoinAutomationTests(unittest.TestCase):
         self.assertFalse(result["camera_enabled"])
         self.assertTrue(result["microphone_muted"])
         self.assertTrue(result["screen_capture_blocked"])
+
+
+    def test_gfg_privacy_fails_when_chromium_permission_prompts_were_not_denied(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._gfg_permission_prompts_denied = False
+        browser._page = Mock()
+        browser._page.is_closed.return_value = False
+        browser._page.evaluate.return_value = True
+        result = browser.inspect_gfg_privacy()
+        self.assertTrue(result["camera_enabled"])
+        self.assertFalse(result["microphone_muted"])
+        self.assertFalse(result["media_access_blocked"])
 
     def test_gfg_session_inspection_returns_explicit_join_and_end_evidence(self):
         browser = BrowserAutomation()
