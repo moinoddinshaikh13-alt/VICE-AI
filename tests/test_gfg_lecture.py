@@ -181,5 +181,32 @@ class GFGLectureTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
 
 
+
+    def test_audio_consent_revocation_stops_loopback_and_discards_pending_chunks(self):
+        workflow = joined_workflow()
+        capture = FakeCapture()
+        transcriber = Mock()
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **kwargs: capture,
+            transcriber=transcriber,
+            consent_check=lambda: False,
+        )
+        self.assertTrue(session.start())
+        workflow.begin_monitoring()
+        from vice.gfg_audio import AudioChunk
+        capture.chunks.append(AudioChunk(
+            samples=[0.0] * 16000, sample_rate=16000,
+            start_time="start", end_time="end",
+        ))
+        session._last_consent_check = 0.0
+        self.assertIsNone(session.process_next(timeout=0))
+        self.assertTrue(capture.stopped)
+        self.assertIsNone(session.capture)
+        self.assertEqual(session.segments, [])
+        self.assertFalse(workflow.audio_capture_authorized)
+        self.assertEqual(workflow.state, "MONITORING")
+        transcriber.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
