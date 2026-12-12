@@ -85,8 +85,16 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
     )
 
 def _retry_stream_allowed(retry_count, monitor_available):
-    """Permit bounded retries only when endpoint-change monitoring is active."""
-    return bool(monitor_available) and int(retry_count) <= 8
+    """Permit bounded recovery retries even when endpoint notifications are unavailable.
+
+    Core Audio notifications accelerate recovery, but their absence must not turn a
+    transient PortAudio/device error into a permanently disabled wake listener.
+    Each retry re-resolves the configured/default endpoint and remains bounded.
+    """
+    try:
+        return 0 < int(retry_count) <= 8
+    except (TypeError, ValueError):
+        return False
 
 
 class WakeWordListener:
