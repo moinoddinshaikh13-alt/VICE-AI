@@ -1,8 +1,8 @@
-"""Per-user Windows Task Scheduler wake tasks for GFG class reminders.
+"""Per-user Windows Task Scheduler wake tasks for GFG class automation.
 
 Tasks are created only after explicit opt-in. They use the current user's
-interactive token and least privilege. They only invoke the reminder helper;
-they never open a browser or join/record a class.
+interactive token and least privilege. They invoke the GFG class helper, which
+only auto-joins when the separate gfg_auto_join_enabled setting is enabled.
 """
 from __future__ import annotations
 
@@ -86,7 +86,7 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
     root = ET.Element(_tag("Task"), {"version": "1.3"})
     registration = ET.SubElement(root, _tag("RegistrationInfo"))
     ET.SubElement(registration, _tag("Description")).text = (
-        "VICE GFG class reminder. Wakes the PC when supported and displays a reminder only."
+        "VICE GFG class helper. Wakes the PC when supported; automatic joining requires separate opt-in."
     )
     triggers = ET.SubElement(root, _tag("Triggers"))
     trigger = ET.SubElement(triggers, _tag("TimeTrigger"))
@@ -111,7 +111,7 @@ def build_gfg_wake_task_xml(schedule_id, scheduled_start_utc, *, user_sid=None):
         "Enabled": "true",
         "Hidden": "true",
         "WakeToRun": "true",
-        "ExecutionTimeLimit": "PT2M",
+        "ExecutionTimeLimit": "PT6H",
         "Priority": "7",
     }
     for name, value in values.items():
