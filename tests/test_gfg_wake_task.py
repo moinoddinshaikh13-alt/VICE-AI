@@ -30,10 +30,10 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
              patch("vice.gfg_wake_task.load_config", return_value={
                  "gfg_wake_to_run_enabled": False,
              }), \
-             patch("vice.gfg_wake_task.queue_due_gfg_classes") as queue, \
+             patch("vice.gfg_wake_task.claim_due_gfg_classes") as claim, \
              patch("vice.gfg_wake_task.remove_gfg_wake_task") as remove:
             self.assertFalse(run(9))
-        queue.assert_not_called()
+        claim.assert_not_called()
         remove.assert_not_called()
 
     def test_early_trigger_returns_retry_signal_when_schedule_is_still_scheduled(self):
