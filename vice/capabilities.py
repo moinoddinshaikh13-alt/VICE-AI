@@ -75,7 +75,7 @@ def build_runtime_capability_context(
         "- Applications: VICE can discover installed applications and propose launching a discovered app. "
         "Launches go through the action policy; a launch request is not proof that a window appeared.\n"
         "- File actions: supported operations include bounded search/read, create folder, copy, move, rename "
-        "and Recycle Bin actions. Policy checks, path validation, and required user approval remain mandatory.\n"
+        "and Recycle Bin actions. Policy checks and path validation always apply; file-modifying actions require explicit approval.\n"
         "- Reminders: VICE can save confirmed one-time reminders from clear natural-language times "
         "or the /remind command. Ordinary reminders are checked while the foreground VICE application is running. "
         f"{reminder_background} {notifications}\n"
