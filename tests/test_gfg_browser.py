@@ -151,5 +151,36 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.assertNotEqual(result["state"], "CLASS_DETAILS_MATCHED")
 
 
+
+    def test_join_privacy_and_session_methods_delegate_to_scoped_browser_api(self):
+        self.browser.join_gfg_class.return_value = {"clicked": True, "label": "Join Class"}
+        self.browser.inspect_gfg_privacy.return_value = {
+            "camera_enabled": False, "microphone_muted": True,
+        }
+        self.browser.inspect_gfg_session.return_value = {
+            "room_visible": True, "session_indicator": True,
+        }
+        self.assertTrue(self.adapter.join_scheduled_class("Queues")["clicked"])
+        self.assertFalse(self.adapter.verify_privacy()["camera_enabled"])
+        self.assertTrue(self.adapter.inspect_session("Queues")["room_visible"])
+        self.browser.join_gfg_class.assert_called_once_with("Queues")
+        self.browser.inspect_gfg_session.assert_called_once_with("Queues")
+
+    def test_recovery_url_strips_query_and_fragment(self):
+        self.browser.status.return_value = {
+            "open": True,
+            "url": "https://www.geeksforgeeks.org/classroom/123/?session=private#player",
+        }
+        self.assertEqual(
+            self.adapter.current_class_url(),
+            "https://www.geeksforgeeks.org/classroom/123/",
+        )
+
+    def test_recovery_rejects_urls_with_query_or_fragment(self):
+        with self.assertRaisesRegex(GFGBrowserError, "without query or fragment"):
+            self.adapter.reopen_class_url(
+                "https://www.geeksforgeeks.org/classroom/123/?token=secret"
+            )
+
 if __name__ == "__main__":
     unittest.main()
