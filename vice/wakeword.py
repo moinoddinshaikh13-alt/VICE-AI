@@ -7,6 +7,7 @@ import json
 import logging
 import string
 import threading
+import time
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -229,6 +230,8 @@ class WakeWordListener:
                                 on_detector("Sherpa ONNX KWS" if detector_mode == "sherpa" else "Vosk fallback")
                             if on_ready:
                                 on_ready()
+                            last_heartbeat = time.monotonic()
+                            audio_blocks = 0
                             partial_candidate = ""
                             partial_matches = 0
                             while (
@@ -243,6 +246,15 @@ class WakeWordListener:
                                 if self._stop.is_set() or device_changed.is_set():
                                     break
                                 audio_bytes = bytes(data)
+                                audio_blocks += 1
+                                now = time.monotonic()
+                                if now - last_heartbeat >= 30:
+                                    logger.info(
+                                        "Wake-word detector active without a match: detector=%s blocks=%s.",
+                                        detector_mode, audio_blocks,
+                                    )
+                                    last_heartbeat = now
+                                    audio_blocks = 0
                                 if detector_mode == "sherpa":
                                     samples = (
                                         np.frombuffer(audio_bytes, dtype=np.int16)
