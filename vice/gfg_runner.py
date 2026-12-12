@@ -273,6 +273,10 @@ def run_scheduled_class(
                         "VICE could not recover the previously verified GFG classroom after restart.",
                         notify,
                     )
+            elif workflow.state == "RECOVERING":
+                workflow.recovery_succeeded(
+                    "The previously verified GFG room is visible again after worker restart."
+                )
             workflow.record_class_url(companion.current_class_url())
         else:
             return _needs_user_action(
