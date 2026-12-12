@@ -517,18 +517,19 @@ class ViceWindow(QMainWindow):
             content = str(message.get("content", ""))
             if role == "user":
                 rendered = self._markdown_escape_user_text(content)
-                blocks.append(f'<span style="color:#72E4D1"><b>YOU</b></span>\\n\\n{rendered}')
+                blocks.append(f"#### YOU\\n\\n{rendered}")
             else:
                 # Preserve Markdown formatting but escape raw HTML from model output.
                 safe_content = html.escape(content, quote=False)
-                blocks.append(f'<span style="color:#9DB4CC"><b>VICE</b></span>\\n\\n{safe_content}')
-        self.transcript.setMarkdown("\\n\\n---\\n\\n".join(blocks))
+                blocks.append(f"#### VICE\\n\\n{safe_content}")
         self.transcript.document().setDefaultStyleSheet(
             "body { color: #E8EEF7; } "
+            "h4 { color: #9DB4CC; font-size: 9pt; margin-top: 10px; margin-bottom: 4px; } "
             "pre { background: #0B1420; border: 1px solid #2B3C53; padding: 10px; } "
             "code { font-family: Consolas, monospace; color: #9FE8DA; } "
             "a { color: #72E4D1; }"
         )
+        self.transcript.setMarkdown("\\n\\n---\\n\\n".join(blocks))
         if was_at_bottom:
             self.transcript.moveCursor(QTextCursor.MoveOperation.End)
             self.transcript.ensureCursorVisible()
