@@ -29,6 +29,22 @@ def _default_user_search_roots():
     return roots
 
 
+def _resolve_standard_known_folder_alias(path):
+    """Resolve a configured default user-folder path to its redirected location."""
+    from .windows_paths import get_known_folder_path
+
+    for name in ("documents", "desktop", "downloads", "pictures"):
+        conventional = (Path.home() / name.title()).resolve(strict=False)
+        if path.resolve(strict=False) != conventional:
+            continue
+        try:
+            actual = get_known_folder_path(name)
+            return actual if actual.is_dir() else path
+        except (OSError, RuntimeError, ValueError):
+            return path
+    return path
+
+
 def load_config():
     with CONFIG_PATH.open("r", encoding="utf-8") as f:
         cfg = json.load(f)
@@ -48,7 +64,10 @@ def load_config():
     if not configured_roots or is_legacy_default:
         cfg["search_roots"] = _default_user_search_roots()
     else:
-        cfg["search_roots"] = [str(path) for path in configured_roots]
+        cfg["search_roots"] = [
+            str(_resolve_standard_known_folder_alias(path))
+            for path in configured_roots
+        ]
     return cfg
 
 def database_path():
