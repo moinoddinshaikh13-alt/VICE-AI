@@ -261,8 +261,7 @@ class GFGClassWorkflow:
         self.audio_capture_authorized = False
         if self.state == "AUDIO_CAPTURE_ACTIVE":
             self.transition("MONITORING", str(reason))
-        else:
-            self._record("audio_capture_revoked", str(reason))
+        self._record("audio_capture_revoked", str(reason))
         return True
 
     def begin_monitoring(self):
