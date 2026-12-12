@@ -230,6 +230,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
 
     def test_disabled_windows_notifications_are_not_bypassed_by_runner(self):
         companion = FakeCompanion()
+        companion.open_dashboard = Mock()
         notify = Mock()
         config = dict(self.config, windows_notifications_enabled=False)
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule):
@@ -238,7 +239,6 @@ class GFGScheduledRunnerTests(unittest.TestCase):
             )
         self.assertEqual(result["state"], "NEEDS_USER_ACTION")
         notify.assert_not_called()
-        companion.open_dashboard = Mock()
         companion.open_dashboard.assert_not_called()
 
     def test_auto_join_disabled_never_opens_browser(self):
