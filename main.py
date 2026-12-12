@@ -51,7 +51,10 @@ from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
 from vice.capabilities import build_runtime_capability_context, resolve_capability_query
-from vice.natural_reminders import is_reminder_request, parse_natural_reminder
+from vice.natural_reminders import (
+    is_reminder_request, parse_natural_reminder,
+    is_gfg_schedule_request, parse_natural_gfg_schedule,
+)
 from vice.chat_formatting import markdown_segments
 from vice.conversation_context import (
     trim_conversation_history, build_conversation_context,
@@ -2148,6 +2151,28 @@ class ViceApp:
             if capability_answer is not None:
                 self.root.after(0, self._finish_answer, capability_answer)
                 return
+            if is_gfg_schedule_request(self.pending_user_request):
+                gfg_request = parse_natural_gfg_schedule(self.pending_user_request)
+                if gfg_request is None:
+                    self.root.after(
+                        0, self._finish_unsupported_task,
+                        "I can schedule a GFG class when you provide its course, class title and exact time. "
+                        "Try: 'Schedule my GFG class for Python DSA called Graph Traversal tomorrow at 9am'."
+                    )
+                    return
+                try:
+                    gfg_schedule = parse_schedule(gfg_request["schedule"])
+                except Exception as exc:
+                    self.root.after(
+                        0, self._finish_unsupported_task,
+                        f"I couldn't validate the GFG class time: {exc} No class schedule was saved."
+                    )
+                    return
+                self.root.after(
+                    0, self._confirm_natural_gfg_schedule,
+                    gfg_schedule, gfg_request["course"], gfg_request["class_title"]
+                )
+                return
             if is_reminder_request(self.pending_user_request):
                 reminder = parse_natural_reminder(self.pending_user_request)
                 if reminder is None:
@@ -2356,6 +2381,36 @@ class ViceApp:
         self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
+
+    def _confirm_natural_gfg_schedule(self, schedule, course, class_title):
+        """Confirm an explicit natural-language GFG class schedule before saving it."""
+        try:
+            preview = (
+                "Save this GeeksforGeeks class schedule?\\n\\n"
+                f"Course: {course}\\n"
+                f"Class: {class_title}\\n"
+                f"When: {schedule['local_display']}\\n"
+                f"Timezone: {schedule['timezone']}\\n\\n"
+                "This creates a reminder only. It will not wake the PC, open or join the class, "
+                "enable camera/microphone, answer polls, or record the lecture."
+            )
+            if not messagebox.askyesno("Confirm GFG class schedule", preview):
+                self._append("Vice", "GFG class schedule was not saved.")
+            else:
+                # Reuse the existing slash-command path so WakeToRun registration,
+                # reminder opt-in and all existing GFG safety checks remain intact.
+                self._gfg_command(
+                    f"schedule {course} | {class_title} | {schedule['due_at']}"
+                )
+        except Exception as exc:
+            self._append("Vice", f"GFG class schedule was not saved: {exc}")
+        finally:
+            self.busy = False
+            self._set_send_button_state("normal")
+            self.status.set(f"Model: {self.active_model} · Local")
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+            if self.wake_enabled:
+                self.root.after(500, self._start_wakeword)
 
     def _confirm_natural_reminder(self, schedule, content):
         """Confirm and save a reminder parsed from an explicit natural-language request."""
