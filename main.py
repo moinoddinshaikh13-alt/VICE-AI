@@ -2386,11 +2386,11 @@ class ViceApp:
         """Confirm an explicit natural-language GFG class schedule before saving it."""
         try:
             preview = (
-                "Save this GeeksforGeeks class schedule?\\n\\n"
-                f"Course: {course}\\n"
-                f"Class: {class_title}\\n"
-                f"When: {schedule['local_display']}\\n"
-                f"Timezone: {schedule['timezone']}\\n\\n"
+                "Save this GeeksforGeeks class schedule?\n\n"
+                f"Course: {course}\n"
+                f"Class: {class_title}\n"
+                f"When: {schedule['local_display']}\n"
+                f"Timezone: {schedule['timezone']}\n\n"
                 "This creates a reminder only. It will not wake the PC, open or join the class, "
                 "enable camera/microphone, answer polls, or record the lecture."
             )
