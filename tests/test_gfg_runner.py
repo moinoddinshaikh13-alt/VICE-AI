@@ -132,6 +132,24 @@ class GFGScheduledRunnerTests(unittest.TestCase):
 
 
 
+
+    def test_existing_workflow_restore_failure_never_creates_a_new_join_attempt(self):
+        schedule = dict(self.schedule, status="needs_user_action", workflow_run_id=5)
+        companion = FakeCompanion()
+        companion.open_dashboard = Mock()
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state") as set_state:
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=Mock(side_effect=RuntimeError("database unavailable")),
+                notify=Mock(),
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        self.assertEqual(result["workflow_run_id"], 5)
+        companion.open_dashboard.assert_not_called()
+        companion.join_scheduled_class.assert_not_called()
+        set_state.assert_called_with(4, "needs_user_action", workflow_run_id=5)
+
     def test_unverified_join_attempt_is_never_clicked_twice_after_resume(self):
         workflow = _workflow("CLASS_FOUND")
         workflow.transition("CLASS_OPENING", "test setup")
