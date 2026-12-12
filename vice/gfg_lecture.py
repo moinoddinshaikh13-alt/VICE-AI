@@ -271,14 +271,24 @@ class GFGLectureAudioSession:
         )
 
     def start(self):
-        if self.workflow.state != "JOIN_VERIFIED":
+        if self.workflow.state == "JOIN_VERIFIED":
+            allowed = self.workflow.authorize_audio_capture(
+                class_audio_permitted=self.class_audio_permitted,
+                user_opted_in=self.user_opted_in,
+            )
+            if not allowed:
+                return False
+        elif self.workflow.state in {"MONITORING", "AUDIO_CAPTURE_ACTIVE"}:
+            # A scheduled process may restart after Windows resumes or a
+            # transient worker failure. Reopen loopback only when the original
+            # class-level authorization is still recorded and both current
+            # permission/opt-in settings remain enabled.
+            if not self.workflow.audio_capture_authorized:
+                return False
+            if not (self.class_audio_permitted and self.user_opted_in):
+                return False
+        else:
             raise RuntimeError("Lecture capture requires verified class attendance.")
-        allowed = self.workflow.authorize_audio_capture(
-            class_audio_permitted=self.class_audio_permitted,
-            user_opted_in=self.user_opted_in,
-        )
-        if not allowed:
-            return False
         try:
             self.capture = self._new_capture()
             self.capture.start()
@@ -291,8 +301,8 @@ class GFGLectureAudioSession:
         """Restart the real output loopback, with no more than three attempts."""
         if not self.workflow.audio_capture_authorized:
             raise RuntimeError("Loopback recovery requires previously authorized audio capture.")
-        if self.workflow.state not in {"AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
-            raise RuntimeError("Loopback recovery is only valid during active lecture capture.")
+        if self.workflow.state not in {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
+            raise RuntimeError("Loopback recovery is only valid during active lecture capture or monitoring.")
         previous = self.capture
         self.capture = None
         if previous is not None:
@@ -303,7 +313,7 @@ class GFGLectureAudioSession:
                 # still required and the coordinator records each bounded try.
                 pass
 
-        while self.workflow.state in {"AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
+        while self.workflow.state in {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
             attempt = self.workflow.start_recovery(reason)
             if attempt is None:
                 return False
