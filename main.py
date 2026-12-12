@@ -5187,7 +5187,7 @@ New in 0.19.0:
                 "course <exact name> | class <title> | <ISO time> | "
                 "schedule <course> | <class title> | <ISO time with offset> | "
                 "scheduled | prepare <schedule id> | cancel <schedule id> | "
-                "wake on/off/status | auto on/off/status | audio on/off/status"
+                "wake on/off/status | auto on/off/status | audio on/off/status | close"
             )
             return
         action = parts[0].lower()
@@ -5266,6 +5266,21 @@ New in 0.19.0:
                         pass
                     self._append("Vice", f"GFG class reminder #{schedule_id} cancelled.")
                 return
+            if action == "close":
+                if not messagebox.askyesno(
+                    "Close VICE-managed browser",
+                    "Close all tabs in the browser window managed by VICE? The saved GFG sign-in profile will be retained. "
+                    "This releases the profile so the scheduled WakeToRun helper can reopen it."
+                ):
+                    self._append("Vice", "The VICE-managed browser was left open.")
+                    return
+                self.browser.shutdown()
+                self._append(
+                    "Vice",
+                    "VICE-managed browser closed. Your persistent GFG sign-in profile is retained and the background helper can now open it."
+                )
+                return
+
             if action == "auto":
                 mode = value.lower()
                 if mode == "on":
@@ -5299,7 +5314,7 @@ New in 0.19.0:
                         "VICE will verify the class title/date/time, deny camera/microphone/screen-capture access, "
                         "and never answer polls or quizzes. It will not capture lecture audio unless you separately "
                         "enable /gfg audio on and confirm provider permission. This requires the laptop to be awake "
-                        "or capable of WakeToRun and you to be signed into Windows."
+                        "or capable of WakeToRun and you to be signed into Windows. After signing in, use /gfg close to release the persistent browser profile for the background helper."
                     )
                     if not approved:
                         self._append("Vice", "GFG automatic attendance was not enabled.")
