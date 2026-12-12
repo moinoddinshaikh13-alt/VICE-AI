@@ -12,6 +12,7 @@ class FakeLectureSession:
         self.workflow = workflow
         self.capture = None
         self.capture_started = False
+        self.capture_error = ""
         self.segments = []
 
     def start(self):
@@ -41,6 +42,12 @@ class FakeLectureSession:
 
     def stop_capture(self):
         return None
+
+
+class AudioFailureLectureSession(FakeLectureSession):
+    def start(self):
+        self.capture_error = "speaker endpoint unavailable"
+        return False
 
 
 class FakeCompanion:
@@ -173,6 +180,40 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         companion.join_scheduled_class.assert_not_called()
         prepare.assert_not_called()
 
+
+
+    def test_loopback_start_failure_does_not_end_verified_attendance(self):
+        workflow = _workflow("JOIN_VERIFIED")
+        schedule = dict(self.schedule, status="class_found", workflow_run_id=5)
+        companion = FakeCompanion(session_evidence=[
+            {"room_visible": True, "session_indicator": True},
+            {"session_ended": True},
+        ])
+        notify = Mock()
+        cfg = dict(
+            self.config,
+            gfg_class_audio_permitted=True,
+            gfg_class_audio_opted_in=True,
+        )
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state"), \
+             patch("vice.gfg_runner.GFGLectureAudioSession", AudioFailureLectureSession), \
+             patch("vice.gfg_runner.find_spec", return_value=object()), \
+             patch("vice.gfg_runner._asr_engine_ready", return_value=(True, "ready")):
+            result = run_scheduled_class(
+                4, config=cfg, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow,
+                notify=notify, sleep=lambda _seconds: None,
+            )
+        self.assertEqual(result["state"], "COMPLETED")
+        self.assertTrue(result["automatic_join"])
+        self.assertFalse(result["audio_capture_used"])
+        self.assertEqual(result["audio_capture_error"], "speaker endpoint unavailable")
+        self.assertEqual(workflow.state, "CLEANUP")
+        self.assertTrue(any(
+            "Attendance monitoring will continue" in str(call)
+            for call in notify.call_args_list
+        ))
 
     def test_restarted_worker_after_class_end_never_reopens_or_rejoins(self):
         workflow = _workflow("MONITORING")
