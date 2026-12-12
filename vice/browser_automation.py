@@ -195,6 +195,10 @@ class BrowserAutomation:
             "--disable-quic",
             "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         ]
+        if self._gfg_mode:
+            # Chromium automatically denies every permission request, including
+            # camera/microphone prompts originating in cross-origin class frames.
+            browser_args.append("--deny-permission-prompts")
         try:
             if self._persistent:
                 self._profile_path.mkdir(parents=True, exist_ok=True)
