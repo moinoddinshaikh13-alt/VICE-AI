@@ -212,6 +212,14 @@ class VoiceReadinessTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as root:
             model = self._model(root)
+            kws = Path(root) / "sherpa-kws"
+            kws.mkdir()
+            from vice.wakeword import _sherpa_model_files
+            for path in _sherpa_model_files(kws):
+                path.write_bytes(b"fixture")
+            (kws / "keywords.txt").write_text(
+                "v i s @VICE\\nh e y v i s @HEY_VICE\\n", encoding="utf-8"
+            )
             with patch("importlib.util.find_spec", return_value=object()), patch(
                 "vice.asr.get_asr_status", return_value={
                     "qwen_ready": False, "parakeet_ready": False,
@@ -221,7 +229,7 @@ class VoiceReadinessTests(unittest.TestCase):
                 "vice.voice._silero_vad_model_path",
                 return_value=Path("missing-silero-vad.onnx"),
             ), patch.dict("sys.modules", {"sounddevice": fake_audio}):
-                result = inspect_voice_setup(str(model))
+                result = inspect_voice_setup(str(model), keyword_model_path=str(kws))
         self.assertTrue(result["listen"])
         self.assertTrue(result["wake_word"])
         self.assertTrue(result["speak"])
@@ -256,6 +264,9 @@ class VoiceReadinessTests(unittest.TestCase):
             from vice.wakeword import _sherpa_model_files
             for path in _sherpa_model_files(kws):
                 path.write_bytes(b"fixture")
+            (kws / "keywords.txt").write_text(
+                "v i s @VICE\\nh e y v i s @HEY_VICE\\n", encoding="utf-8"
+            )
             with patch(
                 "importlib.util.find_spec",
                 side_effect=lambda name: None if name == "vosk" else object(),
@@ -354,7 +365,7 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertTrue(result["listen"])
         self.assertFalse(result["wake_word"])
 
-    def test_incomplete_vosk_model_disables_wake_word_but_not_faster_whisper(self):
+    def test_missing_keyword_model_disables_wake_word_but_not_faster_whisper(self):
         with tempfile.TemporaryDirectory() as root:
             with patch("importlib.util.find_spec", return_value=object()), patch.dict(
                 "sys.modules", {"sounddevice": SimpleNamespace(query_devices=lambda *args, **kwargs: (
@@ -362,19 +373,18 @@ class VoiceReadinessTests(unittest.TestCase):
                     [{"name": "Test", "max_input_channels": 1, "hostapi": 0}]
                 ))}
             ):
-                result = inspect_voice_setup(str(Path(root) / "empty-model"))
-        # Faster-Whisper is available in this mocked setup, so push-to-talk
-        # remains ready even though the separate Vosk wake-word model is absent.
+                result = inspect_voice_setup(str(Path(root) / "unused"))
+        # Full-sentence ASR remains ready; wake-word readiness requires the
+        # dedicated Sherpa keyword model and must not depend on a Vosk model.
         self.assertTrue(result["listen"])
         self.assertFalse(result["wake_word"])
-        model = next(item for item in result["checks"] if item["check"] == "Vosk wake-word compatibility model")
-        self.assertFalse(model["ready"])
-
+        detector = next(item for item in result["checks"] if item["check"] == "Wake-word detector")
+        self.assertFalse(detector["ready"])
 
     def test_vosk_is_rejected_as_a_full_sentence_asr_engine(self):
         from vice.voice import listen_once, VoiceUnavailable
 
-        with self.assertRaisesRegex(VoiceUnavailable, "reserved for wake-word compatibility"):
+        with self.assertRaisesRegex(VoiceUnavailable, "not supported"):
             listen_once("unused-vosk-model", seconds=3, engine="vosk")
 
 
