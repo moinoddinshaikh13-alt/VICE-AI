@@ -234,6 +234,8 @@ class GFGClassWorkflowTests(unittest.TestCase):
             {"operation": "gfg_state", "result": json.dumps({
                 "event": "privacy_verified", "state": "PRIVACY_CHECK", "recovery_attempt": 0})},
             {"operation": "gfg_state", "result": json.dumps({
+                "event": "transition", "state": "JOINING", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
                 "event": "transition", "state": "JOIN_VERIFIED", "recovery_attempt": 0})},
         ]
         conn = sqlite3.connect(":memory:")
@@ -257,6 +259,7 @@ class GFGClassWorkflowTests(unittest.TestCase):
             )
         self.assertEqual(resumed.state, "JOIN_VERIFIED")
         self.assertTrue(resumed.privacy_verified)
+        self.assertTrue(resumed.join_attempted)
         self.assertTrue(resumed.join_verified)
         self.assertEqual(conn.execute("SELECT status FROM task_runs WHERE id=7").fetchone()[0], "running")
         conn.close()
