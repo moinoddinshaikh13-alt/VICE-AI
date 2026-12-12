@@ -4,9 +4,13 @@ Sherpa open-vocabulary keyword spotting is preferred when its model is installed
 Vosk remains a compatibility fallback and must not use a forced one-word grammar.
 """
 import json
+import logging
 import string
 import threading
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
+
 
 class WakeWordUnavailable(RuntimeError):
     pass
@@ -217,6 +221,10 @@ class WakeWordListener:
                             retry_count = 0
                             recovering_endpoint = False
                             self.listening = True
+                            logger.info(
+                                "Wake-word microphone stream opened: detector=%s sample_rate=%s.",
+                                detector_mode, capture_rate,
+                            )
                             if on_detector:
                                 on_detector("Sherpa ONNX KWS" if detector_mode == "sherpa" else "Vosk fallback")
                             if on_ready:
@@ -270,6 +278,7 @@ class WakeWordListener:
                                         partial_matches = 0
                                     detected = partial_matches >= 3
                                 if detected:
+                                    logger.info("Wake-word match detected by %s.", detector_mode)
                                     self._triggered.set()
                                     self._stop.set()
                                     on_wake()
@@ -286,6 +295,10 @@ class WakeWordListener:
                         raise RuntimeError("The microphone stream ended unexpectedly.")
                     except Exception as exc:
                         self.listening = False
+                        logger.warning(
+                            "Wake-word capture attempt %s failed (%s).",
+                            retry_count + 1, type(exc).__name__,
+                        )
                         if self._stop.is_set():
                             break
                         if device_changed.is_set():
