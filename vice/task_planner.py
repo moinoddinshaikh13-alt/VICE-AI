@@ -277,8 +277,13 @@ class NaturalLanguageTaskPlanner:
             [{"role": "user", "content": text}],
             system
         )
-        if set(raw.keys()) != {"kind", "steps", "explanation"}:
-            raise ValueError("The local model returned an unexpected task-intent structure.")
+        if not isinstance(raw, dict):
+            raise ValueError("The local model returned a malformed task-intent response.")
+        # Ignore harmless model metadata rather than rejecting an otherwise valid
+        # plan. Only the three validated fields below can influence execution.
+        required_fields = {"kind", "steps", "explanation"}
+        if not required_fields.issubset(raw):
+            raise ValueError("The local model omitted required task-intent fields.")
         kind = raw.get("kind")
         if kind not in {"chat", "plan", "unsupported"}:
             raise ValueError("The local model returned an unknown task-intent type.")
