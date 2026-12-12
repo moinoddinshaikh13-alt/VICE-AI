@@ -221,7 +221,8 @@ def run_diagnostics(timeout=2.5):
         voice_status = inspect_voice_setup(str(model_dir))
         for item in voice_status["checks"]:
             results.append(_check(
-                "Voice · " + item["check"], item["ready"], item["detail"]
+                "Voice · " + item["check"], item["ready"], item["detail"],
+                optional=not item.get("required", True),
             ))
         results.append(_check(
             "Voice input and wake-word readiness",
