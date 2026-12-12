@@ -214,11 +214,11 @@ class GFGScheduledRunnerTests(unittest.TestCase):
 
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
              patch("vice.gfg_runner.set_gfg_schedule_state"), \
-             patch("vice.gfg_runner.prepare_scheduled_class") as prepare:
+             patch("vice.gfg_runner.prepare_scheduled_class") as prepare, \
+             patch("vice.gfg_runner.GFGLectureAudioSession", FakeLectureSession):
             result = run_scheduled_class(
                 4, config=self.config, browser_companion=companion,
                 workflow_resumer=lambda _run_id: workflow,
-                lecture_session_factory=FakeLectureSession,
                 notify=Mock(), sleep=sleep, monotonic=monotonic,
             )
         prepare.assert_not_called()
