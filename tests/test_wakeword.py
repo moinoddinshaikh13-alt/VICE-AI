@@ -295,5 +295,33 @@ class WakeWordResultTests(unittest.TestCase):
         self.assertFalse(_has_wake_word("not json"))
 
 
+class WakeWordLifecycleTests(unittest.TestCase):
+    def test_listener_reports_alive_and_stop_requested_state(self):
+        listener = WakeWordListener("missing-model")
+        self.assertFalse(listener.is_alive)
+        self.assertFalse(listener.stop_requested)
+        listener.stop()
+        self.assertTrue(listener.stop_requested)
+        self.assertFalse(listener.is_alive)
+
+    def test_stop_is_nonblocking_by_default_and_can_wait_when_requested(self):
+        listener = WakeWordListener("missing-model")
+
+        class FakeThread:
+            def __init__(self):
+                self.join_calls = []
+            def is_alive(self):
+                return True
+            def join(self, timeout=None):
+                self.join_calls.append(timeout)
+
+        worker = FakeThread()
+        listener._thread = worker
+        listener.stop()
+        self.assertEqual(worker.join_calls, [])
+        listener.stop(wait=True, timeout=0.5)
+        self.assertEqual(worker.join_calls, [0.5])
+
+
 if __name__ == "__main__":
     unittest.main()
