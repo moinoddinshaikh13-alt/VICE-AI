@@ -24,6 +24,13 @@ class RuntimeCapabilityTests(unittest.TestCase):
         )
         self.assertIn("active capture stream is not currently confirmed", context)
 
+    def test_emergency_stop_reports_capture_shutdown_not_active_listening(self):
+        context = build_runtime_capability_context(
+            {}, push_to_talk_active=True, emergency_stopped=True
+        )
+        self.assertIn("requested microphone capture shutdown", context)
+        self.assertIn("discard any late speech result", context)
+
     def test_file_access_is_described_as_bounded(self):
         context = build_runtime_capability_context(
             {"search_roots": ["C:/Users/Test/Documents"]},
