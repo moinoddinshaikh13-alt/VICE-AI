@@ -428,8 +428,8 @@ def _discover_ea_games():
         return {}
     found = {}
     registry_paths = (
-        r"SOFTWARE\\EA Sports",
-        r"SOFTWARE\\WOW6432Node\\EA Sports",
+        r"SOFTWARE\EA Sports",
+        r"SOFTWARE\WOW6432Node\EA Sports",
     )
     views = (
         getattr(winreg, "KEY_WOW64_64KEY", 0),
