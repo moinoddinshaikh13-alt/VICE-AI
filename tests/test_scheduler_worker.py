@@ -108,13 +108,14 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
 
     def test_gfg_scheduler_respects_windows_notification_opt_in(self):
         due = [{"id": 5, "course_name": "Private Course"}]
-        with patch("vice.scheduler_worker.claim_due_gfg_classes", return_value=due), \
+        with patch("vice.scheduler_worker.claim_due_gfg_classes", return_value=due) as claim, \
              patch("vice.scheduler_worker.show_windows_toast") as toast:
             self.assertEqual(queue_due_gfg_classes({
                 "gfg_class_scheduler_enabled": True,
                 "workflow_scheduler_paused": False,
                 "windows_notifications_enabled": False,
-            }), due)
+            }), [])
+        claim.assert_not_called()
         toast.assert_not_called()
 
     def test_background_poll_failures_are_logged_without_exception_content(self):
