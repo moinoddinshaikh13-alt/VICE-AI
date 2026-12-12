@@ -55,7 +55,9 @@ class RuntimeCapabilityTests(unittest.TestCase):
         for question in (
             "What can you do?",
             "Do you use the microphone?",
+            "Are you using my mic?",
             "Do you have access to my files?",
+            "Do you have access to any system files?",
             "Can you access system files?",
             "Are you listening?",
         ):
