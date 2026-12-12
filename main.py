@@ -2150,15 +2150,24 @@ class ViceApp:
                     else:
                         interpreted = self.task_planner.interpret(self.pending_user_request)
                 except Exception:
-                    # A parser failure must not make ordinary language feel broken.
-                    # The chat model may explain or clarify, but never executes actions.
-                    planner_note = (
-                        "The action planner did not produce a validated plan. "
-                        "No action was taken. If the user requested a computer action, "
-                        "explain the limitation and ask for any missing details."
+                    # A failed action parse must not be handed to the chat model:
+                    # that can produce confident but invented claims about actions.
+                    self.root.after(
+                        0, self._finish_unsupported_task,
+                        "I recognized this as a computer-action request, but I could not "
+                        "validate a safe action plan. No action was taken. Please restate "
+                        "the exact app, file, folder, or destination you want me to use."
                     )
+                    return
                 if interpreted and interpreted.kind == "plan":
                     self.root.after(0, self._finish_task_plan, interpreted)
+                    return
+                if interpreted and interpreted.kind == "unsupported":
+                    self.root.after(
+                        0, self._finish_unsupported_task,
+                        interpreted.explanation or
+                        "I cannot safely perform that requested action yet. No action was taken."
+                    )
                     return
 
             memory_hits = (search_memories_semantic(self.pending_user_request, self.client, limit=5)
