@@ -24,9 +24,10 @@ logger = logging.getLogger(__name__)
 
 def _notify(callback, title, message):
     try:
-        callback(title, message)
+        return callback(title, message) is not False
     except Exception:
         logger.warning("GFG notification delivery failed.")
+        return False
 
 
 def _needs_user_action(schedule_id, workflow, message, notify):
@@ -340,7 +341,7 @@ def run_scheduled_class(
             workflow.begin_monitoring()
 
         interval = max(30, min(int(cfg.get("gfg_monitor_interval_seconds", 30)), 60))
-        max_minutes = max(15, min(int(cfg.get("gfg_max_session_minutes", 240)), 480))
+        max_minutes = max(15, min(int(cfg.get("gfg_max_session_minutes", 240)), 300))
         session_started = monotonic()
         next_inspection = session_started
         end_evidence = None
@@ -405,9 +406,23 @@ def run_scheduled_class(
             schedule_id, "completed", workflow_run_id=workflow.run_id
         )
         pdf_path = str(result["pdf_path"])
-        _notify(
-            notify, "VICE GFG class completed",
-            f"{schedule['class_title']} notes are ready: {result['pdf_path'].name}",
+        audio_used = bool(lecture.capture_started)
+        if audio_used and lecture.segments:
+            completion_message = (
+                f"Timestamped lecture notes are ready: {result['pdf_path'].name}"
+            )
+        elif audio_used:
+            completion_message = (
+                f"Attendance completed. Loopback ran, but no speech was transcribed. "
+                f"Review the session report: {result['pdf_path'].name}"
+            )
+        else:
+            completion_message = (
+                f"Attendance completed. Audio capture was not enabled, so this PDF is a "
+                f"session report without lecture transcript notes: {result['pdf_path'].name}"
+            )
+        notification_delivered = _notify(
+            notify, "VICE GFG class completed", completion_message,
         )
         return {
             "state": "COMPLETED",
@@ -415,8 +430,9 @@ def run_scheduled_class(
             "workflow_run_id": workflow.run_id,
             "markdown_path": str(result["markdown_path"]),
             "pdf_path": pdf_path,
-            "audio_capture_used": bool(workflow.audio_capture_authorized),
+            "audio_capture_used": audio_used,
             "transcript_segments": len(lecture.segments),
+            "notification_delivered": notification_delivered,
             "automatic_join": True,
         }
     except Exception as exc:
