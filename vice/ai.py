@@ -211,6 +211,10 @@ class OllamaClient:
                     on_chunk(notice)
                     return "".join(parts) + notice
                 raise
+            except Exception:
+                if cancel_event is not None and cancel_event.is_set():
+                    return stopped_answer()
+                raise
             finally:
                 if on_response is not None:
                     try:
