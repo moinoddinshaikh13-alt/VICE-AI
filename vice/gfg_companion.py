@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 import re
+from urllib.parse import urlparse
 
 from . import database
 from .workflow_store import record_step, finish_workflow, get_workflow
@@ -129,6 +130,7 @@ class GFGClassWorkflow:
         self.privacy_verified = False
         self.join_verified = False
         self.joined_at = None
+        self.class_url = ""
         self.class_ended_at = None
         self.audio_capture_authorized = False
         self.notes_generated = False
@@ -157,6 +159,8 @@ class GFGClassWorkflow:
                 "scheduled_start": self.scheduled_start.isoformat(),
                 "instance_id": self.instance_id,
             })
+        if event == "class_page_verified":
+            payload["class_url"] = self.class_url
         self._write(self.run_id, "gfg_state", self.instance_id, status,
                     json.dumps(payload, ensure_ascii=False)[:2000], _safe_detail(error))
 
@@ -184,6 +188,21 @@ class GFGClassWorkflow:
             self._finish(self.run_id, "needs_attention",
                          f"{self.course_name} — {self.class_title}: user action required.")
         return self.state
+
+    def record_class_url(self, value):
+        """Persist only the HTTPS GFG origin/path; never store query or fragment tokens."""
+        parsed = urlparse(str(value or ""))
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme != "https" or not (
+            host == "geeksforgeeks.org" or host.endswith(".geeksforgeeks.org")
+        ):
+            raise GFGWorkflowError("The class page URL must be an HTTPS GeeksforGeeks URL.")
+        path = parsed.path or "/"
+        if len(path) > 500 or re.search(r"(?i)(password|passwd|token|secret|sessionid|auth)", path):
+            raise GFGWorkflowError("The class page path contains a sensitive-looking segment.")
+        self.class_url = f"https://{parsed.netloc}{path}"
+        self._record("class_page_verified", "Verified GFG class page path saved without query or fragment.")
+        return self.class_url
 
     def verify_privacy(self, *, camera_enabled, microphone_muted):
         if self.state != "PRIVACY_CHECK":
@@ -344,6 +363,7 @@ class GFGClassWorkflow:
         attempts = 0
         recovery_return_state = "MONITORING"
         joined_at, class_ended_at = None, None
+        class_url = ""
         for step in record.get("steps", []):
             if step.get("operation") != "gfg_state":
                 continue
@@ -353,6 +373,8 @@ class GFGClassWorkflow:
                 continue
             if event.get("event") == "created":
                 metadata = event
+            elif event.get("event") == "class_page_verified":
+                class_url = str(event.get("class_url") or "")
             previous_state = state
             if event.get("state") in STATES:
                 state = event["state"]
@@ -385,6 +407,7 @@ class GFGClassWorkflow:
         session.state, session.recovery_attempts = state, attempts
         session._recovery_return_state = recovery_return_state
         session.joined_at, session.class_ended_at = joined_at, class_ended_at
+        session.class_url = class_url
         for key, value in flags.items():
             setattr(session, key, value)
         with database._db() as db:
