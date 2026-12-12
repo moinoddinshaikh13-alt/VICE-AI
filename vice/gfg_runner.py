@@ -85,7 +85,7 @@ def _needs_user_action(schedule_id, workflow, message, notify):
         "schedule_id": int(schedule_id),
         "workflow_run_id": run_id,
         "message": safe_message,
-        "automatic_join": False,
+        "automatic_join": bool(workflow and workflow.join_verified),
     }
 
 
