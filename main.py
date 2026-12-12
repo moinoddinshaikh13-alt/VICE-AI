@@ -2490,7 +2490,7 @@ class ViceApp:
                 and launch_result_is_shell_handoff(action_result)
             )
             step_status = (
-                "accepted_unverified" if launch_handoff
+                "verification_failed" if launch_handoff
                 else "completed" if completed
                 else "rejected" if action_error.startswith("Rejected by user")
                 else "failed"
