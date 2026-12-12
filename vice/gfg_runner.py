@@ -147,7 +147,9 @@ def run_scheduled_class(
     """
     from .config import load_config
 
-    cfg = config if isinstance(config, dict) else load_config()
+    cfg = dict(config) if isinstance(config, dict) else load_config()
+    if cfg.get("windows_notifications_enabled", False) is not True:
+        notify = lambda *_args: False
     schedule = get_gfg_schedule(schedule_id)
     if not schedule:
         raise ValueError("GFG schedule was not found.")
@@ -435,7 +437,9 @@ def run_scheduled_class(
             if lecture.capture is not None:
                 lecture.process_next(timeout=1.0)
             else:
-                sleep(1.0)
+                wait_until_inspection = max(0.0, next_inspection - monotonic())
+                if wait_until_inspection:
+                    sleep(min(float(interval), wait_until_inspection))
 
             if workflow.state == "NEEDS_USER_ACTION":
                 return _needs_user_action(
