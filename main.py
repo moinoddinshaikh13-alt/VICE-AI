@@ -5310,7 +5310,8 @@ New in 0.19.0:
                         self.cfg["windows_notifications_enabled"] = True
                     approved = messagebox.askyesno(
                         "Enable GFG automatic attendance",
-                        "Allow VICE to open the saved GFG class and click its exact Join control at the scheduled time?\n\n"
+                        "Allow VICE to open the saved GFG class and click its exact Join control at the scheduled time? "
+                        "Confirm that your course/platform terms permit automated attendance.\n\n"
                         "VICE will verify the class title/date/time, deny camera/microphone/screen-capture access, "
                         "and never answer polls or quizzes. It will not capture lecture audio unless you separately "
                         "enable /gfg audio on and confirm provider permission. This requires the laptop to be awake "
@@ -5389,8 +5390,10 @@ New in 0.19.0:
                         "Enable GFG lecture audio processing",
                         "Confirm that your course/provider permits capturing and processing the class audio, "
                         "and that you want VICE to do so for timestamped study notes.\n\n"
-                        "VICE captures speaker output through Windows loopback, never the microphone. "
-                        "Audio chunks stay in bounded memory, temporary ASR files are deleted, and no complete "
+                        "VICE captures all audio sent to the selected Windows output device through loopback, "
+                        "not only the GFG tab, and never uses the microphone. Close other audio apps or use a dedicated "
+                        "output device during class. Audio chunks stay in bounded memory, temporary ASR files are deleted, "
+                        "and no complete "
                         "recording is retained. If you do not have permission, choose No."
                     )
                     if not approved:
