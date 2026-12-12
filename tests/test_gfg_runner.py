@@ -359,6 +359,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
             )
         self.assertEqual(result["state"], "NEEDS_USER_ACTION")
         self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
+        companion.join_scheduled_class.assert_not_called()
         companion.inspect_session.assert_not_called()
         set_state.assert_called_with(4, "needs_user_action", workflow_run_id=5)
 
