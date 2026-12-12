@@ -53,6 +53,30 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIsNotNone(window.prompt)
         self.assertIsNotNone(window.send_btn)
 
+    def test_reminders_and_activity_navigation_are_enabled(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertTrue(window.nav_buttons["◷   Reminders"].isEnabled())
+        self.assertTrue(window.nav_buttons["▤   Activity"].isEnabled())
+
+    def test_reminder_and_activity_panels_load_from_existing_services(self):
+        from PySide6.QtWidgets import QDialog
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.QDialog.exec", return_value=0):
+            with patch("vice.pyside6_app.list_reminders", return_value=[]):
+                window._open_reminders()
+            with patch("vice.database.list_audit_events", return_value=[]):
+                window._open_activity()
+
     def test_new_conversation_uses_existing_database_api(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
