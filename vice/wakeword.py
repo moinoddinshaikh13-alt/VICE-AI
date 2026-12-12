@@ -474,5 +474,5 @@ class WakeWordListener:
         if wait and self._thread and self._thread.is_alive():
             if threading.current_thread() is not self._thread:
                 self._thread.join(timeout=max(0.0, float(timeout)))
-        if not self.is_alive:
+        if not self.is_alive and not self._triggered.is_set():
             self._set_status("STOPPED", listening=False)
