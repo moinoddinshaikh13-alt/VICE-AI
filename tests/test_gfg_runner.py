@@ -10,6 +10,7 @@ class FakeLectureSession:
     def __init__(self, workflow, **kwargs):
         self.workflow = workflow
         self.capture = None
+        self.capture_started = False
         self.segments = []
 
     def start(self):
