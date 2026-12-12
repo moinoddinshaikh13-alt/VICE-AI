@@ -293,6 +293,13 @@ def run_scheduled_class(
             )
 
         class_url = workflow.class_url
+        def current_audio_consent():
+            live_config = load_config()
+            return (
+                live_config.get("gfg_class_audio_permitted", False) is True
+                and live_config.get("gfg_class_audio_opted_in", False) is True
+            )
+
         lecture = GFGLectureAudioSession(
             workflow,
             class_audio_permitted=cfg.get("gfg_class_audio_permitted", False) is True,
@@ -302,6 +309,7 @@ def run_scheduled_class(
             language=cfg.get("gfg_asr_language"),
             capture_factory=capture_factory,
             transcriber=transcriber,
+            consent_check=current_audio_consent,
         )
         lecture.start()
         if workflow.state in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE"}:
