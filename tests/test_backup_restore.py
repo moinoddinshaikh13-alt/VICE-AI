@@ -75,7 +75,8 @@ class BackupRestoreTests(unittest.TestCase):
     def test_create_backup_publishes_only_a_valid_archive(self):
         target = self.base / "created-backup.zip"
         result = create_backup(target)
-        self.assertEqual(result, target)
+        self.assertEqual(result.name, target.name)
+        self.assertTrue(result.samefile(target))
         self.assertTrue(target.is_file())
         with zipfile.ZipFile(target, "r") as archive:
             self.assertIsNone(archive.testzip())
