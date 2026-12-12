@@ -11,7 +11,7 @@ import time
 from importlib.util import find_spec
 from datetime import datetime, timezone
 
-from .browser_automation import BrowserAutomation
+from .browser_automation import BrowserAutomation, BrowserAutomationError
 from .gfg_browser import GFGBrowserCompanion
 from .gfg_companion import GFGClassWorkflow, TERMINAL
 from .gfg_lecture import GFGLectureAudioSession
@@ -28,6 +28,27 @@ def _notify(callback, title, message):
     except Exception:
         logger.warning("GFG notification delivery failed.")
         return False
+
+
+def _open_dashboard_with_profile_retry(companion, deadline, sleep, monotonic, notify):
+    warned = False
+    while True:
+        try:
+            return companion.open_dashboard()
+        except BrowserAutomationError as exc:
+            message = str(exc).casefold()
+            if "profile is already open in another process" not in message:
+                raise
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise
+            if not warned:
+                _notify(
+                    notify, "VICE GFG browser profile is busy",
+                    "Close the VICE-managed browser with /gfg close. The scheduled helper is waiting briefly before giving up.",
+                )
+                warned = True
+            sleep(min(10.0, remaining))
 
 
 def _needs_user_action(schedule_id, workflow, message, notify):
@@ -176,7 +197,11 @@ def run_scheduled_class(
 
         # A scheduled task is a new process: only VICE's explicitly enabled
         # persistent profile can carry the user's manually authenticated session.
-        dashboard = companion.open_dashboard()
+        login_wait = max(0, min(int(cfg.get("gfg_login_wait_seconds", 300)), 900))
+        deadline = monotonic() + login_wait
+        dashboard = _open_dashboard_with_profile_retry(
+            companion, deadline, sleep, monotonic, notify
+        )
         if dashboard.get("persistent") is not True:
             return _needs_user_action(
                 schedule_id, None,
@@ -193,8 +218,6 @@ def run_scheduled_class(
 
         active_states = {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}
         if workflow is None or workflow.state not in active_states | {"CLASS_FOUND"}:
-            login_wait = max(0, min(int(cfg.get("gfg_login_wait_seconds", 300)), 900))
-            deadline = monotonic() + login_wait
             while True:
                 prepared = prepare_scheduled_class(
                     schedule_id, companion,
