@@ -49,6 +49,7 @@ from vice.productivity_exports import export_calendar_event, export_email_draft
 from vice.desktop_inspection import list_windows as list_open_windows
 from vice.runtime_logging import configure_logging
 from vice.local_intents import resolve_local_query
+from vice.capabilities import build_runtime_capability_context, resolve_capability_query
 from vice.chat_formatting import markdown_segments
 from vice.conversation_context import (
     trim_conversation_history, build_conversation_context,
@@ -2115,6 +2116,21 @@ class ViceApp:
 
     def _ask_model(self):
         try:
+            listener = self.wake_listener
+            runtime_capabilities = build_runtime_capability_context(
+                self.cfg,
+                wake_enabled=self.wake_enabled,
+                wake_listener_alive=bool(listener and listener.is_alive),
+                wake_listener_listening=bool(listener and listener.listening),
+                push_to_talk_active=self.listening,
+                emergency_stopped=self.broker.emergency_stopped,
+            )
+            capability_answer = resolve_capability_query(
+                self.pending_user_request, runtime_capabilities
+            )
+            if capability_answer is not None:
+                self.root.after(0, self._finish_answer, capability_answer)
+                return
             local_report = resolve_local_query(self.pending_user_request)
             if local_report is not None:
                 self.root.after(0, self._finish_answer, local_report)
@@ -2230,6 +2246,7 @@ class ViceApp:
             answer = self.client.chat_stream(
                 context_messages,
                 self.cfg["system_prompt"] + memory_context + conversation_guidance
+                + "\n\n" + runtime_capabilities
                 + ("\n\n" + planner_note if planner_note else ""),
                 lambda chunk: self.root.after(0, self._receive_stream_chunk, chunk),
                 think=should_use_think(self.pending_user_request, self.response_mode),
