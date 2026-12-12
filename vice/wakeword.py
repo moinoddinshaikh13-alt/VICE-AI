@@ -275,6 +275,10 @@ class WakeWordListener:
                 stream_opened_at = None
                 while not self._stop.is_set() and not self._triggered.is_set():
                     native_stream = None
+                    # Stability belongs to this specific stream attempt. Do not
+                    # let a previous long-lived stream reset retries after a
+                    # later stream fails before it successfully opens.
+                    stream_opened_at = None
                     try:
                         # Consume stale notifications before resolving. Any device
                         # change after this point remains signalled until this stream
