@@ -1,6 +1,6 @@
 import unittest
 
-from vice.natural_reminders import parse_natural_reminder
+from vice.natural_reminders import is_reminder_request, parse_natural_reminder
 
 
 class NaturalReminderParsingTests(unittest.TestCase):
@@ -27,6 +27,11 @@ class NaturalReminderParsingTests(unittest.TestCase):
             parse_natural_reminder("Remind me 2026-12-13T09:30+05:30 to submit the form"),
             {"schedule": "2026-12-13T09:30+05:30", "content": "submit the form"},
         )
+
+    def test_recognizes_reminder_requests_that_need_clarification(self):
+        self.assertTrue(is_reminder_request("Remind me to study"))
+        self.assertTrue(is_reminder_request("Hey VICE, remind me tomorrow"))
+        self.assertFalse(is_reminder_request("What does a reminder mean?"))
 
     def test_rejects_vague_repeating_and_incomplete_requests(self):
         for request in (
