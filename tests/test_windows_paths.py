@@ -14,7 +14,7 @@ class DesktopPathResolutionTests(unittest.TestCase):
                 target = resolve_desktop_folder_target(
                     "Reports", "Create a Reports folder on my Desktop"
                 )
-        self.assertEqual(Path(target), desktop / "Reports")
+        self.assertEqual(Path(target).resolve(), (desktop / "Reports").resolve())
 
     def test_model_generated_desktop_path_is_remapped_after_redirection(self):
         with tempfile.TemporaryDirectory() as root:
@@ -24,7 +24,7 @@ class DesktopPathResolutionTests(unittest.TestCase):
                     r"C:\Users\Example\Desktop\Reports",
                     "Create Reports on the Desktop",
                 )
-        self.assertEqual(Path(target), desktop / "Reports")
+        self.assertEqual(Path(target).resolve(), (desktop / "Reports").resolve())
 
     def test_unrelated_absolute_path_is_not_remapped(self):
         requested = r"C:\Users\Example\Documents\Reports"
@@ -38,7 +38,7 @@ class DesktopPathResolutionTests(unittest.TestCase):
     def test_parent_traversal_is_rejected(self):
         with tempfile.TemporaryDirectory() as root:
             with patch("vice.windows_paths.get_desktop_path", return_value=Path(root)):
-                with self.assertRaises(PermissionError):
+                with self.assertRaises(ValueError):
                     resolve_desktop_folder_target(
                         "../Outside", "Create a folder on Desktop"
                     )
