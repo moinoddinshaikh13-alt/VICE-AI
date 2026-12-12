@@ -943,6 +943,7 @@ class ViceWindow(QMainWindow):
         task = self._active_chat_task
         if task is not None:
             task.cancel()
+            self._active_chat_task = None
         super().closeEvent(event)
 
     def _finish_request(self, error=False):
