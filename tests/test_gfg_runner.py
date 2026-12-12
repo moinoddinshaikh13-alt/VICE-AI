@@ -138,7 +138,9 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         companion = FakeCompanion(persistent=False)
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
              patch("vice.gfg_runner.set_gfg_schedule_state") as set_state:
-            result = run_scheduled_class(4, config=self.config, browser_companion=companion)
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion, notify=Mock()
+            )
         self.assertEqual(result["state"], "NEEDS_USER_ACTION")
         companion.join_scheduled_class.assert_not_called()
         set_state.assert_called_once_with(4, "needs_user_action", workflow_run_id=None)
