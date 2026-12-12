@@ -155,6 +155,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIn("# Do not render this as a heading", rendered)
         self.assertIn("Answer", rendered)
         self.assertIn("first item", rendered)
+        self.assertIn("<h4", rendered.lower())
         self.assertIn("<h1", rendered.lower())
         self.assertNotIn("<script", rendered.lower())
         self.assertIn("&lt;script&gt;", rendered.lower())
