@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 
-_DESKTOP_TOKEN = re.compile(r"\\bdesktop\\b", re.I)
+_DESKTOP_TOKEN = re.compile(r"\bdesktop\b", re.I)
 _KNOWN_FOLDER_IDS = {
     "desktop": ("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", "Desktop"),
     "documents": ("FDD39AD0-238F-46AF-ADB4-6C85480369C7", "Documents"),
