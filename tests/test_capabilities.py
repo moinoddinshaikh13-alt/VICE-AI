@@ -16,7 +16,17 @@ class RuntimeCapabilityTests(unittest.TestCase):
         )
         self.assertIn("wake-word state is ON", context)
         self.assertIn("microphone stream is open", context)
+        self.assertIn("Wake-word listener is actively capturing", context)
+        self.assertNotIn("microphone is used only while the user activates push-to-talk", context)
         self.assertNotIn("Microphone input: VICE does not use a microphone", context)
+
+    def test_stopping_wakeword_reports_microphone_release_in_progress(self):
+        context = build_runtime_capability_context(
+            {}, wake_enabled=False, wake_listener_alive=True,
+            wake_listener_listening=True, wake_word_stopping=True,
+        )
+        self.assertIn("Wake-word listening is stopping", context)
+        self.assertIn("releases the device", context)
 
     def test_enabled_but_unconfirmed_listener_is_not_reported_as_active(self):
         context = build_runtime_capability_context(
