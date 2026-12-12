@@ -26,7 +26,7 @@ def begin_workflow(description, source="natural_language", max_steps=8):
 
 
 def record_step(run_id, operation, target_summary, status, result_summary="", error=""):
-    allowed = {"proposed", "approved", "completed", "accepted_unverified", "rejected", "failed", "cancelled", "verification_failed"}
+    allowed = {"proposed", "approved", "completed", "rejected", "failed", "cancelled", "verification_failed"}
     if status not in allowed:
         raise ValueError("Invalid workflow step status.")
     with database._db() as db:
