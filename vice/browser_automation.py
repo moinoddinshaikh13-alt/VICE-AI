@@ -228,7 +228,7 @@ class BrowserAutomation:
                     service_workers="block",
                     viewport={"width": 1280, "height": 850},
                 )
-        except Exception:
+        except Exception as exc:
             if self._browser is not None:
                 try:
                     self._browser.close()
@@ -238,6 +238,19 @@ class BrowserAutomation:
             if self._network_proxy is not None:
                 self._network_proxy.stop()
                 self._network_proxy = None
+            detail = str(exc).casefold()
+            if self._persistent and any(
+                marker in detail for marker in (
+                    "user data directory is already in use",
+                    "profile is in use",
+                    "processsingleton",
+                    "singletonlock",
+                )
+            ):
+                raise BrowserAutomationError(
+                    "The VICE-only GFG browser profile is already open in another process. "
+                    "Close the VICE-managed browser with /gfg close, then retry."
+                ) from exc
             raise
         self._gfg_permission_prompts_denied = bool(self._gfg_mode)
         self._context.route("**/*", self._guard_route)
