@@ -44,10 +44,12 @@ def finish_workflow(run_id, status, summary=""):
     if status not in {"completed", "failed", "cancelled", "needs_attention"}:
         raise ValueError("Invalid workflow status.")
     with database._db() as db:
-        db.execute(
+        cursor = db.execute(
             "UPDATE task_runs SET status=?,summary=?,updated_at=? WHERE id=?",
             (status, str(summary)[:2000], _now(), int(run_id))
         )
+        if cursor.rowcount != 1:
+            raise KeyError("Workflow not found.")
 
 
 def list_workflows(limit=30):
@@ -87,7 +89,20 @@ def get_workflow(run_id):
 
 
 def recoverable_workflows(limit=20):
-    return [item for item in list_workflows(limit) if item["status"] in {"failed", "cancelled", "needs_attention", "running"}]
+    """Return the newest recoverable runs, filtering in SQL before applying the limit."""
+    safe_limit = max(1, min(int(limit), 100))
+    with database._db() as db:
+        rows = db.execute(
+            "SELECT id,description,source,status,created_at,updated_at,summary "
+            "FROM task_runs WHERE status IN ('failed','cancelled','needs_attention','running') "
+            "ORDER BY id DESC LIMIT ?",
+            (safe_limit,),
+        ).fetchall()
+    return [
+        {"id": row[0], "description": row[1], "source": row[2], "status": row[3],
+         "created_at": row[4], "updated_at": row[5], "summary": row[6]}
+        for row in rows
+    ]
 
 
 def summarize_step_result(operation, result):
