@@ -33,6 +33,30 @@ class NaturalReminderParsingTests(unittest.TestCase):
         self.assertTrue(is_reminder_request("Hey VICE, remind me tomorrow"))
         self.assertFalse(is_reminder_request("What does a reminder mean?"))
 
+    def test_parses_natural_gfg_class_schedule(self):
+        from vice.natural_reminders import parse_natural_gfg_schedule, is_gfg_schedule_request
+        request = "Hey VICE, schedule my GeeksforGeeks class for Python DSA called Graph Traversal tomorrow at 9am"
+        self.assertTrue(is_gfg_schedule_request(request))
+        self.assertEqual(
+            parse_natural_gfg_schedule(request),
+            {
+                "course": "Python DSA",
+                "class_title": "Graph Traversal",
+                "schedule": "tomorrow at 9am",
+            },
+        )
+
+    def test_natural_gfg_schedule_requires_course_title_and_exact_time(self):
+        from vice.natural_reminders import parse_natural_gfg_schedule, is_gfg_schedule_request
+        self.assertTrue(is_gfg_schedule_request("schedule GFG class for Python DSA"))
+        self.assertIsNone(parse_natural_gfg_schedule("schedule GFG class for Python DSA"))
+        self.assertIsNone(parse_natural_gfg_schedule(
+            "schedule GFG class for Python DSA called Graphs sometime tomorrow"
+        ))
+        self.assertIsNone(parse_natural_gfg_schedule(
+            "schedule GFG class for Python DSA called Graphs tomorrow at 9am | unexpected"
+        ))
+
     def test_rejects_vague_repeating_and_incomplete_requests(self):
         for request in (
             "Remind me later",
