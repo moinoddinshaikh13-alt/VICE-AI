@@ -151,6 +151,7 @@ class ViceApp:
         self.wake_listener = None
         self.wake_enabled = False
         self.listening = False
+        self._capture_audio_ready = False
         self._listen_cancel_event = threading.Event()
         self.voice_lifecycle = VoiceLifecycle()
         self.system_monitor = SystemMonitor()
@@ -2133,7 +2134,8 @@ class ViceApp:
                 wake_enabled=self.wake_enabled,
                 wake_listener_alive=bool(listener and listener.is_alive),
                 wake_listener_listening=bool(listener and listener.listening),
-                push_to_talk_active=self.listening,
+                push_to_talk_active=self.listening and self._capture_audio_ready,
+                push_to_talk_starting=self.listening and not self._capture_audio_ready,
                 emergency_stopped=self.broker.emergency_stopped,
             )
             capability_answer = resolve_capability_query(
@@ -5625,6 +5627,7 @@ New in 0.19.0:
                 return
             self.wake_listener = None
         self._listen_cancel_event = threading.Event()
+        self._capture_audio_ready = False
         self.listening = True
         self._listen_mode = mode
         self._set_voice_state("STARTING")
@@ -5669,6 +5672,7 @@ New in 0.19.0:
         """Update the UI only after the microphone stream has actually opened."""
         if not self.listening or self.broker.emergency_stopped:
             return
+        self._capture_audio_ready = True
         mode = getattr(self, "_listen_mode", "command")
         self._set_voice_state("LISTENING")
         self._set_assistant_mode(
@@ -5688,6 +5692,7 @@ New in 0.19.0:
 
     def _finish_listen(self, text, error, mode="command"):
         self.listening = False
+        self._capture_audio_ready = False
         self._set_voice_state("READY")
         self.listen_btn.configure(state="normal")
         self.dictate_btn.configure(state="normal")
