@@ -1,0 +1,346 @@
+"""PySide6 desktop workspace for VICE.
+
+This is the new presentation layer. It reuses VICE's existing config, Ollama
+client and SQLite conversation store; background model calls never block Qt.
+Computer-control and voice controls are intentionally wired in later migration
+slices rather than faked in the UI.
+"""
+from __future__ import annotations
+
+import logging
+import threading
+from typing import Any
+
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
+    QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTextBrowser,
+    QVBoxLayout, QWidget,
+)
+
+from . import database
+from .ai import OllamaClient, OllamaError
+from .config import load_config
+from .model_router import select_model_for_request, should_use_think
+
+logger = logging.getLogger(__name__)
+
+DARK_THEME = """
+QMainWindow, QWidget#Root { background: #090D14; color: #E8EEF7; }
+QWidget { color: #E8EEF7; font-family: "Segoe UI"; font-size: 10pt; }
+QFrame#Sidebar { background: #0D1420; border-right: 1px solid #202B3A; }
+QFrame#Topbar, QFrame#Composer { background: #101A28; border: 1px solid #243247; border-radius: 14px; }
+QFrame#Card { background: #101A28; border: 1px solid #243247; border-radius: 16px; }
+QLabel#Brand { color: #72E4D1; font-size: 17pt; font-weight: 800; letter-spacing: 2px; }
+QLabel#Eyebrow { color: #7F93AA; font-size: 8pt; font-weight: 700; letter-spacing: 1px; }
+QLabel#Title { color: #F3F6FC; font-size: 21pt; font-weight: 700; }
+QLabel#Muted { color: #91A2B8; }
+QPushButton { background: #182538; color: #DCE7F5; border: 1px solid #2B3C53;
+ border-radius: 9px; padding: 9px 13px; font-weight: 600; }
+QPushButton:hover { background: #22344B; border-color: #4D718E; }
+QPushButton:pressed { background: #142033; }
+QPushButton#Primary { background: #5CE0C5; color: #071713; border: 0; font-weight: 800; }
+QPushButton#Primary:hover { background: #83F0DA; }
+QPushButton#Nav { text-align: left; padding: 11px 13px; background: transparent; border: 0; color: #A8B7C9; }
+QPushButton#Nav:checked { background: #17283A; color: #72E4D1; border-left: 3px solid #72E4D1; }
+QLineEdit { background: #0B1420; color: #EDF4FB; border: 1px solid #2B3C53; border-radius: 10px; padding: 12px; selection-background-color: #347D78; }
+QListWidget { background: transparent; border: 0; outline: 0; }
+QListWidget::item { padding: 10px; margin: 2px 0; border-radius: 8px; color: #AFC0D2; }
+QListWidget::item:selected { background: #1B3042; color: #72E4D1; }
+QTextBrowser { background: transparent; border: 0; padding: 8px; }
+QComboBox { background: #0B1420; border: 1px solid #2B3C53; border-radius: 8px; padding: 8px 10px; }
+QSplitter::handle { background: #1A2738; width: 1px; }
+"""
+
+class _Signals(QObject):
+    chunk = Signal(str)
+    finished = Signal(str)
+    failed = Signal(str)
+
+class _ChatTask(QRunnable):
+    def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
+                 system_prompt: str, think: bool):
+        super().__init__()
+        self.client, self.messages = client, messages
+        self.system_prompt, self.think = system_prompt, think
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        parts: list[str] = []
+        try:
+            answer = self.client.chat_stream(
+                self.messages, self.system_prompt,
+                lambda chunk: (parts.append(chunk), self.signals.chunk.emit(chunk)),
+                think=self.think,
+            )
+            self.signals.finished.emit(answer)
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+class ViceWindow(QMainWindow):
+    """Polished PySide6 workspace backed by VICE's existing local services."""
+
+    def __init__(self, *, config: dict | None = None, client=None):
+        super().__init__()
+        self.config = config or load_config()
+        database.initialize()
+        self.client = client or OllamaClient(
+            self.config["ollama_base_url"], self.config["model"],
+            self.config.get("request_timeout_seconds", 180),
+        )
+        self.pool = QThreadPool.globalInstance()
+        self.conversation_id = database.get_or_create_conversation()
+        self.busy = False
+        self._answer_parts: list[str] = []
+        self._build()
+        self._refresh_models()
+        self._refresh_conversations()
+        self._load_conversation(self.conversation_id)
+        self.setWindowTitle("VICE — Personal AI Workspace")
+        self.resize(1440, 900)
+        self.setMinimumSize(1040, 680)
+        self.setStyleSheet(DARK_THEME)
+
+    def _build(self):
+        root = QWidget()
+        root.setObjectName("Root")
+        self.setCentralWidget(root)
+        outer = QHBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        sidebar = QFrame()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(238)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(18, 24, 18, 20)
+        side.setSpacing(12)
+        brand = QLabel("VICE")
+        brand.setObjectName("Brand")
+        side.addWidget(brand)
+        eyebrow = QLabel("PERSONAL INTELLIGENCE")
+        eyebrow.setObjectName("Eyebrow")
+        side.addWidget(eyebrow)
+        side.addSpacing(22)
+        self.new_chat_btn = QPushButton("+   New conversation")
+        self.new_chat_btn.setObjectName("Primary")
+        self.new_chat_btn.clicked.connect(self._new_conversation)
+        side.addWidget(self.new_chat_btn)
+        for label in ("◈   Workspace", "⌘   Applications", "◷   Reminders",
+                      "◇   Workflows", "⌁   Voice & devices", "▤   Activity"):
+            button = QPushButton(label)
+            button.setObjectName("Nav")
+            button.setCheckable(True)
+            button.setEnabled(label == "◈   Workspace")
+            side.addWidget(button)
+        side.addSpacing(14)
+        history_label = QLabel("RECENT CONVERSATIONS")
+        history_label.setObjectName("Eyebrow")
+        side.addWidget(history_label)
+        self.conversation_list = QListWidget()
+        self.conversation_list.currentItemChanged.connect(self._conversation_selected)
+        side.addWidget(self.conversation_list, 1)
+        side.addWidget(QLabel("LOCAL • PRIVATE • OLLAMA"))
+        outer.addWidget(side)
+
+        center = QWidget()
+        center_layout = QVBoxLayout(center)
+        center_layout.setContentsMargins(26, 20, 26, 22)
+        center_layout.setSpacing(16)
+        topbar = QFrame()
+        topbar.setObjectName("Topbar")
+        top = QHBoxLayout(topbar)
+        self.status_label = QLabel("●  LOCAL CORE")
+        self.status_label.setObjectName("Muted")
+        top.addWidget(self.status_label)
+        top.addStretch(1)
+        self.model_box = QComboBox()
+        self.model_box.setMinimumWidth(220)
+        self.model_box.currentTextChanged.connect(self._model_selected)
+        top.addWidget(QLabel("MODEL"))
+        top.addWidget(self.model_box)
+        self.mode_box = QComboBox()
+        self.mode_box.addItems(["Auto", "Quick", "Think"])
+        self.mode_box.setCurrentText(str(self.config.get("response_mode", "auto")).title())
+        top.addWidget(self.mode_box)
+        center_layout.addWidget(topbar)
+
+        heading = QVBoxLayout()
+        title = QLabel("Your workspace")
+        title.setObjectName("Title")
+        heading.addWidget(title)
+        subtitle = QLabel("A calm command center for conversation, voice and local automation.")
+        subtitle.setObjectName("Muted")
+        heading.addWidget(subtitle)
+        center_layout.addLayout(heading)
+
+        self.transcript = QTextBrowser()
+        self.transcript.setOpenExternalLinks(False)
+        self.transcript.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        center_layout.addWidget(self.transcript, 1)
+
+        composer = QFrame()
+        composer.setObjectName("Composer")
+        compose = QHBoxLayout(composer)
+        self.prompt = QLineEdit()
+        self.prompt.setPlaceholderText("Ask VICE anything…")
+        self.prompt.returnPressed.connect(self._send)
+        compose.addWidget(self.prompt, 1)
+        self.send_btn = QPushButton("Send  ↗")
+        self.send_btn.setObjectName("Primary")
+        self.send_btn.clicked.connect(self._send)
+        compose.addWidget(self.send_btn)
+        center_layout.addWidget(composer)
+        outer.addWidget(center, 1)
+
+        inspector = QFrame()
+        inspector.setObjectName("Sidebar")
+        inspector.setFixedWidth(250)
+        inspect = QVBoxLayout(inspector)
+        inspect.setContentsMargins(18, 26, 18, 20)
+        inspect.setSpacing(14)
+        info_title = QLabel("SYSTEM PULSE")
+        info_title.setObjectName("Eyebrow")
+        inspect.addWidget(info_title)
+        self.core_card = self._info_card("LOCAL MODEL", self.client.model)
+        inspect.addWidget(self.core_card)
+        self.db_card = self._info_card("CONVERSATION STORE", "SQLite • ready")
+        inspect.addWidget(self.db_card)
+        self.voice_card = self._info_card("VOICE ENGINE", "Status not yet connected")
+        inspect.addWidget(self.voice_card)
+        self.action_card = self._info_card("ACTION BROKER", "Existing policy layer")
+        inspect.addWidget(self.action_card)
+        inspect.addStretch(1)
+        hint = QLabel("Capabilities are shown only when the matching service is connected.")
+        hint.setWordWrap(True)
+        hint.setObjectName("Muted")
+        inspect.addWidget(hint)
+        outer.addWidget(inspector)
+
+    @staticmethod
+    def _info_card(label: str, value: str) -> QFrame:
+        card = QFrame()
+        card.setObjectName("Card")
+        layout = QVBoxLayout(card)
+        key = QLabel(label)
+        key.setObjectName("Eyebrow")
+        val = QLabel(value)
+        val.setWordWrap(True)
+        val.setObjectName("Muted")
+        layout.addWidget(key)
+        layout.addWidget(val)
+        card.value_label = val
+        return card
+
+    def _refresh_models(self):
+        current = self.client.model
+        installed = sorted(self.client.available_models() or [])
+        values = installed or [current]
+        if current not in values:
+            values.insert(0, current)
+        self.model_box.blockSignals(True)
+        self.model_box.clear()
+        self.model_box.addItems(values)
+        self.model_box.setCurrentText(current)
+        self.model_box.blockSignals(False)
+
+    def _model_selected(self, model: str):
+        if model:
+            self.client.model = model
+            self.core_card.value_label.setText(model)
+
+    def _refresh_conversations(self):
+        selected = self.conversation_id
+        self.conversation_list.blockSignals(True)
+        self.conversation_list.clear()
+        for item in database.list_conversations():
+            row = QListWidgetItem(item["display_title"])
+            row.setData(Qt.UserRole, item["id"])
+            self.conversation_list.addItem(row)
+            if item["id"] == selected:
+                self.conversation_list.setCurrentItem(row)
+        self.conversation_list.blockSignals(False)
+
+    def _load_conversation(self, conversation_id: int):
+        self.conversation_id = int(conversation_id)
+        rows = database.recent_messages(100, self.conversation_id)
+        self.transcript.clear()
+        for item in rows:
+            self._append_message(item["role"], item["content"])
+        self._refresh_conversations()
+
+    def _conversation_selected(self, current, _previous):
+        if current is not None and not self.busy:
+            self._load_conversation(current.data(Qt.UserRole))
+
+    def _new_conversation(self):
+        self.conversation_id = database.create_conversation()
+        self._load_conversation(self.conversation_id)
+        self.prompt.setFocus()
+
+    def _append_message(self, role: str, content: str):
+        safe = str(content).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        if role == "user":
+            self.transcript.append(f'<p style="color:#72E4D1"><b>YOU</b></p><p>{safe}</p>')
+        else:
+            self.transcript.append(f'<p style="color:#9DB4CC"><b>VICE</b></p><p>{safe}</p>')
+
+    def _send(self):
+        if self.busy:
+            return
+        text = self.prompt.text().strip()
+        if not text:
+            return
+        self.prompt.clear()
+        self.busy = True
+        self.send_btn.setEnabled(False)
+        self.status_label.setText("●  GENERATING LOCALLY")
+        database.add_message("user", text, self.conversation_id)
+        self._append_message("user", text)
+        history = database.recent_messages(30, self.conversation_id)
+        mode = self.mode_box.currentText().lower()
+        think = should_use_think(text, mode)
+        selected = select_model_for_request(text, self.config, self.client, mode=mode)
+        self.client.model = selected
+        task = _ChatTask(self.client, history, self.config.get("system_prompt", ""), think)
+        task.signals.chunk.connect(self._on_chunk)
+        task.signals.finished.connect(self._on_finished)
+        task.signals.failed.connect(self._on_failed)
+        self._answer_parts = []
+        self.pool.start(task)
+
+    @Slot(str)
+    def _on_chunk(self, chunk: str):
+        self._answer_parts.append(chunk)
+        # Streaming text is rendered safely as plain text.
+        self.transcript.moveCursor(self.transcript.textCursor().End)
+        self.transcript.insertPlainText(chunk)
+        self.transcript.ensureCursorVisible()
+
+    @Slot(str)
+    def _on_finished(self, answer: str):
+        database.add_message("assistant", answer, self.conversation_id)
+        self._finish_request()
+
+    @Slot(str)
+    def _on_failed(self, message: str):
+        self._append_message("assistant", f"Unable to complete the request: {message}")
+        self._finish_request(error=True)
+
+    def _finish_request(self, error=False):
+        self.busy = False
+        self.send_btn.setEnabled(True)
+        self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
+        self._refresh_conversations()
+        self.prompt.setFocus()
+
+def run_pyside6():
+    """Start the PySide6 UI without changing the legacy Tkinter entry point yet."""
+    app = QApplication.instance() or QApplication([])
+    app.setApplicationName("VICE")
+    window = ViceWindow()
+    window.show()
+    return app.exec()
