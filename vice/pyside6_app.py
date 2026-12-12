@@ -461,8 +461,9 @@ class ViceWindow(QMainWindow):
         self.model_box.addItems(values or [current])
         self.model_box.setCurrentText(current)
         self.model_box.blockSignals(False)
-        self.model_box.setEnabled(True)
-        self.status_label.setText("●  LOCAL CORE • READY")
+        self.model_box.setEnabled(bool(self.model_box.count()) and not self.busy)
+        if not self.busy:
+            self.status_label.setText("●  LOCAL CORE • READY")
 
     @Slot(str)
     def _on_models_failed(self, message):
@@ -471,8 +472,9 @@ class ViceWindow(QMainWindow):
         self.model_box.clear()
         self.model_box.addItem(self.client.model)
         self.model_box.blockSignals(False)
-        self.model_box.setEnabled(True)
-        self.status_label.setText("●  OLLAMA UNAVAILABLE")
+        self.model_box.setEnabled(not self.busy)
+        if not self.busy:
+            self.status_label.setText("●  OLLAMA UNAVAILABLE")
         logger.warning("Could not query local Ollama models: %s", message)
 
     def _model_selected(self, model: str):
@@ -637,13 +639,27 @@ class ViceWindow(QMainWindow):
         self.status_label.setText("●  GENERATING LOCALLY")
         self.orb.set_active(True)
         self.orb_status.setText("Thinking • local model active")
-        database.add_message("user", text, self.conversation_id)
+        try:
+            database.add_message("user", text, self.conversation_id)
+        except Exception as exc:
+            logger.exception("Could not save the user's message")
+            self._append_message("user", text)
+            self._append_message("assistant", f"Unable to save this message locally: {exc}")
+            self._finish_request(error=True)
+            return
         self._append_message("user", text)
         self._append_message("assistant", "")
-        history = database.recent_messages(30, self.conversation_id)
-        mode = self.mode_box.currentText().lower()
-        think = should_use_think(text, mode)
-        selected = select_model_for_request(text, self.config, self.client, mode=mode)
+        try:
+            history = database.recent_messages(30, self.conversation_id)
+            mode = self.mode_box.currentText().lower()
+            think = should_use_think(text, mode)
+            selected = select_model_for_request(text, self.config, self.client, mode=mode)
+        except Exception as exc:
+            logger.exception("Could not prepare the local chat request")
+            self._visible_messages[-1]["content"] = f"Unable to prepare the request: {exc}"
+            self._render_transcript()
+            self._finish_request(error=True)
+            return
         self.client.model = selected
         if self.model_box.findText(selected) < 0:
             self.model_box.addItem(selected)
@@ -663,7 +679,11 @@ class ViceWindow(QMainWindow):
         self.mode_box.setEnabled(False)
         self.stop_btn.setVisible(True)
         self.stop_btn.setEnabled(True)
-        self.pool.start(task)
+        try:
+            self.pool.start(task)
+        except Exception as exc:
+            logger.exception("Could not start the local chat worker")
+            self._on_failed(f"Could not start the local chat worker: {exc}")
 
     def _stop_generation(self):
         task = self._active_chat_task
@@ -682,9 +702,22 @@ class ViceWindow(QMainWindow):
 
     @Slot(str)
     def _on_finished(self, answer: str):
-        database.add_message("assistant", answer, self.conversation_id)
+        answer = str(answer or "")
+        if not answer.strip():
+            answer = "The local model returned an empty response. Please try again."
         if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
             self._visible_messages[-1]["content"] = answer
+        try:
+            database.add_message("assistant", answer, self.conversation_id)
+        except Exception as exc:
+            logger.exception("Could not persist the assistant response")
+            if self._visible_messages and self._visible_messages[-1].get("role") == "assistant":
+                self._visible_messages[-1]["content"] += (
+                    f"\n\n*This response could not be saved to conversation history: {exc}*"
+                )
+            self._render_transcript()
+            self._finish_request(error=True)
+            return
         self._render_transcript()
         self._finish_request()
 
@@ -919,7 +952,10 @@ class ViceWindow(QMainWindow):
         self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
         self.orb.set_active(False)
         self.orb_status.setText("Standing by • Type a message" if not error else "Request failed • Check local model status")
-        self._refresh_conversations()
+        try:
+            self._refresh_conversations()
+        except Exception:
+            logger.exception("Could not refresh the conversation list after generation")
         self.prompt.setFocus()
 
 def run_pyside6():
