@@ -129,6 +129,7 @@ class RuntimeDetectionTests(unittest.TestCase):
     def test_cpu_detector_opens_stream_resamples_and_triggers_exact_keyword(self):
         import sys
         import threading
+        from contextlib import ExitStack
         from types import ModuleType
         from unittest.mock import patch
         from vice import voice
@@ -171,10 +172,10 @@ class RuntimeDetectionTests(unittest.TestCase):
             fake_numpy.frombuffer = lambda _data, dtype=None: FakeSamples()
 
             class FakeKeywordStream:
-                def accept_waveform(self, sample_rate, samples):
-                    self.sample_rate = sample_rate
                 def __init__(self):
                     self.sample_rate = None
+                def accept_waveform(self, sample_rate, _samples):
+                    self.sample_rate = sample_rate
 
             class FakeSpotter:
                 def create_stream(self):
@@ -190,15 +191,17 @@ class RuntimeDetectionTests(unittest.TestCase):
             fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
 
             fake_audio = ModuleType("sounddevice")
-            devices = [
-                {"name": "Fake microphone", "max_input_channels": 1,
-                 "default_samplerate": 48000.0, "hostapi": 0}
-            ]
-            fake_audio.query_devices = lambda device=None, kind=None: (
-                {"name": "Fake microphone", "max_input_channels": 1,
-                 "default_samplerate": 48000.0, "hostapi": 0}
-                if kind == "input" else devices if device is None else devices[int(device)]
-            )
+            devices = [{
+                "name": "Fake microphone",
+                "max_input_channels": 1,
+                "default_samplerate": 48000.0,
+                "hostapi": 0,
+            }]
+            def query_devices(device=None, kind=None):
+                if kind == "input":
+                    return dict(devices[0])
+                return devices if device is None else devices[int(device)]
+            fake_audio.query_devices = query_devices
             fake_audio.query_hostapis = lambda _index: {"name": "Windows WASAPI"}
             def raw_input_stream(**kwargs):
                 opened.update(kwargs)
@@ -210,16 +213,22 @@ class RuntimeDetectionTests(unittest.TestCase):
                 input_device="0",
                 keyword_model_path=str(model),
             )
-            with patch.dict(sys.modules, {
-                "numpy": fake_numpy,
-                "sherpa_onnx": fake_sherpa,
-                "sounddevice": fake_audio,
-            }), patch.object(voice, "resolve_input_device", return_value=0), \\
-                 patch.object(voice, "_select_capture_sample_rate", return_value=48000), \\
-                 patch.object(voice, "_ResampledInputStream", FakeResampledStream), \\
-                 patch.object(voice, "_read_audio_frames",
-                              side_effect=lambda stream, count, **_kwargs: stream.read(count)), \\
-                 patch("vice.core_audio.register_capture_device_notifications", return_value=None):
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(sys.modules, {
+                    "numpy": fake_numpy,
+                    "sherpa_onnx": fake_sherpa,
+                    "sounddevice": fake_audio,
+                }))
+                stack.enter_context(patch.object(voice, "resolve_input_device", return_value=0))
+                stack.enter_context(patch.object(voice, "_select_capture_sample_rate", return_value=48000))
+                stack.enter_context(patch.object(voice, "_ResampledInputStream", FakeResampledStream))
+                stack.enter_context(patch.object(
+                    voice, "_read_audio_frames",
+                    side_effect=lambda stream, count, **_kwargs: stream.read(count),
+                ))
+                stack.enter_context(patch(
+                    "vice.core_audio.register_capture_device_notifications", return_value=None
+                ))
                 listener.start(
                     woke.set,
                     on_error=errors.append,
