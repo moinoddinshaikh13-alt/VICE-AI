@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice import database
-from vice.backup import restore_backup, _validate_backup_database
+from vice.backup import create_backup, restore_backup, _validate_backup_database
 
 
 class BackupRestoreTests(unittest.TestCase):
@@ -71,6 +71,27 @@ class BackupRestoreTests(unittest.TestCase):
             db.commit()
         with self.assertRaisesRegex(ValueError, "unknown tables"):
             _validate_backup_database(self.db)
+
+    def test_create_backup_publishes_only_a_valid_archive(self):
+        target = self.base / "created-backup.zip"
+        result = create_backup(target)
+        self.assertEqual(result, target)
+        self.assertTrue(target.is_file())
+        with zipfile.ZipFile(target, "r") as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(set(archive.namelist()), {"vice.db", "config.json", "backup.json"})
+            metadata = json.loads(archive.read("backup.json").decode("utf-8"))
+            self.assertEqual(metadata["format"], "vice-backup-v1")
+            database_copy = self.base / "verified-copy.db"
+            database_copy.write_bytes(archive.read("vice.db"))
+        _validate_backup_database(database_copy)
+
+    def test_create_backup_never_overwrites_existing_destination(self):
+        target = self.base / "existing-backup.zip"
+        target.write_bytes(b"keep existing bytes")
+        with self.assertRaises(FileExistsError):
+            create_backup(target)
+        self.assertEqual(target.read_bytes(), b"keep existing bytes")
 
     def test_restore_creates_pre_restore_backup_and_replaces_messages(self):
         target = self.base / "restore.zip"
