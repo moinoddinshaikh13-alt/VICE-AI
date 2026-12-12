@@ -6,7 +6,7 @@ PySide6 desktop extra is not installed.
 import importlib.util
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HAS_QT = importlib.util.find_spec("PySide6") is not None
 if HAS_QT:
