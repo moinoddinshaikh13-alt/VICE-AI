@@ -312,8 +312,15 @@ class WakeWordListener:
         self._thread = threading.Thread(target=worker, name="VICE-WakeWord", daemon=True)
         self._thread.start()
 
-    def stop(self):
+    @property
+    def is_alive(self):
+        """Whether the capture worker still owns (or is releasing) its audio stream."""
+        return bool(self._thread and self._thread.is_alive())
+
+    def stop(self, *, wait=False, timeout=3):
+        """Request capture shutdown without blocking Tk unless a caller opts in."""
         self._stop.set()
-        if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=3)
+        if wait and self._thread and self._thread.is_alive():
+            if threading.current_thread() is not self._thread:
+                self._thread.join(timeout=max(0.0, float(timeout)))
         self.listening = False
