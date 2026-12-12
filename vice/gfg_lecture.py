@@ -258,6 +258,7 @@ class GFGLectureAudioSession:
         self.consent_check = consent_check
         self._last_consent_check = 0.0
         self.capture = None
+        self.capture_started = False
         self.segments = []
         self._last_drop_count = 0
         self._previous_prompt = ""
@@ -298,6 +299,7 @@ class GFGLectureAudioSession:
         try:
             self.capture = self._new_capture()
             self.capture.start()
+            self.capture_started = True
             return True
         except Exception as exc:
             self.workflow.require_user_action(f"Lecture audio capture could not start: {exc}")
@@ -328,6 +330,7 @@ class GFGLectureAudioSession:
                 candidate = self._new_capture()
                 candidate.start()
                 self.capture = candidate
+                self.capture_started = True
                 self.workflow.recovery_succeeded(
                     "A new WASAPI loopback recorder opened and passed its startup check."
                 )
@@ -467,7 +470,7 @@ class GFGLectureAudioSession:
         self.workflow.begin_notes_processing()
         notes = build_study_notes(
             self.workflow, self.segments,
-            audio_capture_used=self.workflow.audio_capture_authorized,
+            audio_capture_used=self.capture_started,
         )
         root = Path(output_dir) if output_dir else self._default_output_dir()
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
