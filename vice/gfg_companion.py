@@ -195,12 +195,12 @@ class GFGClassWorkflow:
         host = (parsed.hostname or "").lower().rstrip(".")
         if parsed.scheme != "https" or not (
             host == "geeksforgeeks.org" or host.endswith(".geeksforgeeks.org")
-        ):
-            raise GFGWorkflowError("The class page URL must be an HTTPS GeeksforGeeks URL.")
+        ) or parsed.username or parsed.password or parsed.port not in (None, 443):
+            raise GFGWorkflowError("The class page URL must be a clean HTTPS GeeksforGeeks URL.")
         path = parsed.path or "/"
         if len(path) > 500 or re.search(r"(?i)(password|passwd|token|secret|sessionid|auth)", path):
             raise GFGWorkflowError("The class page path contains a sensitive-looking segment.")
-        self.class_url = f"https://{parsed.netloc}{path}"
+        self.class_url = f"https://{host}{path}"
         self._record("class_page_verified", "Verified GFG class page path saved without query or fragment.")
         return self.class_url
 
@@ -427,4 +427,6 @@ class GFGClassWorkflow:
             db.execute("UPDATE task_runs SET status='running',updated_at=? WHERE id=? AND source='gfg_class'",
                        (datetime.now(timezone.utc).isoformat(), int(run_id)))
         session._record("resumed", f"Resumed from {state}.")
+        if class_url:
+            session.record_class_url(class_url)
         return session
