@@ -798,7 +798,9 @@ class BrowserAutomation:
           const playerCompleted = videos.some(v => v.ended);
           const room = Array.from(document.querySelectorAll(
             '[class*="classroom" i], [id*="classroom" i], [data-testid*="classroom" i], ' +
-            '[class*="meeting" i], [id*="meeting" i], video, iframe'
+            '[class*="meeting" i], [id*="meeting" i], video, ' +
+            'iframe[title*="class" i], iframe[title*="live" i], ' +
+            'iframe[src*="class" i], iframe[src*="live" i], iframe[src*="meeting" i]'
           )).some(visible);
           const controls = Array.from(document.querySelectorAll(
             'button, a, [role="button"], input[type="button"], input[type="submit"]'
