@@ -4,6 +4,7 @@ from unittest.mock import patch
 from vice.apps import (
     _command_executable, _is_safe_app_label, _is_safe_registered_app, _parse_app_path_entry,
     _parse_display_icon, _parse_steam_library_paths, _parse_steam_app_manifest,
+    _resolve_ea_game_executable, _discover_ea_games,
 )
 
 
@@ -190,6 +191,81 @@ class RegistryApplicationDiscoveryTests(unittest.TestCase):
         startfile.assert_not_called()
         popen.assert_called_once()
         self.assertEqual(result, "process")
+
+
+    def test_resolves_fc26_only_from_registered_install_directory(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            install = Path(directory) / "EA SPORTS FC 26"
+            install.mkdir()
+            executable = install / "FC26.exe"
+            executable.write_bytes(b"test executable")
+            self.assertEqual(
+                _resolve_ea_game_executable("EA SPORTS FC 26", str(install)),
+                str(executable.resolve()),
+            )
+
+    def test_ea_game_discovery_rejects_unknown_names_and_missing_executable(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            install = Path(directory)
+            (install / "setup.exe").write_bytes(b"not the game")
+            self.assertIsNone(_resolve_ea_game_executable("EA SPORTS FC 26", str(install)))
+            self.assertIsNone(_resolve_ea_game_executable("Unknown EA Game", str(install)))
+            self.assertIsNone(_resolve_ea_game_executable("EA SPORTS FC 26", ""))
+
+    def test_ea_registry_discovery_reads_install_dir_and_returns_verified_game_exe(self):
+        import tempfile
+        from pathlib import Path
+        import sys
+        import types
+        from unittest.mock import patch
+
+        class Key:
+            def __init__(self, kind):
+                self.kind = kind
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+
+        class FakeWinreg(types.SimpleNamespace):
+            HKEY_LOCAL_MACHINE = object()
+            KEY_READ = 1
+            KEY_WOW64_64KEY = 2
+            KEY_WOW64_32KEY = 4
+            def OpenKey(self, hive, path, *args):
+                if path == r"SOFTWARE\EA Sports":
+                    return Key("root")
+                if path == "EA SPORTS FC 26":
+                    return Key("game")
+                raise OSError("registry key not found")
+            def QueryInfoKey(self, key):
+                return (1, 0, 0)
+            def EnumKey(self, key, index):
+                return "EA SPORTS FC 26"
+            def QueryValueEx(self, key, name):
+                if key.kind == "game" and name == "Install Dir":
+                    return (self.install_dir, 1)
+                raise OSError("value not found")
+            def CloseKey(self, key):
+                return None
+
+        with tempfile.TemporaryDirectory() as directory:
+            install = Path(directory) / "EA SPORTS FC 26"
+            install.mkdir()
+            (install / "FC26.exe").write_bytes(b"test executable")
+            registry = FakeWinreg()
+            registry.install_dir = str(install)
+            with patch.dict(sys.modules, {"winreg": registry}), patch(
+                "vice.apps.sys.platform", "win32"
+            ):
+                found = _discover_ea_games()
+        self.assertEqual(found, {"ea sports fc 26": [str((install / "FC26.exe").resolve())]})
 
 
 if __name__ == "__main__":
