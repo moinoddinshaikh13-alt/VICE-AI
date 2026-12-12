@@ -471,6 +471,14 @@ def run_scheduled_class(
             consent_check=current_audio_consent,
         )
         lecture.start()
+        audio_failure_notified = False
+        if lecture.capture_error:
+            _notify(
+                notify,
+                "VICE joined the GFG class, but loopback audio capture failed. "
+                "Attendance monitoring will continue without further lecture audio.",
+            )
+            audio_failure_notified = True
         if workflow.state in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE"}:
             workflow.begin_monitoring()
 
@@ -484,6 +492,13 @@ def run_scheduled_class(
         while monotonic() - session_started < max_minutes * 60:
             if lecture.capture is not None:
                 lecture.process_next(timeout=1.0)
+                if lecture.capture_error and not audio_failure_notified:
+                    _notify(
+                        notify,
+                        "VICE lost GFG loopback audio after three recovery attempts. "
+                        "Attendance monitoring will continue; the transcript may be incomplete.",
+                    )
+                    audio_failure_notified = True
             else:
                 wait_until_inspection = max(0.0, next_inspection - monotonic())
                 if wait_until_inspection:
@@ -555,7 +570,17 @@ def run_scheduled_class(
         )
         pdf_path = str(result["pdf_path"])
         audio_used = bool(lecture.capture_started)
-        if audio_used and lecture.segments:
+        if lecture.capture_error and audio_used and lecture.segments:
+            completion_message = (
+                f"Partial timestamped lecture notes are ready; loopback capture stopped after a device error. "
+                f"Review the PDF for the transcript boundary: {result['pdf_path'].name}"
+            )
+        elif lecture.capture_error:
+            completion_message = (
+                f"Attendance completed, but loopback audio capture failed; no lecture transcript was captured. "
+                f"Session report: {result['pdf_path'].name}"
+            )
+        elif audio_used and lecture.segments:
             completion_message = (
                 f"Timestamped lecture notes are ready: {result['pdf_path'].name}"
             )
@@ -579,6 +604,7 @@ def run_scheduled_class(
             "markdown_path": str(result["markdown_path"]),
             "pdf_path": pdf_path,
             "audio_capture_used": audio_used,
+            "audio_capture_error": lecture.capture_error or None,
             "transcript_segments": len(lecture.segments),
             "notification_delivered": notification_delivered,
             "automatic_join": True,
