@@ -343,7 +343,7 @@ def _silero_vad_model_path():
 def _capture_speech_frames_silero(
     stream, *, vad_model_path, sample_rate=16000, frame_ms=30,
     max_seconds=30, silence_seconds=0.85, start_timeout_seconds=8,
-    speech_threshold=180, device_changed=None,
+    speech_threshold=180, device_changed=None, cancel_event=None,
 ):
     """Capture one utterance using Sherpa-ONNX Silero VAD with an RMS safety trigger."""
     from array import array
@@ -395,7 +395,8 @@ def _capture_speech_frames_silero(
 
     try:
         for frame_index in range(start_limit + speech_limit):
-            if device_changed is not None and device_changed.is_set():
+            if ((device_changed is not None and device_changed.is_set())
+                    or (cancel_event is not None and cancel_event.is_set())):
                 break
             data, _overflowed = stream.read(frame_samples)
             raw = bytes(data)
@@ -470,7 +471,7 @@ def _capture_speech_frames_silero(
 def _capture_speech_frames(
     stream, *, sample_rate=16000, frame_ms=30, max_seconds=30,
     silence_seconds=0.85, start_timeout_seconds=8, speech_threshold=180,
-    device_changed=None, vad_model_path=None,
+    device_changed=None, vad_model_path=None, cancel_event=None,
 ):
     """Prefer Silero VAD when installed; preserve adaptive RMS as a safe fallback."""
     model_path = Path(vad_model_path) if vad_model_path else _silero_vad_model_path()
@@ -483,6 +484,7 @@ def _capture_speech_frames(
                 start_timeout_seconds=start_timeout_seconds,
                 speech_threshold=speech_threshold,
                 device_changed=device_changed,
+                cancel_event=cancel_event,
             )
         except _SileroVADUnavailable as exc:
             logger.warning("Silero VAD unavailable; using adaptive RMS capture: %s", exc)
@@ -491,13 +493,14 @@ def _capture_speech_frames(
         max_seconds=max_seconds, silence_seconds=silence_seconds,
         start_timeout_seconds=start_timeout_seconds,
         speech_threshold=speech_threshold, device_changed=device_changed,
+        cancel_event=cancel_event,
     )
 
 
 def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
                             max_seconds=30, silence_seconds=0.85,
                             start_timeout_seconds=8, speech_threshold=180,
-                            device_changed=None):
+                            device_changed=None, cancel_event=None):
     """Collect microphone frames until speech ends, with pre-roll and bounded limits.
 
     This lightweight local VAD uses adaptive RMS energy so capture length follows
@@ -521,7 +524,8 @@ def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
     speech_samples = 0
 
     for frame_index in range(start_limit + speech_limit):
-        if device_changed is not None and device_changed.is_set():
+        if ((device_changed is not None and device_changed.is_set())
+                or (cancel_event is not None and cancel_event.is_set())):
             break
         data, _overflowed = stream.read(frame_samples)
         raw = bytes(data)
@@ -697,7 +701,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 model_size: str = "small", device: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
-                start_timeout_seconds: float = 8, input_device=None) -> str:
+                start_timeout_seconds: float = 8, input_device=None, cancel_event=None) -> str:
     """Capture until speech ends (or a safety limit), then route to local ASR providers."""
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
@@ -727,6 +731,8 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
         try:
             audio = None
             for attempt in range(4):
+                if cancel_event is not None and cancel_event.is_set():
+                    return ""
                 device_changed.clear()
                 try:
                     selected_input = resolve_input_device(sd, input_device)
@@ -752,6 +758,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 start_timeout_seconds=start_timeout_seconds,
                                 device_changed=device_changed,
                                 vad_model_path=_silero_vad_model_path(),
+                                cancel_event=cancel_event,
                             )
                         else:
                             stream = _ResampledInputStream(
@@ -763,6 +770,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 start_timeout_seconds=start_timeout_seconds,
                                 device_changed=device_changed,
                                 vad_model_path=_silero_vad_model_path(),
+                                cancel_event=cancel_event,
                             )
                 except Exception:
                     # Some drivers terminate read() before the Core Audio
@@ -773,6 +781,8 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                         if device_changed.is_set():
                             continue
                     raise
+                if cancel_event is not None and cancel_event.is_set():
+                    return ""
                 if device_changed.is_set():
                     if attempt < 3:
                         continue
