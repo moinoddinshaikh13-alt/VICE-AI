@@ -25,6 +25,28 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertIn("Never propose shell commands", system)
         self.assertIn("never executes a model-supplied shell command", system)
 
+    def test_planner_ignores_untrusted_extra_top_level_metadata(self):
+        payload = {
+            "kind": "chat",
+            "steps": [],
+            "explanation": "",
+            "analysis": "ignored metadata must never become an action",
+            "tool_calls": [{"operation": "desktop_type_text", "target": "unsafe"}],
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("hello")
+        self.assertEqual(result.kind, "chat")
+        self.assertEqual(result.steps, ())
+
+    def test_planner_rejects_missing_required_top_level_fields(self):
+        client = FakeClient({"kind": "chat", "steps": []})
+        with self.assertRaisesRegex(ValueError, "omitted required"):
+            NaturalLanguageTaskPlanner(client).interpret("hello")
+
+    def test_planner_rejects_non_object_model_response(self):
+        client = FakeClient(["chat", []])
+        with self.assertRaisesRegex(ValueError, "malformed"):
+            NaturalLanguageTaskPlanner(client).interpret("hello")
+
     def test_simple_conversation_skips_action_planner(self):
         self.assertFalse(looks_like_action_request("what is machine learning"))
         self.assertFalse(looks_like_action_request("explain how to open Notepad"))
