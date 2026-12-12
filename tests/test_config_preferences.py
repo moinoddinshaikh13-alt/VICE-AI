@@ -61,5 +61,43 @@ class ConfigPreferenceTests(unittest.TestCase):
             config.save_config_updates({})
 
 
+    def test_legacy_documents_only_default_expands_to_existing_user_known_folders(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            folders = {name: base / name.title() for name in ("documents", "desktop", "downloads", "pictures")}
+            for folder in folders.values():
+                folder.mkdir()
+            path = base / "config.json"
+            path.write_text(json.dumps({
+                "search_roots": [str(folders["documents"])],
+                "model": "qwen3:4b",
+            }), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path), patch(
+                "pathlib.Path.home", return_value=base
+            ), patch(
+                "vice.windows_paths.get_known_folder_path",
+                side_effect=lambda name: folders[name],
+            ):
+                loaded = config.load_config()
+        self.assertEqual(
+            set(loaded["search_roots"]),
+            {str(folder.resolve()) for folder in folders.values()},
+        )
+
+    def test_custom_search_roots_are_not_broadened(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            custom = base / "private-project"
+            custom.mkdir()
+            path = base / "config.json"
+            path.write_text(json.dumps({"search_roots": [str(custom)]}), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path), patch(
+                "vice.windows_paths.get_known_folder_path"
+            ) as known_folder:
+                loaded = config.load_config()
+        self.assertEqual(loaded["search_roots"], [str(custom)])
+        known_folder.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
