@@ -146,7 +146,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.addCleanup(window.close)
         window._visible_messages = [
             {"role": "user", "content": "# Do not render this as a heading <script>alert(1)</script>"},
-            {"role": "assistant", "content": "# Answer\\n\\n- first item\\n- second item\\n\\n<script>alert('x')</script>"},
+            {"role": "assistant", "content": "# Answer\n\n- first item\n- second item\n\n<script>alert('x')</script>"},
         ]
         window._render_transcript()
         rendered = window.transcript.document().toHtml()
