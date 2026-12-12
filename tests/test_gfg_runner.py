@@ -264,6 +264,26 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         self.assertEqual(companion.reopen_class_url.call_count, 2)
 
 
+
+    def test_audio_opt_in_requires_ready_local_asr_before_opening_class(self):
+        companion = FakeCompanion()
+        companion.open_dashboard = Mock()
+        config = dict(
+            self.config,
+            gfg_class_audio_permitted=True,
+            gfg_class_audio_opted_in=True,
+            gfg_asr_engine="auto",
+        )
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
+             patch("vice.gfg_runner.find_spec", return_value=object()), \
+             patch("vice.gfg_runner._asr_engine_ready", return_value=(False, {})):
+            result = run_scheduled_class(
+                4, config=config, browser_companion=companion, notify=Mock()
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        companion.open_dashboard.assert_not_called()
+        companion.join_scheduled_class.assert_not_called()
+
     def test_disabled_windows_notifications_are_not_bypassed_by_runner(self):
         companion = FakeCompanion()
         companion.open_dashboard = Mock()
