@@ -2134,6 +2134,9 @@ class ViceApp:
                 wake_enabled=self.wake_enabled,
                 wake_listener_alive=bool(listener and listener.is_alive),
                 wake_listener_listening=bool(listener and listener.listening),
+                wake_word_stopping=bool(
+                    listener and listener.is_alive and listener.stop_requested
+                ),
                 push_to_talk_active=self.listening and self._capture_audio_ready,
                 push_to_talk_starting=self.listening and not self._capture_audio_ready,
                 emergency_stopped=self.broker.emergency_stopped,
