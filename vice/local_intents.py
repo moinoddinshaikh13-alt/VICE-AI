@@ -26,7 +26,12 @@ _RULES = (
     ("network", re.compile(
         r"\b(?:show|list|check)\b.*\b(?:network|adapters?|interfaces?)\b"
         r"|\b(?:network|adapters?|interfaces?)\b.*\b(?:status|show|list|check)\b", re.I)),
-    ("windows", re.compile(r"\b(?:open windows|currently open windows|window list|show open windows)\b", re.I)),
+    # "open windows settings" is an application-navigation request, not a
+    # request to enumerate windows. Avoid matching the generic "open windows".
+    ("windows", re.compile(
+        r"\b(?:currently open windows|window list|show open windows|list open windows)\b",
+        re.I
+    )),
     ("system", re.compile(
         r"\b(?:system info|system information|pc specs|computer specs|system status|"
         r"hardware information|hardware specs|show (?:my )?(?:pc|computer|system) details)\b", re.I)),
