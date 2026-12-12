@@ -91,6 +91,51 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.orb.minimumHeight(), 174)
         self.assertTrue(window.orb.timer if hasattr(window.orb, "timer") else window.orb._timer.isActive())
 
+    def test_conversation_search_filters_history_without_deleting_items(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        with patch("vice.pyside6_app.database.list_conversations", return_value=[
+            {"id": 7, "display_title": "Python notes"},
+            {"id": 8, "display_title": "Project planning"},
+        ]):
+            window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.conversation_search.setText("python")
+        self.assertFalse(window.conversation_list.item(0).isHidden())
+        self.assertTrue(window.conversation_list.item(1).isHidden())
+        self.assertEqual(window.conversation_list.count(), 2)
+
+    def test_rename_conversation_uses_existing_database_service(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.QInputDialog.getText", return_value=("Renamed chat", True)):
+            with patch("vice.pyside6_app.database.rename_conversation", return_value=True) as rename:
+                window._rename_conversation(7, "Old title")
+        rename.assert_called_once_with(7, "Renamed chat")
+
+    def test_delete_active_conversation_creates_a_fresh_chat(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.QMessageBox.question", return_value=__import__(
+            "PySide6.QtWidgets", fromlist=["QMessageBox"]
+        ).QMessageBox.StandardButton.Yes):
+            with patch("vice.pyside6_app.database.delete_conversation", return_value=True) as delete:
+                with patch("vice.pyside6_app.database.create_conversation", return_value=8) as create:
+                    window._delete_conversation(7)
+        delete.assert_called_once_with(7)
+        create.assert_called_once()
+        self.assertEqual(window.conversation_id, 8)
+
     def test_new_conversation_uses_existing_database_api(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
