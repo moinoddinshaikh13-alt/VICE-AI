@@ -429,6 +429,7 @@ def run_scheduled_class(
         session_started = monotonic()
         next_inspection = session_started
         end_evidence = None
+        missing_room_checks = 0
 
         while monotonic() - session_started < max_minutes * 60:
             if lecture.capture is not None:
@@ -450,18 +451,27 @@ def run_scheduled_class(
             try:
                 evidence = companion.inspect_session(schedule["class_title"])
             except Exception:
-                evidence = {}
+                evidence = None
+                missing_room_checks += 1
+            else:
+                if _class_ended(evidence):
+                    end_evidence = evidence
+                    break
+                if _joined_evidence(evidence):
+                    missing_room_checks = 0
+                else:
+                    missing_room_checks += 1
 
-            if _class_ended(evidence):
-                end_evidence = evidence
-                break
-            if not _joined_evidence(evidence):
+            # One missing DOM snapshot or transient browser exception is not
+            # enough to reload a live class. Recover after two consecutive misses.
+            if missing_room_checks >= 2:
                 if not _recover_browser(companion, workflow, schedule["class_title"], class_url):
                     return _needs_user_action(
                         schedule_id, workflow,
                         "VICE could not recover the same verified GFG classroom after three attempts.",
                         notify,
                     )
+                missing_room_checks = 0
 
         if end_evidence is None:
             return _needs_user_action(
