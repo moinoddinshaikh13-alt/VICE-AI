@@ -116,6 +116,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         }
         self.config = {
             "gfg_auto_join_enabled": True,
+            "windows_notifications_enabled": True,
             "gfg_class_audio_permitted": False,
             "gfg_class_audio_opted_in": False,
             "gfg_login_wait_seconds": 0,
