@@ -5276,6 +5276,14 @@ New in 0.19.0:
                         raise ValueError("Enable Windows scheduling first with /gfg wake on.")
                     if not getattr(self.browser, "_persistent", False):
                         raise ValueError("Enable the VICE-only sign-in profile first with /gfg session on, then sign in manually.")
+                    try:
+                        import winotify  # noqa: F401
+                        import reportlab  # noqa: F401
+                    except ImportError as exc:
+                        raise ValueError(
+                            "Install the optional PDF and notification dependencies first: "
+                            "run setup_voice_model.bat and install_notifications.bat."
+                        ) from exc
                     if not self.cfg.get("windows_notifications_enabled", False):
                         if not messagebox.askyesno(
                             "Enable VICE notifications",
@@ -5328,6 +5336,14 @@ New in 0.19.0:
             if action == "audio":
                 mode = value.lower()
                 if mode == "on":
+                    try:
+                        import soundcard  # noqa: F401
+                        import numpy  # noqa: F401
+                        import reportlab  # noqa: F401
+                    except ImportError as exc:
+                        raise ValueError(
+                            "Install loopback, NumPy and PDF dependencies first by running setup_voice_model.bat."
+                        ) from exc
                     if (self.cfg.get("gfg_class_audio_permitted", False)
                             and self.cfg.get("gfg_class_audio_opted_in", False)):
                         self._append("Vice", "GFG lecture audio processing is already enabled.")
