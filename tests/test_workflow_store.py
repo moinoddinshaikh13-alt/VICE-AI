@@ -61,7 +61,7 @@ class WorkflowStoreTests(unittest.TestCase):
         )
         result = get_workflow(run_id)
         self.assertGreater(step_id, 0)
-        self.assertEqual(result["steps"][0]["status"], "accepted_unverified")
+        self.assertEqual(result["steps"][0]["status"], "verification_failed")
         self.assertIn("not verified", result["steps"][0]["result"])
 
     def test_step_status_is_validated(self):
