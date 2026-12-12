@@ -114,7 +114,8 @@ class OllamaClient:
         except (KeyError, ValueError) as exc:
             raise OllamaError("Ollama returned an unexpected response.") from exc
 
-    def chat_stream(self, messages, system_prompt, on_chunk, think=False,\n                    cancel_event=None, on_response=None):
+    def chat_stream(self, messages, system_prompt, on_chunk, think=False,
+                    cancel_event=None, on_response=None):
         """Stream local Ollama output and continue safely when its token limit is reached.
 
         A disconnected or unterminated stream is never silently reported as a
@@ -129,7 +130,7 @@ class OllamaClient:
 
         def stopped_answer():
             notice = (
-                "\\n\\n[VICE: Generation stopped by you. "
+                "\n\n[VICE: Generation stopped by you. "
                 "The text above is a partial response.]"
             )
             on_chunk(notice)
