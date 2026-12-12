@@ -1,0 +1,36 @@
+# PySide6 desktop UI migration
+
+## Decision
+
+PySide6 is the desktop presentation layer for VICE. Electron is not part of this migration. The Python backend remains authoritative: Ollama, SQLite, voice/ASR, wake-word, PolicyBroker, Windows controls, scheduler, browser workflows, notifications, diagnostics and Android pairing are not being rewritten.
+
+## Safety and compatibility rules
+
+- Work only on `feature/pyside6-desktop-ui`; do not merge to `main` without explicit approval.
+- Keep the current Tkinter application available as a rollback path until PySide6 reaches feature parity and passes target-device acceptance.
+- Do not initialize two competing VICE runtimes or open two independent database-maintenance flows.
+- UI work must call existing service APIs. Never reimplement permission checks or bypass PolicyBroker.
+- All blocking model, audio, discovery and system operations must run off the Qt GUI thread and report results through Qt signals.
+- A control must either invoke a real backend operation or be visibly unavailable; no simulated success.
+- Preserve config format, database schema, conversation history, local model selection, voice models and existing user data.
+
+## Implemented first slice
+
+- Optional PySide6 desktop dependency in `desktop-requirements.txt`.
+- New `vice/pyside6_app.py` presentation module.
+- Three-column workspace shell with conversation history, local model selector, Auto/Quick/Think selection, streamed local Ollama chat, and the existing SQLite conversation store.
+- Qt worker-pool execution for model generation so streaming does not freeze the UI.
+- Initial offscreen contract tests in `tests/test_pyside6_ui.py`.
+
+## Remaining migration slices
+
+1. Extract an application/service runtime from the Tkinter-bound `ViceApp` lifecycle without changing backend semantics.
+2. Connect voice controls, wake-word state, TTS, dictation and device selection to existing voice services.
+3. Connect application discovery, launch, window controls and filesystem actions through the existing planner, PolicyBroker and worker.
+4. Connect reminders, saved workflows, GFG schedule, browser workflows, approvals and emergency stop.
+5. Connect diagnostics, system monitoring, privacy/security settings, backups, memory, notifications and Android pairing.
+6. Add responsive layouts, keyboard accessibility, empty/loading/error states, polished rich-text rendering and persisted UI preferences.
+7. Add Windows CI smoke coverage, clean-install packaging, target HP Victus acceptance and feature-parity regression checks.
+8. Switch the default launcher only after parity and acceptance; retain a documented rollback route during the release candidate.
+
+The current slice is not feature parity and must not be presented as a complete VICE UI. The legacy Tkinter entry point remains the default until the later cutover gate is satisfied.
