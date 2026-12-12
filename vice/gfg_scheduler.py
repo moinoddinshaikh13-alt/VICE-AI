@@ -9,6 +9,18 @@ from datetime import datetime, timezone
 from . import database
 
 
+_ALLOWED_TRANSITIONS = {
+    "scheduled": {"due", "preparing", "failed", "cancelled"},
+    "due": {"preparing", "needs_user_action", "failed", "cancelled"},
+    "preparing": {"class_found", "needs_user_action", "failed", "cancelled"},
+    "needs_user_action": {"preparing", "failed", "cancelled"},
+    "class_found": {"completed", "failed", "cancelled"},
+    "failed": {"preparing", "cancelled"},
+    "completed": set(),
+    "cancelled": set(),
+}
+
+
 class DuplicateGFGSchedule(ValueError):
     """A class with the same course, title and instant is already scheduled."""
 
@@ -145,6 +157,17 @@ def set_gfg_schedule_state(schedule_id, state, *, workflow_run_id=None):
         raise ValueError("Invalid GFG schedule state.")
     now = datetime.now(timezone.utc).isoformat()
     with database._db() as db:
+        current = db.execute(
+            "SELECT status FROM gfg_class_schedules WHERE id=?",
+            (int(schedule_id),),
+        ).fetchone()
+        if current is None:
+            return False
+        current_state = str(current[0])
+        if state != current_state and state not in _ALLOWED_TRANSITIONS.get(current_state, set()):
+            raise ValueError(
+                f"Invalid GFG schedule transition: {current_state} -> {state}."
+            )
         if workflow_run_id is None:
             cursor = db.execute(
                 "UPDATE gfg_class_schedules SET status=?,updated_at=? WHERE id=?",
