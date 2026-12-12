@@ -96,11 +96,14 @@ class PairingServerIntegrationTests(unittest.TestCase):
                                         {"Content-Type": "application/json"})
             return self.request("POST", "/v1/chat", body, headers)
 
+        from types import SimpleNamespace
+        clock_values = iter([10.0, 12.0, 14.0])
+        fake_clock = SimpleNamespace(monotonic=lambda: next(clock_values))
         with patch("vice.pairing_server.load_config", return_value=config), \\
              patch("vice.pairing_server.OllamaClient", FakeClient), \\
              patch("vice.pairing_server.select_model_for_request", return_value="local"), \\
              patch("vice.pairing_server.search_memories", return_value=[]), \\
-             patch("vice.pairing_server.time.monotonic", side_effect=[10.0, 12.0, 14.0]):
+             patch("vice.pairing_server.time", fake_clock):
             status, first_reply = send_chat(first_id, first_token, "phone one secret context")
             self.assertEqual(status, 200)
             status, second_reply = send_chat(second_id, second_token, "phone two separate context")
