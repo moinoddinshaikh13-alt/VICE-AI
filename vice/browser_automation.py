@@ -173,6 +173,17 @@ class BrowserAutomation:
             except Exception:
                 pass
 
+    def _browser_launch_args(self):
+        args = [
+            "--disable-quic",
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        ]
+        if self._gfg_mode:
+            # Chromium automatically denies every permission request, including
+            # camera/microphone prompts originating in cross-origin class frames.
+            args.append("--deny-permission-prompts")
+        return args
+
     def _ensure_browser(self):
         self._assert_owner()
         self._check_cancelled()
@@ -192,14 +203,7 @@ class BrowserAutomation:
         chromium = self._playwright.chromium
         self._network_proxy = PinnedHTTPProxy()
         proxy = {"server": self._network_proxy.start(), "bypass": ""}
-        browser_args = [
-            "--disable-quic",
-            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        ]
-        if self._gfg_mode:
-            # Chromium automatically denies every permission request, including
-            # camera/microphone prompts originating in cross-origin class frames.
-            browser_args.append("--deny-permission-prompts")
+        browser_args = self._browser_launch_args()
         try:
             if self._persistent:
                 self._profile_path.mkdir(parents=True, exist_ok=True)
