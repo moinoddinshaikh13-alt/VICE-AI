@@ -75,7 +75,10 @@ class FakeCompanion:
 
     def inspect_session(self, _title):
         if self.session_evidence:
-            return self.session_evidence.pop(0)
+            evidence = self.session_evidence.pop(0)
+            if isinstance(evidence, Exception):
+                raise evidence
+            return evidence
         return {"room_visible": True, "session_indicator": True}
 
 
@@ -177,6 +180,52 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         self.assertEqual(companion.open_dashboard.call_count, 2)
         notify.assert_called_once()
         self.assertEqual(clock[0], 10.0)
+
+
+    def _run_monitoring_evidence_sequence(self, evidence_sequence):
+        workflow = _workflow("MONITORING")
+        schedule = dict(self.schedule, status="class_found", workflow_run_id=5)
+        companion = FakeCompanion(session_evidence=evidence_sequence)
+        clock = [0.0]
+
+        def monotonic():
+            return clock[0]
+
+        def sleep(seconds):
+            clock[0] += float(seconds)
+
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state"), \
+             patch("vice.gfg_runner.prepare_scheduled_class") as prepare:
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow,
+                lecture_session_factory=FakeLectureSession,
+                notify=Mock(), sleep=sleep, monotonic=monotonic,
+            )
+        prepare.assert_not_called()
+        return result, companion, workflow
+
+    def test_one_transient_browser_inspection_failure_does_not_reload_live_class(self):
+        joined = {"room_visible": True, "session_indicator": True}
+        ended = {"session_ended": True}
+        result, companion, workflow = self._run_monitoring_evidence_sequence(
+            [joined, RuntimeError("temporary browser inspection failure"), joined, ended]
+        )
+        self.assertEqual(result["state"], "COMPLETED")
+        self.assertTrue(workflow.join_verified)
+        self.assertEqual(companion.reopen_class_url.call_count, 1)
+
+    def test_two_consecutive_browser_inspection_failures_trigger_bounded_recovery(self):
+        joined = {"room_visible": True, "session_indicator": True}
+        ended = {"session_ended": True}
+        result, companion, workflow = self._run_monitoring_evidence_sequence(
+            [joined, RuntimeError("first inspection failure"),
+             RuntimeError("second inspection failure"), joined, ended]
+        )
+        self.assertEqual(result["state"], "COMPLETED")
+        self.assertTrue(workflow.join_verified)
+        self.assertEqual(companion.reopen_class_url.call_count, 2)
 
     def test_auto_join_disabled_never_opens_browser(self):
         companion = FakeCompanion()
