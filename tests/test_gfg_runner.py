@@ -1,0 +1,222 @@
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from vice.gfg_companion import GFGClassWorkflow
+from vice.gfg_runner import run_scheduled_class
+
+
+class FakeLectureSession:
+    def __init__(self, workflow, **kwargs):
+        self.workflow = workflow
+        self.capture = None
+        self.segments = []
+
+    def start(self):
+        return self.workflow.authorize_audio_capture(
+            class_audio_permitted=False, user_opted_in=False
+        )
+
+    def process_next(self, timeout=1.0):
+        return None
+
+    def finalize(self, evidence, *, output_dir=None):
+        if not self.workflow.confirm_class_ended(evidence):
+            return None
+        self.workflow.begin_notes_processing()
+        self.workflow.mark_notes_generated("test notes")
+        self.workflow.mark_pdf_generated("notes.pdf")
+        return {
+            "markdown_path": Path("notes.md"),
+            "pdf_path": Path("notes.pdf"),
+        }
+
+    def stop_capture(self):
+        return None
+
+
+class FakeCompanion:
+    def __init__(self, *, persistent=True, privacy=None, session_evidence=None):
+        self.browser = Mock()
+        self.persistent = persistent
+        self.privacy = privacy or {
+            "camera_enabled": False, "microphone_muted": True,
+            "media_access_blocked": True,
+        }
+        self.session_evidence = list(session_evidence or [])
+        self.join_scheduled_class = Mock(return_value={"clicked": True, "label": "Join Class"})
+        self.reopen_class_url = Mock(return_value={"state": "PAGE_INSPECTED"})
+
+    def open_dashboard(self):
+        return {"state": "PAGE_INSPECTED", "persistent": self.persistent}
+
+    def open_my_courses(self):
+        return {"state": "PAGE_INSPECTED"}
+
+    def open_course(self, _course):
+        return {"state": "PAGE_INSPECTED"}
+
+    def inspect_scheduled_class(self, _title, _start):
+        return {"state": "CLASS_DETAILS_MATCHED"}
+
+    def current_class_url(self):
+        return "https://www.geeksforgeeks.org/classroom/123/"
+
+    def verify_privacy(self):
+        return dict(self.privacy)
+
+    def inspect_session(self, _title):
+        if self.session_evidence:
+            return self.session_evidence.pop(0)
+        return {"room_visible": True, "session_indicator": True}
+
+
+def _workflow(state):
+    workflow = GFGClassWorkflow(
+        5, "Python DSA", "Queues - Live Class",
+        "2026-12-15T18:00:00+05:30",
+        event_writer=lambda *_args: None,
+        finish_writer=lambda *_args: None,
+    )
+    path = [
+        "PREPARING", "BROWSER_OPENING", "AUTHENTICATION_CHECK",
+        "DASHBOARD_OPEN", "COURSE_FOUND", "CLASS_FOUND",
+    ]
+    for item in path:
+        workflow.transition(item, "test setup")
+    if state in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
+        workflow.transition("CLASS_OPENING", "test setup")
+        workflow.transition("JOINING", "test setup")
+        workflow.transition("PRIVACY_CHECK", "test setup")
+        workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        workflow.verify_joined({"room_visible": True, "session_indicator": True})
+        workflow.record_class_url("https://www.geeksforgeeks.org/classroom/123/?token=discard")
+        if state in {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
+            workflow.authorize_audio_capture(class_audio_permitted=True, user_opted_in=True)
+            if state in {"MONITORING", "RECOVERING"}:
+                workflow.begin_monitoring()
+            if state == "RECOVERING":
+                workflow.start_recovery("test recovery")
+    return workflow
+
+
+class GFGScheduledRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.schedule = {
+            "id": 4, "enabled": True, "status": "due",
+            "course_name": "Python DSA", "class_title": "Queues - Live Class",
+            "scheduled_start_utc": "2026-12-15T12:30:00+00:00",
+            "display_offset": "+0530", "workflow_run_id": None,
+        }
+        self.config = {
+            "gfg_auto_join_enabled": True,
+            "gfg_class_audio_permitted": False,
+            "gfg_class_audio_opted_in": False,
+            "gfg_login_wait_seconds": 0,
+            "gfg_monitor_interval_seconds": 30,
+            "gfg_max_session_minutes": 15,
+        }
+
+    def test_auto_join_disabled_never_opens_browser(self):
+        companion = FakeCompanion()
+        config = dict(self.config, gfg_auto_join_enabled=False)
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule):
+            result = run_scheduled_class(4, config=config, browser_companion=companion)
+        self.assertEqual(result["state"], "AUTO_JOIN_DISABLED")
+        companion.join_scheduled_class.assert_not_called()
+        companion.open_dashboard = Mock()
+        companion.open_dashboard.assert_not_called()
+
+    def test_nonpersistent_browser_profile_pauses_before_class_actions(self):
+        companion = FakeCompanion(persistent=False)
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state") as set_state:
+            result = run_scheduled_class(4, config=self.config, browser_companion=companion)
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        companion.join_scheduled_class.assert_not_called()
+        set_state.assert_called_once_with(4, "needs_user_action", workflow_run_id=None)
+
+    def test_full_class_lifecycle_joins_verifies_privacy_and_completes_notes(self):
+        companion = FakeCompanion(session_evidence=[
+            {"room_visible": True, "session_indicator": True, "join_control_gone": True},
+            {"class_ended_message": True, "session_ended": True},
+        ])
+        workflow = _workflow("CLASS_FOUND")
+        clock = [0.0]
+
+        def monotonic():
+            return clock[0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
+             patch("vice.gfg_runner.prepare_scheduled_class", return_value={
+                 "state": "CLASS_FOUND", "workflow_run_id": 5,
+             }), \
+             patch("vice.gfg_runner.set_gfg_schedule_state") as set_state, \
+             patch("vice.gfg_runner.GFGLectureAudioSession", FakeLectureSession):
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow,
+                notify=Mock(), sleep=sleep, monotonic=monotonic,
+            )
+        self.assertEqual(result["state"], "COMPLETED")
+        self.assertTrue(result["automatic_join"])
+        self.assertFalse(result["audio_capture_used"])
+        companion.join_scheduled_class.assert_called_once_with("Queues - Live Class")
+        set_state.assert_called_with(4, "completed", workflow_run_id=5)
+        self.assertEqual(workflow.state, "COMPLETED")
+
+    def test_resumed_verified_session_does_not_click_join_again(self):
+        schedule = dict(self.schedule, status="class_found", workflow_run_id=5)
+        companion = FakeCompanion(session_evidence=[
+            {"room_visible": True, "session_indicator": True, "join_control_gone": True},
+            {"class_ended_message": True, "session_ended": True},
+        ])
+        workflow = _workflow("MONITORING")
+        clock = [0.0]
+
+        def monotonic():
+            return clock[0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.prepare_scheduled_class") as prepare, \
+             patch("vice.gfg_runner.set_gfg_schedule_state") as set_state, \
+             patch("vice.gfg_runner.GFGLectureAudioSession", FakeLectureSession):
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow,
+                notify=Mock(), sleep=sleep, monotonic=monotonic,
+            )
+        self.assertEqual(result["state"], "COMPLETED")
+        companion.join_scheduled_class.assert_not_called()
+        companion.reopen_class_url.assert_called_once_with(workflow.class_url)
+        prepare.assert_not_called()
+        set_state.assert_called_with(4, "completed", workflow_run_id=5)
+
+    def test_privacy_failure_stops_before_attendance_is_verified(self):
+        companion = FakeCompanion(privacy={
+            "camera_enabled": True, "microphone_muted": True,
+        })
+        workflow = _workflow("CLASS_FOUND")
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
+             patch("vice.gfg_runner.prepare_scheduled_class", return_value={
+                 "state": "CLASS_FOUND", "workflow_run_id": 5,
+             }), \
+             patch("vice.gfg_runner.set_gfg_schedule_state") as set_state:
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
+        companion.inspect_session.assert_not_called() if isinstance(companion.inspect_session, Mock) else None
+        set_state.assert_called_with(4, "needs_user_action", workflow_run_id=5)
+
+
+if __name__ == "__main__":
+    unittest.main()
