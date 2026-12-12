@@ -25,6 +25,14 @@ class RuntimeCapabilityTests(unittest.TestCase):
         )
         self.assertIn("active capture stream is not currently confirmed", context)
 
+    def test_push_to_talk_startup_is_not_reported_as_confirmed_capture(self):
+        context = build_runtime_capability_context(
+            {}, push_to_talk_starting=True
+        )
+        self.assertIn("microphone stream is opening", context)
+        self.assertIn("audio frames are not yet confirmed", context)
+        self.assertNotIn("audio frames are arriving", context)
+
     def test_emergency_stop_reports_capture_shutdown_not_active_listening(self):
         context = build_runtime_capability_context(
             {}, push_to_talk_active=True, emergency_stopped=True
