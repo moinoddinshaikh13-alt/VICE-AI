@@ -55,7 +55,7 @@ class WorkflowStoreTests(unittest.TestCase):
     def test_shell_handoff_can_be_recorded_without_claiming_window_verification(self):
         run_id = begin_workflow("Open Recycle Bin")
         step_id = record_step(
-            run_id, "open_app", "recycle bin", "accepted_unverified",
+            run_id, "open_app", "recycle bin", "verification_failed",
             "Windows accepted the launch request; target window not verified.",
             "Please check the target window.",
         )
