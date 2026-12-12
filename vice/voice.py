@@ -1155,7 +1155,6 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
     modules = {}
     for label, module in (
         ("Faster-Whisper speech recognition", "faster_whisper"),
-        ("Vosk wake-word compatibility", "vosk"),
         ("Microphone audio input", "sounddevice"),
         ("NumPy audio processing", "numpy"),
         ("Local speech output", "pyttsx3"),
@@ -1174,32 +1173,15 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
             detail = "Installed."
         elif module == "piper":
             detail = "Optional: install piper-tts and a local voice model to enable neural voices."
-        elif module == "vosk":
-            detail = "Optional compatibility fallback for wake-word detection only; not a full-sentence ASR provider."
         elif module == "sherpa_onnx":
-            detail = "Sherpa-ONNX runtime for primary keyword spotting and optional Parakeet ASR; Vosk remains a wake-word fallback."
+            detail = "Sherpa-ONNX runtime for streaming CPU wake-word detection and optional Parakeet ASR."
         elif module == "pycaw":
             detail = "Direct Core Audio default endpoint lookup and device-change notifications; PortAudio WASAPI endpoint IDs are preferred for mapping."
         elif module == "faster_whisper":
             detail = "Missing package: faster-whisper. Install the ASR models or restore Faster-Whisper for full-sentence speech input."
         else:
             detail = f"Missing package: {module}. Run setup_voice_model.bat."
-        add(label, present, detail, required=module not in {"vosk", "piper", "sherpa_onnx"})
-
-    model = Path(model_path).expanduser()
-    # The official small-en-us-0.15 archive has compiled graph files, not
-    # graph/words.txt. Requiring words.txt incorrectly marks a valid model missing.
-    model_files = (
-        model / "am" / "final.mdl",
-        model / "conf" / "model.conf",
-        model / "graph" / "Gr.fst",
-        model / "graph" / "HCLr.fst",
-    )
-    model_ok = model.is_dir() and all(item.is_file() for item in model_files)
-    add("Vosk wake-word compatibility model", model_ok,
-        f"Compatibility model files found at {model}." if model_ok else
-        f"Optional Vosk wake-word fallback model is missing or incomplete at {model}; Sherpa KWS does not require it.",
-        required=False)
+        add(label, present, detail, required=module not in {"piper", "sherpa_onnx"})
 
     try:
         from .asr import get_asr_status
@@ -1247,21 +1229,20 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
     keyword_model_ok = False
     if keyword_model is not None:
         try:
-            from .wakeword import _sherpa_model_files
-            keyword_model_ok = keyword_model.is_dir() and all(
-                item.is_file() for item in _sherpa_model_files(keyword_model)
-            )
+            from .wakeword import _model_is_ready
+            keyword_model_ok = _model_is_ready(keyword_model)
         except Exception:
             keyword_model_ok = False
     sherpa_wake_ready = modules["sherpa_onnx"] and modules["numpy"] and keyword_model_ok
-    vosk_wake_ready = modules["vosk"] and model_ok
     if sherpa_wake_ready:
-        wake_detail = f"Sherpa-ONNX KWS is ready at {keyword_model}."
-    elif vosk_wake_ready:
-        wake_detail = "Sherpa KWS is unavailable; Vosk compatibility wake-word fallback is ready."
+        wake_detail = f"Sherpa-ONNX CPU keyword model and both VICE phrases are ready at {keyword_model}."
+    elif not modules["sherpa_onnx"]:
+        wake_detail = "Sherpa-ONNX is missing. Run setup_voice_model.bat to install the offline detector."
+    elif not keyword_model_ok:
+        wake_detail = f"The VICE keyword model is missing, incomplete, or missing a configured phrase at {keyword_model or '(not configured)'}. Run setup_voice_model.bat."
     else:
-        wake_detail = "Install the Sherpa KWS model or the Vosk model and runtime."
-    add("Wake-word detector", sherpa_wake_ready or vosk_wake_ready, wake_detail, required=False)
+        wake_detail = "NumPy audio processing is missing."
+    add("Wake-word detector", sherpa_wake_ready, wake_detail, required=False)
 
     if modules["sounddevice"]:
         try:
@@ -1301,7 +1282,7 @@ def inspect_voice_setup(model_path: str, input_device="default", keyword_model_p
             or asr_status.get("parakeet_ready", False)
         ),
         "speak": modules["pyttsx3"] or modules["piper"],
-        "wake_word": microphone_ok and (sherpa_wake_ready or vosk_wake_ready),
+        "wake_word": microphone_ok and sherpa_wake_ready,
     }
     all_ready = all(item["ready"] for item in checks if item.get("required", True))
     return {"checks": checks, **ready, "all_ready": all_ready}
