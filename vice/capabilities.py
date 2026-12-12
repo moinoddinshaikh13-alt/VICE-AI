@@ -6,11 +6,11 @@ import re
 
 _CAPABILITY_QUESTION = re.compile(
     r"\b(?:what can you do|what are your capabilities|what can vice do|"
-    r"what can i ask you to do|do you use (?:the )?microphone|"
-    r"are you using (?:the )?microphone|are you listening|"
+    r"what can i ask you to do|do you use (?:the )?(?:microphone|mic)|"
+    r"are you using (?:the )?(?:microphone|mic)|are you listening|"
     r"is (?:the )?wake word (?:on|active)|"
-    r"do you have access to (?:my )?(?:system )?(?:files|desktop|computer)|"
-    r"can you access (?:my )?(?:system )?(?:files|desktop|computer)|"
+    r"do you have access to (?:(?:my|any|the) )?(?:system )?(?:files|desktop|computer)|"
+    r"can you access (?:(?:my|any|the) )?(?:system )?(?:files|desktop|computer)|"
     r"what files can you access|where can you access files)\b",
     re.I,
 )
