@@ -17,6 +17,10 @@ class FakeLectureSession:
             return self.workflow.authorize_audio_capture(
                 class_audio_permitted=False, user_opted_in=False
             )
+        if self.workflow.audio_capture_authorized and self.workflow.state in {
+            "MONITORING", "AUDIO_CAPTURE_ACTIVE"
+        }:
+            self.workflow.revoke_audio_capture("test opt-in is disabled")
         return False
 
     def process_next(self, timeout=1.0):
