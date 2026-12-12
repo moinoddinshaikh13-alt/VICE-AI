@@ -1,4 +1,4 @@
-"""Optional offline voice helpers with local ASR routing and wake-word compatibility."""
+"""Optional offline voice capture, ASR routing, and shared microphone helpers."""
 import json
 import logging
 import threading
@@ -765,7 +765,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
         raise VoiceUnavailable(
-            "Vosk is reserved for wake-word compatibility in VICE; it is not a full-sentence ASR engine."
+            "Vosk ASR is not supported. Choose auto, Qwen3-ASR, Parakeet, or Faster-Whisper."
         )
     if selected_engine not in {"auto", "qwen3-asr", "parakeet", "faster-whisper"}:
         raise VoiceUnavailable(f"Unsupported speech recognition engine: {selected_engine}")
