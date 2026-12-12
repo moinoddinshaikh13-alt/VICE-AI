@@ -1,0 +1,94 @@
+"""Deterministic runtime capability facts for VICE's local conversation model."""
+from __future__ import annotations
+
+import re
+
+
+_CAPABILITY_QUESTION = re.compile(
+    r"\b(?:what can you do|what are your capabilities|what can vice do|"
+    r"what can i ask you to do|do you use (?:the )?microphone|"
+    r"are you using (?:the )?microphone|are you listening|"
+    r"is (?:the )?wake word (?:on|active)|"
+    r"do you have access to (?:my )?(?:files|desktop|computer)|"
+    r"what files can you access|where can you access files)\b",
+    re.I,
+)
+
+
+def build_runtime_capability_context(
+    config,
+    *,
+    wake_enabled=False,
+    wake_listener_alive=False,
+    wake_listener_listening=False,
+    push_to_talk_active=False,
+    emergency_stopped=False,
+):
+    """Describe only capabilities and states that the application can substantiate."""
+    cfg = config if isinstance(config, dict) else {}
+    roots = [
+        str(root).strip()
+        for root in cfg.get("search_roots", [])
+        if isinstance(root, (str, bytes)) and str(root).strip()
+    ]
+    if wake_enabled and wake_listener_alive and wake_listener_listening:
+        wake_state = "ON; listener thread is alive and its microphone stream is open."
+    elif wake_enabled and wake_listener_alive:
+        wake_state = "ENABLED; listener thread is alive, but an active capture stream is not currently confirmed."
+    elif wake_enabled:
+        wake_state = "ENABLED in settings, but no live listener thread is confirmed."
+    else:
+        wake_state = "OFF; no continuous wake-word microphone capture is intended."
+
+    if push_to_talk_active:
+        input_state = "Push-to-talk capture is currently active."
+    else:
+        input_state = "Push-to-talk uses the microphone only while the user activates a listening action."
+
+    root_text = ", ".join(roots) if roots else "No configured search roots are currently available."
+    reminder_background = (
+        "The optional background worker is enabled for saved workflows and GFG schedules."
+        if cfg.get("workflow_scheduler_background_enabled") or cfg.get("gfg_class_scheduler_enabled")
+        else "The optional background workflow/GFG worker is disabled."
+    )
+    notifications = (
+        "Windows toast notifications are enabled."
+        if cfg.get("windows_notifications_enabled")
+        else "Windows toast notifications are disabled; in-app reminders can still appear while VICE is open."
+    )
+    emergency = "ACTIVE; new approved actions are blocked." if emergency_stopped else "not active."
+
+    return (
+        "RUNTIME CAPABILITY FACTS — authoritative application state; never contradict these facts.\n"
+        f"- Local language model: Ollama model {str(cfg.get('model') or 'configured local model')}; "
+        "model responses do not themselves execute computer actions.\n"
+        f"- Microphone input: wake-word state is {wake_state} {input_state} "
+        "Never claim VICE does not use a microphone when wake-word or push-to-talk capture is active.\n"
+        f"- File access: bounded to configured roots for supported file search/read/change actions: {root_text} "
+        "This is not unrestricted access to every system file.\n"
+        "- Desktop folders: VICE can propose creating a new folder in the actual Windows Desktop known-folder "
+        "location when the user explicitly requests Desktop; approval is required. Other file operations "
+        "remain constrained to configured roots.\n"
+        "- Applications: VICE can discover installed applications and propose launching a discovered app. "
+        "Launches go through the action policy; a launch request is not proof that a window appeared.\n"
+        "- File actions: supported operations include bounded search/read, create folder, copy, move, rename "
+        "and Recycle Bin actions. Policy checks, path validation, and required user approval remain mandatory.\n"
+        "- Reminders: ordinary reminders are checked while the foreground VICE application is running. "
+        f"{reminder_background} {notifications}\n"
+        "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
+        "actions require explicit approval.\n"
+        f"- Emergency Stop: {emergency}\n"
+        "- Never invent access, device state, completed actions, or unsupported abilities. If state is not "
+        "confirmed, say it is not confirmed and ask the user to check VICE's live status."
+    )
+
+
+def resolve_capability_query(request: str, capability_context: str) -> str | None:
+    """Answer direct capability/microphone questions from application facts, not model guesses."""
+    text = str(request or "").strip()
+    if not text or len(text) > 500 or not _CAPABILITY_QUESTION.search(text):
+        return None
+    return (
+        "Here is VICE's current capability and device-state information:\n\n"
+        + str(capability_context or "").strip()
+    )
