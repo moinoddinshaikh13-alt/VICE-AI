@@ -1,5 +1,6 @@
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -18,6 +19,36 @@ class ConfigPreferenceTests(unittest.TestCase):
         self.assertEqual(result["model"], "qwen3:4b")
         self.assertEqual(stored["voice_rate"], 190)
         self.assertEqual(stored["voice_engine"], "windows")
+
+    def test_concurrent_updates_preserve_each_others_keys(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.json"
+            path.write_text(json.dumps({"model": "qwen3:4b"}), encoding="utf-8")
+            barrier = threading.Barrier(3)
+            errors = []
+
+            def update(values):
+                try:
+                    barrier.wait()
+                    config.save_config_updates(values)
+                except Exception as exc:
+                    errors.append(exc)
+
+            with patch.object(config, "CONFIG_PATH", path):
+                threads = [
+                    threading.Thread(target=update, args=({"voice_rate": 190},)),
+                    threading.Thread(target=update, args=({"asr_language": "hi"},)),
+                ]
+                for thread in threads:
+                    thread.start()
+                barrier.wait()
+                for thread in threads:
+                    thread.join(timeout=3)
+                stored = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(errors, [])
+        self.assertEqual(stored["model"], "qwen3:4b")
+        self.assertEqual(stored["voice_rate"], 190)
+        self.assertEqual(stored["asr_language"], "hi")
 
     def test_example_config_separates_asr_and_spoken_reply_language(self):
         example = Path(__file__).resolve().parents[1] / "config.example.json"
