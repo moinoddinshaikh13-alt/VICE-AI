@@ -81,6 +81,8 @@ def build_runtime_capability_context(
         f"{reminder_background} {notifications}\n"
         "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
         "actions require explicit approval.\n"
+        "- GFG privacy: the scheduler can remind the user about a class, but VICE does not automatically "
+        "join a class, enable a camera or microphone, answer polls/quizzes, or record lecture audio.\n"
         f"- Emergency Stop: {emergency}\n"
         "- Never invent access, device state, completed actions, or unsupported abilities. If state is not "
         "confirmed, say it is not confirmed and ask the user to check VICE's live status."
