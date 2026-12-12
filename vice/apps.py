@@ -379,6 +379,86 @@ def _discover_steam_apps():
     return found
 
 
+_EA_GAME_EXECUTABLES = {
+    # EA's FC 26 entitlement metadata identifies FC26.exe as the main process.
+    # Keep this allowlist explicit; never guess an executable from a game folder.
+    "ea sports fc 26": ("FC26.exe",),
+}
+
+
+def _resolve_ea_game_executable(display_name, install_dir):
+    """Resolve a known EA game only from its registered install directory."""
+    key = re.sub(r"\s+", " ", str(display_name or "").casefold()).strip()
+    expected = _EA_GAME_EXECUTABLES.get(key)
+    raw = str(install_dir or "").strip()
+    if not expected or not raw or len(raw) > 1024:
+        return None
+    if raw.startswith(("\\\\", "//")):
+        return None
+    root = Path(os.path.expandvars(raw)).expanduser()
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+        resolved_root = root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    for executable_name in expected:
+        candidate = root / executable_name
+        try:
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            resolved = candidate.resolve(strict=True)
+            if resolved_root not in resolved.parents:
+                continue
+            if resolved.name.casefold() != executable_name.casefold():
+                continue
+            return str(resolved)
+        except (OSError, RuntimeError):
+            continue
+    return None
+
+
+def _discover_ea_games():
+    """Discover explicitly supported EA games from EA's registered Install Dir."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg
+    except ImportError:
+        return {}
+    found = {}
+    registry_paths = (
+        r"SOFTWARE\EA Sports",
+        r"SOFTWARE\WOW6432Node\EA Sports",
+    )
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    for hive in (winreg.HKEY_LOCAL_MACHINE,):
+        for registry_path in registry_paths:
+            for view in views:
+                try:
+                    root = winreg.OpenKey(hive, registry_path, 0, winreg.KEY_READ | view)
+                except OSError:
+                    continue
+                try:
+                    count = winreg.QueryInfoKey(root)[0]
+                    for index in range(count):
+                        try:
+                            sub_name = winreg.EnumKey(root, index)
+                            with winreg.OpenKey(root, sub_name) as game_key:
+                                install_dir = winreg.QueryValueEx(game_key, "Install Dir")[0]
+                            executable = _resolve_ea_game_executable(sub_name, install_dir)
+                            if executable:
+                                found.setdefault(sub_name.casefold(), [executable])
+                        except (OSError, ValueError, TypeError):
+                            continue
+                finally:
+                    winreg.CloseKey(root)
+    return found
+
+
 def _discover_applications_uncached():
     found = {}
     if sys.platform != "win32":
@@ -418,6 +498,10 @@ def _discover_applications_uncached():
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
     found.update({key: value for key, value in _discover_app_paths().items()
+                  if key not in found})
+    # EA games are accepted only when a known game's registered Install Dir
+    # contains its exact expected executable. No recursive executable guessing.
+    found.update({key: value for key, value in _discover_ea_games().items()
                   if key not in found})
     # Steam game installs are listed only when their manifest and install folder
     # are present; launch uses the numeric Steam URI, never a guessed executable.
