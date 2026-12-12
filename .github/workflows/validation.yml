@@ -4,7 +4,7 @@ on:
   # Every push to an open PR's source branch emits a pull_request:synchronize
   # event, so a separate push trigger would run the full matrix twice.
   pull_request:
-    branches: [main]
+    branches: [main, feature/vice-reliability-release-candidate]
     # Documentation-only edits do not need the full platform matrix.
     paths-ignore:
       - 'docs/**'
