@@ -14,9 +14,9 @@ from typing import Any
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
-    QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTextBrowser,
+    QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
     QVBoxLayout, QWidget,
 )
 
@@ -24,6 +24,7 @@ from . import database
 from .ai import OllamaClient, OllamaError
 from .config import load_config
 from .model_router import select_model_for_request, should_use_think
+from .automation import add_reminder, list_reminders, cancel_reminder
 
 logger = logging.getLogger(__name__)
 
@@ -129,12 +130,18 @@ class ViceWindow(QMainWindow):
         self.new_chat_btn.setObjectName("Primary")
         self.new_chat_btn.clicked.connect(self._new_conversation)
         side.addWidget(self.new_chat_btn)
+        self.nav_buttons = {}
         for label in ("◈   Workspace", "⌘   Applications", "◷   Reminders",
                       "◇   Workflows", "⌁   Voice & devices", "▤   Activity"):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
-            button.setEnabled(label == "◈   Workspace")
+            button.setEnabled(label in {"◈   Workspace", "◷   Reminders", "▤   Activity"})
+            self.nav_buttons[label] = button
+            if label == "◷   Reminders":
+                button.clicked.connect(self._open_reminders)
+            elif label == "▤   Activity":
+                button.clicked.connect(self._open_activity)
             side.addWidget(button)
         side.addSpacing(14)
         history_label = QLabel("RECENT CONVERSATIONS")
@@ -329,6 +336,118 @@ class ViceWindow(QMainWindow):
     def _on_failed(self, message: str):
         self._append_message("assistant", f"Unable to complete the request: {message}")
         self._finish_request(error=True)
+
+    def _open_reminders(self):
+        """Open the real local reminder manager backed by VICE's reminder service."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("VICE — Reminders")
+        dialog.resize(760, 520)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("REMINDERS")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        note = QLabel("Times must include a timezone offset, for example 2026-12-14T09:00:00+05:30.")
+        note.setObjectName("Muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        form = QHBoxLayout()
+        content = QLineEdit()
+        content.setPlaceholderText("What should VICE remind you about?")
+        due = QLineEdit()
+        due.setPlaceholderText("YYYY-MM-DDTHH:MM:SS+05:30")
+        form.addWidget(content, 2)
+        form.addWidget(due, 2)
+        add = QPushButton("Add reminder")
+        add.setObjectName("Primary")
+        form.addWidget(add)
+        layout.addLayout(form)
+        table = QTableWidget(0, 4)
+        table.setHorizontalHeaderLabels(["ID", "Reminder", "Due (UTC)", "Status"])
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        layout.addWidget(table, 1)
+        actions = QHBoxLayout()
+        cancel = QPushButton("Cancel selected")
+        close = QPushButton("Close")
+        actions.addWidget(cancel)
+        actions.addStretch(1)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+
+        def refresh():
+            rows = list_reminders()
+            table.setRowCount(len(rows))
+            for row_index, item in enumerate(rows):
+                values = (item["id"], item["content"], item["due_at"], item["status"])
+                for col, value in enumerate(values):
+                    table.setItem(row_index, col, QTableWidgetItem(str(value)))
+            table.resizeColumnsToContents()
+
+        def create():
+            try:
+                reminder_id = add_reminder(content.text(), due.text())
+                refresh()
+                content.clear()
+                due.clear()
+                QMessageBox.information(dialog, "Reminder saved", f"Reminder #{reminder_id} was saved locally.")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Could not add reminder", str(exc))
+
+        def cancel_selected():
+            row = table.currentRow()
+            if row < 0 or table.item(row, 0) is None:
+                QMessageBox.information(dialog, "Select a reminder", "Choose a pending reminder first.")
+                return
+            reminder_id = int(table.item(row, 0).text())
+            if cancel_reminder(reminder_id):
+                refresh()
+            else:
+                QMessageBox.information(dialog, "Not cancelled", "This reminder is no longer pending.")
+
+        add.clicked.connect(create)
+        cancel.clicked.connect(cancel_selected)
+        close.clicked.connect(dialog.accept)
+        refresh()
+        dialog.exec()
+
+    def _open_activity(self):
+        """Show the existing local audit log without inventing activity."""
+        from .database import list_audit_events
+        dialog = QDialog(self)
+        dialog.setWindowTitle("VICE — Activity")
+        dialog.resize(820, 540)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("LOCAL ACTIVITY")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        table = QTableWidget(0, 4)
+        table.setHorizontalHeaderLabels(["Time (UTC)", "Event", "Details", "Action ID"])
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        layout.addWidget(table, 1)
+        buttons = QHBoxLayout()
+        refresh_button = QPushButton("Refresh")
+        close = QPushButton("Close")
+        buttons.addWidget(refresh_button)
+        buttons.addStretch(1)
+        buttons.addWidget(close)
+        layout.addLayout(buttons)
+
+        def refresh():
+            rows = list_audit_events(100)
+            table.setRowCount(len(rows))
+            for row_index, item in enumerate(rows):
+                values = (item["created_at"], item["event"], item["details"], item["action_id"])
+                for col, value in enumerate(values):
+                    table.setItem(row_index, col, QTableWidgetItem(str(value or "")))
+            table.resizeColumnsToContents()
+
+        refresh_button.clicked.connect(refresh)
+        close.clicked.connect(dialog.accept)
+        refresh()
+        dialog.exec()
 
     def _finish_request(self, error=False):
         self.busy = False
