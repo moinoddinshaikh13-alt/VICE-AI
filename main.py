@@ -2512,7 +2512,7 @@ class ViceApp:
                     step.target, self.pending_user_request
                 )
                 folder_roots = list(self.cfg["search_roots"])
-                if folder_target != step.target:
+                if "desktop" in self.pending_user_request.casefold():
                     folder_roots.append(str(get_desktop_path()))
                 proposal = self.broker.propose_create_folder(folder_target, folder_roots)
                 result = self._approve_and_execute(proposal, "Create folder", f"Create this folder:\\n{proposal.target}")
