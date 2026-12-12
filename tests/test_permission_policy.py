@@ -8,6 +8,8 @@ from vice.permission_policy import (
 
 class PermissionPolicyTests(unittest.TestCase):
     def test_direct_user_actions_can_skip_only_the_second_dialog(self):
+        self.assertIn("open_app", DIRECT_USER_ACTIONS)
+        self.assertIn("open_application", DIRECT_USER_ACTIONS)
         for operation in DIRECT_USER_ACTIONS:
             with self.subTest(operation=operation):
                 self.assertFalse(requires_confirmation(operation, explicitly_requested=True))
@@ -27,6 +29,8 @@ class PermissionPolicyTests(unittest.TestCase):
     def test_exact_user_request_provenance_for_low_risk_operations(self):
         cases = (
             ("Please open Notepad", "open_application", "Notepad"),
+            ("Open File Explorer", "open_app", "File Explorer"),
+            ("Launch Microsoft Edge", "open_app", "Microsoft Edge"),
             ("Find my resume PDF", "search_files", "resume"),
             ("Read C:/Users/Test/notes.txt", "read_file", "C:/Users/Test/notes.txt"),
             ("Open https://example.com", "open_url", "https://example.com"),
