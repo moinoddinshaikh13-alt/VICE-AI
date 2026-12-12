@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import re
 import os
+import time
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -244,7 +245,7 @@ class GFGLectureAudioSession:
     def __init__(
         self, workflow, *, class_audio_permitted, user_opted_in,
         speaker_id=None, asr_engine="auto", language=None,
-        capture_factory=None, transcriber=None,
+        capture_factory=None, transcriber=None, consent_check=None,
     ):
         self.workflow = workflow
         self.class_audio_permitted = class_audio_permitted
@@ -254,6 +255,8 @@ class GFGLectureAudioSession:
         self.language = language
         self.capture_factory = capture_factory
         self.transcriber = transcriber
+        self.consent_check = consent_check
+        self._last_consent_check = 0.0
         self.capture = None
         self.segments = []
         self._last_drop_count = 0
@@ -344,6 +347,24 @@ class GFGLectureAudioSession:
     def process_next(self, timeout=1.0):
         if self.capture is None:
             return None
+        if self.consent_check is not None:
+            now = time.monotonic()
+            if now - self._last_consent_check >= 10.0:
+                self._last_consent_check = now
+                try:
+                    consent_active = self.consent_check() is True
+                except Exception:
+                    consent_active = False
+                if not consent_active:
+                    # Do not transcribe queued chunks after consent is withdrawn.
+                    self.stop_capture()
+                    self.capture = None
+                    if self.workflow.audio_capture_authorized:
+                        self.workflow.revoke_audio_capture(
+                            "Provider permission or user opt-in was withdrawn during the class; "
+                            "capture stopped and unprocessed audio chunks were discarded."
+                        )
+                    return None
         try:
             chunk = self.capture.get_chunk(timeout=timeout)
         except Exception as exc:
