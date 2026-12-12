@@ -88,7 +88,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
         self.assertIsNotNone(window.orb)
-        self.assertEqual(window.orb_status.text(), "Standing by • Say “VICE” or type a message")
+        self.assertEqual(window.orb_status.text(), "Standing by • Type a message")
         self.assertEqual(window.orb.minimumHeight(), 174)
         self.assertTrue(window.orb.timer if hasattr(window.orb, "timer") else window.orb._timer.isActive())
 
