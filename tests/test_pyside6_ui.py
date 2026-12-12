@@ -1,0 +1,71 @@
+"""Contract tests for the new PySide6 workspace.
+
+The test module is skipped on minimal/core environments where the optional
+PySide6 desktop extra is not installed.
+"""
+import importlib.util
+import os
+import unittest
+from unittest.mock import patch
+
+HAS_QT = importlib.util.find_spec("PySide6") is not None
+if HAS_QT:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from vice.pyside6_app import ViceWindow
+
+
+@unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
+class PySide6WorkspaceTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.qt_app = QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        self.config = {
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "model": "qwen3:4b",
+            "system_prompt": "Be helpful.",
+            "response_mode": "auto",
+        }
+        self.db_patches = [
+            patch("vice.pyside6_app.database.initialize"),
+            patch("vice.pyside6_app.database.get_or_create_conversation", return_value=7),
+            patch("vice.pyside6_app.database.list_conversations", return_value=[
+                {"id": 7, "display_title": "New chat #7"}
+            ]),
+            patch("vice.pyside6_app.database.recent_messages", return_value=[]),
+        ]
+        for item in self.db_patches:
+            item.start()
+            self.addCleanup(item.stop)
+
+    def test_workspace_builds_distinct_three_column_layout(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertEqual(window.windowTitle(), "VICE — Personal AI Workspace")
+        self.assertEqual(window.conversation_list.count(), 1)
+        self.assertEqual(window.model_box.currentText(), "qwen3:4b")
+        self.assertIsNotNone(window.prompt)
+        self.assertIsNotNone(window.send_btn)
+
+    def test_new_conversation_uses_existing_database_api(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        with patch("vice.pyside6_app.database.create_conversation", return_value=8) as create:
+            with patch("vice.pyside6_app.database.recent_messages", return_value=[]):
+                window = ViceWindow(config=self.config, client=client)
+                self.addCleanup(window.close)
+                window._new_conversation()
+                create.assert_called_once()
+                self.assertEqual(window.conversation_id, 8)
+
+
+if __name__ == "__main__":
+    unittest.main()
