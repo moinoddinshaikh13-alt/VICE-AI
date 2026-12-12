@@ -942,8 +942,12 @@ class ViceWindow(QMainWindow):
     def closeEvent(self, event):
         task = self._active_chat_task
         if task is not None:
-            task.cancel()
-            self._active_chat_task = None
+            try:
+                task.cancel()
+            except Exception:
+                logger.exception("Could not cancel the active local generation during shutdown")
+            finally:
+                self._active_chat_task = None
         super().closeEvent(event)
 
     def _finish_request(self, error=False):
