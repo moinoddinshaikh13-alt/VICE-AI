@@ -160,6 +160,36 @@ class GFGBrowserCompanion:
         self.browser.click(link["id"], link["label"], link["href"])
         return self.inspect()
 
+    def join_scheduled_class(self, class_title):
+        """Invoke the dedicated, narrowly scoped Join operation for the verified class."""
+        return self.browser.join_gfg_class(class_title)
+
+    def verify_privacy(self):
+        """Return evidence that VICE's GFG media-deny guard is active."""
+        return self.browser.inspect_gfg_privacy()
+
+    def inspect_session(self, class_title):
+        """Inspect read-only room, attendance and class-end evidence."""
+        return self.browser.inspect_gfg_session(class_title)
+
+    def current_class_url(self):
+        """Return the current HTTPS GFG URL for internal recovery only."""
+        status = self.browser.status()
+        url = str(status.get("url") or "")
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or not self._is_gfg_url(url):
+            raise GFGBrowserError("The current page is not an HTTPS GeeksforGeeks class page.")
+        return url
+
+    def reopen_class_url(self, url):
+        """Reopen only a previously captured HTTPS GeeksforGeeks page URL."""
+        value = str(url or "")
+        parsed = urlparse(value)
+        if parsed.scheme != "https" or not self._is_gfg_url(value):
+            raise GFGBrowserError("Recovery is restricted to the previously verified HTTPS GFG page.")
+        self.browser.navigate(value)
+        return self.inspect()
+
     @staticmethod
     def _schedule_tokens(scheduled_start):
         value = scheduled_start if isinstance(scheduled_start, datetime) else datetime.fromisoformat(
