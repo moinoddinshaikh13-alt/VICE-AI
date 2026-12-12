@@ -203,7 +203,7 @@ class ViceWindow(QMainWindow):
         self.conversation_list.currentItemChanged.connect(self._conversation_selected)
         side.addWidget(self.conversation_list, 1)
         side.addWidget(QLabel("LOCAL • PRIVATE • OLLAMA"))
-        outer.addWidget(side)
+        outer.addWidget(sidebar)
 
         center = QWidget()
         center_layout = QVBoxLayout(center)
