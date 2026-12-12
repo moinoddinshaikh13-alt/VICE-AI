@@ -40,7 +40,9 @@ def build_runtime_capability_context(
     else:
         wake_state = "OFF; no continuous wake-word microphone capture is intended."
 
-    if push_to_talk_active:
+    if emergency_stopped:
+        input_state = "Emergency Stop is active; VICE has requested microphone capture shutdown and will discard any late speech result."
+    elif push_to_talk_active:
         input_state = "Push-to-talk capture is currently active."
     else:
         input_state = "Push-to-talk uses the microphone only while the user activates a listening action."
