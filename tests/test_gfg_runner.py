@@ -155,12 +155,12 @@ class GFGScheduledRunnerTests(unittest.TestCase):
 
     def test_auto_join_disabled_never_opens_browser(self):
         companion = FakeCompanion()
+        companion.open_dashboard = Mock()
         config = dict(self.config, gfg_auto_join_enabled=False)
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule):
             result = run_scheduled_class(4, config=config, browser_companion=companion)
         self.assertEqual(result["state"], "AUTO_JOIN_DISABLED")
         companion.join_scheduled_class.assert_not_called()
-        companion.open_dashboard = Mock()
         companion.open_dashboard.assert_not_called()
 
     def test_nonpersistent_browser_profile_pauses_before_class_actions(self):
