@@ -246,6 +246,16 @@ def run_scheduled_class(
                 notify,
             )
 
+        if workflow is not None and workflow.state in {
+            "CLASS_ENDED", "PROCESSING_NOTES", "PDF_GENERATED", "CLEANUP"
+        }:
+            return _needs_user_action(
+                schedule_id, workflow,
+                "The class had already ended before the worker restarted. VICE will not rejoin it; "
+                "check the GFG output folder for an existing notes/PDF file.",
+                notify,
+            )
+
         # A scheduled task is a new process: only VICE's explicitly enabled
         # persistent profile can carry the user's manually authenticated session.
         login_wait = max(0, min(int(cfg.get("gfg_login_wait_seconds", 300)), 900))
@@ -262,7 +272,6 @@ def run_scheduled_class(
 
         active_states = {
             "JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING",
-            "CLASS_ENDED", "PROCESSING_NOTES", "PDF_GENERATED", "CLEANUP",
         }
         prejoin_states = {"CLASS_FOUND", "CLASS_OPENING", "PRIVACY_CHECK"}
         if workflow is None or workflow.state not in active_states | prejoin_states:
