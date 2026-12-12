@@ -7,7 +7,7 @@ the user's own current request. PolicyBroker remains mandatory for every action.
 import re
 
 DIRECT_USER_ACTIONS = frozenset({
-    "open_application", "search_files", "read_file",
+    "open_app", "open_application", "search_files", "read_file",
     "browser_open_url", "browser_read_page",
 })
 
