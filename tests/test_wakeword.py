@@ -261,7 +261,11 @@ class WakeWordResultTests(unittest.TestCase):
         self.assertTrue(_retry_stream_allowed(1, True))
         self.assertTrue(_retry_stream_allowed(8, True))
         self.assertFalse(_retry_stream_allowed(9, True))
-        self.assertFalse(_retry_stream_allowed(1, False))
+        self.assertTrue(_retry_stream_allowed(1, False))
+        self.assertTrue(_retry_stream_allowed(8, False))
+        self.assertFalse(_retry_stream_allowed(9, False))
+        self.assertFalse(_retry_stream_allowed(0, True))
+        self.assertFalse(_retry_stream_allowed("invalid", True))
     def test_detects_confident_exact_wake_word(self):
         self.assertTrue(_has_wake_word(json.dumps({"text":"vice","result":[{"word":"vice","conf":0.91}]})))
 
