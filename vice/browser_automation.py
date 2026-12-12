@@ -174,15 +174,15 @@ class BrowserAutomation:
                 pass
 
     def _browser_launch_args(self):
-        args = [
+        if not self._gfg_mode:
+            return []
+        # Keep strict network and permission controls scoped to the dedicated
+        # GFG session so ordinary VICE browsing retains its normal behavior.
+        return [
             "--disable-quic",
             "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+            "--deny-permission-prompts",
         ]
-        if self._gfg_mode:
-            # Chromium automatically denies every permission request, including
-            # camera/microphone prompts originating in cross-origin class frames.
-            args.append("--deny-permission-prompts")
-        return args
 
     def _ensure_browser(self):
         self._assert_owner()
