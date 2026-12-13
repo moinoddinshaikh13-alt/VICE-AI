@@ -260,9 +260,10 @@ class _TaskInterpretationTask(QRunnable):
     @Slot()
     def run(self):
         try:
-            apps = discover_applications(refresh=True)
+            apps = {}
             interpreted = None
             if is_simple_app_launch_request(self.request):
+                apps = discover_applications(refresh=True)
                 direct_app = resolve_explicit_app_launch(self.request, apps.keys())
                 if direct_app:
                     interpreted = InterpretedRequest(
@@ -1147,7 +1148,6 @@ class ViceWindow(QMainWindow):
             self._active_action_task = None
             self._on_task_action_failed(step, history_target, str(exc))
 
-    @Slot(object)
     def _on_task_action_result(self, step, history_target, result):
         self._active_action_task = None
         if step.operation == "summarize_file":
@@ -1202,7 +1202,6 @@ class ViceWindow(QMainWindow):
         self._task_index += 1
         self._execute_next_task_step()
 
-    @Slot(str)
     def _on_task_summary_result(self, step, history_target, answer):
         self._active_action_task = None
         try:
@@ -1223,7 +1222,6 @@ class ViceWindow(QMainWindow):
         self._task_index += 1
         self._execute_next_task_step()
 
-    @Slot(str)
     def _on_task_action_failed(self, step, history_target, error):
         self._active_action_task = None
         try:
