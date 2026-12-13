@@ -416,6 +416,7 @@ class ViceWindow(QMainWindow):
         self.policy = PolicyBroker()
         self._gfg_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="VICE-GFG-Browser")
         self._gfg_browser = None
+        self._gfg_session_verified = False
         self.background_scheduler_process = None
         self.conversation_id = database.get_or_create_conversation()
         self.busy = False
@@ -1748,6 +1749,7 @@ class ViceWindow(QMainWindow):
         audio_enabled = QCheckBox("Lecture audio notes")
         wake_enabled.setChecked(bool(self.config.get("gfg_wake_to_run_enabled", False)))
         auto_join_enabled.setChecked(bool(self.config.get("gfg_auto_join_enabled", False)))
+        auto_join_enabled.setEnabled(bool(self.config.get("gfg_wake_to_run_enabled", False)))
         audio_enabled.setChecked(
             self.config.get("gfg_class_audio_permitted", False) is True
             and self.config.get("gfg_class_audio_opted_in", False) is True
@@ -1820,12 +1822,18 @@ class ViceWindow(QMainWindow):
         def handle_browser_result(payload):
             if not dialog.isVisible():
                 return
+            for button in (prepare_session_button, verify_session_button,
+                           prepare_class_button, close_browser_button):
+                button.setEnabled(True)
             callback = payload.get("callback")
             if callable(callback):
                 callback(payload.get("result"))
 
         def handle_browser_failure(message):
             if dialog.isVisible():
+                for button in (prepare_session_button, verify_session_button,
+                               prepare_class_button, close_browser_button):
+                    button.setEnabled(True)
                 automation_status.setText(message)
 
         events.result.connect(handle_browser_result)
@@ -1844,14 +1852,6 @@ class ViceWindow(QMainWindow):
                 except Exception as exc:
                     logger.exception("GFG browser action failed")
                     events.failed.emit(f"{label} failed ({type(exc).__name__}).")
-                finally:
-                    def enable_buttons():
-                        if dialog.isVisible():
-                            for button in (prepare_session_button, verify_session_button,
-                                           prepare_class_button, close_browser_button):
-                                button.setEnabled(True)
-                    QTimer.singleShot(0, enable_buttons)
-
             try:
                 self._gfg_executor.submit(work)
             except Exception as exc:
@@ -1891,6 +1891,7 @@ class ViceWindow(QMainWindow):
 
         def show_signin_result(result):
             page = result.get("page", {})
+            self._gfg_session_verified = page.get("state") == "DASHBOARD_OR_COURSES"
             automation_status.setText(
                 f"VICE GFG browser: {page.get('state', 'UNKNOWN')}. "
                 f"{result.get('profile_message', '')} {result.get('login_message', '')} "
@@ -1903,6 +1904,7 @@ class ViceWindow(QMainWindow):
             return page
 
         def show_verify_result(page):
+            self._gfg_session_verified = page.get("state") == "DASHBOARD_OR_COURSES"
             automation_status.setText(
                 f"GFG sign-in state: {page.get('state', 'UNKNOWN')}. {page.get('message', '')}"
             )
@@ -1916,6 +1918,8 @@ class ViceWindow(QMainWindow):
                 companion = get_gfg_companion()
                 if not companion.browser._persistent:
                     raise RuntimeError("Enable the VICE-only persistent sign-in profile first.")
+                if not self._gfg_session_verified:
+                    raise RuntimeError("Verify the manually signed-in GFG session before preparing a class.")
                 return prepare_scheduled_class(schedule_id, companion)
             def completed(result):
                 automation_status.setText(
@@ -2032,10 +2036,11 @@ class ViceWindow(QMainWindow):
                 persistent = bool(BrowserAutomation()._persistent)
             except Exception:
                 persistent = False
-            if not persistent:
+            if not persistent or not self._gfg_session_verified:
                 QMessageBox.warning(
-                    dialog, "Persistent sign-in required",
-                    "Prepare the VICE-only GFG sign-in session, sign in manually, then close the VICE browser to release the profile."
+                    dialog, "Verified sign-in required",
+                    "Prepare the VICE-only GFG sign-in session, sign in manually, click Verify sign-in, "
+                    "then close the VICE browser to release the profile."
                 )
                 auto_join_enabled.blockSignals(True)
                 auto_join_enabled.setChecked(False)
@@ -2230,6 +2235,12 @@ class ViceWindow(QMainWindow):
                 QMessageBox.warning(dialog, "Could not cancel class", str(exc))
 
         def register_wake():
+            if not self.config.get("gfg_wake_to_run_enabled", False):
+                QMessageBox.information(
+                    dialog, "Enable WakeToRun first",
+                    "Turn on Windows WakeToRun above before registering a scheduled wake task."
+                )
+                return
             schedule_id = selected_schedule()
             if schedule_id is None:
                 QMessageBox.information(dialog, "Select a class", "Choose a scheduled class first.")
@@ -2784,6 +2795,17 @@ class ViceWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._task_plan_cancelled = True
+        try:
+            def close_gfg_session():
+                companion = self._gfg_browser
+                if companion is not None:
+                    companion.browser.shutdown()
+                    self._gfg_browser = None
+            self._gfg_executor.submit(close_gfg_session).result(timeout=15)
+        except Exception:
+            logger.exception("Could not close the VICE GFG browser cleanly during shutdown")
+        finally:
+            self._gfg_executor.shutdown(wait=False, cancel_futures=False)
         if self._active_action_cancel is not None:
             self._active_action_cancel.set()
         if self._voice_capture_cancel is not None:
