@@ -111,7 +111,7 @@ QPushButton#Danger { background: #401F2A; color: #FFE9EC; border: 1px solid #844
 QPushButton#Danger:hover { background: #5A2634; border-color: #C15B6D; }
 QPushButton#Nav {
  text-align: left; padding: 11px 13px; background: transparent;
- border: 1px solid transparent; color: #9EAF C3; border-radius: 9px;
+ border: 1px solid transparent; color: #9EAFC3; border-radius: 9px;
 }
 QPushButton#Nav:hover { background: #121F2E; border-color: #24364A; color: #E5F0FA; }
 QPushButton#Nav:checked {
@@ -206,7 +206,6 @@ class NeuralOrbWidget(QWidget):
         # a faster cadence. The timer is stopped while hidden/minimized.
         self._timer.setInterval(66)
         self._timer.timeout.connect(self._tick)
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, False)
 
     def set_active(self, active: bool):
         active = bool(active)
@@ -215,6 +214,13 @@ class NeuralOrbWidget(QWidget):
         self._active = active
         self._timer.setInterval(40 if active else 66)
         self.update()
+
+    def set_rendering_enabled(self, enabled: bool):
+        if enabled and self.isVisible():
+            if not self._timer.isActive():
+                self._timer.start()
+        else:
+            self._timer.stop()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -2949,6 +2955,11 @@ class ViceWindow(QMainWindow):
         close.clicked.connect(dialog.accept)
         refresh()
         dialog.exec()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "orb"):
+            self.orb.set_rendering_enabled(not self.isMinimized())
 
     def closeEvent(self, event):
         self._task_plan_cancelled = True
