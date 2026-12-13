@@ -32,6 +32,7 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 - GFG browser actions run through a dedicated single-thread executor so the Playwright session stays thread-owned; shutdown closes the session and releases its profile.
 - GFG automation retains the existing engine's safeguards: denied camera/microphone/screen-capture permissions, exact class matching, one Join attempt, independent joined-state verification, separate audio/provider opt-in, timestamped notes/PDF, bounded recovery and cleanup.
 - Regression tests cover action routing, direct app launch policy, mutation approval, capability reporting, natural GFG scheduling and stopping after unverified actions.
+- A target-Windows GFG acceptance checklist is maintained in `docs/PYSIDE6_GFG_ACCEPTANCE.md`; mocked tests and CI do not replace real WakeToRun, browser, WASAPI, ASR and PDF validation.
 
 ## Remaining migration slices
 
