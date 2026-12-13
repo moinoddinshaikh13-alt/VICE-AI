@@ -631,6 +631,7 @@ class ViceWindow(QMainWindow):
         self._voice_device_selector = self.config.get("voice_input_device", "default")
         self.system_monitor = SystemMonitor()
         self._metrics_task_active = False
+        self._closing = False
         self._build()
         self._metrics_timer = QTimer(self)
         self._metrics_timer.setInterval(2500)
@@ -968,57 +969,63 @@ class ViceWindow(QMainWindow):
         self.chat_dialog.activateWindow()
 
     def _refresh_system_metrics(self):
-        if self._metrics_task_active:
+        if self._closing or self._metrics_task_active:
             return
         self._metrics_task_active = True
         task = _SystemMetricsTask(self.system_monitor)
         self._metrics_task = task
-
-        def completed(snapshot):
-            self._metrics_task_active = False
-            cpu = snapshot.get("cpu_percent")
-            ram = snapshot.get("ram_percent")
-            gpu = snapshot.get("gpu_percent")
-            vram = snapshot.get("vram_percent")
-            download = snapshot.get("download_mbps")
-            upload = snapshot.get("upload_mbps")
-            self.metric_labels["cpu"].setText(
-                f"{cpu:.0f}% utilization" if cpu is not None else "Unavailable"
-            )
-            if ram is not None:
-                used, total = snapshot.get("ram_used_gb"), snapshot.get("ram_total_gb")
-                self.metric_labels["ram"].setText(
-                    f"{used:.1f}/{total:.1f} GB · {ram:.0f}%"
-                    if used is not None and total is not None else f"{ram:.0f}% used"
-                )
-            else:
-                self.metric_labels["ram"].setText("Unavailable")
-            if gpu is not None or vram is not None:
-                detail = f"{gpu:.0f}% load" if gpu is not None else "GPU load —"
-                if vram is not None:
-                    detail += f"\nVRAM {vram:.0f}%"
-                elif snapshot.get("gpu_name"):
-                    detail += "\nVRAM unavailable"
-                self.metric_labels["gpu"].setText(detail)
-            else:
-                self.metric_labels["gpu"].setText("Not available")
-            self.metric_labels["network"].setText(
-                "Sampling network…" if download is None or upload is None
-                else f"↓ {download:.2f} Mbps\n↑ {upload:.2f} Mbps"
-            )
-
-        def failed(message):
-            self._metrics_task_active = False
-            for label in self.metric_labels.values():
-                label.setText("Unavailable")
-
-        task.signals.result.connect(completed)
-        task.signals.failed.connect(failed)
+        task.signals.result.connect(self._on_system_metrics)
+        task.signals.failed.connect(self._on_system_metrics_failed)
         try:
             self.pool.start(task)
         except Exception as exc:
             self._metrics_task_active = False
             logger.warning("Could not start system metrics task: %s", exc)
+
+    @Slot(object)
+    def _on_system_metrics(self, snapshot):
+        self._metrics_task_active = False
+        if self._closing:
+            return
+        cpu = snapshot.get("cpu_percent")
+        ram = snapshot.get("ram_percent")
+        gpu = snapshot.get("gpu_percent")
+        vram = snapshot.get("vram_percent")
+        download = snapshot.get("download_mbps")
+        upload = snapshot.get("upload_mbps")
+        self.metric_labels["cpu"].setText(
+            f"{cpu:.0f}% utilization" if cpu is not None else "Unavailable"
+        )
+        if ram is not None:
+            used, total = snapshot.get("ram_used_gb"), snapshot.get("ram_total_gb")
+            self.metric_labels["ram"].setText(
+                f"{used:.1f}/{total:.1f} GB · {ram:.0f}%"
+                if used is not None and total is not None else f"{ram:.0f}% used"
+            )
+        else:
+            self.metric_labels["ram"].setText("Unavailable")
+        if gpu is not None or vram is not None:
+            detail = f"{gpu:.0f}% load" if gpu is not None else "GPU load —"
+            if vram is not None:
+                detail += f"\nVRAM {vram:.0f}%"
+            elif snapshot.get("gpu_name"):
+                detail += "\nVRAM unavailable"
+            self.metric_labels["gpu"].setText(detail)
+        else:
+            self.metric_labels["gpu"].setText("Not available")
+        self.metric_labels["network"].setText(
+            "Sampling network…" if download is None or upload is None
+            else f"↓ {download:.2f} Mbps\n↑ {upload:.2f} Mbps"
+        )
+
+    @Slot(str)
+    def _on_system_metrics_failed(self, message):
+        self._metrics_task_active = False
+        if self._closing:
+            return
+        logger.warning("System metrics refresh failed: %s", message)
+        for label in self.metric_labels.values():
+            label.setText("Unavailable")
 
     def _composer_listen(self):
         """Start one explicit push-to-talk capture from the composer microphone."""
@@ -3442,6 +3449,7 @@ class ViceWindow(QMainWindow):
             self.orb.set_rendering_enabled(not self.isMinimized())
 
     def closeEvent(self, event):
+        self._closing = True
         self._task_plan_cancelled = True
         if hasattr(self, "_metrics_timer"):
             self._metrics_timer.stop()
