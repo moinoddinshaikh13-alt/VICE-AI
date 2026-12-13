@@ -377,6 +377,8 @@ def run_scheduled_class(
             if not workflow.verify_privacy(
                 camera_enabled=privacy.get("camera_enabled"),
                 microphone_muted=privacy.get("microphone_muted"),
+                media_access_blocked=privacy.get("media_access_blocked"),
+                screen_capture_blocked=privacy.get("screen_capture_blocked"),
             ):
                 return _needs_user_action(
                     schedule_id, workflow, "Camera/microphone privacy could not be verified; attendance automation stopped.",
@@ -427,6 +429,8 @@ def run_scheduled_class(
                 not workflow.privacy_verified
                 or privacy.get("camera_enabled") is not False
                 or privacy.get("microphone_muted") is not True
+                or privacy.get("media_access_blocked") is not True
+                or privacy.get("screen_capture_blocked") is not True
             ):
                 return _needs_user_action(
                     schedule_id, workflow, "Privacy safeguards could not be reverified after restart.", notify
