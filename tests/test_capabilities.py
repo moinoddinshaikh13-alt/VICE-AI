@@ -106,7 +106,8 @@ class RuntimeCapabilityTests(unittest.TestCase):
     def test_pyside6_capability_context_does_not_claim_full_browser_workflow(self):
         context = build_runtime_capability_context({}, desktop_ui=True)
         self.assertIn("open validated URLs", context)
-        self.assertIn("not yet migrated to this interface", context)
+        self.assertIn("dedicated, privacy-guarded GFG course/class workflow", context)
+        self.assertIn("General-purpose interactive browsing", context)
         self.assertNotIn("isolated browser workflow", context)
 
     def test_legacy_capability_context_retains_browser_workflow_description(self):
