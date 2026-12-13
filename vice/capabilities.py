@@ -26,6 +26,7 @@ def build_runtime_capability_context(
     push_to_talk_active=False,
     push_to_talk_starting=False,
     emergency_stopped=False,
+    desktop_ui=False,
 ):
     """Describe only capabilities and states that the application can substantiate."""
     cfg = config if isinstance(config, dict) else {}
@@ -72,6 +73,14 @@ def build_runtime_capability_context(
         else "Windows toast notifications are disabled; in-app reminders can still appear while VICE is open."
     )
     emergency = "ACTIVE; new approved actions are blocked." if emergency_stopped else "not active."
+    browser_facts = (
+        "- Browser: PySide6 can open validated URLs and read supported public-page text. "
+        "Interactive browser-session workflows, page clicking and form submission are not yet migrated "
+        "to this interface; do not claim those actions are available here.\n"
+        if desktop_ui else
+        "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
+        "actions require explicit approval.\n"
+    )
 
     return (
         "RUNTIME CAPABILITY FACTS — authoritative application state; never contradict these facts.\n"
@@ -91,8 +100,7 @@ def build_runtime_capability_context(
         "- Reminders: VICE can save confirmed one-time reminders from clear natural-language times "
         "or the /remind command. Ordinary reminders are checked while the foreground VICE application is running. "
         f"{reminder_background} {notifications}\n"
-        "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
-        "actions require explicit approval.\n"
+        f"{browser_facts}"
         "- GFG privacy: the scheduler can remind the user about a class, but VICE does not automatically "
         "join a class, enable a camera or microphone, answer polls/quizzes, or record lecture audio.\n"
         f"- Emergency Stop: {emergency}\n"
