@@ -208,9 +208,11 @@ class PySide6WorkspaceTests(unittest.TestCase):
                 pass
 
         def capture_dialog(dialog):
+            # Keep the dialog hidden: QDialog.exec is mocked, so showing it and
+            # pumping the native Qt event loop here can crash the offscreen
+            # Windows runner. The startup error signal is synchronous in this
+            # test and can be asserted without processing GUI events.
             captured["dialog"] = dialog
-            dialog.show()
-            QApplication.processEvents()
             return 0
 
         with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
@@ -223,7 +225,6 @@ class PySide6WorkspaceTests(unittest.TestCase):
                 if button.text() == "Enable wake word"
             )
             wake_button.click()
-            QApplication.processEvents()
 
         self.assertFalse(window.wake_enabled)
         self.assertEqual(wake_button.text(), "Enable wake word")
