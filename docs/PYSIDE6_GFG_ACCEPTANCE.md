@@ -8,19 +8,23 @@ Validate the existing GFG scheduled-class runner through the PySide6 interface o
 
 - Windows user session is signed in at the scheduled class time. WakeToRun cannot power on a fully shut-down PC; verify firmware and Windows power settings support waking from sleep.
 - VICE is installed with its shared Python 3.12 environment and the current PySide6 package.
-- GFG optional dependencies are installed: Playwright/browser runtime, `winotify`, `reportlab`, `soundcard` and `numpy` when lecture audio is separately opted in.
-- The selected local ASR engine/model is downloaded and passes `vice.asr.get_asr_status()`.
+- Run `setup_gfg.bat` from the VICE installation after `install_and_run.bat`. It installs the pinned Playwright/browser runtime, `winotify`, `reportlab`, `soundcard` and `numpy`, then verifies the imports. It does not enable attendance or audio capture.
+- For lecture notes only, run `setup_asr_models.bat`, download the selected local ASR model, and confirm `vice.asr.get_asr_status()` reports that engine as ready. Do not enable audio notes until this check passes.
 - Windows toast notifications are enabled for unattended attendance.
 
-## One-time sign-in preparation
+## Installation and one-time sign-in preparation
 
-1. Open **GFG Classes** in PySide6.
-2. Click **Prepare GFG sign-in** and explicitly approve the separate VICE-only persistent browser profile.
-3. Sign in manually in the VICE browser. VICE must not read, import, store or log the password.
-4. Click **Verify sign-in**. Continue only when the state is reported as `DASHBOARD_OR_COURSES`.
-5. Save a test schedule with the exact course, class title and timezone-aware start time.
-6. Select it and click **Prepare selected class**. This stage must stop at `CLASS_FOUND`; it must not click Join.
-7. Click **Close browser / release profile** before enabling unattended attendance.
+1. Run `install_and_run.bat` once to create/update the shared VICE Python environment.
+2. Run `setup_gfg.bat` and wait for its dependency and Chromium checks to finish. Restart VICE afterward.
+3. Keep automatic attendance and lecture audio disabled during setup and sign-in preparation.
+
+4. Open **GFG Classes** in PySide6.
+5. Click **Prepare GFG sign-in** and explicitly approve the separate VICE-only persistent browser profile.
+6. Sign in manually in the VICE browser. VICE must not read, import, store or log the password.
+7. Click **Verify sign-in**. Continue only when the state is reported as `DASHBOARD_OR_COURSES`.
+8. Save a test schedule with the exact course, class title and timezone-aware start time.
+9. Select it and click **Prepare selected class**. This stage must stop at `CLASS_FOUND`; it must not click Join.
+10. Click **Close browser / release profile** before enabling unattended attendance.
 
 ## Explicit opt-ins
 
