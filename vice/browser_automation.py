@@ -859,15 +859,21 @@ class BrowserAutomation:
         room_visible = title_match and bool(signals.get("roomVisible"))
         session_indicator = bool(signals.get("sessionIndicator"))
         player_active = bool(signals.get("playerActive"))
+        # A generic "class ended" string or completed video elsewhere on the
+        # GFG site is not proof that this scheduled class ended. Bind every
+        # end signal to the exact expected title before the runner can finalize.
+        class_end_verified = title_match and bool(
+            signals.get("endedMessage") or signals.get("playerCompleted")
+        )
         return {
             "room_visible": room_visible,
             "session_indicator": session_indicator,
             "join_control_gone": room_visible and not bool(signals.get("joinVisible")),
             "player_active": player_active,
-            "class_ended_message": bool(signals.get("endedMessage")),
-            "session_ended": bool(signals.get("endedMessage")),
-            "player_completed": bool(signals.get("playerCompleted")),
-            "page_completed": bool(signals.get("endedMessage")),
+            "class_ended_message": class_end_verified and bool(signals.get("endedMessage")),
+            "session_ended": class_end_verified and bool(signals.get("endedMessage")),
+            "player_completed": class_end_verified and bool(signals.get("playerCompleted")),
+            "page_completed": class_end_verified and bool(signals.get("endedMessage")),
             "title_match": title_match,
         }
 
