@@ -1457,6 +1457,9 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
 
         def launch_selected():
+            if self.busy:
+                status.setText("VICE is processing another request. Finish or stop it before launching another application.")
+                return
             row = items.currentItem()
             if row is None:
                 QMessageBox.information(dialog, "Select an application", "Choose an application first.")
