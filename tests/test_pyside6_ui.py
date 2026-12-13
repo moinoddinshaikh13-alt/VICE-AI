@@ -95,12 +95,12 @@ class PySide6WorkspaceTests(unittest.TestCase):
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
         window._open_chats_panel()
-        self.assertTrue(window.chat_dialog.isVisible())
+        self.assertFalse(window.chat_dialog.isHidden())
         labels = {button.text() for button in window.chat_dialog.findChildren(QPushButton)}
         self.assertIn("← Back", labels)
         self.assertIn("Close", labels)
         window.chat_back_btn.click()
-        self.assertFalse(window.chat_dialog.isVisible())
+        self.assertTrue(window.chat_dialog.isHidden())
 
     def test_orb_animation_uses_lightweight_timer_and_respects_render_toggle(self):
         orb = NeuralOrbWidget()
