@@ -1286,7 +1286,7 @@ class ViceV10Window(ViceWindow):
             # Recent conversations open inside the dedicated Chats workspace;
             # they never pop a separate dialog or switch to the Voice orb page.
             if self._active_workspace != "chats":
-                self._open_chats_panel()
+                self._open_chats_panel(force_open=True)
 
     def _new_conversation(self):
         if self.busy:
