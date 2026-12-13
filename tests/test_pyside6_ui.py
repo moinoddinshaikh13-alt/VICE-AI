@@ -13,7 +13,7 @@ if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QUrl
-    from vice.pyside6_app import ViceWindow, SafeMarkdownBrowser, _ChatTask
+    from vice.pyside6_app import ViceWindow, SafeMarkdownBrowser, NeuralOrbWidget, _ChatTask
 
 
 @unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
@@ -66,6 +66,18 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.width(), 1520)
         self.assertIn("#00E5FF", window.styleSheet())
         self.assertIn("#8A6CFF", window.styleSheet())
+
+    def test_orb_animation_uses_lightweight_timer_and_respects_render_toggle(self):
+        orb = NeuralOrbWidget()
+        self.addCleanup(orb.deleteLater)
+        self.assertEqual(orb._timer.interval(), 50)
+        orb.set_active(True)
+        self.assertEqual(orb._timer.interval(), 33)
+        orb.set_active(False)
+        self.assertEqual(orb._timer.interval(), 50)
+        orb.set_rendering_enabled(False)
+        self.assertFalse(orb._rendering_enabled)
+        self.assertFalse(orb._timer.isActive())
 
     def test_workspace_navigation_is_exclusive_and_restores_current_chat(self):
         client = type("Client", (), {
