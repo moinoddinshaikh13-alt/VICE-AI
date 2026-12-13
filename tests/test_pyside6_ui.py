@@ -100,26 +100,65 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertFalse(applications.isChecked())
         self.assertIn("Restored chat", window.transcript.document().toPlainText())
 
-    def test_reminders_and_activity_navigation_are_enabled(self):
+    def test_reminders_and_activity_are_available_in_their_new_locations(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
             "available_models": lambda _self: {"qwen3:4b"},
         })()
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
+
         self.assertTrue(window.nav_buttons["⌘   Applications"].isEnabled())
         self.assertTrue(window.nav_buttons["◷   Reminders"].isEnabled())
-        self.assertTrue(window.nav_buttons["▤   Activity"].isEnabled())
+        self.assertNotIn("▤   Activity", window.nav_buttons)
 
-    def test_workflow_and_gfg_navigation_are_enabled(self):
+        profile_menu = window.profile_menu_button.menu()
+        self.assertIsNotNone(profile_menu)
+        self.assertEqual(
+            [action.text() for action in profile_menu.actions() if not action.isSeparator()],
+            ["Profile", "Personalization", "Settings", "Log out"],
+        )
+        settings_action = next(action for action in profile_menu.actions()
+                               if action.text() == "Settings")
+        settings_menu = settings_action.menu()
+        self.assertIsNotNone(settings_menu)
+        self.assertEqual([action.text() for action in settings_menu.actions()],
+                         ["Voice", "Activity"])
+        self.assertTrue(all(action.isEnabled() for action in settings_menu.actions()))
+
+    def test_workflows_are_inside_reminders_and_gfg_remains_in_navigation(self):
+        from PySide6.QtWidgets import QTabWidget, QPushButton
         client = type("Client", (), {
             "model": "qwen3:4b",
             "available_models": lambda _self: {"qwen3:4b"},
         })()
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
-        self.assertTrue(window.nav_buttons["◇   Workflows"].isEnabled())
+
+        self.assertNotIn("◇   Workflows", window.nav_buttons)
         self.assertTrue(window.nav_buttons["▣   GFG Classes"].isEnabled())
+
+        captured = {}
+        def capture_dialog(dialog):
+            captured["dialog"] = dialog
+            return 0
+
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \\
+             patch("vice.pyside6_app.list_reminders", return_value=[]):
+            window._open_reminders()
+
+        dialog = captured["dialog"]
+        tabs = dialog.findChild(QTabWidget)
+        self.assertIsNotNone(tabs)
+        self.assertEqual(tabs.count(), 2)
+        self.assertEqual([tabs.tabText(i) for i in range(tabs.count())],
+                         ["Reminders", "Workflows"])
+        tabs.setCurrentIndex(1)
+        open_manager = next(button for button in dialog.findChildren(QPushButton)
+                            if button.text() == "Open workflow manager")
+        with patch.object(window, "_open_workflows") as open_workflows:
+            open_manager.click()
+        open_workflows.assert_called_once_with()
 
     def test_workflow_manager_reads_persistent_stores(self):
         client = type("Client", (), {
@@ -234,16 +273,26 @@ class PySide6WorkspaceTests(unittest.TestCase):
             ).QLabel) if label.text().startswith("Wake-word error:")
         ))
 
-    def test_voice_and_devices_navigation_is_enabled(self):
+    def test_voice_and_devices_are_available_under_profile_settings(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
             "available_models": lambda _self: {"qwen3:4b"},
         })()
         window = ViceWindow(config=self.config, client=client)
         self.addCleanup(window.close)
-        self.assertTrue(window.nav_buttons["⌁   Voice & devices"].isEnabled())
+
+        self.assertNotIn("⌁   Voice & devices", window.nav_buttons)
         self.assertIsNotNone(window.voice_manager)
         self.assertIsNotNone(window.speech)
+
+        profile_menu = window.profile_menu_button.menu()
+        settings_action = next(action for action in profile_menu.actions()
+                               if action.text() == "Settings")
+        voice_action = next(action for action in settings_action.menu().actions()
+                            if action.text() == "Voice")
+        with patch.object(window, "_open_voice_devices") as open_voice:
+            voice_action.trigger()
+        open_voice.assert_called_once_with()
 
     def test_emergency_stop_blocks_actions_and_stops_voice_services(self):
         client = type("Client", (), {
