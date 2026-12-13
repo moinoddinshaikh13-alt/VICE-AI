@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton,
     QSizePolicy, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
@@ -82,7 +82,7 @@ class ViceV10Window(ViceWindow):
                 items.append(item.widget())
             elif item.layout() is not None:
                 items.append(item.layout())
-        topbar = next((x for x in items if isinstance(x, QWidget) and x.findChild(QLabel) is self.status_label), None)
+        topbar = next((x for x in items if isinstance(x, QWidget) and x.objectName() == "Topbar"), None)
         hero = self.hero
         voice_transcript = self.transcript
         voice_composer = self.prompt.parentWidget()
@@ -133,11 +133,14 @@ class ViceV10Window(ViceWindow):
         side.addWidget(self.sidebar_eyebrow)
 
         self.nav_buttons = {}
+        self.nav_group = QButtonGroup(left)
+        self.nav_group.setExclusive(True)
         self._nav_rows = {}
-        self._chats_expanded = True
+        self._chats_expanded = False
         def nav_button(key, label, callback):
             button = QPushButton(label)
             button.setCheckable(True)
+            self.nav_group.addButton(button)
             button.setObjectName("V10Nav")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.clicked.connect(callback)
@@ -151,8 +154,10 @@ class ViceV10Window(ViceWindow):
         self.recent_label.setObjectName("V10Section")
         side.addWidget(self.recent_label)
         self.conversation_list.setMaximumHeight(230)
-        side.addWidget(self.conversation_list, 1)
+        side.addWidget(self.conversation_list)
         side.addWidget(self.new_chat_btn)
+        self.conversation_list.setVisible(False)
+        self.new_chat_btn.setVisible(False)
         self.nav_buttons["Applications"] = nav_button("Applications", "▦   Applications", self._open_applications)
         self.nav_buttons["Connectors"] = nav_button("Connectors", "⌁   Connectors", lambda: self._show_reserved_page("Connectors"))
         self.nav_buttons["Skills"] = nav_button("Skills", "✧   Skills", lambda: self._show_reserved_page("Skills"))
@@ -187,6 +192,15 @@ class ViceV10Window(ViceWindow):
         self._voice_send = self.send_btn
         self._voice_mic = self.mic_btn
         self._voice_stop = self.stop_btn
+        self.think_toggle = QCheckBox("Think")
+        self.think_toggle.setToolTip("Use VICE's deeper reasoning mode")
+        self.think_toggle.setChecked(str(self.config.get("response_mode", "auto")).lower() == "think")
+        self.think_toggle.toggled.connect(
+            lambda enabled: self.mode_box.setCurrentText("Think" if enabled else "Auto")
+        )
+        self.voice_composer_layout = voice_composer.layout()
+        if self.voice_composer_layout is not None:
+            self.voice_composer_layout.insertWidget(0, self.think_toggle)
         self._chat_transcript = QTextBrowser()
         self._chat_transcript.setOpenExternalLinks(False)
         self._chat_transcript.setOpenLinks(False)
@@ -350,6 +364,8 @@ class ViceV10Window(ViceWindow):
             return
         self.workspace_stack.setCurrentWidget(self._voice_page)
         self._activate_voice_aliases()
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
         self.voice_nav.setChecked(True)
         self.chats_nav.setChecked(False)
         self._load_conversation(self.conversation_id)
@@ -362,6 +378,8 @@ class ViceV10Window(ViceWindow):
             return
         self.workspace_stack.setCurrentWidget(self._chats_page)
         self._activate_chat_aliases()
+        self._chats_expanded = True
+        self._update_chat_submenu_visibility()
         self.chats_nav.setChecked(True)
         self.voice_nav.setChecked(False)
         self._refresh_conversations()
@@ -370,6 +388,12 @@ class ViceV10Window(ViceWindow):
 
     def _close_chats_panel(self):
         self._show_workspace()
+
+    def _update_chat_submenu_visibility(self):
+        visible = bool(self._chats_expanded and not self.sidebar_collapsed)
+        self.recent_label.setVisible(visible)
+        self.conversation_list.setVisible(visible)
+        self.new_chat_btn.setVisible(visible)
 
     def _new_conversation(self):
         if self.busy:
@@ -407,9 +431,7 @@ class ViceV10Window(ViceWindow):
                 "GFG Classes":"▣   GFG Classes", "Reminders":"◷   Reminders"
             }[key])
             button.setToolTip(key)
-        self.recent_label.setVisible(not collapsed)
-        self.conversation_list.setVisible(not collapsed and self._active_workspace == "chats")
-        self.new_chat_btn.setVisible(not collapsed and self._active_workspace == "chats")
+        self._update_chat_submenu_visibility()
         self.profile_menu_button.setText("◉" if collapsed else "◉   Profile  ▾")
 
     def _on_system_metrics(self, snapshot):
