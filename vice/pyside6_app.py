@@ -2756,14 +2756,24 @@ class ViceWindow(QMainWindow):
             task.signals.failed.connect(lambda message: set_status(f"Voice discovery failed: {message}"))
             self.pool.start(task)
 
-        def start_listening():
+        wake_capture_pending = {"value": False}
+
+        def start_listening(from_wake=False):
             if self._voice_capture_task is not None:
                 return
             if self.wake_listener is not None and self.wake_listener.is_alive:
-                self.wake_listener.stop()
-                self.wake_enabled = False
-                set_status("Releasing the wake-word microphone before push-to-talk…")
-                QTimer.singleShot(150, start_listening)
+                if from_wake:
+                    # A detected wake phrase ends the listener worker asynchronously.
+                    # Wait for it to release the exclusive capture stream without
+                    # accidentally disabling the user's persistent wake-word setting.
+                    set_status("Wake phrase detected. Waiting for microphone hand-off…")
+                    QTimer.singleShot(100, lambda: start_listening(from_wake=True))
+                else:
+                    self.wake_listener.stop()
+                    self.wake_enabled = False
+                    wake_capture_pending["value"] = False
+                    set_status("Releasing the wake-word microphone before push-to-talk…")
+                    QTimer.singleShot(150, start_listening)
                 return
             self._voice_capture_cancel = threading.Event()
             task = _VoiceCaptureTask(self.config, devices.currentData(), self._voice_capture_cancel)
@@ -2791,6 +2801,19 @@ class ViceWindow(QMainWindow):
                 set_status("Speech recognized. Review the text, then press Send.")
             else:
                 set_status("No recognizable speech was captured.")
+            if wake_capture_pending["value"] and self.wake_enabled:
+                wake_capture_pending["value"] = False
+
+                def restart_after_release():
+                    if not dialog.isVisible() or not self.wake_enabled:
+                        return
+                    if self.wake_listener is not None and self.wake_listener.is_alive:
+                        QTimer.singleShot(100, restart_after_release)
+                        return
+                    set_status("Speech capture finished. Restarting wake-word listener…")
+                    toggle_wake()
+
+                QTimer.singleShot(100, restart_after_release)
 
         def toggle_wake():
             if self.wake_listener is not None and self.wake_listener.is_alive:
@@ -2840,10 +2863,13 @@ class ViceWindow(QMainWindow):
                 if snap.get("state") == "LISTENING":
                     set_status(f"Wake-word listening · {snap.get('input_device')} · {snap.get('audio_frames', 0)} audio frames")
             elif event == "wake":
+                if not self.wake_enabled or wake_capture_pending["value"]:
+                    return
+                wake_capture_pending["value"] = True
                 set_status("Wake phrase detected. Releasing the wake-word stream…")
                 if self.wake_listener is not None:
                     self.wake_listener.stop()
-                QTimer.singleShot(150, start_listening)
+                QTimer.singleShot(100, lambda: start_listening(from_wake=True))
 
         self._wake_events = _Signals()
         self._wake_events.status.connect(wake_event)
