@@ -2,8 +2,6 @@ import threading
 import json
 import platform
 from concurrent.futures import ThreadPoolExecutor
-import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
 from vice.config import load_config, save_config_updates, database_encryption_enabled, database_path
 from vice import database
 from vice.database import initialize, add_message, recent_messages, log_event, data_inventory, delete_data, list_audit_events
@@ -83,7 +81,6 @@ from vice.app_monitor import AppMonitor
 from vice.windows_notifications import show_windows_toast
 from vice.notification_settings import set_notifications_enabled
 from vice.system_monitor import SystemMonitor
-from vice.jarvis_ui import JarvisTranscript, JarvisOrb
 
 class ViceApp:
     def __init__(self, root):
@@ -6081,6 +6078,10 @@ New in 0.19.0:
         self._append("Vice", "Emergency stop cleared. New actions may be proposed.")
 
 def main():
+    global tk, ttk, messagebox, simpledialog, JarvisTranscript, JarvisOrb
+    import tkinter as tk
+    from tkinter import ttk, messagebox, simpledialog
+    from vice.jarvis_ui import JarvisTranscript, JarvisOrb
     logger = configure_logging()
     def report_exception(exc_type, exc_value, exc_traceback):
         import traceback
