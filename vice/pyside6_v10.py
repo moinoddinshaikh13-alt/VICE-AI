@@ -480,6 +480,7 @@ class ViceV10Window(ViceWindow):
         rail.addWidget(wake_title)
         self.wake_toggle = QCheckBox("Enable Wake Word · VICE")
         self.wake_toggle.setChecked(bool(self.wake_enabled))
+        self.wake_toggle.setStyleSheet("color:#65D69A;" if self.wake_enabled else "color:#FF9696;")
         self.wake_toggle.toggled.connect(self._set_v10_wake_word)
         rail.addWidget(self.wake_toggle)
         self.wake_status = QLabel("Wake word is off")
@@ -1357,6 +1358,7 @@ class ViceV10Window(ViceWindow):
         self.wake_toggle.blockSignals(False)
         self.wake_status.setText("Stopped by Emergency Stop")
         self.wake_status.setStyleSheet("color:#FF9696;")
+        self.wake_toggle.setStyleSheet("color:#FF9696;")
 
     def _open_voice_devices(self):
         if self.busy:
@@ -1370,6 +1372,7 @@ class ViceV10Window(ViceWindow):
             self.wake_status.setText(
                 "Listening for VICE / Hey VICE" if self.wake_enabled else "Wake word is off"
             )
+            self.wake_toggle.setStyleSheet("color:#65D69A;" if self.wake_enabled else "color:#FF9696;")
 
     def _set_v10_wake_word(self, enabled):
         if not enabled:
