@@ -527,6 +527,7 @@ class _VoiceCaptureTask(QRunnable):
                 initial_prompt=cfg.get("asr_initial_prompt", ""),
                 input_device=self.input_device,
                 cancel_event=self.cancel_event,
+                on_audio_level=lambda level: self.signals.audio_level.emit(float(level)),
             )
             self.signals.result.emit({"text": text})
         except Exception as exc:
@@ -1159,6 +1160,7 @@ class ViceWindow(QMainWindow):
         self.orb.set_rendering_enabled(True)
         self.orb.set_active(True)
         self.orb_status.setText("Listening for your speech…")
+        task.signals.audio_level.connect(self._on_voice_audio_level)
         task.signals.result.connect(self._composer_listen_finished)
         task.signals.failed.connect(
             lambda message: self._composer_listen_finished({"text": ""}, message)
@@ -1167,6 +1169,10 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
         except Exception as exc:
             self._composer_listen_finished({"text": ""}, f"{type(exc).__name__}: {exc}")
+
+    def _on_voice_audio_level(self, level):
+        if hasattr(self.orb, "set_audio_level"):
+            self.orb.set_audio_level(level)
 
     def _composer_listen_finished(self, result, error=""):
         self._voice_capture_task = None
