@@ -18,7 +18,8 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 
 - Optional PySide6 desktop dependency in `desktop-requirements.txt`.
 - New `vice/pyside6_app.py` presentation module.
-- Three-column workspace shell with conversation history, local model selector, Auto/Quick/Think selection, streamed local Ollama chat, and the existing SQLite conversation store.
+- Single collapsible sidebar and focused workspace shell, with a separate Chats panel, local model selector, Auto/Quick/Think selection, streamed local Ollama chat, and the existing SQLite conversation store.
+- Live 2×2 CPU/RAM/GPU/network monitor cards, an activity-aware neural orb, a push-to-talk composer control, and a four-stage WAKE/STT/OLLAMA/TTS status indicator.
 - Qt worker-pool execution for model generation so streaming does not freeze the UI.
 - Initial offscreen contract tests in `tests/test_pyside6_ui.py`.
 - Natural-language action routing from chat through the existing `NaturalLanguageTaskPlanner`; ordinary questions bypass the action classifier.
@@ -44,10 +45,10 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 ## Remaining migration slices
 
 1. Extract an application/service runtime from the Tkinter-bound `ViceApp` lifecycle without changing backend semantics.
-2. Connect voice controls, wake-word state, TTS, dictation and device selection to existing voice services.
+2. Complete target-device acceptance for voice controls, wake-word state, TTS, dictation and Core Audio device selection; fix any hardware-specific failures found during that validation.
 3. Extend the current planner/PolicyBroker integration to remaining desktop controls and close the feature-parity gaps (including browser-session workflows and verified window controls).
 4. Finish the GFG end-to-end acceptance path on Windows: WakeToRun behavior, persistent-profile release/reopen, real GFG selectors, joined-state evidence, loopback device selection, ASR streaming, notes/PDF output and bounded recovery. Then complete interactive browser workflows, reminders and saved-workflow parity.
-5. Connect diagnostics, system monitoring, privacy/security settings, backups, memory, notifications and Android pairing.
+5. Close remaining feature-parity gaps for diagnostics, privacy/security settings, backups, memory, notifications and Android pairing; retain the existing live system-monitor cards and Activity view.
 6. Add responsive layouts, keyboard accessibility, empty/loading/error states, polished rich-text rendering and persisted UI preferences.
 7. Add Windows CI smoke coverage, clean-install packaging, target HP Victus acceptance and feature-parity regression checks.
 8. Switch the default launcher only after parity and acceptance; retain a documented rollback route during the release candidate.
