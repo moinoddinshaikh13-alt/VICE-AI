@@ -82,6 +82,16 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.metric_labels["vram"].text(), "44%")
         self.assertIn("↓ 3.20 Mbps", window.metric_labels["network"].text())
 
+    def test_orb_compacts_during_processing_and_expands_when_idle(self):
+        window = self.make_window()
+        self.assertFalse(window._orb_compact)
+        window.busy = True
+        window._set_orb_activity()
+        self.assertTrue(window._orb_compact)
+        window.busy = False
+        window._set_orb_activity()
+        self.assertFalse(window._orb_compact)
+
     def test_personalization_response_style_is_passed_to_the_real_chat_task(self):
         window = self.make_window()
         window.config["system_prompt"] = "Base system prompt."
