@@ -577,8 +577,14 @@ class ViceV10Window(ViceWindow):
         self.gfg_add.clicked.connect(self._schedule_v10_gfg_class)
         self.gfg_refresh.clicked.connect(self._refresh_v10_gfg_schedules)
         self.gfg_cancel.clicked.connect(self._cancel_v10_gfg_class)
-        self.gfg_full_controls.clicked.connect(self._open_gfg_classes)
+        self.gfg_full_controls.clicked.connect(self._open_gfg_automation_dialog)
         return page
+
+    def _open_gfg_automation_dialog(self):
+        # Reuse the existing complete GFG sign-in, preparation, consent,
+        # loopback/ASR and scheduled workflow controls.
+        super()._open_gfg_classes()
+        self._refresh_v10_gfg_schedules()
 
     def _open_gfg_classes(self):
         if self.busy:
