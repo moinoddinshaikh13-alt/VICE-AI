@@ -208,10 +208,12 @@ class NeuralOrbWidget(QWidget):
         self.setMaximumHeight(196)
         self._phase = 0.0
         self._active = False
+        self._rendering_enabled = True
         self._timer = QTimer(self)
-        # A calm idle pulse is enough visually; active voice/model work gets
-        # a faster cadence. The timer is stopped while hidden/minimized.
-        self._timer.setInterval(66)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        # Vector-only painting keeps the interface asset-light. Idle animation
+        # is deliberately slower; active work gets smoother motion.
+        self._timer.setInterval(50)
         self._timer.timeout.connect(self._tick)
 
     def set_active(self, active: bool):
@@ -219,11 +221,12 @@ class NeuralOrbWidget(QWidget):
         if self._active == active:
             return
         self._active = active
-        self._timer.setInterval(40 if active else 66)
+        self._timer.setInterval(33 if active else 50)
         self.update()
 
     def set_rendering_enabled(self, enabled: bool):
-        if enabled and self.isVisible():
+        self._rendering_enabled = bool(enabled)
+        if self._rendering_enabled and self.isVisible() and not self.window().isMinimized():
             if not self._timer.isActive():
                 self._timer.start()
         else:
@@ -231,7 +234,7 @@ class NeuralOrbWidget(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if not self._timer.isActive():
+        if self._rendering_enabled and not self.window().isMinimized() and not self._timer.isActive():
             self._timer.start()
 
     def hideEvent(self, event):
@@ -243,7 +246,7 @@ class NeuralOrbWidget(QWidget):
         if event.type() == QEvent.Type.WindowStateChange:
             if self.window().isMinimized():
                 self._timer.stop()
-            elif self.isVisible() and not self._timer.isActive():
+            elif self._rendering_enabled and self.isVisible() and not self._timer.isActive():
                 self._timer.start()
 
     def _tick(self):
@@ -259,35 +262,46 @@ class NeuralOrbWidget(QWidget):
         pulse = 1.0 + (0.045 if self._active else 0.018) * math.sin(self._phase * 2.0)
         r = radius * pulse
         halo = QRadialGradient(cx, cy, radius * 2.35)
-        halo.setColorAt(0.0, QColor(57, 120, 190, 54))
-        halo.setColorAt(0.48, QColor(87, 65, 190, 22))
+        halo.setColorAt(0.0, QColor(0, 220, 255, 62 if self._active else 46))
+        halo.setColorAt(0.42, QColor(105, 75, 255, 30))
         halo.setColorAt(1.0, QColor(8, 13, 22, 0))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(halo)
         painter.drawEllipse(int(cx - radius * 2.35), int(cy - radius * 1.35),
                             int(radius * 4.7), int(radius * 2.7))
-        for index, (scale, alpha) in enumerate(((1.48, 70), (1.22, 105), (1.04, 150))):
-            pen = QPen(QColor(87 + index * 28, 112 + index * 18, 255, alpha))
-            pen.setWidthF(1.0 if index < 2 else 1.5)
+        for index, (scale, alpha, color) in enumerate((
+            (1.52, 54, QColor(0, 218, 255)),
+            (1.27, 92, QColor(122, 103, 255)),
+            (1.045, 168, QColor(92, 225, 255)),
+        )):
+            color.setAlpha(alpha)
+            pen = QPen(color)
+            pen.setWidthF(1.0 if index < 2 else 1.6)
             painter.setPen(pen)
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(int(cx - r * scale), int(cy - r * scale),
                                 int(r * 2 * scale), int(r * 2 * scale))
         core = QRadialGradient(cx - r * 0.28, cy - r * 0.32, r * 1.65)
-        core.setColorAt(0.0, QColor(190, 235, 255, 245))
-        core.setColorAt(0.22, QColor(93, 190, 255, 235))
-        core.setColorAt(0.58, QColor(90, 91, 224, 225))
-        core.setColorAt(1.0, QColor(22, 31, 79, 245))
-        painter.setPen(QPen(QColor(129, 190, 255, 185), 1.2))
+        core.setColorAt(0.0, QColor(222, 250, 255, 250))
+        core.setColorAt(0.20, QColor(35, 218, 255, 245))
+        core.setColorAt(0.56, QColor(104, 105, 255, 232))
+        core.setColorAt(1.0, QColor(28, 29, 91, 248))
+        painter.setPen(QPen(QColor(104, 226, 255, 205), 1.35))
         painter.setBrush(core)
         painter.drawEllipse(int(cx - r), int(cy - r), int(r * 2), int(r * 2))
-        painter.setPen(QPen(QColor(188, 231, 255, 175), 1.1))
+        # Three orbital particles add depth without shipping GIF/video assets.
         orbit = r * 1.62
-        angle = self._phase
-        px = cx + math.cos(angle) * orbit
-        py = cy + math.sin(angle * 1.35) * orbit * 0.42
-        painter.setBrush(QColor(117, 224, 255, 220))
-        painter.drawEllipse(int(px - 3), int(py - 3), 6, 6)
+        for index, (speed, tilt, size, tint) in enumerate((
+            (1.0, 0.42, 3.2, QColor(115, 242, 255, 235)),
+            (-0.72, 0.30, 2.4, QColor(176, 143, 255, 220)),
+            (0.48, 0.54, 1.9, QColor(221, 248, 255, 205)),
+        )):
+            angle = self._phase * speed + index * (2 * math.pi / 3)
+            px = cx + math.cos(angle) * orbit
+            py = cy + math.sin(angle * 1.35) * orbit * tilt
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(tint)
+            painter.drawEllipse(int(px - size), int(py - size), int(size * 2), int(size * 2))
         painter.end()
 
 
@@ -689,8 +703,8 @@ class ViceWindow(QMainWindow):
         pipeline_title.setObjectName("Eyebrow")
         pipeline_row.addWidget(pipeline_title)
         pipeline_row.addStretch(1)
-        for stage in ("WAKE WORD · OPTIONAL", "SPEECH INPUT · ON DEMAND",
-                      "OLLAMA · LOCAL", "SPEECH OUTPUT · OPTIONAL"):
+        for stage in ("WAKE · OPTIONAL", "STT · ON DEMAND",
+                      "OLLAMA · LOCAL", "TTS · OPTIONAL"):
             stage_label = QLabel(stage)
             stage_label.setObjectName("Muted")
             stage_label.setStyleSheet("color: #A9B8D0; font-size: 8pt; font-weight: 700;")
