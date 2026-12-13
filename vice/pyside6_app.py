@@ -2244,7 +2244,7 @@ class ViceWindow(QMainWindow):
                 "Allow VICE to open the saved GFG class and click its exact Join control at the scheduled time? "
                 "Confirm that your course/platform terms permit automated attendance.\n\n"
                 "VICE verifies the exact course, class title, date and time. Camera, microphone and screen-capture "
-                "permissions are denied; VICE never answers polls or quizzes. Lecture audio remains disabled unless "
+                "browser permission grants are cleared and camera, microphone and screen-capture APIs are blocked; deny any native permission prompt. VICE never answers polls or quizzes. Lecture audio remains disabled unless "
                 "you separately enable it and confirm provider permission. The PC must be awake or support WakeToRun, "
                 "and you must be signed into Windows.",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
