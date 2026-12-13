@@ -368,6 +368,7 @@ class ViceV10Window(ViceWindow):
         self._orb_size_animation = None
         self._hero_size_animation = None
         self._voice_prompt = self.prompt
+        self._voice_prompt.setPlaceholderText("Ask VICE anything…")
         self._voice_send = self.send_btn
         self._voice_mic = self.mic_btn
         self._voice_mic.setText("")
