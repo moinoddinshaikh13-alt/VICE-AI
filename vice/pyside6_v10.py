@@ -17,7 +17,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QProgressBar, QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from .pyside6_app import (
@@ -469,6 +469,7 @@ class ViceV10Window(ViceWindow):
         vitals_title.setObjectName("V10Section")
         rail.addWidget(vitals_title)
         self.metric_labels = {}
+        self.metric_bars = {}
         grid = QGridLayout()
         grid.setSpacing(8)
         for index, (key, label) in enumerate((
@@ -484,10 +485,21 @@ class ViceV10Window(ViceWindow):
             value = QLabel("Sampling…")
             value.setObjectName("V10Metric")
             value.setWordWrap(True)
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            bar.setValue(0)
+            bar.setTextVisible(False)
+            bar.setFixedHeight(5)
+            bar.setStyleSheet(
+                "QProgressBar{background:#202B3B;border:0;border-radius:2px;}"
+                "QProgressBar::chunk{background:#00CFE8;border-radius:2px;}"
+            )
             box.addWidget(name)
             box.addWidget(value)
+            box.addWidget(bar)
             grid.addWidget(card, index // 2, index % 2)
             self.metric_labels[key] = value
+            self.metric_bars[key] = bar
         rail.addLayout(grid)
         network_card = QFrame()
         network_card.setObjectName("V10Card")
@@ -797,8 +809,9 @@ class ViceV10Window(ViceWindow):
         layout.addWidget(title)
         privacy = QLabel(
             "Manage scheduled GeeksforGeeks classes and open the full automation controls. "
-            "Camera, microphone and screen capture remain blocked; VICE does not answer polls or quizzes. "
-            "Automatic attendance and lecture audio notes require separate opt-ins."
+            "Camera and microphone stay off. Lecture notes use Windows loopback audio (not the microphone), "
+            "require separate opt-in, and do not retain a full recording unless separately authorized. "
+            "VICE never answers polls or quizzes."
         )
         privacy.setObjectName("V10Muted")
         privacy.setWordWrap(True)
@@ -1381,11 +1394,15 @@ class ViceV10Window(ViceWindow):
         used, total = snapshot.get("ram_used_gb"), snapshot.get("ram_total_gb")
         self.metric_labels["cpu"].setText(f"{cpu:.0f}%" if cpu is not None else "Unavailable")
         self.metric_labels["ram"].setText(
-            f"{used:.1f}/{total:.1f} GB" if used is not None and total is not None
+            f"{used:.1f}/{total:.1f} GB · {ram:.0f}%"
+            if used is not None and total is not None and ram is not None
             else (f"{ram:.0f}%" if ram is not None else "Unavailable")
         )
         self.metric_labels["gpu"].setText(f"{gpu:.0f}%" if gpu is not None else "Unavailable")
         self.metric_labels["vram"].setText(f"{vram:.0f}%" if vram is not None else "Unavailable")
+        for key, value in (("ram", ram), ("cpu", cpu), ("gpu", gpu), ("vram", vram)):
+            self.metric_bars[key].setValue(max(0, min(100, round(value or 0))))
+            self.metric_bars[key].setEnabled(value is not None)
         down, up = snapshot.get("download_mbps"), snapshot.get("upload_mbps")
         self.metric_labels["network"].setText(
             f"↓ {down:.2f} Mbps    ↑ {up:.2f} Mbps"
@@ -1395,8 +1412,11 @@ class ViceV10Window(ViceWindow):
     def _on_system_metrics_failed(self, message):
         self._metrics_task_active = False
         logger.warning("System metrics refresh failed: %s", message)
-        for label in self.metric_labels.values():
+        for key, label in self.metric_labels.items():
             label.setText("Unavailable")
+            if key in self.metric_bars:
+                self.metric_bars[key].setValue(0)
+                self.metric_bars[key].setEnabled(False)
 
     def _emergency_stop(self):
         super()._emergency_stop()
