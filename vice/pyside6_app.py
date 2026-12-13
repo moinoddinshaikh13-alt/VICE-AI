@@ -652,7 +652,12 @@ class ViceWindow(QMainWindow):
         self._metrics_timer.setInterval(2500)
         self._metrics_timer.timeout.connect(self._refresh_system_metrics)
         self._metrics_timer.start()
+        self._pipeline_timer = QTimer(self)
+        self._pipeline_timer.setInterval(400)
+        self._pipeline_timer.timeout.connect(self._refresh_pipeline_status)
+        self._pipeline_timer.start()
         QTimer.singleShot(0, self._refresh_system_metrics)
+        self._refresh_pipeline_status()
         self._refresh_models()
         self._refresh_conversations()
         self._load_conversation(self.conversation_id)
@@ -737,9 +742,9 @@ class ViceWindow(QMainWindow):
         chat_title.setObjectName("Title")
         chat_header.addWidget(chat_title, 1)
         self.chat_back_btn = QPushButton("← Back")
-        self.chat_back_btn.clicked.connect(self.chat_dialog.hide)
+        self.chat_back_btn.clicked.connect(self._close_chats_panel)
         self.chat_close_btn = QPushButton("Close")
-        self.chat_close_btn.clicked.connect(self.chat_dialog.hide)
+        self.chat_close_btn.clicked.connect(self._close_chats_panel)
         chat_header.addWidget(self.chat_back_btn)
         chat_header.addWidget(self.chat_close_btn)
         chat_layout.addLayout(chat_header)
@@ -829,15 +834,20 @@ class ViceWindow(QMainWindow):
         self.profile_menu_button = QPushButton("◉   Profile  ▾")
         self.profile_menu_button.setObjectName("Nav")
         profile_menu = QMenu(self.profile_menu_button)
-        profile_menu.addAction("Profile").setEnabled(False)
-        profile_menu.addAction("Personalization").setEnabled(False)
         settings_menu = profile_menu.addMenu("Settings")
-        voice_action = settings_menu.addAction("Voice")
-        activity_action = settings_menu.addAction("Activity")
+        voice_action = settings_menu.addAction("Voice & Devices")
+        activity_action = settings_menu.addAction("Activity & Monitoring")
         voice_action.triggered.connect(self._open_voice_devices)
         activity_action.triggered.connect(self._open_activity)
         profile_menu.addSeparator()
-        profile_menu.addAction("Log out").setEnabled(False)
+        about_action = profile_menu.addAction("About VICE")
+        about_action.triggered.connect(
+            lambda: QMessageBox.about(
+                self, "About VICE",
+                "VICE AI · Local-first personal assistant\\n"
+                "Your conversations and supported actions run through VICE's local services.",
+            )
+        )
         self.profile_menu_button.setMenu(profile_menu)
         side.addWidget(self.profile_menu_button)
         outer.addWidget(sidebar)
@@ -883,12 +893,18 @@ class ViceWindow(QMainWindow):
         pipeline_title.setObjectName("Eyebrow")
         pipeline_row.addWidget(pipeline_title)
         pipeline_row.addStretch(1)
-        for stage in ("WAKE · OPTIONAL", "STT · ON DEMAND",
-                      "OLLAMA · LOCAL", "TTS · OPTIONAL"):
+        self.pipeline_labels = {}
+        for key, stage in (
+            ("wake", "WAKE · OFF"),
+            ("stt", "STT · ON DEMAND"),
+            ("llm", "OLLAMA · LOCAL"),
+            ("tts", "TTS · READY"),
+        ):
             stage_label = QLabel(stage)
             stage_label.setObjectName("Muted")
             stage_label.setStyleSheet("color: #A9B8D0; font-size: 8pt; font-weight: 700;")
             pipeline_row.addWidget(stage_label)
+            self.pipeline_labels[key] = stage_label
         center_layout.addWidget(pipeline)
 
         hero = QFrame()
@@ -983,6 +999,29 @@ class ViceWindow(QMainWindow):
         self.chat_dialog.show()
         self.chat_dialog.raise_()
         self.chat_dialog.activateWindow()
+
+    def _close_chats_panel(self):
+        self.chat_dialog.hide()
+        self.nav_buttons["◈   Workspace"].setChecked(True)
+
+    def _refresh_pipeline_status(self):
+        if not hasattr(self, "pipeline_labels") or self._closing:
+            return
+        listener = self.wake_listener
+        wake_state = (
+            "ON" if self.wake_enabled and listener is not None and listener.is_alive
+            else "STARTING" if self.wake_enabled else "OFF"
+        )
+        stt_state = "LISTENING" if self._voice_capture_task is not None else "ON DEMAND"
+        llm_state = "WORKING" if self.busy else "LOCAL"
+        speaking = bool(
+            getattr(getattr(self.speech, "_speaking", None), "is_set", lambda: False)()
+        )
+        tts_state = "SPEAKING" if speaking else "READY"
+        self.pipeline_labels["wake"].setText(f"WAKE · {wake_state}")
+        self.pipeline_labels["stt"].setText(f"STT · {stt_state}")
+        self.pipeline_labels["llm"].setText(f"OLLAMA · {llm_state}")
+        self.pipeline_labels["tts"].setText(f"TTS · {tts_state}")
 
     def _refresh_system_metrics(self):
         if self._closing or self._metrics_task_active:
@@ -3570,6 +3609,8 @@ class ViceWindow(QMainWindow):
         self._task_plan_cancelled = True
         if hasattr(self, "_metrics_timer"):
             self._metrics_timer.stop()
+        if hasattr(self, "_pipeline_timer"):
+            self._pipeline_timer.stop()
         if not self._gfg_executor_shutdown:
             self._gfg_executor_shutdown = True
             try:

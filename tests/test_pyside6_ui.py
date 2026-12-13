@@ -102,6 +102,34 @@ class PySide6WorkspaceTests(unittest.TestCase):
         window.chat_back_btn.click()
         self.assertTrue(window.chat_dialog.isHidden())
 
+    def test_voice_pipeline_stages_track_live_service_state(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.busy = True
+        window._refresh_pipeline_status()
+        self.assertEqual(window.pipeline_labels["llm"].text(), "OLLAMA · WORKING")
+        window.busy = False
+        window.wake_enabled = True
+        window._refresh_pipeline_status()
+        self.assertEqual(window.pipeline_labels["wake"].text(), "WAKE · STARTING")
+
+    def test_chat_back_returns_to_workspace_navigation(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.nav_buttons["▤   Chats"].setChecked(True)
+        window._open_chats_panel()
+        window.chat_back_btn.click()
+        self.assertTrue(window.chat_dialog.isHidden())
+        self.assertTrue(window.nav_buttons["◈   Workspace"].isChecked())
+
     def test_orb_animation_uses_lightweight_timer_and_respects_render_toggle(self):
         orb = NeuralOrbWidget()
         self.addCleanup(orb.deleteLater)
@@ -151,15 +179,16 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIsNotNone(profile_menu)
         self.assertEqual(
             [action.text() for action in profile_menu.actions() if not action.isSeparator()],
-            ["Profile", "Personalization", "Settings", "Log out"],
+            ["Settings", "About VICE"],
         )
         settings_action = next(action for action in profile_menu.actions()
                                if action.text() == "Settings")
         settings_menu = settings_action.menu()
         self.assertIsNotNone(settings_menu)
         self.assertEqual([action.text() for action in settings_menu.actions()],
-                         ["Voice", "Activity"])
+                         ["Voice & Devices", "Activity & Monitoring"])
         self.assertTrue(all(action.isEnabled() for action in settings_menu.actions()))
+        self.assertTrue(all(action.isEnabled() for action in profile_menu.actions()))
 
     def test_workflows_are_inside_reminders_and_gfg_remains_in_navigation(self):
         from PySide6.QtWidgets import QTabWidget, QPushButton
