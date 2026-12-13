@@ -7,17 +7,19 @@ model routing, GFG automation and voice services remain authoritative.
 from __future__ import annotations
 
 import os
+import math
 import logging
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton,
     QSizePolicy, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from .pyside6_app import ViceWindow, _Signals, _vice_icon
+from .pyside6_app import ViceWindow, NeuralOrbWidget, _Signals, _vice_icon
 from .wakeword import WakeWordListener
 
 logger = logging.getLogger(__name__)
@@ -52,6 +54,137 @@ QListWidget::item { padding:9px 10px; border-radius:8px; color:#AAB9CC; }
 QListWidget::item:selected { background:#132B3A; color:#75E9F8; }
 """
 
+class V10NeuralOrbWidget(NeuralOrbWidget):
+    """Four-state neural orb with low-cost vector animation and state-aware motion."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._mode = "idle"
+        self._audio_level = 0.0
+        self.setMinimumHeight(220)
+        self.setMaximumHeight(280)
+
+    def set_mode(self, mode):
+        mode = str(mode or "idle").lower()
+        if mode not in {"idle", "listening", "thinking", "speaking"}:
+            mode = "idle"
+        self._mode = mode
+        self.set_active(mode != "idle")
+        self.set_rendering_enabled(self.isVisible())
+        self.update()
+
+    def set_audio_level(self, level):
+        try:
+            self._audio_level = max(0.0, min(1.0, float(level)))
+        except (TypeError, ValueError):
+            self._audio_level = 0.0
+
+    def _tick(self):
+        speed = {"idle":0.018, "listening":0.075, "thinking":0.095, "speaking":0.065}[self._mode]
+        self._phase = (self._phase + speed) % (2 * math.pi)
+        if self._mode != "listening":
+            self._audio_level *= 0.88
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        cx, cy = w / 2.0, h / 2.0
+        radius = min(82.0, h * 0.31, w * 0.16)
+        mode = self._mode
+        pulse = math.sin(self._phase * (2.0 if mode == "idle" else 2.8))
+        audio = self._audio_level if mode == "listening" else 0.0
+        scale = 1.0 + (0.018 * pulse if mode == "idle" else 0.035 * pulse + 0.06 * audio)
+        r = radius * scale
+
+        halo = QRadialGradient(cx, cy, radius * 2.65)
+        halo.setColorAt(0.0, QColor(0, 218, 255, 74 if mode != "idle" else 48))
+        halo.setColorAt(0.34, QColor(73, 99, 255, 35))
+        halo.setColorAt(1.0, QColor(9, 12, 18, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(halo)
+        painter.drawEllipse(int(cx-radius*2.65), int(cy-radius*1.55),
+                            int(radius*5.3), int(radius*3.1))
+
+        # State-specific energy rings.
+        ring_count = 3 if mode in {"listening", "speaking"} else 2
+        for index in range(ring_count):
+            if mode == "listening":
+                ring_scale = 1.25 + ((self._phase * 0.32 + index / ring_count) % 1.0) * 0.82
+                alpha = int(95 * (1.0 - ((ring_scale - 1.25) / 0.82)))
+            elif mode == "speaking":
+                ring_scale = 1.28 + (0.08 * math.sin(self._phase * 2 + index)) + index * 0.24
+                alpha = 80 - index * 18
+            elif mode == "thinking":
+                ring_scale = 1.35 + 0.05 * math.sin(self._phase + index)
+                alpha = 48
+            else:
+                ring_scale = 1.35 + index * 0.12 + 0.012 * pulse
+                alpha = 42 - index * 8
+            pen = QPen(QColor(0, 218, 255, max(8, alpha)))
+            pen.setWidthF(1.2 if index == 0 else 0.8)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(int(cx-r*ring_scale), int(cy-r*ring_scale),
+                                int(r*2*ring_scale), int(r*2*ring_scale))
+
+        # Neural sphere with luminous core and a fine connected-node mesh.
+        core = QRadialGradient(cx-r*0.28, cy-r*0.32, r*1.65)
+        core.setColorAt(0.0, QColor(236, 252, 255, 255))
+        core.setColorAt(0.18, QColor(34, 220, 255, 250))
+        core.setColorAt(0.52, QColor(77, 113, 255, 238))
+        core.setColorAt(1.0, QColor(15, 25, 72, 248))
+        painter.setPen(QPen(QColor(108, 234, 255, 210), 1.4))
+        painter.setBrush(core)
+        painter.drawEllipse(int(cx-r), int(cy-r), int(2*r), int(2*r))
+
+        painter.save()
+        painter.setClipPath(self._sphere_clip(cx, cy, r))
+        for row in range(-2, 3):
+            y = cy + row * r * 0.36
+            width = math.sqrt(max(0.0, r*r - (y-cy)*(y-cy)))
+            pen = QPen(QColor(171, 246, 255, 48 if mode == "idle" else 76), 0.8)
+            painter.setPen(pen)
+            painter.drawArc(int(cx-width), int(y-r*0.16), int(width*2), int(r*0.32), 0, 360*16)
+        nodes = []
+        for index in range(12):
+            angle = self._phase * (0.55 if mode == "thinking" else 0.25) + index * (2*math.pi/12)
+            nx = cx + math.cos(angle) * r * 0.82
+            ny = cy + math.sin(angle) * r * 0.82
+            nodes.append((nx, ny))
+        for index, (nx, ny) in enumerate(nodes):
+            tx, ty = nodes[(index + 3) % len(nodes)]
+            painter.setPen(QPen(QColor(142, 240, 255, 92), 0.8))
+            painter.drawLine(int(nx), int(ny), int(tx), int(ty))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(214, 250, 255, 205))
+            painter.drawEllipse(int(nx-2.3), int(ny-2.3), 4, 4)
+        painter.restore()
+
+        # Orbiting particles: faster and more energetic during reasoning.
+        orbit = r * (1.62 if mode != "thinking" else 1.82)
+        for index, (speed, tilt, size, color) in enumerate((
+            (1.0, 0.42, 3.4, QColor(115, 242, 255, 235)),
+            (-0.72, 0.30, 2.6, QColor(176, 143, 255, 225)),
+            (0.48, 0.54, 2.0, QColor(221, 248, 255, 210)),
+        )):
+            angle = self._phase * speed + index * (2 * math.pi / 3)
+            px = cx + math.cos(angle) * orbit
+            py = cy + math.sin(angle * 1.35) * orbit * tilt
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawEllipse(int(px-size), int(py-size), int(size*2), int(size*2))
+        painter.end()
+
+    @staticmethod
+    def _sphere_clip(cx, cy, radius):
+        from PySide6.QtGui import QPainterPath
+        path = QPainterPath()
+        path.addEllipse(cx-radius, cy-radius, radius*2, radius*2)
+        return path
+
+
 class ViceV10Window(ViceWindow):
     """Approved VICE v10 shell with existing VICE services and workflows."""
 
@@ -84,6 +217,12 @@ class ViceV10Window(ViceWindow):
                 items.append(item.layout())
         topbar = next((x for x in items if isinstance(x, QWidget) and x.objectName() == "Topbar"), None)
         hero = self.hero
+        old_orb = self.orb
+        new_orb = V10NeuralOrbWidget(hero)
+        hero.layout().replaceWidget(old_orb, new_orb)
+        old_orb.hide()
+        old_orb.setParent(None)
+        self.orb = new_orb
         voice_transcript = self.transcript
         voice_composer = self.prompt.parentWidget()
         pipeline = next((x for x in items if isinstance(x, QWidget) and x is not topbar and x is not hero and x is not voice_transcript and x is not voice_composer), None)
@@ -442,6 +581,42 @@ class ViceV10Window(ViceWindow):
             button.setToolTip(key)
         self._update_chat_submenu_visibility()
         self.profile_menu_button.setText("◉" if collapsed else "◉   Profile  ▾")
+
+    def _set_orb_activity(self):
+        if not hasattr(self, "orb") or self._closing:
+            return
+        speaking_event = getattr(self.speech, "_speaking", None)
+        speaking = bool(speaking_event and getattr(speaking_event, "is_set", lambda: False)())
+        if speaking:
+            mode = "speaking"
+        elif self._voice_capture_task is not None or self.wake_enabled:
+            mode = "listening"
+        elif self.busy:
+            mode = "thinking"
+        else:
+            mode = "idle"
+        self.orb.set_mode(mode)
+        self.orb.set_rendering_enabled(
+            self._active_workspace == "voice" and not self.isMinimized()
+        )
+
+    def _send(self):
+        if hasattr(self, "orb"):
+            self.orb.set_mode("thinking")
+        super()._send()
+
+    def _composer_listen(self):
+        if hasattr(self, "orb"):
+            self.orb.set_mode("listening")
+        super()._composer_listen()
+
+    def _composer_listen_finished(self, result, error=""):
+        super()._composer_listen_finished(result, error)
+        self._set_orb_activity()
+
+    def _refresh_pipeline_status(self):
+        super()._refresh_pipeline_status()
+        self._set_orb_activity()
 
     def _on_system_metrics(self, snapshot):
         self._metrics_task_active = False
