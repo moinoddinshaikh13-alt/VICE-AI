@@ -556,6 +556,7 @@ def _capture_speech_frames(
                 speech_threshold=speech_threshold,
                 device_changed=device_changed,
                 cancel_event=cancel_event, on_first_frame=on_first_frame,
+                on_audio_level=on_audio_level,
             )
         except _SileroVADUnavailable as exc:
             logger.warning("Silero VAD unavailable; using adaptive RMS capture: %s", exc)
@@ -565,6 +566,7 @@ def _capture_speech_frames(
         start_timeout_seconds=start_timeout_seconds,
         speech_threshold=speech_threshold, device_changed=device_changed,
         cancel_event=cancel_event, on_first_frame=on_first_frame,
+        on_audio_level=on_audio_level,
     )
 
 
