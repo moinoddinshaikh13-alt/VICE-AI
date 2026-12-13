@@ -93,6 +93,12 @@ def build_runtime_capability_context(
         )
     else:
         gfg_audio = "Lecture audio capture is DISABLED; no lecture loopback audio should be processed.\n"
+    voice_ui_fact = (
+        "- Voice controls: wake-word listener state is reported from the backend, but wake-word "
+        "start/stop controls are not yet migrated to this interface.\n"
+        if desktop_ui else ""
+    )
+
     browser_facts = (
         "- Browser: PySide6 can open validated URLs and read supported public-page text. It also supports "
         "the dedicated, privacy-guarded GFG course/class workflow and its single verified Join action when "
@@ -122,6 +128,7 @@ def build_runtime_capability_context(
         "or the /remind command. Ordinary reminders are checked while the foreground VICE application is running. "
         f"{reminder_background} {notifications}\n"
         f"{browser_facts}"
+        f"{voice_ui_fact}"
         f"- GFG attendance: {gfg_attendance}"
         f"- GFG lecture audio: {gfg_audio}"
         "- GFG privacy: camera, microphone and screen-capture permissions are denied during GFG automation; "
