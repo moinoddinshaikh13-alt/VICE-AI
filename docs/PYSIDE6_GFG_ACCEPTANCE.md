@@ -38,7 +38,7 @@ Validate the existing GFG scheduled-class runner through the PySide6 interface o
 - [ ] Put Windows to sleep (not shutdown) and verify the PC wakes only if supported by the laptop/firmware power configuration.
 - [ ] Verify the scheduled helper opens the VICE-only persistent profile and reaches the correct GFG account.
 - [ ] Verify My Courses, exact course, class title, date and time before any Join attempt.
-- [ ] Verify camera, microphone and screen-capture permission prompts are denied and the in-page media guard is active before Join.
+- [ ] Verify browser permission grants are cleared and the in-page camera, microphone and screen-capture API guards are active before Join; deny any native permission prompt that appears.
 - [ ] Verify exactly one scoped Join attempt is made and joined state requires independent classroom/session evidence.
 - [ ] Verify session monitoring continues at the configured 30–60 second interval.
 - [ ] If audio opt-in is enabled, verify WASAPI output loopback opens on the selected speaker, timestamps are preserved, ASR chunks are processed locally, and consent revocation stops capture and discards pending chunks.
@@ -50,7 +50,7 @@ Validate the existing GFG scheduled-class runner through the PySide6 interface o
 - [ ] With automatic attendance disabled, the wake task shows a reminder only and never opens or joins the class.
 - [ ] With persistent sign-in unavailable, class discovery ambiguous, or privacy verification uncertain, the runner stops and reports `NEEDS_USER_ACTION`.
 - [ ] A Join click without independent joined-state evidence is not reported as attendance success and is never repeated automatically.
-- [ ] Camera/microphone/screen-capture permission denial remains enforced before and after joining.
+- [ ] Browser permission grants remain cleared and the camera/microphone/screen-capture API guards remain active before and after joining; any native permission prompt is denied.
 - [ ] No poll, quiz, answer or other assessment interaction is attempted.
 - [ ] With audio permission or user opt-in absent/revoked, no loopback audio is captured or transcribed.
 - [ ] Browser/audio recovery is bounded to three attempts; uncertain recovery never creates another Join attempt.
