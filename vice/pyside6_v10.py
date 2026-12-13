@@ -1439,6 +1439,7 @@ class ViceV10Window(ViceWindow):
             self.wake_toggle.setStyleSheet("color:#E7C77A;")
         elif event == "status":
             snap = payload.get("snapshot", {})
+            self.orb.set_audio_level(snap.get("audio_level", 0.0))
             if snap.get("state") == "LISTENING":
                 self.wake_status.setText(f"Listening · {snap.get('input_device') or 'Windows input'}")
         elif event == "wake":
