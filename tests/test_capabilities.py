@@ -90,6 +90,16 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 self.assertIsNotNone(answer)
                 self.assertIn("RUNTIME CAPABILITY FACTS", answer)
 
+    def test_pyside6_capability_context_does_not_claim_full_browser_workflow(self):
+        context = build_runtime_capability_context({}, desktop_ui=True)
+        self.assertIn("open validated URLs", context)
+        self.assertIn("not yet migrated to this interface", context)
+        self.assertNotIn("isolated browser workflow", context)
+
+    def test_legacy_capability_context_retains_browser_workflow_description(self):
+        context = build_runtime_capability_context({})
+        self.assertIn("isolated browser workflow", context)
+
     def test_action_requests_are_not_swallowed_as_capability_questions(self):
         self.assertIsNone(
             resolve_capability_query("Create a folder on my Desktop", "facts")
