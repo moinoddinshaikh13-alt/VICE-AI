@@ -27,7 +27,7 @@ EXCLUDED_SUFFIXES = {
     ".apk", ".aab",
 }
 REQUIRED = {
-    "VERSION.txt", "README.md", "LICENSE", "main.py", "config.example.json",
+    "VERSION.txt", "README.md", "LICENSE", "main.py", "assets/vice.ico", "config.example.json",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt", "desktop-requirements.txt",
     "scripts/ensure_shared_environment.py", "scripts/ensure_desktop_environment.py", "scripts/voice_acceptance.py",
     "setup_voice_model.bat", "setup_wakeword_model.py",

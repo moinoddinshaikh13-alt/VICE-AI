@@ -57,6 +57,7 @@ class PackageReleaseTests(unittest.TestCase):
                 names = set(archive.namelist())
                 self.assertNotIn("config.json", names)
                 self.assertIn("config.example.json", names)
+                self.assertIn("assets/vice.ico", names)
                 self.assertIn("scripts/ensure_shared_environment.py", names)
                 self.assertIn("scripts/voice_acceptance.py", names)
                 self.assertIn("setup_wakeword_model.py", names)
