@@ -753,6 +753,9 @@ class ViceV10Window(ViceWindow):
             self.settings_status.setText(f"Startup setting was not changed: {exc}")
 
     def _open_settings_page(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         self.workspace_stack.setCurrentWidget(self._settings_page)
         self._activate_nonchat_aliases("settings")
         self._chats_expanded = False
@@ -810,6 +813,9 @@ class ViceV10Window(ViceWindow):
         return page
 
     def _open_gfg_automation_dialog(self):
+        if self.busy:
+            self.gfg_status.setText("Finish or stop the active VICE request before opening GFG automation controls.")
+            return
         # Reuse the existing complete GFG sign-in, preparation, consent,
         # loopback/ASR and scheduled workflow controls.
         super()._open_gfg_classes()
@@ -851,11 +857,15 @@ class ViceV10Window(ViceWindow):
             )
             wake_message = ""
             if self.config.get("gfg_wake_to_run_enabled", False):
-                saved = next((item for item in list_gfg_schedules(1000) if item["id"] == schedule_id), None)
-                if saved is None:
-                    raise RuntimeError("The saved class could not be reloaded for WakeToRun registration.")
-                register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
-                wake_message = " WakeToRun was registered."
+                try:
+                    saved = next((item for item in list_gfg_schedules(1000) if item["id"] == schedule_id), None)
+                    if saved is None:
+                        raise RuntimeError("The saved class could not be reloaded for WakeToRun registration.")
+                    register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
+                    wake_message = " WakeToRun was registered."
+                except Exception as wake_exc:
+                    logger.exception("GFG schedule saved but WakeToRun registration failed")
+                    wake_message = f" The schedule is saved, but WakeToRun registration failed: {wake_exc}"
             self.gfg_course.clear()
             self.gfg_class_title.clear()
             self.gfg_start.clear()
@@ -1141,7 +1151,13 @@ class ViceV10Window(ViceWindow):
 
             task.signals.result.connect(completed)
             task.signals.failed.connect(failed)
-            self.pool.start(task)
+            try:
+                self.pool.start(task)
+            except Exception:
+                self._active_action_cancel = None
+                self._active_action_task = None
+                self._finish_request(error=True)
+                raise
         except Exception as exc:
             self.apps_launch.setEnabled(True)
             QMessageBox.warning(self, "Launch not approved", str(exc))
@@ -1221,6 +1237,8 @@ class ViceV10Window(ViceWindow):
             self._voice_prompt.setFocus()
 
     def _new_chat_from_v10(self):
+        if self.busy:
+            return
         self._activate_chat_aliases()
         self._new_conversation()
         self._open_chats_panel()
@@ -1338,6 +1356,9 @@ class ViceV10Window(ViceWindow):
         self.wake_status.setStyleSheet("color:#FF9696;")
 
     def _open_voice_devices(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         super()._open_voice_devices()
         if hasattr(self, "wake_toggle"):
             self.wake_toggle.blockSignals(True)
@@ -1434,6 +1455,9 @@ class ViceV10Window(ViceWindow):
         self._set_orb_activity()
 
     def _show_reserved_page(self, section):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         page = self._connectors_page if section == "Connectors" else self._skills_page
         self.workspace_stack.setCurrentWidget(page)
         self._activate_nonchat_aliases(section.lower())
@@ -1441,12 +1465,18 @@ class ViceV10Window(ViceWindow):
         self._update_chat_submenu_visibility()
 
     def _open_profile_page(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         self.workspace_stack.setCurrentWidget(self._profile_page)
         self._activate_nonchat_aliases("profile")
         self._chats_expanded = False
         self._update_chat_submenu_visibility()
 
     def _open_personalization_page(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         self.workspace_stack.setCurrentWidget(self._personalization_page)
         self._activate_nonchat_aliases("personalization")
         self._chats_expanded = False
