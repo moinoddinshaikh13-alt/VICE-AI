@@ -523,6 +523,44 @@ class PySide6WorkspaceTests(unittest.TestCase):
         task.cancel.assert_called_once()
         self.assertIsNone(window._active_chat_task)
 
+    def test_capability_question_is_answered_without_calling_ollama(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        pool = Mock()
+        window.pool = pool
+        with patch("vice.pyside6_app.database.add_message"):
+            window.prompt.setText("Do you use the microphone?")
+            window._send()
+        pool.start.assert_not_called()
+        answer = window._visible_messages[-1]["content"]
+        self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+        self.assertIn("Microphone input:", answer)
+        self.assertFalse(window.busy)
+
+    def test_capability_answer_reflects_live_wake_word_and_emergency_state(self):
+        from types import SimpleNamespace
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window.wake_enabled = True
+        window.wake_listener = SimpleNamespace(
+            is_alive=True, listening=True, stop_requested=False
+        )
+        context = window._runtime_capability_context()
+        self.assertIn("Wake-word listener is actively capturing", context)
+        self.assertIn("not yet migrated to this interface", context)
+        window.policy.stop()
+        stopped = window._runtime_capability_context()
+        self.assertIn("Emergency Stop is active", stopped)
+        self.assertIn("new approved actions are blocked", stopped)
+
     def test_action_requests_are_routed_to_task_interpreter_worker(self):
         from types import SimpleNamespace
         client = type("Client", (), {
