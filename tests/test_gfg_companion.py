@@ -26,9 +26,9 @@ class GFGClassWorkflowTests(unittest.TestCase):
 
     def reach_joined(self):
         self.reach_privacy()
-        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True))
+        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True))
         self.workflow.transition("JOINING", "single permitted Join attempt")
-        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True))
+        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True))
         self.assertTrue(self.workflow.verify_joined({"room_visible": True, "session_indicator": True}))
 
     def test_happy_path_requires_privacy_notes_pdf_and_cleanup(self):
@@ -47,6 +47,17 @@ class GFGClassWorkflowTests(unittest.TestCase):
         self.assertEqual(self.finishes[-1][1], "completed")
 
 
+    def test_privacy_requires_all_media_and_screen_capture_guards(self):
+        self.reach_privacy()
+        with self.assertRaisesRegex(ValueError, "media-access and screen-capture"):
+            self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.assertFalse(self.workflow.privacy_verified)
+        self.assertFalse(self.workflow.verify_privacy(
+            camera_enabled=False, microphone_muted=True,
+            media_access_blocked=True, screen_capture_blocked=False,
+        ))
+        self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
+
     def test_join_cannot_be_attempted_until_privacy_is_verified(self):
         self.reach_privacy()
         with self.assertRaisesRegex(GFGWorkflowError, "privacy must be verified"):
@@ -56,20 +67,20 @@ class GFGClassWorkflowTests(unittest.TestCase):
 
     def test_privacy_failure_stops_workflow(self):
         self.reach_privacy()
-        self.assertFalse(self.workflow.verify_privacy(camera_enabled=True, microphone_muted=True))
+        self.assertFalse(self.workflow.verify_privacy(camera_enabled=True, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
         self.assertEqual(self.finishes[-1][1], "needs_attention")
 
     def test_join_click_alone_does_not_verify_attendance(self):
         self.reach_privacy()
-        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
         self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertFalse(self.workflow.verify_joined({"room_visible": False, "join_clicked": True}))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
 
     def test_join_requires_room_and_independent_signal(self):
         self.reach_privacy()
-        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
         self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertFalse(self.workflow.verify_joined({"room_visible": True}))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
@@ -320,3 +331,4 @@ class GFGClassWorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
