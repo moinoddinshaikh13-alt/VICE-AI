@@ -12,7 +12,7 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
@@ -71,7 +71,7 @@ class V10NeuralOrbWidget(NeuralOrbWidget):
         super().__init__(parent)
         self._mode = "idle"
         self._audio_level = 0.0
-        self.setMinimumHeight(220)
+        self.setMinimumHeight(130)
         self.setMaximumHeight(280)
 
     def set_mode(self, mode):
@@ -344,6 +344,11 @@ class ViceV10Window(ViceWindow):
         # Separate Voice and Chats pages. The controller aliases are switched
         # with the page so all existing persistence and generation handlers work.
         self._voice_transcript = voice_transcript
+        self._orb_compact = False
+        self.hero.setMaximumHeight(360)
+        self.orb.setMaximumHeight(280)
+        self._orb_size_animation = None
+        self._hero_size_animation = None
         self._voice_prompt = self.prompt
         self._voice_send = self.send_btn
         self._voice_mic = self.mic_btn
@@ -1282,6 +1287,26 @@ class ViceV10Window(ViceWindow):
         else:
             mode = "idle"
         self.orb.set_mode(mode)
+        compact = mode in {"thinking", "speaking"}
+        if compact != getattr(self, "_orb_compact", False):
+            self._orb_compact = compact
+            orb_target = 156 if compact else 280
+            hero_target = 188 if compact else 360
+            for previous in (self._orb_size_animation, self._hero_size_animation):
+                if previous is not None:
+                    previous.stop()
+            self._orb_size_animation = QPropertyAnimation(self.orb, b"maximumHeight", self)
+            self._orb_size_animation.setDuration(260)
+            self._orb_size_animation.setStartValue(self.orb.maximumHeight())
+            self._orb_size_animation.setEndValue(orb_target)
+            self._orb_size_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._hero_size_animation = QPropertyAnimation(self.hero, b"maximumHeight", self)
+            self._hero_size_animation.setDuration(260)
+            self._hero_size_animation.setStartValue(self.hero.maximumHeight())
+            self._hero_size_animation.setEndValue(hero_target)
+            self._hero_size_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._orb_size_animation.start()
+            self._hero_size_animation.start()
         self.orb.set_rendering_enabled(
             self._active_workspace == "voice" and not self.isMinimized()
         )
