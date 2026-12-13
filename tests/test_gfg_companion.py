@@ -60,7 +60,7 @@ class GFGClassWorkflowTests(unittest.TestCase):
 
     def test_join_cannot_be_attempted_until_privacy_is_verified(self):
         self.reach_privacy()
-        with self.assertRaisesRegex(GFGWorkflowError, "privacy must be verified"):
+        with self.assertRaisesRegex(GFGWorkflowError, "must be verified before clicking Join"):
             self.workflow.transition("JOINING", "attempt too early")
         self.assertFalse(self.workflow.join_attempted)
         self.assertEqual(self.workflow.state, "PRIVACY_CHECK")
