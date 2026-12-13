@@ -2794,8 +2794,7 @@ class ViceWindow(QMainWindow):
             wake.setEnabled(True)
             if error:
                 set_status(f"Speech capture failed: {error}")
-                return
-            if text:
+            elif text:
                 self.prompt.setText(text)
                 self.prompt.setFocus()
                 set_status("Speech recognized. Review the text, then press Send.")
