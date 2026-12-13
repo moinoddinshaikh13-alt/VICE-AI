@@ -170,6 +170,51 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertEqual(warning.call_args.args[1], "Class cancelled; wake task remains")
         self.assertIn("Windows could not remove its wake task", warning.call_args.args[2])
 
+    def test_wake_word_startup_failure_restores_button_state(self):
+        from PySide6.QtWidgets import QPushButton
+        from types import SimpleNamespace
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        captured = {}
+
+        class FailingListener:
+            is_alive = False
+            def __init__(self, *_args, **_kwargs):
+                pass
+            def start(self, _on_wake, on_error=None, **_kwargs):
+                if on_error:
+                    on_error("test microphone startup failure")
+            def stop(self):
+                pass
+
+        def capture_dialog(dialog):
+            captured["dialog"] = dialog
+            return 0
+
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
+             patch.object(window.pool, "start"), \
+             patch("vice.pyside6_app.WakeWordListener", FailingListener):
+            window._open_voice_devices()
+            dialog = captured["dialog"]
+            wake_button = next(
+                button for button in dialog.findChildren(QPushButton)
+                if button.text() == "Enable wake word"
+            )
+            wake_button.click()
+            QApplication.processEvents()
+
+        self.assertFalse(window.wake_enabled)
+        self.assertEqual(wake_button.text(), "Enable wake word")
+        self.assertIn("Wake-word error:", next(
+            label.text() for label in dialog.findChildren(__import__(
+                "PySide6.QtWidgets", fromlist=["QLabel"]
+            ).QLabel) if label.text().startswith("Wake-word error:")
+        ))
+
     def test_voice_and_devices_navigation_is_enabled(self):
         client = type("Client", (), {
             "model": "qwen3:4b",

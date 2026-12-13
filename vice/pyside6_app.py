@@ -2911,7 +2911,9 @@ class ViceWindow(QMainWindow):
                 return
             set_status(f"Wake-word error: {message}")
             self.wake_enabled = False
+            wake_capture_pending["value"] = False
             wake.setText("Enable wake word")
+            wake.setEnabled(True)
         self._wake_events.failed.connect(wake_failed)
 
         def speak_latest():
