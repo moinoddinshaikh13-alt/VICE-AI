@@ -1734,12 +1734,44 @@ class ViceWindow(QMainWindow):
         heading.setObjectName("Title")
         layout.addWidget(heading)
         note = QLabel(
-            "Schedule classes here and manage Windows wake tasks. This panel only schedules and reminds; "
-            "automatic joining and lecture capture remain separately controlled and are not enabled here."
+            "Schedule exact classes, prepare your separate VICE sign-in profile, and configure unattended attendance. "
+            "Automatic joining and lecture audio are separate opt-ins. Camera, microphone and screen-capture permissions "
+            "remain blocked during GFG automation; VICE never answers polls or quizzes."
         )
         note.setWordWrap(True)
         note.setObjectName("Muted")
         layout.addWidget(note)
+
+        consent_row = QHBoxLayout()
+        wake_enabled = QCheckBox("Windows WakeToRun")
+        auto_join_enabled = QCheckBox("Automatic attendance")
+        audio_enabled = QCheckBox("Lecture audio notes")
+        wake_enabled.setChecked(bool(self.config.get("gfg_wake_to_run_enabled", False)))
+        auto_join_enabled.setChecked(bool(self.config.get("gfg_auto_join_enabled", False)))
+        audio_enabled.setChecked(
+            self.config.get("gfg_class_audio_permitted", False) is True
+            and self.config.get("gfg_class_audio_opted_in", False) is True
+        )
+        consent_row.addWidget(wake_enabled)
+        consent_row.addWidget(auto_join_enabled)
+        consent_row.addWidget(audio_enabled)
+        consent_row.addStretch(1)
+        layout.addLayout(consent_row)
+
+        session_row = QHBoxLayout()
+        prepare_session_button = QPushButton("Prepare GFG sign-in")
+        verify_session_button = QPushButton("Verify sign-in")
+        prepare_class_button = QPushButton("Prepare selected class")
+        close_browser_button = QPushButton("Close browser / release profile")
+        session_row.addWidget(prepare_session_button)
+        session_row.addWidget(verify_session_button)
+        session_row.addWidget(prepare_class_button)
+        session_row.addWidget(close_browser_button)
+        layout.addLayout(session_row)
+        automation_status = QLabel("GFG automation settings are loaded from local configuration.")
+        automation_status.setWordWrap(True)
+        automation_status.setObjectName("Muted")
+        layout.addWidget(automation_status)
 
         form = QHBoxLayout()
         course = QLineEdit()
@@ -1782,6 +1814,367 @@ class ViceWindow(QMainWindow):
             if row < 0 or table.item(row, 0) is None:
                 return None
             return int(table.item(row, 0).text())
+
+        events = _Signals()
+
+        def handle_browser_result(payload):
+            if not dialog.isVisible():
+                return
+            callback = payload.get("callback")
+            if callable(callback):
+                callback(payload.get("result"))
+
+        def handle_browser_failure(message):
+            if dialog.isVisible():
+                automation_status.setText(message)
+
+        events.result.connect(handle_browser_result)
+        events.failed.connect(handle_browser_failure)
+
+        def submit_browser_task(label, operation, callback):
+            automation_status.setText(label + "…")
+            for button in (prepare_session_button, verify_session_button,
+                           prepare_class_button, close_browser_button):
+                button.setEnabled(False)
+
+            def work():
+                try:
+                    result = operation()
+                    events.result.emit({"callback": callback, "result": result})
+                except Exception as exc:
+                    logger.exception("GFG browser action failed")
+                    events.failed.emit(f"{label} failed ({type(exc).__name__}).")
+                finally:
+                    def enable_buttons():
+                        if dialog.isVisible():
+                            for button in (prepare_session_button, verify_session_button,
+                                           prepare_class_button, close_browser_button):
+                                button.setEnabled(True)
+                    QTimer.singleShot(0, enable_buttons)
+
+            try:
+                self._gfg_executor.submit(work)
+            except Exception as exc:
+                automation_status.setText(f"{label} could not start ({type(exc).__name__}).")
+                for button in (prepare_session_button, verify_session_button,
+                               prepare_class_button, close_browser_button):
+                    button.setEnabled(True)
+
+        def get_gfg_companion():
+            if self._gfg_browser is None:
+                self._gfg_browser = GFGBrowserCompanion(BrowserAutomation())
+            return self._gfg_browser
+
+        def prepare_signin_session():
+            companion = get_gfg_companion()
+            persistent = companion.browser._persistent
+            profile_message = ""
+            if not persistent:
+                profile = companion.enable_persistent_session(confirmed=True)
+                profile_message = profile.get("message", "")
+            page = companion.open_dashboard()
+            login_message = ""
+            if page.get("state") == "AUTHENTICATION_REQUIRED":
+                try:
+                    login = companion.enable_manual_login()
+                    login_message = login.get("message", "")
+                except Exception as exc:
+                    login_message = (
+                        "The GFG sign-in form could not be safely prepared "
+                        f"({type(exc).__name__}). You may navigate to sign-in manually."
+                    )
+            return {
+                "page": page, "profile_message": profile_message,
+                "login_message": login_message,
+                "persistent": bool(companion.browser._persistent),
+            }
+
+        def show_signin_result(result):
+            page = result.get("page", {})
+            automation_status.setText(
+                f"VICE GFG browser: {page.get('state', 'UNKNOWN')}. "
+                f"{result.get('profile_message', '')} {result.get('login_message', '')} "
+                "Sign in manually in the VICE browser; VICE never reads or stores your password."
+            )
+
+        def verify_signin():
+            companion = get_gfg_companion()
+            page = companion.inspect()
+            return page
+
+        def show_verify_result(page):
+            automation_status.setText(
+                f"GFG sign-in state: {page.get('state', 'UNKNOWN')}. {page.get('message', '')}"
+            )
+
+        def prepare_selected_class():
+            schedule_id = selected_schedule()
+            if schedule_id is None:
+                QMessageBox.information(dialog, "Select a class", "Choose a saved class first.")
+                return
+            def operation():
+                companion = get_gfg_companion()
+                if not companion.browser._persistent:
+                    raise RuntimeError("Enable the VICE-only persistent sign-in profile first.")
+                return prepare_scheduled_class(schedule_id, companion)
+            def completed(result):
+                automation_status.setText(
+                    f"Class preparation: {result.get('state', 'UNKNOWN')}. "
+                    f"{result.get('message', '')} Joining is a separate opt-in."
+                )
+                reload()
+            submit_browser_task("Preparing and verifying the exact GFG class", operation, completed)
+
+        def close_gfg_browser():
+            def operation():
+                companion = self._gfg_browser
+                if companion is None:
+                    return {"closed": False, "message": "No VICE-managed GFG browser is open."}
+                companion.browser.shutdown()
+                self._gfg_browser = None
+                return {"closed": True, "message": "VICE GFG browser closed; the persistent sign-in profile is retained and released."}
+            def completed(result):
+                automation_status.setText(result.get("message", "GFG browser closed."))
+            submit_browser_task("Closing VICE GFG browser", operation, completed)
+
+        def set_wake_enabled(enabled):
+            if enabled:
+                approved = QMessageBox.question(
+                    dialog, "Enable Windows WakeToRun",
+                    "Allow VICE to register a least-privilege Windows Task Scheduler wake task for each saved future GFG class? "
+                    "Wake behavior depends on Windows, firmware and power settings. Wake tasks show reminders by default; "
+                    "automatic attendance and audio notes require separate opt-ins. A fully shut-down PC cannot be powered on.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if approved != QMessageBox.StandardButton.Yes:
+                    wake_enabled.blockSignals(True)
+                    wake_enabled.setChecked(False)
+                    wake_enabled.blockSignals(False)
+                    return
+                created = []
+                try:
+                    created = enable_all_gfg_wake_tasks(list_gfg_schedules(1000))
+                    save_config_updates({
+                        "gfg_class_scheduler_enabled": True,
+                        "gfg_wake_to_run_enabled": True,
+                    })
+                    self.config.update({
+                        "gfg_class_scheduler_enabled": True,
+                        "gfg_wake_to_run_enabled": True,
+                    })
+                    try:
+                        if self.background_scheduler_process is None or self.background_scheduler_process.poll() is not None:
+                            self.background_scheduler_process = start_scheduler_worker()
+                    except Exception as exc:
+                        automation_status.setText(
+                            "Wake tasks were registered, but the optional background reminder worker "
+                            f"could not start ({type(exc).__name__})."
+                        )
+                    else:
+                        automation_status.setText(
+                            f"Windows WakeToRun enabled. Registered {len(created)} new task(s) for saved future classes."
+                        )
+                except Exception as exc:
+                    for schedule_id in reversed(created):
+                        try:
+                            remove_gfg_wake_task(schedule_id)
+                        except Exception:
+                            logger.exception("Could not roll back a partially registered GFG wake task")
+                    wake_enabled.blockSignals(True)
+                    wake_enabled.setChecked(False)
+                    wake_enabled.blockSignals(False)
+                    QMessageBox.warning(dialog, "WakeToRun not enabled", str(exc))
+                    return
+            else:
+                try:
+                    disable_all_gfg_wake_tasks(list_gfg_schedules(1000))
+                    save_config_updates({
+                        "gfg_wake_to_run_enabled": False,
+                        "gfg_auto_join_enabled": False,
+                    })
+                    self.config["gfg_wake_to_run_enabled"] = False
+                    self.config["gfg_auto_join_enabled"] = False
+                    auto_join_enabled.blockSignals(True)
+                    auto_join_enabled.setChecked(False)
+                    auto_join_enabled.blockSignals(False)
+                    automation_status.setText(
+                        "WakeToRun tasks removed and automatic attendance disabled. "
+                        "Ordinary reminders remain available if enabled."
+                    )
+                except Exception as exc:
+                    wake_enabled.blockSignals(True)
+                    wake_enabled.setChecked(True)
+                    wake_enabled.blockSignals(False)
+                    QMessageBox.warning(dialog, "WakeToRun could not be disabled", str(exc))
+                    return
+            auto_join_enabled.setEnabled(bool(enabled))
+
+        def set_auto_join_enabled(enabled):
+            if not enabled:
+                try:
+                    save_config_updates({"gfg_auto_join_enabled": False})
+                    self.config["gfg_auto_join_enabled"] = False
+                    automation_status.setText("Automatic GFG attendance disabled. Wake tasks will show reminders only.")
+                except Exception as exc:
+                    QMessageBox.warning(dialog, "Setting not saved", str(exc))
+                    auto_join_enabled.blockSignals(True)
+                    auto_join_enabled.setChecked(True)
+                    auto_join_enabled.blockSignals(False)
+                return
+            if not wake_enabled.isChecked() or not self.config.get("gfg_wake_to_run_enabled", False):
+                QMessageBox.warning(dialog, "WakeToRun required", "Enable Windows WakeToRun before automatic attendance.")
+                auto_join_enabled.blockSignals(True)
+                auto_join_enabled.setChecked(False)
+                auto_join_enabled.blockSignals(False)
+                return
+            try:
+                persistent = bool(BrowserAutomation()._persistent)
+            except Exception:
+                persistent = False
+            if not persistent:
+                QMessageBox.warning(
+                    dialog, "Persistent sign-in required",
+                    "Prepare the VICE-only GFG sign-in session, sign in manually, then close the VICE browser to release the profile."
+                )
+                auto_join_enabled.blockSignals(True)
+                auto_join_enabled.setChecked(False)
+                auto_join_enabled.blockSignals(False)
+                return
+            missing = [name for name in ("winotify", "reportlab") if find_spec(name) is None]
+            if missing:
+                QMessageBox.warning(
+                    dialog, "GFG dependencies missing",
+                    "Install the required GFG completion and PDF dependencies first: " + ", ".join(missing)
+                )
+                auto_join_enabled.blockSignals(True)
+                auto_join_enabled.setChecked(False)
+                auto_join_enabled.blockSignals(False)
+                return
+            if not self.config.get("windows_notifications_enabled", False):
+                approved_notifications = QMessageBox.question(
+                    dialog, "Enable Windows notifications",
+                    "Automatic GFG attendance requires a completion/attention notification. Enable Windows notifications?",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if approved_notifications != QMessageBox.StandardButton.Yes:
+                    auto_join_enabled.blockSignals(True)
+                    auto_join_enabled.setChecked(False)
+                    auto_join_enabled.blockSignals(False)
+                    return
+                try:
+                    set_notifications_enabled(True)
+                    self.config["windows_notifications_enabled"] = True
+                except Exception as exc:
+                    QMessageBox.warning(dialog, "Notifications not enabled", str(exc))
+                    auto_join_enabled.blockSignals(True)
+                    auto_join_enabled.setChecked(False)
+                    auto_join_enabled.blockSignals(False)
+                    return
+            approved = QMessageBox.question(
+                dialog, "Enable GFG automatic attendance",
+                "Allow VICE to open the saved GFG class and click its exact Join control at the scheduled time? "
+                "Confirm that your course/platform terms permit automated attendance.\n\n"
+                "VICE verifies the exact course, class title, date and time. Camera, microphone and screen-capture "
+                "permissions are denied; VICE never answers polls or quizzes. Lecture audio remains disabled unless "
+                "you separately enable it and confirm provider permission. The PC must be awake or support WakeToRun, "
+                "and you must be signed into Windows.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if approved != QMessageBox.StandardButton.Yes:
+                auto_join_enabled.blockSignals(True)
+                auto_join_enabled.setChecked(False)
+                auto_join_enabled.blockSignals(False)
+                return
+            try:
+                save_config_updates({"gfg_auto_join_enabled": True})
+                self.config["gfg_auto_join_enabled"] = True
+                automation_status.setText("GFG automatic attendance enabled. Lecture audio remains separately disabled.")
+            except Exception as exc:
+                auto_join_enabled.blockSignals(True)
+                auto_join_enabled.setChecked(False)
+                auto_join_enabled.blockSignals(False)
+                QMessageBox.warning(dialog, "Automatic attendance not enabled", str(exc))
+
+        def set_audio_enabled(enabled):
+            if not enabled:
+                try:
+                    save_config_updates({
+                        "gfg_class_audio_permitted": False,
+                        "gfg_class_audio_opted_in": False,
+                    })
+                    self.config["gfg_class_audio_permitted"] = False
+                    self.config["gfg_class_audio_opted_in"] = False
+                    automation_status.setText("GFG lecture audio disabled. No new loopback audio will be captured.")
+                except Exception as exc:
+                    QMessageBox.warning(dialog, "Audio setting not saved", str(exc))
+                    audio_enabled.blockSignals(True)
+                    audio_enabled.setChecked(True)
+                    audio_enabled.blockSignals(False)
+                return
+            missing = [name for name in ("soundcard", "numpy", "reportlab") if find_spec(name) is None]
+            if missing:
+                QMessageBox.warning(dialog, "Audio dependencies missing", "Install these dependencies first: " + ", ".join(missing))
+                audio_enabled.blockSignals(True)
+                audio_enabled.setChecked(False)
+                audio_enabled.blockSignals(False)
+                return
+            try:
+                asr_status = get_asr_status()
+                engine = str(self.config.get("gfg_asr_engine", "auto")).casefold().replace("_", "-")
+                if engine == "auto":
+                    ready = bool(asr_status.get("qwen_ready") or asr_status.get("faster_whisper_ready"))
+                elif engine == "qwen3-asr":
+                    ready = bool(asr_status.get("qwen_ready"))
+                elif engine == "faster-whisper":
+                    ready = bool(asr_status.get("faster_whisper_ready"))
+                elif engine == "parakeet":
+                    ready = bool(
+                        asr_status.get("parakeet_ready")
+                        and str(self.config.get("gfg_asr_language", "auto")).casefold()
+                        not in {"auto", "automatic", ""}
+                    )
+                else:
+                    ready = False
+                if not ready:
+                    raise RuntimeError("The selected local ASR engine is not ready. Install/download its model first.")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "ASR not ready", str(exc))
+                audio_enabled.blockSignals(True)
+                audio_enabled.setChecked(False)
+                audio_enabled.blockSignals(False)
+                return
+            approved = QMessageBox.question(
+                dialog, "Enable GFG lecture audio notes",
+                "Confirm that your course/provider permits capturing and processing the class audio, and that you want "
+                "VICE to process it into timestamped study notes.\n\n"
+                "VICE captures all audio sent to the selected Windows output device through loopback, not only the GFG tab. "
+                "It never uses the microphone. Close other audio apps or use a dedicated output device during class. "
+                "Audio chunks stay in bounded memory, temporary ASR files are deleted, and no complete recording is retained. "
+                "Choose No if you do not have provider permission.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if approved != QMessageBox.StandardButton.Yes:
+                audio_enabled.blockSignals(True)
+                audio_enabled.setChecked(False)
+                audio_enabled.blockSignals(False)
+                return
+            try:
+                save_config_updates({
+                    "gfg_class_audio_permitted": True,
+                    "gfg_class_audio_opted_in": True,
+                })
+                self.config["gfg_class_audio_permitted"] = True
+                self.config["gfg_class_audio_opted_in"] = True
+                automation_status.setText("GFG loopback audio notes enabled after your explicit permission confirmation.")
+            except Exception as exc:
+                audio_enabled.blockSignals(True)
+                audio_enabled.setChecked(False)
+                audio_enabled.blockSignals(False)
+                QMessageBox.warning(dialog, "Audio notes not enabled", str(exc))
 
         def reload():
             schedules = list_gfg_schedules(100)
@@ -1864,6 +2257,20 @@ class ViceWindow(QMainWindow):
             except Exception as exc:
                 QMessageBox.warning(dialog, "Wake task not removed", str(exc))
 
+        wake_enabled.toggled.connect(set_wake_enabled)
+        auto_join_enabled.toggled.connect(set_auto_join_enabled)
+        audio_enabled.toggled.connect(set_audio_enabled)
+        prepare_session_button.clicked.connect(
+            lambda: submit_browser_task(
+                "Preparing the VICE-only GFG sign-in profile",
+                prepare_signin_session, show_signin_result,
+            )
+        )
+        verify_session_button.clicked.connect(
+            lambda: submit_browser_task("Verifying the GFG sign-in state", verify_signin, show_verify_result)
+        )
+        prepare_class_button.clicked.connect(prepare_selected_class)
+        close_browser_button.clicked.connect(close_gfg_browser)
         add.clicked.connect(add_schedule)
         cancel.clicked.connect(cancel_schedule)
         wake_register.clicked.connect(register_wake)
