@@ -41,6 +41,15 @@ class PySide6WorkspaceTests(unittest.TestCase):
             item.start()
             self.addCleanup(item.stop)
 
+    def test_official_vice_orb_icon_is_loaded_for_the_window(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertFalse(window.windowIcon().isNull())
+
     def test_workspace_builds_distinct_three_column_layout(self):
         client = type("Client", (), {
             "model": "qwen3:4b",

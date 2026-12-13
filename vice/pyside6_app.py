@@ -14,7 +14,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer, QUrl, QEvent
-from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction
+from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction, QIcon
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
@@ -67,6 +67,13 @@ from pathlib import Path
 import os
 
 logger = logging.getLogger(__name__)
+
+APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "vice.ico"
+
+
+def _vice_icon():
+    """Load the official VICE orb icon when the asset is present."""
+    return QIcon(str(APP_ICON_PATH)) if APP_ICON_PATH.is_file() else QIcon()
 
 DARK_THEME = """
 /* VICE Obsidian — native Qt styling; no image or web-rendering assets required. */
@@ -567,6 +574,7 @@ class ViceWindow(QMainWindow):
         self._refresh_models()
         self._refresh_conversations()
         self._load_conversation(self.conversation_id)
+        self.setWindowIcon(_vice_icon())
         self.setWindowTitle("VICE — Personal AI Workspace")
         self.resize(1440, 900)
         self.setMinimumSize(1040, 680)
@@ -3077,6 +3085,9 @@ def run_pyside6():
     """Start the PySide6 UI without changing the legacy Tkinter entry point yet."""
     app = QApplication.instance() or QApplication([])
     app.setApplicationName("VICE")
+    icon = _vice_icon()
+    if not icon.isNull():
+        app.setWindowIcon(icon)
     window = ViceWindow()
     window.show()
     return app.exec()
