@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-HAS_QT = importlib.util.find_spec("PySide6") is not None
+HAS_QT = importlib.util.find_spec("PySide6") is not None and importlib.util.find_spec("OpenGL") is not None
 if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QPushButton
@@ -12,7 +12,7 @@ if HAS_QT:
     from vice.neural_orb_widget import NeuralOrbWidget as SuppliedNeuralOrbWidget, OrbState
 
 
-@unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
+@unittest.skipUnless(HAS_QT, "PySide6/OpenGL desktop extras are optional")
 class ViceV10WorkspaceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
