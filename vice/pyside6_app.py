@@ -336,6 +336,7 @@ class _Signals(QObject):
     apps = Signal(object)
     result = Signal(object)
     status = Signal(object)
+    audio_level = Signal(float)
 
 class _ChatTask(QRunnable):
     def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
