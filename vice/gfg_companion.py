@@ -176,9 +176,9 @@ class GFGClassWorkflow:
         }:
             raise GFGWorkflowError(f"Invalid transition: {self.state} -> {target}.")
         if target == "JOINING" and not self.privacy_verified:
-            raise GFGWorkflowError("Camera, microphone, media-access and screen-capture protections must be verified before clicking Join.")
+            raise GFGWorkflowError("Privacy protections for camera, microphone, media access and screen capture must be verified before clicking Join.")
         if target == "JOIN_VERIFIED" and not self.privacy_verified:
-            raise GFGWorkflowError("Camera, microphone, media-access and screen-capture protections must remain verified during attendance.")
+            raise GFGWorkflowError("Privacy protections for camera, microphone, media access and screen capture must remain verified during attendance.")
         if target == "COMPLETED" and not self.cleanup_completed:
             raise GFGWorkflowError("Cleanup must be verified before completion.")
         previous = self.state
