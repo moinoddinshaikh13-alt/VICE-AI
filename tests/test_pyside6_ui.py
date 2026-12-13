@@ -521,5 +521,105 @@ class PySide6WorkspaceTests(unittest.TestCase):
         task.cancel.assert_called_once()
         self.assertIsNone(window._active_chat_task)
 
+    def test_action_requests_are_routed_to_task_interpreter_worker(self):
+        from types import SimpleNamespace
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        task = SimpleNamespace(signals=SimpleNamespace(result=Mock(), failed=Mock()))
+        pool = Mock()
+        window.pool = pool
+        with patch("vice.pyside6_app.looks_like_action_request", return_value=True), \
+             patch("vice.pyside6_app._TaskInterpretationTask", return_value=task) as task_type, \
+             patch("vice.pyside6_app.database.add_message"):
+            window.prompt.setText("open Notepad")
+            window._send()
+        task_type.assert_called_once_with(client, "open Notepad")
+        pool.start.assert_called_once_with(task)
+        self.assertTrue(window.busy)
+        self.assertIs(window._active_task_interpretation, task)
+        self.assertFalse(window.model_box.isEnabled())
+
+    def test_direct_app_proposal_still_consumes_policy_and_skips_second_prompt(self):
+        from vice.task_planner import TaskStep
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._task_apps = {"Notepad": ["notepad.exe"]}
+        with patch("vice.policy.database.log_event"):
+            proposal, title, description = window._prepare_task_proposal(
+                TaskStep("open_app", "Notepad")
+            )
+        self.assertEqual(proposal.operation, "open_application")
+        self.assertEqual(title, "Open application")
+        self.assertIn("Notepad", description)
+        from vice.permission_policy import requires_confirmation
+        self.assertFalse(requires_confirmation(
+            proposal.operation, explicitly_requested=True
+        ))
+
+    def test_file_mutation_proposal_requires_explicit_confirmation(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from vice.task_planner import TaskStep
+        from vice.permission_policy import requires_confirmation
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "notes.txt"
+            source.write_text("keep me", encoding="utf-8")
+            config = dict(self.config, search_roots=[folder])
+            window = ViceWindow(config=config, client=client)
+            self.addCleanup(window.close)
+            with patch("vice.policy.database.log_event"):
+                proposal, _, _ = window._prepare_task_proposal(
+                    TaskStep("rename_file", str(source), "renamed.txt")
+                )
+            self.assertEqual(proposal.operation, "rename_file")
+            self.assertTrue(requires_confirmation(
+                proposal.operation, explicitly_requested=True
+            ))
+            self.assertTrue(source.exists())
+            self.assertFalse((Path(folder) / "renamed.txt").exists())
+
+    def test_unverified_app_launch_stops_remaining_plan_steps(self):
+        from vice.task_planner import TaskStep
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._task_workflow_id = 42
+        window._task_steps = [
+            TaskStep("open_app", "Notepad"),
+            TaskStep("open_app", "Calculator"),
+        ]
+        window._task_index = 0
+        window._visible_messages = [{"role": "assistant", "content": ""}]
+        with patch("vice.pyside6_app.launch_result_is_process_verified", return_value=False), \
+             patch("vice.pyside6_app.record_step") as record, \
+             patch("vice.pyside6_app.finish_workflow") as finish, \
+             patch("vice.pyside6_app.database.add_message"):
+            window._on_task_action_result(
+                TaskStep("open_app", "Notepad"), "Notepad",
+                "Windows accepted the launch request but process is not verified",
+            )
+        record.assert_called_once()
+        finish.assert_called_once_with(
+            42, "needs_attention",
+            "The launch request was accepted, but the target process was not independently verified.",
+        )
+        self.assertEqual(window._task_steps, [])
+        self.assertFalse(window.busy)
+
 if __name__ == "__main__":
     unittest.main()
