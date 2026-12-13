@@ -317,6 +317,26 @@ class GFGJoinAutomationTests(unittest.TestCase):
         self.assertFalse(result["microphone_muted"])
         self.assertFalse(result["media_access_blocked"])
 
+    def test_gfg_end_signal_is_ignored_when_scheduled_title_is_not_visible(self):
+        browser = BrowserAutomation()
+        browser._gfg_mode = True
+        browser._page = Mock()
+        browser._page.url = "https://www.geeksforgeeks.org/classroom/123/"
+        browser._page.is_closed.return_value = False
+        body = Mock()
+        body.inner_text.return_value = "Another course — class has ended."
+        browser._page.locator.return_value = body
+        browser._page.evaluate.return_value = {
+            "roomVisible": True, "sessionIndicator": False, "playerActive": False,
+            "playerCompleted": True, "joinVisible": False, "endedMessage": True,
+        }
+        result = browser.inspect_gfg_session("Queues - Live Class")
+        self.assertFalse(result["title_match"])
+        self.assertFalse(result["class_ended_message"])
+        self.assertFalse(result["session_ended"])
+        self.assertFalse(result["player_completed"])
+        self.assertFalse(result["page_completed"])
+
     def test_gfg_session_inspection_returns_explicit_join_and_end_evidence(self):
         browser = BrowserAutomation()
         browser._gfg_mode = True
