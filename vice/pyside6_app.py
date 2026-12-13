@@ -969,7 +969,8 @@ class ViceWindow(QMainWindow):
         self.service_panel.setVisible(not collapsed and self.service_panel.isVisible())
         self.emergency_stop_btn.setText("STOP" if collapsed else "EMERGENCY STOP")
         self.emergency_stop_btn.setToolTip("Emergency stop all approved actions")
-        self.resume_actions_btn.setVisible(not collapsed)
+        self.resume_actions_btn.setVisible(True)
+        self.resume_actions_btn.setText("Resume" if collapsed else "Resume actions")
         self.profile_menu_button.setText("◉" if collapsed else "◉   Profile  ▾")
 
     def _open_chats_panel(self):

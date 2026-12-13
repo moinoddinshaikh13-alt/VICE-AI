@@ -171,7 +171,7 @@ def _discover_registry_apps():
                 continue
             try:
                 count = winreg.QueryInfoKey(root)[0]
-                for index in range(count):
+                for index in range(min(count, 5000)):
                     try:
                         sub_name = winreg.EnumKey(root, index)
                         with winreg.OpenKey(root, sub_name) as item:
@@ -339,7 +339,7 @@ def _discover_steam_apps():
                     Path(value).expanduser()
                     for value in _parse_steam_library_paths(
                         library_file.read_text(encoding="utf-8", errors="replace")
-                    )
+                    )[:16]
                     if not str(value).startswith(("\\\\", "//"))
                 )
         except (OSError, UnicodeError):
@@ -350,7 +350,8 @@ def _discover_steam_apps():
             try:
                 if steamapps.is_symlink() or not common.is_dir() or common.is_symlink():
                     continue
-                manifests = list(steamapps.glob("appmanifest_*.acf"))[:2000]
+                from itertools import islice
+                manifests = list(islice(steamapps.glob("appmanifest_*.acf"), 1000))
             except OSError:
                 continue
             for manifest in manifests:
@@ -495,6 +496,10 @@ def _discover_applications_uncached(progress_callback=None):
                     name for name in directories
                     if not (Path(current) / name).is_symlink()
                 ]
+                visited += len(directories)
+                if visited > 12000:
+                    directories[:] = []
+                    break
                 for filename in filenames:
                     visited += 1
                     if visited > 12000:
