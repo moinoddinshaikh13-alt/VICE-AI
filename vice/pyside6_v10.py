@@ -1315,11 +1315,13 @@ class ViceV10Window(ViceWindow):
         if hasattr(self, "orb"):
             self.orb.set_mode("thinking")
         super()._send()
+        self._set_orb_activity()
 
     def _composer_listen(self):
         if hasattr(self, "orb"):
             self.orb.set_mode("listening")
         super()._composer_listen()
+        self._set_orb_activity()
 
     def _composer_listen_finished(self, result, error=""):
         super()._composer_listen_finished(result, error)
