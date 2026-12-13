@@ -1016,12 +1016,12 @@ class ViceV10Window(ViceWindow):
     def _delete_v10_reminder(self):
         current = self.reminder_list.currentItem()
         if current is None:
-            QMessageBox.information(self, "Select a reminder", "Choose a pending reminder first.")
+            QMessageBox.information(self, "Select a reminder", "Choose a reminder record first.")
             return
         item = current.data(Qt.ItemDataRole.UserRole) or {}
         reminder_id = int(item.get("id", 0))
-                answer = QMessageBox.question(
-            self, "Delete reminder", "Delete this pending reminder?",
+        answer = QMessageBox.question(
+            self, "Delete reminder", "Permanently delete this reminder record?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1032,7 +1032,7 @@ class ViceV10Window(ViceWindow):
             self._refresh_v10_reminders()
             self.reminder_status.setText(f"Reminder #{reminder_id} deleted.")
         else:
-            self.reminder_status.setText("The reminder was already completed or cancelled.")
+            self.reminder_status.setText("That reminder record no longer exists.")
 
     def _activate_nonchat_aliases(self, section):
         self.transcript = self._voice_transcript
