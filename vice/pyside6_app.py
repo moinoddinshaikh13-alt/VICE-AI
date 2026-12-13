@@ -1327,6 +1327,10 @@ class ViceWindow(QMainWindow):
     def _send(self):
         if self.busy:
             return
+        if self._voice_capture_task is not None:
+            self.status_label.setText("●  FINISH VOICE CAPTURE FIRST")
+            self.orb_status.setText("Wait for speech recognition to finish before sending.")
+            return
         text = self.prompt.text().strip()
         if not text:
             return
@@ -3275,6 +3279,8 @@ class ViceWindow(QMainWindow):
                 # rather than being overwritten after start() returns.
                 self.wake_listener = listener
                 self.wake_enabled = True
+                self.orb.set_rendering_enabled(True)
+                self.orb.set_active(True)
                 wake.setText("Stop wake word")
                 set_status("Wake-word service starting; waiting for healthy microphone capture…")
                 listener.start(
