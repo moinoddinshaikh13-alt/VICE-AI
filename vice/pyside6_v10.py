@@ -1347,7 +1347,7 @@ class ViceV10Window(ViceWindow):
         if compact != getattr(self, "_orb_compact", False):
             self._orb_compact = compact
             orb_target = 156 if compact else 280
-            hero_target = 188 if compact else 360
+            hero_target = 220 if compact else 360
             for previous in (self._orb_size_animation, self._hero_size_animation):
                 if previous is not None:
                     previous.stop()
