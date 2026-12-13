@@ -87,10 +87,10 @@ if not exist "desktop-requirements.txt" (
   pause
   exit /b 1
 )
-echo Ensuring the pinned PySide6 desktop runtime and optional desktop dependencies...
-".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -r desktop-requirements.txt
+echo Checking the pinned PySide6 desktop runtime (downloads only when required)...
+".venv\Scripts\python.exe" scripts\ensure_desktop_environment.py --project-root "%CD%"
 if errorlevel 1 (
-  echo Could not install the PySide6 desktop runtime. See the error above.
+  echo Could not prepare the PySide6 desktop runtime. See the error above.
   pause
   exit /b 1
 )
