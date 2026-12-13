@@ -2900,6 +2900,13 @@ class ViceWindow(QMainWindow):
                     input_device=devices.currentData(),
                     keyword_model_path=str(cfg_model),
                 )
+                # Publish the pending listener state before start(): startup can
+                # report an error synchronously, and the error handler must win
+                # rather than being overwritten after start() returns.
+                self.wake_listener = listener
+                self.wake_enabled = True
+                wake.setText("Stop wake word")
+                set_status("Wake-word service starting; waiting for healthy microphone capture…")
                 listener.start(
                     lambda: self._wake_events.status.emit({"event": "wake"}),
                     on_error=lambda message: self._wake_events.failed.emit(message),
@@ -2907,11 +2914,12 @@ class ViceWindow(QMainWindow):
                     on_reconnecting=lambda message: self._wake_events.status.emit({"event": "reconnecting", "message": message}),
                     on_status=lambda snapshot: self._wake_events.status.emit({"event": "status", "snapshot": snapshot}),
                 )
-                self.wake_listener = listener
-                self.wake_enabled = True
-                wake.setText("Stop wake word")
-                set_status("Wake-word service starting; waiting for healthy microphone capture…")
             except Exception as exc:
+                self.wake_enabled = False
+                self.wake_listener = None
+                wake_capture_pending["value"] = False
+                wake.setText("Enable wake word")
+                wake.setEnabled(True)
                 set_status(f"Wake-word startup failed: {exc}")
 
         def wake_event(payload):
