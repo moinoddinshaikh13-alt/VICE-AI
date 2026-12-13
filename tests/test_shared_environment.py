@@ -59,10 +59,10 @@ class SharedEnvironmentFingerprintTests(unittest.TestCase):
             # Updating it must not create a duplicate shared environment or
             # force core dependencies to be reinstalled.
             desktop_manifest = root / "desktop-requirements.txt"
-            desktop_manifest.write_text("PySide6==6.9.3\\n", encoding="utf-8")
+            desktop_manifest.write_text("PySide6==6.9.3\n", encoding="utf-8")
             before_desktop_change = dependency_fingerprint(root)
             before_desktop_key = environment_key(root, Path(sys.executable))
-            desktop_manifest.write_text("PySide6==6.10.3\\n", encoding="utf-8")
+            desktop_manifest.write_text("PySide6==6.10.3\n", encoding="utf-8")
             self.assertEqual(before_desktop_change, dependency_fingerprint(root))
             self.assertEqual(before_desktop_key, environment_key(root, Path(sys.executable)))
             self.assertNotIn("desktop-requirements.txt", {
