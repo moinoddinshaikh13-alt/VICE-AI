@@ -6103,10 +6103,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="VICE desktop assistant")
     parser.add_argument(
         "--pyside6", action="store_true",
-        help="Launch the PySide6 workspace (the legacy Tkinter UI remains the default rollback path).",
+        help="Launch the approved VICE v10 PySide6 workspace.",
+    )
+    parser.add_argument(
+        "--pyside6-legacy", action="store_true",
+        help="Launch the previous incremental PySide6 workspace for rollback.",
     )
     args, _unknown = parser.parse_known_args()
-    if args.pyside6:
+    if args.pyside6_legacy:
         from vice.pyside6_app import run_pyside6
         raise SystemExit(run_pyside6())
+    if args.pyside6:
+        from vice.pyside6_v10 import run_pyside6_v10
+        raise SystemExit(run_pyside6_v10())
     main()
