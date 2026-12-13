@@ -342,6 +342,7 @@ class WakeWordListener:
                                 else native_stream
                             )
 
+                            from array import array
                             last_status_emit = time.monotonic()
                             last_level_emit = last_status_emit
                             while not self._stop.is_set() and not self._device_changed.is_set():
@@ -369,8 +370,11 @@ class WakeWordListener:
                                     spotter.decode_stream(keyword_stream)
 
                                 now = time.monotonic()
-                                rms_level = math.sqrt(
-                                    sum(float(sample) * float(sample) for sample in samples) / max(1, len(samples))
+                                pcm_samples = array("h")
+                                pcm_samples.frombytes(data[: len(data) - (len(data) % 2)])
+                                rms_level = (
+                                    math.sqrt(sum(sample * sample for sample in pcm_samples) / len(pcm_samples)) / 32768.0
+                                    if pcm_samples else 0.0
                                 )
                                 audio_level = min(1.0, max(0.0, rms_level / 0.20))
                                 with self._lock:
