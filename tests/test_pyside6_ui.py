@@ -110,6 +110,24 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIsNotNone(window.voice_manager)
         self.assertIsNotNone(window.speech)
 
+    def test_emergency_stop_blocks_actions_and_stops_voice_services(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._voice_capture_cancel = Mock()
+        window.wake_listener = Mock()
+        window.speech = Mock()
+        with patch("vice.pyside6_app.QMessageBox.warning"):
+            window._emergency_stop()
+        self.assertTrue(window.policy.emergency_stopped)
+        window._voice_capture_cancel.set.assert_called_once()
+        window.wake_listener.stop.assert_called_once()
+        window.speech.stop.assert_called_once()
+        self.assertTrue(window.resume_actions_btn.isEnabled())
+
     def test_workspace_shutdown_stops_voice_services_and_capture(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
