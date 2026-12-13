@@ -360,7 +360,7 @@ class ViceV10Window(ViceWindow):
         self._active_workspace = "chats"
 
     def _show_workspace(self):
-        if self.busy and self._active_workspace != "voice":
+        if self.busy:
             self.status_label.setText("●  REQUEST IN PROGRESS")
             return
         self.workspace_stack.setCurrentWidget(self._voice_page)
@@ -374,7 +374,7 @@ class ViceV10Window(ViceWindow):
         self.prompt.setFocus()
 
     def _open_chats_panel(self):
-        if self.busy and self._active_workspace != "chats":
+        if self.busy:
             self.status_label.setText("●  REQUEST IN PROGRESS")
             return
         self.workspace_stack.setCurrentWidget(self._chats_page)
@@ -468,6 +468,24 @@ class ViceV10Window(ViceWindow):
         logger.warning("System metrics refresh failed: %s", message)
         for label in self.metric_labels.values():
             label.setText("Unavailable")
+
+    def _emergency_stop(self):
+        super()._emergency_stop()
+        self.wake_toggle.blockSignals(True)
+        self.wake_toggle.setChecked(False)
+        self.wake_toggle.blockSignals(False)
+        self.wake_status.setText("Stopped by Emergency Stop")
+        self.wake_status.setStyleSheet("color:#FF9696;")
+
+    def _open_voice_devices(self):
+        super()._open_voice_devices()
+        if hasattr(self, "wake_toggle"):
+            self.wake_toggle.blockSignals(True)
+            self.wake_toggle.setChecked(bool(self.wake_enabled))
+            self.wake_toggle.blockSignals(False)
+            self.wake_status.setText(
+                "Listening for VICE / Hey VICE" if self.wake_enabled else "Wake word is off"
+            )
 
     def _set_v10_wake_word(self, enabled):
         if not enabled:
