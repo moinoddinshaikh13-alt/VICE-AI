@@ -17,7 +17,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QSizePolicy, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from .pyside6_app import (
@@ -28,6 +28,9 @@ from .wakeword import WakeWordListener
 from .automation import add_reminder, list_reminders, cancel_reminder, update_reminder
 from .gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
 from .gfg_wake_tasks import remove_gfg_wake_task, register_gfg_wake_task
+from .config import save_config_updates, database_encryption_enabled
+from .notification_settings import set_notifications_enabled
+from .startup import startup_status, enable_startup, disable_startup
 
 logger = logging.getLogger(__name__)
 
@@ -318,7 +321,7 @@ class ViceV10Window(ViceWindow):
         for label, callback in (
             ("Profile", self._open_profile_page),
             ("Personalization", self._open_personalization_page),
-            ("Settings", self._open_voice_devices),
+            ("Settings", self._open_settings_page),
             ("Log out", self._local_logout_notice),
         ):
             action = menu.addAction(label)
@@ -528,6 +531,220 @@ class ViceV10Window(ViceWindow):
         self.apps_refresh.clicked.connect(self._discover_v10_apps)
         self.apps_launch.clicked.connect(self._launch_v10_app)
         return page
+
+    def _build_reserved_workspace(self, title_text, description):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        title = QLabel(title_text)
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        note = QLabel(description)
+        note.setObjectName("V10Muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        layout.addStretch(1)
+        return page
+
+    def _build_profile_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        title = QLabel("Profile")
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        local = QLabel("VICE is running as a local desktop assistant.")
+        local.setObjectName("V10Muted")
+        layout.addWidget(local)
+        self.profile_identity = QLabel(
+            "Account: Local mode\n"
+            f"Device: {os.environ.get('COMPUTERNAME') or os.environ.get('HOSTNAME') or 'This device'}\n"
+            "Conversation storage: Local VICE database"
+        )
+        self.profile_identity.setWordWrap(True)
+        layout.addWidget(self.profile_identity)
+        layout.addStretch(1)
+        return page
+
+    def _build_personalization_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(14)
+        title = QLabel("Personalization")
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        note = QLabel("Choose how VICE writes responses and how its local voice delivers spoken replies.")
+        note.setObjectName("V10Muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        response_row = QHBoxLayout()
+        response_row.addWidget(QLabel("RESPONSE STYLE"))
+        self.response_style_box = QComboBox()
+        self.response_style_box.addItems(["Natural", "Concise", "Detailed", "Friendly", "Professional"])
+        self.response_style_box.setCurrentText(str(self.config.get("response_style", "natural")).title())
+        response_row.addWidget(self.response_style_box, 1)
+        layout.addLayout(response_row)
+        voice_row = QHBoxLayout()
+        voice_row.addWidget(QLabel("SPOKEN VOICE STYLE"))
+        self.personal_voice_style = QComboBox()
+        self.personal_voice_style.addItems(["natural", "friendly", "professional", "calm"])
+        self.personal_voice_style.setCurrentText(str(self.config.get("voice_style", "natural")).lower())
+        voice_row.addWidget(self.personal_voice_style, 1)
+        layout.addLayout(voice_row)
+        rate_row = QHBoxLayout()
+        rate_row.addWidget(QLabel("SPEAKING SPEED"))
+        self.personal_voice_rate = QSlider(Qt.Orientation.Horizontal)
+        self.personal_voice_rate.setRange(100, 220)
+        self.personal_voice_rate.setValue(int(self.config.get("voice_rate", 175)))
+        self.personal_voice_rate_label = QLabel(str(self.personal_voice_rate.value()))
+        rate_row.addWidget(self.personal_voice_rate, 1)
+        rate_row.addWidget(self.personal_voice_rate_label)
+        layout.addLayout(rate_row)
+        self.personal_voice_rate.valueChanged.connect(
+            lambda value: self.personal_voice_rate_label.setText(str(value))
+        )
+        volume_row = QHBoxLayout()
+        volume_row.addWidget(QLabel("VOICE VOLUME"))
+        self.personal_voice_volume = QSlider(Qt.Orientation.Horizontal)
+        self.personal_voice_volume.setRange(0, 100)
+        self.personal_voice_volume.setValue(round(float(self.config.get("voice_volume", 1.0)) * 100))
+        self.personal_voice_volume_label = QLabel(str(self.personal_voice_volume.value()) + "%")
+        volume_row.addWidget(self.personal_voice_volume, 1)
+        volume_row.addWidget(self.personal_voice_volume_label)
+        layout.addLayout(volume_row)
+        self.personal_voice_volume.valueChanged.connect(
+            lambda value: self.personal_voice_volume_label.setText(str(value) + "%")
+        )
+        self.personalization_status = QLabel("Changes are saved only when you press Save preferences.")
+        self.personalization_status.setObjectName("V10Muted")
+        layout.addWidget(self.personalization_status)
+        save = QPushButton("Save preferences")
+        save.setObjectName("V10Primary")
+        save.clicked.connect(self._save_v10_personalization)
+        layout.addWidget(save)
+        layout.addStretch(1)
+        return page
+
+    def _save_v10_personalization(self):
+        updates = {
+            "response_style": self.response_style_box.currentText().lower(),
+            "voice_style": self.personal_voice_style.currentText(),
+            "voice_rate": self.personal_voice_rate.value(),
+            "voice_volume": self.personal_voice_volume.value() / 100.0,
+        }
+        try:
+            self.config.update(save_config_updates(updates))
+            self.speech.update_settings(
+                rate=self.config.get("voice_rate", 175),
+                volume=self.config.get("voice_volume", 1.0),
+                voice_id=self.config.get("voice_id", ""),
+                engine_mode=self.config.get("voice_engine", "auto"),
+                piper_voice_id=self.config.get("piper_voice_id", "en_US-amy-medium"),
+                piper_models_dir=self.voice_manager.voices_dir,
+                style=self.config.get("voice_style", "natural"),
+            )
+            self.personalization_status.setText("Preferences saved to VICE's local configuration.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Preferences not saved", str(exc))
+
+    def _build_settings_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(14)
+        title = QLabel("Settings")
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        appearance = QLabel("APPEARANCE")
+        appearance.setObjectName("V10Section")
+        layout.addWidget(appearance)
+        layout.addWidget(QLabel("Obsidian dark theme · VICE v10 visual system"))
+        model_row = QHBoxLayout()
+        model_row.addWidget(QLabel("MODEL CONFIGURATION"))
+        model_row.addWidget(QLabel("Use the live model selector in the right sidebar."), 1)
+        reload_models = QPushButton("Refresh models")
+        reload_models.clicked.connect(self._refresh_models)
+        model_row.addWidget(reload_models)
+        layout.addLayout(model_row)
+        voice_row = QHBoxLayout()
+        voice_row.addWidget(QLabel("VOICE & AUDIO DEVICES"))
+        voice_row.addStretch(1)
+        voice_button = QPushButton("Open voice settings")
+        voice_button.clicked.connect(self._open_voice_devices)
+        voice_row.addWidget(voice_button)
+        layout.addLayout(voice_row)
+        privacy = QLabel("PRIVACY")
+        privacy.setObjectName("V10Section")
+        layout.addWidget(privacy)
+        try:
+            encryption = "enabled" if database_encryption_enabled() else "disabled"
+        except Exception as exc:
+            encryption = f"status unavailable ({type(exc).__name__})"
+        self.privacy_status = QLabel(
+            f"Conversations and settings are stored locally. Database encryption is currently {encryption}. "
+            "Encryption changes require the dedicated safe migration workflow."
+        )
+        self.privacy_status.setObjectName("V10Muted")
+        self.privacy_status.setWordWrap(True)
+        layout.addWidget(self.privacy_status)
+        notifications_row = QHBoxLayout()
+        self.notifications_toggle = QCheckBox("Enable Windows notifications")
+        self.notifications_toggle.setChecked(bool(self.config.get("windows_notifications_enabled", False)))
+        self.notifications_toggle.toggled.connect(self._set_v10_notifications)
+        notifications_row.addWidget(self.notifications_toggle)
+        notifications_row.addStretch(1)
+        layout.addLayout(notifications_row)
+        startup_row = QHBoxLayout()
+        self.startup_toggle = QCheckBox("Start VICE when I sign in to Windows")
+        try:
+            self.startup_toggle.setChecked(bool(startup_status().get("enabled", False)))
+        except Exception:
+            self.startup_toggle.setEnabled(False)
+            self.startup_toggle.setToolTip("Windows startup registration is unavailable on this platform.")
+        self.startup_toggle.toggled.connect(self._set_v10_startup)
+        startup_row.addWidget(self.startup_toggle)
+        startup_row.addStretch(1)
+        layout.addLayout(startup_row)
+        self.settings_status = QLabel("Settings are applied only when their corresponding control is saved.")
+        self.settings_status.setObjectName("V10Muted")
+        layout.addWidget(self.settings_status)
+        layout.addStretch(1)
+        return page
+
+    def _set_v10_notifications(self, enabled):
+        try:
+            set_notifications_enabled(bool(enabled))
+            self.config["windows_notifications_enabled"] = bool(enabled)
+            self.settings_status.setText(
+                "Windows notifications enabled." if enabled else "Windows notifications disabled."
+            )
+        except Exception as exc:
+            self.notifications_toggle.blockSignals(True)
+            self.notifications_toggle.setChecked(not enabled)
+            self.notifications_toggle.blockSignals(False)
+            self.settings_status.setText(f"Notification setting was not changed: {exc}")
+
+    def _set_v10_startup(self, enabled):
+        try:
+            if enabled:
+                enable_startup()
+            else:
+                disable_startup()
+            self.settings_status.setText(
+                "VICE will start when you sign in." if enabled else "VICE startup registration removed."
+            )
+        except Exception as exc:
+            self.startup_toggle.blockSignals(True)
+            self.startup_toggle.setChecked(not enabled)
+            self.startup_toggle.blockSignals(False)
+            self.settings_status.setText(f"Startup setting was not changed: {exc}")
+
+    def _open_settings_page(self):
+        self.workspace_stack.setCurrentWidget(self._settings_page)
+        self._activate_nonchat_aliases("settings")
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
 
     def _build_gfg_page(self):
         page = QWidget()
