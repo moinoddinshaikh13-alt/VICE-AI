@@ -2,12 +2,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from vice.gfg_companion import GFGClassWorkflow
 from vice.gfg_lecture import (
     GFGLectureAudioSession, TranscriptSegment, classify_transcript,
     build_study_notes, render_notes_markdown, save_notes_pdf,
+    _find_devanagari_font,
 )
 
 
@@ -208,6 +209,33 @@ class GFGLectureTests(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
 
 
+
+    def test_devanagari_pdf_fails_clearly_when_no_shaping_font_is_available(self):
+        workflow = joined_workflow()
+        notes = build_study_notes(workflow, [
+            TranscriptSegment("00:00", "00:05", "हिंदी परीक्षण और डेटा संरचना।", "explanation")
+        ])
+        with patch("vice.gfg_lecture._find_devanagari_font", return_value=None):
+            with tempfile.TemporaryDirectory() as root:
+                with self.assertRaisesRegex(RuntimeError, "Devanagari"):
+                    save_notes_pdf(notes, Path(root) / "hindi.pdf")
+
+    def test_devanagari_pdf_uses_reportlab_shaping_when_runtime_support_exists(self):
+        if _find_devanagari_font() is None:
+            self.skipTest("No Nirmala UI or Noto Sans Devanagari font is installed.")
+        try:
+            import uharfbuzz  # noqa: F401
+        except ImportError:
+            self.skipTest("ReportLab's optional HarfBuzz shaping dependency is not installed.")
+
+        workflow = joined_workflow()
+        notes = build_study_notes(workflow, [
+            TranscriptSegment("00:00", "00:05", "हिंदी परीक्षण और डेटा संरचना।", "explanation")
+        ])
+        with tempfile.TemporaryDirectory() as root:
+            path = save_notes_pdf(notes, Path(root) / "hindi.pdf")
+            self.assertTrue(path.is_file())
+            self.assertGreater(path.stat().st_size, 500)
 
     def test_finalization_rechecks_consent_and_discards_pending_chunks(self):
         workflow = joined_workflow()

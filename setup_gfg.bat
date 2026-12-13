@@ -17,7 +17,7 @@ echo Installing the isolated Chromium browser used by VICE...
 if errorlevel 1 goto fail
 
 echo Verifying GFG runtime dependencies...
-".venv\Scripts\python.exe" -c "from importlib.util import find_spec; names=('playwright','winotify','soundcard','numpy','reportlab'); missing=[name for name in names if find_spec(name) is None]; print('Missing:', ', '.join(missing) if missing else 'none'); raise SystemExit(bool(missing))"
+".venv\Scripts\python.exe" -c "from importlib.util import find_spec; names=('playwright','winotify','soundcard','numpy','reportlab','uharfbuzz'); missing=[name for name in names if find_spec(name) is None]; print('Missing:', ', '.join(missing) if missing else 'none'); raise SystemExit(bool(missing))"
 if errorlevel 1 goto fail
 
 echo.

@@ -2356,7 +2356,7 @@ class ViceWindow(QMainWindow):
                     audio_enabled.setChecked(True)
                     audio_enabled.blockSignals(False)
                 return
-            missing = [name for name in ("soundcard", "numpy", "reportlab") if find_spec(name) is None]
+            missing = [name for name in ("soundcard", "numpy", "reportlab", "uharfbuzz") if find_spec(name) is None]
             if missing:
                 QMessageBox.warning(dialog, "Audio dependencies missing", "Run setup_gfg.bat to install these dependencies: " + ", ".join(missing))
                 audio_enabled.blockSignals(True)

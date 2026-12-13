@@ -138,6 +138,32 @@ def save_notes_markdown(notes, destination):
     return target
 
 
+def _contains_devanagari(value):
+    return bool(re.search(r"[\u0900-\u097F]", str(value or "")))
+
+
+def _find_devanagari_font():
+    """Find an installed Devanagari OpenType font for correctly shaped PDF text."""
+    candidates = []
+    configured = os.environ.get("VICE_DEVANAGARI_FONT")
+    if configured:
+        candidates.append(Path(configured).expanduser())
+
+    windows_root = Path(
+        os.environ.get("WINDIR") or os.environ.get("SystemRoot") or "C:/Windows"
+    )
+    candidates.extend(
+        windows_root / "Fonts" / name
+        for name in ("Nirmala.ttf", "NirmalaUI.ttf", "mangal.ttf")
+    )
+    candidates.extend((
+        Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"),
+        Path("/usr/share/fonts/opentype/noto/NotoSansDevanagari-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/indic/NotoSansDevanagari-Regular.ttf"),
+    ))
+    return next((path for path in candidates if path.is_file()), None)
+
+
 def save_notes_pdf(notes, destination):
     """Create a searchable text PDF with ReportLab; never overwrite an existing file."""
     try:
@@ -156,18 +182,64 @@ def save_notes_pdf(notes, destination):
 
     target = Path(destination).expanduser().resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
+
+    searchable_text = [
+        notes.get("course_name", ""),
+        notes.get("class_title", ""),
+        *notes.get("topics", []),
+    ]
+    for section in notes.get("sections", []):
+        searchable_text.append(section.get("title", ""))
+        searchable_text.extend(getattr(item, "text", "") for item in section.get("items", []))
+    searchable_text.extend(
+        getattr(item, "text", "") for item in notes.get("transcript", [])
+    )
+
+    font_name = "Helvetica"
+    shaping = False
+    if any(_contains_devanagari(value) for value in searchable_text):
+        font_path = _find_devanagari_font()
+        if font_path is None:
+            raise RuntimeError(
+                "This lecture contains Devanagari text, but no supported font was found. "
+                "Install Windows Nirmala UI or Noto Sans Devanagari, or set VICE_DEVANAGARI_FONT."
+            )
+        try:
+            import uharfbuzz  # noqa: F401
+        except ImportError as exc:
+            raise RuntimeError(
+                "Devanagari PDF shaping is unavailable. Run setup_gfg.bat to install "
+                "the pinned ReportLab shaping dependency."
+            ) from exc
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        font_name = "VICEDevanagari"
+        try:
+            pdfmetrics.getFont(font_name)
+        except KeyError:
+            pdfmetrics.registerFont(TTFont(font_name, str(font_path)))
+        pdfmetrics.registerFontFamily(
+            font_name, normal=font_name, bold=font_name,
+            italic=font_name, boldItalic=font_name,
+        )
+        shaping = True
+
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
         "ViceTitle", parent=styles["Title"], alignment=TA_CENTER,
         fontSize=17, leading=22, spaceAfter=8 * mm,
+        fontName=font_name, shaping=shaping,
     )
     section_style = ParagraphStyle(
         "ViceSection", parent=styles["Heading2"], fontSize=12,
         leading=15, spaceBefore=5 * mm, spaceAfter=2 * mm,
+        fontName=font_name, shaping=shaping,
     )
     body_style = ParagraphStyle(
         "ViceBody", parent=styles["BodyText"], fontSize=9.2,
         leading=13, spaceAfter=2 * mm, wordWrap="CJK",
+        fontName=font_name, shaping=shaping,
     )
     small_style = ParagraphStyle(
         "ViceStamp", parent=body_style, fontSize=8, textColor=colors.HexColor("#526174"),
@@ -212,7 +284,7 @@ def save_notes_pdf(notes, destination):
 
     def footer(canvas, document):
         canvas.saveState()
-        canvas.setFont("Helvetica", 8)
+        canvas.setFont(font_name, 8)
         canvas.setFillColor(colors.HexColor("#526174"))
         canvas.drawString(18 * mm, 12 * mm, "VICE AI • GFG Lecture Notes")
         canvas.drawRightString(A4[0] - 18 * mm, 12 * mm, f"Page {document.page}")

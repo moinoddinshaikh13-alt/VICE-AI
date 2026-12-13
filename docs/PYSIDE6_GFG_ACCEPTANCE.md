@@ -43,6 +43,7 @@ Validate the existing GFG scheduled-class runner through the PySide6 interface o
 - [ ] Verify session monitoring continues at the configured 30–60 second interval.
 - [ ] If audio opt-in is enabled, verify WASAPI output loopback opens on the selected speaker, timestamps are preserved, ASR chunks are processed locally, and consent revocation stops capture and discards pending chunks.
 - [ ] Verify notes Markdown and PDF are created without overwriting an existing file.
+- [ ] For Hindi/Marathi ASR, verify the exported PDF renders Devanagari matras and conjuncts correctly using Nirmala UI or Noto Sans Devanagari with HarfBuzz shaping.
 - [ ] Verify capture/browser cleanup and a completion or needs-user-action notification.
 
 ## Mandatory negative tests
