@@ -482,11 +482,39 @@ class GFGLectureAudioSession:
                     text="", kind="unclear",
                 ))
 
+    def _consent_is_active(self):
+        if self.consent_check is None:
+            return True
+        try:
+            return self.consent_check() is True
+        except Exception:
+            return False
+
+    def _discard_pending_chunks(self):
+        capture = self.capture
+        if capture is None:
+            return
+        while True:
+            try:
+                chunk = capture.get_chunk(timeout=0)
+            except Exception:
+                break
+            if chunk is None:
+                break
+        self.capture = None
+
     def finalize(self, end_evidence, *, output_dir=None):
         if not self.workflow.confirm_class_ended(end_evidence):
             return None
         self.stop_capture()
-        self.drain_pending()
+        if self.workflow.audio_capture_authorized and not self._consent_is_active():
+            self._discard_pending_chunks()
+            self.workflow.revoke_audio_capture(
+                "Provider permission or user opt-in was withdrawn before finalization; "
+                "capture stopped and all unprocessed audio chunks were discarded."
+            )
+        else:
+            self.drain_pending()
         self.workflow.begin_notes_processing()
         notes = build_study_notes(
             self.workflow, self.segments,
