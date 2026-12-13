@@ -260,9 +260,10 @@ class _TaskInterpretationTask(QRunnable):
     @Slot()
     def run(self):
         try:
-            apps = discover_applications(refresh=True)
+            apps = {}
             interpreted = None
             if is_simple_app_launch_request(self.request):
+                apps = discover_applications(refresh=True)
                 direct_app = resolve_explicit_app_launch(self.request, apps.keys())
                 if direct_app:
                     interpreted = InterpretedRequest(
@@ -275,6 +276,12 @@ class _TaskInterpretationTask(QRunnable):
                     )
             if interpreted is None:
                 interpreted = NaturalLanguageTaskPlanner(self.client).interpret(self.request)
+            if (
+                interpreted.kind == "plan"
+                and any(step.operation == "open_app" for step in interpreted.steps)
+                and not apps
+            ):
+                apps = discover_applications(refresh=True)
             self.signals.result.emit({"interpreted": interpreted, "apps": apps})
         except Exception as exc:
             self.signals.failed.emit(str(exc))
@@ -1000,7 +1007,9 @@ class ViceWindow(QMainWindow):
         roots = list(self.config.get("search_roots") or [])
         operation = step.operation
         if operation == "open_app":
-            apps = self._task_apps or discover_applications()
+            apps = self._task_apps
+            if not apps:
+                raise RuntimeError("The local application inventory is unavailable; no launch was proposed.")
             name = step.target.strip()
             if name not in apps:
                 matches = [item for item in apps if name.casefold() == item.casefold()]
@@ -1087,10 +1096,16 @@ class ViceWindow(QMainWindow):
             f"[text entry; {len(step.target)} characters]"
             if step.operation == "desktop_type_text" else step.target
         )
+        proposal = None
         try:
             proposal, title, description = self._prepare_task_proposal(step)
             record_step(self._task_workflow_id, step.operation, history_target, "proposed")
         except Exception as exc:
+            if proposal is not None:
+                try:
+                    self.policy.reject(proposal.action_id)
+                except Exception:
+                    logger.exception("Could not discard an unrecorded action proposal")
             self._replace_pending_assistant(
                 f"Could not safely prepare step {index}/{len(self._task_steps)} ({step.operation}): {exc}. "
                 "No action was started and the remaining steps were cancelled."
@@ -1160,7 +1175,11 @@ class ViceWindow(QMainWindow):
                 lambda error, current=step, target=history_target: self._on_task_action_failed(current, target, error)
             )
             self._active_action_task = task
-            self.pool.start(task)
+            try:
+                self.pool.start(task)
+            except Exception as exc:
+                self._active_action_task = None
+                self._on_task_action_failed(step, history_target, str(exc))
             return
         verified = True
         if step.operation == "open_app":
