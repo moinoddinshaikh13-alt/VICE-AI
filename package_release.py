@@ -26,6 +26,9 @@ EXCLUDED_SUFFIXES = {
     ".tmp", ".vicebackup", ".pem", ".p12", ".pfx", ".jks", ".keystore",
     ".apk", ".aab",
 }
+MAX_PACKAGE_BYTES = 50 * 1024 * 1024
+
+
 REQUIRED = {
     "VERSION.txt", "README.md", "LICENSE", "main.py", "vice/pyside6_app.py", "assets/vice.ico", "config.example.json",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt", "desktop-requirements.txt",
@@ -184,10 +187,18 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
         if embedded["file_count"] != len(names):
             raise RuntimeError("Package manifest file count does not match the archive.")
 
+    package_size_bytes = output.stat().st_size
+    if package_size_bytes > MAX_PACKAGE_BYTES:
+        raise ValueError(
+            f"Compressed VICE release package is {package_size_bytes:,} bytes; "
+            f"the maximum allowed is {MAX_PACKAGE_BYTES:,} bytes (50 MiB)."
+        )
     digest = sha256(output.read_bytes())
     checksum = output.with_suffix(output.suffix + ".sha256")
     checksum.write_text(f"{digest}  {output.name}\n", encoding="ascii")
-    return {"path": str(output), "sha256": digest, "files": len(files), "version": version}
+    return {"path": str(output), "sha256": digest, "files": len(files), "version": version,
+            "size_bytes": package_size_bytes, "size_mib": round(package_size_bytes / (1024 * 1024), 2),
+            "max_size_mib": 50}
 
 
 def main() -> int:

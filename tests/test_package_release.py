@@ -4,7 +4,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from package_release import build
+from package_release import MAX_PACKAGE_BYTES, build
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,6 +51,9 @@ class PackageReleaseTests(unittest.TestCase):
             expected_version = (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].strip()
             self.assertEqual(result["version"], expected_version)
             self.assertTrue(output.is_file())
+            self.assertLessEqual(result["size_bytes"], MAX_PACKAGE_BYTES)
+            self.assertEqual(result["size_bytes"], output.stat().st_size)
+            self.assertLessEqual(result["size_mib"], 50)
             self.assertTrue(output.with_suffix(".zip.sha256").is_file())
 
             with zipfile.ZipFile(output) as archive:

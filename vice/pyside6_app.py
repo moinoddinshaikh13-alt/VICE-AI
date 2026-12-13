@@ -79,21 +79,21 @@ DARK_THEME = """
 /* VICE Obsidian — native Qt styling; no image or web-rendering assets required. */
 QMainWindow, QWidget#Root { background: #080C13; color: #E8EEF7; }
 QWidget { color: #E8EEF7; font-family: "Segoe UI"; font-size: 10pt; }
-QFrame#Sidebar { background: #0B121D; border-right: 1px solid #1D2A3A; }
+QFrame#Sidebar { background: #090E18; border-right: 1px solid #202B40; }
 QFrame#Topbar, QFrame#Composer {
- background: #101A28; border: 1px solid #26364A; border-radius: 15px;
+ background: #0E1522; border: 1px solid #26334B; border-radius: 16px;
 }
-QFrame#Topbar { background: #0E1724; }
+QFrame#Topbar { background: #0B1320; }
 QFrame#Hero {
  background: qlineargradient(x1:0,y1:0,x2:1,y2:1,
-  stop:0 #101F34, stop:0.48 #11192D, stop:1 #1B1734);
- border: 1px solid #30415F; border-radius: 22px;
+  stop:0 #10243A, stop:0.48 #111A31, stop:1 #21183D);
+ border: 1px solid #354768; border-radius: 24px;
 }
 QFrame#Card {
  background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #121E2D,stop:1 #0F1926);
  border: 1px solid #26384D; border-radius: 15px;
 }
-QLabel#Brand { color: #8CF0DF; font-size: 20pt; font-weight: 900; letter-spacing: 3px; }
+QLabel#Brand { color: #00E5FF; font-size: 22pt; font-weight: 900; letter-spacing: 3.5px; }
 QLabel#Eyebrow { color: #8298B2; font-size: 8pt; font-weight: 800; letter-spacing: 1.35px; }
 QLabel#Title { color: #F4F7FC; font-size: 22pt; font-weight: 750; }
 QLabel#Muted { color: #91A4BA; }
@@ -106,14 +106,14 @@ QPushButton:pressed { background: #122033; border-color: #3B627E; }
 QPushButton:disabled { background: #111A26; color: #536477; border-color: #1D2A38; }
 QPushButton:focus { border: 1px solid #5CCDBF; }
 QPushButton#Primary {
- background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #73E8D2,stop:1 #54CFC8);
- color: #071915; border: 1px solid #8BF4DF; font-weight: 850;
+ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #00D9F5,stop:1 #8A6CFF);
+ color: #07111B; border: 1px solid #62E9FF; font-weight: 850;
 }
 QPushButton#Primary:hover {
- background: qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #9AF5E3,stop:1 #70E4DC);
- border-color: #B6FFF0;
+ background: qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #4AEAFF,stop:1 #A18BFF);
+ border-color: #B7F7FF;
 }
-QPushButton#Primary:pressed { background: #48BBAE; }
+QPushButton#Primary:pressed { background: #25BFD7; }
 QPushButton#Danger { background: #401F2A; color: #FFE9EC; border: 1px solid #84404E; }
 QPushButton#Danger:hover { background: #5A2634; border-color: #C15B6D; }
 QPushButton#Nav {
@@ -122,14 +122,14 @@ QPushButton#Nav {
 }
 QPushButton#Nav:hover { background: #121F2E; border-color: #24364A; color: #E5F0FA; }
 QPushButton#Nav:checked {
- background: #142B38; color: #8CF0DF; border: 1px solid #28505A;
+ background: #10283A; color: #65E9FF; border: 1px solid #24536A;
 }
 QLineEdit {
  background: #0B1420; color: #EDF4FB; border: 1px solid #2A3D53;
  border-radius: 10px; padding: 11px 12px; selection-background-color: #347D78;
 }
 QLineEdit:hover { border-color: #3C5B76; }
-QLineEdit:focus { border: 1px solid #55CFC3; background: #0D1926; }
+QLineEdit:focus { border: 1px solid #00CFEA; background: #0D1926; }
 QLineEdit:disabled { color: #5D7085; background: #0A111A; }
 QListWidget { background: transparent; border: 0; outline: 0; padding: 3px; }
 QListWidget::item {
@@ -144,7 +144,7 @@ QComboBox {
  border-radius: 9px; padding: 8px 11px; min-height: 20px;
 }
 QComboBox:hover { border-color: #4A718B; }
-QComboBox:focus { border-color: #55CFC3; }
+QComboBox:focus { border-color: #00CFEA; }
 QComboBox::drop-down { border: 0; width: 26px; }
 QComboBox QAbstractItemView {
  background: #111D2B; color: #EAF2FA; border: 1px solid #344B62;
@@ -576,8 +576,8 @@ class ViceWindow(QMainWindow):
         self._load_conversation(self.conversation_id)
         self.setWindowIcon(_vice_icon())
         self.setWindowTitle("VICE — Personal AI Workspace")
-        self.resize(1440, 900)
-        self.setMinimumSize(1040, 680)
+        self.resize(1520, 960)
+        self.setMinimumSize(1120, 720)
         self.setStyleSheet(DARK_THEME)
 
     def _build(self):
@@ -590,7 +590,7 @@ class ViceWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(238)
+        sidebar.setFixedWidth(224)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(18, 24, 18, 20)
         side.setSpacing(12)
@@ -650,8 +650,8 @@ class ViceWindow(QMainWindow):
 
         center = QWidget()
         center_layout = QVBoxLayout(center)
-        center_layout.setContentsMargins(26, 20, 26, 22)
-        center_layout.setSpacing(16)
+        center_layout.setContentsMargins(28, 24, 28, 26)
+        center_layout.setSpacing(18)
         topbar = QFrame()
         topbar.setObjectName("Topbar")
         top = QHBoxLayout(topbar)
@@ -680,11 +680,28 @@ class ViceWindow(QMainWindow):
         heading.addWidget(subtitle)
         center_layout.addLayout(heading)
 
+        pipeline = QFrame()
+        pipeline.setObjectName("Card")
+        pipeline_row = QHBoxLayout(pipeline)
+        pipeline_row.setContentsMargins(14, 9, 14, 9)
+        pipeline_row.setSpacing(10)
+        pipeline_title = QLabel("VOICE PIPELINE")
+        pipeline_title.setObjectName("Eyebrow")
+        pipeline_row.addWidget(pipeline_title)
+        pipeline_row.addStretch(1)
+        for stage in ("WAKE WORD · OPTIONAL", "SPEECH INPUT · ON DEMAND",
+                      "OLLAMA · LOCAL", "SPEECH OUTPUT · OPTIONAL"):
+            stage_label = QLabel(stage)
+            stage_label.setObjectName("Muted")
+            stage_label.setStyleSheet("color: #A9B8D0; font-size: 8pt; font-weight: 700;")
+            pipeline_row.addWidget(stage_label)
+        center_layout.addWidget(pipeline)
+
         hero = QFrame()
         hero.setObjectName("Hero")
         hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(18, 7, 18, 12)
-        hero_layout.setSpacing(2)
+        hero_layout.setContentsMargins(22, 10, 22, 16)
+        hero_layout.setSpacing(5)
         self.orb = NeuralOrbWidget()
         hero_layout.addWidget(self.orb, alignment=Qt.AlignmentFlag.AlignHCenter)
         orb_caption = QLabel("VICE  •  PERSONAL AI")
@@ -727,10 +744,10 @@ class ViceWindow(QMainWindow):
 
         inspector = QFrame()
         inspector.setObjectName("Sidebar")
-        inspector.setFixedWidth(250)
+        inspector.setFixedWidth(224)
         inspect = QVBoxLayout(inspector)
-        inspect.setContentsMargins(18, 26, 18, 20)
-        inspect.setSpacing(14)
+        inspect.setContentsMargins(16, 26, 16, 22)
+        inspect.setSpacing(16)
         info_title = QLabel("SYSTEM PULSE")
         info_title.setObjectName("Eyebrow")
         inspect.addWidget(info_title)

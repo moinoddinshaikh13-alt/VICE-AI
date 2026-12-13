@@ -62,6 +62,10 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.model_box.currentText(), "qwen3:4b")
         self.assertIsNotNone(window.prompt)
         self.assertIsNotNone(window.send_btn)
+        self.assertEqual(window.minimumWidth(), 1120)
+        self.assertEqual(window.width(), 1520)
+        self.assertIn("#00E5FF", window.styleSheet())
+        self.assertIn("#8A6CFF", window.styleSheet())
 
     def test_workspace_navigation_is_exclusive_and_restores_current_chat(self):
         client = type("Client", (), {
