@@ -198,6 +198,7 @@ class ViceV10Window(ViceWindow):
         self.think_toggle.toggled.connect(
             lambda enabled: self.mode_box.setCurrentText("Think" if enabled else "Auto")
         )
+        self.mode_box.setCurrentText("Think" if self.think_toggle.isChecked() else "Auto")
         self.voice_composer_layout = voice_composer.layout()
         if self.voice_composer_layout is not None:
             self.voice_composer_layout.insertWidget(0, self.think_toggle)
