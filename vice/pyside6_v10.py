@@ -210,7 +210,11 @@ class ViceV10Window(ViceWindow):
         voice_layout.setContentsMargins(28, 20, 28, 24)
         voice_layout.setSpacing(14)
         if heading is not None:
-            voice_layout.addLayout(heading)
+            while heading.count():
+                part = heading.takeAt(0)
+                widget = part.widget()
+                if widget is not None:
+                    voice_layout.addWidget(widget)
         if pipeline is not None:
             voice_layout.addWidget(pipeline)
         voice_layout.addWidget(hero, 3)
@@ -317,6 +321,10 @@ class ViceV10Window(ViceWindow):
 
         self.voice_nav.setChecked(True)
         self.chats_nav.setChecked(False)
+        try:
+            self.new_chat_btn.clicked.disconnect()
+        except (TypeError, RuntimeError):
+            pass
         self.new_chat_btn.clicked.connect(self._new_chat_from_v10)
         self._refresh_conversations()
 
@@ -337,8 +345,9 @@ class ViceV10Window(ViceWindow):
         self._active_workspace = "chats"
 
     def _show_workspace(self):
-        if self.busy and self._active_workspace == "chats":
+        if self.busy and self._active_workspace != "voice":
             self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         self.workspace_stack.setCurrentWidget(self._voice_page)
         self._activate_voice_aliases()
         self.voice_nav.setChecked(True)
@@ -348,6 +357,9 @@ class ViceV10Window(ViceWindow):
         self.prompt.setFocus()
 
     def _open_chats_panel(self):
+        if self.busy and self._active_workspace != "chats":
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
         self.workspace_stack.setCurrentWidget(self._chats_page)
         self._activate_chat_aliases()
         self.chats_nav.setChecked(True)
@@ -359,7 +371,21 @@ class ViceV10Window(ViceWindow):
     def _close_chats_panel(self):
         self._show_workspace()
 
+    def _new_conversation(self):
+        if self.busy:
+            return
+        from . import database
+        self.conversation_id = database.create_conversation()
+        self._load_conversation(self.conversation_id)
+        if self._active_workspace == "chats":
+            self._chat_prompt.clear()
+            self._chat_prompt.setFocus()
+        else:
+            self._voice_prompt.clear()
+            self._voice_prompt.setFocus()
+
     def _new_chat_from_v10(self):
+        self._activate_chat_aliases()
         self._new_conversation()
         self._open_chats_panel()
 
