@@ -396,6 +396,14 @@ class ViceV10Window(ViceWindow):
         self.conversation_list.setVisible(visible)
         self.new_chat_btn.setVisible(visible)
 
+    def _conversation_selected(self, current, _previous):
+        if current is not None and not self.busy:
+            self._load_conversation(current.data(Qt.ItemDataRole.UserRole))
+            # Recent conversations open inside the dedicated Chats workspace;
+            # they never pop a separate dialog or switch to the Voice orb page.
+            if self._active_workspace != "chats":
+                self._open_chats_panel()
+
     def _new_conversation(self):
         if self.busy:
             return
