@@ -21,12 +21,18 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 - Three-column workspace shell with conversation history, local model selector, Auto/Quick/Think selection, streamed local Ollama chat, and the existing SQLite conversation store.
 - Qt worker-pool execution for model generation so streaming does not freeze the UI.
 - Initial offscreen contract tests in `tests/test_pyside6_ui.py`.
+- Natural-language action routing from chat through the existing `NaturalLanguageTaskPlanner`; ordinary questions bypass the action classifier.
+- Deterministic installed-app resolution for explicit single-app launches, followed by the existing `PolicyBroker` proposal/one-use approval and `execute_approved` backend.
+- Policy-controlled filesystem actions (search/read/summarize/copy/move/create-folder/rename/Recycle Bin), approved desktop text/shortcut actions, and safe public URL open/read operations.
+- Per-step approvals for multi-step plans, durable task-run/step history, bounded failure handling, and no continuation after a rejected, failed or unverified step.
+- Local document summarization with source-anchor validation; document contents are not copied into task-step summaries.
+- New regression tests cover action routing, direct app launch policy, mutation approval requirements and stopping after an unverified launch.
 
 ## Remaining migration slices
 
 1. Extract an application/service runtime from the Tkinter-bound `ViceApp` lifecycle without changing backend semantics.
 2. Connect voice controls, wake-word state, TTS, dictation and device selection to existing voice services.
-3. Connect application discovery, launch, window controls and filesystem actions through the existing planner, PolicyBroker and worker.
+3. Extend the current planner/PolicyBroker integration to remaining desktop controls and close the feature-parity gaps (including browser-session workflows and verified window controls).
 4. Connect reminders, saved workflows, GFG schedule, browser workflows, approvals and emergency stop.
 5. Connect diagnostics, system monitoring, privacy/security settings, backups, memory, notifications and Android pairing.
 6. Add responsive layouts, keyboard accessibility, empty/loading/error states, polished rich-text rendering and persisted UI preferences.
