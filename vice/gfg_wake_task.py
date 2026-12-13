@@ -21,6 +21,12 @@ def run(schedule_id):
         return False
     config = load_config()
     if not config.get("gfg_wake_to_run_enabled", False):
+        # The global opt-in may have been disabled outside the UI or while a
+        # task was already queued. Remove this stale one-shot task defensively.
+        try:
+            remove_gfg_wake_task(schedule_id)
+        except Exception:
+            pass
         return False
 
     # Avoid a race where Task Scheduler dispatches a few seconds before the
@@ -31,6 +37,10 @@ def run(schedule_id):
         claim_due_gfg_classes(now=datetime.now(timezone.utc))
         latest = get_gfg_schedule(schedule_id)
     if latest is None:
+        try:
+            remove_gfg_wake_task(schedule_id)
+        except Exception:
+            pass
         return False
     if latest["status"] == "scheduled":
         # Let Task Scheduler's bounded RestartOnFailure retry if dispatched
