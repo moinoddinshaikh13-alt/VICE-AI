@@ -71,6 +71,27 @@ logger = logging.getLogger(__name__)
 APP_ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "vice.ico"
 
 
+def _populate_voice_device_selector(combo, found, selected):
+    """Keep the Windows default endpoint explicit and preserve stable device choices."""
+    combo.blockSignals(True)
+    try:
+        combo.clear()
+        combo.addItem("Windows default microphone (recommended)", "default")
+        for item in found or []:
+            selector = item.get("selector", item.get("index"))
+            if selector is None or str(selector).casefold() == "default":
+                continue
+            combo.addItem(
+                item.get("label", item.get("name", "Audio input")),
+                selector,
+            )
+        index = combo.findData(selected)
+        combo.setCurrentIndex(index if index >= 0 else 0)
+    finally:
+        combo.blockSignals(False)
+    return len(found or [])
+
+
 def _vice_icon():
     """Load the official VICE orb icon when the asset is present."""
     return QIcon(str(APP_ICON_PATH)) if APP_ICON_PATH.is_file() else QIcon()
@@ -2812,21 +2833,14 @@ class ViceWindow(QMainWindow):
             self.voice_card.value_label.setText(str(message)[:120])
 
         def add_devices(found):
-            devices.blockSignals(True)
-            devices.clear()
-            for item in found:
-                devices.addItem(item.get("label", item.get("name", "Audio input")),
-                                item.get("selector", item.get("index")))
-            if devices.count() == 0:
-                devices.addItem("No compatible Windows WASAPI input found", "default")
-            selected = self._voice_device_selector
-            index = devices.findData(selected)
-            if index < 0:
-                index = 0
-            devices.setCurrentIndex(index)
-            devices.blockSignals(False)
-            set_status(f"{len(found)} compatible input endpoint(s) found." if found else
-                       "No compatible input endpoint found. Check Windows microphone privacy and audio drivers.")
+            count = _populate_voice_device_selector(
+                devices, found, self._voice_device_selector
+            )
+            set_status(
+                f"{count} compatible input endpoint(s) found; Windows default remains available."
+                if count else
+                "No named input endpoints were found. VICE will resolve the Windows default microphone when capture starts, if available."
+            )
 
         def refresh_input_devices():
             refresh_devices.setEnabled(False)

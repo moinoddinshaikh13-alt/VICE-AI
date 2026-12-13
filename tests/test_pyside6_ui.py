@@ -13,7 +13,10 @@ if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QUrl
-    from vice.pyside6_app import ViceWindow, SafeMarkdownBrowser, NeuralOrbWidget, _ChatTask
+    from vice.pyside6_app import (
+        ViceWindow, SafeMarkdownBrowser, NeuralOrbWidget, _ChatTask,
+        _populate_voice_device_selector,
+    )
 
 
 @unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
@@ -272,6 +275,26 @@ class PySide6WorkspaceTests(unittest.TestCase):
                 "PySide6.QtWidgets", fromlist=["QLabel"]
             ).QLabel) if label.text().startswith("Wake-word error:")
         ))
+
+    def test_voice_selector_keeps_windows_default_and_stable_device_choices(self):
+        from PySide6.QtWidgets import QComboBox
+
+        combo = QComboBox()
+        found = [
+            {"selector": "coreaudio-stable:headset", "label": "Bluetooth headset — WASAPI"},
+            {"selector": "coreaudio-stable:laptop", "label": "Laptop microphone — WASAPI"},
+        ]
+        _populate_voice_device_selector(combo, found, "default")
+        self.assertEqual(combo.itemData(0), "default")
+        self.assertIn("Windows default microphone", combo.itemText(0))
+        self.assertEqual(combo.currentData(), "default")
+        self.assertEqual(combo.count(), 3)
+
+        _populate_voice_device_selector(combo, found, "coreaudio-stable:headset")
+        self.assertEqual(combo.currentData(), "coreaudio-stable:headset")
+
+        _populate_voice_device_selector(combo, found, "coreaudio-endpoint:removed")
+        self.assertEqual(combo.currentData(), "default")
 
     def test_voice_and_devices_are_available_under_profile_settings(self):
         client = type("Client", (), {
