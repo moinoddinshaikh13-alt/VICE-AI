@@ -396,6 +396,8 @@ def run_scheduled_class(
             if not workflow.verify_privacy(
                 camera_enabled=privacy_after_join.get("camera_enabled"),
                 microphone_muted=privacy_after_join.get("microphone_muted"),
+                media_access_blocked=privacy_after_join.get("media_access_blocked"),
+                screen_capture_blocked=privacy_after_join.get("screen_capture_blocked"),
             ):
                 return _needs_user_action(
                     schedule_id, workflow,
