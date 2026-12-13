@@ -623,12 +623,12 @@ class ViceWindow(QMainWindow):
         self.nav_group = QButtonGroup(sidebar)
         self.nav_group.setExclusive(True)
         for label in ("◈   Workspace", "⌘   Applications", "◷   Reminders",
-                      "◇   Workflows", "▣   GFG Classes", "⌁   Voice & devices", "▤   Activity"):
+                      "▣   GFG Classes"):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
             self.nav_group.addButton(button)
-            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "◇   Workflows", "▣   GFG Classes", "⌁   Voice & devices", "▤   Activity"})
+            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "▣   GFG Classes"})
             self.nav_buttons[label] = button
             if label == "◈   Workspace":
                 button.clicked.connect(self._show_workspace)
@@ -636,14 +636,8 @@ class ViceWindow(QMainWindow):
                 button.clicked.connect(self._open_applications)
             elif label == "◷   Reminders":
                 button.clicked.connect(self._open_reminders)
-            elif label == "◇   Workflows":
-                button.clicked.connect(self._open_workflows)
             elif label == "▣   GFG Classes":
                 button.clicked.connect(self._open_gfg_classes)
-            elif label == "⌁   Voice & devices":
-                button.clicked.connect(self._open_voice_devices)
-            elif label == "▤   Activity":
-                button.clicked.connect(self._open_activity)
             side.addWidget(button)
         self.nav_buttons["◈   Workspace"].setChecked(True)
         side.addSpacing(14)
@@ -660,6 +654,21 @@ class ViceWindow(QMainWindow):
         self.conversation_list.customContextMenuRequested.connect(self._conversation_context_menu)
         side.addWidget(self.conversation_list, 1)
         side.addWidget(QLabel("LOCAL • PRIVATE • OLLAMA"))
+        side.addSpacing(8)
+        self.profile_menu_button = QPushButton("◉   Profile  ▾")
+        self.profile_menu_button.setObjectName("Nav")
+        profile_menu = QMenu(self.profile_menu_button)
+        profile_menu.addAction("Profile").setEnabled(False)
+        profile_menu.addAction("Personalization").setEnabled(False)
+        settings_menu = profile_menu.addMenu("Settings")
+        voice_action = settings_menu.addAction("Voice")
+        activity_action = settings_menu.addAction("Activity")
+        voice_action.triggered.connect(self._open_voice_devices)
+        activity_action.triggered.connect(self._open_activity)
+        profile_menu.addSeparator()
+        profile_menu.addAction("Log out").setEnabled(False)
+        self.profile_menu_button.setMenu(profile_menu)
+        side.addWidget(self.profile_menu_button)
         outer.addWidget(sidebar)
 
         center = QWidget()
@@ -1836,18 +1845,24 @@ class ViceWindow(QMainWindow):
         dialog.exec()
 
     def _open_reminders(self):
-        """Open the real local reminder manager backed by VICE's reminder service."""
+        """Open reminders and saved workflows together in the Reminders workspace."""
         dialog = QDialog(self)
         dialog.setWindowTitle("VICE — Reminders")
-        dialog.resize(760, 520)
+        dialog.resize(820, 600)
         layout = QVBoxLayout(dialog)
         heading = QLabel("REMINDERS")
         heading.setObjectName("Title")
         layout.addWidget(heading)
+
+        tabs = QTabWidget()
+        layout.addWidget(tabs, 1)
+
+        reminders_page = QWidget()
+        reminder_layout = QVBoxLayout(reminders_page)
         note = QLabel("Times must include a timezone offset, for example 2026-12-14T09:00:00+05:30.")
         note.setObjectName("Muted")
         note.setWordWrap(True)
-        layout.addWidget(note)
+        reminder_layout.addWidget(note)
         form = QHBoxLayout()
         content = QLineEdit()
         content.setPlaceholderText("What should VICE remind you about?")
@@ -1858,20 +1873,41 @@ class ViceWindow(QMainWindow):
         add = QPushButton("Add reminder")
         add.setObjectName("Primary")
         form.addWidget(add)
-        layout.addLayout(form)
+        reminder_layout.addLayout(form)
         table = QTableWidget(0, 4)
         table.setHorizontalHeaderLabels(["ID", "Reminder", "Due (UTC)", "Status"])
         table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
-        layout.addWidget(table, 1)
+        reminder_layout.addWidget(table, 1)
         actions = QHBoxLayout()
         cancel = QPushButton("Cancel selected")
-        close = QPushButton("Close")
         actions.addWidget(cancel)
         actions.addStretch(1)
-        actions.addWidget(close)
-        layout.addLayout(actions)
+        reminder_layout.addLayout(actions)
+        tabs.addTab(reminders_page, "Reminders")
+
+        workflows_page = QWidget()
+        workflows_layout = QVBoxLayout(workflows_page)
+        workflows_note = QLabel(
+            "Create, schedule, enable or disable saved workflows, and review their run history. "
+            "Scheduled workflows remain approval-gated; they are never silently executed."
+        )
+        workflows_note.setObjectName("Muted")
+        workflows_note.setWordWrap(True)
+        workflows_layout.addWidget(workflows_note)
+        workflows_open = QPushButton("Open workflow manager")
+        workflows_open.setObjectName("Primary")
+        workflows_open.clicked.connect(self._open_workflows)
+        workflows_layout.addWidget(workflows_open)
+        workflows_layout.addStretch(1)
+        tabs.addTab(workflows_page, "Workflows")
+
+        close = QPushButton("Close")
+        close_row = QHBoxLayout()
+        close_row.addStretch(1)
+        close_row.addWidget(close)
+        layout.addLayout(close_row)
 
         def refresh():
             rows = list_reminders()
