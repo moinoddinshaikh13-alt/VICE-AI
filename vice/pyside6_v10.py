@@ -382,6 +382,7 @@ class ViceV10Window(ViceWindow):
             lambda enabled: self.mode_box.setCurrentText("Think" if enabled else "Auto")
         )
         self.mode_box.setCurrentText("Think" if self.think_toggle.isChecked() else "Auto")
+        self._voice_composer = voice_composer
         voice_composer.setObjectName("V10Composer")
         pipeline.setObjectName("V10Card") if pipeline is not None else None
         for label in (heading.itemAt(0).widget(), heading.itemAt(1).widget()) if heading is not None and heading.count() >= 2 else ():
