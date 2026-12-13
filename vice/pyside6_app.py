@@ -1,9 +1,9 @@
 """PySide6 desktop workspace for VICE.
 
-This is the new presentation layer. It reuses VICE's existing config, Ollama
-client and SQLite conversation store; background model calls never block Qt.
-Computer-control and voice controls are intentionally wired in later migration
-slices rather than faked in the UI.
+This presentation layer reuses VICE's existing config, Ollama client, SQLite
+conversation store, task planner and PolicyBroker. Background model and action
+calls run outside the Qt event thread. Remaining desktop and voice capabilities
+are migrated incrementally rather than represented by simulated controls.
 """
 from __future__ import annotations
 
@@ -945,9 +945,6 @@ class ViceWindow(QMainWindow):
         self._task_apps = payload.get("apps", {}) if isinstance(payload, dict) else {}
         if not isinstance(interpreted, InterpretedRequest):
             self._on_task_interpretation_failed("The task planner returned an invalid response.")
-            return
-        if interpreted.kind == "chat":
-            self._start_chat_generation(self._task_request)
             return
         if interpreted.kind != "plan":
             self._replace_pending_assistant(
