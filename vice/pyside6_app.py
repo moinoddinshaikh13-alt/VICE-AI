@@ -1529,6 +1529,8 @@ class ViceWindow(QMainWindow):
         def finish_listening(text, error=""):
             self._voice_capture_task = None
             self._voice_capture_cancel = None
+            if not dialog.isVisible():
+                return
             listen.setEnabled(True)
             wake.setEnabled(True)
             if error:
@@ -1577,6 +1579,8 @@ class ViceWindow(QMainWindow):
                 set_status(f"Wake-word startup failed: {exc}")
 
         def wake_event(payload):
+            if not dialog.isVisible():
+                return
             event = payload.get("event")
             if event == "ready":
                 set_status("Wake-word detector active. Say “VICE” or “Hey VICE”.")
@@ -1594,8 +1598,13 @@ class ViceWindow(QMainWindow):
 
         self._wake_events = _Signals()
         self._wake_events.status.connect(wake_event)
-        self._wake_events.failed.connect(lambda message: (set_status(f"Wake-word error: {message}"),
-            setattr(self, "wake_enabled", False), wake.setText("Enable wake word")))
+        def wake_failed(message):
+            if not dialog.isVisible():
+                return
+            set_status(f"Wake-word error: {message}")
+            self.wake_enabled = False
+            wake.setText("Enable wake word")
+        self._wake_events.failed.connect(wake_failed)
 
         def speak_latest():
             answer = next((item.get("content", "") for item in reversed(self._visible_messages)
