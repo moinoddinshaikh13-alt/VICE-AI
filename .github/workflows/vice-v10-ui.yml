@@ -1,0 +1,48 @@
+name: VICE v10 UI validation
+
+on:
+  push:
+    branches:
+      - feature/vice-v10-ui-rebuild
+    paths:
+      - "vice/pyside6_v10.py"
+      - "vice/pyside6_app.py"
+      - "tests/test_pyside6_v10_ui.py"
+      - "tests/test_pyside6_ui.py"
+      - "main.py"
+      - ".github/workflows/vice-v10-ui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vice-v10-ui-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-ui-contract:
+    name: Windows Python 3.12 · PySide6 v10 contract
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-test.txt
+      - name: Install core and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-core.txt -r requirements-test.txt
+          python -m pip install PySide6==6.10.3
+      - name: Compile v10 UI and launcher
+        run: python -m py_compile vice/pyside6_v10.py vice/pyside6_app.py main.py
+      - name: Run v10 and existing PySide6 UI contracts
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONFAULTHANDLER: "1"
+        run: python -X faulthandler -m unittest tests.test_pyside6_ui tests.test_pyside6_v10_ui -v
