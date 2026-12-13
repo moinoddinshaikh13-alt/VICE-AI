@@ -1,0 +1,7 @@
+# Dependencies for the opt-in GeeksforGeeks scheduled attendance workflow.
+# Install with setup_gfg.bat. Lecture ASR model weights remain a separate opt-in.
+playwright>=1.50,<2
+winotify==1.1.0
+soundcard==0.4.6
+numpy==2.3.2
+reportlab==5.1.3
