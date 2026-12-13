@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser, QTabWidget,
-    QMenu, QInputDialog,
+    QMenu, QInputDialog, QGridLayout,
     QVBoxLayout, QWidget,
 )
 
@@ -62,6 +62,7 @@ from .startup import start_scheduler_worker
 from .config import save_config_updates
 from .voice import listen_once, VoiceUnavailable, SpeechController, inspect_voice_setup
 from .voice_manager import VoiceManager
+from .system_monitor import SystemMonitor
 from .wakeword import WakeWordListener
 from pathlib import Path
 import os
@@ -531,6 +532,21 @@ class _VoiceCaptureTask(QRunnable):
             self.signals.failed.emit(str(exc))
 
 
+class _SystemMetricsTask(QRunnable):
+    """Collect read-only hardware metrics away from the Qt event thread."""
+    def __init__(self, monitor):
+        super().__init__()
+        self.monitor = monitor
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.result.emit(self.monitor.snapshot())
+        except Exception as exc:
+            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class _VoiceDeviceTask(QRunnable):
     """Enumerate real capture endpoints and return diagnostics off the UI thread."""
     def __init__(self):
@@ -613,7 +629,14 @@ class ViceWindow(QMainWindow):
         self._voice_capture_cancel = None
         self._voice_dialog = None
         self._voice_device_selector = self.config.get("voice_input_device", "default")
+        self.system_monitor = SystemMonitor()
+        self._metrics_task_active = False
         self._build()
+        self._metrics_timer = QTimer(self)
+        self._metrics_timer.setInterval(2500)
+        self._metrics_timer.timeout.connect(self._refresh_system_metrics)
+        self._metrics_timer.start()
+        QTimer.singleShot(0, self._refresh_system_metrics)
         self._refresh_models()
         self._refresh_conversations()
         self._load_conversation(self.conversation_id)
@@ -633,15 +656,27 @@ class ViceWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(224)
+        sidebar.setFixedWidth(244)
+        self.sidebar = sidebar
+        self.sidebar_collapsed = False
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(18, 24, 18, 20)
-        side.setSpacing(12)
+        side.setContentsMargins(14, 18, 14, 18)
+        side.setSpacing(10)
+        brand_row = QHBoxLayout()
         brand = QLabel("VICE")
         brand.setObjectName("Brand")
-        side.addWidget(brand)
+        self.brand_label = brand
+        brand_row.addWidget(brand, 1)
+        self.sidebar_toggle = QPushButton("☰")
+        self.sidebar_toggle.setObjectName("Nav")
+        self.sidebar_toggle.setFixedWidth(38)
+        self.sidebar_toggle.setToolTip("Collapse sidebar")
+        self.sidebar_toggle.clicked.connect(self._toggle_sidebar)
+        brand_row.addWidget(self.sidebar_toggle)
+        side.addLayout(brand_row)
         eyebrow = QLabel("PERSONAL INTELLIGENCE")
         eyebrow.setObjectName("Eyebrow")
+        self.sidebar_eyebrow = eyebrow
         side.addWidget(eyebrow)
         side.addSpacing(22)
         self.new_chat_btn = QPushButton("+   New conversation")
@@ -651,16 +686,18 @@ class ViceWindow(QMainWindow):
         self.nav_buttons = {}
         self.nav_group = QButtonGroup(sidebar)
         self.nav_group.setExclusive(True)
-        for label in ("◈   Workspace", "⌘   Applications", "◷   Reminders",
-                      "▣   GFG Classes"):
+        for label in ("◈   Workspace", "▤   Chats", "⌘   Applications",
+                      "◷   Reminders", "▣   GFG Classes"):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
             self.nav_group.addButton(button)
-            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "▣   GFG Classes"})
+            button.setEnabled(True)
             self.nav_buttons[label] = button
             if label == "◈   Workspace":
                 button.clicked.connect(self._show_workspace)
+            elif label == "▤   Chats":
+                button.clicked.connect(self._open_chats_panel)
             elif label == "⌘   Applications":
                 button.clicked.connect(self._open_applications)
             elif label == "◷   Reminders":
@@ -669,21 +706,110 @@ class ViceWindow(QMainWindow):
                 button.clicked.connect(self._open_gfg_classes)
             side.addWidget(button)
         self.nav_buttons["◈   Workspace"].setChecked(True)
-        side.addSpacing(14)
-        history_label = QLabel("RECENT CONVERSATIONS")
-        history_label.setObjectName("Eyebrow")
-        side.addWidget(history_label)
+        side.addSpacing(10)
+        self.chat_dialog = QDialog(self)
+        self.chat_dialog.setWindowTitle("VICE — Chats")
+        self.chat_dialog.resize(520, 680)
+        self.chat_dialog.setModal(False)
+        self.chat_dialog.setStyleSheet(
+            "QDialog { background: #0B121D; border: 1px solid #344768; border-radius: 18px; }"
+        )
+        chat_layout = QVBoxLayout(self.chat_dialog)
+        chat_layout.setContentsMargins(22, 20, 22, 20)
+        chat_header = QHBoxLayout()
+        chat_title = QLabel("YOUR CHATS")
+        chat_title.setObjectName("Title")
+        chat_header.addWidget(chat_title, 1)
+        self.chat_back_btn = QPushButton("← Back")
+        self.chat_back_btn.clicked.connect(self.chat_dialog.hide)
+        self.chat_close_btn = QPushButton("Close")
+        self.chat_close_btn.clicked.connect(self.chat_dialog.hide)
+        chat_header.addWidget(self.chat_back_btn)
+        chat_header.addWidget(self.chat_close_btn)
+        chat_layout.addLayout(chat_header)
+        chat_description = QLabel("Search and reopen a conversation, or start a fresh one.")
+        chat_description.setObjectName("Muted")
+        chat_layout.addWidget(chat_description)
         self.conversation_search = QLineEdit()
         self.conversation_search.setPlaceholderText("Search conversations…")
         self.conversation_search.textChanged.connect(self._filter_conversations)
-        side.addWidget(self.conversation_search)
+        chat_layout.addWidget(self.conversation_search)
         self.conversation_list = QListWidget()
         self.conversation_list.currentItemChanged.connect(self._conversation_selected)
         self.conversation_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.conversation_list.customContextMenuRequested.connect(self._conversation_context_menu)
-        side.addWidget(self.conversation_list, 1)
-        side.addWidget(QLabel("LOCAL • PRIVATE • OLLAMA"))
-        side.addSpacing(8)
+        chat_layout.addWidget(self.conversation_list, 1)
+        chat_new_row = QHBoxLayout()
+        chat_new_row.addStretch(1)
+        chat_new = QPushButton("+ New conversation")
+        chat_new.setObjectName("Primary")
+        chat_new.clicked.connect(self._new_conversation)
+        chat_new_row.addWidget(chat_new)
+        chat_layout.addLayout(chat_new_row)
+
+        self.pulse_title = QLabel("LIVE SYSTEM PULSE")
+        self.pulse_title.setObjectName("Eyebrow")
+        side.addWidget(self.pulse_title)
+        metric_grid = QGridLayout()
+        metric_grid.setSpacing(8)
+        self.metric_labels = {}
+        for index, (key, label, initial) in enumerate((
+            ("cpu", "CPU", "Sampling…"),
+            ("ram", "RAM", "Sampling…"),
+            ("gpu", "GPU / VRAM", "Checking…"),
+            ("network", "NETWORK", "Sampling…"),
+        )):
+            card = QFrame()
+            card.setObjectName("Card")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(9, 8, 9, 8)
+            card_layout.setSpacing(3)
+            name = QLabel(label)
+            name.setObjectName("Eyebrow")
+            value = QLabel(initial)
+            value.setWordWrap(True)
+            value.setObjectName("Muted")
+            value.setMinimumHeight(32)
+            card_layout.addWidget(name)
+            card_layout.addWidget(value)
+            metric_grid.addWidget(card, index // 2, index % 2)
+            self.metric_labels[key] = value
+        self.metric_grid_widget = QWidget()
+        self.metric_grid_widget.setLayout(metric_grid)
+        side.addWidget(self.metric_grid_widget)
+
+        self.service_toggle = QPushButton("Service status  ▾")
+        self.service_toggle.setObjectName("Nav")
+        side.addWidget(self.service_toggle)
+        self.service_panel = QWidget()
+        service_layout = QVBoxLayout(self.service_panel)
+        service_layout.setContentsMargins(0, 0, 0, 0)
+        service_layout.setSpacing(6)
+        self.core_card = self._info_card("LOCAL MODEL", self.client.model)
+        self.db_card = self._info_card("CONVERSATION STORE", "SQLite • ready")
+        self.voice_card = self._info_card("VOICE ENGINE", "Checking local voice services…")
+        self.action_card = self._info_card("ACTION BROKER", "Approval gate available")
+        for card in (self.core_card, self.db_card, self.voice_card, self.action_card):
+            service_layout.addWidget(card)
+        self.service_panel.setVisible(False)
+        self.service_toggle.clicked.connect(
+            lambda: (
+                self.service_panel.setVisible(not self.service_panel.isVisible()),
+                self.service_toggle.setText(
+                    "Service status  ▴" if self.service_panel.isVisible()
+                    else "Service status  ▾"
+                ),
+            )
+        )
+        side.addWidget(self.service_panel)
+        self.emergency_stop_btn = QPushButton("EMERGENCY STOP")
+        self.emergency_stop_btn.setObjectName("Danger")
+        self.emergency_stop_btn.clicked.connect(self._emergency_stop)
+        side.addWidget(self.emergency_stop_btn)
+        self.resume_actions_btn = QPushButton("Resume actions")
+        self.resume_actions_btn.setEnabled(False)
+        self.resume_actions_btn.clicked.connect(self._resume_actions)
+        side.addWidget(self.resume_actions_btn)
         self.profile_menu_button = QPushButton("◉   Profile  ▾")
         self.profile_menu_button.setObjectName("Nav")
         profile_menu = QMenu(self.profile_menu_button)
@@ -750,6 +876,9 @@ class ViceWindow(QMainWindow):
         center_layout.addWidget(pipeline)
 
         hero = QFrame()
+        self.hero = hero
+        self.center_layout = center_layout
+        hero.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         hero.setObjectName("Hero")
         hero_layout = QVBoxLayout(hero)
         hero_layout.setContentsMargins(22, 10, 22, 16)
@@ -782,6 +911,11 @@ class ViceWindow(QMainWindow):
         self.prompt.setPlaceholderText("Ask VICE anything…")
         self.prompt.returnPressed.connect(self._send)
         compose.addWidget(self.prompt, 1)
+        self.mic_btn = QPushButton("🎙")
+        self.mic_btn.setToolTip("Push to talk · capture only after you click")
+        self.mic_btn.setFixedWidth(44)
+        self.mic_btn.clicked.connect(self._composer_listen)
+        compose.addWidget(self.mic_btn)
         self.stop_btn = QPushButton("Stop")
         self.stop_btn.setEnabled(False)
         self.stop_btn.setVisible(False)
@@ -794,46 +928,141 @@ class ViceWindow(QMainWindow):
         center_layout.addWidget(composer)
         outer.addWidget(center, 1)
 
-        inspector = QFrame()
-        inspector.setObjectName("Sidebar")
-        inspector.setFixedWidth(224)
-        inspect = QVBoxLayout(inspector)
-        inspect.setContentsMargins(16, 26, 16, 22)
-        inspect.setSpacing(16)
-        info_title = QLabel("SYSTEM PULSE")
-        info_title.setObjectName("Eyebrow")
-        inspect.addWidget(info_title)
-        self.core_card = self._info_card("LOCAL MODEL", self.client.model)
-        inspect.addWidget(self.core_card)
-        self.db_card = self._info_card("CONVERSATION STORE", "SQLite • ready")
-        inspect.addWidget(self.db_card)
-        self.voice_card = self._info_card("VOICE ENGINE", "Checking local voice services…")
-        inspect.addWidget(self.voice_card)
-        self.action_card = self._info_card("ACTION BROKER", "Approval gate available")
-        inspect.addWidget(self.action_card)
-        self.emergency_stop_btn = QPushButton("EMERGENCY STOP")
-        self.emergency_stop_btn.setObjectName("Danger")
-        self.emergency_stop_btn.clicked.connect(self._emergency_stop)
-        inspect.addWidget(self.emergency_stop_btn)
-        self.resume_actions_btn = QPushButton("Resume actions")
-        self.resume_actions_btn.setEnabled(False)
-        self.resume_actions_btn.clicked.connect(self._resume_actions)
-        inspect.addWidget(self.resume_actions_btn)
-        quick_title = QLabel("QUICK ACCESS")
-        quick_title.setObjectName("Eyebrow")
-        inspect.addWidget(quick_title)
-        for label, handler in (("Open applications", self._open_applications),
-                               ("Manage reminders", self._open_reminders),
-                               ("View activity", self._open_activity)):
-            shortcut = QPushButton(label)
-            shortcut.clicked.connect(handler)
-            inspect.addWidget(shortcut)
-        inspect.addStretch(1)
-        hint = QLabel("Capabilities are shown only when the matching service is connected.")
-        hint.setWordWrap(True)
-        hint.setObjectName("Muted")
-        inspect.addWidget(hint)
-        outer.addWidget(inspector)
+
+    def _toggle_sidebar(self):
+        """Collapse the single navigation rail without removing capabilities."""
+        self.sidebar_collapsed = not self.sidebar_collapsed
+        collapsed = self.sidebar_collapsed
+        self.sidebar.setFixedWidth(76 if collapsed else 244)
+        self.sidebar_toggle.setText("›" if collapsed else "☰")
+        self.sidebar_toggle.setToolTip("Expand sidebar" if collapsed else "Collapse sidebar")
+        self.brand_label.setText("V" if collapsed else "VICE")
+        self.sidebar_eyebrow.setVisible(not collapsed)
+        self.new_chat_btn.setText("+" if collapsed else "+   New conversation")
+        short_labels = {
+            "◈   Workspace": "◈", "▤   Chats": "▤",
+            "⌘   Applications": "⌘", "◷   Reminders": "◷",
+            "▣   GFG Classes": "▣",
+        }
+        for key, button in self.nav_buttons.items():
+            button.setText(short_labels[key] if collapsed else key)
+            button.setToolTip(key)
+        self.pulse_title.setVisible(not collapsed)
+        self.metric_grid_widget.setVisible(not collapsed)
+        self.service_toggle.setVisible(not collapsed)
+        self.service_panel.setVisible(not collapsed and self.service_panel.isVisible())
+        self.emergency_stop_btn.setText("STOP" if collapsed else "EMERGENCY STOP")
+        self.emergency_stop_btn.setToolTip("Emergency stop all approved actions")
+        self.resume_actions_btn.setVisible(not collapsed)
+        self.profile_menu_button.setText("◉" if collapsed else "◉   Profile  ▾")
+
+    def _open_chats_panel(self):
+        """Open the separate glass-style conversation library."""
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
+        self._refresh_conversations()
+        self._filter_conversations(self.conversation_search.text())
+        self.chat_dialog.show()
+        self.chat_dialog.raise_()
+        self.chat_dialog.activateWindow()
+
+    def _refresh_system_metrics(self):
+        if self._metrics_task_active:
+            return
+        self._metrics_task_active = True
+        task = _SystemMetricsTask(self.system_monitor)
+        self._metrics_task = task
+
+        def completed(snapshot):
+            self._metrics_task_active = False
+            cpu = snapshot.get("cpu_percent")
+            ram = snapshot.get("ram_percent")
+            gpu = snapshot.get("gpu_percent")
+            vram = snapshot.get("vram_percent")
+            download = snapshot.get("download_mbps")
+            upload = snapshot.get("upload_mbps")
+            self.metric_labels["cpu"].setText(
+                f"{cpu:.0f}% utilization" if cpu is not None else "Unavailable"
+            )
+            if ram is not None:
+                used, total = snapshot.get("ram_used_gb"), snapshot.get("ram_total_gb")
+                self.metric_labels["ram"].setText(
+                    f"{used:.1f}/{total:.1f} GB · {ram:.0f}%"
+                    if used is not None and total is not None else f"{ram:.0f}% used"
+                )
+            else:
+                self.metric_labels["ram"].setText("Unavailable")
+            if gpu is not None or vram is not None:
+                detail = f"{gpu:.0f}% load" if gpu is not None else "GPU load —"
+                if vram is not None:
+                    detail += f"\nVRAM {vram:.0f}%"
+                elif snapshot.get("gpu_name"):
+                    detail += "\nVRAM unavailable"
+                self.metric_labels["gpu"].setText(detail)
+            else:
+                self.metric_labels["gpu"].setText("Not available")
+            self.metric_labels["network"].setText(
+                "Sampling network…" if download is None or upload is None
+                else f"↓ {download:.2f} Mbps\n↑ {upload:.2f} Mbps"
+            )
+
+        def failed(message):
+            self._metrics_task_active = False
+            for label in self.metric_labels.values():
+                label.setText("Unavailable")
+
+        task.signals.result.connect(completed)
+        task.signals.failed.connect(failed)
+        try:
+            self.pool.start(task)
+        except Exception as exc:
+            self._metrics_task_active = False
+            logger.warning("Could not start system metrics task: %s", exc)
+
+    def _composer_listen(self):
+        """Start one explicit push-to-talk capture from the composer microphone."""
+        if self.busy or self._voice_capture_task is not None:
+            return
+        self._voice_capture_cancel = threading.Event()
+        task = _VoiceCaptureTask(
+            self.config, self._voice_device_selector, self._voice_capture_cancel
+        )
+        self._voice_capture_task = task
+        self.mic_btn.setEnabled(False)
+        self.status_label.setText("●  LISTENING · MICROPHONE ACTIVE")
+        self.orb.set_rendering_enabled(True)
+        self.orb.set_active(True)
+        self.orb_status.setText("Listening for your speech…")
+        task.signals.result.connect(self._composer_listen_finished)
+        task.signals.failed.connect(
+            lambda message: self._composer_listen_finished({"text": ""}, message)
+        )
+        try:
+            self.pool.start(task)
+        except Exception as exc:
+            self._composer_listen_finished({"text": ""}, f"{type(exc).__name__}: {exc}")
+
+    def _composer_listen_finished(self, result, error=""):
+        self._voice_capture_task = None
+        self._voice_capture_cancel = None
+        self.mic_btn.setEnabled(not self.busy)
+        active = bool(self.busy or self.wake_enabled)
+        self.orb.set_rendering_enabled(active)
+        self.orb.set_active(active)
+        if error:
+            self.status_label.setText("●  VOICE CAPTURE FAILED")
+            self.orb_status.setText(str(error))
+            return
+        text = str((result or {}).get("text", "")).strip()
+        if text:
+            self.prompt.setText(text)
+            self.prompt.setFocus()
+            self.status_label.setText("●  SPEECH RECOGNIZED")
+            self.orb_status.setText("Review the recognized text, then press Send.")
+        else:
+            self.status_label.setText("●  NO SPEECH RECOGNIZED")
+            self.orb_status.setText("Try again or check Voice & Devices.")
 
     @staticmethod
     def _info_card(label: str, value: str) -> QFrame:
@@ -914,6 +1143,8 @@ class ViceWindow(QMainWindow):
 
     def _show_workspace(self):
         """Return to the current conversation and restore the exclusive nav state."""
+        if self.chat_dialog.isVisible():
+            self.chat_dialog.hide()
         if self.busy:
             self.status_label.setText("●  REQUEST IN PROGRESS")
             self.orb_status.setText("Finish or stop the current request before switching conversations.")
@@ -946,19 +1177,33 @@ class ViceWindow(QMainWindow):
             content = str(message.get("content", ""))
             if role == "user":
                 rendered = self._markdown_escape_user_text(content)
-                blocks.append(f"#### YOU\n\n{rendered}")
+                blocks.append(f"> #### YOU\n>\n> {rendered.replace(chr(10), chr(10) + '> ')}")
             else:
                 # Preserve Markdown formatting but escape raw HTML from model output.
                 safe_content = html.escape(content, quote=False)
-                blocks.append(f"#### VICE\n\n{safe_content}")
+                blocks.append(f"> #### VICE\n>\n> {safe_content.replace(chr(10), chr(10) + '> ')}")
+        has_messages = bool(self._visible_messages)
+        self.transcript.setVisible(has_messages)
+        self.orb.setMinimumHeight(174 if has_messages else 300)
+        self.orb.setMaximumHeight(196 if has_messages else 460)
+        self.hero.setMinimumHeight(0 if has_messages else 360)
+        self.center_layout.setStretch(self.hero, 0 if has_messages else 1)
+        dynamic_orb = bool(
+            self.busy or self.wake_enabled or self._voice_capture_task is not None
+        )
+        self.orb.set_rendering_enabled(dynamic_orb)
+        self.orb.set_active(dynamic_orb)
         self.transcript.document().setDefaultStyleSheet(
-            "body { color: #E8EEF7; } "
-            "h4 { color: #9DB4CC; font-size: 9pt; margin-top: 10px; margin-bottom: 4px; } "
+            "body { color: #E8EEF7; background: transparent; } "
+            "h4 { color: #7EDCEB; font-size: 8pt; margin-top: 12px; margin-bottom: 3px; } "
+            "p { margin-top: 5px; margin-bottom: 8px; line-height: 1.35; } "
+            "blockquote { background: #111D2B; border-left: 3px solid #00CFEA; "
+            "margin: 7px 12px; padding: 9px 13px; border-radius: 10px; } "
             "pre { background: #0B1420; border: 1px solid #2B3C53; padding: 10px; } "
             "code { font-family: Consolas, monospace; color: #9FE8DA; } "
             "a { color: #72E4D1; }"
         )
-        self.transcript.setMarkdown("\n\n---\n\n".join(blocks))
+        self.transcript.setMarkdown("\n\n".join(blocks))
         if was_at_bottom:
             self.transcript.moveCursor(QTextCursor.MoveOperation.End)
             self.transcript.ensureCursorVisible()
@@ -987,6 +1232,8 @@ class ViceWindow(QMainWindow):
     def _conversation_selected(self, current, _previous):
         if current is not None and not self.busy:
             self._load_conversation(current.data(Qt.UserRole))
+            self.chat_dialog.hide()
+            self.nav_buttons["◈   Workspace"].setChecked(True)
 
     def _filter_conversations(self, query: str):
         term = str(query or "").strip().casefold()
@@ -1049,6 +1296,9 @@ class ViceWindow(QMainWindow):
     def _new_conversation(self):
         if self.busy:
             return
+        if self.chat_dialog.isVisible():
+            self.chat_dialog.hide()
+        self.nav_buttons["◈   Workspace"].setChecked(True)
         self.conversation_id = database.create_conversation()
         self._load_conversation(self.conversation_id)
         self.prompt.setFocus()
@@ -1083,6 +1333,7 @@ class ViceWindow(QMainWindow):
         self.prompt.clear()
         self.busy = True
         self.send_btn.setEnabled(False)
+        self.mic_btn.setEnabled(False)
         self.new_chat_btn.setEnabled(False)
         self.conversation_list.setEnabled(False)
         self.model_box.setEnabled(False)
@@ -1090,6 +1341,7 @@ class ViceWindow(QMainWindow):
         self.stop_btn.setVisible(True)
         self.stop_btn.setEnabled(True)
         self.status_label.setText("●  PROCESSING LOCALLY")
+        self.orb.set_rendering_enabled(True)
         self.orb.set_active(True)
         self.orb_status.setText("Understanding your request • local services")
         try:
@@ -2999,6 +3251,8 @@ class ViceWindow(QMainWindow):
             if self.wake_listener is not None and self.wake_listener.is_alive:
                 self.wake_listener.stop()
                 self.wake_enabled = False
+                self.orb.set_active(False)
+                self.orb.set_rendering_enabled(False)
                 wake.setText("Enable wake word")
                 set_status("Wake-word listener stopping; waiting for microphone release…")
                 return
@@ -3183,6 +3437,8 @@ class ViceWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._task_plan_cancelled = True
+        if hasattr(self, "_metrics_timer"):
+            self._metrics_timer.stop()
         if not self._gfg_executor_shutdown:
             self._gfg_executor_shutdown = True
             try:
@@ -3236,6 +3492,7 @@ class ViceWindow(QMainWindow):
         self._task_index = 0
         self._task_workflow_id = None
         self.send_btn.setEnabled(True)
+        self.mic_btn.setEnabled(self._voice_capture_task is None)
         self.stop_btn.setEnabled(False)
         self.stop_btn.setVisible(False)
         self.new_chat_btn.setEnabled(True)
@@ -3248,7 +3505,8 @@ class ViceWindow(QMainWindow):
         else:
             self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
             self.orb_status.setText("Standing by • Type a message" if not error else "Request failed • Check local model status")
-        self.orb.set_active(False)
+        self.orb.set_active(bool(self.wake_enabled))
+        self.orb.set_rendering_enabled(bool(self.wake_enabled))
         try:
             self._refresh_conversations()
         except Exception:

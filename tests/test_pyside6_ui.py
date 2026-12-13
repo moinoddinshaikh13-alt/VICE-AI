@@ -70,6 +70,38 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIn("#00E5FF", window.styleSheet())
         self.assertIn("#8A6CFF", window.styleSheet())
 
+    def test_workspace_has_one_collapsible_sidebar_and_live_four_metric_grid(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertEqual(window.sidebar.width(), 244)
+        self.assertEqual(set(window.metric_labels), {"cpu", "ram", "gpu", "network"})
+        window._toggle_sidebar()
+        self.assertEqual(window.sidebar.width(), 76)
+        self.assertTrue(window.sidebar_collapsed)
+        window._toggle_sidebar()
+        self.assertEqual(window.sidebar.width(), 244)
+        self.assertFalse(window.sidebar_collapsed)
+
+    def test_chats_opens_separate_panel_with_back_and_close_controls(self):
+        from PySide6.QtWidgets import QPushButton
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        window._open_chats_panel()
+        self.assertTrue(window.chat_dialog.isVisible())
+        labels = {button.text() for button in window.chat_dialog.findChildren(QPushButton)}
+        self.assertIn("← Back", labels)
+        self.assertIn("Close", labels)
+        window.chat_back_btn.click()
+        self.assertFalse(window.chat_dialog.isVisible())
+
     def test_orb_animation_uses_lightweight_timer_and_respects_render_toggle(self):
         orb = NeuralOrbWidget()
         self.addCleanup(orb.deleteLater)
