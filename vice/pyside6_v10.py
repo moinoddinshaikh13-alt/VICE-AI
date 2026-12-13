@@ -981,8 +981,11 @@ class ViceV10Window(ViceWindow):
             return
         item = current.data(Qt.ItemDataRole.UserRole) or {}
         if item.get("status") != "pending":
-            self._clear_v10_reminder_form()
-            self.reminder_status.setText("Only pending reminders can be edited.")
+            self._editing_reminder_id = None
+            self.reminder_text.clear()
+            self.reminder_due.clear()
+            self.reminder_save.setText("Add reminder")
+            self.reminder_status.setText("Only pending reminders can be edited; this record can still be deleted.")
             return
         self._editing_reminder_id = int(item["id"])
         self.reminder_text.setText(str(item.get("content", "")))
@@ -1378,7 +1381,8 @@ class ViceV10Window(ViceWindow):
                 except Exception:
                     logger.exception("Could not stop the VICE wake-word listener")
             self.wake_status.setText("Wake-word listener stopping or off")
-            self.wake_status.setStyleSheet("color:#E0A0A0;")
+            self.wake_status.setStyleSheet("color:#FF9696;")
+            self.wake_toggle.setStyleSheet("color:#FF9696;")
             self._set_orb_activity()
             return
         try:
@@ -1409,6 +1413,7 @@ class ViceV10Window(ViceWindow):
             )
             self.wake_status.setText("Starting local Sherpa-ONNX listener…")
             self.wake_status.setStyleSheet("color:#E7C77A;")
+            self.wake_toggle.setStyleSheet("color:#E7C77A;")
         except Exception as exc:
             self.wake_enabled = False
             self.wake_listener = None
@@ -1417,15 +1422,18 @@ class ViceV10Window(ViceWindow):
             self.wake_toggle.blockSignals(False)
             self.wake_status.setText(f"Unavailable: {exc}")
             self.wake_status.setStyleSheet("color:#FF9696;")
+            self.wake_toggle.setStyleSheet("color:#FF9696;")
 
     def _on_v10_wake_event(self, payload):
         event = payload.get("event")
         if event == "ready":
             self.wake_status.setText("Listening for VICE / Hey VICE")
             self.wake_status.setStyleSheet("color:#65D69A;")
+            self.wake_toggle.setStyleSheet("color:#65D69A;")
         elif event == "reconnecting":
             self.wake_status.setText(f"Reconnecting microphone: {payload.get('message','')}")
             self.wake_status.setStyleSheet("color:#E7C77A;")
+            self.wake_toggle.setStyleSheet("color:#E7C77A;")
         elif event == "status":
             snap = payload.get("snapshot", {})
             if snap.get("state") == "LISTENING":
@@ -1441,8 +1449,32 @@ class ViceV10Window(ViceWindow):
             self.wake_toggle.blockSignals(False)
             self.wake_status.setText("Wake phrase detected · opening voice capture")
             self.wake_status.setStyleSheet("color:#65D69A;")
-            QTimer.singleShot(250, self._composer_listen)
+            self.wake_toggle.setStyleSheet("color:#FF9696;")
+            if self.busy:
+                self.wake_status.setText("Wake phrase detected, but VICE is busy. Try again after the current request.")
+                self._set_orb_activity()
+                return
+            self.workspace_stack.setCurrentWidget(self._voice_page)
+            self._activate_voice_aliases()
+            self.voice_nav.setChecked(True)
+            self.chats_nav.setChecked(False)
+            self._chats_expanded = False
+            self._update_chat_submenu_visibility()
+            self._wake_capture_wait_attempts = 0
+            QTimer.singleShot(100, self._start_capture_after_wake)
         self._set_orb_activity()
+
+    def _start_capture_after_wake(self):
+        listener = self.wake_listener
+        if listener is not None and listener.is_alive:
+            self._wake_capture_wait_attempts += 1
+            if self._wake_capture_wait_attempts >= 30:
+                self.wake_status.setText("Microphone hand-off timed out. Check the selected Windows input device.")
+                self.wake_status.setStyleSheet("color:#FF9696;")
+                return
+            QTimer.singleShot(100, self._start_capture_after_wake)
+            return
+        self._composer_listen()
 
     def _on_v10_wake_failed(self, message):
         self.wake_enabled = False
@@ -1452,6 +1484,7 @@ class ViceV10Window(ViceWindow):
         self.wake_toggle.blockSignals(False)
         self.wake_status.setText(f"Wake-word error: {message}")
         self.wake_status.setStyleSheet("color:#FF9696;")
+        self.wake_toggle.setStyleSheet("color:#FF9696;")
         self._set_orb_activity()
 
     def _show_reserved_page(self, section):
