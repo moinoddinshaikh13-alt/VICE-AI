@@ -40,6 +40,8 @@ from .windows_paths import get_desktop_path, resolve_desktop_folder_target
 from .workflow_store import begin_workflow, record_step, finish_workflow, summarize_step_result
 from .documents import validate_document_citations
 from .capabilities import build_runtime_capability_context, resolve_capability_query
+from .natural_reminders import is_gfg_schedule_request, parse_natural_gfg_schedule
+from .schedule_parser import parse_schedule
 from .workflow_store import (
     create_workflow_definition, list_workflow_definitions, set_workflow_schedule,
     set_workflow_enabled, delete_workflow_definition, list_workflows,
@@ -898,6 +900,73 @@ class ViceWindow(QMainWindow):
                 self._finish_request(error=True)
             else:
                 self._finish_request()
+            return
+        if is_gfg_schedule_request(text):
+            request = parse_natural_gfg_schedule(text)
+            if request is None:
+                self._replace_pending_assistant(
+                    "I can save a GFG class schedule, but I need the exact course name, class title, "
+                    "date and time with timezone. Example: "
+                    "'Schedule my GFG class for Python DSA called Graph Traversal on 15 December 2026 at 6 PM IST.' "
+                    "No schedule has been saved."
+                )
+                self._finish_request(error=True)
+                return
+            try:
+                schedule = parse_schedule(request["schedule"])
+            except Exception as exc:
+                self._replace_pending_assistant(
+                    f"I couldn't validate that GFG class time ({type(exc).__name__}). "
+                    "No schedule has been saved."
+                )
+                self._finish_request(error=True)
+                return
+            preview = (
+                "Save this GeeksforGeeks class schedule?\n\n"
+                f"Course: {request['course']}\n"
+                f"Class: {request['class_title']}\n"
+                f"When: {schedule['local_display']}\n"
+                f"Timezone: {schedule['timezone']}\n\n"
+                "This saves a reminder. It does not automatically join the class, enable camera or microphone, "
+                "answer polls/quizzes, or capture lecture audio. Automatic attendance and audio notes are "
+                "separate opt-ins in GFG Classes."
+            )
+            answer = QMessageBox.question(
+                self, "Confirm GFG class schedule", preview,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self._replace_pending_assistant("GFG class schedule was not saved.")
+                self._finish_request()
+                return
+            try:
+                schedule_id = schedule_gfg_class(
+                    request["course"], request["class_title"], schedule["due_at"]
+                )
+                wake_message = ""
+                if self.config.get("gfg_wake_to_run_enabled", False):
+                    saved = next(
+                        (item for item in list_gfg_schedules(1000) if item["id"] == schedule_id),
+                        None,
+                    )
+                    if saved is None:
+                        raise RuntimeError("The saved GFG schedule could not be reloaded.")
+                    register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
+                    wake_message = " Its Windows WakeToRun task was registered."
+                self._replace_pending_assistant(
+                    f"GFG class schedule #{schedule_id} saved for {request['class_title']} "
+                    f"({schedule['local_display']}).{wake_message} "
+                    "Automatic joining and lecture audio remain disabled unless separately enabled."
+                )
+                self._finish_request()
+            except Exception as exc:
+                logger.exception("Could not save the natural-language GFG schedule")
+                self._replace_pending_assistant(
+                    f"The GFG schedule could not be completed ({type(exc).__name__}). "
+                    "Check the GFG Classes panel before retrying."
+                )
+                self._finish_request(error=True)
             return
         try:
             action_request = looks_like_action_request(text)
