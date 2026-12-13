@@ -246,9 +246,16 @@ class ViceV10Window(ViceWindow):
             top_layout.addStretch(1)
         top_layout = topbar.layout()
         if top_layout is not None:
-            for widget in (self.model_box, self.mode_box, self.unload_model_btn):
-                top_layout.removeWidget(widget)
-                widget.setParent(None)
+            for index in reversed(range(top_layout.count())):
+                item = top_layout.itemAt(index)
+                widget = item.widget() if item is not None else None
+                if widget is None:
+                    continue
+                if widget in (self.model_box, self.mode_box, self.unload_model_btn) or (
+                    isinstance(widget, QLabel) and widget.text() == "MODEL"
+                ):
+                    top_layout.removeWidget(widget)
+                    widget.setParent(None)
         self.mode_box.hide()
 
         # The old chat dialog is no longer a separate window. Its persistent
@@ -348,6 +355,11 @@ class ViceV10Window(ViceWindow):
             lambda enabled: self.mode_box.setCurrentText("Think" if enabled else "Auto")
         )
         self.mode_box.setCurrentText("Think" if self.think_toggle.isChecked() else "Auto")
+        voice_composer.setObjectName("V10Composer")
+        pipeline.setObjectName("V10Card") if pipeline is not None else None
+        for label in (heading.itemAt(0).widget(), heading.itemAt(1).widget()) if heading is not None and heading.count() >= 2 else ():
+            if label is not None:
+                label.setObjectName("V10Title" if label is heading.itemAt(0).widget() else "V10Muted")
         self.voice_composer_layout = voice_composer.layout()
         if self.voice_composer_layout is not None:
             self.voice_composer_layout.insertWidget(0, self.think_toggle)
