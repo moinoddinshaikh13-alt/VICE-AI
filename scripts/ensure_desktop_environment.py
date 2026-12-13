@@ -70,7 +70,6 @@ def ensure_desktop_environment(
         "install",
         "--disable-pip-version-check",
         "--prefer-binary",
-        "--only-binary=:all:",
         "--retries",
         "5",
         "--timeout",
