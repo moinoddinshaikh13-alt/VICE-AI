@@ -97,7 +97,7 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertTrue(window.sidebar_collapsed)
         self.assertTrue(window.conversation_list.isHidden())
         window._toggle_sidebar()
-        self.assertTrue(window.conversation_list.isVisible())
+        self.assertFalse(window.conversation_list.isHidden())
         self.assertEqual(window.conversation_id, 17)
 
 
