@@ -304,7 +304,10 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "PySide6 desktop UI import failed." }
             & $py -c "import sherpa_onnx; from pycaw.pycaw import AudioUtilities; print('Sherpa-ONNX/Pycaw voice runtime import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Voice runtime import smoke failed." }
-            & $py -m unittest discover -s tests -v
+            $env:PYTHONFAULTHANDLER = "1"
+            & $py -X faulthandler -m unittest tests.test_pyside6_ui.PySide6WorkspaceTests.test_dashboard_renders_neural_orb_and_real_quick_access -v
+            if ($LASTEXITCODE -ne 0) { throw "Isolated PySide6 neural-orb lifecycle test failed." }
+            & $py -X faulthandler -m unittest discover -s tests -v
             if ($LASTEXITCODE -ne 0) { throw "Packaged-source regression tests failed." }
           }
           finally {

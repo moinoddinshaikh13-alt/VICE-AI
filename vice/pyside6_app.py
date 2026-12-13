@@ -3083,7 +3083,11 @@ class ViceWindow(QMainWindow):
             self._voice_capture_cancel.set()
         if self.wake_listener is not None:
             try:
-                self.wake_listener.stop()
+                stop_listener = getattr(self.wake_listener, "stop", None)
+                if callable(stop_listener):
+                    stop_listener()
+                else:
+                    logger.debug("Wake-word listener has no stop method; skipping shutdown call.")
             except Exception:
                 logger.exception("Could not stop wake-word listener during shutdown")
         if self.speech is not None:
