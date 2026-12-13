@@ -24,7 +24,7 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
         toast.assert_called_once()
         remove.assert_called_once_with(8)
 
-    def test_disabled_wake_setting_does_not_queue_or_remove_task(self):
+    def test_disabled_wake_setting_removes_stale_task_without_queueing(self):
         scheduled = {"id": 9, "enabled": True, "status": "scheduled"}
         with patch("vice.gfg_wake_task.get_gfg_schedule", return_value=scheduled), \
              patch("vice.gfg_wake_task.load_config", return_value={
@@ -34,7 +34,7 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
              patch("vice.gfg_wake_task.remove_gfg_wake_task") as remove:
             self.assertFalse(run(9))
         claim.assert_not_called()
-        remove.assert_not_called()
+        remove.assert_called_once_with(9)
 
     def test_early_trigger_returns_retry_signal_when_schedule_is_still_scheduled(self):
         scheduled = {"id": 11, "enabled": True, "status": "scheduled"}
