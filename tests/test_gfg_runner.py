@@ -56,7 +56,7 @@ class FakeCompanion:
         self.persistent = persistent
         self.privacy = privacy or {
             "camera_enabled": False, "microphone_muted": True,
-            "media_access_blocked": True,
+            "media_access_blocked": True, "screen_capture_blocked": True,
         }
         self.session_evidence = list(session_evidence or [])
         self.join_scheduled_class = Mock(return_value={"clicked": True, "label": "Join Class"})
@@ -424,6 +424,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
     def test_privacy_failure_stops_before_attendance_is_verified(self):
         companion = FakeCompanion(privacy={
             "camera_enabled": True, "microphone_muted": True,
+            "media_access_blocked": True, "screen_capture_blocked": True,
         })
         companion.inspect_session = Mock()
         workflow = _workflow("CLASS_FOUND")
