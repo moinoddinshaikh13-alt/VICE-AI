@@ -504,16 +504,20 @@ class GFGLectureAudioSession:
         self.capture = None
 
     def finalize(self, end_evidence, *, output_dir=None):
-        if not self.workflow.confirm_class_ended(end_evidence):
-            return None
-        self.stop_capture()
+        # Recheck consent while the workflow is still in a monitoring state:
+        # confirm_class_ended transitions it to CLASS_ENDED, where revocation
+        # is intentionally no longer accepted by the state machine.
         if self.workflow.audio_capture_authorized and not self._consent_is_active():
+            self.stop_capture()
             self._discard_pending_chunks()
             self.workflow.revoke_audio_capture(
                 "Provider permission or user opt-in was withdrawn before finalization; "
                 "capture stopped and all unprocessed audio chunks were discarded."
             )
-        else:
+        if not self.workflow.confirm_class_ended(end_evidence):
+            return None
+        self.stop_capture()
+        if self.capture is not None:
             self.drain_pending()
         self.workflow.begin_notes_processing()
         notes = build_study_notes(
