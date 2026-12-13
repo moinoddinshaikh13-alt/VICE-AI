@@ -18,7 +18,7 @@ from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, 
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
-    QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
+    QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser, QTabWidget,
     QMenu, QInputDialog,
     QVBoxLayout, QWidget,
 )
