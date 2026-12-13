@@ -129,6 +129,47 @@ class PySide6WorkspaceTests(unittest.TestCase):
             with patch("vice.pyside6_app.list_gfg_schedules", return_value=[]):
                 window._open_gfg_classes()
 
+    def test_gfg_cancel_surfaces_wake_task_cleanup_failure(self):
+        from PySide6.QtWidgets import QMessageBox, QPushButton, QTableWidget
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        schedule = {
+            "id": 42, "course_name": "Python DSA",
+            "class_title": "Queues - Live Class",
+            "scheduled_start_utc": "2026-12-15T12:30:00+00:00",
+            "display_offset": "+0530", "status": "scheduled",
+        }
+        captured = {}
+
+        def capture_dialog(dialog):
+            captured["dialog"] = dialog
+            return 0
+
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
+             patch("vice.pyside6_app.list_gfg_schedules", return_value=[schedule]), \
+             patch("vice.pyside6_app.gfg_wake_task_status", return_value={"registered": True}), \
+             patch("vice.pyside6_app.cancel_gfg_schedule", return_value=True) as cancel_schedule, \
+             patch("vice.pyside6_app.remove_gfg_wake_task", side_effect=OSError("access denied")), \
+             patch("vice.pyside6_app.QMessageBox.warning") as warning:
+            window._open_gfg_classes()
+            dialog = captured["dialog"]
+            table = dialog.findChild(QTableWidget)
+            table.selectRow(0)
+            cancel_button = next(
+                button for button in dialog.findChildren(QPushButton)
+                if button.text() == "Cancel selected"
+            )
+            cancel_button.click()
+
+        cancel_schedule.assert_called_once_with(42)
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], "Class cancelled; wake task remains")
+        self.assertIn("Windows could not remove its wake task", warning.call_args.args[2])
+
     def test_voice_and_devices_navigation_is_enabled(self):
         client = type("Client", (), {
             "model": "qwen3:4b",

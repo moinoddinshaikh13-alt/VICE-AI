@@ -2396,8 +2396,17 @@ class ViceWindow(QMainWindow):
                 if cancel_gfg_schedule(schedule_id):
                     try:
                         remove_gfg_wake_task(schedule_id)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        # The schedule is already disabled in the durable store.
+                        # Surface a stale Task Scheduler entry instead of silently
+                        # claiming cancellation cleaned up every Windows task.
+                        reload()
+                        QMessageBox.warning(
+                            dialog, "Class cancelled; wake task remains",
+                            "The class schedule is cancelled, but Windows could not remove its wake task "
+                            + f"({type(exc).__name__}). Remove the remaining task from this panel or Windows Task Scheduler.",
+                        )
+                        return
                     reload()
                 else:
                     QMessageBox.information(dialog, "Not cancelled", "This class is already terminal or no longer pending.")
