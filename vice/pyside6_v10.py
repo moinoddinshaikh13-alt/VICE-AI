@@ -1257,13 +1257,14 @@ class ViceV10Window(ViceWindow):
         self.orb_status.setText("Standing by • Ask VICE anything")
         self.prompt.setFocus()
 
-    def _open_chats_panel(self):
+    def _open_chats_panel(self, *_signal_args, force_open=False):
         if self.busy:
             self.status_label.setText("●  REQUEST IN PROGRESS")
             return
+        was_chats = self._active_workspace == "chats"
         self.workspace_stack.setCurrentWidget(self._chats_page)
         self._activate_chat_aliases()
-        self._chats_expanded = True
+        self._chats_expanded = True if force_open or not was_chats else not self._chats_expanded
         self._update_chat_submenu_visibility()
         self.chats_nav.setChecked(True)
         self.voice_nav.setChecked(False)
@@ -1306,7 +1307,7 @@ class ViceV10Window(ViceWindow):
             return
         self._activate_chat_aliases()
         self._new_conversation()
-        self._open_chats_panel()
+        self._open_chats_panel(force_open=True)
 
     def _toggle_sidebar(self):
         self.sidebar_collapsed = not self.sidebar_collapsed
