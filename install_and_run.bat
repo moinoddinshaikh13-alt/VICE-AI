@@ -82,20 +82,17 @@ if not exist ".venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
-".venv\Scripts\python.exe" -c "import PySide6" >nul 2>nul
+if not exist "desktop-requirements.txt" (
+  echo desktop-requirements.txt is missing. Cannot prepare the PySide6 desktop runtime.
+  pause
+  exit /b 1
+)
+echo Ensuring the pinned PySide6 desktop runtime and optional desktop dependencies...
+".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -r desktop-requirements.txt
 if errorlevel 1 (
-  if not exist "desktop-requirements.txt" (
-    echo PySide6 is not installed and desktop-requirements.txt is missing.
-    pause
-    exit /b 1
-  )
-  echo Installing the PySide6 desktop runtime and optional desktop dependencies...
-  ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -r desktop-requirements.txt
-  if errorlevel 1 (
-    echo Could not install the PySide6 desktop runtime. See the error above.
-    pause
-    exit /b 1
-  )
+  echo Could not install the PySide6 desktop runtime. See the error above.
+  pause
+  exit /b 1
 )
 ".venv\Scripts\python.exe" -c "import PySide6; from vice.pyside6_app import run_pyside6" >nul 2>nul
 if errorlevel 1 (
