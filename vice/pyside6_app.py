@@ -1314,6 +1314,8 @@ class ViceWindow(QMainWindow):
         dialog.exec()
 
     def closeEvent(self, event):
+        if self._voice_capture_cancel is not None:
+            self._voice_capture_cancel.set()
         if self.wake_listener is not None:
             try:
                 self.wake_listener.stop()
