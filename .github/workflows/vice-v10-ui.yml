@@ -59,3 +59,8 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
         run: python -X faulthandler -m unittest tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
+      - name: Run full repository regression suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONFAULTHANDLER: "1"
+        run: python -X faulthandler -m unittest discover -s tests -v
