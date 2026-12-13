@@ -170,7 +170,13 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIsNotNone(window.orb)
         self.assertEqual(window.orb_status.text(), "Standing by • Type a message")
         self.assertEqual(window.orb.minimumHeight(), 174)
-        self.assertTrue(window.orb.timer if hasattr(window.orb, "timer") else window.orb._timer.isActive())
+        self.assertFalse(window.orb._timer.isActive())
+        window.show()
+        QApplication.processEvents()
+        self.assertTrue(window.orb._timer.isActive())
+        window.hide()
+        QApplication.processEvents()
+        self.assertFalse(window.orb._timer.isActive())
 
     def test_conversation_search_filters_history_without_deleting_items(self):
         client = type("Client", (), {
