@@ -9,17 +9,21 @@ from __future__ import annotations
 import os
 import math
 import logging
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QMainWindow, QMenu, QMessageBox, QPushButton,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
     QSizePolicy, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from .pyside6_app import ViceWindow, NeuralOrbWidget, _Signals, _vice_icon
+from .pyside6_app import (
+    ViceWindow, NeuralOrbWidget, _Signals, _AppDiscoveryTask,
+    _ApprovedActionTask, _vice_icon,
+)
 from .wakeword import WakeWordListener
 
 logger = logging.getLogger(__name__)
@@ -481,6 +485,165 @@ class ViceV10Window(ViceWindow):
             pass
         self.new_chat_btn.clicked.connect(self._new_chat_from_v10)
         self._refresh_conversations()
+
+    def _build_applications_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(14)
+        title = QLabel("Applications")
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        note = QLabel(
+            "Installed Windows applications discovered locally. Launches use VICE's existing "
+            "one-use PolicyBroker approval and verified execution path."
+        )
+        note.setObjectName("V10Muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.apps_search = QLineEdit()
+        self.apps_search.setPlaceholderText("Search installed applications…")
+        layout.addWidget(self.apps_search)
+        self.apps_list = QListWidget()
+        self.apps_list.setMinimumHeight(300)
+        layout.addWidget(self.apps_list, 1)
+        actions = QHBoxLayout()
+        self.apps_refresh = QPushButton("Refresh library")
+        self.apps_launch = QPushButton("Launch selected")
+        self.apps_launch.setObjectName("V10Primary")
+        actions.addWidget(self.apps_refresh)
+        actions.addStretch(1)
+        actions.addWidget(self.apps_launch)
+        layout.addLayout(actions)
+        self.apps_status = QLabel("Application discovery has not started.")
+        self.apps_status.setObjectName("V10Muted")
+        self.apps_status.setWordWrap(True)
+        layout.addWidget(self.apps_status)
+        self._apps_inventory = {}
+        self._apps_discovery_running = False
+        self.apps_search.textChanged.connect(self._filter_v10_apps)
+        self.apps_refresh.clicked.connect(self._discover_v10_apps)
+        self.apps_launch.clicked.connect(self._launch_v10_app)
+        return page
+
+    def _activate_nonchat_aliases(self, section):
+        self.transcript = self._voice_transcript
+        self.prompt = self._voice_prompt
+        self.send_btn = self._voice_send
+        self.mic_btn = self._voice_mic
+        self.stop_btn = self._voice_stop
+        self._active_workspace = str(section)
+
+    def _open_applications(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
+        self.workspace_stack.setCurrentWidget(self._applications_page)
+        self._activate_nonchat_aliases("applications")
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
+        self._discover_v10_apps()
+
+    def _discover_v10_apps(self):
+        if self._apps_discovery_running:
+            return
+        self._apps_discovery_running = True
+        self.apps_refresh.setEnabled(False)
+        self.apps_status.setText("Discovering installed applications…")
+        task = _AppDiscoveryTask()
+
+        def completed(found):
+            self._apps_discovery_running = False
+            self._apps_inventory = dict(found or {})
+            self.apps_list.clear()
+            for name, command in sorted(self._apps_inventory.items()):
+                row = QListWidgetItem(str(name).title())
+                row.setData(Qt.ItemDataRole.UserRole, (name, command))
+                self.apps_list.addItem(row)
+            self._filter_v10_apps(self.apps_search.text())
+            self.apps_refresh.setEnabled(True)
+            self.apps_status.setText(
+                f"{len(self._apps_inventory)} application launch entries discovered."
+            )
+
+        def failed(message):
+            self._apps_discovery_running = False
+            self.apps_refresh.setEnabled(True)
+            self.apps_status.setText(f"Application discovery failed: {message}")
+
+        task.signals.status.connect(lambda message: self.apps_status.setText(str(message)))
+        task.signals.apps.connect(completed)
+        task.signals.failed.connect(failed)
+        try:
+            self.pool.start(task)
+        except Exception as exc:
+            failed(f"{type(exc).__name__}: {exc}")
+
+    def _filter_v10_apps(self, value):
+        term = str(value or "").strip().casefold()
+        for index in range(self.apps_list.count()):
+            item = self.apps_list.item(index)
+            item.setHidden(term not in item.text().casefold())
+
+    def _launch_v10_app(self):
+        if self.busy:
+            self.apps_status.setText("Finish or stop the current VICE request before launching another app.")
+            return
+        row = self.apps_list.currentItem()
+        if row is None:
+            QMessageBox.information(self, "Select an application", "Choose an application first.")
+            return
+        name, command = row.data(Qt.ItemDataRole.UserRole)
+        try:
+            proposal = self.policy.propose_open(name, command)
+            answer = QMessageBox.question(
+                self, "Approve application launch",
+                f"Allow VICE to launch {str(name).title()}?\n\n"
+                f"Command: {' '.join(command)}\n\nThis approval is one-use and expires automatically.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.policy.reject(proposal.action_id)
+                self.apps_status.setText("Launch cancelled; no application was started.")
+                return
+            approved = self.policy.approve(proposal.action_id, proposal.fingerprint)
+            self.busy = True
+            self.apps_launch.setEnabled(False)
+            self.apps_status.setText(f"Launching {str(name).title()}…")
+            self.status_label.setText("●  EXECUTING APPROVED ACTION")
+            self.send_btn.setEnabled(False)
+            self.new_chat_btn.setEnabled(False)
+            self.model_box.setEnabled(False)
+            self.stop_btn.setVisible(True)
+            self.stop_btn.setEnabled(True)
+            self._active_action_cancel = threading.Event()
+            cancel_event = self._active_action_cancel
+            task = _ApprovedActionTask(approved, cancel_event=cancel_event)
+            self._active_action_task = task
+
+            def completed(result):
+                if self._active_action_cancel is cancel_event:
+                    self._active_action_cancel = None
+                self._active_action_task = None
+                self.apps_status.setText(str(result))
+                self.apps_launch.setEnabled(True)
+                self._finish_request()
+
+            def failed(message):
+                if self._active_action_cancel is cancel_event:
+                    self._active_action_cancel = None
+                self._active_action_task = None
+                self.apps_status.setText(f"Launch failed: {message}")
+                self.apps_launch.setEnabled(True)
+                self._finish_request(error=True)
+
+            task.signals.result.connect(completed)
+            task.signals.failed.connect(failed)
+            self.pool.start(task)
+        except Exception as exc:
+            self.apps_launch.setEnabled(True)
+            QMessageBox.warning(self, "Launch not approved", str(exc))
 
     def _activate_voice_aliases(self):
         self.transcript = self._voice_transcript
