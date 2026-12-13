@@ -59,7 +59,7 @@ if exist ".venv\Scripts\python.exe" (
     set "BACKUP_VENV=.venv-incompatible-%RANDOM%"
     call :preserve_incompatible_venv
     if errorlevel 1 (
-      echo Existing .venv failed the Tkinter check and could not be preserved safely.
+      echo Existing .venv failed the supported Python version check and could not be preserved safely.
       echo A backup-name collision or rename error prevented changes.
       pause
       exit /b 1
@@ -118,7 +118,7 @@ if not exist "config.json" (
 )
 if "%VICE_INSTALL_ONLY%"=="1" (
   echo VICE dependencies and first-run configuration are ready.
-  echo Tkinter/Tcl startup check passed.
+  echo PySide6 v10 import check passed.
   echo Installer smoke-test mode requested; the app and model setup were not launched.
   endlocal
   exit /b 0
