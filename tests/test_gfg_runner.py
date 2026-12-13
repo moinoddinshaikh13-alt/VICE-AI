@@ -421,6 +421,36 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         prepare.assert_not_called()
         set_state.assert_called_with(4, "completed", workflow_run_id=5)
 
+    def test_screen_capture_guard_is_rechecked_after_join(self):
+        companion = FakeCompanion()
+        companion.verify_privacy = Mock(side_effect=[
+            {
+                "camera_enabled": False, "microphone_muted": True,
+                "media_access_blocked": True, "screen_capture_blocked": True,
+            },
+            {
+                "camera_enabled": False, "microphone_muted": True,
+                "media_access_blocked": True, "screen_capture_blocked": False,
+            },
+        ])
+        companion.inspect_session = Mock()
+        workflow = _workflow("CLASS_FOUND")
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \\
+             patch("vice.gfg_runner.prepare_scheduled_class", return_value={
+                 "state": "CLASS_FOUND", "workflow_run_id": 5,
+             }), \\
+             patch("vice.gfg_runner.set_gfg_schedule_state") as set_state:
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
+        companion.join_scheduled_class.assert_called_once_with("Queues - Live Class")
+        companion.verify_privacy.assert_has_calls([unittest.mock.call(), unittest.mock.call()])
+        companion.inspect_session.assert_not_called()
+        set_state.assert_called_with(4, "needs_user_action", workflow_run_id=5)
+
     def test_privacy_failure_stops_before_attendance_is_verified(self):
         companion = FakeCompanion(privacy={
             "camera_enabled": True, "microphone_muted": True,
