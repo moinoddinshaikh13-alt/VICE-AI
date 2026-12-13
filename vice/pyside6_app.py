@@ -417,6 +417,7 @@ class ViceWindow(QMainWindow):
         self._gfg_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="VICE-GFG-Browser")
         self._gfg_browser = None
         self._gfg_session_verified = False
+        self._gfg_executor_shutdown = False
         self.background_scheduler_process = None
         self.conversation_id = database.get_or_create_conversation()
         self.busy = False
@@ -957,8 +958,17 @@ class ViceWindow(QMainWindow):
                 schedule_id = schedule_gfg_class(
                     request["course"], request["class_title"], schedule["due_at"]
                 )
-                wake_message = ""
-                if self.config.get("gfg_wake_to_run_enabled", False):
+            except Exception as exc:
+                logger.exception("Could not save the natural-language GFG schedule")
+                self._replace_pending_assistant(
+                    f"The GFG schedule was not saved ({type(exc).__name__}). No class reminder was created."
+                )
+                self._finish_request(error=True)
+                return
+            wake_message = ""
+            wake_active = False
+            if self.config.get("gfg_wake_to_run_enabled", False):
+                try:
                     saved = next(
                         (item for item in list_gfg_schedules(1000) if item["id"] == schedule_id),
                         None,
@@ -967,24 +977,23 @@ class ViceWindow(QMainWindow):
                         raise RuntimeError("The saved GFG schedule could not be reloaded.")
                     register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
                     wake_message = " Its Windows WakeToRun task was registered."
-                self._replace_pending_assistant(
-                    f"GFG class schedule #{schedule_id} saved for {request['class_title']} "
-                    f"({schedule['local_display']}).{wake_message} "
-                    + (
-                        "A Windows reminder is active because WakeToRun is enabled. "
-                        if self.config.get("gfg_wake_to_run_enabled", False)
-                        else "No Windows reminder is active yet; enable WakeToRun in GFG Classes. "
+                    wake_active = True
+                except Exception as exc:
+                    logger.exception("GFG schedule was saved but WakeToRun registration failed")
+                    wake_message = (
+                        f" The schedule is saved, but WakeToRun registration failed ({type(exc).__name__}); "
+                        "check the GFG Classes panel."
                     )
-                    + "Automatic joining and lecture audio remain disabled unless separately enabled."
+            self._replace_pending_assistant(
+                f"GFG class schedule #{schedule_id} saved for {request['class_title']} "
+                f"({schedule['local_display']}).{wake_message} "
+                + (
+                    "A Windows reminder is active because its WakeToRun task was registered. "
+                    if wake_active else "No Windows reminder is active yet; enable WakeToRun in GFG Classes. "
                 )
-                self._finish_request()
-            except Exception as exc:
-                logger.exception("Could not save the natural-language GFG schedule")
-                self._replace_pending_assistant(
-                    f"The GFG schedule could not be completed ({type(exc).__name__}). "
-                    "Check the GFG Classes panel before retrying."
-                )
-                self._finish_request(error=True)
+                + "Automatic joining and lecture audio remain disabled unless separately enabled."
+            )
+            self._finish_request()
             return
         try:
             action_request = looks_like_action_request(text)
@@ -2819,17 +2828,19 @@ class ViceWindow(QMainWindow):
 
     def closeEvent(self, event):
         self._task_plan_cancelled = True
-        try:
-            def close_gfg_session():
-                companion = self._gfg_browser
-                if companion is not None:
-                    companion.browser.shutdown()
-                    self._gfg_browser = None
-            self._gfg_executor.submit(close_gfg_session).result(timeout=15)
-        except Exception:
-            logger.exception("Could not close the VICE GFG browser cleanly during shutdown")
-        finally:
-            self._gfg_executor.shutdown(wait=False, cancel_futures=False)
+        if not self._gfg_executor_shutdown:
+            self._gfg_executor_shutdown = True
+            try:
+                def close_gfg_session():
+                    companion = self._gfg_browser
+                    if companion is not None:
+                        companion.browser.shutdown()
+                        self._gfg_browser = None
+                self._gfg_executor.submit(close_gfg_session).result(timeout=15)
+            except Exception:
+                logger.exception("Could not close the VICE GFG browser cleanly during shutdown")
+            finally:
+                self._gfg_executor.shutdown(wait=False, cancel_futures=False)
         if self._active_action_cancel is not None:
             self._active_action_cancel.set()
         if self._voice_capture_cancel is not None:
