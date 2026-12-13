@@ -89,6 +89,45 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         window.think_toggle.setChecked(False)
         self.assertEqual(window.mode_box.currentText(), "Auto")
 
+    def test_applications_is_a_central_workspace_and_uses_real_discovery_service(self):
+        window = self.make_window()
+        with patch.object(window, "_discover_v10_apps") as discover:
+            window._open_applications()
+        self.assertIs(window.workspace_stack.currentWidget(), window._applications_page)
+        discover.assert_called_once()
+        self.assertIsNotNone(window.apps_list)
+        self.assertIsNotNone(window.apps_launch)
+
+    def test_reminders_are_managed_in_the_central_workspace(self):
+        window = self.make_window()
+        with patch("vice.pyside6_v10.list_reminders", return_value=[]):
+            window._open_reminders()
+        self.assertIs(window.workspace_stack.currentWidget(), window._reminders_page)
+        self.assertEqual(window.reminder_list.count(), 0)
+        self.assertIsNotNone(window.reminder_save)
+        self.assertIsNotNone(window.reminder_delete)
+
+    def test_gfg_classes_have_a_central_schedule_workspace(self):
+        window = self.make_window()
+        with patch("vice.pyside6_v10.list_gfg_schedules", return_value=[]):
+            window._open_gfg_classes()
+        self.assertIs(window.workspace_stack.currentWidget(), window._gfg_page)
+        self.assertIsNotNone(window.gfg_schedule_list)
+        self.assertIsNotNone(window.gfg_full_controls)
+
+    def test_connectors_skills_profile_personalization_and_settings_have_pages(self):
+        window = self.make_window()
+        window._show_reserved_page("Connectors")
+        self.assertIs(window.workspace_stack.currentWidget(), window._connectors_page)
+        window._show_reserved_page("Skills")
+        self.assertIs(window.workspace_stack.currentWidget(), window._skills_page)
+        window._open_profile_page()
+        self.assertIs(window.workspace_stack.currentWidget(), window._profile_page)
+        window._open_personalization_page()
+        self.assertIs(window.workspace_stack.currentWidget(), window._personalization_page)
+        window._open_settings_page()
+        self.assertIs(window.workspace_stack.currentWidget(), window._settings_page)
+
     def test_chats_submenu_survives_sidebar_collapse(self):
         window = self.make_window()
         window._open_chats_panel()
