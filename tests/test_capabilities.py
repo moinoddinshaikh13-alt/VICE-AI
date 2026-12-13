@@ -62,7 +62,7 @@ class RuntimeCapabilityTests(unittest.TestCase):
         context = build_runtime_capability_context({})
         self.assertIn("Automatic GFG attendance is DISABLED", context)
         self.assertIn("Lecture audio capture is DISABLED", context)
-        self.assertIn("answer polls or quizzes", context)
+        self.assertIn("never answers polls or quizzes", context)
         self.assertIn("camera, microphone and screen-capture permissions are denied", context)
 
     def test_reminder_background_limit_is_explicit(self):
