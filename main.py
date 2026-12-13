@@ -6099,4 +6099,14 @@ def main():
     root.mainloop()
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="VICE desktop assistant")
+    parser.add_argument(
+        "--pyside6", action="store_true",
+        help="Launch the PySide6 workspace (the legacy Tkinter UI remains the default rollback path).",
+    )
+    args, _unknown = parser.parse_known_args()
+    if args.pyside6:
+        from vice.pyside6_app import run_pyside6
+        raise SystemExit(run_pyside6())
     main()
