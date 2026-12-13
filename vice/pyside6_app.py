@@ -39,6 +39,7 @@ from .windows_control import active_window_title
 from .windows_paths import get_desktop_path, resolve_desktop_folder_target
 from .workflow_store import begin_workflow, record_step, finish_workflow, summarize_step_result
 from .documents import validate_document_citations
+from .capabilities import build_runtime_capability_context, resolve_capability_query
 from .workflow_store import (
     create_workflow_definition, list_workflow_definitions, set_workflow_schedule,
     set_workflow_enabled, delete_workflow_definition, list_workflows,
@@ -832,6 +833,23 @@ class ViceWindow(QMainWindow):
         self._visible_messages.append({"role": role, "content": str(content)})
         self._render_transcript()
 
+    def _runtime_capability_context(self):
+        """Build capability facts from live PySide6 services, never model assumptions."""
+        listener = self.wake_listener
+        return build_runtime_capability_context(
+            self.config,
+            wake_enabled=bool(self.wake_enabled),
+            wake_listener_alive=bool(listener and listener.is_alive),
+            wake_listener_listening=bool(listener and listener.listening),
+            wake_word_stopping=bool(listener and listener.is_alive and listener.stop_requested),
+            # The current capture worker has no verified audio-frame callback.
+            # Report startup/unconfirmed rather than claiming live audio is arriving.
+            push_to_talk_active=False,
+            push_to_talk_starting=self._voice_capture_task is not None,
+            emergency_stopped=bool(self.policy.emergency_stopped),
+            desktop_ui=True,
+        )
+
     def _send(self):
         if self.busy:
             return
@@ -862,6 +880,19 @@ class ViceWindow(QMainWindow):
         self._append_message("assistant", "")
         self._task_request = text
         self._task_plan_cancelled = False
+        try:
+            capability_answer = resolve_capability_query(
+                text, self._runtime_capability_context()
+            )
+        except Exception:
+            logger.exception("Could not assemble deterministic runtime capability facts")
+            capability_answer = None
+        if capability_answer is not None:
+            if not self._replace_pending_assistant(capability_answer):
+                self._finish_request(error=True)
+            else:
+                self._finish_request()
+            return
         try:
             action_request = looks_like_action_request(text)
         except Exception:
