@@ -9,6 +9,7 @@ if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QPushButton
     from vice.pyside6_v10 import ViceV10Window
+    from vice.neural_orb_widget import NeuralOrbWidget as SuppliedNeuralOrbWidget, OrbState
 
 
 @unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
@@ -98,6 +99,27 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.metric_bars["gpu"].value(), 37)
         self.assertEqual(window.metric_bars["vram"].value(), 44)
         self.assertIn("↓ 3.20 Mbps", window.metric_labels["network"].text())
+
+    def test_v10_uses_the_supplied_opengl_orb_and_routes_real_voice_envelopes(self):
+        window = self.make_window()
+        self.assertIsInstance(window.orb, SuppliedNeuralOrbWidget)
+        window.orb.set_mode("listening")
+        self.assertEqual(window.orb._target_state, OrbState.LISTENING)
+        window.orb.set_audio_level(0.5)
+        self.assertAlmostEqual(window.orb._target_rms, 0.5)
+        self.assertAlmostEqual(window.orb._target_bass, 0.36)
+        self.assertAlmostEqual(window.orb._target_mid, 0.24)
+        self.assertAlmostEqual(window.orb._target_treble, 0.14)
+        window.orb.set_mode("thinking")
+        self.assertEqual(window.orb._target_state, OrbState.THINKING)
+        window.orb.set_mode("speaking")
+        window.orb._tick()
+        self.assertGreater(window.orb._target_tts, 0.0)
+        window.orb.set_mode("idle")
+        window.orb.set_rendering_enabled(False)
+        self.assertFalse(window.orb._timer.isActive())
+        window.orb.set_rendering_enabled(True)
+        self.assertTrue(window.orb._timer.isActive())
 
     def test_orb_compacts_during_processing_and_expands_when_idle(self):
         window = self.make_window()
