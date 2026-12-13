@@ -65,6 +65,32 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertTrue(window.nav_buttons["◷   Reminders"].isEnabled())
         self.assertTrue(window.nav_buttons["▤   Activity"].isEnabled())
 
+    def test_voice_and_devices_navigation_is_enabled(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertTrue(window.nav_buttons["⌁   Voice & devices"].isEnabled())
+        self.assertIsNotNone(window.voice_manager)
+        self.assertIsNotNone(window.speech)
+
+    def test_workspace_shutdown_stops_voice_services_and_capture(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        window._voice_capture_cancel = Mock()
+        window.wake_listener = Mock()
+        window.wake_listener.is_alive = True
+        window.speech = Mock()
+        window.close()
+        window._voice_capture_cancel.set.assert_called_once()
+        window.wake_listener.stop.assert_called_once()
+        window.speech.shutdown.assert_called_once()
+
     def test_reminder_and_activity_panels_load_from_existing_services(self):
         from PySide6.QtWidgets import QDialog
         client = type("Client", (), {
