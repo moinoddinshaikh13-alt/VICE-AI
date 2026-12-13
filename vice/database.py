@@ -532,6 +532,16 @@ def cancel_reminder(reminder_id):
         return cur.rowcount > 0
 
 
+def update_reminder(reminder_id, content, due_at):
+    """Update a pending one-shot reminder without changing its identity or schema."""
+    with _db() as db:
+        cur = db.execute(
+            "UPDATE reminders SET content=?,due_at=? WHERE id=? AND status='pending'",
+            (str(content), str(due_at), int(reminder_id)),
+        )
+        return cur.rowcount > 0
+
+
 def add_recurring_reminder(content, next_due_at, interval_minutes):
     now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
