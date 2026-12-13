@@ -12,8 +12,8 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve
-from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient
+from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QSize, QRectF
+from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIcon
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
@@ -63,6 +63,24 @@ QListWidget { background:transparent; border:0; outline:0; }
 QListWidget::item { padding:9px 10px; border-radius:8px; color:#AAB9CC; }
 QListWidget::item:selected { background:#132B3A; color:#75E9F8; }
 """
+
+def _microphone_icon(color="#B8C9DD"):
+    """Draw a clean capsule, stem and base microphone glyph as a vector icon."""
+    pixmap = QPixmap(28, 28)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    pen = QPen(QColor(color), 2.0, Qt.PenStyle.SolidLine,
+               Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.drawRoundedRect(QRectF(10, 3, 8, 14), 4, 4)
+    painter.drawArc(QRectF(6, 8, 16, 13), 180 * 16, 180 * 16)
+    painter.drawLine(14, 21, 14, 24)
+    painter.drawLine(9, 24, 19, 24)
+    painter.end()
+    return QIcon(pixmap)
+
 
 class V10NeuralOrbWidget(NeuralOrbWidget):
     """Four-state neural orb with low-cost vector animation and state-aware motion."""
@@ -352,6 +370,9 @@ class ViceV10Window(ViceWindow):
         self._voice_prompt = self.prompt
         self._voice_send = self.send_btn
         self._voice_mic = self.mic_btn
+        self._voice_mic.setText("")
+        self._voice_mic.setIcon(_microphone_icon())
+        self._voice_mic.setIconSize(QSize(22, 22))
         self._voice_stop = self.stop_btn
         self.think_toggle = QCheckBox("Think")
         self.think_toggle.setToolTip("Use VICE's deeper reasoning mode")
@@ -378,7 +399,9 @@ class ViceV10Window(ViceWindow):
         self._chat_send = QPushButton("Send  ↗")
         self._chat_send.setObjectName("V10Primary")
         self._chat_send.clicked.connect(self._send)
-        self._chat_mic = QPushButton("🎙")
+        self._chat_mic = QPushButton()
+        self._chat_mic.setIcon(_microphone_icon())
+        self._chat_mic.setIconSize(QSize(22, 22))
         self._chat_mic.setToolTip("Use the configured voice input")
         self._chat_mic.clicked.connect(self._composer_listen)
         self._chat_stop = QPushButton("Stop")
