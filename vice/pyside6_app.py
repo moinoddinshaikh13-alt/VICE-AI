@@ -2212,7 +2212,7 @@ class ViceWindow(QMainWindow):
             if missing:
                 QMessageBox.warning(
                     dialog, "GFG dependencies missing",
-                    "Install the required GFG completion and PDF dependencies first: " + ", ".join(missing)
+                    "Run setup_gfg.bat to install the required GFG completion and PDF dependencies: " + ", ".join(missing)
                 )
                 auto_join_enabled.blockSignals(True)
                 auto_join_enabled.setChecked(False)
@@ -2283,7 +2283,7 @@ class ViceWindow(QMainWindow):
                 return
             missing = [name for name in ("soundcard", "numpy", "reportlab") if find_spec(name) is None]
             if missing:
-                QMessageBox.warning(dialog, "Audio dependencies missing", "Install these dependencies first: " + ", ".join(missing))
+                QMessageBox.warning(dialog, "Audio dependencies missing", "Run setup_gfg.bat to install these dependencies: " + ", ".join(missing))
                 audio_enabled.blockSignals(True)
                 audio_enabled.setChecked(False)
                 audio_enabled.blockSignals(False)
