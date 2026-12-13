@@ -1128,6 +1128,9 @@ class ViceWindow(QMainWindow):
             if self.wake_listener is not None and self.wake_listener.is_alive:
                 self.wake_listener.stop()
                 self.wake_enabled = False
+                set_status("Releasing the wake-word microphone before push-to-talk…")
+                QTimer.singleShot(150, start_listening)
+                return
             self._voice_capture_cancel = threading.Event()
             task = _VoiceCaptureTask(self.config, devices.currentData(), self._voice_capture_cancel)
             self._voice_capture_task = task
@@ -1199,8 +1202,10 @@ class ViceWindow(QMainWindow):
                 if snap.get("state") == "LISTENING":
                     set_status(f"Wake-word listening · {snap.get('input_device')} · {snap.get('audio_frames', 0)} audio frames")
             elif event == "wake":
-                set_status("Wake phrase detected. Starting speech capture…")
-                start_listening()
+                set_status("Wake phrase detected. Releasing the wake-word stream…")
+                if self.wake_listener is not None:
+                    self.wake_listener.stop()
+                QTimer.singleShot(150, start_listening)
 
         self._wake_events = _Signals()
         self._wake_events.status.connect(wake_event)
@@ -1258,7 +1263,14 @@ class ViceWindow(QMainWindow):
         refresh_devices.clicked.connect(refresh_input_devices)
         save.clicked.connect(save_settings)
         close.clicked.connect(dialog.accept)
-        dialog.finished.connect(lambda _result: setattr(self, "_voice_dialog", None))
+        def close_voice_dialog(_result):
+            if self._voice_capture_cancel is not None:
+                self._voice_capture_cancel.set()
+            if self.wake_listener is not None and self.wake_listener.is_alive:
+                self.wake_listener.stop()
+            self.wake_enabled = False
+            self._voice_dialog = None
+        dialog.finished.connect(close_voice_dialog)
         refresh_input_devices()
         load_profiles()
         dialog.exec()
