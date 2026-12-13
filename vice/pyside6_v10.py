@@ -25,7 +25,7 @@ from .pyside6_app import (
     _ApprovedActionTask, _vice_icon,
 )
 from .wakeword import WakeWordListener
-from .automation import add_reminder, list_reminders, cancel_reminder, update_reminder
+from .automation import add_reminder, list_reminders, delete_reminder, update_reminder
 from .gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
 from .gfg_wake_tasks import remove_gfg_wake_task, register_gfg_wake_task
 from .config import save_config_updates, database_encryption_enabled
@@ -1020,17 +1020,14 @@ class ViceV10Window(ViceWindow):
             return
         item = current.data(Qt.ItemDataRole.UserRole) or {}
         reminder_id = int(item.get("id", 0))
-        if item.get("status") != "pending":
-            QMessageBox.information(self, "Cannot delete", "Only pending reminders can be deleted.")
-            return
-        answer = QMessageBox.question(
+                answer = QMessageBox.question(
             self, "Delete reminder", "Delete this pending reminder?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        if cancel_reminder(reminder_id):
+        if delete_reminder(reminder_id):
             self._clear_v10_reminder_form()
             self._refresh_v10_reminders()
             self.reminder_status.setText(f"Reminder #{reminder_id} deleted.")
