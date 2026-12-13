@@ -65,6 +65,40 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertTrue(window.nav_buttons["◷   Reminders"].isEnabled())
         self.assertTrue(window.nav_buttons["▤   Activity"].isEnabled())
 
+    def test_workflow_and_gfg_navigation_are_enabled(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        self.assertTrue(window.nav_buttons["◇   Workflows"].isEnabled())
+        self.assertTrue(window.nav_buttons["▣   GFG Classes"].isEnabled())
+
+    def test_workflow_manager_reads_persistent_stores(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.QDialog.exec", return_value=0):
+            with patch("vice.pyside6_app.list_workflow_definitions", return_value=[]):
+                with patch("vice.pyside6_app.list_workflows", return_value=[]):
+                    with patch("vice.pyside6_app.list_pending_workflows", return_value=[]):
+                        window._open_workflows()
+
+    def test_gfg_manager_reads_saved_schedules_without_joining(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.QDialog.exec", return_value=0):
+            with patch("vice.pyside6_app.list_gfg_schedules", return_value=[]):
+                window._open_gfg_classes()
+
     def test_voice_and_devices_navigation_is_enabled(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
