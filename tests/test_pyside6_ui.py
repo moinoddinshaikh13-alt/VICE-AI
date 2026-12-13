@@ -143,9 +143,9 @@ class PySide6WorkspaceTests(unittest.TestCase):
             captured["dialog"] = dialog
             return 0
 
-        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \\
-             patch("vice.pyside6_app.list_reminders", return_value=[]):
-            window._open_reminders()
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog):
+            with patch("vice.pyside6_app.list_reminders", return_value=[]):
+                window._open_reminders()
 
         dialog = captured["dialog"]
         tabs = dialog.findChild(QTabWidget)
