@@ -1740,7 +1740,7 @@ class ViceWindow(QMainWindow):
         dialog.exec()
 
     def _open_gfg_classes(self):
-        """Manage GFG class schedules and WakeToRun tasks without auto-joining."""
+        """Manage GFG schedules, privacy-gated session preparation and explicit opt-ins."""
         dialog = QDialog(self)
         dialog.setWindowTitle("VICE — GeeksforGeeks Classes")
         dialog.resize(980, 600)
@@ -1784,7 +1784,20 @@ class ViceWindow(QMainWindow):
         session_row.addWidget(prepare_class_button)
         session_row.addWidget(close_browser_button)
         layout.addLayout(session_row)
-        automation_status = QLabel("GFG automation settings are loaded from local configuration.")
+        automation_status = QLabel(
+            "Settings — WakeToRun: "
+            + ("enabled" if self.config.get("gfg_wake_to_run_enabled", False) else "disabled")
+            + " · Automatic attendance: "
+            + ("enabled" if self.config.get("gfg_auto_join_enabled", False) else "disabled")
+            + " · Lecture audio: "
+            + (
+                "enabled"
+                if self.config.get("gfg_class_audio_permitted", False) is True
+                and self.config.get("gfg_class_audio_opted_in", False) is True
+                else "disabled"
+            )
+            + ". Verify sign-in and release the VICE browser profile before unattended attendance."
+        )
         automation_status.setWordWrap(True)
         automation_status.setObjectName("Muted")
         layout.addWidget(automation_status)
