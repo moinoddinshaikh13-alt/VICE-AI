@@ -63,6 +63,8 @@ QPushButton:hover { background: #22344B; border-color: #4D718E; }
 QPushButton:pressed { background: #142033; }
 QPushButton#Primary { background: #5CE0C5; color: #071713; border: 0; font-weight: 800; }
 QPushButton#Primary:hover { background: #83F0DA; }
+QPushButton#Danger { background: #6B2630; color: #FFF1F2; border: 1px solid #A83D4A; }
+QPushButton#Danger:hover { background: #8A303B; }
 QPushButton#Nav { text-align: left; padding: 11px 13px; background: transparent; border: 0; color: #A8B7C9; }
 QPushButton#Nav:checked { background: #17283A; color: #72E4D1; border-left: 3px solid #72E4D1; }
 QLineEdit { background: #0B1420; color: #EDF4FB; border: 1px solid #2B3C53; border-radius: 10px; padding: 12px; selection-background-color: #347D78; }
@@ -500,6 +502,14 @@ class ViceWindow(QMainWindow):
         inspect.addWidget(self.voice_card)
         self.action_card = self._info_card("ACTION BROKER", "Approval gate available")
         inspect.addWidget(self.action_card)
+        self.emergency_stop_btn = QPushButton("EMERGENCY STOP")
+        self.emergency_stop_btn.setObjectName("Danger")
+        self.emergency_stop_btn.clicked.connect(self._emergency_stop)
+        inspect.addWidget(self.emergency_stop_btn)
+        self.resume_actions_btn = QPushButton("Resume actions")
+        self.resume_actions_btn.setEnabled(False)
+        self.resume_actions_btn.clicked.connect(self._resume_actions)
+        inspect.addWidget(self.resume_actions_btn)
         quick_title = QLabel("QUICK ACCESS")
         quick_title.setObjectName("Eyebrow")
         inspect.addWidget(quick_title)
@@ -835,6 +845,46 @@ class ViceWindow(QMainWindow):
             self._visible_messages.append({"role": "assistant", "content": failure})
         self._render_transcript()
         self._finish_request(error=True)
+
+    def _emergency_stop(self):
+        """Stop action proposals and all active voice capture/output immediately."""
+        try:
+            self.policy.stop()
+            if self._voice_capture_cancel is not None:
+                self._voice_capture_cancel.set()
+            if self.wake_listener is not None:
+                self.wake_listener.stop()
+            self.wake_enabled = False
+            self.speech.stop()
+            if self._active_chat_task is not None:
+                self._active_chat_task.cancel()
+            self.emergency_stop_btn.setEnabled(False)
+            self.resume_actions_btn.setEnabled(True)
+            self.action_card.value_label.setText("EMERGENCY STOP ACTIVE")
+            self.status_label.setText("●  EMERGENCY STOP ACTIVE")
+            self.orb_status.setText("Actions and voice capture stopped")
+        except Exception as exc:
+            logger.exception("PySide6 emergency stop encountered an error")
+            QMessageBox.warning(self, "Emergency Stop", f"Stop sequence reported an error: {exc}")
+
+    def _resume_actions(self):
+        answer = QMessageBox.question(
+            self, "Resume VICE actions",
+            "Clear Emergency Stop and allow new action proposals?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.policy.resume()
+            self.emergency_stop_btn.setEnabled(True)
+            self.resume_actions_btn.setEnabled(False)
+            self.action_card.value_label.setText("Approval broker available")
+            self.status_label.setText("●  LOCAL CORE • READY")
+            self.orb_status.setText("Standing by • Type a message")
+        except Exception as exc:
+            QMessageBox.warning(self, "Could not resume VICE", str(exc))
 
     def _open_applications(self):
         """Discover and launch local applications through VICE's approval broker."""
