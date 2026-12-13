@@ -423,6 +423,26 @@ class ViceV10Window(ViceWindow):
         self.workspace_stack = QStackedWidget()
         self.workspace_stack.addWidget(voice_page)
         self.workspace_stack.addWidget(chats_page)
+        self._applications_page = self._build_applications_page()
+        self.workspace_stack.addWidget(self._applications_page)
+        self._reminders_page = self._build_reminders_page()
+        self.workspace_stack.addWidget(self._reminders_page)
+        self._gfg_page = self._build_gfg_page()
+        self.workspace_stack.addWidget(self._gfg_page)
+        self._connectors_page = self._build_reserved_workspace(
+            "Connectors", "No external connectors are connected to this VICE installation."
+        )
+        self.workspace_stack.addWidget(self._connectors_page)
+        self._skills_page = self._build_reserved_workspace(
+            "Skills", "No separately installed skills are configured. Built-in VICE capabilities remain available through the assistant."
+        )
+        self.workspace_stack.addWidget(self._skills_page)
+        self._profile_page = self._build_profile_page()
+        self.workspace_stack.addWidget(self._profile_page)
+        self._personalization_page = self._build_personalization_page()
+        self.workspace_stack.addWidget(self._personalization_page)
+        self._settings_page = self._build_settings_page()
+        self.workspace_stack.addWidget(self._settings_page)
         center_layout.setContentsMargins(0, 0, 0, 0)
         center_layout.setSpacing(0)
         center_layout.addWidget(topbar)
