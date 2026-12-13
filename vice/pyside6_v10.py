@@ -1044,6 +1044,7 @@ class ViceV10Window(ViceWindow):
         self.mic_btn = self._voice_mic
         self.stop_btn = self._voice_stop
         self._active_workspace = str(section)
+        self._set_orb_activity()
 
     def _open_applications(self):
         if self.busy:
@@ -1169,6 +1170,7 @@ class ViceV10Window(ViceWindow):
         self.mic_btn = self._voice_mic
         self.stop_btn = self._voice_stop
         self._active_workspace = "voice"
+        self._set_orb_activity()
 
     def _activate_chat_aliases(self):
         self.transcript = self._chat_transcript
@@ -1177,6 +1179,7 @@ class ViceV10Window(ViceWindow):
         self.mic_btn = self._chat_mic
         self.stop_btn = self._chat_stop
         self._active_workspace = "chats"
+        self._set_orb_activity()
 
     def _show_workspace(self):
         if self.busy:
