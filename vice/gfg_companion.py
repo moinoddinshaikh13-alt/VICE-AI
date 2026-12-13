@@ -176,9 +176,9 @@ class GFGClassWorkflow:
         }:
             raise GFGWorkflowError(f"Invalid transition: {self.state} -> {target}.")
         if target == "JOINING" and not self.privacy_verified:
-            raise GFGWorkflowError("Camera/microphone privacy must be verified before clicking Join.")
+            raise GFGWorkflowError("Camera, microphone, media-access and screen-capture protections must be verified before clicking Join.")
         if target == "JOIN_VERIFIED" and not self.privacy_verified:
-            raise GFGWorkflowError("Camera/microphone privacy must remain verified before attendance.")
+            raise GFGWorkflowError("Camera, microphone, media-access and screen-capture protections must remain verified during attendance.")
         if target == "COMPLETED" and not self.cleanup_completed:
             raise GFGWorkflowError("Cleanup must be verified before completion.")
         previous = self.state
@@ -227,7 +227,7 @@ class GFGClassWorkflow:
             self.transition("NEEDS_USER_ACTION", "Privacy safeguard failed; stop and leave.")
             return False
         self.privacy_verified = True
-        self._record("privacy_verified", "Camera disabled and microphone muted confirmed.")
+        self._record("privacy_verified", "Camera disabled, microphone muted, media access blocked and screen capture blocked.")
         return True
 
     def verify_joined(self, evidence):
