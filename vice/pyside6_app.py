@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer, QUrl, QEvent
 from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
     QMenu, QInputDialog,
@@ -598,14 +598,19 @@ class ViceWindow(QMainWindow):
         self.new_chat_btn.clicked.connect(self._new_conversation)
         side.addWidget(self.new_chat_btn)
         self.nav_buttons = {}
+        self.nav_group = QButtonGroup(sidebar)
+        self.nav_group.setExclusive(True)
         for label in ("◈   Workspace", "⌘   Applications", "◷   Reminders",
                       "◇   Workflows", "▣   GFG Classes", "⌁   Voice & devices", "▤   Activity"):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
+            self.nav_group.addButton(button)
             button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "◇   Workflows", "▣   GFG Classes", "⌁   Voice & devices", "▤   Activity"})
             self.nav_buttons[label] = button
-            if label == "⌘   Applications":
+            if label == "◈   Workspace":
+                button.clicked.connect(self._show_workspace)
+            elif label == "⌘   Applications":
                 button.clicked.connect(self._open_applications)
             elif label == "◷   Reminders":
                 button.clicked.connect(self._open_reminders)
@@ -618,6 +623,7 @@ class ViceWindow(QMainWindow):
             elif label == "▤   Activity":
                 button.clicked.connect(self._open_activity)
             side.addWidget(button)
+        self.nav_buttons["◈   Workspace"].setChecked(True)
         side.addSpacing(14)
         history_label = QLabel("RECENT CONVERSATIONS")
         history_label.setObjectName("Eyebrow")
@@ -828,6 +834,17 @@ class ViceWindow(QMainWindow):
             if item["id"] == selected:
                 self.conversation_list.setCurrentItem(row)
         self.conversation_list.blockSignals(False)
+
+    def _show_workspace(self):
+        """Return to the current conversation and restore the exclusive nav state."""
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            self.orb_status.setText("Finish or stop the current request before switching conversations.")
+            return
+        self._load_conversation(self.conversation_id)
+        self.status_label.setText("●  LOCAL CORE")
+        self.orb_status.setText("Standing by • Type a message")
+        self.prompt.setFocus()
 
     def _load_conversation(self, conversation_id: int):
         self.conversation_id = int(conversation_id)
