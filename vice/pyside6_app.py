@@ -56,6 +56,7 @@ from .gfg_wake_tasks import (
 from .browser_automation import BrowserAutomation
 from .gfg_browser import GFGBrowserCompanion
 from .gfg_orchestrator import prepare_scheduled_class
+from .gfg_audio import list_loopback_speakers
 from .asr import get_asr_status
 from .notification_settings import set_notifications_enabled
 from .startup import start_scheduler_worker
@@ -530,6 +531,20 @@ class _VoiceCaptureTask(QRunnable):
             self.signals.result.emit({"text": text})
         except Exception as exc:
             self.signals.failed.emit(str(exc))
+
+
+class _GFGSpeakerTask(QRunnable):
+    """Enumerate Windows output speakers for explicit GFG loopback selection."""
+    def __init__(self):
+        super().__init__()
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.result.emit(list_loopback_speakers())
+        except Exception as exc:
+            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class _SystemMetricsTask(QRunnable):
@@ -2300,6 +2315,36 @@ class ViceWindow(QMainWindow):
         consent_row.addStretch(1)
         layout.addLayout(consent_row)
 
+        audio_options = QHBoxLayout()
+        audio_options.addWidget(QLabel("LOOPBACK OUTPUT"))
+        speaker_combo = QComboBox()
+        speaker_combo.setMinimumWidth(220)
+        speaker_combo.addItem("Windows default output", "")
+        saved_speaker = self.config.get("gfg_loopback_speaker_id")
+        if saved_speaker:
+            speaker_combo.addItem("Saved output · refresh to verify", str(saved_speaker))
+            speaker_combo.setCurrentIndex(1)
+        audio_options.addWidget(speaker_combo, 2)
+        refresh_speakers = QPushButton("Find outputs")
+        audio_options.addWidget(refresh_speakers)
+        audio_options.addWidget(QLabel("ASR"))
+        gfg_asr_engine = QComboBox()
+        gfg_asr_engine.addItems(["auto", "qwen3-asr", "faster-whisper", "parakeet"])
+        gfg_asr_engine.setCurrentText(str(self.config.get("gfg_asr_engine", "auto")))
+        audio_options.addWidget(gfg_asr_engine)
+        audio_options.addWidget(QLabel("LANG"))
+        gfg_asr_language = QComboBox()
+        gfg_asr_language.addItems(["auto", "en", "hi", "mr", "ta", "te", "ml"])
+        gfg_asr_language.setCurrentText(str(self.config.get("gfg_asr_language", "auto")))
+        audio_options.addWidget(gfg_asr_language)
+        layout.addLayout(audio_options)
+        speaker_status = QLabel(
+            "Loopback uses Windows output audio only. It never opens a microphone."
+        )
+        speaker_status.setWordWrap(True)
+        speaker_status.setObjectName("Muted")
+        layout.addWidget(speaker_status)
+
         session_row = QHBoxLayout()
         prepare_session_button = QPushButton("Prepare GFG sign-in")
         verify_session_button = QPushButton("Verify sign-in")
@@ -2391,6 +2436,64 @@ class ViceWindow(QMainWindow):
 
         events.result.connect(handle_browser_result)
         events.failed.connect(handle_browser_failure)
+        def persist_gfg_audio_preferences(*_args):
+            try:
+                updates = {
+                    "gfg_loopback_speaker_id": speaker_combo.currentData() or None,
+                    "gfg_asr_engine": gfg_asr_engine.currentText(),
+                    "gfg_asr_language": gfg_asr_language.currentText(),
+                }
+                save_config_updates(updates)
+                self.config.update(updates)
+            except Exception as exc:
+                speaker_status.setText(
+                    f"Could not save lecture-audio preferences ({type(exc).__name__})."
+                )
+
+        def show_speakers(found):
+            selected = speaker_combo.currentData()
+            speaker_combo.blockSignals(True)
+            speaker_combo.clear()
+            speaker_combo.addItem("Windows default output", "")
+            for item in found:
+                speaker_combo.addItem(
+                    f"{item.get('name', 'Audio output')} · {item.get('channels', '?')} ch",
+                    str(item.get("id", "")),
+                )
+            index = speaker_combo.findData(selected)
+            speaker_combo.setCurrentIndex(index if index >= 0 else 0)
+            speaker_combo.blockSignals(False)
+            speaker_status.setText(
+                f"{len(found)} Windows output device(s) found. "
+                "The selected output is used for loopback; microphone capture is never used."
+            )
+            persist_gfg_audio_preferences()
+
+        def refresh_speaker_list():
+            refresh_speakers.setEnabled(False)
+            speaker_status.setText("Enumerating Windows output devices…")
+            task = _GFGSpeakerTask()
+
+            def loaded(found):
+                refresh_speakers.setEnabled(True)
+                show_speakers(found)
+
+            def failed(message):
+                refresh_speakers.setEnabled(True)
+                speaker_status.setText(f"Output-device discovery failed: {message}")
+
+            task.signals.result.connect(loaded)
+            task.signals.failed.connect(failed)
+            try:
+                self.pool.start(task)
+            except Exception as exc:
+                failed(f"{type(exc).__name__}: {exc}")
+
+        refresh_speakers.clicked.connect(refresh_speaker_list)
+        speaker_combo.currentIndexChanged.connect(persist_gfg_audio_preferences)
+        gfg_asr_engine.currentTextChanged.connect(persist_gfg_audio_preferences)
+        gfg_asr_language.currentTextChanged.connect(persist_gfg_audio_preferences)
+
 
         def submit_browser_task(label, operation, callback):
             automation_status.setText(label + "…")

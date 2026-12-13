@@ -208,6 +208,33 @@ class PySide6WorkspaceTests(unittest.TestCase):
                     with patch("vice.pyside6_app.list_pending_workflows", return_value=[]):
                         window._open_workflows()
 
+    def test_gfg_manager_exposes_loopback_output_and_asr_preferences(self):
+        from PySide6.QtWidgets import QComboBox, QPushButton
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        captured = {}
+
+        def capture_dialog(dialog):
+            captured["dialog"] = dialog
+            return 0
+
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
+             patch("vice.pyside6_app.list_gfg_schedules", return_value=[]):
+            window._open_gfg_classes()
+
+        combos = captured["dialog"].findChildren(QComboBox)
+        texts = [combo.itemText(i) for combo in combos for i in range(combo.count())]
+        self.assertIn("Windows default output", texts)
+        self.assertIn("qwen3-asr", texts)
+        self.assertIn("faster-whisper", texts)
+        self.assertIn("hi", texts)
+        buttons = {button.text() for button in captured["dialog"].findChildren(QPushButton)}
+        self.assertIn("Find outputs", buttons)
+
     def test_gfg_manager_reads_saved_schedules_without_joining(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
