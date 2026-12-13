@@ -236,15 +236,18 @@ class _AppDiscoveryTask(QRunnable):
 
 
 class _ApprovedActionTask(QRunnable):
-    def __init__(self, proposal):
+    def __init__(self, proposal, cancel_event=None):
         super().__init__()
         self.proposal = proposal
+        self.cancel_event = cancel_event or threading.Event()
         self.signals = _Signals()
 
     @Slot()
     def run(self):
         try:
-            self.signals.result.emit(execute_approved(self.proposal))
+            self.signals.result.emit(
+                execute_approved(self.proposal, cancel_event=self.cancel_event)
+            )
         except Exception as exc:
             self.signals.failed.emit(str(exc))
 
@@ -403,6 +406,7 @@ class ViceWindow(QMainWindow):
         self._answer_parts: list[str] = []
         self._active_task_interpretation = None
         self._active_action_task = None
+        self._active_action_cancel = None
         self._task_request = ""
         self._task_apps = {}
         self._task_steps = []
@@ -1145,7 +1149,8 @@ class ViceWindow(QMainWindow):
             return
         self.status_label.setText(f"●  EXECUTING STEP {index}/{len(self._task_steps)}")
         self.orb_status.setText(f"Executing approved action • {step.operation}")
-        task = _ApprovedActionTask(consumed)
+        self._active_action_cancel = threading.Event()
+        task = _ApprovedActionTask(consumed, cancel_event=self._active_action_cancel)
         task.signals.result.connect(
             lambda result, current=step, target=history_target: self._on_task_action_result(current, target, result)
         )
@@ -1161,6 +1166,7 @@ class ViceWindow(QMainWindow):
 
     def _on_task_action_result(self, step, history_target, result):
         self._active_action_task = None
+        self._active_action_cancel = None
         if step.operation == "summarize_file":
             task = _FileSummaryTask(
                 self.client, step.target, result, self.config.get("system_prompt", "")
@@ -1221,6 +1227,7 @@ class ViceWindow(QMainWindow):
 
     def _on_task_summary_result(self, step, history_target, answer):
         self._active_action_task = None
+        self._active_action_cancel = None
         try:
             record_step(
                 self._task_workflow_id, step.operation, history_target, "completed",
@@ -1243,13 +1250,24 @@ class ViceWindow(QMainWindow):
 
     def _on_task_action_failed(self, step, history_target, error):
         self._active_action_task = None
+        self._active_action_cancel = None
+        cancelled = self._task_plan_cancelled or self.policy.emergency_stopped
         try:
             record_step(
-                self._task_workflow_id, step.operation, history_target, "failed",
+                self._task_workflow_id, step.operation, history_target,
+                "cancelled" if cancelled else "failed",
                 error=str(error)[:2000],
             )
         except Exception:
-            logger.exception("Could not persist failed task action")
+            logger.exception("Could not persist failed or cancelled task action")
+        if cancelled:
+            message = (
+                f"Step {self._task_index + 1} ({step.operation}) was interrupted. "
+                "VICE will not start any remaining plan steps."
+            )
+            self._replace_pending_assistant(message)
+            self._finish_task_plan("cancelled", "The active action was interrupted.")
+            return
         self._replace_pending_assistant(
             f"Step {self._task_index + 1} ({step.operation}) failed: {error}. "
             "No remaining plan steps were attempted."
@@ -1273,6 +1291,8 @@ class ViceWindow(QMainWindow):
     def _stop_generation(self):
         if self._active_task_interpretation is not None or self._task_workflow_id is not None:
             self._task_plan_cancelled = True
+            if self._active_action_cancel is not None:
+                self._active_action_cancel.set()
             self.stop_btn.setEnabled(False)
             self.status_label.setText("●  STOPPING TASK")
             self.orb_status.setText("No further plan steps will start")
@@ -1334,6 +1354,8 @@ class ViceWindow(QMainWindow):
         try:
             self.policy.stop()
             self._task_plan_cancelled = True
+            if self._active_action_cancel is not None:
+                self._active_action_cancel.set()
             if self._voice_capture_cancel is not None:
                 self._voice_capture_cancel.set()
             if self.wake_listener is not None:
@@ -2192,6 +2214,9 @@ class ViceWindow(QMainWindow):
         dialog.exec()
 
     def closeEvent(self, event):
+        self._task_plan_cancelled = True
+        if self._active_action_cancel is not None:
+            self._active_action_cancel.set()
         if self._voice_capture_cancel is not None:
             self._voice_capture_cancel.set()
         if self.wake_listener is not None:
@@ -2219,6 +2244,7 @@ class ViceWindow(QMainWindow):
         self._active_chat_task = None
         self._active_task_interpretation = None
         self._active_action_task = None
+        self._active_action_cancel = None
         self._task_request = ""
         self._task_apps = {}
         self._task_steps = []
