@@ -11,6 +11,10 @@ on:
       - "tests/test_pyside6_ui.py"
       - "tests/test_reminder_edit.py"
       - "tests/test_pyside6_no_tcl.py"
+      - "tests/test_voice.py"
+      - "tests/test_wakeword.py"
+      - "vice/voice.py"
+      - "vice/wakeword.py"
       - "vice/automation.py"
       - "vice/database.py"
       - "vice/gfg_scheduler.py"
@@ -49,9 +53,9 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           python -m pip install PySide6==6.10.3
       - name: Compile v10 UI and launcher
-        run: python -m py_compile vice/pyside6_v10.py vice/pyside6_app.py vice/automation.py vice/database.py main.py
+        run: python -m py_compile vice/pyside6_v10.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
       - name: Run v10 and existing PySide6 UI contracts
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
-        run: python -X faulthandler -m unittest tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl -v
+        run: python -X faulthandler -m unittest tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
