@@ -61,6 +61,21 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("scripts/voice_acceptance.py", names)
                 self.assertIn("setup_wakeword_model.py", names)
                 self.assertIn("voice-optional-requirements.txt", names)
+                for required_gfg_file in (
+                    "gfg-requirements.txt",
+                    "setup_gfg.bat",
+                    "vice/gfg_browser.py",
+                    "vice/gfg_companion.py",
+                    "vice/gfg_audio.py",
+                    "vice/gfg_lecture.py",
+                    "vice/gfg_runner.py",
+                    "tests/test_gfg_audio.py",
+                    "tests/test_gfg_browser.py",
+                    "tests/test_gfg_companion.py",
+                    "tests/test_gfg_lecture.py",
+                    "tests/test_gfg_runner.py",
+                ):
+                    self.assertIn(required_gfg_file, names)
                 for required_asr_file in (
                     "setup_asr_models.bat",
                     "setup_asr_models.py",
