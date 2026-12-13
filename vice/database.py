@@ -542,6 +542,13 @@ def update_reminder(reminder_id, content, due_at):
         return cur.rowcount > 0
 
 
+def delete_reminder(reminder_id):
+    """Permanently delete one selected reminder record."""
+    with _db() as db:
+        cur = db.execute("DELETE FROM reminders WHERE id=?", (int(reminder_id),))
+        return cur.rowcount > 0
+
+
 def add_recurring_reminder(content, next_due_at, interval_minutes):
     now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
