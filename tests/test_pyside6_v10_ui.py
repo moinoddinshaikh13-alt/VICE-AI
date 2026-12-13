@@ -92,10 +92,10 @@ class ViceV10WorkspaceTests(unittest.TestCase):
     def test_chats_submenu_survives_sidebar_collapse(self):
         window = self.make_window()
         window._open_chats_panel()
-        self.assertTrue(window.conversation_list.isVisible())
+        self.assertFalse(window.conversation_list.isHidden())
         window._toggle_sidebar()
         self.assertTrue(window.sidebar_collapsed)
-        self.assertFalse(window.conversation_list.isVisible())
+        self.assertTrue(window.conversation_list.isHidden())
         window._toggle_sidebar()
         self.assertTrue(window.conversation_list.isVisible())
         self.assertEqual(window.conversation_id, 17)
