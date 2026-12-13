@@ -25,6 +25,7 @@ from .pyside6_app import (
     _ApprovedActionTask, _vice_icon,
 )
 from .wakeword import WakeWordListener
+from .automation import add_reminder, list_reminders, cancel_reminder, update_reminder
 
 logger = logging.getLogger(__name__)
 
@@ -525,6 +526,143 @@ class ViceV10Window(ViceWindow):
         self.apps_refresh.clicked.connect(self._discover_v10_apps)
         self.apps_launch.clicked.connect(self._launch_v10_app)
         return page
+
+    def _build_reminders_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(14)
+        title = QLabel("Reminders")
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        note = QLabel(
+            "Create and edit local reminders. Enter a timezone-aware ISO date/time. "
+            "Delivery follows VICE's global Windows notification preference."
+        )
+        note.setObjectName("V10Muted")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        form = QHBoxLayout()
+        self.reminder_text = QLineEdit()
+        self.reminder_text.setPlaceholderText("What should VICE remind you about?")
+        self.reminder_due = QLineEdit()
+        self.reminder_due.setPlaceholderText("YYYY-MM-DDTHH:MM:SS+05:30")
+        form.addWidget(self.reminder_text, 2)
+        form.addWidget(self.reminder_due, 2)
+        layout.addLayout(form)
+        controls = QHBoxLayout()
+        self.reminder_save = QPushButton("Add reminder")
+        self.reminder_save.setObjectName("V10Primary")
+        self.reminder_clear = QPushButton("Clear form")
+        self.reminder_delete = QPushButton("Delete selected")
+        self.reminder_workflows = QPushButton("Workflow manager")
+        controls.addWidget(self.reminder_save)
+        controls.addWidget(self.reminder_clear)
+        controls.addWidget(self.reminder_delete)
+        controls.addStretch(1)
+        controls.addWidget(self.reminder_workflows)
+        layout.addLayout(controls)
+        self.reminder_list = QListWidget()
+        layout.addWidget(self.reminder_list, 1)
+        self.reminder_status = QLabel("Reminders are stored locally.")
+        self.reminder_status.setObjectName("V10Muted")
+        layout.addWidget(self.reminder_status)
+        self._editing_reminder_id = None
+        self.reminder_save.clicked.connect(self._save_v10_reminder)
+        self.reminder_clear.clicked.connect(self._clear_v10_reminder_form)
+        self.reminder_delete.clicked.connect(self._delete_v10_reminder)
+        self.reminder_workflows.clicked.connect(self._open_workflows)
+        self.reminder_list.currentItemChanged.connect(self._select_v10_reminder)
+        return page
+
+    def _open_reminders(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
+        self.workspace_stack.setCurrentWidget(self._reminders_page)
+        self._activate_nonchat_aliases("reminders")
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
+        self._refresh_v10_reminders()
+
+    def _refresh_v10_reminders(self):
+        try:
+            rows = list_reminders()
+            self.reminder_list.clear()
+            for item in rows:
+                label = (
+                    f"#{item['id']}  ·  {item['content']}\n"
+                    f"{item['due_at']}  ·  {item['status'].upper()}"
+                )
+                row = QListWidgetItem(label)
+                row.setData(Qt.ItemDataRole.UserRole, item)
+                self.reminder_list.addItem(row)
+            self.reminder_status.setText(
+                f"{len(rows)} reminder record(s) · pending reminders can be edited or deleted."
+            )
+        except Exception as exc:
+            self.reminder_status.setText(f"Could not load reminders: {exc}")
+
+    def _select_v10_reminder(self, current, _previous):
+        if current is None:
+            return
+        item = current.data(Qt.ItemDataRole.UserRole) or {}
+        if item.get("status") != "pending":
+            self._clear_v10_reminder_form()
+            self.reminder_status.setText("Only pending reminders can be edited.")
+            return
+        self._editing_reminder_id = int(item["id"])
+        self.reminder_text.setText(str(item.get("content", "")))
+        self.reminder_due.setText(str(item.get("due_at", "")))
+        self.reminder_save.setText("Save changes")
+
+    def _clear_v10_reminder_form(self):
+        self._editing_reminder_id = None
+        self.reminder_text.clear()
+        self.reminder_due.clear()
+        self.reminder_save.setText("Add reminder")
+        self.reminder_list.clearSelection()
+
+    def _save_v10_reminder(self):
+        content = self.reminder_text.text()
+        due_at = self.reminder_due.text()
+        try:
+            if self._editing_reminder_id is None:
+                reminder_id = add_reminder(content, due_at)
+                self.reminder_status.setText(f"Reminder #{reminder_id} saved locally.")
+            else:
+                reminder_id = self._editing_reminder_id
+                if not update_reminder(reminder_id, content, due_at):
+                    raise ValueError("This reminder is no longer pending and cannot be edited.")
+                self.reminder_status.setText(f"Reminder #{reminder_id} updated.")
+            self._clear_v10_reminder_form()
+            self._refresh_v10_reminders()
+        except Exception as exc:
+            QMessageBox.warning(self, "Reminder not saved", str(exc))
+
+    def _delete_v10_reminder(self):
+        current = self.reminder_list.currentItem()
+        if current is None:
+            QMessageBox.information(self, "Select a reminder", "Choose a pending reminder first.")
+            return
+        item = current.data(Qt.ItemDataRole.UserRole) or {}
+        reminder_id = int(item.get("id", 0))
+        if item.get("status") != "pending":
+            QMessageBox.information(self, "Cannot delete", "Only pending reminders can be deleted.")
+            return
+        answer = QMessageBox.question(
+            self, "Delete reminder", "Delete this pending reminder?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if cancel_reminder(reminder_id):
+            self._clear_v10_reminder_form()
+            self._refresh_v10_reminders()
+            self.reminder_status.setText(f"Reminder #{reminder_id} deleted.")
+        else:
+            self.reminder_status.setText("The reminder was already completed or cancelled.")
 
     def _activate_nonchat_aliases(self, section):
         self.transcript = self._voice_transcript
