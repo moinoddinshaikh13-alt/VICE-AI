@@ -50,6 +50,10 @@ def update_reminder(reminder_id: int, text: str, due_at: str) -> bool:
     )
 
 
+def delete_reminder(reminder_id: int) -> bool:
+    return database.delete_reminder(int(reminder_id))
+
+
 def add_recurring_reminder(text: str, first_due_at: str, interval_minutes: int) -> int:
     message = str(text).strip()
     if not message or len(message) > 500:
