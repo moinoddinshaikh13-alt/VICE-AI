@@ -82,6 +82,19 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.metric_labels["vram"].text(), "44%")
         self.assertIn("↓ 3.20 Mbps", window.metric_labels["network"].text())
 
+    def test_personalization_response_style_is_passed_to_the_real_chat_task(self):
+        window = self.make_window()
+        window.config["system_prompt"] = "Base system prompt."
+        window.config["response_style"] = "concise"
+        captured = []
+        with patch("vice.pyside6_app.ViceWindow._start_chat_generation",
+                   autospec=True,
+                   side_effect=lambda instance, text=None: captured.append(instance.config["system_prompt"])):
+            window._start_chat_generation("Summarize this.")
+        self.assertEqual(len(captured), 1)
+        self.assertIn("Prefer concise answers", captured[0])
+        self.assertEqual(window.config["system_prompt"], "Base system prompt.")
+
     def test_think_toggle_changes_real_model_routing_mode(self):
         window = self.make_window()
         window.think_toggle.setChecked(True)
