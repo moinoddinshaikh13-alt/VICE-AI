@@ -27,8 +27,9 @@ EXCLUDED_SUFFIXES = {
     ".apk", ".aab",
 }
 REQUIRED = {
-    "VERSION.txt", "README.md", "LICENSE", "main.py", "assets/vice.ico", "config.example.json",
+    "VERSION.txt", "README.md", "LICENSE", "main.py", "vice/pyside6_app.py", "assets/vice.ico", "config.example.json",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt", "desktop-requirements.txt",
+    "tests/test_pyside6_ui.py", "docs/PYSIDE6_UI_MIGRATION.md", "docs/PYSIDE6_GFG_ACCEPTANCE.md",
     "scripts/ensure_shared_environment.py", "scripts/ensure_desktop_environment.py", "scripts/voice_acceptance.py",
     "setup_voice_model.bat", "setup_wakeword_model.py",
     "setup_asr_models.bat", "setup_asr_models.py", "setup_vad_model.py",
