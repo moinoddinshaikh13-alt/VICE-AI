@@ -57,7 +57,7 @@ class DesktopEnvironmentTests(unittest.TestCase):
                 with patch("scripts.ensure_desktop_environment.subprocess.run") as run:
                     self.assertTrue(ensure_desktop_environment(root, "python-test"))
             command = run.call_args.args[0]
-            self.assertIn("--only-binary=:all:", command)
+            self.assertNotIn("--only-binary=:all:", command)
             self.assertIn("--prefer-binary", command)
             self.assertIn("--retries", command)
             self.assertIn("--timeout", command)
