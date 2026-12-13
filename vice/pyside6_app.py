@@ -398,9 +398,13 @@ class _AppDiscoveryTask(QRunnable):
     @Slot()
     def run(self):
         try:
-            self.signals.apps.emit(discover_applications(refresh=True))
+            found = discover_applications(
+                refresh=True,
+                progress_callback=lambda message: self.signals.status.emit(message),
+            )
+            self.signals.apps.emit(found)
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class _ApprovedActionTask(QRunnable):
@@ -528,7 +532,7 @@ class _VoiceCaptureTask(QRunnable):
 
 
 class _VoiceDeviceTask(QRunnable):
-    """Enumerate actual Windows/Core Audio capture endpoints off the UI thread."""
+    """Enumerate real capture endpoints and return diagnostics off the UI thread."""
     def __init__(self):
         super().__init__()
         self.signals = _Signals()
@@ -537,10 +541,14 @@ class _VoiceDeviceTask(QRunnable):
     def run(self):
         try:
             import sounddevice as sd
-            from .voice import list_input_devices
-            self.signals.result.emit(list_input_devices(sd))
+            from .voice import list_input_devices_with_diagnostics
+            devices, diagnostics = list_input_devices_with_diagnostics(sd)
+            self.signals.result.emit({
+                "devices": devices,
+                "diagnostics": diagnostics,
+            })
         except Exception as exc:
-            self.signals.failed.emit(str(exc))
+            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class _VoiceProfileTask(QRunnable):
@@ -1781,13 +1789,38 @@ class ViceWindow(QMainWindow):
                 row = items.item(index)
                 row.setHidden(term not in row.text().casefold())
 
+        discovery_running = {"value": False}
+
         def discover():
-            status.setText("Scanning Start Menu, registered apps and supported game libraries…")
+            if discovery_running["value"]:
+                return
+            discovery_running["value"] = True
+            status.setText("Starting local application discovery…")
             refresh.setEnabled(False)
             task = _AppDiscoveryTask()
-            task.signals.apps.connect(lambda found: (populate(found), refresh.setEnabled(True)))
-            task.signals.failed.connect(lambda message: (status.setText(f"Discovery failed: {message}"), refresh.setEnabled(True)))
-            self.pool.start(task)
+
+            def completed(found):
+                discovery_running["value"] = False
+                populate(found)
+                refresh.setEnabled(True)
+
+            def failed(message):
+                discovery_running["value"] = False
+                status.setText(f"Discovery failed: {message}")
+                refresh.setEnabled(True)
+
+            task.signals.status.connect(
+                lambda message: status.setText(str(message))
+                if discovery_running["value"] else None
+            )
+            task.signals.apps.connect(completed)
+            task.signals.failed.connect(failed)
+            try:
+                self.pool.start(task)
+            except Exception as exc:
+                discovery_running["value"] = False
+                refresh.setEnabled(True)
+                status.setText(f"Could not start discovery: {type(exc).__name__}: {exc}")
 
         def launch_selected():
             if self.busy:
@@ -2802,10 +2835,14 @@ class ViceWindow(QMainWindow):
         profile_row.addWidget(profile, 1)
         layout.addLayout(profile_row)
 
-        voice_status = QLabel("Loading microphone and voice profiles…")
+        voice_status = QLabel("Loading local voice profiles…")
         voice_status.setWordWrap(True)
         voice_status.setObjectName("Muted")
         layout.addWidget(voice_status)
+        device_status = QLabel("Checking Windows audio endpoints…")
+        device_status.setWordWrap(True)
+        device_status.setObjectName("Muted")
+        layout.addWidget(device_status)
 
         controls = QHBoxLayout()
         listen = QPushButton("Push to talk")
@@ -2832,23 +2869,52 @@ class ViceWindow(QMainWindow):
             voice_status.setText(str(message))
             self.voice_card.value_label.setText(str(message)[:120])
 
-        def add_devices(found):
+        def add_devices(payload):
+            found = payload.get("devices", []) if isinstance(payload, dict) else (payload or [])
+            diagnostics = payload.get("diagnostics", {}) if isinstance(payload, dict) else {}
             count = _populate_voice_device_selector(
                 devices, found, self._voice_device_selector
             )
-            set_status(
-                f"{count} compatible input endpoint(s) found; Windows default remains available."
-                if count else
-                "No named input endpoints were found. VICE will resolve the Windows default microphone when capture starts, if available."
-            )
+            if count:
+                detail = (
+                    f"{count} input device(s) ready · "
+                    f"{diagnostics.get('core_audio_endpoints', 0)} Windows endpoint(s) · "
+                    f"PortAudio {diagnostics.get('portaudio_devices', 0)} device(s)."
+                )
+            else:
+                detail = (
+                    "No named input devices were returned. "
+                    f"PortAudio found {diagnostics.get('portaudio_devices', 0)} device(s), "
+                    f"including {diagnostics.get('input_devices', 0)} capture input(s); "
+                    f"Windows Core Audio returned {diagnostics.get('core_audio_endpoints', 0)} endpoint(s)."
+                )
+            if diagnostics.get("core_audio_error"):
+                detail += f" Core Audio diagnostic: {diagnostics['core_audio_error']}"
+            if diagnostics.get("host_apis"):
+                detail += " Audio APIs: " + ", ".join(diagnostics["host_apis"]) + "."
+            device_status.setText(detail)
+            self.voice_card.value_label.setText(detail[:120])
 
         def refresh_input_devices():
             refresh_devices.setEnabled(False)
-            set_status("Enumerating Windows Core Audio / WASAPI input devices…")
+            device_status.setText("Enumerating Windows Core Audio and PortAudio input devices…")
             task = _VoiceDeviceTask()
-            task.signals.result.connect(lambda found: (add_devices(found), refresh_devices.setEnabled(True)))
-            task.signals.failed.connect(lambda message: (set_status(f"Device discovery failed: {message}"), refresh_devices.setEnabled(True)))
-            self.pool.start(task)
+
+            def completed(payload):
+                add_devices(payload)
+                refresh_devices.setEnabled(True)
+
+            def failed(message):
+                device_status.setText(f"Device discovery failed: {message}")
+                self.voice_card.value_label.setText("Microphone enumeration failed")
+                refresh_devices.setEnabled(True)
+
+            task.signals.result.connect(completed)
+            task.signals.failed.connect(failed)
+            try:
+                self.pool.start(task)
+            except Exception as exc:
+                failed(f"{type(exc).__name__}: {exc}")
 
         def load_profiles():
             task = _VoiceProfileTask(self.voice_manager)
@@ -2866,7 +2932,7 @@ class ViceWindow(QMainWindow):
                     profile.setCurrentIndex(index)
                 if profile.count() == 0:
                     profile.addItem("No available local voices", "")
-                set_status(f"Voice profiles loaded: {profile.count()}.")
+                voice_status.setText(f"Voice profiles loaded: {profile.count()}.")
             task.signals.result.connect(loaded)
             task.signals.failed.connect(lambda message: set_status(f"Voice discovery failed: {message}"))
             self.pool.start(task)

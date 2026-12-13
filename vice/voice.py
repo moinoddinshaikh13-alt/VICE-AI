@@ -217,24 +217,30 @@ def _resolve_core_audio_portaudio_index(sd, endpoint, devices):
     return named[0]
 
 
-def list_input_devices(sd):
-    """List capture devices, preferring persistent Windows Core Audio identities."""
+def list_input_devices_with_diagnostics(sd):
+    """Return capture endpoints plus actionable diagnostics for the Voice UI."""
     try:
         devices = sd.query_devices()
     except Exception as exc:
-        raise VoiceUnavailable(f"Could not enumerate microphone devices: {exc}") from exc
+        raise VoiceUnavailable(
+            f"PortAudio could not enumerate audio devices ({type(exc).__name__}): {exc}"
+        ) from exc
 
     results = []
     seen = set()
     ambiguous_names = set()
+    input_count = sum(
+        1 for info in devices
+        if int(info.get("max_input_channels", 0)) >= 1
+    )
+    endpoint_error = None
+    endpoints = []
     try:
         from .core_audio import enumerate_capture_endpoints
         endpoints = enumerate_capture_endpoints()
-    except Exception:
-        endpoints = []
+    except Exception as exc:
+        endpoint_error = f"{type(exc).__name__}: {exc}"
 
-    # Prefer exact IMMDevice endpoint-ID matching through PortAudio's WASAPI
-    # extension. On older DLLs, permit only one unambiguous WASAPI name match.
     for endpoint in endpoints:
         name = str(endpoint.get("name", "")).strip()
         try:
@@ -281,7 +287,31 @@ def list_input_devices(sd):
             "label": label,
             "identity_kind": "hostapi-name",
         })
-    return results
+
+    host_apis = []
+    try:
+        host_apis = [
+            str(item.get("name", "Unknown"))
+            for item in sd.query_hostapis()
+        ]
+    except Exception as exc:
+        host_apis = [f"Host API query failed: {type(exc).__name__}: {exc}"]
+
+    diagnostics = {
+        "portaudio_devices": len(devices),
+        "input_devices": input_count,
+        "core_audio_endpoints": len(endpoints),
+        "listed_devices": len(results),
+        "host_apis": host_apis,
+        "core_audio_error": endpoint_error,
+    }
+    return results, diagnostics
+
+
+def list_input_devices(sd):
+    """Backward-compatible list-only interface for existing voice callers."""
+    devices, _diagnostics = list_input_devices_with_diagnostics(sd)
+    return devices
 
 
 def resolve_input_device(sd, selector=None):
