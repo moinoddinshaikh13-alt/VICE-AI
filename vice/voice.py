@@ -400,11 +400,39 @@ def _silero_vad_model_path():
     return _data_root() / "models" / "silero-vad" / "silero_vad.onnx"
 
 
+def _audio_spectrum_levels(frame):
+    """Return normalized RMS plus real FFT band levels from an existing VICE PCM frame."""
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    values = np.asarray(frame, dtype=np.float32)
+    if values.size == 0:
+        return (0.0, 0.0, 0.0, 0.0)
+    window_size = 512
+    samples = np.zeros(window_size, dtype=np.float32)
+    count = min(window_size, int(values.size))
+    samples[-count:] = values[-count:] / 32768.0
+    rms = min(1.0, float(np.sqrt(np.mean(samples * samples))) * 4.0)
+    spectrum = np.abs(np.fft.rfft(samples * np.hanning(window_size)))
+    spectrum /= (window_size * 0.25)
+    n = len(spectrum)
+    bass = float(np.mean(spectrum[1:max(2, int(n * 0.14))]) * 2.4)
+    mid = float(np.mean(spectrum[max(2, int(n * 0.14)):max(4, int(n * 0.48))]) * 2.4)
+    treble = float(np.mean(spectrum[max(4, int(n * 0.48)):]) * 2.4)
+    return (
+        rms,
+        min(1.0, max(0.0, bass)),
+        min(1.0, max(0.0, mid)),
+        min(1.0, max(0.0, treble)),
+    )
+
+
 def _capture_speech_frames_silero(
     stream, *, vad_model_path, sample_rate=16000, frame_ms=30,
     max_seconds=30, silence_seconds=0.85, start_timeout_seconds=8,
     speech_threshold=180, device_changed=None, cancel_event=None, on_first_frame=None,
-    on_audio_level=None,
+    on_audio_level=None, on_audio_spectrum=None,
 ):
     """Capture one utterance using Sherpa-ONNX Silero VAD with an RMS safety trigger."""
     from array import array
@@ -495,6 +523,13 @@ def _capture_speech_frames_silero(
                     on_audio_level(min(1.0, rms / 8000.0))
                 except Exception:
                     logger.debug("Microphone audio-level callback failed.", exc_info=True)
+            if on_audio_spectrum is not None:
+                try:
+                    levels = _audio_spectrum_levels(frame)
+                    if levels is not None:
+                        on_audio_spectrum(*levels)
+                except Exception:
+                    logger.debug("Microphone FFT callback failed.", exc_info=True)
             threshold = max(float(speech_threshold), min(500.0, noise_floor * 1.8))
 
             if not speech_started:
@@ -549,7 +584,7 @@ def _capture_speech_frames(
     stream, *, sample_rate=16000, frame_ms=30, max_seconds=30,
     silence_seconds=0.85, start_timeout_seconds=8, speech_threshold=180,
     device_changed=None, vad_model_path=None, cancel_event=None, on_first_frame=None,
-    on_audio_level=None,
+    on_audio_level=None, on_audio_spectrum=None,
 ):
     """Prefer Silero VAD when installed; preserve adaptive RMS as a safe fallback."""
     model_path = Path(vad_model_path) if vad_model_path else _silero_vad_model_path()
@@ -564,6 +599,7 @@ def _capture_speech_frames(
                 device_changed=device_changed,
                 cancel_event=cancel_event, on_first_frame=on_first_frame,
                 on_audio_level=on_audio_level,
+                on_audio_spectrum=on_audio_spectrum,
             )
         except _SileroVADUnavailable as exc:
             logger.warning("Silero VAD unavailable; using adaptive RMS capture: %s", exc)
@@ -574,6 +610,7 @@ def _capture_speech_frames(
         speech_threshold=speech_threshold, device_changed=device_changed,
         cancel_event=cancel_event, on_first_frame=on_first_frame,
         on_audio_level=on_audio_level,
+        on_audio_spectrum=on_audio_spectrum,
     )
 
 
@@ -581,7 +618,7 @@ def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
                             max_seconds=30, silence_seconds=0.85,
                             start_timeout_seconds=8, speech_threshold=180,
                             device_changed=None, cancel_event=None, on_first_frame=None,
-                            on_audio_level=None):
+                            on_audio_level=None, on_audio_spectrum=None):
     """Collect microphone frames until speech ends, with pre-roll and bounded limits.
 
     This lightweight local VAD uses adaptive RMS energy so capture length follows
@@ -638,6 +675,13 @@ def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
                 on_audio_level(min(1.0, rms / 8000.0))
             except Exception:
                 logger.debug("Microphone audio-level callback failed.", exc_info=True)
+        if on_audio_spectrum is not None:
+            try:
+                levels = _audio_spectrum_levels(frame)
+                if levels is not None:
+                    on_audio_spectrum(*levels)
+            except Exception:
+                logger.debug("Microphone FFT callback failed.", exc_info=True)
         threshold = max(float(speech_threshold), min(500.0, noise_floor * 1.8))
 
         if not speech_started:
@@ -805,7 +849,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
                 start_timeout_seconds: float = 8, input_device=None, cancel_event=None,
-                on_stream_ready=None, on_audio_level=None) -> str:
+                on_stream_ready=None, on_audio_level=None, on_audio_spectrum=None) -> str:
     """Capture until speech ends (or a safety limit), then route to local ASR providers."""
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
@@ -867,6 +911,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 cancel_event=cancel_event,
                                 on_first_frame=on_stream_ready,
                                 on_audio_level=on_audio_level,
+                                on_audio_spectrum=on_audio_spectrum,
                             )
                         else:
                             stream = _ResampledInputStream(
