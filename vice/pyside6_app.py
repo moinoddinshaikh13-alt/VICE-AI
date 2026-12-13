@@ -245,6 +245,8 @@ class _ApprovedActionTask(QRunnable):
     @Slot()
     def run(self):
         try:
+            if self.cancel_event.is_set():
+                raise RuntimeError("Action was cancelled before execution.")
             self.signals.result.emit(
                 execute_approved(self.proposal, cancel_event=self.cancel_event)
             )
@@ -1299,6 +1301,12 @@ class ViceWindow(QMainWindow):
             if self._active_task_interpretation is None and self._active_action_task is None:
                 self._finish_task_plan("cancelled", "Cancelled by user before the next action.")
             return
+        if self._active_action_cancel is not None:
+            self._active_action_cancel.set()
+            self.stop_btn.setEnabled(False)
+            self.status_label.setText("●  STOPPING ACTION")
+            self.orb_status.setText("Interrupting the active action where supported")
+            return
         task = self._active_chat_task
         if task is None:
             return
@@ -1368,7 +1376,7 @@ class ViceWindow(QMainWindow):
             self.resume_actions_btn.setEnabled(True)
             self.action_card.value_label.setText("EMERGENCY STOP ACTIVE")
             self.status_label.setText("●  EMERGENCY STOP ACTIVE")
-            self.orb_status.setText("Actions and voice capture stopped")
+            self.orb_status.setText("New actions blocked • stopping cancellable work")
         except Exception as exc:
             logger.exception("PySide6 emergency stop encountered an error")
             QMessageBox.warning(self, "Emergency Stop", f"Stop sequence reported an error: {exc}")
@@ -1471,14 +1479,47 @@ class ViceWindow(QMainWindow):
                 approved = self.policy.approve(proposal.action_id, proposal.fingerprint)
                 launch.setEnabled(False)
                 status.setText(f"Launching {name.title()}…")
-                task = _ApprovedActionTask(approved)
-                task.signals.result.connect(
-                    lambda result: (status.setText(str(result)), launch.setEnabled(True))
-                )
-                task.signals.failed.connect(
-                    lambda message: (status.setText(f"Launch failed: {message}"), launch.setEnabled(True))
-                )
-                self.pool.start(task)
+                self.busy = True
+                self.send_btn.setEnabled(False)
+                self.new_chat_btn.setEnabled(False)
+                self.conversation_list.setEnabled(False)
+                self.model_box.setEnabled(False)
+                self.mode_box.setEnabled(False)
+                self.stop_btn.setVisible(True)
+                self.stop_btn.setEnabled(True)
+                self.status_label.setText("●  EXECUTING APPROVED ACTION")
+                self._active_action_cancel = threading.Event()
+                cancel_event = self._active_action_cancel
+                task = _ApprovedActionTask(approved, cancel_event=cancel_event)
+                self._active_action_task = task
+
+                def launch_finished(result):
+                    if self._active_action_cancel is cancel_event:
+                        self._active_action_cancel = None
+                    self._active_action_task = None
+                    if dialog.isVisible():
+                        status.setText(str(result))
+                        launch.setEnabled(True)
+                    self._finish_request()
+
+                def launch_failed(message):
+                    if self._active_action_cancel is cancel_event:
+                        self._active_action_cancel = None
+                    self._active_action_task = None
+                    if dialog.isVisible():
+                        status.setText(f"Launch failed: {message}")
+                        launch.setEnabled(True)
+                    self._finish_request(error=True)
+
+                task.signals.result.connect(launch_finished)
+                task.signals.failed.connect(launch_failed)
+                try:
+                    self.pool.start(task)
+                except Exception as exc:
+                    self._active_action_cancel = None
+                    self._active_action_task = None
+                    self._finish_request(error=True)
+                    raise
             except Exception as exc:
                 QMessageBox.warning(dialog, "Launch not approved", str(exc))
 
@@ -2257,9 +2298,13 @@ class ViceWindow(QMainWindow):
         self.conversation_list.setEnabled(True)
         self.model_box.setEnabled(bool(self.model_box.count()))
         self.mode_box.setEnabled(True)
-        self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
+        if self.policy.emergency_stopped:
+            self.status_label.setText("●  EMERGENCY STOP ACTIVE")
+            self.orb_status.setText("Actions remain blocked until you resume")
+        else:
+            self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
+            self.orb_status.setText("Standing by • Type a message" if not error else "Request failed • Check local model status")
         self.orb.set_active(False)
-        self.orb_status.setText("Standing by • Type a message" if not error else "Request failed • Check local model status")
         try:
             self._refresh_conversations()
         except Exception:
