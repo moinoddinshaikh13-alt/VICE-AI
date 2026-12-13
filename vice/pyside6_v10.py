@@ -1270,6 +1270,27 @@ class ViceV10Window(ViceWindow):
         super()._refresh_pipeline_status()
         self._set_orb_activity()
 
+    def _start_chat_generation(self, text=None):
+        original_prompt = self.config.get("system_prompt", "")
+        styles = {
+            "natural": "Use a natural, balanced conversational style.",
+            "concise": "Prefer concise answers. Lead with the answer and avoid unnecessary detail.",
+            "detailed": "Explain thoroughly and structure complex answers into clear steps.",
+            "friendly": "Use a warm, friendly and encouraging conversational tone.",
+            "professional": "Use a clear, polished and professional tone.",
+        }
+        style = str(self.config.get("response_style", "natural")).lower()
+        instruction = styles.get(style, styles["natural"])
+        self.config["system_prompt"] = (
+            f"{original_prompt}\n\nUser response-style preference: {instruction}"
+        )
+        try:
+            super()._start_chat_generation(text)
+        finally:
+            # The worker captures its system prompt before returning; do not
+            # mutate the persisted base system prompt in memory.
+            self.config["system_prompt"] = original_prompt
+
     def _on_system_metrics(self, snapshot):
         self._metrics_task_active = False
         if self._closing:
@@ -1401,22 +1422,23 @@ class ViceV10Window(ViceWindow):
         self._set_orb_activity()
 
     def _show_reserved_page(self, section):
-        QMessageBox.information(
-            self, section,
-            f"{section} is reserved in the VICE v10 navigation. No provider or skill is connected yet.",
-        )
+        page = self._connectors_page if section == "Connectors" else self._skills_page
+        self.workspace_stack.setCurrentWidget(page)
+        self._activate_nonchat_aliases(section.lower())
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
 
     def _open_profile_page(self):
-        QMessageBox.information(
-            self, "Profile",
-            "VICE is running in local mode. Profile and account identity are not configured.",
-        )
+        self.workspace_stack.setCurrentWidget(self._profile_page)
+        self._activate_nonchat_aliases("profile")
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
 
     def _open_personalization_page(self):
-        QMessageBox.information(
-            self, "Personalization",
-            "Personalization controls will be exposed here after their preferences are connected to the local configuration.",
-        )
+        self.workspace_stack.setCurrentWidget(self._personalization_page)
+        self._activate_nonchat_aliases("personalization")
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
 
     def _local_logout_notice(self):
         QMessageBox.information(
