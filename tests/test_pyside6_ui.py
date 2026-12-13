@@ -541,6 +541,23 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIn("Microphone input:", answer)
         self.assertFalse(window.busy)
 
+    def test_capability_question_fails_closed_when_runtime_state_is_unavailable(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        pool = Mock()
+        window.pool = pool
+        with patch("vice.pyside6_app.database.add_message"), \
+             patch("vice.pyside6_app.build_runtime_capability_context", side_effect=RuntimeError("device query failed")):
+            window.prompt.setText("Are you listening?")
+            window._send()
+        pool.start.assert_not_called()
+        self.assertIn("can't verify VICE's current device", window._visible_messages[-1]["content"])
+        self.assertFalse(window.busy)
+
     def test_capability_answer_reflects_live_wake_word_and_emergency_state(self):
         from types import SimpleNamespace
         client = type("Client", (), {
