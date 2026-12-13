@@ -94,9 +94,10 @@ def build_runtime_capability_context(
     else:
         gfg_audio = "Lecture audio capture is DISABLED; no lecture loopback audio should be processed.\n"
     browser_facts = (
-        "- Browser: PySide6 can open validated URLs and read supported public-page text. "
-        "Interactive browser-session workflows, page clicking and form submission are not yet migrated "
-        "to this interface; do not claim those actions are available here.\n"
+        "- Browser: PySide6 can open validated URLs and read supported public-page text. It also supports "
+        "the dedicated, privacy-guarded GFG course/class workflow and its single verified Join action when "
+        "separately enabled. General-purpose interactive browsing, arbitrary page clicking and form submission "
+        "are not available in this interface.\n"
         if desktop_ui else
         "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
         "actions require explicit approval.\n"
