@@ -1249,7 +1249,7 @@ class ViceWindow(QMainWindow):
         self.orb.setMinimumHeight(174 if has_messages else 300)
         self.orb.setMaximumHeight(196 if has_messages else 460)
         self.hero.setMinimumHeight(0 if has_messages else 360)
-        self.center_layout.setStretch(self.hero, 0 if has_messages else 1)
+        self.center_layout.setStretch(self.center_layout.indexOf(self.hero), 0 if has_messages else 1)
         dynamic_orb = bool(
             self.busy or self.wake_enabled or self._voice_capture_task is not None
         )
