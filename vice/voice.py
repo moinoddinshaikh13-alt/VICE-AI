@@ -633,6 +633,11 @@ def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
             frame.extend([0] * (frame_samples - len(frame)))
 
         rms = math.sqrt(sum(sample * sample for sample in frame) / len(frame))
+        if on_audio_level is not None:
+            try:
+                on_audio_level(min(1.0, rms / 8000.0))
+            except Exception:
+                logger.debug("Microphone audio-level callback failed.", exc_info=True)
         threshold = max(float(speech_threshold), min(500.0, noise_floor * 1.8))
 
         if not speech_started:
