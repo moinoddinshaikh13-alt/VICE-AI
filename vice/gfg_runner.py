@@ -191,7 +191,7 @@ def run_scheduled_class(
     if notify is show_windows_toast and find_spec("winotify") is None:
         return _needs_user_action(
             schedule_id, None,
-            "Windows toast support is missing. Run install_notifications.bat before unattended GFG attendance.",
+            "Windows toast support is missing. Run setup_gfg.bat before unattended GFG attendance.",
             notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
     if (
