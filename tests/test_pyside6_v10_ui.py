@@ -162,6 +162,17 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         window._open_settings_page()
         self.assertIs(window.workspace_stack.currentWidget(), window._settings_page)
 
+    def test_chats_submenu_can_close_without_changing_selected_page(self):
+        window = self.make_window()
+        window._open_chats_panel()
+        self.assertFalse(window.conversation_list.isHidden())
+        window._open_chats_panel()
+        self.assertTrue(window.conversation_list.isHidden())
+        self.assertIs(window.workspace_stack.currentWidget(), window._chats_page)
+        self.assertTrue(window.chats_nav.isChecked())
+        window._open_chats_panel()
+        self.assertFalse(window.conversation_list.isHidden())
+
     def test_chats_submenu_survives_sidebar_collapse(self):
         window = self.make_window()
         window._open_chats_panel()
