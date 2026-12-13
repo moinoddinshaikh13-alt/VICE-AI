@@ -54,6 +54,27 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIsNotNone(window.prompt)
         self.assertIsNotNone(window.send_btn)
 
+    def test_workspace_navigation_is_exclusive_and_restores_current_chat(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        workspace = window.nav_buttons["◈   Workspace"]
+        applications = window.nav_buttons["⌘   Applications"]
+        self.assertTrue(workspace.isChecked())
+        applications.setChecked(True)
+        self.assertTrue(applications.isChecked())
+        with patch("vice.pyside6_app.database.recent_messages", return_value=[
+            {"role": "assistant", "content": "Restored chat"},
+        ]) as recent:
+            workspace.click()
+        recent.assert_called_once_with(100, 7)
+        self.assertTrue(workspace.isChecked())
+        self.assertFalse(applications.isChecked())
+        self.assertIn("Restored chat", window.transcript.document().toPlainText())
+
     def test_reminders_and_activity_navigation_are_enabled(self):
         client = type("Client", (), {
             "model": "qwen3:4b",
