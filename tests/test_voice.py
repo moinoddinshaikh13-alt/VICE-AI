@@ -637,6 +637,25 @@ class VoiceCaptureCancellationTests(unittest.TestCase):
         )
         self.assertEqual(len(result), 0)
 
+    def test_rms_capture_emits_normalized_live_audio_levels(self):
+        levels = []
+
+        class ActiveStream:
+            def read(self, samples):
+                return array("h", [6000] * samples), False
+
+        captured = voice_module._capture_speech_frames_rms(
+            ActiveStream(),
+            max_seconds=0.3,
+            silence_seconds=0.03,
+            start_timeout_seconds=0.3,
+            on_audio_level=levels.append,
+        )
+        self.assertGreater(len(captured), 0)
+        self.assertGreater(len(levels), 0)
+        self.assertTrue(all(0.0 <= level <= 1.0 for level in levels))
+        self.assertGreater(max(levels), 0.5)
+
     def test_stalled_audio_stream_fails_within_watchdog_limit(self):
         class StalledStream:
             @property
