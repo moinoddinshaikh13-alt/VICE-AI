@@ -2013,6 +2013,7 @@ class ViceWindow(QMainWindow):
                     QMessageBox.warning(dialog, "WakeToRun could not be disabled", str(exc))
                     return
             auto_join_enabled.setEnabled(bool(enabled))
+            wake_register.setEnabled(bool(enabled))
 
         def set_auto_join_enabled(enabled):
             if not enabled:
@@ -2036,11 +2037,11 @@ class ViceWindow(QMainWindow):
                 persistent = bool(BrowserAutomation()._persistent)
             except Exception:
                 persistent = False
-            if not persistent or not self._gfg_session_verified:
+            if not persistent or not self._gfg_session_verified or self._gfg_browser is not None:
                 QMessageBox.warning(
                     dialog, "Verified sign-in required",
                     "Prepare the VICE-only GFG sign-in session, sign in manually, click Verify sign-in, "
-                    "then close the VICE browser to release the profile."
+                    "then close the VICE browser to release the profile before enabling unattended attendance."
                 )
                 auto_join_enabled.blockSignals(True)
                 auto_join_enabled.setChecked(False)
@@ -2268,15 +2269,33 @@ class ViceWindow(QMainWindow):
             except Exception as exc:
                 QMessageBox.warning(dialog, "Wake task not removed", str(exc))
 
+        wake_register.setEnabled(wake_enabled.isChecked())
         wake_enabled.toggled.connect(set_wake_enabled)
         auto_join_enabled.toggled.connect(set_auto_join_enabled)
         audio_enabled.toggled.connect(set_audio_enabled)
-        prepare_session_button.clicked.connect(
-            lambda: submit_browser_task(
+        def start_prepare_signin():
+            try:
+                persistent = bool(BrowserAutomation()._persistent)
+            except Exception:
+                persistent = False
+            if not persistent:
+                approved = QMessageBox.question(
+                    dialog, "Enable VICE-only GFG sign-in profile",
+                    "Allow VICE to keep a separate GeeksforGeeks sign-in session in its own browser profile? "
+                    "This does not import Chrome cookies. You must sign in manually. VICE will not read, store "
+                    "or log your password. The profile remains on this Windows user account until you clear it.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if approved != QMessageBox.StandardButton.Yes:
+                    automation_status.setText("Persistent GFG sign-in profile was not enabled.")
+                    return
+            submit_browser_task(
                 "Preparing the VICE-only GFG sign-in profile",
                 prepare_signin_session, show_signin_result,
             )
-        )
+
+        prepare_session_button.clicked.connect(start_prepare_signin)
         verify_session_button.clicked.connect(
             lambda: submit_browser_task("Verifying the GFG sign-in state", verify_signin, show_verify_result)
         )
