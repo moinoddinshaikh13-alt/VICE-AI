@@ -1763,7 +1763,10 @@ class ViceWindow(QMainWindow):
         audio_enabled = QCheckBox("Lecture audio notes")
         wake_enabled.setChecked(bool(self.config.get("gfg_wake_to_run_enabled", False)))
         auto_join_enabled.setChecked(bool(self.config.get("gfg_auto_join_enabled", False)))
-        auto_join_enabled.setEnabled(bool(self.config.get("gfg_wake_to_run_enabled", False)))
+        auto_join_enabled.setEnabled(
+            bool(self.config.get("gfg_wake_to_run_enabled", False))
+            or bool(self.config.get("gfg_auto_join_enabled", False))
+        )
         audio_enabled.setChecked(
             self.config.get("gfg_class_audio_permitted", False) is True
             and self.config.get("gfg_class_audio_opted_in", False) is True
