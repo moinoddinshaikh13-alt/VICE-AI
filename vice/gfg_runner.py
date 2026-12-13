@@ -213,7 +213,7 @@ def run_scheduled_class(
         if not asr_ready:
             return _needs_user_action(
                 schedule_id, None,
-                "The selected local ASR engine is not ready. Install/download the selected Qwen3-ASR or Faster-Whisper model before enabling GFG lecture audio.",
+                "The selected local ASR engine is not ready. Install/download the selected Qwen3-ASR, Faster-Whisper or configured Parakeet model before enabling GFG lecture audio.",
                 notify, workflow_run_id=schedule.get("workflow_run_id"),
             )
 
