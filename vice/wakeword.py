@@ -368,7 +368,9 @@ class WakeWordListener:
                                     spotter.decode_stream(keyword_stream)
 
                                 now = time.monotonic()
-                                rms_level = float(np.sqrt(np.mean(samples * samples)))
+                                rms_level = math.sqrt(
+                                    sum(float(sample) * float(sample) for sample in samples) / max(1, len(samples))
+                                )
                                 audio_level = min(1.0, max(0.0, rms_level / 0.20))
                                 with self._lock:
                                     self._status["audio_frames"] += 1
