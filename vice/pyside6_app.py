@@ -2943,7 +2943,10 @@ class ViceWindow(QMainWindow):
                     self.wake_listener.stop()
                 QTimer.singleShot(100, lambda: start_listening(from_wake=True))
 
-        self._wake_events = _Signals()
+        # Parent the queued callback bridge to the dialog. A listener may report
+        # an error from its worker after the dialog closes; QObject ownership
+        # prevents stale queued callbacks from targeting deleted widgets.
+        self._wake_events = _Signals(dialog)
         self._wake_events.status.connect(wake_event)
         def wake_failed(message):
             # Failure state must be reconciled even if the dialog was closed or

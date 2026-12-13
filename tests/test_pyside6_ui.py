@@ -209,6 +209,8 @@ class PySide6WorkspaceTests(unittest.TestCase):
 
         def capture_dialog(dialog):
             captured["dialog"] = dialog
+            dialog.show()
+            QApplication.processEvents()
             return 0
 
         with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
