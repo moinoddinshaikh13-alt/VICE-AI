@@ -13,6 +13,20 @@ from vice.voice import (
 
 
 class VoiceReadinessTests(unittest.TestCase):
+    @unittest.skipUnless(__import__("importlib").util.find_spec("numpy"), "NumPy is optional")
+    def test_existing_capture_frame_produces_real_fft_bands_for_orb(self):
+        import math
+        frame = array(
+            "h",
+            (int(12000 * math.sin(2 * math.pi * 4000 * index / 16000)) for index in range(480)),
+        )
+        levels = voice_module._audio_spectrum_levels(frame)
+        self.assertIsNotNone(levels)
+        self.assertEqual(len(levels), 4)
+        self.assertGreater(levels[0], 0.0)
+        self.assertGreater(levels[2], 0.0)
+        self.assertTrue(all(0.0 <= value <= 1.0 for value in levels))
+
     def setUp(self):
         patcher = patch("vice.core_audio.get_default_capture_endpoint", return_value=None)
         patcher.start()
