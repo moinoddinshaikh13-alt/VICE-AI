@@ -91,6 +91,30 @@ class OllamaClient:
         except (requests.RequestException, ValueError, TypeError, AttributeError):
             return set()
 
+    def unload_model(self, model=None):
+        """Release a model and verify it is absent from Ollama's loaded-model list."""
+        selected = str(model or self.model).strip()
+        if not selected or len(selected) > 160:
+            raise ValueError("Model name is invalid.")
+        try:
+            response = self.session.post(
+                self.base_url + "/api/generate",
+                json={"model": selected, "prompt": "", "stream": False, "keep_alive": 0},
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            status = self.session.get(self.base_url + "/api/ps", timeout=min(self.timeout, 10))
+            status.raise_for_status()
+            loaded = status.json().get("models", [])
+            remaining = [str(item.get("name", "")).casefold() for item in loaded if isinstance(item, dict)]
+            if selected.casefold() in remaining:
+                raise OllamaError(f"Ollama acknowledged unload but {selected} is still loaded.")
+            return True
+        except requests.RequestException as exc:
+            raise OllamaError("Could not verify model unload. " + str(exc)) from exc
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise OllamaError("Ollama returned an invalid loaded-model status.") from exc
+
     def chat(self, messages, system_prompt, think=False):
         payload = {
             "model": self.model,

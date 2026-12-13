@@ -29,6 +29,23 @@ class _FakeJsonResponse:
 
 
 class StreamingChatTests(unittest.TestCase):
+    def test_unload_model_requests_zero_keep_alive_and_verifies_absence(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeJsonResponse({})) as post, \
+             patch.object(client.session, "get", return_value=_FakeJsonResponse({"models": []})) as get:
+            self.assertTrue(client.unload_model())
+        self.assertEqual(post.call_args.kwargs["json"]["keep_alive"], 0)
+        self.assertTrue(get.call_args.args[0].endswith("/api/ps"))
+
+    def test_unload_model_fails_if_model_remains_loaded(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeJsonResponse({})), \
+             patch.object(client.session, "get", return_value=_FakeJsonResponse({
+                 "models": [{"name": "qwen3:4b"}]
+             })):
+            with self.assertRaisesRegex(OllamaError, "still loaded"):
+                client.unload_model()
+
     def test_surfaces_server_error_in_http_200_stream(self):
         lines = [json.dumps({"error": "model is not installed"})]
         client = OllamaClient("http://127.0.0.1:11434", "missing-model")

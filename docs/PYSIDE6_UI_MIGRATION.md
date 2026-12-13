@@ -34,6 +34,13 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 - Regression tests cover action routing, direct app launch policy, mutation approval, capability reporting, natural GFG scheduling and stopping after unverified actions.
 - A target-Windows GFG acceptance checklist is maintained in `docs/PYSIDE6_GFG_ACCEPTANCE.md`; mocked tests and CI do not replace real WakeToRun, browser, WASAPI, ASR and PDF validation.
 
+## Current UI controls and safeguards
+
+- **Unload VRAM** confirms before acting, runs off the Qt GUI thread, requests `keep_alive=0`, and checks Ollama `/api/ps` before reporting success. It refuses to unload during active generation.
+- The Chats dialog owns the single New conversation control; it is not duplicated in the sidebar.
+- The orb remains static while idle and animates during active work, wake listening, push-to-talk capture or TTS speech.
+- Existing backend capabilities remain connected through their current screens, Settings and the natural-language planner. PC-changing actions continue through PolicyBroker approval.
+
 ## Remaining migration slices
 
 1. Extract an application/service runtime from the Tkinter-bound `ViceApp` lifecycle without changing backend semantics.

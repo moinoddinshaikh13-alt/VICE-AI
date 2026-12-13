@@ -562,6 +562,20 @@ class _SystemMetricsTask(QRunnable):
             self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class _UnloadModelTask(QRunnable):
+    def __init__(self, client, model):
+        super().__init__()
+        self.client, self.model = client, str(model)
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.result.emit(self.client.unload_model(self.model))
+        except Exception as exc:
+            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class _VoiceDeviceTask(QRunnable):
     """Enumerate real capture endpoints and return diagnostics off the UI thread."""
     def __init__(self):
@@ -700,10 +714,6 @@ class ViceWindow(QMainWindow):
         self.sidebar_eyebrow = eyebrow
         side.addWidget(eyebrow)
         side.addSpacing(22)
-        self.new_chat_btn = QPushButton("+   New conversation")
-        self.new_chat_btn.setObjectName("Primary")
-        self.new_chat_btn.clicked.connect(self._new_conversation)
-        side.addWidget(self.new_chat_btn)
         self.nav_buttons = {}
         self.nav_group = QButtonGroup(sidebar)
         self.nav_group.setExclusive(True)
@@ -762,10 +772,10 @@ class ViceWindow(QMainWindow):
         chat_layout.addWidget(self.conversation_list, 1)
         chat_new_row = QHBoxLayout()
         chat_new_row.addStretch(1)
-        chat_new = QPushButton("+ New conversation")
-        chat_new.setObjectName("Primary")
-        chat_new.clicked.connect(self._new_conversation)
-        chat_new_row.addWidget(chat_new)
+        self.new_chat_btn = QPushButton("+ New conversation")
+        self.new_chat_btn.setObjectName("Primary")
+        self.new_chat_btn.clicked.connect(self._new_conversation)
+        chat_new_row.addWidget(self.new_chat_btn)
         chat_layout.addLayout(chat_new_row)
 
         self.pulse_title = QLabel("LIVE SYSTEM PULSE")
@@ -872,6 +882,10 @@ class ViceWindow(QMainWindow):
         self.mode_box.addItems(["Auto", "Quick", "Think"])
         self.mode_box.setCurrentText(str(self.config.get("response_mode", "auto")).title())
         top.addWidget(self.mode_box)
+        self.unload_model_btn = QPushButton("Unload VRAM")
+        self.unload_model_btn.setToolTip("Release the selected model from Ollama memory")
+        self.unload_model_btn.clicked.connect(self._unload_selected_model)
+        top.addWidget(self.unload_model_btn)
         center_layout.addWidget(topbar)
 
         heading = QVBoxLayout()
@@ -970,7 +984,6 @@ class ViceWindow(QMainWindow):
         self.sidebar_toggle.setToolTip("Expand sidebar" if collapsed else "Collapse sidebar")
         self.brand_label.setText("V" if collapsed else "VICE")
         self.sidebar_eyebrow.setVisible(not collapsed)
-        self.new_chat_btn.setText("+" if collapsed else "+   New conversation")
         short_labels = {
             "◈   Workspace": "◈", "▤   Chats": "▤",
             "⌘   Applications": "⌘", "◷   Reminders": "◷",
@@ -1004,6 +1017,55 @@ class ViceWindow(QMainWindow):
         self.chat_dialog.hide()
         self.nav_buttons["◈   Workspace"].setChecked(True)
 
+    def _set_orb_activity(self):
+        """Animate during work, wake listening, capture or TTS speech; static while idle."""
+        if not hasattr(self, "orb") or self._closing:
+            return
+        speaking = bool(getattr(getattr(self.speech, "_speaking", None), "is_set", lambda: False)())
+        active = bool(self.busy or self.wake_enabled or self._voice_capture_task is not None or speaking)
+        self.orb.set_active(active)
+        self.orb.set_rendering_enabled(active and not self.isMinimized())
+
+    def _unload_selected_model(self):
+        if self.busy:
+            QMessageBox.information(self, "Model is busy", "Wait for the current response to finish before unloading.")
+            return
+        model = self.model_box.currentText().strip() or str(self.client.model)
+        answer = QMessageBox.question(
+            self, "Unload model from VRAM",
+            f"Release {model} from Ollama memory? The next request will load it again.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.unload_model_btn.setEnabled(False)
+        self.unload_model_btn.setText("Unloading…")
+        task = _UnloadModelTask(self.client, model)
+        self._unload_task = task
+        task.signals.result.connect(self._on_model_unloaded)
+        task.signals.failed.connect(self._on_model_unload_failed)
+        self.pool.start(task)
+
+    @Slot(object)
+    def _on_model_unloaded(self, _result):
+        if self._closing:
+            return
+        self.unload_model_btn.setEnabled(True)
+        self.unload_model_btn.setText("Unload VRAM")
+        self.status_label.setText("●  MODEL UNLOADED")
+        self.orb_status.setText("Model released • Next request will load it again")
+        QMessageBox.information(self, "Model unloaded", "Ollama confirms the selected model is no longer loaded.")
+
+    @Slot(str)
+    def _on_model_unload_failed(self, message):
+        if self._closing:
+            return
+        self.unload_model_btn.setEnabled(True)
+        self.unload_model_btn.setText("Unload VRAM")
+        self.status_label.setText("●  MODEL UNLOAD FAILED")
+        QMessageBox.warning(self, "Could not unload model", message)
+
     def _refresh_pipeline_status(self):
         if not hasattr(self, "pipeline_labels") or self._closing:
             return
@@ -1022,6 +1084,7 @@ class ViceWindow(QMainWindow):
         self.pipeline_labels["stt"].setText(f"STT · {stt_state}")
         self.pipeline_labels["llm"].setText(f"OLLAMA · {llm_state}")
         self.pipeline_labels["tts"].setText(f"TTS · {tts_state}")
+        self._set_orb_activity()
 
     def _refresh_system_metrics(self):
         if self._closing or self._metrics_task_active:
@@ -3668,6 +3731,7 @@ class ViceWindow(QMainWindow):
         self.stop_btn.setEnabled(False)
         self.stop_btn.setVisible(False)
         self.new_chat_btn.setEnabled(True)
+        self.unload_model_btn.setEnabled(True)
         self.conversation_list.setEnabled(True)
         self.model_box.setEnabled(bool(self.model_box.count()))
         self.mode_box.setEnabled(True)
@@ -3677,8 +3741,7 @@ class ViceWindow(QMainWindow):
         else:
             self.status_label.setText("●  LOCAL CORE • READY" if not error else "●  REQUEST FAILED")
             self.orb_status.setText("Standing by • Type a message" if not error else "Request failed • Check local model status")
-        self.orb.set_active(bool(self.wake_enabled))
-        self.orb.set_rendering_enabled(bool(self.wake_enabled))
+        self._set_orb_activity()
         try:
             self._refresh_conversations()
         except Exception:
