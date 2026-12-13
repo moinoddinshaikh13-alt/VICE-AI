@@ -371,11 +371,11 @@ class ViceWindow(QMainWindow):
         side.addWidget(self.new_chat_btn)
         self.nav_buttons = {}
         for label in ("◈   Workspace", "⌘   Applications", "◷   Reminders",
-                      "◇   Workflows", "⌁   Voice & devices", "▤   Activity"):
+                      "◇   Workflows", "▣   GFG Classes", "⌁   Voice & devices", "▤   Activity"):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
-            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "◇   Workflows", "⌁   Voice & devices", "▤   Activity"})
+            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "◇   Workflows", "▣   GFG Classes", "⌁   Voice & devices", "▤   Activity"})
             self.nav_buttons[label] = button
             if label == "⌘   Applications":
                 button.clicked.connect(self._open_applications)
@@ -383,6 +383,8 @@ class ViceWindow(QMainWindow):
                 button.clicked.connect(self._open_reminders)
             elif label == "◇   Workflows":
                 button.clicked.connect(self._open_workflows)
+            elif label == "▣   GFG Classes":
+                button.clicked.connect(self._open_gfg_classes)
             elif label == "⌁   Voice & devices":
                 button.clicked.connect(self._open_voice_devices)
             elif label == "▤   Activity":
@@ -1002,6 +1004,158 @@ class ViceWindow(QMainWindow):
         cancel.clicked.connect(cancel_selected)
         close.clicked.connect(dialog.accept)
         refresh()
+        dialog.exec()
+
+    def _open_gfg_classes(self):
+        """Manage GFG class schedules and WakeToRun tasks without auto-joining."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("VICE — GeeksforGeeks Classes")
+        dialog.resize(980, 600)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("GEEKSFORGEEKS CLASS SCHEDULE")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        note = QLabel(
+            "Schedule classes here and manage Windows wake tasks. This panel only schedules and reminds; "
+            "automatic joining and lecture capture remain separately controlled and are not enabled here."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Muted")
+        layout.addWidget(note)
+
+        form = QHBoxLayout()
+        course = QLineEdit()
+        course.setPlaceholderText("Exact course name")
+        title = QLineEdit()
+        title.setPlaceholderText("Exact class title")
+        start = QLineEdit()
+        start.setPlaceholderText("2026-12-15T10:00:00+05:30")
+        form.addWidget(course, 2)
+        form.addWidget(title, 2)
+        form.addWidget(start, 2)
+        layout.addLayout(form)
+
+        table = QTableWidget(0, 7)
+        table.setHorizontalHeaderLabels(
+            ["ID", "Course", "Class", "Start (UTC)", "Offset", "Status", "Wake task"]
+        )
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        layout.addWidget(table, 1)
+
+        actions = QHBoxLayout()
+        add = QPushButton("Save class schedule")
+        add.setObjectName("Primary")
+        cancel = QPushButton("Cancel selected")
+        wake_register = QPushButton("Register wake task")
+        wake_remove = QPushButton("Remove wake task")
+        refresh = QPushButton("Refresh")
+        close = QPushButton("Close")
+        for button in (add, cancel, wake_register, wake_remove, refresh):
+            actions.addWidget(button)
+        actions.addStretch(1)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+
+        def selected_schedule():
+            row = table.currentRow()
+            if row < 0 or table.item(row, 0) is None:
+                return None
+            return int(table.item(row, 0).text())
+
+        def reload():
+            schedules = list_gfg_schedules(100)
+            table.setRowCount(len(schedules))
+            for row, item in enumerate(schedules):
+                try:
+                    wake_state = "Registered" if gfg_wake_task_status(item["id"]).get("registered") else "Not registered"
+                except Exception as exc:
+                    wake_state = f"Unavailable ({type(exc).__name__})"
+                values = (item["id"], item["course_name"], item["class_title"],
+                          item["scheduled_start_utc"], item["display_offset"],
+                          item["status"], wake_state)
+                for col, value in enumerate(values):
+                    table.setItem(row, col, QTableWidgetItem(str(value)))
+            table.resizeColumnsToContents()
+
+        def add_schedule():
+            try:
+                schedule_id = schedule_gfg_class(course.text(), title.text(), start.text())
+                message = f"GFG schedule #{schedule_id} saved."
+                if self.config.get("gfg_wake_to_run_enabled", False):
+                    try:
+                        saved = next((item for item in list_gfg_schedules(100) if item["id"] == schedule_id), None)
+                        if saved is None:
+                            raise RuntimeError("Saved schedule could not be reloaded.")
+                        register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
+                        message += " WakeToRun task registered."
+                    except Exception as exc:
+                        message += f" Wake task registration failed ({type(exc).__name__}); schedule remains saved."
+                reload()
+                course.clear()
+                title.clear()
+                start.clear()
+                QMessageBox.information(dialog, "GFG schedule saved", message)
+            except Exception as exc:
+                QMessageBox.warning(dialog, "GFG schedule not saved", str(exc))
+
+        def cancel_schedule():
+            schedule_id = selected_schedule()
+            if schedule_id is None:
+                QMessageBox.information(dialog, "Select a class", "Choose a scheduled class first.")
+                return
+            try:
+                if cancel_gfg_schedule(schedule_id):
+                    try:
+                        remove_gfg_wake_task(schedule_id)
+                    except Exception:
+                        pass
+                    reload()
+                else:
+                    QMessageBox.information(dialog, "Not cancelled", "This class is already terminal or no longer pending.")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Could not cancel class", str(exc))
+
+        def register_wake():
+            schedule_id = selected_schedule()
+            if schedule_id is None:
+                QMessageBox.information(dialog, "Select a class", "Choose a scheduled class first.")
+                return
+            try:
+                item = next((x for x in list_gfg_schedules(100) if x["id"] == schedule_id), None)
+                if item is None:
+                    raise ValueError("Schedule no longer exists.")
+                task_name = register_gfg_wake_task(schedule_id, item["scheduled_start_utc"])
+                reload()
+                QMessageBox.information(dialog, "Wake task registered", f"Windows task: {task_name}")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Wake task not registered", str(exc))
+
+        def remove_wake():
+            schedule_id = selected_schedule()
+            if schedule_id is None:
+                QMessageBox.information(dialog, "Select a class", "Choose a scheduled class first.")
+                return
+            try:
+                removed = remove_gfg_wake_task(schedule_id)
+                reload()
+                QMessageBox.information(dialog, "Wake task updated",
+                                        "Wake task removed." if removed else "No wake task was registered.")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Wake task not removed", str(exc))
+
+        add.clicked.connect(add_schedule)
+        cancel.clicked.connect(cancel_schedule)
+        wake_register.clicked.connect(register_wake)
+        wake_remove.clicked.connect(remove_wake)
+        refresh.clicked.connect(reload)
+        close.clicked.connect(dialog.accept)
+        try:
+            reload()
+        except Exception as exc:
+            QMessageBox.warning(dialog, "GFG schedule store unavailable", str(exc))
         dialog.exec()
 
     def _open_workflows(self):
