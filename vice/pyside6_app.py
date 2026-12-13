@@ -260,10 +260,9 @@ class _TaskInterpretationTask(QRunnable):
     @Slot()
     def run(self):
         try:
-            apps = {}
+            apps = discover_applications(refresh=True)
             interpreted = None
             if is_simple_app_launch_request(self.request):
-                apps = discover_applications(refresh=True)
                 direct_app = resolve_explicit_app_launch(self.request, apps.keys())
                 if direct_app:
                     interpreted = InterpretedRequest(
@@ -1189,7 +1188,9 @@ class ViceWindow(QMainWindow):
                 display += "\n\n[Display truncated at 12,000 characters; the source file was not modified.]"
         else:
             display = str(result)
-        self._replace_pending_assistant(display)
+        if not self._replace_pending_assistant(display):
+            self._finish_task_plan("needs_attention", "VICE could not persist the action result in conversation history.")
+            return
         if not verified:
             self._finish_task_plan(
                 "needs_attention",
@@ -1215,7 +1216,9 @@ class ViceWindow(QMainWindow):
             )
             self._finish_task_plan("needs_attention", "Task history could not persist the summary.")
             return
-        self._replace_pending_assistant(str(answer))
+        if not self._replace_pending_assistant(str(answer)):
+            self._finish_task_plan("needs_attention", "VICE could not persist the summary in conversation history.")
+            return
         if self._task_plan_cancelled or self.policy.emergency_stopped:
             self._finish_task_plan("cancelled", "Current summary finished; remaining steps were stopped.")
             return
