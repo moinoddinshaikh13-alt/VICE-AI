@@ -435,10 +435,10 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         ])
         companion.inspect_session = Mock()
         workflow = _workflow("CLASS_FOUND")
-        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \\
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=self.schedule), \
              patch("vice.gfg_runner.prepare_scheduled_class", return_value={
                  "state": "CLASS_FOUND", "workflow_run_id": 5,
-             }), \\
+             }), \
              patch("vice.gfg_runner.set_gfg_schedule_state") as set_state:
             result = run_scheduled_class(
                 4, config=self.config, browser_companion=companion,
