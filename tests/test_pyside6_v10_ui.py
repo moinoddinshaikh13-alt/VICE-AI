@@ -73,6 +73,8 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         window = self.make_window()
         self.assertEqual(window._voice_mic.text(), "")
         self.assertEqual(window._chat_mic.text(), "")
+        self.assertEqual(window._voice_prompt.placeholderText(), "Ask VICE anything…")
+        self.assertEqual(window._chat_prompt.placeholderText(), "Message VICE…")
         self.assertFalse(window._voice_mic.icon().isNull())
         self.assertFalse(window._chat_mic.icon().isNull())
 
