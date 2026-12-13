@@ -886,7 +886,13 @@ class ViceWindow(QMainWindow):
             )
         except Exception:
             logger.exception("Could not assemble deterministic runtime capability facts")
-            capability_answer = None
+            # A capability/device-state question must not fall through to a model
+            # guess when authoritative runtime facts cannot be assembled.
+            capability_answer = (
+                "I can't verify VICE's current device or permission state right now. "
+                "No action was taken. Please check the live Voice & Devices and Emergency Stop indicators."
+                if resolve_capability_query(text, "") is not None else None
+            )
         if capability_answer is not None:
             if not self._replace_pending_assistant(capability_answer):
                 self._finish_request(error=True)
