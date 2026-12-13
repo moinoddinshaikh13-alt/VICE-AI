@@ -970,7 +970,7 @@ class ViceWindow(QMainWindow):
                 self._replace_pending_assistant(
                     f"GFG class schedule #{schedule_id} saved for {request['class_title']} "
                     f"({schedule['local_display']}).{wake_message} "
-                    (
+                    + (
                         "A Windows reminder is active because WakeToRun is enabled. "
                         if self.config.get("gfg_wake_to_run_enabled", False)
                         else "No Windows reminder is active yet; enable WakeToRun in GFG Classes. "
