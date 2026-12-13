@@ -77,6 +77,10 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertEqual(window._chat_prompt.placeholderText(), "Message VICE…")
         self.assertFalse(window._voice_mic.icon().isNull())
         self.assertFalse(window._chat_mic.icon().isNull())
+        self.assertIs(window.think_toggle.parentWidget(), window._voice_composer)
+        self.assertEqual(window._chats_page.findChildren(type(window.think_toggle)), [])
+        self.assertFalse(any("+" in button.text() for button in window._voice_composer.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPushButton"]).QPushButton)))
+        self.assertFalse(any("+" in button.text() for button in window._chats_page.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPushButton"]).QPushButton)))
 
     def test_right_rail_has_four_separate_vitals_and_network(self):
         window = self.make_window()
