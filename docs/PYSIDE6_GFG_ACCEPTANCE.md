@@ -17,7 +17,6 @@ Validate the existing GFG scheduled-class runner through the PySide6 interface o
 1. Run `install_and_run.bat` once to create/update the shared VICE Python environment.
 2. Run `setup_gfg.bat` and wait for its dependency and Chromium checks to finish. Restart VICE afterward.
 3. Keep automatic attendance and lecture audio disabled during setup and sign-in preparation.
-
 4. Open **GFG Classes** in PySide6.
 5. Click **Prepare GFG sign-in** and explicitly approve the separate VICE-only persistent browser profile.
 6. Sign in manually in the VICE browser. VICE must not read, import, store or log the password.
