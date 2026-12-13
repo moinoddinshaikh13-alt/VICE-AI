@@ -10,6 +10,7 @@ on:
       - "tests/test_pyside6_v10_ui.py"
       - "tests/test_pyside6_ui.py"
       - "tests/test_reminder_edit.py"
+      - "tests/test_pyside6_no_tcl.py"
       - "vice/automation.py"
       - "vice/database.py"
       - "vice/gfg_scheduler.py"
@@ -53,4 +54,4 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
-        run: python -X faulthandler -m unittest tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit -v
+        run: python -X faulthandler -m unittest tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl -v
