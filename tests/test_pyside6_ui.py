@@ -186,7 +186,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         settings_menu = settings_action.menu()
         self.assertIsNotNone(settings_menu)
         self.assertEqual([action.text() for action in settings_menu.actions()],
-                         ["Voice & Devices", "Activity & Monitoring"])
+                         ["Voice", "Activity"])
         self.assertTrue(all(action.isEnabled() for action in settings_menu.actions()))
         self.assertTrue(all(action.isEnabled() for action in profile_menu.actions()))
 
@@ -464,11 +464,12 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.addCleanup(window.close)
         self.assertIsNotNone(window.orb)
         self.assertEqual(window.orb_status.text(), "Standing by • Type a message")
-        self.assertEqual(window.orb.minimumHeight(), 174)
+        self.assertEqual(window.orb.minimumHeight(), 300)
+        self.assertEqual(window.orb.maximumHeight(), 460)
         self.assertFalse(window.orb._timer.isActive())
         window.show()
         QApplication.processEvents()
-        self.assertTrue(window.orb._timer.isActive())
+        self.assertFalse(window.orb._timer.isActive())
         window.hide()
         QApplication.processEvents()
         self.assertFalse(window.orb._timer.isActive())
