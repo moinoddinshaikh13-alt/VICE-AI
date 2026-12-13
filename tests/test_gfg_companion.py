@@ -21,12 +21,14 @@ class GFGClassWorkflowTests(unittest.TestCase):
     def reach_privacy(self):
         for state in ("PREPARING", "BROWSER_OPENING", "AUTHENTICATION_CHECK",
                       "DASHBOARD_OPEN", "COURSE_FOUND", "CLASS_FOUND",
-                      "CLASS_OPENING", "JOINING", "PRIVACY_CHECK"):
+                      "CLASS_OPENING", "PRIVACY_CHECK"):
             self.workflow.transition(state, "test")
 
     def reach_joined(self):
         self.reach_privacy()
-        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True))
+        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True))
+        self.workflow.transition("JOINING", "single permitted Join attempt")
+        self.assertTrue(self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True))
         self.assertTrue(self.workflow.verify_joined({"room_visible": True, "session_indicator": True}))
 
     def test_happy_path_requires_privacy_notes_pdf_and_cleanup(self):
@@ -44,21 +46,42 @@ class GFGClassWorkflowTests(unittest.TestCase):
         self.assertEqual(self.workflow.state, "COMPLETED")
         self.assertEqual(self.finishes[-1][1], "completed")
 
+
+    def test_privacy_requires_all_media_and_screen_capture_guards(self):
+        self.reach_privacy()
+        with self.assertRaisesRegex(ValueError, "media-access and screen-capture"):
+            self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.assertFalse(self.workflow.privacy_verified)
+        self.assertFalse(self.workflow.verify_privacy(
+            camera_enabled=False, microphone_muted=True,
+            media_access_blocked=True, screen_capture_blocked=False,
+        ))
+        self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
+
+    def test_join_cannot_be_attempted_until_privacy_is_verified(self):
+        self.reach_privacy()
+        with self.assertRaisesRegex(GFGWorkflowError, "must be verified before clicking Join"):
+            self.workflow.transition("JOINING", "attempt too early")
+        self.assertFalse(self.workflow.join_attempted)
+        self.assertEqual(self.workflow.state, "PRIVACY_CHECK")
+
     def test_privacy_failure_stops_workflow(self):
         self.reach_privacy()
-        self.assertFalse(self.workflow.verify_privacy(camera_enabled=True, microphone_muted=True))
+        self.assertFalse(self.workflow.verify_privacy(camera_enabled=True, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
         self.assertEqual(self.finishes[-1][1], "needs_attention")
 
     def test_join_click_alone_does_not_verify_attendance(self):
         self.reach_privacy()
-        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
+        self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertFalse(self.workflow.verify_joined({"room_visible": False, "join_clicked": True}))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
 
     def test_join_requires_room_and_independent_signal(self):
         self.reach_privacy()
-        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        self.workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
+        self.workflow.transition("JOINING", "single permitted Join attempt")
         self.assertFalse(self.workflow.verify_joined({"room_visible": True}))
         self.assertEqual(self.workflow.state, "NEEDS_USER_ACTION")
 
@@ -222,6 +245,8 @@ class GFGClassWorkflowTests(unittest.TestCase):
             {"operation": "gfg_state", "result": json.dumps({
                 "event": "privacy_verified", "state": "PRIVACY_CHECK", "recovery_attempt": 0})},
             {"operation": "gfg_state", "result": json.dumps({
+                "event": "transition", "state": "JOINING", "recovery_attempt": 0})},
+            {"operation": "gfg_state", "result": json.dumps({
                 "event": "transition", "state": "JOIN_VERIFIED", "recovery_attempt": 0})},
         ]
         conn = sqlite3.connect(":memory:")
@@ -245,10 +270,65 @@ class GFGClassWorkflowTests(unittest.TestCase):
             )
         self.assertEqual(resumed.state, "JOIN_VERIFIED")
         self.assertTrue(resumed.privacy_verified)
+        self.assertTrue(resumed.join_attempted)
         self.assertTrue(resumed.join_verified)
         self.assertEqual(conn.execute("SELECT status FROM task_runs WHERE id=7").fetchone()[0], "running")
         conn.close()
 
 
+
+    def test_class_recovery_url_persists_only_https_gfg_origin_and_path(self):
+        saved = self.workflow.record_class_url(
+            "https://www.geeksforgeeks.org/classroom/123/?token=private#player"
+        )
+        self.assertEqual(saved, "https://www.geeksforgeeks.org/classroom/123/")
+        payload = json.loads(self.events[-1][4])
+        self.assertEqual(payload["class_url"], saved)
+        self.assertNotIn("private", self.events[-1][4])
+
+    def test_class_recovery_url_rejects_non_gfg_and_sensitive_paths(self):
+        with self.assertRaisesRegex(GFGWorkflowError, "HTTPS GeeksforGeeks"):
+            self.workflow.record_class_url("https://evil.example/classroom/123")
+        with self.assertRaisesRegex(GFGWorkflowError, "sensitive-looking"):
+            self.workflow.record_class_url(
+                "https://www.geeksforgeeks.org/classroom/session-token-123"
+            )
+
+    def test_resume_restores_sanitized_class_recovery_url(self):
+        self.workflow.record_class_url(
+            "https://www.geeksforgeeks.org/classroom/123/?session=private"
+        )
+        steps = [
+            {"operation": event[1], "result": event[4]}
+            for event in self.events
+        ]
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE task_runs (id INTEGER PRIMARY KEY, status TEXT, updated_at TEXT, source TEXT)")
+        conn.execute("INSERT INTO task_runs VALUES(7,'needs_attention','old','gfg_class')")
+        conn.commit()
+
+        @contextmanager
+        def fake_db():
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+
+        with patch(
+            "vice.gfg_companion.get_workflow",
+            return_value={"source": "gfg_class", "steps": steps},
+        ), patch("vice.gfg_companion.database._db", fake_db):
+            resumed = GFGClassWorkflow.resume(
+                7, event_writer=lambda *_args: None, finish_writer=lambda *_args: None
+            )
+        self.assertEqual(
+            resumed.class_url, "https://www.geeksforgeeks.org/classroom/123/"
+        )
+        self.assertNotIn("private", resumed.class_url)
+        conn.close()
+
 if __name__ == "__main__":
     unittest.main()
+

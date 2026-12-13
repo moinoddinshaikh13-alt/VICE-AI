@@ -54,22 +54,27 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Audit events for proposed, approved, rejected, completed and failed actions.
 - Unit tests for policy/approval primitives.
 
-## GeeksforGeeks class reminders and Windows WakeToRun
+## GeeksforGeeks scheduled classes, attendance and lecture notes
 
-GFG class schedules are one-time, timezone-aware records. After saving a class with `/gfg schedule COURSE | CLASS TITLE | ISO-8601-TIME-WITH-OFFSET`, ordinary background reminders can be enabled separately. Windows wake scheduling is a second, explicit opt-in:
+Run `setup_gfg.bat` once from the VICE folder. It installs the pinned GFG browser, notification, loopback and PDF dependencies and VICE's isolated Chromium runtime. For lecture notes, separately install/download a supported local ASR model with `setup_asr_models.bat`; model weights are not included in the source package.
 
-- `/gfg wake on` asks for confirmation and registers one per-class Windows Task Scheduler task for each saved future class.
-- `/gfg wake status` reports whether WakeToRun is enabled and which future class tasks are registered.
-- `/gfg wake off` removes VICE's GFG wake tasks and disables WakeToRun. Ordinary reminders are left unchanged.
-- `/gfg scheduled` lists saved classes; `/gfg cancel ID` cancels a class and removes its associated wake task.
+In the PySide6 workspace, open **GFG Classes** and:
 
-Each task uses the current Windows user's interactive token at least privilege. It only queues a reminder; it does not open the browser, join a class, activate camera/microphone, or record. WakeToRun is not a promise that the PC will power on: Windows wake timers, device firmware, Modern Standby/S3 support, AC/battery state and power policy all affect whether a sleeping/hibernating PC can wake. A fully shut-down PC cannot be powered on by this feature. The screen may remain off after Windows wakes. VICE does not silently change system-wide power settings. Keep the user session signed in for the interactive-token task to run.
+1. Save the exact course, class title and timezone-aware start time.
+2. Enable **Windows WakeToRun** only if your device's sleep/hibernate settings support wake timers.
+3. Use **Prepare GFG sign-in**, sign in manually in VICE's separate browser profile, then select **Verify sign-in**. Close the browser to release the profile before unattended attendance.
+4. Enable **Automatic attendance** only after confirming that automated attendance is permitted by your course/platform terms. VICE rechecks the exact course, class title, date and time, verifies privacy protections, performs one Join attempt and requires independent joined-state evidence. An uncertain Join is never blindly repeated.
+5. Enable **Lecture audio notes** separately only when provider permission is confirmed and the selected local ASR model is ready. This captures the selected Windows output device through loopback, not the microphone; other audio playing on that output may also be captured. Chunks are bounded in memory and a complete recording is not retained.
+
+The GFG workflow blocks camera, microphone and screen-capture APIs, checks these protections before and after joining, monitors the session every 30–60 seconds, and stops for user attention when verification or bounded recovery fails. It does not answer polls or quizzes. If audio notes are not enabled, VICE can still produce a session report, but it cannot create a lecture transcript.
+
+WakeToRun uses the current Windows user's interactive token at least privilege. It cannot power on a fully shut-down PC; Windows wake timers, firmware, Modern Standby/S3 support, power policy and the signed-in user session affect whether a sleeping/hibernating PC can wake. The screen may remain off after Windows wakes. VICE does not silently change system-wide power settings. Automatic attendance and audio notes remain separate opt-ins.
 
 ## Important limitations
 - VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
 - The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
-- The desktop UI uses Tkinter to avoid a heavy UI dependency in the first milestone. An optional Windows background worker can queue scheduled workflow approvals after the main window closes, but it never runs actions without the user reopening VICE and approving each step.
+- The PySide6 desktop workspace is an incremental migration; the legacy UI remains available as a rollback path until feature parity and physical Windows acceptance are complete. GFG attendance is a separately consented scheduled workflow, not a general-purpose background action runner.
 - Opening applications depends on the local Windows installation.
 - No feature is described as tested on your physical devices. Run the test suite and follow `docs/TESTING.md`.
 

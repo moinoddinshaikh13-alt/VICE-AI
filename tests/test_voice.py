@@ -117,6 +117,42 @@ class VoiceReadinessTests(unittest.TestCase):
         self.assertEqual(devices[0]["selector"], "coreaudio-stable:stable-123")
         self.assertEqual(devices[0]["identity_kind"], "stable")
 
+    def test_device_diagnostics_explain_core_audio_failure_and_portaudio_inventory(self):
+        from vice.voice import list_input_devices_with_diagnostics
+
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: [
+                {"name": "Laptop Microphone", "max_input_channels": 1, "hostapi": 0},
+                {"name": "Speakers", "max_input_channels": 0, "hostapi": 0},
+            ],
+            query_hostapis=lambda index=None: (
+                {"name": "Windows WASAPI"} if index is not None
+                else [{"name": "Windows WASAPI"}]
+            ),
+        )
+        with patch(
+            "vice.core_audio.enumerate_capture_endpoints",
+            side_effect=RuntimeError("Core Audio unavailable in test"),
+        ):
+            devices, diagnostics = list_input_devices_with_diagnostics(fake_audio)
+
+        self.assertEqual(len(devices), 1)
+        self.assertEqual(diagnostics["portaudio_devices"], 2)
+        self.assertEqual(diagnostics["input_devices"], 1)
+        self.assertEqual(diagnostics["listed_devices"], 1)
+        self.assertIn("Core Audio unavailable in test", diagnostics["core_audio_error"])
+        self.assertEqual(diagnostics["host_apis"], ["Windows WASAPI"])
+
+    def test_device_diagnostics_raise_actionable_portaudio_query_error(self):
+        from vice.voice import list_input_devices_with_diagnostics
+
+        fake_audio = SimpleNamespace(
+            query_devices=lambda: (_ for _ in ()).throw(RuntimeError("PortAudio init failed"))
+        )
+        with self.assertRaisesRegex(VoiceUnavailable, "PortAudio init failed"):
+            list_input_devices_with_diagnostics(fake_audio)
+
+
     def test_host_api_qualified_selector_selects_matching_duplicate_name(self):
         fake_audio = SimpleNamespace(
             query_devices=lambda: [

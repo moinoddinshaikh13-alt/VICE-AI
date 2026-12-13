@@ -91,6 +91,30 @@ class OllamaClient:
         except (requests.RequestException, ValueError, TypeError, AttributeError):
             return set()
 
+    def unload_model(self, model=None):
+        """Release a model and verify it is absent from Ollama's loaded-model list."""
+        selected = str(model or self.model).strip()
+        if not selected or len(selected) > 160:
+            raise ValueError("Model name is invalid.")
+        try:
+            response = self.session.post(
+                self.base_url + "/api/generate",
+                json={"model": selected, "prompt": "", "stream": False, "keep_alive": 0},
+                timeout=self.timeout,
+            )
+            response.raise_for_status()
+            status = self.session.get(self.base_url + "/api/ps", timeout=min(self.timeout, 10))
+            status.raise_for_status()
+            loaded = status.json().get("models", [])
+            remaining = [str(item.get("name", "")).casefold() for item in loaded if isinstance(item, dict)]
+            if selected.casefold() in remaining:
+                raise OllamaError(f"Ollama acknowledged unload but {selected} is still loaded.")
+            return True
+        except requests.RequestException as exc:
+            raise OllamaError("Could not verify model unload. " + str(exc)) from exc
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise OllamaError("Ollama returned an invalid loaded-model status.") from exc
+
     def chat(self, messages, system_prompt, think=False):
         payload = {
             "model": self.model,
@@ -114,7 +138,8 @@ class OllamaClient:
         except (KeyError, ValueError) as exc:
             raise OllamaError("Ollama returned an unexpected response.") from exc
 
-    def chat_stream(self, messages, system_prompt, on_chunk, think=False):
+    def chat_stream(self, messages, system_prompt, on_chunk, think=False,
+                    cancel_event=None, on_response=None):
         """Stream local Ollama output and continue safely when its token limit is reached.
 
         A disconnected or unterminated stream is never silently reported as a
@@ -127,10 +152,21 @@ class OllamaClient:
         continuations = 0
         max_continuations = 2
 
+        def stopped_answer():
+            notice = (
+                "\n\n[VICE: Generation stopped by you. "
+                "The text above is a partial response.]"
+            )
+            on_chunk(notice)
+            return "".join(parts) + notice
+
         while True:
+            if cancel_event is not None and cancel_event.is_set():
+                return stopped_answer()
             request_parts = []
             done_received = False
             done_reason = ""
+            cancelled = False
             payload = {
                 "model": self.model,
                 "stream": True,
@@ -146,8 +182,13 @@ class OllamaClient:
                     self.base_url + "/api/chat", json=payload,
                     timeout=self.timeout, stream=True
                 ) as response:
+                    if on_response is not None:
+                        on_response(response)
                     response.raise_for_status()
                     for line in response.iter_lines(decode_unicode=True):
+                        if cancel_event is not None and cancel_event.is_set():
+                            cancelled = True
+                            break
                         if not line:
                             continue
                         try:
@@ -170,6 +211,8 @@ class OllamaClient:
                             done_reason = str(item.get("done_reason") or "").casefold()
                             break
             except requests.RequestException as exc:
+                if cancel_event is not None and cancel_event.is_set():
+                    return stopped_answer()
                 if parts:
                     notice = (
                         "\n\n[VICE: The connection ended before this response was complete. "
@@ -182,6 +225,8 @@ class OllamaClient:
                     f"Technical detail: {exc}"
                 ) from exc
             except OllamaError:
+                if cancel_event is not None and cancel_event.is_set():
+                    return stopped_answer()
                 if parts:
                     notice = (
                         "\n\n[VICE: Ollama stopped generation before this response was complete. "
@@ -190,6 +235,19 @@ class OllamaClient:
                     on_chunk(notice)
                     return "".join(parts) + notice
                 raise
+            except Exception:
+                if cancel_event is not None and cancel_event.is_set():
+                    return stopped_answer()
+                raise
+            finally:
+                if on_response is not None:
+                    try:
+                        on_response(None)
+                    except Exception:
+                        pass
+
+            if cancelled or (cancel_event is not None and cancel_event.is_set()):
+                return stopped_answer()
 
             if not done_received:
                 if parts:

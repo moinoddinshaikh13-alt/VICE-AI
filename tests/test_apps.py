@@ -67,6 +67,16 @@ class ApplicationDiscoveryTests(unittest.TestCase):
         self.assertIsInstance(discovered["chrome"][0], str)
 
 
+    def test_discovery_progress_callback_reports_non_windows_stage(self):
+        messages = []
+        with patch("vice.apps.sys.platform", "linux"), patch(
+            "vice.apps.shutil.which", side_effect=lambda name: f"/usr/bin/{name}"
+        ):
+            found = apps._discover_applications_uncached(messages.append)
+        self.assertEqual(set(found), {"notepad", "calc", "explorer", "taskmgr"})
+        self.assertTrue(any("Checking available desktop applications" in item for item in messages))
+
+
 class ExplorerLaunchTests(unittest.TestCase):
     def test_absolute_explorer_executable_uses_shell_execute_without_false_failure(self):
         executable = r"C:\Windows\explorer.exe"

@@ -26,6 +26,7 @@ def build_runtime_capability_context(
     push_to_talk_active=False,
     push_to_talk_starting=False,
     emergency_stopped=False,
+    desktop_ui=False,
 ):
     """Describe only capabilities and states that the application can substantiate."""
     cfg = config if isinstance(config, dict) else {}
@@ -72,6 +73,41 @@ def build_runtime_capability_context(
         else "Windows toast notifications are disabled; in-app reminders can still appear while VICE is open."
     )
     emergency = "ACTIVE; new approved actions are blocked." if emergency_stopped else "not active."
+    if cfg.get("gfg_auto_join_enabled") is True:
+        gfg_attendance = (
+            "Automatic GFG attendance is ENABLED by explicit setting. Each scheduled run still requires "
+            "a registered WakeToRun task, a usable VICE-only signed-in profile, Windows notifications, "
+            "exact class verification and successful privacy checks; this setting alone does not prove a class was joined.\n"
+        )
+    else:
+        gfg_attendance = (
+            "Automatic GFG attendance is DISABLED; scheduled GFG classes can only produce reminders or manual preparation.\n"
+        )
+    if (
+        cfg.get("gfg_class_audio_permitted") is True
+        and cfg.get("gfg_class_audio_opted_in") is True
+    ):
+        gfg_audio = (
+            "Lecture loopback audio processing is ENABLED by separate provider-permission and user-opt-in settings. "
+            "It captures output-device audio, never microphone input, and does not retain a complete recording.\n"
+        )
+    else:
+        gfg_audio = "Lecture audio capture is DISABLED; no lecture loopback audio should be processed.\n"
+    voice_ui_fact = (
+        "- Voice controls: wake-word listener state is reported from the backend, but wake-word "
+        "start/stop controls are not yet migrated to this interface.\n"
+        if desktop_ui else ""
+    )
+
+    browser_facts = (
+        "- Browser: PySide6 can open validated URLs and read supported public-page text. It also supports "
+        "the dedicated, privacy-guarded GFG course/class workflow and its single verified Join action when "
+        "separately enabled. General-purpose interactive browsing, arbitrary page clicking and form submission "
+        "are not available in this interface.\n"
+        if desktop_ui else
+        "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
+        "actions require explicit approval.\n"
+    )
 
     return (
         "RUNTIME CAPABILITY FACTS — authoritative application state; never contradict these facts.\n"
@@ -91,10 +127,12 @@ def build_runtime_capability_context(
         "- Reminders: VICE can save confirmed one-time reminders from clear natural-language times "
         "or the /remind command. Ordinary reminders are checked while the foreground VICE application is running. "
         f"{reminder_background} {notifications}\n"
-        "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
-        "actions require explicit approval.\n"
-        "- GFG privacy: the scheduler can remind the user about a class, but VICE does not automatically "
-        "join a class, enable a camera or microphone, answer polls/quizzes, or record lecture audio.\n"
+        f"{browser_facts}"
+        f"{voice_ui_fact}"
+        f"- GFG attendance: {gfg_attendance}"
+        f"- GFG lecture audio: {gfg_audio}"
+        "- GFG privacy: camera, microphone and screen-capture permissions are denied during GFG automation; "
+        "VICE never answers polls or quizzes.\n"
         f"- Emergency Stop: {emergency}\n"
         "- Never invent access, device state, completed actions, or unsupported abilities. If state is not "
         "confirmed, say it is not confirmed and ask the user to check VICE's live status."

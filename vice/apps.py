@@ -171,7 +171,7 @@ def _discover_registry_apps():
                 continue
             try:
                 count = winreg.QueryInfoKey(root)[0]
-                for index in range(count):
+                for index in range(min(count, 5000)):
                     try:
                         sub_name = winreg.EnumKey(root, index)
                         with winreg.OpenKey(root, sub_name) as item:
@@ -339,7 +339,7 @@ def _discover_steam_apps():
                     Path(value).expanduser()
                     for value in _parse_steam_library_paths(
                         library_file.read_text(encoding="utf-8", errors="replace")
-                    )
+                    )[:16]
                     if not str(value).startswith(("\\\\", "//"))
                 )
         except (OSError, UnicodeError):
@@ -350,7 +350,8 @@ def _discover_steam_apps():
             try:
                 if steamapps.is_symlink() or not common.is_dir() or common.is_symlink():
                     continue
-                manifests = list(steamapps.glob("appmanifest_*.acf"))[:2000]
+                from itertools import islice
+                manifests = list(islice(steamapps.glob("appmanifest_*.acf"), 1000))
             except OSError:
                 continue
             for manifest in manifests:
@@ -459,9 +460,19 @@ def _discover_ea_games():
     return found
 
 
-def _discover_applications_uncached():
+def _discover_applications_uncached(progress_callback=None):
+    """Discover apps in bounded, observable stages; callback receives stage text."""
     found = {}
+
+    def report(message):
+        if progress_callback is not None:
+            try:
+                progress_callback(str(message))
+            except Exception:
+                pass
+
     if sys.platform != "win32":
+        report("Checking available desktop applications…")
         for name in ("notepad", "calc", "explorer", "taskmgr"):
             path = shutil.which(name)
             if path:
@@ -472,41 +483,64 @@ def _discover_applications_uncached():
         Path(os.environ.get("APPDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
         Path(os.environ.get("PROGRAMDATA", "")) / "Microsoft/Windows/Start Menu/Programs",
     ]
+    report("Scanning Start Menu shortcuts…")
+    # Avoid an unbounded recursive Path.rglob() over damaged junctions or
+    # unexpectedly large trees. Never follow directory symlinks.
     for base in start_roots:
-        if not base.exists():
-            continue
         try:
-            shortcuts = base.rglob("*.lnk")
-            for item in shortcuts:
-                try:
+            if not base.is_dir():
+                continue
+            visited = 0
+            for current, directories, filenames in os.walk(base, followlinks=False):
+                directories[:] = [
+                    name for name in directories
+                    if not (Path(current) / name).is_symlink()
+                ]
+                visited += len(directories)
+                if visited > 12000:
+                    directories[:] = []
+                    break
+                for filename in filenames:
+                    visited += 1
+                    if visited > 12000:
+                        break
+                    if not filename.casefold().endswith(".lnk"):
+                        continue
+                    item = Path(current) / filename
                     label = item.stem.strip()
                     if _is_safe_app_label(label):
                         found.setdefault(label.casefold(), [str(item)])
-                except OSError:
-                    continue
+                if visited > 12000:
+                    break
         except OSError:
             continue
 
+    report(f"Start Menu scan complete · {len(found)} shortcut(s). Checking Microsoft Store apps…")
     # Registered Store/packaged apps (for example WhatsApp) are not guaranteed
     # to have ordinary .lnk shortcuts, so merge Windows' Start-app catalogue.
     found.update({key: value for key, value in _discover_packaged_apps().items()
                   if key not in found})
+    report("Checking installed desktop programs…")
     # Registry metadata covers conventional desktop installers that do not
     # create a Start Menu shortcut (for example some game launcher installs).
     found.update({key: value for key, value in _discover_registry_apps().items()
                   if key not in found})
+    report("Checking Windows App Paths…")
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
     found.update({key: value for key, value in _discover_app_paths().items()
                   if key not in found})
+    report("Checking supported EA game registrations…")
     # EA games are accepted only when a known game's registered Install Dir
     # contains its exact expected executable. No recursive executable guessing.
     found.update({key: value for key, value in _discover_ea_games().items()
                   if key not in found})
+    report("Checking Steam library manifests…")
     # Steam game installs are listed only when their manifest and install folder
     # are present; launch uses the numeric Steam URI, never a guessed executable.
     found.update({key: value for key, value in _discover_steam_apps().items()
                   if key not in found})
+    report("Adding verified Windows system shortcuts…")
 
     known = {
         "notepad": ["notepad.exe"],
@@ -544,10 +578,12 @@ def _discover_applications_uncached():
         if folder.is_dir():
             found[label] = ["explorer.exe", str(folder)]
 
-    return dict(sorted(found.items()))
+    result = dict(sorted(found.items()))
+    report(f"Discovery complete · {len(result)} launch entries.")
+    return result
 
 
-def discover_applications(refresh=False):
+def discover_applications(refresh=False, progress_callback=None):
     """Return a cached local launch inventory; refresh explicitly from the Apps view."""
     global _APP_CACHE, _APP_CACHE_AT
     now = time.monotonic()
@@ -555,7 +591,11 @@ def discover_applications(refresh=False):
         if (not refresh and _APP_CACHE is not None
                 and now - _APP_CACHE_AT < _APP_CACHE_SECONDS):
             return {name: list(command) for name, command in _APP_CACHE.items()}
-        found = _discover_applications_uncached()
+        found = (
+            _discover_applications_uncached(progress_callback)
+            if progress_callback is not None
+            else _discover_applications_uncached()
+        )
         _APP_CACHE = {name: list(command) for name, command in found.items()}
         _APP_CACHE_AT = time.monotonic()
         return {name: list(command) for name, command in _APP_CACHE.items()}

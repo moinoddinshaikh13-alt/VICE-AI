@@ -57,10 +57,30 @@ class PackageReleaseTests(unittest.TestCase):
                 names = set(archive.namelist())
                 self.assertNotIn("config.json", names)
                 self.assertIn("config.example.json", names)
+                self.assertIn("assets/vice.ico", names)
+                self.assertIn("vice/pyside6_app.py", names)
+                self.assertIn("tests/test_pyside6_ui.py", names)
+                self.assertIn("docs/PYSIDE6_UI_MIGRATION.md", names)
+                self.assertIn("docs/PYSIDE6_GFG_ACCEPTANCE.md", names)
                 self.assertIn("scripts/ensure_shared_environment.py", names)
                 self.assertIn("scripts/voice_acceptance.py", names)
                 self.assertIn("setup_wakeword_model.py", names)
                 self.assertIn("voice-optional-requirements.txt", names)
+                for required_gfg_file in (
+                    "gfg-requirements.txt",
+                    "setup_gfg.bat",
+                    "vice/gfg_browser.py",
+                    "vice/gfg_companion.py",
+                    "vice/gfg_audio.py",
+                    "vice/gfg_lecture.py",
+                    "vice/gfg_runner.py",
+                    "tests/test_gfg_audio.py",
+                    "tests/test_gfg_browser.py",
+                    "tests/test_gfg_companion.py",
+                    "tests/test_gfg_lecture.py",
+                    "tests/test_gfg_runner.py",
+                ):
+                    self.assertIn(required_gfg_file, names)
                 for required_asr_file in (
                     "setup_asr_models.bat",
                     "setup_asr_models.py",

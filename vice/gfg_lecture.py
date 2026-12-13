@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import re
 import os
+import time
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -137,6 +138,32 @@ def save_notes_markdown(notes, destination):
     return target
 
 
+def _contains_devanagari(value):
+    return bool(re.search(r"[\u0900-\u097F]", str(value or "")))
+
+
+def _find_devanagari_font():
+    """Find an installed Devanagari OpenType font for correctly shaped PDF text."""
+    candidates = []
+    configured = os.environ.get("VICE_DEVANAGARI_FONT")
+    if configured:
+        candidates.append(Path(configured).expanduser())
+
+    windows_root = Path(
+        os.environ.get("WINDIR") or os.environ.get("SystemRoot") or "C:/Windows"
+    )
+    candidates.extend(
+        windows_root / "Fonts" / name
+        for name in ("Nirmala.ttf", "NirmalaUI.ttf", "mangal.ttf")
+    )
+    candidates.extend((
+        Path("/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"),
+        Path("/usr/share/fonts/opentype/noto/NotoSansDevanagari-Regular.ttf"),
+        Path("/usr/share/fonts/truetype/indic/NotoSansDevanagari-Regular.ttf"),
+    ))
+    return next((path for path in candidates if path.is_file()), None)
+
+
 def save_notes_pdf(notes, destination):
     """Create a searchable text PDF with ReportLab; never overwrite an existing file."""
     try:
@@ -155,18 +182,64 @@ def save_notes_pdf(notes, destination):
 
     target = Path(destination).expanduser().resolve()
     target.parent.mkdir(parents=True, exist_ok=True)
+
+    searchable_text = [
+        notes.get("course_name", ""),
+        notes.get("class_title", ""),
+        *notes.get("topics", []),
+    ]
+    for section in notes.get("sections", []):
+        searchable_text.append(section.get("title", ""))
+        searchable_text.extend(getattr(item, "text", "") for item in section.get("items", []))
+    searchable_text.extend(
+        getattr(item, "text", "") for item in notes.get("transcript", [])
+    )
+
+    font_name = "Helvetica"
+    shaping = False
+    if any(_contains_devanagari(value) for value in searchable_text):
+        font_path = _find_devanagari_font()
+        if font_path is None:
+            raise RuntimeError(
+                "This lecture contains Devanagari text, but no supported font was found. "
+                "Install Windows Nirmala UI or Noto Sans Devanagari, or set VICE_DEVANAGARI_FONT."
+            )
+        try:
+            import uharfbuzz  # noqa: F401
+        except ImportError as exc:
+            raise RuntimeError(
+                "Devanagari PDF shaping is unavailable. Run setup_gfg.bat to install "
+                "the pinned ReportLab shaping dependency."
+            ) from exc
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        font_name = "VICEDevanagari"
+        try:
+            pdfmetrics.getFont(font_name)
+        except KeyError:
+            pdfmetrics.registerFont(TTFont(font_name, str(font_path)))
+        pdfmetrics.registerFontFamily(
+            font_name, normal=font_name, bold=font_name,
+            italic=font_name, boldItalic=font_name,
+        )
+        shaping = True
+
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
         "ViceTitle", parent=styles["Title"], alignment=TA_CENTER,
         fontSize=17, leading=22, spaceAfter=8 * mm,
+        fontName=font_name, shaping=shaping,
     )
     section_style = ParagraphStyle(
         "ViceSection", parent=styles["Heading2"], fontSize=12,
         leading=15, spaceBefore=5 * mm, spaceAfter=2 * mm,
+        fontName=font_name, shaping=shaping,
     )
     body_style = ParagraphStyle(
         "ViceBody", parent=styles["BodyText"], fontSize=9.2,
         leading=13, spaceAfter=2 * mm, wordWrap="CJK",
+        fontName=font_name, shaping=shaping,
     )
     small_style = ParagraphStyle(
         "ViceStamp", parent=body_style, fontSize=8, textColor=colors.HexColor("#526174"),
@@ -211,7 +284,7 @@ def save_notes_pdf(notes, destination):
 
     def footer(canvas, document):
         canvas.saveState()
-        canvas.setFont("Helvetica", 8)
+        canvas.setFont(font_name, 8)
         canvas.setFillColor(colors.HexColor("#526174"))
         canvas.drawString(18 * mm, 12 * mm, "VICE AI • GFG Lecture Notes")
         canvas.drawRightString(A4[0] - 18 * mm, 12 * mm, f"Page {document.page}")
@@ -244,7 +317,7 @@ class GFGLectureAudioSession:
     def __init__(
         self, workflow, *, class_audio_permitted, user_opted_in,
         speaker_id=None, asr_engine="auto", language=None,
-        capture_factory=None, transcriber=None,
+        capture_factory=None, transcriber=None, consent_check=None,
     ):
         self.workflow = workflow
         self.class_audio_permitted = class_audio_permitted
@@ -254,7 +327,11 @@ class GFGLectureAudioSession:
         self.language = language
         self.capture_factory = capture_factory
         self.transcriber = transcriber
+        self.consent_check = consent_check
+        self._last_consent_check = 0.0
         self.capture = None
+        self.capture_started = False
+        self.capture_error = ""
         self.segments = []
         self._last_drop_count = 0
         self._previous_prompt = ""
@@ -271,47 +348,73 @@ class GFGLectureAudioSession:
         )
 
     def start(self):
-        if self.workflow.state != "JOIN_VERIFIED":
+        if self.workflow.state == "JOIN_VERIFIED":
+            allowed = self.workflow.authorize_audio_capture(
+                class_audio_permitted=self.class_audio_permitted,
+                user_opted_in=self.user_opted_in,
+            )
+            if not allowed:
+                return False
+        elif self.workflow.state in {"MONITORING", "AUDIO_CAPTURE_ACTIVE"}:
+            # A scheduled process may restart after Windows resumes or a
+            # transient worker failure. Reopen loopback only when the original
+            # class-level authorization is still recorded and both current
+            # permission/opt-in settings remain enabled.
+            if not self.workflow.audio_capture_authorized:
+                return False
+            if not (self.class_audio_permitted and self.user_opted_in):
+                self.workflow.revoke_audio_capture(
+                    "Provider permission or user opt-in was revoked; no further lecture audio will be captured."
+                )
+                return False
+        else:
             raise RuntimeError("Lecture capture requires verified class attendance.")
-        allowed = self.workflow.authorize_audio_capture(
-            class_audio_permitted=self.class_audio_permitted,
-            user_opted_in=self.user_opted_in,
-        )
-        if not allowed:
-            return False
+        candidate = None
         try:
-            self.capture = self._new_capture()
-            self.capture.start()
+            candidate = self._new_capture()
+            candidate.start()
+            self.capture = candidate
+            self.capture_started = True
+            self.capture_error = ""
             return True
         except Exception as exc:
-            self.workflow.require_user_action(f"Lecture audio capture could not start: {exc}")
-            raise
+            if candidate is not None:
+                try:
+                    candidate.stop()
+                except Exception:
+                    pass
+            self.capture = None
+            recovered = self.recover_capture(f"Initial loopback start failed: {exc}")
+            if recovered:
+                self.capture_started = True
+                return True
+            return False
 
     def recover_capture(self, reason="Lecture loopback capture stopped unexpectedly"):
-        """Restart the real output loopback, with no more than three attempts."""
+        """Restart output loopback up to three times without leaving a verified class."""
         if not self.workflow.audio_capture_authorized:
             raise RuntimeError("Loopback recovery requires previously authorized audio capture.")
-        if self.workflow.state not in {"AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
-            raise RuntimeError("Loopback recovery is only valid during active lecture capture.")
+        if self.workflow.state not in {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
+            raise RuntimeError("Loopback recovery is only valid during active lecture capture or monitoring.")
         previous = self.capture
         self.capture = None
         if previous is not None:
             try:
                 previous.stop()
             except Exception:
-                # The old stream may already have failed; a fresh instance is
-                # still required and the coordinator records each bounded try.
                 pass
 
-        while self.workflow.state in {"AUDIO_CAPTURE_ACTIVE", "RECOVERING"}:
+        while self.workflow.state in {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
             attempt = self.workflow.start_recovery(reason)
             if attempt is None:
-                return False
+                break
             candidate = None
             try:
                 candidate = self._new_capture()
                 candidate.start()
                 self.capture = candidate
+                self.capture_started = True
+                self.capture_error = ""
                 self.workflow.recovery_succeeded(
                     "A new WASAPI loopback recorder opened and passed its startup check."
                 )
@@ -325,12 +428,36 @@ class GFGLectureAudioSession:
                 self.capture = None
                 self.workflow.recovery_failed(str(exc))
                 if self.workflow.state == "NEEDS_USER_ACTION":
-                    return False
+                    break
+
+        self.capture_error = str(reason)
+        self.capture = None
+        self.workflow.abandon_audio_capture(
+            f"Loopback capture was stopped after bounded recovery attempts: {reason}"
+        )
         return False
 
     def process_next(self, timeout=1.0):
         if self.capture is None:
             return None
+        if self.consent_check is not None:
+            now = time.monotonic()
+            if now - self._last_consent_check >= 10.0:
+                self._last_consent_check = now
+                try:
+                    consent_active = self.consent_check() is True
+                except Exception:
+                    consent_active = False
+                if not consent_active:
+                    # Do not transcribe queued chunks after consent is withdrawn.
+                    self.stop_capture()
+                    self.capture = None
+                    if self.workflow.audio_capture_authorized:
+                        self.workflow.revoke_audio_capture(
+                            "Provider permission or user opt-in was withdrawn during the class; "
+                            "capture stopped and unprocessed audio chunks were discarded."
+                        )
+                    return None
         try:
             chunk = self.capture.get_chunk(timeout=timeout)
         except Exception as exc:
@@ -339,7 +466,9 @@ class GFGLectureAudioSession:
                 return None
             now = datetime.now(timezone.utc).isoformat()
             segment = TranscriptSegment(
-                start_time=now, end_time=now, text="", kind="unclear",
+                start_time=now, end_time=now,
+                text="Loopback capture stopped after repeated device failures; subsequent lecture audio was not transcribed.",
+                kind="unclear",
             )
             self.segments.append(segment)
             return segment
@@ -425,15 +554,47 @@ class GFGLectureAudioSession:
                     text="", kind="unclear",
                 ))
 
+    def _consent_is_active(self):
+        if self.consent_check is None:
+            return True
+        try:
+            return self.consent_check() is True
+        except Exception:
+            return False
+
+    def _discard_pending_chunks(self):
+        capture = self.capture
+        if capture is None:
+            return
+        while True:
+            try:
+                chunk = capture.get_chunk(timeout=0)
+            except Exception:
+                break
+            if chunk is None:
+                break
+        self.capture = None
+
     def finalize(self, end_evidence, *, output_dir=None):
+        # Recheck consent while the workflow is still in a monitoring state:
+        # confirm_class_ended transitions it to CLASS_ENDED, where revocation
+        # is intentionally no longer accepted by the state machine.
+        if self.workflow.audio_capture_authorized and not self._consent_is_active():
+            self.stop_capture()
+            self._discard_pending_chunks()
+            self.workflow.revoke_audio_capture(
+                "Provider permission or user opt-in was withdrawn before finalization; "
+                "capture stopped and all unprocessed audio chunks were discarded."
+            )
         if not self.workflow.confirm_class_ended(end_evidence):
             return None
         self.stop_capture()
-        self.drain_pending()
+        if self.capture is not None:
+            self.drain_pending()
         self.workflow.begin_notes_processing()
         notes = build_study_notes(
             self.workflow, self.segments,
-            audio_capture_used=self.workflow.audio_capture_authorized,
+            audio_capture_used=self.capture_started,
         )
         root = Path(output_dir) if output_dir else self._default_output_dir()
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")

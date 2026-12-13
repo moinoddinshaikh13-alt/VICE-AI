@@ -38,7 +38,7 @@ def list_loopback_speakers(soundcard_module=None):
             import soundcard as soundcard_module
         except ImportError as exc:
             raise LoopbackUnavailable(
-                "System-audio capture requires SoundCard. Install voice-optional-requirements.txt."
+                "System-audio capture requires SoundCard. Run setup_gfg.bat from the VICE installation."
             ) from exc
     try:
         speakers = soundcard_module.all_speakers()

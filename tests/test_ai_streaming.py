@@ -1,4 +1,5 @@
 import json
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -28,6 +29,23 @@ class _FakeJsonResponse:
 
 
 class StreamingChatTests(unittest.TestCase):
+    def test_unload_model_requests_zero_keep_alive_and_verifies_absence(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeJsonResponse({})) as post, \
+             patch.object(client.session, "get", return_value=_FakeJsonResponse({"models": []})) as get:
+            self.assertTrue(client.unload_model())
+        self.assertEqual(post.call_args.kwargs["json"]["keep_alive"], 0)
+        self.assertTrue(get.call_args.args[0].endswith("/api/ps"))
+
+    def test_unload_model_fails_if_model_remains_loaded(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeJsonResponse({})), \
+             patch.object(client.session, "get", return_value=_FakeJsonResponse({
+                 "models": [{"name": "qwen3:4b"}]
+             })):
+            with self.assertRaisesRegex(OllamaError, "still loaded"):
+                client.unload_model()
+
     def test_surfaces_server_error_in_http_200_stream(self):
         lines = [json.dumps({"error": "model is not installed"})]
         client = OllamaClient("http://127.0.0.1:11434", "missing-model")
@@ -175,6 +193,47 @@ class StreamingChatTests(unittest.TestCase):
         self.assertTrue(payload["think"])
         self.assertEqual(payload["options"]["num_predict"], 1024)
 
+
+
+    def test_user_cancellation_returns_partial_answer_and_clears_response_handle(self):
+        event = threading.Event()
+
+        def lines():
+            yield json.dumps({"message": {"content": "Partial answer"}, "done": False})
+            event.set()
+            yield json.dumps({"message": {"content": "must not be appended"}, "done": False})
+
+        response = _FakeResponse(lines())
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        response_handles = []
+        with patch.object(client.session, "post", return_value=response):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain"}],
+                "You are VICE.", chunks.append,
+                cancel_event=event, on_response=response_handles.append,
+            )
+        self.assertTrue(answer.startswith("Partial answer"))
+        self.assertIn("Generation stopped by you", answer)
+        self.assertNotIn("must not be appended", answer)
+        self.assertEqual(chunks[0], "Partial answer")
+        self.assertIn("Generation stopped by you", chunks[-1])
+        self.assertIs(response_handles[0], response)
+        self.assertIsNone(response_handles[-1])
+
+    def test_pre_cancelled_stream_does_not_send_an_ollama_request(self):
+        event = threading.Event()
+        event.set()
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post") as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain"}],
+                "You are VICE.", chunks.append, cancel_event=event,
+            )
+        post.assert_not_called()
+        self.assertIn("Generation stopped by you", answer)
+        self.assertEqual(chunks, [answer])
 
 if __name__ == "__main__":
     unittest.main()

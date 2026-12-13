@@ -95,6 +95,11 @@ jobs:
             requirements-test.txt
       - name: Install core dependencies
         run: python -m pip install --upgrade pip; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python -m pip install -r requirements-core.txt -r requirements-test.txt
+      - name: Install and verify PySide6 desktop runtime on Python 3.14
+        run: |
+          python -m pip install -r desktop-requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import PySide6; from vice.pyside6_app import run_pyside6; print('PySide6:', PySide6.__version__)"
       - name: Verify native Tkinter and Tcl runtime
         run: python -c "import tkinter; t=tkinter.Tcl(); print('Tkinter/Tcl runtime:', t.eval('info patchlevel'))"
       - name: Run Python regression and Windows API smoke tests with periodic hang diagnostics
@@ -292,9 +297,17 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Test/security dependency installation failed." }
             & $py -m pip install -r voice-requirements.txt -r voice-optional-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Voice dependency installation failed." }
+            & $py -m pip install -r desktop-requirements.txt
+            if ($LASTEXITCODE -ne 0) { throw "Desktop UI dependency installation failed." }
+            $env:QT_QPA_PLATFORM = "offscreen"
+            & $py -c "from PySide6.QtWidgets import QApplication; from vice.pyside6_app import ViceWindow; print('PySide6 desktop UI import: PASS')"
+            if ($LASTEXITCODE -ne 0) { throw "PySide6 desktop UI import failed." }
             & $py -c "import sherpa_onnx; from pycaw.pycaw import AudioUtilities; print('Sherpa-ONNX/Pycaw voice runtime import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Voice runtime import smoke failed." }
-            & $py -m unittest discover -s tests -v
+            $env:PYTHONFAULTHANDLER = "1"
+            & $py -X faulthandler -m unittest tests.test_pyside6_ui.PySide6WorkspaceTests.test_dashboard_renders_neural_orb_and_real_quick_access -v
+            if ($LASTEXITCODE -ne 0) { throw "Isolated PySide6 neural-orb lifecycle test failed." }
+            & $py -X faulthandler -m unittest discover -s tests -v
             if ($LASTEXITCODE -ne 0) { throw "Packaged-source regression tests failed." }
           }
           finally {

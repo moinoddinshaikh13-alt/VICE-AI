@@ -2,11 +2,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from vice.gfg_companion import GFGClassWorkflow
 from vice.gfg_lecture import (
     GFGLectureAudioSession, TranscriptSegment, classify_transcript,
     build_study_notes, render_notes_markdown, save_notes_pdf,
+    _find_devanagari_font,
 )
 
 
@@ -17,10 +19,12 @@ def joined_workflow():
     )
     for state in (
         "PREPARING", "BROWSER_OPENING", "AUTHENTICATION_CHECK", "DASHBOARD_OPEN",
-        "COURSE_FOUND", "CLASS_FOUND", "CLASS_OPENING", "JOINING", "PRIVACY_CHECK",
+        "COURSE_FOUND", "CLASS_FOUND", "CLASS_OPENING", "PRIVACY_CHECK",
     ):
         workflow.transition(state, "test")
-    workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+    workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
+    workflow.transition("JOINING", "single permitted Join attempt")
+    workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
     workflow.verify_joined({"room_visible": True, "session_indicator": True})
     return workflow
 
@@ -117,6 +121,28 @@ class GFGLectureTests(unittest.TestCase):
         self.assertEqual(segment.kind, "unclear")
         self.assertEqual(segment.text, "")
 
+
+    def test_initial_loopback_start_failure_keeps_verified_class_in_monitoring(self):
+        workflow = joined_workflow()
+
+        class BrokenCapture:
+            def start(self):
+                raise RuntimeError("speaker endpoint unavailable")
+
+            def stop(self):
+                return None
+
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **_kwargs: BrokenCapture(),
+        )
+        self.assertFalse(session.start())
+        self.assertEqual(workflow.state, "MONITORING")
+        self.assertFalse(workflow.audio_capture_authorized)
+        self.assertEqual(workflow.recovery_attempts, 0)
+        self.assertIsNone(session.capture)
+        self.assertIn("speaker endpoint unavailable", session.capture_error)
+
     def test_loopback_error_restarts_real_capture_and_returns_to_audio_state(self):
         workflow = joined_workflow()
         starts = []
@@ -138,9 +164,11 @@ class GFGLectureTests(unittest.TestCase):
         )
         self.assertTrue(session.start())
         self.assertEqual(workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        workflow.begin_monitoring()
+        self.assertEqual(workflow.state, "MONITORING")
         self.assertIsNone(session.process_next(timeout=0))
         self.assertEqual(starts, ["failed", "recovered"])
-        self.assertEqual(workflow.state, "AUDIO_CAPTURE_ACTIVE")
+        self.assertEqual(workflow.state, "MONITORING")
         self.assertEqual(workflow.recovery_attempts, 0)
         self.assertIsInstance(session.capture, RecoveredCapture)
 
@@ -158,10 +186,13 @@ class GFGLectureTests(unittest.TestCase):
             capture_factory=make_capture,
         )
         self.assertTrue(session.start())
+        workflow.begin_monitoring()
         self.assertFalse(session.recover_capture("speaker disconnected"))
-        self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
-        self.assertEqual(workflow.recovery_attempts, 3)
+        self.assertEqual(workflow.state, "MONITORING")
+        self.assertEqual(workflow.recovery_attempts, 0)
+        self.assertFalse(workflow.audio_capture_authorized)
         self.assertIsNone(session.capture)
+        self.assertTrue(session.capture_error)
 
     def test_pdf_export_creates_file_without_overwriting(self):
         workflow = joined_workflow()
@@ -177,6 +208,85 @@ class GFGLectureTests(unittest.TestCase):
                 save_notes_pdf(notes, path)
             self.assertEqual(path.read_bytes(), original)
 
+
+
+    def test_devanagari_pdf_fails_clearly_when_no_shaping_font_is_available(self):
+        workflow = joined_workflow()
+        notes = build_study_notes(workflow, [
+            TranscriptSegment("00:00", "00:05", "हिंदी परीक्षण और डेटा संरचना।", "explanation")
+        ])
+        with patch("vice.gfg_lecture._find_devanagari_font", return_value=None):
+            with tempfile.TemporaryDirectory() as root:
+                with self.assertRaisesRegex(RuntimeError, "Devanagari"):
+                    save_notes_pdf(notes, Path(root) / "hindi.pdf")
+
+    def test_devanagari_pdf_uses_reportlab_shaping_when_runtime_support_exists(self):
+        if _find_devanagari_font() is None:
+            self.skipTest("No Nirmala UI or Noto Sans Devanagari font is installed.")
+        try:
+            import uharfbuzz  # noqa: F401
+        except ImportError:
+            self.skipTest("ReportLab's optional HarfBuzz shaping dependency is not installed.")
+
+        workflow = joined_workflow()
+        notes = build_study_notes(workflow, [
+            TranscriptSegment("00:00", "00:05", "हिंदी परीक्षण और डेटा संरचना।", "explanation")
+        ])
+        with tempfile.TemporaryDirectory() as root:
+            path = save_notes_pdf(notes, Path(root) / "hindi.pdf")
+            self.assertTrue(path.is_file())
+            self.assertGreater(path.stat().st_size, 500)
+
+    def test_finalization_rechecks_consent_and_discards_pending_chunks(self):
+        workflow = joined_workflow()
+        capture = FakeCapture()
+        transcriber = Mock()
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **kwargs: capture,
+            transcriber=transcriber,
+            consent_check=lambda: False,
+        )
+        self.assertTrue(session.start())
+        workflow.begin_monitoring()
+        from vice.gfg_audio import AudioChunk
+        capture.chunks.append(AudioChunk(
+            samples=[0.0] * 16000, sample_rate=16000,
+            start_time="start", end_time="end",
+        ))
+        result = session.finalize({"session_ended": True})
+        self.assertIsNotNone(result)
+        self.assertTrue(capture.stopped)
+        self.assertIsNone(session.capture)
+        self.assertEqual(session.segments, [])
+        self.assertFalse(workflow.audio_capture_authorized)
+        transcriber.assert_not_called()
+
+    def test_audio_consent_revocation_stops_loopback_and_discards_pending_chunks(self):
+        workflow = joined_workflow()
+        capture = FakeCapture()
+        transcriber = Mock()
+        session = GFGLectureAudioSession(
+            workflow, class_audio_permitted=True, user_opted_in=True,
+            capture_factory=lambda **kwargs: capture,
+            transcriber=transcriber,
+            consent_check=lambda: False,
+        )
+        self.assertTrue(session.start())
+        workflow.begin_monitoring()
+        from vice.gfg_audio import AudioChunk
+        capture.chunks.append(AudioChunk(
+            samples=[0.0] * 16000, sample_rate=16000,
+            start_time="start", end_time="end",
+        ))
+        session._last_consent_check = -100.0
+        self.assertIsNone(session.process_next(timeout=0))
+        self.assertTrue(capture.stopped)
+        self.assertIsNone(session.capture)
+        self.assertEqual(session.segments, [])
+        self.assertFalse(workflow.audio_capture_authorized)
+        self.assertEqual(workflow.state, "MONITORING")
+        transcriber.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

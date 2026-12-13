@@ -21,6 +21,9 @@ def requirement_manifests(project_root: Path) -> list[Path]:
         # environment. Changes here must update that add-on, not rotate the
         # core environment and force every VICE copy to create a duplicate.
         "voice-optional-requirements.txt",
+        # Desktop UI runtime is reconciled by install_and_run.bat on every launch.
+        # Its version must not rotate/reinstall the shared core environment.
+        "desktop-requirements.txt",
     }
     candidates.update(
         p for p in project_root.glob("*-requirements*.txt")

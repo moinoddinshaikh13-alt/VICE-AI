@@ -11,6 +11,7 @@ import os
 import json
 import threading
 import re
+import time
 
 from .browser import validate_public_url
 from .pinned_proxy import PinnedHTTPProxy
@@ -49,6 +50,8 @@ class BrowserAutomation:
         self._network_proxy = None
         self._gfg_mode = False
         self._gfg_manual_auth_enabled = False
+        self._gfg_join_approval = None
+        self._gfg_permission_prompts_denied = False
         self._popup_policy = "close"
         self._unexpected_popups = []
 
@@ -133,7 +136,14 @@ class BrowserAutomation:
 
             method = request.method.upper()
             if method not in {"GET", "HEAD", "OPTIONS"}:
-                if not self._consume_gfg_auth_approval(request, host, is_main_frame, method):
+                auth_approved = self._consume_gfg_auth_approval(
+                    request, host, is_main_frame, method
+                )
+                join_approved = (
+                    False if auth_approved else
+                    self._consume_gfg_join_approval(request, host, method)
+                )
+                if not auth_approved and not join_approved:
                     route.abort()
                     return
             if is_main_frame:
@@ -163,6 +173,17 @@ class BrowserAutomation:
             except Exception:
                 pass
 
+    def _browser_launch_args(self):
+        # These two flags protect the pinned loopback proxy for every browser
+        # session. GFG adds a third flag to deny all permission prompts.
+        args = [
+            "--disable-quic",
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+        ]
+        if self._gfg_mode:
+            args.append("--deny-permission-prompts")
+        return args
+
     def _ensure_browser(self):
         self._assert_owner()
         self._check_cancelled()
@@ -182,10 +203,7 @@ class BrowserAutomation:
         chromium = self._playwright.chromium
         self._network_proxy = PinnedHTTPProxy()
         proxy = {"server": self._network_proxy.start(), "bypass": ""}
-        browser_args = [
-            "--disable-quic",
-            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-        ]
+        browser_args = self._browser_launch_args()
         try:
             if self._persistent:
                 self._profile_path.mkdir(parents=True, exist_ok=True)
@@ -210,7 +228,7 @@ class BrowserAutomation:
                     service_workers="block",
                     viewport={"width": 1280, "height": 850},
                 )
-        except Exception:
+        except Exception as exc:
             if self._browser is not None:
                 try:
                     self._browser.close()
@@ -220,7 +238,21 @@ class BrowserAutomation:
             if self._network_proxy is not None:
                 self._network_proxy.stop()
                 self._network_proxy = None
+            detail = str(exc).casefold()
+            if self._persistent and any(
+                marker in detail for marker in (
+                    "user data directory is already in use",
+                    "profile is in use",
+                    "processsingleton",
+                    "singletonlock",
+                )
+            ):
+                raise BrowserAutomationError(
+                    "The VICE-only GFG browser profile is already open in another process. "
+                    "Close the VICE-managed browser with /gfg close, then retry."
+                ) from exc
             raise
+        self._gfg_permission_prompts_denied = bool(self._gfg_mode)
         self._context.route("**/*", self._guard_route)
         self._context.add_init_script("""
             (() => {
@@ -248,13 +280,22 @@ class BrowserAutomation:
                 const form = submit && submit.closest('form');
                 let action = null;
                 try { action = form ? new URL(form.getAttribute('action') || location.href, location.href) : null; } catch (_) {}
+                const submitLabel = submit
+                  ? (submit.getAttribute('aria-label') || submit.innerText || submit.value || '')
+                      .replace(/\\s+/g, ' ').trim()
+                  : '';
                 const allowedManualGfgLogin = submit && event.isTrusted &&
                   window.__VICE_GFG_MANUAL_AUTH === true && form &&
                   (form.method || 'get').toLowerCase() === 'post' && action &&
                   action.origin === location.origin &&
                   /(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname) &&
                   !!form.querySelector('input[type="password"]');
-                if (submit && !allowedManualGfgLogin) {
+                const allowedGfgJoin = submit && event.isTrusted &&
+                  window.__VICE_GFG_JOIN_APPROVAL === true &&
+                  /^(join|join now|join class|join live class|join session|enter class|enter classroom|start class)$/i.test(submitLabel) &&
+                  /(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname);
+                if (allowedGfgJoin) window.__VICE_GFG_JOIN_APPROVAL = false;
+                if (submit && !allowedManualGfgLogin && !allowedGfgJoin) {
                   event.preventDefault();
                   event.stopImmediatePropagation();
                 }
@@ -310,20 +351,50 @@ class BrowserAutomation:
         except Exception:
             return False
 
+    def _consume_gfg_join_approval(self, request, host, method):
+        """Consume one short-lived, same-site POST approval for an exact GFG Join click."""
+        approval = self._gfg_join_approval
+        if not (
+            self._gfg_mode and approval and method == "POST"
+            and time.monotonic() <= approval.get("expires_at", 0)
+            and self._is_gfg_host(host)
+        ):
+            return False
+        try:
+            request_url = urlparse(request.url)
+            if request_url.scheme != "https" or not self._is_gfg_host(request_url.hostname):
+                return False
+            if approval.get("form_action") and request.url != approval["form_action"]:
+                return False
+            if not re.search(r"(join|attendance|session|class)", request_url.path, re.I):
+                return False
+            self._gfg_join_approval = None
+            return True
+        except Exception:
+            return False
+
 
     def _apply_gfg_privacy_guards(self):
         if not self._gfg_mode or self._context is None:
             return
         script = """(() => {
-          if (!/(^|\\.)geeksforgeeks\\.org$/i.test(location.hostname)) return;
-          const media = navigator.mediaDevices;
-          if (!media) return;
           const denied = () => Promise.reject(new DOMException(
             'VICE blocks camera, microphone and screen capture during GFG class sessions.',
             'NotAllowedError'
           ));
-          try { Object.defineProperty(media, 'getUserMedia', {value: denied, configurable: false, writable: false}); } catch (_) {}
-          try { Object.defineProperty(media, 'getDisplayMedia', {value: denied, configurable: false, writable: false}); } catch (_) {}
+          let blocked = true;
+          const media = navigator.mediaDevices;
+          if (media) {
+            try { Object.defineProperty(media, 'getUserMedia', {value: denied, configurable: false, writable: false}); }
+            catch (_) { blocked = false; }
+            try { Object.defineProperty(media, 'getDisplayMedia', {value: denied, configurable: false, writable: false}); }
+            catch (_) { blocked = false; }
+          }
+          try { Object.defineProperty(navigator, 'getUserMedia', {value: denied, configurable: false, writable: false}); }
+          catch (_) {}
+          try { Object.defineProperty(navigator, 'webkitGetUserMedia', {value: denied, configurable: false, writable: false}); }
+          catch (_) {}
+          window.__VICE_GFG_MEDIA_BLOCKED = blocked;
         })();"""
         # Clear any previously granted site permissions in VICE's isolated context.
         self._context.clear_permissions()
@@ -614,6 +685,198 @@ class BrowserAutomation:
         self._current_url = self._page.url
         return {"url": self._page.url, "title": self._page.title()[:300]}
 
+    def join_gfg_class(self, expected_title):
+        """Click exactly one visible GFG Join control with a one-use network approval."""
+        self._assert_owner()
+        self._check_cancelled()
+        if not self._gfg_mode or self._page is None or self._page.is_closed():
+            raise BrowserAutomationError("Open the scheduled class in GFG mode before joining.")
+        current = urlparse(self._page.url)
+        if current.scheme != "https" or not self._is_gfg_host(current.hostname):
+            raise BrowserAutomationError("GFG joining is restricted to HTTPS GeeksforGeeks pages.")
+        if self._page.url != self._current_url:
+            self._inventory.clear()
+            self._current_url = self._page.url
+            raise BrowserAutomationError("The class page changed after inspection. Inspect it again before joining.")
+        title = str(expected_title or "").strip()
+        if not title or len(title) > 200:
+            raise ValueError("A verified class title is required before joining.")
+        body = self._page.locator("body").inner_text(timeout=ACTION_TIMEOUT_MS)
+        if not re.search(r"(?<!\w)" + re.escape(title) + r"(?!\w)", body, re.I):
+            raise BrowserAutomationError("The expected class title is no longer visible; Join was not clicked.")
+
+        controls = self._page.locator("button, a, [role='button'], input[type='button'], input[type='submit']")
+        candidates = controls.evaluate_all("""elements => elements.map((el, index) => {
+          const rect = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          const visible = rect.width > 0 && rect.height > 0 &&
+            style.visibility !== 'hidden' && style.display !== 'none';
+          const label = (el.getAttribute('aria-label') || el.innerText ||
+            el.textContent || el.value || el.getAttribute('title') || '')
+            .replace(/\\s+/g, ' ').trim().slice(0, 120);
+          const form = el.closest('form');
+          let action = null;
+          try { action = form ? new URL(form.getAttribute('action') || location.href, location.href).href : null; } catch (_) {}
+          return {
+            index, tag: el.tagName.toLowerCase(),
+            type: (el.getAttribute('type') || '').toLowerCase(),
+            label, href: el.tagName.toLowerCase() === 'a' ? (el.href || '') : '',
+            disabled: !!el.disabled, visible,
+            targetBlank: el.tagName.toLowerCase() === 'a' &&
+              (el.target === '_blank' || el.hasAttribute('download')),
+            formMethod: form ? (form.method || 'get').toLowerCase() : '',
+            formAction: action
+          };
+        })""")
+        join_pattern = re.compile(
+            r"^(join|join now|join class|join live class|join session|"
+            r"enter class|enter classroom|start class)$", re.I
+        )
+        matches = [
+            item for item in candidates
+            if join_pattern.fullmatch(item["label"])
+            and item["visible"] and not item["disabled"]
+            and not item["targetBlank"]
+        ]
+        if len(matches) != 1:
+            raise BrowserAutomationError(
+                f"Expected exactly one visible Join control for this class; found {len(matches)}. "
+                "No class action was taken."
+            )
+        selected = matches[0]
+        if selected["tag"] == "a":
+            destination = urlparse(selected["href"])
+            if destination.scheme != "https" or not self._is_gfg_host(destination.hostname):
+                raise BrowserAutomationError("The Join link is not an HTTPS GeeksforGeeks destination.")
+        form_action = selected["formAction"] if selected["formMethod"] == "post" else None
+        if form_action:
+            action = urlparse(form_action)
+            if action.scheme != "https" or not self._is_gfg_host(action.hostname):
+                raise BrowserAutomationError("The Join form submits outside the HTTPS GeeksforGeeks domain.")
+            if not re.search(r"(join|attendance|session|class)", action.path, re.I):
+                raise BrowserAutomationError("The Join form action is not a recognized class-join endpoint.")
+        self._gfg_join_approval = {
+            "form_action": form_action,
+            "expires_at": time.monotonic() + 10.0,
+        }
+        try:
+            self._page.evaluate("window.__VICE_GFG_JOIN_APPROVAL = true;")
+            locator = controls.nth(int(selected["index"]))
+            self._approved_navigation = True
+            try:
+                locator.click(timeout=ACTION_TIMEOUT_MS)
+                try:
+                    self._page.wait_for_load_state("domcontentloaded", timeout=4000)
+                except Exception:
+                    pass
+                self._page.wait_for_timeout(1200)
+                self._check_cancelled()
+            finally:
+                self._approved_navigation = False
+            self._inventory.clear()
+            self._current_url = self._page.url
+            return {
+                "clicked": True,
+                "label": selected["label"],
+                "page_title": self._page.title()[:300],
+            }
+        finally:
+            self._gfg_join_approval = None
+            try:
+                if self._page is not None and not self._page.is_closed():
+                    self._page.evaluate("window.__VICE_GFG_JOIN_APPROVAL = false;")
+            except Exception:
+                pass
+
+    def inspect_gfg_privacy(self):
+        """Verify that VICE's page-level camera, microphone and screen-capture deny guard is active."""
+        self._assert_owner()
+        self._check_cancelled()
+        if not self._gfg_mode or self._page is None or self._page.is_closed():
+            raise BrowserAutomationError("A live GFG page is required for the privacy check.")
+        page_guard = self._page.evaluate(
+            "() => window.__VICE_GFG_MEDIA_BLOCKED === true"
+        ) is True
+        blocked = page_guard and self._gfg_permission_prompts_denied is True
+        return {
+            "camera_enabled": not blocked,
+            "microphone_muted": blocked,
+            "media_access_blocked": blocked,
+            "screen_capture_blocked": blocked,
+        }
+
+    def inspect_gfg_session(self, expected_title):
+        """Return independent, read-only evidence for joined state and class completion."""
+        self._assert_owner()
+        self._check_cancelled()
+        if not self._gfg_mode or self._page is None or self._page.is_closed():
+            raise BrowserAutomationError("A live GFG page is required for session inspection.")
+        current = urlparse(self._page.url)
+        if current.scheme != "https" or not self._is_gfg_host(current.hostname):
+            raise BrowserAutomationError("GFG session inspection is restricted to HTTPS GeeksforGeeks pages.")
+        title = str(expected_title or "").strip()
+        if not title or len(title) > 200:
+            raise ValueError("A verified class title is required for session inspection.")
+        body = self._page.locator("body").inner_text(timeout=ACTION_TIMEOUT_MS)
+        title_match = bool(re.search(r"(?<!\w)" + re.escape(title) + r"(?!\w)", body, re.I))
+        signals = self._page.evaluate("""() => {
+          const visible = el => {
+            const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+            return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+          };
+          const videos = Array.from(document.querySelectorAll('video')).filter(visible);
+          const playerActive = videos.some(v => !v.paused && v.readyState >= 2 && !v.ended);
+          const playerCompleted = videos.some(v => v.ended);
+          const room = Array.from(document.querySelectorAll(
+            '[class*="classroom" i], [id*="classroom" i], [data-testid*="classroom" i], ' +
+            '[class*="meeting" i], [id*="meeting" i], video, ' +
+            'iframe[title*="class" i], iframe[title*="live" i], ' +
+            'iframe[src*="class" i], iframe[src*="live" i], iframe[src*="meeting" i]'
+          )).some(visible);
+          const controls = Array.from(document.querySelectorAll(
+            'button, a, [role="button"], input[type="button"], input[type="submit"]'
+          )).filter(visible);
+          const joinPattern = /^(join|join now|join class|join live class|join session|enter class|enter classroom|start class)$/i;
+          const joinVisible = controls.some(el => {
+            const label = (el.getAttribute('aria-label') || el.innerText ||
+              el.textContent || el.value || el.getAttribute('title') || '')
+              .replace(/\\s+/g, ' ').trim();
+            return joinPattern.test(label);
+          });
+          const text = (document.body && document.body.innerText || '').toLowerCase();
+          const sessionIndicator = /\\b(joined|in progress|live now|session started|class started|you are in|you're in)\\b/.test(text);
+          const endedMessage = /\\b(class|lecture|session)\\s+(has\\s+)?(ended|finished|completed)\\b/.test(text);
+          const endedVideo = playerCompleted;
+          return {
+            roomVisible: room,
+            playerActive,
+            playerCompleted: endedVideo,
+            joinVisible,
+            sessionIndicator,
+            endedMessage
+          };
+        }""")
+        room_visible = title_match and bool(signals.get("roomVisible"))
+        session_indicator = bool(signals.get("sessionIndicator"))
+        player_active = bool(signals.get("playerActive"))
+        # A generic "class ended" string or completed video elsewhere on the
+        # GFG site is not proof that this scheduled class ended. Bind every
+        # end signal to the exact expected title before the runner can finalize.
+        class_end_verified = title_match and bool(
+            signals.get("endedMessage") or signals.get("playerCompleted")
+        )
+        return {
+            "room_visible": room_visible,
+            "session_indicator": session_indicator,
+            "join_control_gone": room_visible and not bool(signals.get("joinVisible")),
+            "player_active": player_active,
+            "class_ended_message": class_end_verified and bool(signals.get("endedMessage")),
+            "session_ended": class_end_verified and bool(signals.get("endedMessage")),
+            "player_completed": class_end_verified and bool(signals.get("playerCompleted")),
+            "page_completed": class_end_verified and bool(signals.get("endedMessage")),
+            "title_match": title_match,
+        }
+
     def type_text(self, element_id, expected_label, text):
         self._assert_owner()
         self._check_cancelled()
@@ -739,6 +1002,8 @@ class BrowserAutomation:
             self._allowed_domains.clear()
             self._gfg_mode = False
             self._gfg_manual_auth_enabled = False
+            self._gfg_join_approval = None
+            self._gfg_permission_prompts_denied = False
             self._popup_policy = "close"
             self._unexpected_popups.clear()
 

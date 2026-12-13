@@ -82,6 +82,24 @@ if not exist ".venv\Scripts\python.exe" (
   pause
   exit /b 1
 )
+if not exist "desktop-requirements.txt" (
+  echo desktop-requirements.txt is missing. Cannot prepare the PySide6 desktop runtime.
+  pause
+  exit /b 1
+)
+echo Checking the pinned PySide6 desktop runtime (downloads only when required)...
+".venv\Scripts\python.exe" scripts\ensure_desktop_environment.py --project-root "%CD%"
+if errorlevel 1 (
+  echo Could not prepare the PySide6 desktop runtime. See the error above.
+  pause
+  exit /b 1
+)
+".venv\Scripts\python.exe" -c "import PySide6; from vice.pyside6_app import run_pyside6" >nul 2>nul
+if errorlevel 1 (
+  echo PySide6 startup validation failed. VICE will not silently fall back to the legacy UI.
+  pause
+  exit /b 1
+)
 ".venv\Scripts\python.exe" -c "import sys, tkinter; assert (3,11) <= sys.version_info[:2] < (3,15); tkinter.Tcl().eval('info patchlevel')"
 if errorlevel 1 (
   echo The VICE environment cannot load Tkinter/Tcl.
@@ -111,7 +129,7 @@ if "%VICE_INSTALL_ONLY%"=="1" (
 )
 ".venv\Scripts\python.exe" setup_model.py
 if errorlevel 1 echo Model setup did not complete. You can retry it later with setup_model.bat.
-".venv\Scripts\python.exe" main.py
+".venv\Scripts\python.exe" main.py --pyside6
 if errorlevel 1 pause
 endlocal
 exit /b 0

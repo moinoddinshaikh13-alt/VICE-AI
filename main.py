@@ -5186,7 +5186,8 @@ New in 0.19.0:
                 "GFG usage: /gfg open | inspect | session on/off | login | courses | "
                 "course <exact name> | class <title> | <ISO time> | "
                 "schedule <course> | <class title> | <ISO time with offset> | "
-                "scheduled | prepare <schedule id> | cancel <schedule id> | wake on/off/status"
+                "scheduled | prepare <schedule id> | cancel <schedule id> | "
+                "wake on/off/status | auto on/off/status | audio on/off/status | close"
             )
             return
         action = parts[0].lower()
@@ -5212,7 +5213,10 @@ New in 0.19.0:
                             " WakeToRun task registration failed; ordinary reminders remain available "
                             f"({type(wake_exc).__name__})."
                         )
-                reminder_message = "The class schedule is saved. Enable background GFG reminders? VICE will only notify you; it will not wake the PC, open the class, join, or record."
+                reminder_message = ("The class schedule is saved. Enable Windows background GFG reminders? "
+                                    "Wake tasks normally show reminders only. If you separately enable /gfg auto on, "
+                                    "they can open and join the exact scheduled class. Audio capture is separately "
+                                    "off until /gfg audio on; camera and microphone access remain blocked.")
                 if self.cfg.get("gfg_class_scheduler_enabled", False):
                     enabled_message = "Background GFG reminders are already enabled."
                 elif messagebox.askyesno("Enable GFG class reminders", reminder_message):
@@ -5262,6 +5266,169 @@ New in 0.19.0:
                         pass
                     self._append("Vice", f"GFG class reminder #{schedule_id} cancelled.")
                 return
+            if action == "close":
+                if not messagebox.askyesno(
+                    "Close VICE-managed browser",
+                    "Close all tabs in the browser window managed by VICE? The saved GFG sign-in profile will be retained. "
+                    "This releases the profile so the scheduled WakeToRun helper can reopen it."
+                ):
+                    self._append("Vice", "The VICE-managed browser was left open.")
+                    return
+                self.browser.shutdown()
+                self._append(
+                    "Vice",
+                    "VICE-managed browser closed. Your persistent GFG sign-in profile is retained and the background helper can now open it."
+                )
+                return
+
+            if action == "auto":
+                mode = value.lower()
+                if mode == "on":
+                    if self.cfg.get("gfg_auto_join_enabled", False):
+                        self._append("Vice", "GFG automatic attendance is already enabled.")
+                        return
+                    if not self.cfg.get("gfg_wake_to_run_enabled", False):
+                        raise ValueError("Enable Windows scheduling first with /gfg wake on.")
+                    if not getattr(self.browser, "_persistent", False):
+                        raise ValueError("Enable the VICE-only sign-in profile first with /gfg session on, then sign in manually.")
+                    try:
+                        import winotify  # noqa: F401
+                        import reportlab  # noqa: F401
+                    except ImportError as exc:
+                        raise ValueError(
+                            "Install the optional PDF and notification dependencies first: "
+                            "run setup_voice_model.bat and install_notifications.bat."
+                        ) from exc
+                    if not self.cfg.get("windows_notifications_enabled", False):
+                        if not messagebox.askyesno(
+                            "Enable VICE notifications",
+                            "Automatic class attendance needs a completion/attention notification. Enable Windows notifications?"
+                        ):
+                            self._append("Vice", "Automatic GFG attendance was not enabled because notifications remain disabled.")
+                            return
+                        set_notifications_enabled(True)
+                        self.cfg["windows_notifications_enabled"] = True
+                    approved = messagebox.askyesno(
+                        "Enable GFG automatic attendance",
+                        "Allow VICE to open the saved GFG class and click its exact Join control at the scheduled time? "
+                        "Confirm that your course/platform terms permit automated attendance.\n\n"
+                        "VICE will verify the class title/date/time, deny camera/microphone/screen-capture access, "
+                        "and never answer polls or quizzes. It will not capture lecture audio unless you separately "
+                        "enable /gfg audio on and confirm provider permission. This requires the laptop to be awake "
+                        "or capable of WakeToRun and you to be signed into Windows. After signing in, use /gfg close to release the persistent browser profile for the background helper."
+                    )
+                    if not approved:
+                        self._append("Vice", "GFG automatic attendance was not enabled.")
+                        return
+                    save_config_updates({"gfg_auto_join_enabled": True})
+                    self.cfg["gfg_auto_join_enabled"] = True
+                    self._append(
+                        "Vice",
+                        "GFG automatic attendance enabled. Future WakeToRun tasks will use the saved class workflow. "
+                        "Audio capture remains disabled until separately authorized with /gfg audio on."
+                    )
+                    return
+                if mode == "off":
+                    save_config_updates({"gfg_auto_join_enabled": False})
+                    self.cfg["gfg_auto_join_enabled"] = False
+                    self._append(
+                        "Vice",
+                        "GFG automatic attendance disabled. Existing wake tasks will only show reminders."
+                    )
+                    return
+                if mode == "status":
+                    self._append(
+                        "Vice",
+                        "GFG automatic attendance: "
+                        + ("enabled" if self.cfg.get("gfg_auto_join_enabled", False) else "disabled")
+                        + "\nWakeToRun: "
+                        + ("enabled" if self.cfg.get("gfg_wake_to_run_enabled", False) else "disabled")
+                        + "\nVICE persistent GFG profile: "
+                        + ("enabled" if getattr(self.browser, "_persistent", False) else "disabled")
+                    )
+                    return
+                raise ValueError("Use /gfg auto on, /gfg auto off, or /gfg auto status.")
+
+            if action == "audio":
+                mode = value.lower()
+                if mode == "on":
+                    try:
+                        import soundcard  # noqa: F401
+                        import numpy  # noqa: F401
+                        import reportlab  # noqa: F401
+                    except ImportError as exc:
+                        raise ValueError(
+                            "Install loopback, NumPy and PDF dependencies first by running setup_voice_model.bat."
+                        ) from exc
+                    from vice.asr import get_asr_status
+                    asr_status = get_asr_status()
+                    asr_engine = str(self.cfg.get("gfg_asr_engine", "auto")).casefold().replace("_", "-")
+                    if asr_engine == "auto":
+                        asr_ready = asr_status.get("qwen_ready") or asr_status.get("faster_whisper_ready")
+                    elif asr_engine == "qwen3-asr":
+                        asr_ready = asr_status.get("qwen_ready")
+                    elif asr_engine == "faster-whisper":
+                        asr_ready = asr_status.get("faster_whisper_ready")
+                    elif asr_engine == "parakeet":
+                        asr_ready = (
+                            asr_status.get("parakeet_ready")
+                            and str(self.cfg.get("gfg_asr_language", "auto")).casefold()
+                            not in {"auto", "automatic", ""}
+                        )
+                    else:
+                        asr_ready = False
+                    if not asr_ready:
+                        raise ValueError(
+                            "The selected local ASR engine is not ready. Run setup_asr_models.bat "
+                            "or install the selected Faster-Whisper model before enabling lecture audio."
+                        )
+                    if (self.cfg.get("gfg_class_audio_permitted", False)
+                            and self.cfg.get("gfg_class_audio_opted_in", False)):
+                        self._append("Vice", "GFG lecture audio processing is already enabled.")
+                        return
+                    approved = messagebox.askyesno(
+                        "Enable GFG lecture audio processing",
+                        "Confirm that your course/provider permits capturing and processing the class audio, "
+                        "and that you want VICE to do so for timestamped study notes.\n\n"
+                        "VICE captures all audio sent to the selected Windows output device through loopback, "
+                        "not only the GFG tab, and never uses the microphone. Close other audio apps or use a dedicated "
+                        "output device during class. Audio chunks stay in bounded memory, temporary ASR files are deleted, "
+                        "and no complete "
+                        "recording is retained. If you do not have permission, choose No."
+                    )
+                    if not approved:
+                        self._append("Vice", "GFG lecture audio processing remains disabled.")
+                        return
+                    save_config_updates({
+                        "gfg_class_audio_permitted": True,
+                        "gfg_class_audio_opted_in": True,
+                    })
+                    self.cfg["gfg_class_audio_permitted"] = True
+                    self.cfg["gfg_class_audio_opted_in"] = True
+                    self._append("Vice", "GFG loopback audio processing enabled after your permission confirmation.")
+                    return
+                if mode == "off":
+                    save_config_updates({
+                        "gfg_class_audio_permitted": False,
+                        "gfg_class_audio_opted_in": False,
+                    })
+                    self.cfg["gfg_class_audio_permitted"] = False
+                    self.cfg["gfg_class_audio_opted_in"] = False
+                    self._append("Vice", "GFG lecture audio processing disabled. No new loopback audio will be captured.")
+                    return
+                if mode == "status":
+                    permitted = self.cfg.get("gfg_class_audio_permitted", False) is True
+                    opted_in = self.cfg.get("gfg_class_audio_opted_in", False) is True
+                    self._append(
+                        "Vice",
+                        "GFG provider permission: " + ("confirmed" if permitted else "not confirmed")
+                        + "\nUser audio opt-in: " + ("enabled" if opted_in else "disabled")
+                        + "\nEffective capture: " + ("enabled" if permitted and opted_in else "disabled")
+                        + "\nASR engine: " + str(self.cfg.get("gfg_asr_engine", "auto"))
+                    )
+                    return
+                raise ValueError("Use /gfg audio on, /gfg audio off, or /gfg audio status.")
+
             if action == "wake":
                 mode = value.lower()
                 if mode == "on":
@@ -5277,8 +5444,9 @@ New in 0.19.0:
                         "Enable Windows WakeToRun",
                         "Allow VICE to register one Windows Task Scheduler wake task for each saved future GFG class?\n\n"
                         "Tasks run as your current Windows user with least privilege. They wake only when Windows, "
-                        "firmware and power settings permit. They only show reminders; they never join or record. "
-                        "They cannot power on a fully shut-down PC."
+                        "firmware and power settings permit. By default they show reminders only; they join only if "
+                        "you separately enable /gfg auto on. Audio capture requires a separate /gfg audio on consent. "
+                        "Camera/microphone access remains blocked. They cannot power on a fully shut-down PC."
                     )
                     if not approved:
                         self._append("Vice", "Windows WakeToRun was not enabled.")
@@ -5313,8 +5481,12 @@ New in 0.19.0:
                     return
                 if mode == "off":
                     disable_all_gfg_wake_tasks(list_gfg_schedules(1000))
-                    save_config_updates({"gfg_wake_to_run_enabled": False})
+                    save_config_updates({
+                        "gfg_wake_to_run_enabled": False,
+                        "gfg_auto_join_enabled": False,
+                    })
                     self.cfg["gfg_wake_to_run_enabled"] = False
+                    self.cfg["gfg_auto_join_enabled"] = False
                     self._append(
                         "Vice",
                         "Windows WakeToRun disabled and VICE wake tasks removed. "
@@ -5334,7 +5506,9 @@ New in 0.19.0:
                     summary = "\n".join(states) if states else "No future enabled class schedules."
                     self._append(
                         "Vice",
-                        f"Windows WakeToRun: {'enabled' if self.cfg.get('gfg_wake_to_run_enabled', False) else 'disabled'}\n{summary}"
+                        f"Windows WakeToRun: {'enabled' if self.cfg.get('gfg_wake_to_run_enabled', False) else 'disabled'}\n"
+                        f"Automatic attendance: {'enabled' if self.cfg.get('gfg_auto_join_enabled', False) else 'disabled'}\n"
+                        f"Lecture audio: {'enabled' if (self.cfg.get('gfg_class_audio_permitted', False) and self.cfg.get('gfg_class_audio_opted_in', False)) else 'disabled'}\n{summary}"
                     )
                     return
                 raise ValueError("Use /gfg wake on, /gfg wake off, or /gfg wake status.")
@@ -5925,4 +6099,14 @@ def main():
     root.mainloop()
 
 if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description="VICE desktop assistant")
+    parser.add_argument(
+        "--pyside6", action="store_true",
+        help="Launch the PySide6 workspace (the legacy Tkinter UI remains the default rollback path).",
+    )
+    args, _unknown = parser.parse_known_args()
+    if args.pyside6:
+        from vice.pyside6_app import run_pyside6
+        raise SystemExit(run_pyside6())
     main()

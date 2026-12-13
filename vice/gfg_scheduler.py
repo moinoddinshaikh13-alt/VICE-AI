@@ -14,7 +14,7 @@ _ALLOWED_TRANSITIONS = {
     "due": {"preparing", "needs_user_action", "failed", "cancelled"},
     "preparing": {"class_found", "needs_user_action", "failed", "cancelled"},
     "needs_user_action": {"preparing", "failed", "cancelled"},
-    "class_found": {"completed", "failed", "cancelled"},
+    "class_found": {"completed", "needs_user_action", "failed", "cancelled"},
     "failed": {"preparing", "cancelled"},
     "completed": set(),
     "cancelled": set(),
