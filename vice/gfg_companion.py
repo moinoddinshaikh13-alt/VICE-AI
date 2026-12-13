@@ -209,14 +209,20 @@ class GFGClassWorkflow:
         self._record("class_page_verified", "Verified GFG class page path saved without query or fragment.")
         return self.class_url
 
-    def verify_privacy(self, *, camera_enabled, microphone_muted):
+    def verify_privacy(self, *, camera_enabled, microphone_muted,
+                      media_access_blocked=None, screen_capture_blocked=None):
         if self.state not in {"PRIVACY_CHECK", "JOINING"}:
             raise GFGWorkflowError("Privacy must be checked before Join and rechecked after the attempt.")
-        if not isinstance(camera_enabled, bool) or not isinstance(microphone_muted, bool):
-            raise ValueError("Explicit boolean camera/microphone UI evidence is required.")
-        if camera_enabled or not microphone_muted:
+        privacy_evidence = (camera_enabled, microphone_muted,
+                            media_access_blocked, screen_capture_blocked)
+        if any(not isinstance(value, bool) for value in privacy_evidence):
+            raise ValueError(
+                "Explicit boolean camera, microphone, media-access and screen-capture evidence is required."
+            )
+        if (camera_enabled or not microphone_muted
+                or not media_access_blocked or not screen_capture_blocked):
             self._record("privacy_check_failed",
-                         "Camera enabled or microphone not muted; leave the class.",
+                         "Camera, microphone, media-access or screen-capture privacy guard failed; leave the class.",
                          status="failed", error="Privacy safeguard failed.")
             self.transition("NEEDS_USER_ACTION", "Privacy safeguard failed; stop and leave.")
             return False
