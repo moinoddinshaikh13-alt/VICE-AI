@@ -926,6 +926,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 cancel_event=cancel_event,
                                 on_first_frame=on_stream_ready,
                                 on_audio_level=on_audio_level,
+                                on_audio_spectrum=on_audio_spectrum,
                             )
                 except Exception:
                     # Some drivers terminate read() before the Core Audio
