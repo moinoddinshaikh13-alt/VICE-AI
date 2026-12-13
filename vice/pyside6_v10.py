@@ -26,6 +26,8 @@ from .pyside6_app import (
 )
 from .wakeword import WakeWordListener
 from .automation import add_reminder, list_reminders, cancel_reminder, update_reminder
+from .gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
+from .gfg_wake_tasks import remove_gfg_wake_task, register_gfg_wake_task
 
 logger = logging.getLogger(__name__)
 
@@ -526,6 +528,132 @@ class ViceV10Window(ViceWindow):
         self.apps_refresh.clicked.connect(self._discover_v10_apps)
         self.apps_launch.clicked.connect(self._launch_v10_app)
         return page
+
+    def _build_gfg_page(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(28, 24, 28, 24)
+        layout.setSpacing(14)
+        title = QLabel("GFG Classes")
+        title.setObjectName("V10Title")
+        layout.addWidget(title)
+        privacy = QLabel(
+            "Manage scheduled GeeksforGeeks classes and open the full automation controls. "
+            "Camera, microphone and screen capture remain blocked; VICE does not answer polls or quizzes. "
+            "Automatic attendance and lecture audio notes require separate opt-ins."
+        )
+        privacy.setObjectName("V10Muted")
+        privacy.setWordWrap(True)
+        layout.addWidget(privacy)
+        form = QHBoxLayout()
+        self.gfg_course = QLineEdit()
+        self.gfg_course.setPlaceholderText("Exact course name")
+        self.gfg_class_title = QLineEdit()
+        self.gfg_class_title.setPlaceholderText("Exact class title")
+        self.gfg_start = QLineEdit()
+        self.gfg_start.setPlaceholderText("2026-12-15T18:00:00+05:30")
+        form.addWidget(self.gfg_course, 2)
+        form.addWidget(self.gfg_class_title, 2)
+        form.addWidget(self.gfg_start, 2)
+        layout.addLayout(form)
+        controls = QHBoxLayout()
+        self.gfg_add = QPushButton("Schedule class")
+        self.gfg_add.setObjectName("V10Primary")
+        self.gfg_refresh = QPushButton("Refresh schedules")
+        self.gfg_cancel = QPushButton("Cancel selected")
+        self.gfg_full_controls = QPushButton("Open automation controls")
+        controls.addWidget(self.gfg_add)
+        controls.addWidget(self.gfg_refresh)
+        controls.addWidget(self.gfg_cancel)
+        controls.addStretch(1)
+        controls.addWidget(self.gfg_full_controls)
+        layout.addLayout(controls)
+        self.gfg_schedule_list = QListWidget()
+        layout.addWidget(self.gfg_schedule_list, 1)
+        self.gfg_status = QLabel("GFG schedules are stored locally.")
+        self.gfg_status.setObjectName("V10Muted")
+        self.gfg_status.setWordWrap(True)
+        layout.addWidget(self.gfg_status)
+        self.gfg_add.clicked.connect(self._schedule_v10_gfg_class)
+        self.gfg_refresh.clicked.connect(self._refresh_v10_gfg_schedules)
+        self.gfg_cancel.clicked.connect(self._cancel_v10_gfg_class)
+        self.gfg_full_controls.clicked.connect(self._open_gfg_classes)
+        return page
+
+    def _open_gfg_classes(self):
+        if self.busy:
+            self.status_label.setText("●  REQUEST IN PROGRESS")
+            return
+        self.workspace_stack.setCurrentWidget(self._gfg_page)
+        self._activate_nonchat_aliases("gfg")
+        self._chats_expanded = False
+        self._update_chat_submenu_visibility()
+        self._refresh_v10_gfg_schedules()
+
+    def _refresh_v10_gfg_schedules(self):
+        try:
+            schedules = list_gfg_schedules(1000)
+            self.gfg_schedule_list.clear()
+            for item in schedules:
+                label = (
+                    f"#{item['id']}  ·  {item['course_name']} — {item['class_title']}\n"
+                    f"{item['scheduled_start_utc']}  ·  {item['status'].upper()}"
+                )
+                row = QListWidgetItem(label)
+                row.setData(Qt.ItemDataRole.UserRole, item)
+                self.gfg_schedule_list.addItem(row)
+            self.gfg_status.setText(
+                f"{len(schedules)} saved class schedule(s). Use automation controls for sign-in, "
+                "class verification, privacy checks, attendance and optional lecture notes."
+            )
+        except Exception as exc:
+            self.gfg_status.setText(f"Could not load GFG schedules: {exc}")
+
+    def _schedule_v10_gfg_class(self):
+        try:
+            schedule_id = schedule_gfg_class(
+                self.gfg_course.text(), self.gfg_class_title.text(), self.gfg_start.text()
+            )
+            wake_message = ""
+            if self.config.get("gfg_wake_to_run_enabled", False):
+                saved = next((item for item in list_gfg_schedules(1000) if item["id"] == schedule_id), None)
+                if saved is None:
+                    raise RuntimeError("The saved class could not be reloaded for WakeToRun registration.")
+                register_gfg_wake_task(schedule_id, saved["scheduled_start_utc"])
+                wake_message = " WakeToRun was registered."
+            self.gfg_course.clear()
+            self.gfg_class_title.clear()
+            self.gfg_start.clear()
+            self._refresh_v10_gfg_schedules()
+            self.gfg_status.setText(f"GFG class #{schedule_id} saved.{wake_message}")
+        except Exception as exc:
+            QMessageBox.warning(self, "GFG class not scheduled", str(exc))
+
+    def _cancel_v10_gfg_class(self):
+        row = self.gfg_schedule_list.currentItem()
+        if row is None:
+            QMessageBox.information(self, "Select a class", "Choose a scheduled class first.")
+            return
+        item = row.data(Qt.ItemDataRole.UserRole) or {}
+        schedule_id = int(item.get("id", 0))
+        answer = QMessageBox.question(
+            self, "Cancel GFG class", "Cancel this saved class schedule?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            if not cancel_gfg_schedule(schedule_id):
+                raise ValueError("This class is no longer in a cancellable state.")
+            try:
+                remove_gfg_wake_task(schedule_id)
+            except Exception:
+                logger.exception("Could not remove the cancelled GFG WakeToRun task")
+            self._refresh_v10_gfg_schedules()
+            self.gfg_status.setText(f"GFG class #{schedule_id} cancelled.")
+        except Exception as exc:
+            QMessageBox.warning(self, "GFG class not cancelled", str(exc))
 
     def _build_reminders_page(self):
         page = QWidget()
