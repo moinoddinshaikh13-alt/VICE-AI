@@ -53,7 +53,7 @@ class PackageReleaseTests(unittest.TestCase):
             self.assertTrue(output.is_file())
             self.assertLessEqual(result["size_bytes"], MAX_PACKAGE_BYTES)
             self.assertEqual(result["size_bytes"], output.stat().st_size)
-            self.assertLessEqual(result["size_mib"], 50)
+            self.assertLessEqual(result["size_bytes"], 50_000_000)
             self.assertTrue(output.with_suffix(".zip.sha256").is_file())
 
             with zipfile.ZipFile(output) as archive:

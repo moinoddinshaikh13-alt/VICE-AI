@@ -26,7 +26,7 @@ EXCLUDED_SUFFIXES = {
     ".tmp", ".vicebackup", ".pem", ".p12", ".pfx", ".jks", ".keystore",
     ".apk", ".aab",
 }
-MAX_PACKAGE_BYTES = 50 * 1024 * 1024
+MAX_PACKAGE_BYTES = 50_000_000
 
 
 REQUIRED = {
@@ -191,14 +191,14 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
     if package_size_bytes > MAX_PACKAGE_BYTES:
         raise ValueError(
             f"Compressed VICE release package is {package_size_bytes:,} bytes; "
-            f"the maximum allowed is {MAX_PACKAGE_BYTES:,} bytes (50 MiB)."
+            f"the maximum allowed is {MAX_PACKAGE_BYTES:,} bytes (50 MB)."
         )
     digest = sha256(output.read_bytes())
     checksum = output.with_suffix(output.suffix + ".sha256")
     checksum.write_text(f"{digest}  {output.name}\n", encoding="ascii")
     return {"path": str(output), "sha256": digest, "files": len(files), "version": version,
             "size_bytes": package_size_bytes, "size_mib": round(package_size_bytes / (1024 * 1024), 2),
-            "max_size_mib": 50}
+            "max_size_mb": 50}
 
 
 def main() -> int:
