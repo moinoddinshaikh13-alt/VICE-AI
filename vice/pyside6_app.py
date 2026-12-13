@@ -940,9 +940,9 @@ class ViceWindow(QMainWindow):
                 f"Class: {request['class_title']}\n"
                 f"When: {schedule['local_display']}\n"
                 f"Timezone: {schedule['timezone']}\n\n"
-                "This saves a reminder. It does not automatically join the class, enable camera or microphone, "
-                "answer polls/quizzes, or capture lecture audio. Automatic attendance and audio notes are "
-                "separate opt-ins in GFG Classes."
+                "This saves the class schedule. A Windows reminder requires WakeToRun to be enabled in GFG Classes. "
+                "It does not automatically join the class, enable camera or microphone, answer polls/quizzes, "
+                "or capture lecture audio. Automatic attendance and audio notes are separate opt-ins."
             )
             answer = QMessageBox.question(
                 self, "Confirm GFG class schedule", preview,
@@ -970,7 +970,12 @@ class ViceWindow(QMainWindow):
                 self._replace_pending_assistant(
                     f"GFG class schedule #{schedule_id} saved for {request['class_title']} "
                     f"({schedule['local_display']}).{wake_message} "
-                    "Automatic joining and lecture audio remain disabled unless separately enabled."
+                    (
+                        "A Windows reminder is active because WakeToRun is enabled. "
+                        if self.config.get("gfg_wake_to_run_enabled", False)
+                        else "No Windows reminder is active yet; enable WakeToRun in GFG Classes. "
+                    )
+                    + "Automatic joining and lecture audio remain disabled unless separately enabled."
                 )
                 self._finish_request()
             except Exception as exc:
