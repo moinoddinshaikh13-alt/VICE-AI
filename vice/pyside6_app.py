@@ -11,6 +11,7 @@ import logging
 import math
 import html
 import threading
+from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer, QUrl
 from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction
