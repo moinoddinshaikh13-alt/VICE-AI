@@ -185,7 +185,7 @@ def run_scheduled_class(
     if find_spec("reportlab") is None:
         return _needs_user_action(
             schedule_id, None,
-            "PDF export is unavailable. Run setup_voice_model.bat to install the GFG note-export dependencies.",
+            "PDF export is unavailable. Run setup_gfg.bat to install the GFG note-export dependencies.",
             notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
     if notify is show_windows_toast and find_spec("winotify") is None:
@@ -201,7 +201,7 @@ def run_scheduled_class(
     ):
         return _needs_user_action(
             schedule_id, None,
-            "Loopback dependencies are missing. Run setup_voice_model.bat before enabling GFG lecture audio.",
+            "Loopback dependencies are missing. Run setup_gfg.bat before enabling GFG lecture audio.",
             notify, workflow_run_id=schedule.get("workflow_run_id"),
         )
 
