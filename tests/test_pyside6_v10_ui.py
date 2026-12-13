@@ -69,6 +69,13 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertIs(window.workspace_stack.currentWidget(), window._voice_page)
         self.assertEqual(window._active_workspace, "voice")
 
+    def test_both_composers_use_vector_microphone_icons(self):
+        window = self.make_window()
+        self.assertEqual(window._voice_mic.text(), "")
+        self.assertEqual(window._chat_mic.text(), "")
+        self.assertFalse(window._voice_mic.icon().isNull())
+        self.assertFalse(window._chat_mic.icon().isNull())
+
     def test_right_rail_has_four_separate_vitals_and_network(self):
         window = self.make_window()
         self.assertEqual(set(window.metric_labels), {"ram", "cpu", "gpu", "vram", "network"})
