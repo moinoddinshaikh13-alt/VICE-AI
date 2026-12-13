@@ -2,7 +2,7 @@
 import unittest
 from unittest.mock import patch
 
-from vice.automation import update_reminder
+from vice.automation import update_reminder, delete_reminder
 
 
 class ReminderEditTests(unittest.TestCase):
@@ -19,6 +19,11 @@ class ReminderEditTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "timezone offset"):
                 update_reminder(12, "Review notes", "2026-12-16T10:00:00")
         update.assert_not_called()
+
+    def test_delete_delegates_to_local_database_without_schema_changes(self):
+        with patch("vice.automation.database.delete_reminder", return_value=True) as delete:
+            self.assertTrue(delete_reminder(23))
+        delete.assert_called_once_with(23)
 
     def test_update_rejects_empty_content(self):
         with patch("vice.automation.database.update_reminder") as update:
