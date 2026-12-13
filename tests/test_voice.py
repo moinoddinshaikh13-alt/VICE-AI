@@ -1,4 +1,5 @@
 import tempfile
+import importlib.util
 from array import array
 import unittest
 from pathlib import Path
@@ -13,7 +14,7 @@ from vice.voice import (
 
 
 class VoiceReadinessTests(unittest.TestCase):
-    @unittest.skipUnless(__import__("importlib").util.find_spec("numpy"), "NumPy is optional")
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is optional")
     def test_existing_capture_frame_produces_real_fft_bands_for_orb(self):
         import math
         frame = array(
