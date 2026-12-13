@@ -7,7 +7,7 @@ from unittest.mock import patch
 HAS_QT = importlib.util.find_spec("PySide6") is not None
 if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QPushButton
     from vice.pyside6_v10 import ViceV10Window
 
 
@@ -79,7 +79,7 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertFalse(window._chat_mic.icon().isNull())
         self.assertIs(window.think_toggle.parentWidget(), window._voice_composer)
         self.assertEqual(window._chats_page.findChildren(type(window.think_toggle)), [])
-        self.assertFalse(any("+" in button.text() for button in window._voice_composer.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPushButton"]).QPushButton)))
+        self.assertFalse(any("+" in button.text() for button in window._voice_composer.findChildren(QPushButton)))
         self.assertFalse(any("+" in button.text() for button in window._chats_page.findChildren(__import__("PySide6.QtWidgets", fromlist=["QPushButton"]).QPushButton)))
 
     def test_right_rail_has_four_separate_vitals_and_network(self):
