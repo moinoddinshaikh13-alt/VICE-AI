@@ -30,6 +30,13 @@ from .automation import add_reminder, list_reminders, cancel_reminder
 from .apps import discover_applications
 from .policy import PolicyBroker
 from .agent import execute_approved
+from .workflow_store import (
+    create_workflow_definition, list_workflow_definitions, set_workflow_schedule,
+    set_workflow_enabled, delete_workflow_definition, list_workflows,
+    list_pending_workflows,
+)
+from .gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
+from .gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
 from .config import save_config_updates
 from .voice import listen_once, VoiceUnavailable, SpeechController, inspect_voice_setup
 from .voice_manager import VoiceManager
@@ -368,12 +375,14 @@ class ViceWindow(QMainWindow):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
-            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "⌁   Voice & devices", "▤   Activity"})
+            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "◇   Workflows", "⌁   Voice & devices", "▤   Activity"})
             self.nav_buttons[label] = button
             if label == "⌘   Applications":
                 button.clicked.connect(self._open_applications)
             elif label == "◷   Reminders":
                 button.clicked.connect(self._open_reminders)
+            elif label == "◇   Workflows":
+                button.clicked.connect(self._open_workflows)
             elif label == "⌁   Voice & devices":
                 button.clicked.connect(self._open_voice_devices)
             elif label == "▤   Activity":
@@ -993,6 +1002,178 @@ class ViceWindow(QMainWindow):
         cancel.clicked.connect(cancel_selected)
         close.clicked.connect(dialog.accept)
         refresh()
+        dialog.exec()
+
+    def _open_workflows(self):
+        """Manage saved workflow definitions and inspect durable task history."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("VICE — Workflows")
+        dialog.resize(980, 650)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("WORKFLOW AUTOMATION")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        note = QLabel(
+            "Saved workflows use VICE's existing local store. Scheduled workflows are queued for review; "
+            "this screen does not silently execute actions or bypass per-step approvals."
+        )
+        note.setWordWrap(True)
+        note.setObjectName("Muted")
+        layout.addWidget(note)
+
+        table = QTableWidget(0, 6)
+        table.setHorizontalHeaderLabels(["ID", "Name", "Schedule", "Next run (UTC)", "Enabled", "Last run"])
+        table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        layout.addWidget(table, 1)
+
+        history = QTableWidget(0, 5)
+        history.setMaximumHeight(180)
+        history.setHorizontalHeaderLabels(["Run ID", "Description", "Status", "Created (UTC)", "Summary"])
+        history.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        history.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        history.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
+        layout.addWidget(QLabel("RECENT TASK RUNS"))
+        layout.addWidget(history)
+
+        actions = QHBoxLayout()
+        create = QPushButton("Create workflow")
+        create.setObjectName("Primary")
+        schedule = QPushButton("Set schedule")
+        toggle = QPushButton("Enable / disable")
+        delete = QPushButton("Delete")
+        refresh = QPushButton("Refresh")
+        close = QPushButton("Close")
+        for button in (create, schedule, toggle, delete, refresh):
+            actions.addWidget(button)
+        actions.addStretch(1)
+        actions.addWidget(close)
+        layout.addLayout(actions)
+
+        def selected_id():
+            row = table.currentRow()
+            if row < 0 or table.item(row, 0) is None:
+                return None
+            return int(table.item(row, 0).text())
+
+        def reload():
+            definitions = list_workflow_definitions(100)
+            table.setRowCount(len(definitions))
+            for row, item in enumerate(definitions):
+                values = (item["id"], item["name"], item["schedule_type"],
+                          item["next_run_at"] or "—", "Yes" if item["enabled"] else "No",
+                          item["last_run_id"] or "—")
+                for col, value in enumerate(values):
+                    table.setItem(row, col, QTableWidgetItem(str(value)))
+            runs = list_workflows(20)
+            history.setRowCount(len(runs))
+            for row, item in enumerate(runs):
+                values = (item["id"], item["description"], item["status"],
+                          item["created_at"], item["summary"] or "")
+                for col, value in enumerate(values):
+                    history.setItem(row, col, QTableWidgetItem(str(value)))
+            table.resizeColumnsToContents()
+            history.resizeColumnsToContents()
+            pending = list_pending_workflows(20)
+            self.action_card.value_label.setText(
+                f"{len(pending)} workflow approval item(s) waiting" if pending else "Approval broker available"
+            )
+
+        def create_definition():
+            name, accepted = QInputDialog.getText(dialog, "New workflow", "Workflow name:")
+            if not accepted:
+                return
+            description, accepted = QInputDialog.getText(dialog, "New workflow", "Short description:")
+            if not accepted:
+                return
+            example = '[{"operation":"open_app","target":"notepad"}]'
+            steps, accepted = QInputDialog.getMultiLineText(
+                dialog, "Workflow steps (JSON)", "Use 1–5 supported steps:", example
+            )
+            if not accepted:
+                return
+            try:
+                definition_id = create_workflow_definition(name, description, steps)
+                reload()
+                QMessageBox.information(dialog, "Workflow saved", f"Workflow #{definition_id} was saved locally.")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Workflow not saved", str(exc))
+
+        def set_schedule():
+            definition_id = selected_id()
+            if definition_id is None:
+                QMessageBox.information(dialog, "Select workflow", "Choose a saved workflow first.")
+                return
+            kind, accepted = QInputDialog.getItem(
+                dialog, "Workflow schedule", "Schedule type:", ["manual", "once", "interval"], 0, False
+            )
+            if not accepted:
+                return
+            try:
+                if kind == "manual":
+                    set_workflow_schedule(definition_id, "manual")
+                else:
+                    due, accepted = QInputDialog.getText(
+                        dialog, "Workflow schedule", "First run (ISO-8601 with timezone offset):"
+                    )
+                    if not accepted:
+                        return
+                    if kind == "once":
+                        set_workflow_schedule(definition_id, "once", next_run_at=due)
+                    else:
+                        interval, accepted = QInputDialog.getInt(
+                            dialog, "Workflow interval", "Repeat every N minutes:", 60, 1, 525600
+                        )
+                        if not accepted:
+                            return
+                        set_workflow_schedule(definition_id, "interval",
+                                              next_run_at=due, interval_minutes=interval)
+                reload()
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Schedule not saved", str(exc))
+
+        def toggle_enabled():
+            definition_id = selected_id()
+            if definition_id is None:
+                QMessageBox.information(dialog, "Select workflow", "Choose a saved workflow first.")
+                return
+            try:
+                item = next((x for x in list_workflow_definitions(100) if x["id"] == definition_id), None)
+                if item is None:
+                    raise ValueError("Workflow no longer exists.")
+                set_workflow_enabled(definition_id, not item["enabled"])
+                reload()
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Workflow state unchanged", str(exc))
+
+        def delete_definition():
+            definition_id = selected_id()
+            if definition_id is None:
+                QMessageBox.information(dialog, "Select workflow", "Choose a saved workflow first.")
+                return
+            answer = QMessageBox.question(
+                dialog, "Delete workflow", "Delete this saved workflow definition?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                try:
+                    delete_workflow_definition(definition_id)
+                    reload()
+                except Exception as exc:
+                    QMessageBox.warning(dialog, "Workflow not deleted", str(exc))
+
+        create.clicked.connect(create_definition)
+        schedule.clicked.connect(set_schedule)
+        toggle.clicked.connect(toggle_enabled)
+        delete.clicked.connect(delete_definition)
+        refresh.clicked.connect(reload)
+        close.clicked.connect(dialog.accept)
+        try:
+            reload()
+        except Exception as exc:
+            QMessageBox.warning(dialog, "Workflow store unavailable", str(exc))
         dialog.exec()
 
     def _open_voice_devices(self):
