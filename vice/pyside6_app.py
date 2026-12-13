@@ -15,7 +15,7 @@ import threading
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot, Qt, QTimer, QUrl
 from PySide6.QtGui import QTextCursor, QPainter, QColor, QPen, QRadialGradient, QAction
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QListWidgetItem, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QTableWidget, QTableWidgetItem, QHeaderView, QTextBrowser,
     QMenu, QInputDialog,
@@ -48,7 +48,16 @@ from .workflow_store import (
     list_pending_workflows,
 )
 from .gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
-from .gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
+from .gfg_wake_tasks import (
+    register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status,
+    enable_all_gfg_wake_tasks, disable_all_gfg_wake_tasks,
+)
+from .browser_automation import BrowserAutomation
+from .gfg_browser import GFGBrowserCompanion
+from .gfg_orchestrator import prepare_scheduled_class
+from .asr import get_asr_status
+from .notification_settings import set_notifications_enabled
+from .startup import start_scheduler_worker
 from .config import save_config_updates
 from .voice import listen_once, VoiceUnavailable, SpeechController, inspect_voice_setup
 from .voice_manager import VoiceManager
@@ -405,6 +414,9 @@ class ViceWindow(QMainWindow):
         )
         self.pool = QThreadPool.globalInstance()
         self.policy = PolicyBroker()
+        self._gfg_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="VICE-GFG-Browser")
+        self._gfg_browser = None
+        self.background_scheduler_process = None
         self.conversation_id = database.get_or_create_conversation()
         self.busy = False
         self._active_chat_task = None
