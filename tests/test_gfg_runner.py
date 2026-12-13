@@ -105,9 +105,9 @@ def _workflow(state):
     if state in {"JOIN_VERIFIED", "AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
         workflow.transition("CLASS_OPENING", "test setup")
         workflow.transition("PRIVACY_CHECK", "test setup")
-        workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
         workflow.transition("JOINING", "test setup")
-        workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
         workflow.verify_joined({"room_visible": True, "session_indicator": True})
         workflow.record_class_url("https://www.geeksforgeeks.org/classroom/123/?token=discard")
         if state in {"AUDIO_CAPTURE_ACTIVE", "MONITORING", "RECOVERING"}:
@@ -161,7 +161,7 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         workflow = _workflow("CLASS_FOUND")
         workflow.transition("CLASS_OPENING", "test setup")
         workflow.transition("PRIVACY_CHECK", "test setup")
-        workflow.verify_privacy(camera_enabled=False, microphone_muted=True)
+        workflow.verify_privacy(camera_enabled=False, microphone_muted=True, media_access_blocked=True, screen_capture_blocked=True)
         workflow.transition("JOINING", "one permitted Join attempt")
         workflow.require_user_action("join result was uncertain")
         schedule = dict(self.schedule, status="needs_user_action", workflow_run_id=5)
