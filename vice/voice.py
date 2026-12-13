@@ -404,6 +404,7 @@ def _capture_speech_frames_silero(
     stream, *, vad_model_path, sample_rate=16000, frame_ms=30,
     max_seconds=30, silence_seconds=0.85, start_timeout_seconds=8,
     speech_threshold=180, device_changed=None, cancel_event=None, on_first_frame=None,
+    on_audio_level=None,
 ):
     """Capture one utterance using Sherpa-ONNX Silero VAD with an RMS safety trigger."""
     from array import array
@@ -489,6 +490,11 @@ def _capture_speech_frames_silero(
             vad_detected = bool(vad.is_speech_detected(vad_stream))
 
             rms = math.sqrt(sum(sample * sample for sample in frame) / len(frame))
+            if on_audio_level is not None:
+                try:
+                    on_audio_level(min(1.0, rms / 8000.0))
+                except Exception:
+                    logger.debug("Microphone audio-level callback failed.", exc_info=True)
             threshold = max(float(speech_threshold), min(500.0, noise_floor * 1.8))
 
             if not speech_started:
@@ -543,6 +549,7 @@ def _capture_speech_frames(
     stream, *, sample_rate=16000, frame_ms=30, max_seconds=30,
     silence_seconds=0.85, start_timeout_seconds=8, speech_threshold=180,
     device_changed=None, vad_model_path=None, cancel_event=None, on_first_frame=None,
+    on_audio_level=None,
 ):
     """Prefer Silero VAD when installed; preserve adaptive RMS as a safe fallback."""
     model_path = Path(vad_model_path) if vad_model_path else _silero_vad_model_path()
@@ -573,7 +580,8 @@ def _capture_speech_frames(
 def _capture_speech_frames_rms(stream, *, sample_rate=16000, frame_ms=30,
                             max_seconds=30, silence_seconds=0.85,
                             start_timeout_seconds=8, speech_threshold=180,
-                            device_changed=None, cancel_event=None, on_first_frame=None):
+                            device_changed=None, cancel_event=None, on_first_frame=None,
+                            on_audio_level=None):
     """Collect microphone frames until speech ends, with pre-roll and bounded limits.
 
     This lightweight local VAD uses adaptive RMS energy so capture length follows
@@ -792,7 +800,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
                 start_timeout_seconds: float = 8, input_device=None, cancel_event=None,
-                on_stream_ready=None) -> str:
+                on_stream_ready=None, on_audio_level=None) -> str:
     """Capture until speech ends (or a safety limit), then route to local ASR providers."""
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
@@ -853,6 +861,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 vad_model_path=_silero_vad_model_path(),
                                 cancel_event=cancel_event,
                                 on_first_frame=on_stream_ready,
+                                on_audio_level=on_audio_level,
                             )
                         else:
                             stream = _ResampledInputStream(
@@ -866,6 +875,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 vad_model_path=_silero_vad_model_path(),
                                 cancel_event=cancel_event,
                                 on_first_frame=on_stream_ready,
+                                on_audio_level=on_audio_level,
                             )
                 except Exception:
                     # Some drivers terminate read() before the Core Audio
