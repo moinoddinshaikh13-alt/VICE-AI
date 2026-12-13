@@ -2938,11 +2938,12 @@ class ViceWindow(QMainWindow):
         self._wake_events = _Signals()
         self._wake_events.status.connect(wake_event)
         def wake_failed(message):
-            if not dialog.isVisible():
-                return
-            set_status(f"Wake-word error: {message}")
+            # Failure state must be reconciled even if the dialog was closed or
+            # the listener failed before the modal dialog became visible.
             self.wake_enabled = False
             wake_capture_pending["value"] = False
+            self.wake_listener = None
+            set_status(f"Wake-word error: {message}")
             wake.setText("Enable wake word")
             wake.setEnabled(True)
         self._wake_events.failed.connect(wake_failed)
