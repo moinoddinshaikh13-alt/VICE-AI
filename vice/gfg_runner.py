@@ -381,7 +381,7 @@ def run_scheduled_class(
                 screen_capture_blocked=privacy.get("screen_capture_blocked"),
             ):
                 return _needs_user_action(
-                    schedule_id, workflow, "Camera/microphone privacy could not be verified; attendance automation stopped.",
+                    schedule_id, workflow, "Camera, microphone, media-access or screen-capture protection could not be verified; attendance automation stopped.",
                     notify,
                 )
 
@@ -401,7 +401,7 @@ def run_scheduled_class(
             ):
                 return _needs_user_action(
                     schedule_id, workflow,
-                    "Camera/microphone privacy changed after Join; attendance automation stopped.",
+                    "Media or screen privacy protection changed after Join; attendance automation stopped.",
                     notify,
                 )
 
