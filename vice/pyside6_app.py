@@ -337,6 +337,7 @@ class _Signals(QObject):
     result = Signal(object)
     status = Signal(object)
     audio_level = Signal(float)
+    audio_spectrum = Signal(float, float, float, float)
 
 class _ChatTask(QRunnable):
     def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
@@ -529,6 +530,9 @@ class _VoiceCaptureTask(QRunnable):
                 input_device=self.input_device,
                 cancel_event=self.cancel_event,
                 on_audio_level=lambda level: self.signals.audio_level.emit(float(level)),
+                on_audio_spectrum=lambda rms, bass, mid, treble: self.signals.audio_spectrum.emit(
+                    float(rms), float(bass), float(mid), float(treble)
+                ),
             )
             self.signals.result.emit({"text": text})
         except Exception as exc:
@@ -1162,6 +1166,7 @@ class ViceWindow(QMainWindow):
         self.orb.set_active(True)
         self.orb_status.setText("Listening for your speech…")
         task.signals.audio_level.connect(self._on_voice_audio_level)
+        task.signals.audio_spectrum.connect(self._on_voice_audio_spectrum)
         task.signals.result.connect(self._composer_listen_finished)
         task.signals.failed.connect(
             lambda message: self._composer_listen_finished({"text": ""}, message)
@@ -1174,6 +1179,12 @@ class ViceWindow(QMainWindow):
     def _on_voice_audio_level(self, level):
         if hasattr(self.orb, "set_audio_level"):
             self.orb.set_audio_level(level)
+
+    def _on_voice_audio_spectrum(self, rms, bass, mid, treble):
+        if hasattr(self.orb, "set_audio_levels"):
+            self.orb.set_audio_levels(rms, bass, mid, treble)
+        elif hasattr(self.orb, "set_audio_level"):
+            self.orb.set_audio_level(rms)
 
     def _composer_listen_finished(self, result, error=""):
         self._voice_capture_task = None
