@@ -8,6 +8,7 @@ on:
       - "vice/pyside6_v10.py"
       - "vice/neural_orb_widget.py"
       - "pyproject.toml"
+      - "docs/NEURAL_ORB_INTEGRATION.md"
       - "vice/pyside6_app.py"
       - "tests/test_pyside6_v10_ui.py"
       - "tests/test_pyside6_ui.py"
