@@ -2461,12 +2461,25 @@ class ViceWindow(QMainWindow):
                     str(item.get("id", "")),
                 )
             index = speaker_combo.findData(selected)
+            missing_saved_device = bool(selected and index < 0)
+            if missing_saved_device:
+                speaker_combo.addItem(
+                    "Saved output unavailable · reconnect or choose another",
+                    str(selected),
+                )
+                index = speaker_combo.findData(selected)
             speaker_combo.setCurrentIndex(index if index >= 0 else 0)
             speaker_combo.blockSignals(False)
-            speaker_status.setText(
-                f"{len(found)} Windows output device(s) found. "
-                "The selected output is used for loopback; microphone capture is never used."
-            )
+            if missing_saved_device:
+                speaker_status.setText(
+                    "The previously selected output is unavailable. VICE will not silently switch to another speaker; "
+                    "reconnect it or explicitly choose a different output."
+                )
+            else:
+                speaker_status.setText(
+                    f"{len(found)} Windows output device(s) found. "
+                    "The selected output is used for loopback; microphone capture is never used."
+                )
             persist_gfg_audio_preferences()
 
         def refresh_speaker_list():
