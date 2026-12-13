@@ -72,6 +72,7 @@ class ViceV10WorkspaceTests(unittest.TestCase):
     def test_right_rail_has_four_separate_vitals_and_network(self):
         window = self.make_window()
         self.assertEqual(set(window.metric_labels), {"ram", "cpu", "gpu", "vram", "network"})
+        self.assertEqual(set(window.metric_bars), {"ram", "cpu", "gpu", "vram"})
         window._on_system_metrics({
             "cpu_percent": 21, "ram_percent": 52, "ram_used_gb": 12.4,
             "ram_total_gb": 24.0, "gpu_percent": 37, "vram_percent": 44,
@@ -80,6 +81,9 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.metric_labels["cpu"].text(), "21%")
         self.assertEqual(window.metric_labels["gpu"].text(), "37%")
         self.assertEqual(window.metric_labels["vram"].text(), "44%")
+        self.assertEqual(window.metric_bars["cpu"].value(), 21)
+        self.assertEqual(window.metric_bars["gpu"].value(), 37)
+        self.assertEqual(window.metric_bars["vram"].value(), 44)
         self.assertIn("↓ 3.20 Mbps", window.metric_labels["network"].text())
 
     def test_orb_compacts_during_processing_and_expands_when_idle(self):
