@@ -578,6 +578,60 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertIn("Emergency Stop is active", stopped)
         self.assertIn("new approved actions are blocked", stopped)
 
+    def test_natural_language_gfg_schedule_requires_confirmation_and_saves_exact_time(self):
+        from unittest.mock import call
+        from PySide6.QtWidgets import QMessageBox
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        pool = Mock()
+        window.pool = pool
+        parsed = {"course": "Python DSA", "class_title": "Graph Traversal", "schedule": "2026-12-15T18:00:00+05:30"}
+        schedule = {"due_at": "2026-12-15T18:00:00+05:30", "local_display": "15 Dec 2026 6:00 PM", "timezone": "Asia/Kolkata"}
+        with patch("vice.pyside6_app.database.add_message"), \
+             patch("vice.pyside6_app.is_gfg_schedule_request", return_value=True), \
+             patch("vice.pyside6_app.parse_natural_gfg_schedule", return_value=parsed), \
+             patch("vice.pyside6_app.parse_schedule", return_value=schedule), \
+             patch("vice.pyside6_app.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
+             patch("vice.pyside6_app.schedule_gfg_class", return_value=91) as save_schedule:
+            window.prompt.setText("Schedule my GFG class for Graph Traversal")
+            window._send()
+        save_schedule.assert_called_once_with("Python DSA", "Graph Traversal", "2026-12-15T18:00:00+05:30")
+        pool.start.assert_not_called()
+        self.assertIn("GFG class schedule #91 saved", window._visible_messages[-1]["content"])
+        self.assertFalse(window.config.get("gfg_auto_join_enabled", False))
+        self.assertFalse(window.config.get("gfg_class_audio_opted_in", False))
+        self.assertFalse(window.busy)
+
+    def test_natural_language_gfg_schedule_does_not_save_when_confirmation_declined(self):
+        from PySide6.QtWidgets import QMessageBox
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.database.add_message"), \
+             patch("vice.pyside6_app.is_gfg_schedule_request", return_value=True), \
+             patch("vice.pyside6_app.parse_natural_gfg_schedule", return_value={
+                 "course": "Python DSA", "class_title": "Graph Traversal",
+                 "schedule": "2026-12-15T18:00:00+05:30",
+             }), \
+             patch("vice.pyside6_app.parse_schedule", return_value={
+                 "due_at": "2026-12-15T18:00:00+05:30",
+                 "local_display": "15 Dec 2026 6:00 PM", "timezone": "Asia/Kolkata",
+             }), \
+             patch("vice.pyside6_app.QMessageBox.question", return_value=QMessageBox.StandardButton.No), \
+             patch("vice.pyside6_app.schedule_gfg_class") as save_schedule:
+            window.prompt.setText("Schedule my GFG class")
+            window._send()
+        save_schedule.assert_not_called()
+        self.assertIn("was not saved", window._visible_messages[-1]["content"])
+        self.assertFalse(window.busy)
+
     def test_action_requests_are_routed_to_task_interpreter_worker(self):
         from types import SimpleNamespace
         client = type("Client", (), {
