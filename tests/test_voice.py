@@ -19,7 +19,7 @@ class VoiceReadinessTests(unittest.TestCase):
         import math
         frame = array(
             "h",
-            (int(12000 * math.sin(2 * math.pi * 4000 * index / 16000)) for index in range(480)),
+            (int(12000 * math.sin(2 * math.pi * 2000 * index / 16000)) for index in range(480)),
         )
         levels = voice_module._audio_spectrum_levels(frame)
         self.assertIsNotNone(levels)
