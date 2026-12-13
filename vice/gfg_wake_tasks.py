@@ -182,15 +182,23 @@ def gfg_wake_task_status(schedule_id):
 
 
 def enable_all_gfg_wake_tasks(schedules):
-    """Register all eligible schedules; roll back tasks created in this call on error."""
+    """Reconcile eligible tasks with current paths/times; roll back new tasks on error.
+
+    Existing tasks are replaced as well as missing tasks. This repairs stale
+    interpreter paths after VICE is moved or reinstalled and refreshes changed
+    trigger boundaries. Only tasks newly created in this call are removed if a
+    later registration fails; a previously registered task is never deleted
+    as part of rollback.
+    """
     _windows_only()
     created = []
     try:
         for item in schedules:
-            if item.get("enabled") and item.get("status") == "scheduled":
-                if gfg_wake_task_status(item["id"])["registered"]:
-                    continue
-                register_gfg_wake_task(item["id"], item["scheduled_start_utc"])
+            if not (item.get("enabled") and item.get("status") == "scheduled"):
+                continue
+            existed = gfg_wake_task_status(item["id"])["registered"]
+            register_gfg_wake_task(item["id"], item["scheduled_start_utc"])
+            if not existed:
                 created.append(item["id"])
     except Exception:
         for schedule_id in reversed(created):
