@@ -30,6 +30,12 @@ from .automation import add_reminder, list_reminders, cancel_reminder
 from .apps import discover_applications
 from .policy import PolicyBroker
 from .agent import execute_approved
+from .config import save_config_updates
+from .voice import listen_once, VoiceUnavailable, SpeechController, inspect_voice_setup
+from .voice_manager import VoiceManager
+from .wakeword import WakeWordListener
+from pathlib import Path
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -141,6 +147,7 @@ class _Signals(QObject):
     models = Signal(object)
     apps = Signal(object)
     result = Signal(object)
+    status = Signal(object)
 
 class _ChatTask(QRunnable):
     def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
@@ -224,6 +231,69 @@ class _ApprovedActionTask(QRunnable):
             self.signals.failed.emit(str(exc))
 
 
+class _VoiceCaptureTask(QRunnable):
+    """Run push-to-talk capture and local ASR away from the Qt event thread."""
+    def __init__(self, config, input_device, cancel_event):
+        super().__init__()
+        self.config = dict(config)
+        self.input_device = input_device
+        self.cancel_event = cancel_event
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            cfg = self.config
+            model_path = str(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+            if not Path(model_path).is_absolute():
+                model_path = str(Path(__file__).resolve().parent.parent / model_path)
+            text = listen_once(
+                model_path,
+                seconds=int(cfg.get("voice_capture_seconds", 30)),
+                engine=cfg.get("asr_engine", "auto"),
+                model_size=cfg.get("faster_whisper_model", "small"),
+                device=cfg.get("faster_whisper_device", "auto"),
+                compute_type=cfg.get("faster_whisper_compute_type", "int8_float16"),
+                language=cfg.get("asr_language", "auto"),
+                initial_prompt=cfg.get("asr_initial_prompt", ""),
+                input_device=self.input_device,
+                cancel_event=self.cancel_event,
+            )
+            self.signals.result.emit({"text": text})
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
+class _VoiceDeviceTask(QRunnable):
+    """Enumerate actual Windows/Core Audio capture endpoints off the UI thread."""
+    def __init__(self):
+        super().__init__()
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            import sounddevice as sd
+            from .voice import list_input_devices
+            self.signals.result.emit(list_input_devices(sd))
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
+class _VoiceProfileTask(QRunnable):
+    def __init__(self, manager):
+        super().__init__()
+        self.manager = manager
+        self.signals = _Signals()
+
+    @Slot()
+    def run(self):
+        try:
+            self.signals.result.emit(self.manager.catalogue())
+        except Exception as exc:
+            self.signals.failed.emit(str(exc))
+
+
 class ViceWindow(QMainWindow):
     """Polished PySide6 workspace backed by VICE's existing local services."""
 
@@ -242,6 +312,22 @@ class ViceWindow(QMainWindow):
         self._active_chat_task = None
         self._answer_parts: list[str] = []
         self._visible_messages: list[dict[str, str]] = []
+        self.voice_manager = VoiceManager(self.config.get("piper_models_dir"))
+        self.speech = SpeechController(
+            rate=self.config.get("voice_rate", 175),
+            volume=self.config.get("voice_volume", 1.0),
+            voice_id=self.config.get("voice_id", ""),
+            engine_mode=self.config.get("voice_engine", "auto"),
+            piper_voice_id=self.config.get("piper_voice_id", "en_US-amy-medium"),
+            piper_models_dir=self.voice_manager.voices_dir,
+            style=self.config.get("voice_style", "natural"),
+        )
+        self.wake_listener = None
+        self.wake_enabled = False
+        self._voice_capture_task = None
+        self._voice_capture_cancel = None
+        self._voice_dialog = None
+        self._voice_device_selector = self.config.get("voice_input_device", "default")
         self._build()
         self._refresh_models()
         self._refresh_conversations()
@@ -282,12 +368,14 @@ class ViceWindow(QMainWindow):
             button = QPushButton(label)
             button.setObjectName("Nav")
             button.setCheckable(True)
-            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "▤   Activity"})
+            button.setEnabled(label in {"◈   Workspace", "⌘   Applications", "◷   Reminders", "⌁   Voice & devices", "▤   Activity"})
             self.nav_buttons[label] = button
             if label == "⌘   Applications":
                 button.clicked.connect(self._open_applications)
             elif label == "◷   Reminders":
                 button.clicked.connect(self._open_reminders)
+            elif label == "⌁   Voice & devices":
+                button.clicked.connect(self._open_voice_devices)
             elif label == "▤   Activity":
                 button.clicked.connect(self._open_activity)
             side.addWidget(button)
@@ -397,7 +485,7 @@ class ViceWindow(QMainWindow):
         inspect.addWidget(self.core_card)
         self.db_card = self._info_card("CONVERSATION STORE", "SQLite • ready")
         inspect.addWidget(self.db_card)
-        self.voice_card = self._info_card("VOICE ENGINE", "Not connected in this UI slice")
+        self.voice_card = self._info_card("VOICE ENGINE", "Checking local voice services…")
         inspect.addWidget(self.voice_card)
         self.action_card = self._info_card("ACTION BROKER", "Approval gate available")
         inspect.addWidget(self.action_card)
@@ -907,6 +995,274 @@ class ViceWindow(QMainWindow):
         refresh()
         dialog.exec()
 
+    def _open_voice_devices(self):
+        """Manage real microphone, local ASR, wake-word and TTS services."""
+        if self._voice_dialog is not None and self._voice_dialog.isVisible():
+            self._voice_dialog.raise_()
+            self._voice_dialog.activateWindow()
+            return
+        dialog = QDialog(self)
+        self._voice_dialog = dialog
+        dialog.setWindowTitle("VICE — Voice & Devices")
+        dialog.resize(760, 620)
+        layout = QVBoxLayout(dialog)
+        heading = QLabel("VOICE CORE & AUDIO DEVICES")
+        heading.setObjectName("Title")
+        layout.addWidget(heading)
+        description = QLabel(
+            "VICE uses the selected Windows capture endpoint for push-to-talk and wake-word detection. "
+            "Audio capture starts only when you explicitly press Listen or enable the wake word."
+        )
+        description.setWordWrap(True)
+        description.setObjectName("Muted")
+        layout.addWidget(description)
+
+        device_row = QHBoxLayout()
+        device_row.addWidget(QLabel("INPUT DEVICE"))
+        devices = QComboBox()
+        devices.setMinimumWidth(420)
+        device_row.addWidget(devices, 1)
+        refresh_devices = QPushButton("Refresh")
+        device_row.addWidget(refresh_devices)
+        layout.addLayout(device_row)
+
+        engine_row = QHBoxLayout()
+        engine_row.addWidget(QLabel("ASR ENGINE"))
+        engine = QComboBox()
+        engine.addItems(["auto", "qwen3-asr", "faster-whisper", "parakeet"])
+        engine.setCurrentText(str(self.config.get("asr_engine", "auto")))
+        engine_row.addWidget(engine)
+        engine_row.addWidget(QLabel("LANGUAGE"))
+        language = QComboBox()
+        language.addItems(["auto", "en", "hi", "mr", "ta", "te", "ml"])
+        language.setCurrentText(str(self.config.get("asr_language", "auto")))
+        engine_row.addWidget(language)
+        layout.addLayout(engine_row)
+
+        profile_row = QHBoxLayout()
+        profile_row.addWidget(QLabel("SPEAKING VOICE"))
+        profile = QComboBox()
+        profile.setMinimumWidth(420)
+        profile_row.addWidget(profile, 1)
+        layout.addLayout(profile_row)
+
+        voice_status = QLabel("Loading microphone and voice profiles…")
+        voice_status.setWordWrap(True)
+        voice_status.setObjectName("Muted")
+        layout.addWidget(voice_status)
+
+        controls = QHBoxLayout()
+        listen = QPushButton("Push to talk")
+        listen.setObjectName("Primary")
+        wake = QPushButton("Enable wake word")
+        speak = QPushButton("Speak latest answer")
+        stop_speech = QPushButton("Stop speech")
+        controls.addWidget(listen)
+        controls.addWidget(wake)
+        controls.addWidget(speak)
+        controls.addWidget(stop_speech)
+        layout.addLayout(controls)
+
+        save = QPushButton("Save voice settings")
+        save.setObjectName("Primary")
+        close = QPushButton("Close")
+        footer = QHBoxLayout()
+        footer.addWidget(save)
+        footer.addStretch(1)
+        footer.addWidget(close)
+        layout.addLayout(footer)
+
+        def set_status(message):
+            voice_status.setText(str(message))
+            self.voice_card.value_label.setText(str(message)[:120])
+
+        def add_devices(found):
+            devices.blockSignals(True)
+            devices.clear()
+            for item in found:
+                devices.addItem(item.get("label", item.get("name", "Audio input")),
+                                item.get("selector", item.get("index")))
+            if devices.count() == 0:
+                devices.addItem("No compatible Windows WASAPI input found", "default")
+            selected = self._voice_device_selector
+            index = devices.findData(selected)
+            if index < 0:
+                index = 0
+            devices.setCurrentIndex(index)
+            devices.blockSignals(False)
+            set_status(f"{len(found)} compatible input endpoint(s) found." if found else
+                       "No compatible input endpoint found. Check Windows microphone privacy and audio drivers.")
+
+        def refresh_input_devices():
+            refresh_devices.setEnabled(False)
+            set_status("Enumerating Windows Core Audio / WASAPI input devices…")
+            task = _VoiceDeviceTask()
+            task.signals.result.connect(lambda found: (add_devices(found), refresh_devices.setEnabled(True)))
+            task.signals.failed.connect(lambda message: (set_status(f"Device discovery failed: {message}"), refresh_devices.setEnabled(True)))
+            self.pool.start(task)
+
+        def load_profiles():
+            task = _VoiceProfileTask(self.voice_manager)
+            def loaded(items):
+                profile.clear()
+                for item in items:
+                    state = "installed" if item.get("installed") else "not installed"
+                    if item.get("engine") == "windows" or item.get("runtime_available"):
+                        profile.addItem(f"{item.get('display_name')} · {state}", item.get("id"))
+                wanted = self.config.get("voice_id", "")
+                piper = self.config.get("piper_voice_id", "")
+                target = f"windows:{wanted}" if wanted else f"piper:{piper}"
+                index = profile.findData(target)
+                if index >= 0:
+                    profile.setCurrentIndex(index)
+                if profile.count() == 0:
+                    profile.addItem("No available local voices", "")
+                set_status(f"Voice profiles loaded: {profile.count()}.")
+            task.signals.result.connect(loaded)
+            task.signals.failed.connect(lambda message: set_status(f"Voice discovery failed: {message}"))
+            self.pool.start(task)
+
+        def start_listening():
+            if self._voice_capture_task is not None:
+                return
+            if self.wake_listener is not None and self.wake_listener.is_alive:
+                self.wake_listener.stop()
+                self.wake_enabled = False
+            self._voice_capture_cancel = threading.Event()
+            task = _VoiceCaptureTask(self.config, devices.currentData(), self._voice_capture_cancel)
+            self._voice_capture_task = task
+            listen.setEnabled(False)
+            wake.setEnabled(False)
+            set_status("Listening on the selected microphone. Speak now…")
+            task.signals.result.connect(lambda result: finish_listening(result.get("text", "")))
+            task.signals.failed.connect(lambda message: finish_listening("", message))
+            self.pool.start(task)
+
+        def finish_listening(text, error=""):
+            self._voice_capture_task = None
+            self._voice_capture_cancel = None
+            listen.setEnabled(True)
+            wake.setEnabled(True)
+            if error:
+                set_status(f"Speech capture failed: {error}")
+                return
+            if text:
+                self.prompt.setText(text)
+                self.prompt.setFocus()
+                set_status("Speech recognized. Review the text, then press Send.")
+            else:
+                set_status("No recognizable speech was captured.")
+
+        def toggle_wake():
+            if self.wake_listener is not None and self.wake_listener.is_alive:
+                self.wake_listener.stop()
+                self.wake_enabled = False
+                wake.setText("Enable wake word")
+                set_status("Wake-word listener stopping; waiting for microphone release…")
+                return
+            try:
+                cfg_model = Path(self.config.get("wake_word_model_path") or
+                    (Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ViceAI" / "models" /
+                     "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"))
+                if not cfg_model.is_absolute():
+                    cfg_model = Path(__file__).resolve().parent.parent / cfg_model
+                legacy_model = Path(self.config.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+                if not legacy_model.is_absolute():
+                    legacy_model = Path(__file__).resolve().parent.parent / legacy_model
+                listener = WakeWordListener(
+                    str(legacy_model), "vice",
+                    input_device=devices.currentData(),
+                    keyword_model_path=str(cfg_model),
+                )
+                listener.start(
+                    lambda: self._wake_events.status.emit({"event": "wake"}),
+                    on_error=lambda message: self._wake_events.failed.emit(message),
+                    on_ready=lambda: self._wake_events.status.emit({"event": "ready"}),
+                    on_reconnecting=lambda message: self._wake_events.status.emit({"event": "reconnecting", "message": message}),
+                    on_status=lambda snapshot: self._wake_events.status.emit({"event": "status", "snapshot": snapshot}),
+                )
+                self.wake_listener = listener
+                self.wake_enabled = True
+                wake.setText("Stop wake word")
+                set_status("Wake-word service starting; waiting for healthy microphone capture…")
+            except Exception as exc:
+                set_status(f"Wake-word startup failed: {exc}")
+
+        def wake_event(payload):
+            event = payload.get("event")
+            if event == "ready":
+                set_status("Wake-word detector active. Say “VICE” or “Hey VICE”.")
+            elif event == "reconnecting":
+                set_status(f"Wake-word microphone reconnecting: {payload.get('message')}")
+            elif event == "status":
+                snap = payload.get("snapshot", {})
+                if snap.get("state") == "LISTENING":
+                    set_status(f"Wake-word listening · {snap.get('input_device')} · {snap.get('audio_frames', 0)} audio frames")
+            elif event == "wake":
+                set_status("Wake phrase detected. Starting speech capture…")
+                start_listening()
+
+        self._wake_events = _Signals()
+        self._wake_events.status.connect(wake_event)
+        self._wake_events.failed.connect(lambda message: (set_status(f"Wake-word error: {message}"),
+            setattr(self, "wake_enabled", False), wake.setText("Enable wake word")))
+
+        def speak_latest():
+            answer = next((item.get("content", "") for item in reversed(self._visible_messages)
+                           if item.get("role") == "assistant" and item.get("content")), "")
+            if not answer:
+                set_status("There is no VICE response to speak yet.")
+                return
+            try:
+                self.speech.speak(answer[:4000])
+                set_status("Speaking through the configured local TTS engine…")
+            except Exception as exc:
+                set_status(f"Speech output failed: {exc}")
+
+        def save_settings():
+            selected = profile.currentData()
+            updates = {
+                "voice_input_device": devices.currentData() or "default",
+                "asr_engine": engine.currentText(),
+                "asr_language": language.currentText(),
+            }
+            if selected and str(selected).startswith("windows:"):
+                updates.update({"voice_engine": "windows", "voice_id": str(selected).split(":", 1)[1],
+                                "piper_voice_id": ""})
+            elif selected and str(selected).startswith("piper:"):
+                model_id = str(selected).split(":", 1)[1]
+                if not self.voice_manager.is_piper_voice_installed(model_id):
+                    QMessageBox.warning(dialog, "Voice not installed", "Install the selected Piper voice before using it.")
+                    return
+                updates.update({"voice_engine": "auto", "voice_id": "", "piper_voice_id": model_id})
+            try:
+                self.config.update(save_config_updates(updates))
+                self._voice_device_selector = updates["voice_input_device"]
+                self.speech.update_settings(
+                    rate=self.config.get("voice_rate", 175),
+                    volume=self.config.get("voice_volume", 1.0),
+                    voice_id=self.config.get("voice_id", ""),
+                    engine_mode=self.config.get("voice_engine", "auto"),
+                    piper_voice_id=self.config.get("piper_voice_id", "en_US-amy-medium"),
+                    piper_models_dir=self.voice_manager.voices_dir,
+                    style=self.config.get("voice_style", "natural"),
+                )
+                set_status("Voice settings saved. Changes apply to the next capture or speech request.")
+            except Exception as exc:
+                QMessageBox.warning(dialog, "Settings not saved", str(exc))
+
+        listen.clicked.connect(start_listening)
+        wake.clicked.connect(toggle_wake)
+        speak.clicked.connect(speak_latest)
+        stop_speech.clicked.connect(self.speech.stop)
+        refresh_devices.clicked.connect(refresh_input_devices)
+        save.clicked.connect(save_settings)
+        close.clicked.connect(dialog.accept)
+        dialog.finished.connect(lambda _result: setattr(self, "_voice_dialog", None))
+        refresh_input_devices()
+        load_profiles()
+        dialog.exec()
+
     def _open_activity(self):
         """Show the existing local audit log without inventing activity."""
         from .database import list_audit_events
@@ -946,6 +1302,16 @@ class ViceWindow(QMainWindow):
         dialog.exec()
 
     def closeEvent(self, event):
+        if self.wake_listener is not None:
+            try:
+                self.wake_listener.stop()
+            except Exception:
+                logger.exception("Could not stop wake-word listener during shutdown")
+        if self.speech is not None:
+            try:
+                self.speech.shutdown()
+            except Exception:
+                logger.exception("Could not stop local speech engine during shutdown")
         task = self._active_chat_task
         if task is not None:
             try:
