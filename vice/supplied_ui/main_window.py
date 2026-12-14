@@ -3575,10 +3575,9 @@ class ViceMainWindow(QMainWindow):
 
 
     def closeEvent(self, event):
-        # Stop every microphone owner, including chat dictation, before closing
-        # the Qt window. Each service is isolated so one cleanup error cannot
-        # skip the remaining privacy-sensitive shutdown steps.
-        self.broker.emergency_stop()
+        # Stop foreground approvals on exit without revoking the user's
+        # separately opted-in scheduled GFG attendance configuration.
+        self.broker.shutdown()
         self.mic_analyzer.stop()
         for worker_name in ("speech_worker", "chat_speech_worker"):
             worker = getattr(self, worker_name, None)
