@@ -2053,7 +2053,13 @@ class ViceMainWindow(QMainWindow):
         self.gfg_status_lbl.setText(f"GFG: {operation.replace('_', ' ').title()}…")
         for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
             button.setEnabled(False)
-        self.gfg_worker.submit(request_id, operation, **kwargs)
+        try:
+            self.gfg_worker.submit(request_id, operation, **kwargs)
+        except Exception as exc:
+            self._gfg_pending.pop(request_id, None)
+            for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
+                button.setEnabled(True)
+            self.gfg_status_lbl.setText(f"GFG request blocked: {exc}")
 
     def _on_gfg_worker_completed(self, request_id, result):
         operation = self._gfg_pending.pop(str(request_id), "")
@@ -3371,6 +3377,15 @@ class ViceMainWindow(QMainWindow):
         self.broker.emergency_stop()
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.emergency_stop()
+        for worker_name in ("document_worker", "gfg_worker"):
+            worker = getattr(self, worker_name, None)
+            if worker is not None:
+                try:
+                    worker.emergency_stop()
+                except Exception as exc:
+                    self.statusBar().showMessage(
+                        f"Could not pause {worker_name.replace('_', ' ')}: {exc}", 8000
+                    )
         self.tts.stop()
         self.mic_analyzer.stop()
         self._stop_capture_worker(self.speech_worker)
@@ -3394,6 +3409,15 @@ class ViceMainWindow(QMainWindow):
         self.broker.resume()
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.resume_actions()
+        for worker_name in ("document_worker", "gfg_worker"):
+            worker = getattr(self, worker_name, None)
+            if worker is not None:
+                try:
+                    worker.resume_actions()
+                except Exception as exc:
+                    self.statusBar().showMessage(
+                        f"Could not resume {worker_name.replace('_', ' ')}: {exc}", 8000
+                    )
         self.stop_btn.setText("Emergency Stop")
         self.stop_btn.setEnabled(True)
         self.resume_btn.setEnabled(False)
