@@ -94,6 +94,19 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.tts.shutdown()', close)
         self.assertIn('self.broker.emergency_stop()', close)
 
+    def test_settings_exposes_real_local_diagnostics_and_report_copy(self):
+        settings = self.source.split("    def _build_settings_page(self):", 1)[1].split(
+            "    def _build_tools_page(self):", 1
+        )[0]
+        self.assertIn("from vice.diagnostics import run_diagnostics, format_diagnostics", self.source)
+        self.assertIn("Diagnostics & Runtime Health", settings)
+        self.assertIn("self.diagnostics_run_btn.clicked.connect(self._run_local_diagnostics)", settings)
+        self.assertIn("results = run_diagnostics()", settings)
+        self.assertIn("report = format_diagnostics(results)", settings)
+        self.assertIn("def _copy_diagnostics_report(self):", self.source)
+        self.assertIn("QApplication.clipboard().setText(report)", self.source)
+        self.assertIn("No report was uploaded.", settings)
+
     def test_gfg_ui_exposes_runner_generated_markdown_and_pdf_exports(self):
         self.assertIn('def _gfg_exports_directory():', self.source)
         self.assertIn('return root / "GFG Notes"', self.source)
