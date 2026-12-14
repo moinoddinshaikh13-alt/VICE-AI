@@ -1735,6 +1735,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
             self._sync_browser_controls(self._browser_status)
+            self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
             self._browser_proposal = None
             self.browser_proposal_lbl.setText("No pending browser action. Propose the action again if needed.")
             self.browser_approve_btn.setEnabled(False)
