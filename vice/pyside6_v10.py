@@ -17,7 +17,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIco
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QProgressBar, QSlider, QStackedWidget, QTextBrowser, QVBoxLayout, QWidget,
+    QProgressBar, QSlider, QStackedWidget, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from .pyside6_app import (
@@ -566,8 +566,54 @@ class ViceV10Window(ViceWindow):
         )
         self.profile_identity.setWordWrap(True)
         layout.addWidget(self.profile_identity)
+
+        profile_card = QFrame()
+        profile_card.setObjectName("V10Card")
+        profile_form = QVBoxLayout(profile_card)
+        profile_form.setContentsMargins(18, 18, 18, 18)
+        profile_form.setSpacing(8)
+        profile_heading = QLabel("Local profile")
+        profile_heading.setObjectName("V10Title")
+        profile_form.addWidget(profile_heading)
+        self.profile_name_edit = QLineEdit(str(self.config.get("profile_name", "")))
+        self.profile_name_edit.setPlaceholderText("Display name")
+        self.profile_email_edit = QLineEdit(str(self.config.get("profile_email", "")))
+        self.profile_email_edit.setPlaceholderText("Email (optional)")
+        self.profile_role_edit = QLineEdit(str(self.config.get("profile_role", "Desktop Operator")))
+        self.profile_role_edit.setPlaceholderText("Role")
+        self.profile_workspace_edit = QLineEdit(str(self.config.get("profile_workspace", "VICE Local Station")))
+        self.profile_workspace_edit.setPlaceholderText("Workspace name")
+        for label, field in (
+            ("Display name", self.profile_name_edit),
+            ("Email", self.profile_email_edit),
+            ("Role", self.profile_role_edit),
+            ("Workspace", self.profile_workspace_edit),
+        ):
+            profile_form.addWidget(QLabel(label))
+            profile_form.addWidget(field)
+        self.profile_save_status = QLabel("Profile details stay on this device.")
+        self.profile_save_status.setObjectName("V10Muted")
+        profile_form.addWidget(self.profile_save_status)
+        profile_save = QPushButton("Save profile")
+        profile_save.setObjectName("V10Primary")
+        profile_save.clicked.connect(self._save_v10_profile)
+        profile_form.addWidget(profile_save)
+        layout.addWidget(profile_card)
         layout.addStretch(1)
         return page
+
+    def _save_v10_profile(self):
+        updates = {
+            "profile_name": self.profile_name_edit.text().strip(),
+            "profile_email": self.profile_email_edit.text().strip(),
+            "profile_role": self.profile_role_edit.text().strip() or "Desktop Operator",
+            "profile_workspace": self.profile_workspace_edit.text().strip() or "VICE Local Station",
+        }
+        try:
+            self.config.update(save_config_updates(updates))
+            self.profile_save_status.setText("Profile saved to VICE's local configuration.")
+        except Exception as exc:
+            self.profile_save_status.setText(f"Profile was not saved: {exc}")
 
     def _build_personalization_page(self):
         page = QWidget()
@@ -619,6 +665,17 @@ class ViceV10Window(ViceWindow):
         self.personal_voice_volume.valueChanged.connect(
             lambda value: self.personal_voice_volume_label.setText(str(value) + "%")
         )
+        self.auto_speak_responses = QCheckBox("Speak VICE responses aloud in the Voice workspace")
+        self.auto_speak_responses.setChecked(bool(self.config.get("auto_speak_responses", True)))
+        layout.addWidget(self.auto_speak_responses)
+        layout.addWidget(QLabel("CUSTOM INSTRUCTIONS"))
+        self.custom_instructions_edit = QTextEdit()
+        self.custom_instructions_edit.setPlaceholderText(
+            "Tell VICE how you want it to respond. These instructions are added to your local chat system prompt."
+        )
+        self.custom_instructions_edit.setMaximumHeight(130)
+        self.custom_instructions_edit.setPlainText(str(self.config.get("custom_instructions", "")))
+        layout.addWidget(self.custom_instructions_edit)
         self.personalization_status = QLabel("Changes are saved only when you press Save preferences.")
         self.personalization_status.setObjectName("V10Muted")
         layout.addWidget(self.personalization_status)
@@ -635,6 +692,8 @@ class ViceV10Window(ViceWindow):
             "voice_style": self.personal_voice_style.currentText(),
             "voice_rate": self.personal_voice_rate.value(),
             "voice_volume": self.personal_voice_volume.value() / 100.0,
+            "auto_speak_responses": self.auto_speak_responses.isChecked(),
+            "custom_instructions": self.custom_instructions_edit.toPlainText().strip(),
         }
         try:
             self.config.update(save_config_updates(updates))
@@ -1329,15 +1388,28 @@ class ViceV10Window(ViceWindow):
         }
         style = str(self.config.get("response_style", "natural")).lower()
         instruction = styles.get(style, styles["natural"])
-        self.config["system_prompt"] = (
-            f"{original_prompt}\n\nUser response-style preference: {instruction}"
-        )
+        custom = str(self.config.get("custom_instructions", "")).strip()
+        additions = f"User response-style preference: {instruction}"
+        if custom:
+            additions += f"\n\nUser custom instructions (follow when compatible with safety and system requirements):\n{custom}"
+        self.config["system_prompt"] = f"{original_prompt}\n\n{additions}"
         try:
             super()._start_chat_generation(text)
         finally:
             # The worker captures its system prompt before returning; do not
             # mutate the persisted base system prompt in memory.
             self.config["system_prompt"] = original_prompt
+
+    def _on_finished(self, answer):
+        super()._on_finished(answer)
+        if (
+            self._active_workspace == "voice"
+            and bool(self.config.get("auto_speak_responses", True))
+        ):
+            try:
+                self.speech.speak(str(answer or "")[:4000])
+            except Exception:
+                logger.exception("Could not queue the configured spoken response")
 
     def _on_system_metrics(self, snapshot):
         self._metrics_task_active = False
