@@ -291,6 +291,7 @@ class WindowsActionBroker:
 
     def emergency_stop(self):
         self._policy.stop()
+        self._task_step_kinds.clear()
         try:
             # GFG attendance runs in a separate Windows scheduled process.
             # Revoke its persisted consent so a scheduled runner cannot join
@@ -314,6 +315,7 @@ class WindowsActionBroker:
     def shutdown(self):
         """Stop foreground approvals on exit without revoking scheduled GFG consent."""
         self._policy.stop()
+        self._task_step_kinds.clear()
 
 
     def discover_apps(self):
