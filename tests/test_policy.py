@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from vice.policy import PolicyBroker
+from vice.policy import PolicyBroker, MAX_TEXT_CHARS
 from vice.permission_policy import CONFIRMATION_REQUIRED, confirmation_reason
 from vice.planner import TaskPlanner
 from vice.agent import execute_approved
@@ -54,6 +54,15 @@ class PolicyTests(unittest.TestCase):
                 reason = confirmation_reason(operation)
                 self.assertTrue(reason)
                 self.assertNotEqual(reason, "This action needs an additional safety check.")
+
+    def test_document_extraction_limit_is_reported_not_silently_hidden(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.txt"
+            path.write_text("A" * (MAX_TEXT_CHARS + 500), encoding="utf-8")
+            extracted = extract_document_text(str(path), include_anchors=True)
+        self.assertLessEqual(len(extracted), MAX_TEXT_CHARS)
+        self.assertIn("[VICE: SOURCE EXTRACTION TRUNCATED", extracted)
+        self.assertIn("Remaining content was not included", extracted)
 
     def test_media_key_proposals_are_allowlisted_and_one_use(self):
         proposal = self.broker.propose_media_key("play_pause")
