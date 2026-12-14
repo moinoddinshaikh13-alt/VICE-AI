@@ -1407,6 +1407,7 @@ class ViceMainWindow(QMainWindow):
 
         persistence_row = QHBoxLayout()
         self._browser_persistent = False
+        self._browser_status = {}
         self.browser_persistence_chk = QCheckBox(
             "Remember website sign-ins in VICE's isolated browser profile (opt-in)"
         )
@@ -1607,6 +1608,8 @@ class ViceMainWindow(QMainWindow):
         self._submit_browser("propose_clear_profile")
 
     def _sync_browser_controls(self, status):
+        status = dict(status or {})
+        self._browser_status = status
         self._browser_persistent = bool(status.get("persistent"))
         self.browser_persistence_chk.blockSignals(True)
         self.browser_persistence_chk.setChecked(self._browser_persistent)
@@ -1731,7 +1734,7 @@ class ViceMainWindow(QMainWindow):
         operation = self._browser_requests.pop(request_id, "")
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
-            self._sync_browser_controls(self.browser_worker._service.status() if self.browser_worker._service else {})
+            self._sync_browser_controls(self._browser_status)
             self._browser_proposal = None
             self.browser_proposal_lbl.setText("No pending browser action. Propose the action again if needed.")
             self.browser_approve_btn.setEnabled(False)
