@@ -106,6 +106,12 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.tts.shutdown()', close)
         self.assertIn('self.broker.emergency_stop()', close)
 
+    def test_emergency_stop_covers_document_and_gfg_workers(self):
+        source = self.read("vice/supplied_ui/main_window.py")
+        self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
+        self.assertIn("worker.emergency_stop()", source)
+        self.assertIn("worker.resume_actions()", source)
+
     def test_reminders_page_has_a_foreground_due_delivery_loop(self):
         source = self.read("vice/supplied_ui/main_window.py")
         self.assertIn("self.reminder_timer.timeout.connect(self._poll_due_reminders)", source)
