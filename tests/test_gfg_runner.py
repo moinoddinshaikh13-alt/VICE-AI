@@ -344,11 +344,11 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         companion = FakeCompanion()
         disabled = dict(self.config, gfg_auto_join_enabled=False)
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
-             patch("vice.gfg_runner.set_gfg_schedule_state"), \
-             patch("vice.config.load_config", return_value=disabled):
+             patch("vice.gfg_runner.set_gfg_schedule_state"):
             result = run_scheduled_class(
                 4, config=self.config, browser_companion=companion,
                 workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+                config_loader=lambda: disabled,
             )
         self.assertEqual(result["state"], "NEEDS_USER_ACTION")
         self.assertIn("before Join", result["message"])
@@ -361,11 +361,11 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         disabled = dict(self.config, gfg_auto_join_enabled=False)
         with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
              patch("vice.gfg_runner.set_gfg_schedule_state"), \
-             patch("vice.gfg_runner.GFGLectureAudioSession", FakeLectureSession), \
-             patch("vice.config.load_config", return_value=disabled):
+             patch("vice.gfg_runner.GFGLectureAudioSession", FakeLectureSession):
             result = run_scheduled_class(
                 4, config=self.config, browser_companion=companion,
                 workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+                config_loader=lambda: disabled,
             )
         self.assertEqual(result["state"], "NEEDS_USER_ACTION")
         self.assertIn("disabled by VICE Emergency Stop", result["message"])
