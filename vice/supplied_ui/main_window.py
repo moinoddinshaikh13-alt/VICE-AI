@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
 
 from .neural_orb import NeuralOrbWidget
 from .vice_backend import (
-    CHATS_FILE, REMINDERS_FILE, SETTINGS_FILE, GAMES_FILE, LocalStore,
+    CHATS_FILE, SETTINGS_FILE, GAMES_FILE, LocalStore,
     OllamaManager, SystemVitalsMonitor, WindowsActionBroker,
     load_chats, create_chat, rename_chat, delete_chat,
     append_chat_message, create_reminder, get_reminders,
@@ -3256,7 +3256,7 @@ class ViceMainWindow(QMainWindow):
         append_chat_message(chat_obj["id"], "assistant", reply)
         chat_obj["messages"].append({"role": "assistant", "content": reply})
         if action_note == "Reminder saved":
-            self.reminders = LocalStore.load(REMINDERS_FILE, [])
+            self.reminders = get_reminders()
             self._render_reminders()
         if self.active_chat_id == chat_obj["id"]:
             self._load_active_chat()
@@ -3581,7 +3581,7 @@ class ViceMainWindow(QMainWindow):
         if not due_at:
             raise ValueError("A reminder needs an explicit time. Use 'remind me in 20 minutes to …' or enter a date/time on the Reminders page.")
         create_reminder(title, due_at)
-        self.reminders = LocalStore.load(REMINDERS_FILE, [])
+        self.reminders = get_reminders()
         self._render_reminders()
 
     def _add_reminder_from_input(self):
@@ -3632,7 +3632,7 @@ class ViceMainWindow(QMainWindow):
                 QApplication.beep()
                 delivered = True
             if delivered:
-                self.reminders = LocalStore.load(REMINDERS_FILE, [])
+                self.reminders = get_reminders()
                 self._render_reminders()
         except Exception as exc:
             self.statusBar().showMessage(
@@ -3647,7 +3647,7 @@ class ViceMainWindow(QMainWindow):
         reminder_id = item.data(Qt.ItemDataRole.UserRole)
         from .vice_backend import delete_reminder_by_id
         if delete_reminder_by_id(reminder_id):
-            self.reminders = LocalStore.load(REMINDERS_FILE, [])
+            self.reminders = get_reminders()
             self._render_reminders()
         else:
             QMessageBox.information(self, "Reminder unchanged", "Only a pending reminder can be cancelled.")
