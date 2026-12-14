@@ -3000,6 +3000,14 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "switch_model":
             if self._model_switch_pending:
                 self._model_switch_pending = False
+                self.think_mode = False
+                self.response_mode = "auto"
+                self.think_btn.setChecked(False)
+                self.model_combo.blockSignals(True)
+                index = self.model_combo.findText(self.ollama.active_model)
+                if index >= 0:
+                    self.model_combo.setCurrentIndex(index)
+                self.model_combo.blockSignals(False)
                 controls_enabled = not self._model_discovery_pending and not (self.active_inference and self.active_inference.isRunning())
                 self.model_combo.setEnabled(controls_enabled)
                 self.model_refresh_btn.setEnabled(controls_enabled)
