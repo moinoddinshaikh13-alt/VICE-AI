@@ -125,7 +125,7 @@ if "%VICE_INSTALL_ONLY%"=="1" (
 )
 ".venv\Scripts\python.exe" setup_model.py
 if errorlevel 1 echo Model setup did not complete. You can retry it later with setup_model.bat.
-".venv\Scripts\python.exe" -m vice.supplied_ui.main
+".venv\Scripts\python.exe" launch_vice.py
 if errorlevel 1 pause
 endlocal
 exit /b 0
