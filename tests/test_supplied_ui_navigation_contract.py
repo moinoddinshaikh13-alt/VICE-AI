@@ -149,6 +149,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
     def test_blocking_utility_tasks_are_dispatched_to_background_workers(self):
         source = self.source
         self.assertIn("SystemVitalsWorker(self.vitals_monitor", source)
+        self.assertIn("self.vitals_worker.failed.connect(self._on_vitals_failed)", source)
+        self.assertEqual(source.count("def _run_local_diagnostics(self):"), 1)
         self.assertNotIn("self.vitals_monitor.sample()", source)
         self.assertIn('self._start_background_job("models"', source)
         self.assertIn('self._start_background_job("apps"', source)
