@@ -1,3 +1,21 @@
+# Changelog — 15 December 2026 (CI run #277)
+
+## VICE v10 UI — background responsiveness and workspace reliability
+
+- Validated commit `40909bf717d464a497b3aab7d02a7dbf1b032f78`; [CI #277](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047) passed 341 targeted and 1,092 full repository tests, compile/import checks and packaging.
+- System vitals now sample in `SystemVitalsWorker`; app inventory, model discovery/switching and diagnostics use `FunctionWorker` and Qt signal delivery.
+- Model discovery and switching are serialized; chat/voice requests are preserved while switching; stale worker signals are ignored; worker cleanup and bounded shutdown are explicit.
+- Removed the obsolete synchronous diagnostics implementation and added regression coverage against reintroducing it.
+- Browser: approval-gated history, opt-in persistence and explicit profile deletion. Documents: bounded multi-part analysis, cancellation and extraction-coverage warnings.
+- Voice/media: shared Chat/Voice preference routing, live TTS reload and allowlisted PolicyBroker-controlled Windows media keys.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047/artifacts/16824732371), 959,003 bytes, SHA-256 `a00316909dfaf1489eed6711b83e09f46348287f89a7d23ece7e7954396c4487`.
+
+### Remaining acceptance
+
+G21–G24 are partially addressed; app/diagnostics progress and cooperative cancellation, cache-age/latency telemetry, full global stop unification, browser SSRF/DNS review, GFG target-device acceptance, actual Windows media playback, Ollama/TTS performance and full feature parity remain open.
+
+---
+
 # Changelog — latest verified checkpoint (15 December 2026)
 
 ## VICE v10 supplied UI — browser/document reliability follow-up
