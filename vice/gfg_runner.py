@@ -385,6 +385,12 @@ def run_scheduled_class(
                     notify,
                 )
 
+            if not load_config().get("gfg_auto_join_enabled", False):
+                return _needs_user_action(
+                    schedule_id, workflow,
+                    "Automatic GFG attendance was disabled by VICE Emergency Stop before Join. No Join action was attempted.",
+                    notify,
+                )
             workflow.transition("JOINING", "Using the dedicated one-use GFG Join operation after privacy verification.")
             joined = companion.join_scheduled_class(schedule["class_title"])
             if not isinstance(joined, dict) or joined.get("clicked") is not True:
@@ -497,6 +503,15 @@ def run_scheduled_class(
         missing_room_checks = 0
 
         while monotonic() - session_started < max_minutes * 60:
+            if not load_config().get("gfg_auto_join_enabled", False):
+                if lecture.capture is not None:
+                    lecture.stop_capture()
+                    lecture.capture = None
+                return _needs_user_action(
+                    schedule_id, workflow,
+                    "Automatic GFG attendance was disabled by VICE Emergency Stop. Lecture capture and attendance monitoring were stopped; inspect the session before retrying.",
+                    notify,
+                )
             if lecture.capture is not None:
                 lecture.process_next(timeout=1.0)
                 if lecture.capture_error and not audio_failure_notified:
