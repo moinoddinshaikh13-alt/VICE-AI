@@ -52,6 +52,9 @@ from .gfg_ui_service import GFGTaskWorker
 from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
+from vice.config import load_config
+from vice.automation import due_reminders, due_recurring_reminders
+from vice.windows_notifications import show_windows_toast
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
     "Liquid Obsidian": {
@@ -575,6 +578,16 @@ class ViceMainWindow(QMainWindow):
         self.vitals_timer.timeout.connect(self._update_vitals)
         self.vitals_timer.start(2000)
         self._update_vitals()
+
+        # Reminders are delivered by the foreground VICE process, not merely
+        # saved in the Reminders workspace.
+        self.reminder_notifications_enabled = bool(
+            load_config().get("windows_notifications_enabled", False)
+        )
+        self.reminder_timer = QTimer(self)
+        self.reminder_timer.timeout.connect(self._poll_due_reminders)
+        self.reminder_timer.start(10000)
+        self._poll_due_reminders()
 
     def _save_settings(self):
         payload = {
@@ -3445,6 +3458,37 @@ class ViceMainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
             self.rem_list.addItem(item)
 
+    def _poll_due_reminders(self):
+        """Claim and deliver due one-time and recurring reminders on the UI thread."""
+        delivered = False
+        try:
+            for item in due_reminders():
+                content = str(item.get("content") or item.get("title") or "Reminder")
+                self.statusBar().showMessage(f"Reminder due: {content}", 15000)
+                if self.reminder_notifications_enabled:
+                    show_windows_toast("VICE reminder", content)
+                QApplication.beep()
+                delivered = True
+            for item in due_recurring_reminders():
+                content = str(item.get("content") or item.get("title") or "Recurring reminder")
+                next_due = str(item.get("next_due_at") or "")
+                self.statusBar().showMessage(
+                    f"Recurring reminder due: {content}" +
+                    (f" · next: {next_due}" if next_due else ""),
+                    15000,
+                )
+                if self.reminder_notifications_enabled:
+                    show_windows_toast("VICE recurring reminder", content)
+                QApplication.beep()
+                delivered = True
+            if delivered:
+                self.reminders = LocalStore.load(REMINDERS_FILE, [])
+                self._render_reminders()
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Reminder delivery error: {type(exc).__name__}: {exc}", 10000
+            )
+
     def _delete_selected_reminder(self):
         item = self.rem_list.currentItem()
         if item is None:
@@ -3509,5 +3553,8 @@ class ViceMainWindow(QMainWindow):
             except Exception:
                 pass
 
+        reminder_timer = getattr(self, "reminder_timer", None)
+        if reminder_timer is not None:
+            reminder_timer.stop()
         super().closeEvent(event)
 
