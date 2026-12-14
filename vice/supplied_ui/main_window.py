@@ -1786,9 +1786,19 @@ class ViceMainWindow(QMainWindow):
             self.document_approve_btn.setEnabled(False)
             self.document_reject_btn.setEnabled(False)
             self.document_source_preview.setPlainText(result.get("preview", ""))
+            preview_note = (
+                " The preview shows only the first 6,000 characters."
+                if result.get("preview_truncated") else ""
+            )
+            coverage_warning = (
+                " WARNING: source extraction reached a safety limit; analysis and exports cover "
+                "only the extracted portion."
+                if result.get("source_truncated") else ""
+            )
             self.document_status_lbl.setText(
                 f"Extracted {result.get('characters')} characters from {result.get('name')}. "
                 "Source anchors are retained; ask VICE to analyze the document."
+                f"{preview_note}{coverage_warning}"
             )
             self.document_analyze_btn.setEnabled(True)
         elif operation == "reject_read":
@@ -1804,8 +1814,12 @@ class ViceMainWindow(QMainWindow):
                 f" Analyzed {characters:,} source characters across {segments} segments."
                 if characters else ""
             )
+            coverage_warning = (
+                " WARNING: source extraction was truncated; results and exports cover only the extracted portion."
+                if result.get("source_truncated") else ""
+            )
             self.document_status_lbl.setText(
-                f"Analysis completed for {result.get('source_name')}.{coverage}{suffix}"
+                f"Analysis completed for {result.get('source_name')}.{coverage}{suffix}{coverage_warning}"
             )
             self.document_analyze_btn.setEnabled(True)
             self.document_export_pdf_btn.setEnabled(bool(result.get("answer")))
