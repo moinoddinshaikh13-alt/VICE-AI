@@ -138,6 +138,7 @@ def run_scheduled_class(
     notify=show_windows_toast,
     sleep=time.sleep,
     monotonic=time.monotonic,
+    config_loader=None,
 ):
     """Join and accompany one saved class, failing closed at every uncertain step.
 
@@ -148,6 +149,18 @@ def run_scheduled_class(
     from .config import load_config
 
     cfg = dict(config) if isinstance(config, dict) else load_config()
+
+    def live_config():
+        if callable(config_loader):
+            value = config_loader()
+            return dict(value) if isinstance(value, dict) else {}
+        if isinstance(config, dict):
+            # Injected configs are deterministic test/embedding inputs. The
+            # production WakeToRun entry point passes no snapshot so changes
+            # made by Emergency Stop are observed on every safety checkpoint.
+            return dict(config)
+        value = load_config()
+        return dict(value) if isinstance(value, dict) else {}
     if cfg.get("windows_notifications_enabled", False) is not True:
         notify = lambda *_args: False
     schedule = get_gfg_schedule(schedule_id)
@@ -385,7 +398,7 @@ def run_scheduled_class(
                     notify,
                 )
 
-            if not load_config().get("gfg_auto_join_enabled", False):
+            if not live_config().get("gfg_auto_join_enabled", False):
                 return _needs_user_action(
                     schedule_id, workflow,
                     "Automatic GFG attendance was disabled by VICE Emergency Stop before Join. No Join action was attempted.",
@@ -465,10 +478,10 @@ def run_scheduled_class(
 
         class_url = workflow.class_url
         def current_audio_consent():
-            live_config = load_config()
+            current = live_config()
             return (
-                live_config.get("gfg_class_audio_permitted", False) is True
-                and live_config.get("gfg_class_audio_opted_in", False) is True
+                current.get("gfg_class_audio_permitted", False) is True
+                and current.get("gfg_class_audio_opted_in", False) is True
             )
 
         lecture = GFGLectureAudioSession(
@@ -503,7 +516,7 @@ def run_scheduled_class(
         missing_room_checks = 0
 
         while monotonic() - session_started < max_minutes * 60:
-            if not load_config().get("gfg_auto_join_enabled", False):
+            if not live_config().get("gfg_auto_join_enabled", False):
                 if lecture.capture is not None:
                     lecture.stop_capture()
                     lecture.capture = None
