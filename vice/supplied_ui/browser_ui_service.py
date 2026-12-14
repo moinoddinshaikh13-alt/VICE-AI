@@ -153,6 +153,8 @@ class BrowserTaskWorker(QThread):
         self._service = None
         self._stopping = threading.Event()
         self._cancel_requested = threading.Event()
+        self._busy = threading.Event()
+        self._emergency_stop_requested = threading.Event()
 
     def submit(self, request_id, operation, **kwargs):
         if self._stopping.is_set():
@@ -160,14 +162,18 @@ class BrowserTaskWorker(QThread):
         self._queue.put((str(request_id), str(operation), kwargs))
 
     def cancel_current(self):
+        if not self._busy.is_set():
+            return False
         self._cancel_requested.set()
         service = self._service
         # BrowserAutomation.cancel() is explicitly thread-safe; no Playwright
         # object or other browser method is touched from the UI thread.
         if service is not None and service.browser is not None:
             service.browser.cancel()
+        return True
 
     def emergency_stop(self):
+        self._emergency_stop_requested.set()
         self.cancel_current()
         self.submit("browser-emergency-stop", "emergency_stop")
 
@@ -185,18 +191,28 @@ class BrowserTaskWorker(QThread):
                 if item is None:
                     break
                 request_id, operation, kwargs = item
+                self._busy.set()
                 try:
+                    if self._emergency_stop_requested.is_set() and operation not in {"emergency_stop", "resume"}:
+                        raise PermissionError("Emergency stop is active.")
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported browser operation.")
                     result = method(**kwargs)
+                    if operation == "resume":
+                        self._emergency_stop_requested.clear()
                     self.completed.emit(request_id, result)
                 except Exception as exc:
                     self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
                 finally:
+                    self._busy.clear()
                     if self._cancel_requested.is_set():
                         self._cancel_requested.clear()
-                        if not self._service.policy.emergency_stopped and self._service.browser is not None:
+                        if (
+                            not self._service.policy.emergency_stopped
+                            and not self._emergency_stop_requested.is_set()
+                            and self._service.browser is not None
+                        ):
                             try:
                                 self._service.browser.resume()
                             except Exception:
