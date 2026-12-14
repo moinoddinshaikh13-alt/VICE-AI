@@ -745,3 +745,29 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 **Privacy note:** summary text is filtered for common credential patterns, but this is heuristic filtering, not complete data-loss prevention. Summary storage uses the same local database and encryption setting as chat history; database encryption remains OFF by default.
 
 **Branch safety:** PR #15 remains open/draft/unmerged. Main remains untouched. Do not merge or rebase without explicit branch-history review.
+
+
+## Latest verified checkpoint — 15 December 2026
+
+- Active branch: `vice-v1-latest-ui-upload`
+- Validated source commit: `a17d45c00d4b62c137d1276d5f4c19747a4f93dc`
+- Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; branch comparison: 1,879 commits ahead and 2 behind.
+- CI: VICE v10 UI validation run [#251](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163) — successful.
+- Validation evidence: Python 3.12 compile, supplied workspace import smoke, 340 targeted contracts, 1,088 full repository tests, tested source ZIP packaging and upload all passed.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163/artifacts/16822316322), 949,955 bytes, SHA-256 `07ae354c76d6e54d55cd4c92c1494ac3fd6d4162f52fc262eb26672332540956`, expires 28 December 2026.
+
+### Implemented in this checkpoint
+
+- Browser Skills now expose approval-gated navigation history (Back, Forward, Reload), opt-in persistent browser sessions and a separate approval-gated clear-profile action. The UI explains that persistence stores cookies/site data locally and that clearing permanently deletes the isolated profile.
+- Browser worker operations use an explicit allowlist; stale proposals are pruned; closed-session state retains the persistence preference; history and profile operations are covered by service/UI tests.
+- Document analysis now splits large extracted sources into bounded segments, reduces segment summaries hierarchically, preserves/verifies source anchors, streams through the existing Ollama response path and responds to Emergency Stop cancellation.
+- Document extraction limits (PDF page count, workbook sheet/row/column/cell bounds and maximum text length) now produce explicit source-coverage warnings. The UI and generated analysis/exports identify when only part of a source was extracted.
+- Document worker shutdown cancels active inference; Emergency Stop invalidates approvals and clears loaded source text and analysis state. Visible pending browser/document approvals are cleared immediately.
+- The shared permission-confirmation helper used by compatibility launchers was restored, and CI path filters now include the shared permission policy and its tests.
+
+### Remaining acceptance boundaries
+
+- CI does not prove live Playwright navigation, login/session persistence, real site behavior, actual media-player playback, local Ollama performance, or PDF rendering quality on the target Windows laptop.
+- Browser SSRF/DNS-pinning acceptance, global stop/cancellation unification, UI-thread performance work (G21–G24), complete UI/backend feature parity, GFG real scheduled execution and sleep/wake acceptance remain open.
+- Connector implementation remains deferred by the user's instruction; Android APK work remains out of scope.
+- Do not merge, rebase, force-push or modify `main` without explicit approval.
