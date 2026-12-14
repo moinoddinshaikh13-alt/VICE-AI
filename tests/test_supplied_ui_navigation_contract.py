@@ -21,7 +21,9 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertEqual(registered | {"connectors", "skills"}, expected)
         self.assertIn('self._register_page(page_key, page)', self.source)
         self.assertIn('"connectors",\n            "Connectors"', self.source)
-        self.assertIn('"skills",\n            "Skills"', self.source)
+        self.assertIn('self._register_page("skills", page)', self.source)
+        self.assertIn('tabs.addTab(self._build_browser_workspace(), "Browser Automation")', self.source)
+        self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
 
     def test_navigation_uses_actual_registered_indexes_not_hardcoded_positions(self):
         nav = self.source.split('    def _navigate(self, key: str):', 1)[1].split('\n    def ', 1)[0]
