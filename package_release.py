@@ -34,6 +34,7 @@ REQUIRED = {
     "vice/supplied_ui/gfg_ui_service.py", "vice/supplied_ui/browser_ui_service.py",
     "vice/supplied_ui/document_ui_service.py",
     "tests/test_supplied_ui_navigation_contract.py", "tests/test_supplied_ui_skills_contract.py",
+    "tests/test_browser_workspace_service.py", "tests/test_document_workspace_service.py",
     "vice/documents.py", "document-requirements.txt", "install_document_extras.bat",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt", "desktop-requirements.txt",
     "tests/test_pyside6_ui.py", "docs/PYSIDE6_UI_MIGRATION.md", "docs/PYSIDE6_GFG_ACCEPTANCE.md",
