@@ -96,6 +96,12 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     return False
 
 
+def requires_confirmation(operation: str, *, explicitly_requested: bool = False) -> bool:
+    """Skip only the second dialog for safe actions grounded in user text."""
+    name = str(operation or "").strip().lower()
+    return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
+
+
 def requires_confirmation_for_request(request: str, operation: str, target: str) -> bool:
     """Apply the shared provenance and risk rules to one UI action request."""
     explicit = is_explicitly_requested(request, operation, target)
