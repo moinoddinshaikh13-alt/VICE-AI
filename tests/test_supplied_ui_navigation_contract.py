@@ -1,0 +1,84 @@
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "vice" / "supplied_ui" / "main_window.py"
+
+
+class SuppliedUINavigationContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SOURCE.read_text(encoding="utf-8")
+
+    def test_every_workspace_is_registered_under_a_stable_key(self):
+        expected = {
+            "voice", "chats", "applications", "connectors", "skills",
+            "gfg", "reminders", "profile", "personalization", "settings", "tools",
+        }
+        registered = set(re.findall(r'_register_page\("([a-z_]+)"', self.source))
+        # Connectors and Skills share a page factory and are registered using page_key.
+        self.assertEqual(registered | {"connectors", "skills"}, expected)
+        self.assertIn('self._register_page(page_key, page)', self.source)
+        self.assertIn('"connectors",\n            "Connectors"', self.source)
+        self.assertIn('"skills",\n            "Skills"', self.source)
+
+    def test_navigation_uses_actual_registered_indexes_not_hardcoded_positions(self):
+        nav = self.source.split('    def _navigate(self, key: str):', 1)[1].split('\n    def ', 1)[0]
+        self.assertIn('index = self.page_indices.get(key)', nav)
+        self.assertIn('self.stack.setCurrentIndex(index)', nav)
+        self.assertNotRegex(nav, r'"(?:voice|chats|applications|connectors|skills|gfg|reminders|profile|personalization|settings|tools)"\s*:\s*\d+')
+
+    def test_gfg_has_one_sidebar_entry_and_no_duplicate_voice_header_button(self):
+        self.assertIn('self._register_page("gfg", page)', self.source)
+        self.assertIn('("gfg", "GFG Classes")', self.source)
+        self.assertNotIn('self.gfg_quick_btn', self.source)
+        self.assertIn('if key == "gfg":', self.source)
+        self.assertIn('self._refresh_gfg_schedules()', self.source)
+
+    def test_date_time_pickers_and_gfg_delete_action_are_present(self):
+        self.assertIn('self.rem_due_input = QDateTimeEdit(', self.source)
+        self.assertIn('self.rem_due_input.setCalendarPopup(True)', self.source)
+        self.assertIn('self.gfg_start_input = QDateTimeEdit(', self.source)
+        self.assertIn('self.gfg_start_input.setCalendarPopup(True)', self.source)
+        self.assertIn('self.gfg_delete_btn.clicked.connect(self._delete_gfg_from_ui)', self.source)
+        self.assertIn('def _delete_gfg_from_ui(self):', self.source)
+
+    def test_sidebar_and_mode_controls_are_responsive_and_orb_status_wraps(self):
+        self.assertIn('self.left_sidebar.setMinimumWidth(70)', self.source)
+        self.assertIn('self.right_sidebar.setMinimumWidth(230)', self.source)
+        self.assertIn('right_scroll.setWidgetResizable(True)', self.source)
+        self.assertIn('right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)', self.source)
+        self.assertIn('mode_bar.setMinimumWidth(0)', self.source)
+        self.assertIn('self.voice_status_lbl.setWordWrap(True)', self.source)
+        self.assertNotIn('self.voice_status_lbl.setMaximumHeight(44)', self.source)
+
+    def test_all_profile_and_utility_destinations_have_distinct_builders(self):
+        for key, builder in {
+            "reminders": "_build_reminders_page",
+            "profile": "_build_profile_page",
+            "personalization": "_build_personalization_page",
+            "settings": "_build_settings_page",
+            "tools": "_build_tools_page",
+        }.items():
+            self.assertIn(f'self._register_page("{key}",', self.source)
+            self.assertIn(f'self.{builder}()', self.source)
+
+    def test_duplicate_registration_is_rejected(self):
+        self.assertIn('if key in self.page_indices:', self.source)
+        self.assertIn('Duplicate VICE workspace registration', self.source)
+
+    def test_navigation_remains_scrollable_when_window_is_short(self):
+        self.assertIn('nav_scroll = QScrollArea()', self.source)
+        self.assertIn('nav_scroll.setWidgetResizable(True)', self.source)
+        self.assertIn('nav_lay.addWidget(btn)', self.source)
+
+    def test_gfg_page_is_scrollable_and_uses_real_service_worker(self):
+        self.assertIn('def _build_gfg_page(self):', self.source)
+        self.assertIn('page = QScrollArea()', self.source)
+        self.assertIn('self.gfg_worker = GFGTaskWorker(self)', self.source)
+        self.assertIn('self.gfg_worker.submit(request_id, operation, **kwargs)', self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

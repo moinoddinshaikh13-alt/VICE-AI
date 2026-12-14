@@ -6104,17 +6104,22 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="VICE desktop assistant")
     parser.add_argument(
         "--pyside6", action="store_true",
-        help="Launch the approved VICE v10 PySide6 workspace.",
+        help="Launch the supplied VICE desktop workspace (the default).",
     )
     parser.add_argument(
         "--pyside6-legacy", action="store_true",
-        help="Launch the previous incremental PySide6 workspace for rollback.",
+        help="Explicitly launch the previous incremental PySide6 workspace for diagnostics.",
+    )
+    parser.add_argument(
+        "--legacy-tk", action="store_true",
+        help="Explicitly launch the retired Tk interface for troubleshooting only.",
     )
     args, _unknown = parser.parse_known_args()
     if args.pyside6_legacy:
         from vice.pyside6_app import run_pyside6
         raise SystemExit(run_pyside6())
-    if args.pyside6:
-        from vice.pyside6_v10 import run_pyside6_v10
-        raise SystemExit(run_pyside6_v10())
-    main()
+    if args.legacy_tk:
+        main()
+    else:
+        from vice.supplied_ui.main import main as supplied_ui_main
+        raise SystemExit(supplied_ui_main())

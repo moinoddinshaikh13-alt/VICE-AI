@@ -1,0 +1,233 @@
+"""Thread-affine GFG UI service for the supplied replacement window.
+
+All Playwright/browser operations run on one dedicated worker thread because
+VICE's BrowserAutomation enforces single-thread ownership. The scheduled
+attendance path remains vice.gfg_wake_task -> vice.gfg_runner.
+"""
+from __future__ import annotations
+
+import queue
+import threading
+from importlib.util import find_spec
+
+from PySide6.QtCore import QThread, Signal
+
+from vice.config import load_config, save_config_updates
+from vice.browser_automation import BrowserAutomation
+from vice.gfg_browser import GFGBrowserCompanion
+from vice.gfg_orchestrator import prepare_scheduled_class
+from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
+from vice.gfg_wake_tasks import (
+    enable_all_gfg_wake_tasks, disable_all_gfg_wake_tasks,
+    register_gfg_wake_task, remove_gfg_wake_task,
+)
+from vice.gfg_audio import list_loopback_speakers
+from vice.asr import get_asr_status
+from vice.notification_settings import set_notifications_enabled
+
+
+class GFGService:
+    def __init__(self):
+        self.browser = None
+        self.companion = None
+        self.session_verified = False
+
+    def list_schedules(self):
+        return list_gfg_schedules(1000)
+
+    def schedule(self, course, title, start_at):
+        schedule_id = schedule_gfg_class(course, title, start_at)
+        cfg = load_config()
+        if cfg.get("gfg_wake_to_run_enabled", False):
+            item = next((x for x in list_gfg_schedules(1000) if int(x["id"]) == int(schedule_id)), None)
+            if item is None:
+                raise RuntimeError("Saved class could not be reloaded for WakeToRun registration.")
+            try:
+                register_gfg_wake_task(schedule_id, item["scheduled_start_utc"])
+            except Exception:
+                # Never leave a silently unscheduled class when WakeToRun was
+                # requested but Windows Task Scheduler rejected registration.
+                cancel_gfg_schedule(schedule_id)
+                raise
+        return {"schedule_id": schedule_id, "message": "GFG class schedule saved in VICE SQLite."}
+
+    def cancel(self, schedule_id):
+        if not cancel_gfg_schedule(int(schedule_id)):
+            raise ValueError("This GFG schedule is no longer cancellable.")
+        try:
+            remove_gfg_wake_task(int(schedule_id))
+        except Exception:
+            # Keep the cancellation result; UI reports a stale task separately.
+            pass
+        return {"message": f"GFG schedule #{schedule_id} cancelled."}
+
+    def prepare_signin(self):
+        if self.browser is not None:
+            raise RuntimeError("A VICE GFG browser session is already open.")
+        self.browser = BrowserAutomation()
+        self.companion = GFGBrowserCompanion(self.browser)
+        self.companion.enable_persistent_session(confirmed=True)
+        page = self.companion.open_dashboard()
+        if page.get("state") == "AUTHENTICATION_REQUIRED":
+            login = self.companion.enable_manual_login()
+            return {
+                "state": "AUTHENTICATION_REQUIRED",
+                "message": login.get("message", "Sign in manually in the VICE browser."),
+            }
+        return {"state": page.get("state", "PAGE_INSPECTED"), "message": page.get("message", "GFG dashboard opened in the VICE-only profile.")}
+
+    def verify_signin(self):
+        if self.companion is None:
+            self.browser = BrowserAutomation()
+            self.companion = GFGBrowserCompanion(self.browser)
+            if not self.browser._persistent:
+                raise RuntimeError("Enable the VICE-only persistent GFG profile and sign in manually first.")
+            self.companion.open_dashboard()
+        result = self.companion.inspect()
+        if result.get("state") == "DASHBOARD_OR_COURSES":
+            self.session_verified = True
+            return {"state": "VERIFIED", "message": "GFG sign-in verified. Close the browser to release the profile before enabling unattended attendance."}
+        self.session_verified = False
+        return {"state": result.get("state", "NEEDS_USER_ACTION"), "message": result.get("message", "GFG sign-in could not be verified.")}
+
+    def prepare_class(self, schedule_id):
+        if self.companion is None or not self.browser or not self.browser._persistent:
+            raise RuntimeError("Prepare the VICE-only GFG sign-in session first.")
+        if not self.session_verified:
+            raise RuntimeError("Verify the manually signed-in GFG session before preparing a class.")
+        result = prepare_scheduled_class(int(schedule_id), self.companion)
+        return result
+
+    def close_browser(self):
+        if self.browser is None:
+            return {"message": "No VICE-managed GFG browser is open."}
+        self.browser.shutdown()
+        self.browser = None
+        self.companion = None
+        return {"message": "VICE GFG browser closed. The VICE-only persistent sign-in profile remains saved and released."}
+
+    def set_wake_enabled(self, enabled):
+        if enabled:
+            created = enable_all_gfg_wake_tasks(list_gfg_schedules(1000))
+            save_config_updates({"gfg_class_scheduler_enabled": True, "gfg_wake_to_run_enabled": True})
+            return {"message": f"Windows WakeToRun enabled; {len(created)} new task(s) registered."}
+        disable_all_gfg_wake_tasks(list_gfg_schedules(1000))
+        save_config_updates({
+            "gfg_wake_to_run_enabled": False,
+            "gfg_auto_join_enabled": False,
+            "gfg_class_audio_permitted": False,
+            "gfg_class_audio_opted_in": False,
+        })
+        return {"message": "VICE GFG WakeToRun tasks removed. Automatic attendance was disabled too."}
+
+    def set_auto_join_enabled(self, enabled):
+        if not enabled:
+            save_config_updates({
+                "gfg_auto_join_enabled": False,
+                "gfg_class_audio_permitted": False,
+                "gfg_class_audio_opted_in": False,
+            })
+            return {"message": "Automatic attendance and lecture audio notes disabled. Scheduled tasks will show reminders only."}
+        cfg = load_config()
+        if not cfg.get("gfg_wake_to_run_enabled", False):
+            raise RuntimeError("Enable Windows WakeToRun first.")
+        if self.browser is not None:
+            raise RuntimeError("Close the GFG browser and release its profile before enabling unattended attendance.")
+        # Verify the persisted preference using VICE's own browser profile store.
+        probe = BrowserAutomation()
+        persistent = bool(probe._persistent)
+        probe.shutdown()
+        if not persistent or not self.session_verified:
+            raise RuntimeError("Prepare the VICE-only sign-in profile, verify the signed-in GFG dashboard, and close the browser first.")
+        missing = [name for name in ("winotify", "reportlab") if find_spec(name) is None]
+        if missing:
+            raise RuntimeError("Run setup_gfg.bat to install: " + ", ".join(missing))
+        if not cfg.get("windows_notifications_enabled", False):
+            set_notifications_enabled(True)
+        save_config_updates({"gfg_auto_join_enabled": True})
+        return {"message": "Automatic attendance enabled. Camera/microphone remain blocked; lecture audio remains separately disabled."}
+
+    def set_audio_enabled(self, enabled, *, engine="auto", language="auto", speaker_id=None):
+        if not enabled:
+            save_config_updates({"gfg_class_audio_permitted": False, "gfg_class_audio_opted_in": False})
+            return {"message": "Lecture audio notes disabled. No new loopback audio will be captured."}
+        cfg = load_config()
+        if not cfg.get("gfg_auto_join_enabled", False) or not cfg.get("gfg_wake_to_run_enabled", False):
+            raise RuntimeError("Enable WakeToRun and automatic attendance before opting into lecture audio notes.")
+        missing = [name for name in ("soundcard", "numpy", "reportlab", "uharfbuzz") if find_spec(name) is None]
+        if missing:
+            raise RuntimeError("Run setup_gfg.bat to install: " + ", ".join(missing))
+        normalized = str(engine or "auto").casefold().replace("_", "-")
+        test_config = dict(load_config())
+        test_config["gfg_asr_engine"] = normalized
+        test_config["gfg_asr_language"] = str(language or "auto")
+        from vice.gfg_runner import _asr_engine_ready
+        ready, _status = _asr_engine_ready(test_config)
+        if not ready:
+            raise RuntimeError("The selected local ASR model is not ready. Download/setup the model before enabling audio notes.")
+        save_config_updates({
+            "gfg_class_audio_permitted": True,
+            "gfg_class_audio_opted_in": True,
+            "gfg_asr_engine": normalized,
+            "gfg_asr_language": str(language or "auto"),
+            "gfg_loopback_speaker_id": speaker_id or None,
+        })
+        return {"message": "Loopback audio notes enabled after explicit provider-permission confirmation."}
+
+    def speakers(self):
+        return list_loopback_speakers()
+
+    def shutdown(self):
+        if self.browser is not None:
+            try:
+                self.browser.shutdown()
+            finally:
+                self.browser = None
+                self.companion = None
+
+
+class GFGTaskWorker(QThread):
+    completed = Signal(str, object)
+    failed = Signal(str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._queue = queue.Queue()
+        self._service = None
+        self._stopping = threading.Event()
+
+    def submit(self, request_id, operation, **kwargs):
+        if self._stopping.is_set():
+            raise RuntimeError("GFG worker is stopping.")
+        self._queue.put((str(request_id), str(operation), kwargs))
+
+    def run(self):
+        self._service = GFGService()
+        try:
+            while not self._stopping.is_set():
+                try:
+                    item = self._queue.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if item is None:
+                    break
+                request_id, operation, kwargs = item
+                try:
+                    method = getattr(self._service, operation, None)
+                    if method is None or operation.startswith("_"):
+                        raise ValueError("Unsupported GFG operation.")
+                    result = method(**kwargs)
+                    self.completed.emit(request_id, result)
+                except Exception as exc:
+                    self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
+        finally:
+            if self._service is not None:
+                try:
+                    self._service.shutdown()
+                except Exception:
+                    pass
+                self._service = None
+
+    def stop(self):
+        self._stopping.set()
+        self._queue.put(None)

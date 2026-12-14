@@ -1,0 +1,2722 @@
+import datetime
+import uuid
+import json
+from typing import Dict, List, Optional
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, QDateTime
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QColorDialog,
+    QComboBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QProgressBar,
+    QDateTimeEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSlider,
+    QStackedWidget,
+    QTabWidget,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .neural_orb import NeuralOrbWidget
+from .vice_backend import (
+    CHATS_FILE, REMINDERS_FILE, SETTINGS_FILE, GAMES_FILE, LocalStore,
+    OllamaManager, SystemVitalsMonitor, WindowsActionBroker,
+    load_chats, create_chat, rename_chat, delete_chat,
+    append_chat_message, create_reminder, get_reminders,
+    get_gfg_schedules, get_workflow_definitions, get_workflow_runs,
+    get_activity_history, create_workflow, schedule_workflow,
+    enable_workflow, remove_workflow,
+)
+from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, WakeWordWorker
+from .gfg_ui_service import GFGTaskWorker
+
+DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
+    "Liquid Obsidian": {
+        "mode": "dark",
+        "bg": "#090C12",
+        "sidebar": "#0C1018",
+        "surface": "#111622",
+        "elevated": "#171E2E",
+        "accent": "#00E5FF",
+        "secondary": "#7C4DFF",
+        "desc": "Deep obsidian studio with electric cyan & violet",
+    },
+    "Midnight Sapphire": {
+        "mode": "dark",
+        "bg": "#070B14",
+        "sidebar": "#0A101D",
+        "surface": "#101829",
+        "elevated": "#162138",
+        "accent": "#38BDF8",
+        "secondary": "#818CF8",
+        "desc": "Abyssal indigo slate with luminous sky & periwinkle",
+    },
+    "Emerald Carbon": {
+        "mode": "dark",
+        "bg": "#080D0C",
+        "sidebar": "#0B1211",
+        "surface": "#101A18",
+        "elevated": "#162421",
+        "accent": "#10B981",
+        "secondary": "#2DD4BF",
+        "desc": "Precision carbon graphite with emerald & seafoam",
+    },
+    "Amber Noir": {
+        "mode": "dark",
+        "bg": "#0E0B09",
+        "sidebar": "#130F0C",
+        "surface": "#1A1410",
+        "elevated": "#241C16",
+        "accent": "#F59E0B",
+        "secondary": "#FB7185",
+        "desc": "Warm volcanic charcoal with amber gold & coral",
+    },
+    "Pearl Daylight": {
+        "mode": "light",
+        "bg": "#F2F5FA",
+        "sidebar": "#E9EEF6",
+        "surface": "#FFFFFF",
+        "elevated": "#F8FAFD",
+        "accent": "#0284C7",
+        "secondary": "#6366F1",
+        "desc": "Crisp studio porcelain with cerulean & cobalt frost",
+    },
+    "Warm Alabaster": {
+        "mode": "light",
+        "bg": "#F6F4EF",
+        "sidebar": "#ECE8DF",
+        "surface": "#FCFBF8",
+        "elevated": "#F3EFE7",
+        "accent": "#0D9488",
+        "secondary": "#D97706",
+        "desc": "Soft mineral ivory with deep teal & warm copper",
+    },
+}
+
+ACCENT_SWATCHES = [
+    ("Cyber Cyan", "#00E5FF", "#7C4DFF"),
+    ("Sapphire Sky", "#38BDF8", "#818CF8"),
+    ("Electric Violet", "#8B5CF6", "#EC4899"),
+    ("Emerald Mint", "#10B981", "#06B6D4"),
+    ("Solar Amber", "#F59E0B", "#FB7185"),
+    ("Crimson Pulse", "#F43F5E", "#A855F7"),
+]
+
+
+def _hex_rgba(hex_color: str, alpha: float) -> str:
+    c = QColor(hex_color)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {alpha:.2f})"
+
+
+def _is_light_hex(hex_color: str) -> bool:
+    c = QColor(hex_color)
+    lum = (0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()) / 255.0
+    return lum > 0.55
+
+
+def _mix_hex(hex_a: str, hex_b: str, ratio_b: float) -> str:
+    ca = QColor(hex_a)
+    cb = QColor(hex_b)
+    t = max(0.0, min(1.0, ratio_b))
+    r = int(ca.red() + (cb.red() - ca.red()) * t)
+    g = int(ca.green() + (cb.green() - ca.green()) * t)
+    b = int(ca.blue() + (cb.blue() - ca.blue()) * t)
+    return QColor(r, g, b).name().upper()
+
+
+def make_mic_icon(color_hex: str, active: bool = False) -> QIcon:
+    """Draws the custom Capsule-Stem-Base microphone vector icon cleanly via QPainter."""
+    size = 40
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    col = QColor(color_hex)
+    pen = QPen(col, 2.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
+    p.setPen(pen)
+
+    if active:
+        p.setBrush(QColor(col.red(), col.green(), col.blue(), 46))
+    else:
+        p.setBrush(Qt.BrushStyle.NoBrush)
+
+    # Capsule
+    p.drawRoundedRect(QRectF(15.0, 6.0, 10.0, 16.5), 5.0, 5.0)
+    # Cradle arc
+    p.setBrush(Qt.BrushStyle.NoBrush)
+    p.drawArc(QRectF(10.5, 11.0, 19.0, 17.0), 180 * 16, 180 * 16)
+    # Stem & Base
+    p.drawLine(QPointF(20.0, 28.0), QPointF(20.0, 34.0))
+    p.drawLine(QPointF(14.0, 34.0), QPointF(26.0, 34.0))
+    p.end()
+    return QIcon(pm)
+
+
+def build_qss_theme(cfg: Dict) -> str:
+    preset_name = cfg.get("preset", "Liquid Obsidian")
+    preset = DESKTOP_THEME_PRESETS.get(preset_name, DESKTOP_THEME_PRESETS["Liquid Obsidian"])
+    bg = cfg.get("bg") or preset["bg"]
+    accent = cfg.get("accent") or preset["accent"]
+    secondary = cfg.get("secondary") or preset["secondary"]
+    is_light = _is_light_hex(bg)
+
+    if cfg.get("bg") and cfg.get("bg") != preset["bg"]:
+        c_bg = QColor(bg)
+        sidebar = c_bg.darker(104).name() if is_light else c_bg.lighter(115).name()
+        surface = "#FFFFFF" if is_light else c_bg.lighter(132).name()
+        elevated = "#F5F7FA" if is_light else c_bg.lighter(155).name()
+    else:
+        sidebar = preset["sidebar"]
+        surface = preset["surface"]
+        elevated = preset["elevated"]
+
+    text_primary = "#0F172A" if is_light else "#EDF2FA"
+    text_secondary = "#475569" if is_light else "#94A3B8"
+    text_muted = "#64748B"
+    border = "rgba(15, 23, 42, 0.11)" if is_light else "rgba(255, 255, 255, 0.08)"
+    border_strong = "rgba(15, 23, 42, 0.18)" if is_light else "rgba(255, 255, 255, 0.15)"
+    track = "rgba(15, 23, 42, 0.09)" if is_light else "rgba(255, 255, 255, 0.07)"
+    hover = "rgba(15, 23, 42, 0.05)" if is_light else "rgba(255, 255, 255, 0.06)"
+    accent_contrast = "#070B12" if _is_light_hex(accent) else "#F8FAFC"
+    input_bg = "#FFFFFF" if is_light else _mix_hex(bg, "#000000", 0.16)
+    bubble_user = _mix_hex(surface if is_light else elevated, accent, 0.09)
+
+    return f"""
+QMainWindow, QWidget {{
+    background-color: {bg};
+    color: {text_primary};
+    font-family: "Segoe UI", "Inter", sans-serif;
+    font-size: 13px;
+}}
+QLabel {{
+    background-color: transparent;
+}}
+QScrollArea {{
+    background-color: transparent;
+    border: none;
+}}
+QFrame#Sidebar {{
+    background-color: {bg};
+    border-right: 1px solid {border};
+}}
+QFrame#RightSidebar {{
+    background-color: {sidebar};
+    border-left: 1px solid {border};
+}}
+QFrame#HeaderBar {{
+    background-color: {sidebar};
+    border-bottom: 1px solid {border};
+}}
+QFrame#Card {{
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 14px;
+}}
+QFrame#UserBubble {{
+    background-color: {bubble_user};
+    border: 1px solid {_hex_rgba(accent, 0.34)};
+    border-radius: 16px;
+}}
+QFrame#AssistantBubble {{
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 16px;
+}}
+QFrame#Composer {{
+    background-color: {elevated};
+    border: 1px solid {border_strong};
+    border-radius: 18px;
+}}
+QLineEdit, QTextEdit, QComboBox {{
+    background-color: {input_bg};
+    border: 1px solid {border};
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: {text_primary};
+}}
+QLineEdit:focus, QTextEdit:focus, QComboBox:focus {{
+    border-color: {_hex_rgba(accent, 0.55)};
+}}
+QLineEdit#ComposerInput {{
+    background-color: transparent;
+    border: none;
+    padding: 6px 4px;
+    font-size: 14px;
+}}
+QPushButton {{
+    background-color: {elevated};
+    border: 1px solid {border};
+    border-radius: 10px;
+    padding: 7px 13px;
+    color: {text_primary};
+}}
+QPushButton:hover {{
+    border-color: {_hex_rgba(accent, 0.50)};
+}}
+QPushButton#IconGhostBtn {{
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 6px;
+    color: {text_secondary};
+}}
+QPushButton#IconGhostBtn:hover {{
+    background-color: {hover};
+    color: {text_primary};
+}}
+QPushButton#NavBtn {{
+    text-align: left;
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 11px;
+    padding: 8px 12px;
+    color: {text_secondary};
+    font-weight: 500;
+}}
+QPushButton#NavBtn:hover {{
+    background-color: {hover};
+    border-color: {border_strong};
+    color: {text_primary};
+}}
+QPushButton#NavBtn[active="true"] {{
+    background-color: {_hex_rgba(accent, 0.14)};
+    border-color: {_hex_rgba(accent, 0.36)};
+    color: {accent};
+    font-weight: 600;
+}}
+QPushButton#ThinkBtn {{
+    background-color: {hover};
+    border: 1px solid {border};
+    border-radius: 11px;
+    padding: 6px 12px;
+    color: {text_secondary};
+    font-weight: 500;
+}}
+QPushButton#ThinkBtn:checked {{
+    background-color: {_hex_rgba(secondary, 0.22)};
+    border-color: {_hex_rgba(secondary, 0.50)};
+    color: {secondary};
+    font-weight: 600;
+}}
+QPushButton#PrimaryBtn {{
+    background-color: {accent};
+    color: {accent_contrast};
+    font-weight: 600;
+    border: none;
+    border-radius: 11px;
+}}
+QPushButton#PrimaryBtn:hover {{
+    background-color: {_mix_hex(accent, "#FFFFFF" if not is_light else "#000000", 0.14)};
+}}
+QPushButton#SoftAccentBtn {{
+    background-color: {_hex_rgba(accent, 0.13)};
+    border: 1px solid {_hex_rgba(accent, 0.35)};
+    color: {accent};
+    font-weight: 600;
+    border-radius: 10px;
+}}
+QPushButton#ModeTabBtn {{
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 5px 11px;
+    color: {text_secondary};
+    font-size: 12px;
+    font-weight: 500;
+}}
+QPushButton#ModeTabBtn:hover {{
+    background-color: {hover};
+    color: {text_primary};
+}}
+QPushButton#ModeTabBtn[active="true"] {{
+    background-color: {_hex_rgba(accent, 0.16)};
+    border-color: {_hex_rgba(accent, 0.40)};
+    color: {accent};
+    font-weight: 600;
+}}
+QPushButton#WakeOff {{
+    background-color: rgba(244, 63, 94, 0.14);
+    border: 1px solid rgba(244, 63, 94, 0.42);
+    color: #F43F5E;
+    font-weight: 600;
+    border-radius: 11px;
+    padding: 9px 12px;
+}}
+QPushButton#WakeOn {{
+    background-color: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.48);
+    color: #10B981;
+    font-weight: 600;
+    border-radius: 11px;
+    padding: 9px 12px;
+}}
+QPushButton#StopBtn {{
+    background-color: rgba(244, 63, 94, 0.14);
+    border: 1px solid rgba(244, 63, 94, 0.45);
+    color: #F43F5E;
+    font-weight: 600;
+    border-radius: 11px;
+    padding: 9px 12px;
+}}
+QPushButton#ResumeBtn {{
+    background-color: {hover};
+    border: 1px solid {border};
+    color: {text_muted};
+    font-weight: 600;
+    border-radius: 11px;
+    padding: 9px 12px;
+}}
+QPushButton#ResumeBtn[ready="true"] {{
+    background-color: {_hex_rgba(accent, 0.15)};
+    border-color: {_hex_rgba(accent, 0.42)};
+    color: {accent};
+}}
+QProgressBar {{
+    background-color: {track};
+    border-radius: 3px;
+    height: 6px;
+    text-align: center;
+}}
+QProgressBar::chunk {{
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {accent}, stop:1 {secondary});
+    border-radius: 3px;
+}}
+QListWidget {{
+    background-color: transparent;
+    border: none;
+    outline: none;
+}}
+QListWidget::item {{
+    padding: 6px 8px;
+    border-radius: 8px;
+    color: {text_secondary};
+}}
+QListWidget::item:selected {{
+    background-color: {_hex_rgba(accent, 0.14)};
+    color: {text_primary};
+}}
+QListWidget#RecentChatsList::item {{
+    background-color: {surface};
+    border: 1px solid {border};
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin: 2px 0;
+    color: {text_primary};
+}}
+QListWidget#RecentChatsList::item:hover {{
+    background-color: {hover};
+    border-color: {border_strong};
+}}
+QListWidget#RecentChatsList::item:selected {{
+    background-color: {_hex_rgba(accent, 0.14)};
+    border: 1px solid {_hex_rgba(accent, 0.42)};
+    color: {accent};
+}}
+QMenu {{
+    background-color: {surface};
+    border: 1px solid {border_strong};
+    border-radius: 12px;
+    padding: 6px;
+}}
+QMenu::item {{
+    padding: 7px 16px;
+    border-radius: 8px;
+    color: {text_primary};
+}}
+QMenu::item:selected {{
+    background-color: {hover};
+}}
+"""
+
+
+def _format_rate(bps: int) -> str:
+    if bps < 1024:
+        return f"{bps} B/s"
+    if bps < 1024 * 1024:
+        return f"{bps / 1024:.1f} KB/s"
+    return f"{bps / (1024 * 1024):.2f} MB/s"
+
+
+class InferenceWorker(QThread):
+    completed = Signal(str, str)
+    failed = Signal(str)
+    mode_changed = Signal(str)
+
+    def __init__(self, fn, parent=None):
+        super().__init__(parent)
+        self.fn = fn
+
+    def run(self):
+        try:
+            reply, action_note = self.fn()
+            self.completed.emit(reply, action_note or "")
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class ViceMainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("VICE AI")
+        self.resize(1420, 880)
+
+        saved_settings = LocalStore.load(SETTINGS_FILE, {})
+        default_preset = DESKTOP_THEME_PRESETS["Liquid Obsidian"]
+        self.theme_cfg: Dict = {
+            "preset": saved_settings.get("preset", "Liquid Obsidian"),
+            "bg": saved_settings.get("bg", default_preset["bg"]),
+            "accent": saved_settings.get("accent", default_preset["accent"]),
+            "secondary": saved_settings.get("secondary", default_preset["secondary"]),
+            "sync_orb": saved_settings.get("sync_orb", True),
+        }
+        self.profile_cfg: Dict = {
+            "name": "", "email": "", "role": "", "workspace": "Local"
+        }
+        self.profile_cfg.update(saved_settings.get("profile", {}) or {})
+        self.personalization_cfg: Dict = saved_settings.get(
+            "personalization",
+            {
+                "style": "balanced",
+                "rate": 1.0,
+                "auto_speak": True,
+                "instructions": "",
+            },
+        )
+        self.setStyleSheet(build_qss_theme(self.theme_cfg))
+
+        # Core Services
+        self.ollama = OllamaManager()
+        self.broker = WindowsActionBroker()
+        self.vitals_monitor = SystemVitalsMonitor()
+        self.tts = TTSSpeaker(self)
+        self.tts.speaking_started.connect(self._on_tts_started)
+        self.tts.speaking_finished.connect(self._on_tts_finished)
+        self.mic_analyzer = MicrophoneAnalyzer(parent=self)
+
+        # State
+        self.sidebar_collapsed = False
+        self.chats_expanded = False
+        self.think_mode = False
+        self.voice_history: List[Dict[str, str]] = []
+        self.chats: List[Dict] = load_chats()
+        if not self.chats:
+            new_id = create_chat()
+            self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
+        self.active_chat_id: str = self.chats[0]["id"]
+
+        self.reminders: List[Dict] = LocalStore.load(REMINDERS_FILE, [])
+        self.gfg_notes_by_schedule: Dict = dict(saved_settings.get("gfg_notes", {}) or {})
+        self.gfg_wake_enabled = bool(saved_settings.get("gfg_wake_to_run_enabled", False))
+        self.gfg_auto_join_enabled = bool(saved_settings.get("gfg_auto_join_enabled", False))
+        self.gfg_audio_enabled = bool(saved_settings.get("gfg_class_audio_permitted", False) and saved_settings.get("gfg_class_audio_opted_in", False))
+        self.gfg_asr_engine_default = str(saved_settings.get("gfg_asr_engine", "auto"))
+        self.gfg_asr_language_default = str(saved_settings.get("gfg_asr_language", "auto"))
+        self.gfg_loopback_speaker_id = saved_settings.get("gfg_loopback_speaker_id")
+        self._gfg_request_counter = 0
+        self._gfg_pending = {}
+        self._tools_selected_workflow = None
+        self.speech_worker: Optional[SpeechCaptureWorker] = None
+        self.chat_speech_worker: Optional[SpeechCaptureWorker] = None
+        self.wake_worker: Optional[WakeWordWorker] = None
+        self.active_inference: Optional[InferenceWorker] = None
+
+        self._build_ui()
+        self.gfg_worker = GFGTaskWorker(self)
+        self.gfg_worker.completed.connect(self._on_gfg_worker_completed)
+        self.gfg_worker.failed.connect(self._on_gfg_worker_failed)
+        self.gfg_worker.start()
+        self._apply_theme_to_window()
+        self.mic_analyzer.levelsChanged.connect(self.orb.set_audio_levels)
+        self.tts.amplitudeChanged.connect(self.orb.set_tts_amplitude)
+        self._refresh_models()
+        self._refresh_apps()
+        self._render_recent_chats()
+        self._load_active_chat()
+        self._render_reminders()
+
+        # Live System Vitals Timer (2s)
+        self.vitals_timer = QTimer(self)
+        self.vitals_timer.timeout.connect(self._update_vitals)
+        self.vitals_timer.start(2000)
+        self._update_vitals()
+
+    def _save_settings(self):
+        payload = {
+            **self.theme_cfg,
+            "profile": self.profile_cfg,
+            "personalization": self.personalization_cfg,
+            "gfg_notes": self.gfg_notes_by_schedule,
+        }
+        LocalStore.save(SETTINGS_FILE, payload)
+
+    def _build_ui(self):
+        root = QWidget()
+        self.setCentralWidget(root)
+        main_layout = QHBoxLayout(root)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
+
+        # =====================================================================
+        # 1. LEFT COLLAPSABLE SIDEBAR
+        # =====================================================================
+        self.left_sidebar = QFrame()
+        self.left_sidebar.setObjectName("Sidebar")
+        self.left_sidebar.setMinimumWidth(70)
+        self.left_sidebar.setMaximumWidth(258)
+        self.left_sidebar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        left_lay = QVBoxLayout(self.left_sidebar)
+        left_lay.setContentsMargins(8, 8, 8, 8)
+        left_lay.setSpacing(3)
+
+        top_row = QHBoxLayout()
+        top_row.setContentsMargins(2, 0, 2, 8)
+        self.hamburger_btn = QPushButton("☰")
+        self.hamburger_btn.setObjectName("IconGhostBtn")
+        self.hamburger_btn.setFixedSize(36, 36)
+        self.hamburger_btn.clicked.connect(self._toggle_sidebar)
+        self.brand_lbl = QLabel("VICE")
+        self.brand_lbl.setStyleSheet("font-size: 18px; font-weight: 700; letter-spacing: 3px;")
+        top_row.addWidget(self.hamburger_btn)
+        top_row.addWidget(self.brand_lbl)
+        top_row.addStretch()
+        left_lay.addLayout(top_row)
+
+        # Keep every navigation destination reachable at smaller window heights.
+        nav_scroll = QScrollArea()
+        nav_scroll.setObjectName("NavigationScroll")
+        nav_scroll.setWidgetResizable(True)
+        nav_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        nav_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        nav_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        nav_container = QWidget()
+        nav_lay = QVBoxLayout(nav_container)
+        nav_lay.setContentsMargins(0, 0, 0, 0)
+        nav_lay.setSpacing(7)
+        nav_lay.setAlignment(Qt.AlignmentFlag.AlignTop)
+        nav_scroll.setWidget(nav_container)
+        left_lay.addWidget(nav_scroll, 1)
+
+        self.nav_buttons: Dict[str, QPushButton] = {}
+        nav_specs = [
+            ("voice", "Voice"),
+            ("chats", "Chats"),
+            ("applications", "Applications"),
+            ("connectors", "Connectors"),
+            ("skills", "Skills"),
+            ("gfg", "GFG Classes"),
+            ("reminders", "Reminders"),
+            ("tools", "Tools"),
+        ]
+        for key, label in nav_specs:
+            if key == "chats":
+                row = QHBoxLayout()
+                row.setSpacing(2)
+                btn = QPushButton(label)
+                btn.setObjectName("NavBtn")
+                btn.setFixedHeight(42)
+                btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                btn.clicked.connect(lambda _=False, k=key: self._navigate(k))
+                self.nav_buttons[key] = btn
+                self.chats_caret_btn = QPushButton("▾")
+                self.chats_caret_btn.setObjectName("IconGhostBtn")
+                self.chats_caret_btn.setFixedSize(30, 42)
+                self.chats_caret_btn.clicked.connect(self._toggle_chats_submenu)
+                row.addWidget(btn, 1)
+                row.addWidget(self.chats_caret_btn)
+                nav_lay.addLayout(row)
+
+                self.chats_submenu = QWidget()
+                sub_lay = QVBoxLayout(self.chats_submenu)
+                sub_lay.setContentsMargins(10, 3, 4, 6)
+                sub_lay.setSpacing(10)
+
+                # New Chat sits immediately below the Chats navigation item.
+                self.new_chat_btn = QPushButton("+ New Chat")
+                self.new_chat_btn.setObjectName("SoftAccentBtn")
+                self.new_chat_btn.setFixedHeight(48)
+                self.new_chat_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                self.new_chat_btn.clicked.connect(self._create_new_chat)
+                sub_lay.addWidget(self.new_chat_btn)
+
+                sub_hdr = QLabel("Recent")
+                sub_hdr.setStyleSheet("color: #64748B; font-size: 11px; padding-top: 2px;")
+                sub_lay.addWidget(sub_hdr)
+
+                self.recent_list = QListWidget()
+                self.recent_list.setObjectName("RecentChatsList")
+                self.recent_list.setSpacing(10)
+                self.recent_list.setMaximumHeight(260)
+                self.recent_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                self.recent_list.customContextMenuRequested.connect(self._show_chat_context_menu)
+                self.recent_list.itemClicked.connect(self._on_recent_clicked)
+                sub_lay.addWidget(self.recent_list)
+                nav_lay.addWidget(self.chats_submenu)
+            else:
+                btn = QPushButton(label)
+                btn.setObjectName("NavBtn")
+                btn.setFixedHeight(42)
+                btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                btn.clicked.connect(lambda _=False, k=key: self._navigate(k))
+                self.nav_buttons[key] = btn
+                nav_lay.addWidget(btn)
+
+        left_lay.addStretch()
+
+        profile_name = self.profile_cfg.get("name") or "VICE Profile"
+        profile_role = self.profile_cfg.get("role") or "Local user"
+        self.profile_btn = QPushButton(f"{profile_name} · {profile_role} ▾")
+        self.profile_btn.clicked.connect(self._open_profile_menu)
+        left_lay.addWidget(self.profile_btn)
+
+        # =====================================================================
+        # 2. CENTRAL WORKSPACE
+        # =====================================================================
+        self.stack = QStackedWidget()
+        self.page_indices: Dict[str, int] = {}
+        self.stack.setMinimumWidth(0)
+        self.stack.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        self._build_voice_page()
+        self._build_chats_page()
+        self._build_applications_page()
+        self._build_connectors_page()
+        self._build_skills_page()
+        self._build_gfg_page()
+        self._build_reminders_page()
+        self._build_profile_page()
+        self._build_personalization_page()
+        self._build_settings_page()
+        self._build_tools_page()
+
+        # =====================================================================
+        # 3. RIGHT PERMANENT SIDEBAR
+        # =====================================================================
+        self.right_sidebar = QFrame()
+        self.right_sidebar.setObjectName("RightSidebar")
+        self.right_sidebar.setMinimumWidth(230)
+        self.right_sidebar.setMaximumWidth(340)
+        self.right_sidebar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        right_lay = QVBoxLayout(self.right_sidebar)
+        right_lay.setContentsMargins(12, 12, 12, 12)
+        right_lay.setSpacing(8)
+
+        # 5.1 Model Selector
+        ms_hdr = QHBoxLayout()
+        ms_title = QLabel("Model Selector")
+        ms_title.setStyleSheet("color: #94A3B8; font-weight: 600; font-size: 12.5px;")
+        ms_refresh = QPushButton("↻")
+        ms_refresh.setObjectName("IconGhostBtn")
+        ms_refresh.setFixedSize(28, 28)
+        ms_refresh.clicked.connect(self._refresh_models)
+        ms_hdr.addWidget(ms_title)
+        ms_hdr.addStretch()
+        ms_hdr.addWidget(ms_refresh)
+        right_lay.addLayout(ms_hdr)
+
+        model_card = QFrame()
+        model_card.setObjectName("Card")
+        mc_lay = QVBoxLayout(model_card)
+        mc_lay.setContentsMargins(12, 12, 12, 12)
+        mc_lay.setSpacing(8)
+        self.model_combo = QComboBox()
+        self.model_combo.currentTextChanged.connect(self._on_model_changed)
+        self.model_status_lbl = QLabel("Probing local Ollama…")
+        self.model_status_lbl.setStyleSheet("color: #94A3B8; font-size: 11.5px;")
+        mc_lay.addWidget(self.model_combo)
+        mc_lay.addWidget(self.model_status_lbl)
+        right_lay.addWidget(model_card)
+
+        # 5.2 System Vitals (2x2 Grid + Network below)
+        sv_hdr = QHBoxLayout()
+        sv_title = QLabel("System Vitals")
+        sv_title.setStyleSheet("color: #94A3B8; font-weight: 600; font-size: 12.5px;")
+        self.cores_lbl = QLabel("-- cores")
+        self.cores_lbl.setStyleSheet("color: #64748B; font-size: 11px;")
+        sv_hdr.addWidget(sv_title)
+        sv_hdr.addStretch()
+        sv_hdr.addWidget(self.cores_lbl)
+        right_lay.addLayout(sv_hdr)
+
+        vitals_grid = QGridLayout()
+        vitals_grid.setSpacing(8)
+        self.ram_val, self.ram_sub, self.ram_bar, ram_card = self._make_vital_card("RAM")
+        self.cpu_val, self.cpu_sub, self.cpu_bar, cpu_card = self._make_vital_card("CPU")
+        self.gpu_val, self.gpu_sub, self.gpu_bar, gpu_card = self._make_vital_card("GPU")
+        self.vram_val, self.vram_sub, self.vram_bar, vram_card = self._make_vital_card("VRAM")
+        vitals_grid.addWidget(ram_card, 0, 0)
+        vitals_grid.addWidget(cpu_card, 0, 1)
+        vitals_grid.addWidget(gpu_card, 1, 0)
+        vitals_grid.addWidget(vram_card, 1, 1)
+        right_lay.addLayout(vitals_grid)
+
+        net_card = QFrame()
+        net_card.setObjectName("Card")
+        net_lay = QVBoxLayout(net_card)
+        net_lay.setContentsMargins(12, 10, 12, 10)
+        net_lay.setSpacing(6)
+        net_top = QHBoxLayout()
+        net_title = QLabel("Network")
+        net_title.setStyleSheet("color: #94A3B8; font-size: 12px; font-weight: 500;")
+        net_io = QLabel("Live I/O")
+        net_io.setStyleSheet("color: #64748B; font-size: 11px;")
+        net_top.addWidget(net_title)
+        net_top.addStretch()
+        net_top.addWidget(net_io)
+        net_lay.addLayout(net_top)
+
+        net_cols = QHBoxLayout()
+        self.net_dl_lbl = QLabel("↓ 0 B/s")
+        self.net_dl_lbl.setStyleSheet("font-family: Consolas; font-size: 12px; font-weight: 600;")
+        self.net_ul_lbl = QLabel("↑ 0 B/s")
+        self.net_ul_lbl.setStyleSheet("font-family: Consolas; font-size: 12px; font-weight: 600;")
+        net_cols.addWidget(self.net_dl_lbl, 1)
+        net_cols.addWidget(self.net_ul_lbl, 1)
+        net_lay.addLayout(net_cols)
+        right_lay.addWidget(net_card)
+
+        # 5.3 Wake Word Control
+        self.wake_btn = QPushButton("Enable Wake Word · VICE   OFF")
+        self.wake_btn.setObjectName("WakeOff")
+        self.wake_btn.clicked.connect(self._toggle_wake_word)
+        right_lay.addWidget(self.wake_btn)
+
+        # 5.4 Emergency Stop
+        self.stop_btn = QPushButton("Emergency Stop")
+        self.stop_btn.setObjectName("StopBtn")
+        self.stop_btn.clicked.connect(self._emergency_stop)
+        right_lay.addWidget(self.stop_btn)
+
+        # 5.5 Resume Actions
+        self.resume_btn = QPushButton("Resume Actions")
+        self.resume_btn.setObjectName("ResumeBtn")
+        self.resume_btn.setProperty("ready", False)
+        self.resume_btn.clicked.connect(self._resume_actions)
+        self.resume_btn.setEnabled(False)
+        right_lay.addWidget(self.resume_btn)
+        right_lay.addStretch()
+
+        right_scroll = QScrollArea()
+        right_scroll.setObjectName("RightSidebarScroll")
+        right_scroll.setWidgetResizable(True)
+        right_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        right_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        right_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        right_scroll.setMinimumWidth(230)
+        right_scroll.setMaximumWidth(340)
+        right_scroll.setWidget(self.right_sidebar)
+
+        main_layout.addWidget(self.left_sidebar)
+        main_layout.addWidget(self.stack, 1)
+        main_layout.addWidget(right_scroll)
+        self.setMinimumSize(760, 560)
+        self._navigate("voice")
+        self.chats_submenu.setVisible(False)
+        self.chats_caret_btn.setText("▸")
+
+    def _make_vital_card(self, title: str):
+        card = QFrame()
+        card.setObjectName("Card")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(11, 10, 11, 10)
+        lay.setSpacing(6)
+        top = QHBoxLayout()
+        t_lbl = QLabel(title)
+        t_lbl.setStyleSheet("color: #94A3B8; font-size: 12px; font-weight: 500;")
+        v_lbl = QLabel("--")
+        v_lbl.setStyleSheet("font-family: Consolas; font-weight: 600; font-size: 13px;")
+        top.addWidget(t_lbl)
+        top.addStretch()
+        top.addWidget(v_lbl)
+        bar = QProgressBar()
+        bar.setTextVisible(False)
+        sub_lbl = QLabel("Reading…")
+        sub_lbl.setStyleSheet("color: #64748B; font-family: Consolas; font-size: 10.5px;")
+        lay.addLayout(top)
+        lay.addWidget(bar)
+        lay.addWidget(sub_lbl)
+        return v_lbl, sub_lbl, bar, card
+
+    def _add_bubble(self, layout: QVBoxLayout, role: str, text: str, meta: str = ""):
+        row = QHBoxLayout()
+        bubble = QFrame()
+        bubble.setObjectName("UserBubble" if role == "user" else "AssistantBubble")
+        b_lay = QVBoxLayout(bubble)
+        b_lay.setContentsMargins(14, 11, 14, 10)
+        b_lay.setSpacing(6)
+
+        msg_lbl = QLabel(text)
+        msg_lbl.setWordWrap(True)
+        msg_lbl.setMaximumWidth(580)
+        msg_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        msg_lbl.setStyleSheet("background: transparent; font-size: 14px;")
+        b_lay.addWidget(msg_lbl)
+
+        if meta and role == "user":
+            m_lbl = QLabel(meta)
+            m_lbl.setWordWrap(True)
+            m_lbl.setStyleSheet("background: transparent; color: #64748B; font-size: 11px;")
+            b_lay.addWidget(m_lbl)
+
+        bubble.setMaximumWidth(620)
+        if role == "user":
+            row.addStretch()
+            row.addWidget(bubble)
+        else:
+            row.addWidget(bubble)
+            row.addStretch()
+
+        insert_idx = max(0, layout.count() - 1)
+        layout.insertLayout(insert_idx, row)
+
+    def _clear_layout(self, layout: QVBoxLayout):
+        while layout.count() > 1:
+            item = layout.takeAt(0)
+            if item.layout():
+                sub = item.layout()
+                while sub.count():
+                    child = sub.takeAt(0)
+                    if child.widget():
+                        child.widget().deleteLater()
+            elif item.widget():
+                item.widget().deleteLater()
+
+    # =========================================================================
+    # VOICE / COMMANDS WORKSPACE
+    # =========================================================================
+    def _build_voice_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(28, 14, 28, 22)
+        lay.setSpacing(10)
+
+        # Top Segmented Mode Bar (Standard, Gaming, Work, Study, Coding, Relax)
+        mode_bar_wrap = QHBoxLayout()
+        mode_bar_wrap.addStretch()
+        mode_bar = QFrame()
+        mode_bar.setObjectName("Card")
+        mode_bar.setFixedHeight(46)
+        mode_bar.setMinimumWidth(0)
+        mode_bar.setMaximumWidth(540)
+        mode_bar.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        mb_lay = QHBoxLayout(mode_bar)
+        mb_lay.setContentsMargins(4, 4, 4, 4)
+        mb_lay.setSpacing(4)
+        self.mode_buttons: Dict[str, QPushButton] = {}
+        for m_id, m_label in [
+            ("standard", "Standard"),
+            ("gaming", "Gaming"),
+            ("work", "Work"),
+            ("study", "Study"),
+            ("coding", "Coding"),
+            ("relax", "Relax"),
+        ]:
+            m_btn = QPushButton(m_label)
+            m_btn.setObjectName("ModeTabBtn")
+            m_btn.setFixedHeight(36)
+            m_btn.setMinimumWidth(0)
+            m_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            m_btn.setProperty("active", m_id == "standard")
+            m_btn.clicked.connect(lambda _=False, mid=m_id: self._activate_desktop_mode(mid))
+            self.mode_buttons[m_id] = m_btn
+            mb_lay.addWidget(m_btn, 1)
+        mode_bar_wrap.addWidget(mode_bar)
+        mode_bar_wrap.addStretch()
+        lay.addLayout(mode_bar_wrap)
+
+        self.voice_top_spacer = QWidget()
+        lay.addWidget(self.voice_top_spacer, 1)
+
+        self.orb = NeuralOrbWidget()
+        self.orb.set_compact(False)
+        self.orb.clicked.connect(self._toggle_voice_mic)
+        lay.addWidget(self.orb, 0, Qt.AlignmentFlag.AlignCenter)
+
+        ctrl_row = QHBoxLayout()
+        ctrl_row.setSpacing(10)
+        ctrl_row.addStretch()
+        self.voice_status_lbl = QLabel("Ready · Click orb or speak a command")
+        self.voice_status_lbl.setStyleSheet("color: #94A3B8; font-size: 13px;")
+        self.voice_status_lbl.setWordWrap(True)
+        self.voice_status_lbl.setMinimumWidth(0)
+        self.voice_status_lbl.setMaximumWidth(420)
+        self.voice_status_lbl.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Minimum)
+        ctrl_row.addWidget(self.voice_status_lbl, 0)
+
+        self.mute_btn = QPushButton("Mute")
+        self.mute_btn.setVisible(False)
+        self.mute_btn.clicked.connect(self.tts.stop)
+        ctrl_row.addWidget(self.mute_btn)
+
+        self.return_idle_btn = QPushButton("Return to Idle")
+        self.return_idle_btn.setVisible(False)
+        self.return_idle_btn.clicked.connect(self._reset_voice_to_idle)
+        ctrl_row.addWidget(self.return_idle_btn)
+        ctrl_row.addStretch()
+        lay.addLayout(ctrl_row)
+
+        # Active Mode Deck Card (Gaming library / Work 50-50 split / Study Focus / Coding / Relax)
+        self.mode_deck = QFrame()
+        self.mode_deck.setObjectName("Card")
+        self.mode_deck.setMaximumWidth(780)
+        self.mode_deck.setVisible(False)
+        md_lay = QVBoxLayout(self.mode_deck)
+        md_lay.setContentsMargins(16, 12, 16, 12)
+        md_lay.setSpacing(8)
+
+        md_top = QHBoxLayout()
+        self.mode_deck_title = QLabel("Mode Active")
+        self.mode_deck_title.setStyleSheet("font-size: 14px; font-weight: 600;")
+        self.mode_deck_sub = QLabel("")
+        self.mode_deck_sub.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        exit_mode_btn = QPushButton("Exit Mode")
+        exit_mode_btn.clicked.connect(lambda: self._activate_desktop_mode("standard"))
+        md_top.addWidget(self.mode_deck_title)
+        md_top.addWidget(self.mode_deck_sub, 1)
+        md_top.addWidget(exit_mode_btn)
+        md_lay.addLayout(md_top)
+
+        # Gaming sub-panel
+        self.gaming_panel = QWidget()
+        gp_lay = QVBoxLayout(self.gaming_panel)
+        gp_lay.setContentsMargins(0, 0, 0, 0)
+        gp_lay.setSpacing(6)
+        self.games_list = QListWidget()
+        self.games_list.setMaximumHeight(130)
+        self.games_list.itemDoubleClicked.connect(
+            lambda item: self._launch_game_by_id(item.data(Qt.ItemDataRole.UserRole))
+        )
+        gp_btns = QHBoxLayout()
+        add_game_btn = QPushButton("+ Add Game")
+        add_game_btn.clicked.connect(self._add_custom_game_dialog)
+        open_game_btn = QPushButton("Open Selected Game")
+        open_game_btn.setObjectName("PrimaryBtn")
+        open_game_btn.clicked.connect(self._launch_selected_game)
+        gp_btns.addWidget(add_game_btn)
+        gp_btns.addStretch()
+        gp_btns.addWidget(open_game_btn)
+        gp_lay.addWidget(self.games_list)
+        gp_lay.addLayout(gp_btns)
+        md_lay.addWidget(self.gaming_panel)
+
+        # Work Split sub-panel
+        self.work_panel = QWidget()
+        wp_lay = QHBoxLayout(self.work_panel)
+        wp_lay.setContentsMargins(0, 0, 0, 0)
+        wp_lay.setSpacing(8)
+        wp_lbl = QLabel("Left 50%: ChatGPT   ·   Right 50%: VS Code")
+        wp_lbl.setStyleSheet("color: #94A3B8; font-size: 12.5px;")
+        retile_btn = QPushButton("Re-tile 50/50 Split Screen")
+        retile_btn.setObjectName("SoftAccentBtn")
+        retile_btn.clicked.connect(self.broker.activate_work_split_screen)
+        wp_lay.addWidget(wp_lbl, 1)
+        wp_lay.addWidget(retile_btn)
+        md_lay.addWidget(self.work_panel)
+
+        # Study Focus Timer sub-panel
+        self.study_panel = QWidget()
+        sp_lay = QHBoxLayout(self.study_panel)
+        sp_lay.setContentsMargins(0, 0, 0, 0)
+        sp_lay.setSpacing(10)
+        self.study_seconds = 25 * 60
+        self.study_running = False
+        self.study_timer_lbl = QLabel("25:00")
+        self.study_timer_lbl.setStyleSheet("font-family: Consolas; font-size: 18px; font-weight: 700;")
+        self.study_toggle_btn = QPushButton("Pause Timer")
+        self.study_toggle_btn.clicked.connect(self._toggle_study_timer)
+        study_gfg_btn = QPushButton("Open GFG Classes")
+        study_gfg_btn.clicked.connect(lambda: self._navigate("gfg"))
+        sp_lay.addWidget(self.study_timer_lbl)
+        sp_lay.addStretch()
+        sp_lay.addWidget(self.study_toggle_btn)
+        sp_lay.addWidget(study_gfg_btn)
+        md_lay.addWidget(self.study_panel)
+
+        self.study_qtimer = QTimer(self)
+        self.study_qtimer.timeout.connect(self._tick_study_timer)
+
+        # Relax media sub-panel
+        self.relax_panel = QWidget()
+        rp_lay = QHBoxLayout(self.relax_panel)
+        rp_lay.setContentsMargins(0, 0, 0, 0)
+        rp_lay.setSpacing(8)
+        for act_id, lbl in [("play_pause", "Play / Pause"), ("volume_down", "Vol -"), ("volume_up", "Vol +"), ("mute", "Mute")]:
+            b = QPushButton(lbl)
+            b.clicked.connect(lambda _=False, a=act_id: self.broker.media_or_volume(a))
+            rp_lay.addWidget(b)
+        rp_lay.addStretch()
+        md_lay.addWidget(self.relax_panel)
+
+        deck_wrap = QHBoxLayout()
+        deck_wrap.addStretch()
+        deck_wrap.addWidget(self.mode_deck, 1)
+        deck_wrap.addStretch()
+        lay.addLayout(deck_wrap)
+
+        self.voice_scroll = QScrollArea()
+        self.voice_scroll.setWidgetResizable(True)
+        self.voice_scroll.setVisible(False)
+        self.voice_stream_host = QWidget()
+        self.voice_stream_lay = QVBoxLayout(self.voice_stream_host)
+        self.voice_stream_lay.setContentsMargins(24, 8, 24, 8)
+        self.voice_stream_lay.setSpacing(12)
+        self.voice_stream_lay.addStretch()
+        self.voice_scroll.setWidget(self.voice_stream_host)
+        lay.addWidget(self.voice_scroll, 1)
+
+        self.voice_bottom_spacer = QWidget()
+        lay.addWidget(self.voice_bottom_spacer, 1)
+
+        # Floating Rounded Composer (Think + Input + Mic + Send, NO plus button)
+        comp = QFrame()
+        comp.setObjectName("Composer")
+        comp.setMaximumWidth(780)
+        comp.setFixedHeight(60)
+        comp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        c_lay = QHBoxLayout(comp)
+        c_lay.setContentsMargins(12, 6, 12, 6)
+        c_lay.setSpacing(8)
+
+        self.think_btn = QPushButton("Think")
+        self.think_btn.setObjectName("ThinkBtn")
+        self.think_btn.setCheckable(True)
+        self.think_btn.clicked.connect(self._toggle_think)
+
+        self.voice_input = QLineEdit()
+        self.voice_input.setObjectName("ComposerInput")
+        self.voice_input.setPlaceholderText("Ask VICE anything…")
+        self.voice_input.returnPressed.connect(self._send_voice_command)
+
+        self.voice_mic_btn = QPushButton()
+        self.voice_mic_btn.setObjectName("IconGhostBtn")
+        self.voice_mic_btn.setFixedSize(36, 36)
+        self.voice_mic_btn.setToolTip("Speak command")
+        self.voice_mic_btn.clicked.connect(self._toggle_voice_mic)
+
+        self.voice_send_btn = QPushButton("↑")
+        self.voice_send_btn.setObjectName("PrimaryBtn")
+        self.voice_send_btn.setFixedSize(36, 36)
+        self.voice_send_btn.clicked.connect(self._send_voice_command)
+
+        c_lay.addWidget(self.think_btn)
+        c_lay.addWidget(self.voice_input, 1)
+        c_lay.addWidget(self.voice_mic_btn)
+        c_lay.addWidget(self.voice_send_btn)
+
+        comp_wrap = QHBoxLayout()
+        comp_wrap.addStretch()
+        comp_wrap.addWidget(comp, 1)
+        comp_wrap.addStretch()
+        lay.addLayout(comp_wrap)
+        self._register_page("voice", page)
+
+    # =========================================================================
+    # DEDICATED CHATS WORKSPACE (NO Orb, NO Plus, NO Think)
+    # =========================================================================
+    def _build_chats_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 22)
+        lay.setSpacing(0)
+
+        hdr = QFrame()
+        hdr.setObjectName("HeaderBar")
+        hdr.setFixedHeight(58)
+        h_lay = QHBoxLayout(hdr)
+        h_lay.setContentsMargins(24, 0, 24, 0)
+        self.chat_title_lbl = QLabel("Conversation")
+        self.chat_title_lbl.setStyleSheet("font-size: 16px; font-weight: 600;")
+        self.chat_meta_lbl = QLabel("")
+        self.chat_meta_lbl.setStyleSheet("color: #94A3B8; font-family: Consolas; font-size: 12px;")
+        h_lay.addWidget(self.chat_title_lbl)
+        h_lay.addStretch()
+        h_lay.addWidget(self.chat_meta_lbl)
+        lay.addWidget(hdr)
+
+        self.chat_scroll = QScrollArea()
+        self.chat_scroll.setWidgetResizable(True)
+        self.chat_stream_host = QWidget()
+        self.chat_stream_lay = QVBoxLayout(self.chat_stream_host)
+        self.chat_stream_lay.setContentsMargins(36, 20, 36, 20)
+        self.chat_stream_lay.setSpacing(14)
+        self.chat_stream_lay.addStretch()
+        self.chat_scroll.setWidget(self.chat_stream_host)
+        lay.addWidget(self.chat_scroll, 1)
+
+        comp = QFrame()
+        comp.setObjectName("Composer")
+        comp.setMaximumWidth(780)
+        comp.setFixedHeight(60)
+        comp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        c_lay = QHBoxLayout(comp)
+        c_lay.setContentsMargins(16, 6, 12, 6)
+        c_lay.setSpacing(8)
+        self.chat_input = QLineEdit()
+        self.chat_input.setObjectName("ComposerInput")
+        self.chat_input.setPlaceholderText("Message VICE…")
+        self.chat_input.returnPressed.connect(self._send_chat_message)
+        self.chat_mic_btn = QPushButton()
+        self.chat_mic_btn.setObjectName("IconGhostBtn")
+        self.chat_mic_btn.setFixedSize(36, 36)
+        self.chat_mic_btn.setToolTip("Dictate a message")
+        self.chat_mic_btn.clicked.connect(self._toggle_chat_mic)
+        self.chat_send_btn = QPushButton("↑")
+        self.chat_send_btn.setObjectName("PrimaryBtn")
+        self.chat_send_btn.setFixedSize(36, 36)
+        self.chat_send_btn.clicked.connect(self._send_chat_message)
+        c_lay.addWidget(self.chat_input, 1)
+        c_lay.addWidget(self.chat_mic_btn)
+        c_lay.addWidget(self.chat_send_btn)
+
+        comp_wrap = QHBoxLayout()
+        comp_wrap.setContentsMargins(24, 8, 24, 0)
+        comp_wrap.addStretch()
+        comp_wrap.addWidget(comp, 1)
+        comp_wrap.addStretch()
+        lay.addLayout(comp_wrap)
+        self._register_page("chats", page)
+
+    # =========================================================================
+    # APPLICATIONS, CONNECTORS, SKILLS, GFG CLASSES, REMINDERS
+    # =========================================================================
+    def _build_applications_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(14)
+        top = QHBoxLayout()
+        h = QLabel("Applications")
+        h.setStyleSheet("font-size: 22px; font-weight: 600;")
+        rescan = QPushButton("Rescan Host")
+        rescan.clicked.connect(self._refresh_apps)
+        top.addWidget(h)
+        top.addStretch()
+        top.addWidget(rescan)
+        lay.addLayout(top)
+
+        self.apps_list = QListWidget()
+        self.apps_list.itemDoubleClicked.connect(lambda _item: self._launch_selected_app())
+        card = QFrame()
+        card.setObjectName("Card")
+        c_lay = QVBoxLayout(card)
+        c_lay.setContentsMargins(12, 12, 12, 12)
+        c_lay.addWidget(self.apps_list)
+        lay.addWidget(card, 1)
+
+        launch_btn = QPushButton("Launch Selected Application")
+        launch_btn.setObjectName("PrimaryBtn")
+        launch_btn.clicked.connect(self._launch_selected_app)
+        lay.addWidget(launch_btn, 0, Qt.AlignmentFlag.AlignRight)
+        self._register_page("applications", page)
+
+    def _build_connectors_page(self):
+        self._build_future_grid_page(
+            "connectors",
+            "Connectors",
+            "External service integrations reserved for future expansion.",
+            [
+                ("Google Workspace", "Calendar, Gmail & Drive bridge · For future use"),
+                ("GitHub", "Repository issues & PR notifications · For future use"),
+                ("Windows Shell Bridge", "Local desktop COM automation · For future use"),
+                ("Notion", "Personal notes & knowledge sync · For future use"),
+            ],
+        )
+
+    def _build_skills_page(self):
+        self._build_future_grid_page(
+            "skills",
+            "Skills",
+            "Modular assistant skill slots reserved for upcoming VICE automation plugins.",
+            [
+                ("Document & PDF Generator", "Structured report export pipeline · For future use"),
+                ("Browser Automation", "Headless page inspection & task runner · For future use"),
+                ("Codebase Diagnostics", "Local workspace symbol & build checks · For future use"),
+                ("Clipboard Intelligence", "Context-aware clipboard transforms · For future use"),
+            ],
+        )
+
+    def _build_future_grid_page(self, page_key: str, title: str, subtitle: str, items: List[tuple]):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(16)
+        h = QLabel(title)
+        h.setStyleSheet("font-size: 22px; font-weight: 600;")
+        s = QLabel(subtitle)
+        s.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(h)
+        lay.addWidget(s)
+        grid = QGridLayout()
+        grid.setSpacing(12)
+        for idx, (name, desc) in enumerate(items):
+            card = QFrame()
+            card.setObjectName("Card")
+            cl = QVBoxLayout(card)
+            cl.setContentsMargins(16, 16, 16, 16)
+            cl.setSpacing(6)
+            t = QLabel(name)
+            t.setStyleSheet("font-size: 14.5px; font-weight: 600;")
+            d = QLabel(desc)
+            d.setWordWrap(True)
+            d.setStyleSheet("color: #94A3B8; font-size: 12.5px;")
+            cl.addWidget(t)
+            cl.addWidget(d)
+            grid.addWidget(card, idx // 2, idx % 2)
+        lay.addLayout(grid)
+        lay.addStretch()
+        self._register_page(page_key, page)
+
+    def _build_gfg_page(self):
+        page = QScrollArea()
+        page.setWidgetResizable(True)
+        page.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        lay = QVBoxLayout(content)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(12)
+        heading = QLabel("GFG Classes")
+        heading.setStyleSheet("font-size: 22px; font-weight: 600;")
+        lay.addWidget(heading)
+        note = QLabel(
+            "Schedule exact GeeksforGeeks classes and prepare the VICE-only sign-in profile. "
+            "At the scheduled time the existing VICE GFG runner verifies the exact class, checks privacy, "
+            "and only joins when Automatic attendance is separately enabled. Camera and microphone stay off. "
+            "Lecture notes use output loopback only after separate provider-permission and user opt-in. "
+            "VICE never answers polls or quizzes."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(note)
+
+        self.gfg_wake_chk = QCheckBox("Windows WakeToRun")
+        self.gfg_auto_join_chk = QCheckBox("Automatic attendance")
+        self.gfg_audio_chk = QCheckBox("Lecture audio notes (separate opt-in)")
+        self.gfg_wake_chk.setChecked(bool(self.gfg_wake_enabled))
+        self.gfg_auto_join_chk.setChecked(bool(self.gfg_auto_join_enabled))
+        self.gfg_audio_chk.setChecked(bool(self.gfg_audio_enabled))
+        self.gfg_auto_join_chk.setEnabled(self.gfg_wake_enabled)
+        self.gfg_audio_chk.setEnabled(self.gfg_auto_join_enabled)
+        consent = QHBoxLayout()
+        consent.addWidget(self.gfg_wake_chk)
+        consent.addWidget(self.gfg_auto_join_chk)
+        consent.addWidget(self.gfg_audio_chk)
+        consent.addStretch()
+        lay.addLayout(consent)
+
+        audio_row = QHBoxLayout()
+        self.gfg_speaker_combo = QComboBox()
+        self.gfg_speaker_combo.addItem("Windows default output", "")
+        if self.gfg_loopback_speaker_id:
+            self.gfg_speaker_combo.addItem("Previously selected output (refresh to verify)", self.gfg_loopback_speaker_id)
+            self.gfg_speaker_combo.setCurrentIndex(1)
+        self.gfg_asr_engine = QComboBox()
+        self.gfg_asr_engine.addItems(["auto", "qwen3-asr", "faster-whisper", "parakeet"])
+        self.gfg_asr_engine.setCurrentText(self.gfg_asr_engine_default)
+        self.gfg_asr_language = QComboBox()
+        self.gfg_asr_language.addItems(["auto", "en", "hi", "mr", "ta", "te", "ml"])
+        self.gfg_asr_language.setCurrentText(self.gfg_asr_language_default)
+        self.gfg_speaker_refresh = QPushButton("Find outputs")
+        audio_row.addWidget(QLabel("Loopback output"))
+        audio_row.addWidget(self.gfg_speaker_combo, 2)
+        audio_row.addWidget(self.gfg_speaker_refresh)
+        audio_row.addWidget(QLabel("ASR"))
+        audio_row.addWidget(self.gfg_asr_engine)
+        audio_row.addWidget(QLabel("Language"))
+        audio_row.addWidget(self.gfg_asr_language)
+        lay.addLayout(audio_row)
+
+        session_row = QHBoxLayout()
+        self.gfg_prepare_signin = QPushButton("Prepare GFG sign-in")
+        self.gfg_verify_signin = QPushButton("Verify sign-in")
+        self.gfg_prepare_class = QPushButton("Prepare selected class")
+        self.gfg_close_browser = QPushButton("Close browser / release profile")
+        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser):
+            session_row.addWidget(button)
+        lay.addLayout(session_row)
+
+        form = QHBoxLayout()
+        self.gfg_course_input = QLineEdit()
+        self.gfg_course_input.setPlaceholderText("Exact course name")
+        self.gfg_title_input = QLineEdit()
+        self.gfg_title_input.setPlaceholderText("Exact class title")
+        self.gfg_start_input = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
+        self.gfg_start_input.setCalendarPopup(True)
+        self.gfg_start_input.setDisplayFormat("dd MMM yyyy  hh:mm AP")
+        self.gfg_start_input.setToolTip("Choose the scheduled class date and time")
+        self.gfg_start_input.setMinimumWidth(190)
+        form.addWidget(self.gfg_course_input, 2)
+        form.addWidget(self.gfg_title_input, 2)
+        form.addWidget(self.gfg_start_input, 2)
+        lay.addLayout(form)
+        actions = QHBoxLayout()
+        self.gfg_schedule_btn = QPushButton("Schedule class")
+        self.gfg_schedule_btn.setObjectName("PrimaryBtn")
+        self.gfg_refresh_btn = QPushButton("Refresh schedules")
+        self.gfg_cancel_btn = QPushButton("Cancel selected")
+        self.gfg_delete_btn = QPushButton("Delete selected")
+        actions.addWidget(self.gfg_schedule_btn)
+        actions.addWidget(self.gfg_refresh_btn)
+        actions.addWidget(self.gfg_cancel_btn)
+        actions.addWidget(self.gfg_delete_btn)
+        actions.addStretch()
+        lay.addLayout(actions)
+
+        self.gfg_schedule_list = QListWidget()
+        lay.addWidget(self.gfg_schedule_list, 1)
+        self.gfg_status_lbl = QLabel("GFG schedules are stored in VICE's SQLite database.")
+        self.gfg_status_lbl.setWordWrap(True)
+        self.gfg_status_lbl.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(self.gfg_status_lbl)
+
+        self.gfg_notes = QTextEdit()
+        self.gfg_notes.setPlaceholderText("Manual class notes for the selected GFG schedule…")
+        self.gfg_notes.setMaximumHeight(120)
+        self.gfg_notes.textChanged.connect(self._save_gfg_notes)
+        lay.addWidget(self.gfg_notes)
+
+        self.gfg_schedule_btn.clicked.connect(self._schedule_gfg_from_ui)
+        self.gfg_refresh_btn.clicked.connect(self._refresh_gfg_schedules)
+        self.gfg_cancel_btn.clicked.connect(self._cancel_gfg_from_ui)
+        self.gfg_delete_btn.clicked.connect(self._delete_gfg_from_ui)
+        self.gfg_prepare_signin.clicked.connect(self._prepare_gfg_signin)
+        self.gfg_verify_signin.clicked.connect(lambda: self._submit_gfg("verify_signin"))
+        self.gfg_prepare_class.clicked.connect(self._prepare_selected_gfg_class)
+        self.gfg_close_browser.clicked.connect(lambda: self._submit_gfg("close_browser"))
+        self.gfg_wake_chk.toggled.connect(self._set_gfg_wake_enabled)
+        self.gfg_auto_join_chk.toggled.connect(self._set_gfg_auto_join_enabled)
+        self.gfg_audio_chk.toggled.connect(self._set_gfg_audio_enabled)
+        self.gfg_speaker_refresh.clicked.connect(lambda: self._submit_gfg("speakers"))
+        self.gfg_schedule_list.currentItemChanged.connect(self._load_selected_gfg_notes)
+        page.setWidget(content)
+        self._register_page("gfg", page)
+        return page
+
+    def _save_gfg_notes(self):
+        row = self.gfg_schedule_list.currentItem() if hasattr(self, "gfg_schedule_list") else None
+        if row is None:
+            return
+        item = row.data(Qt.ItemDataRole.UserRole) or {}
+        schedule_id = str(item.get("id", ""))
+        if schedule_id:
+            self.gfg_notes_by_schedule[schedule_id] = self.gfg_notes.toPlainText()
+            self._save_settings()
+
+    def _load_selected_gfg_notes(self, current, _previous=None):
+        if current is None:
+            self.gfg_notes.blockSignals(True)
+            self.gfg_notes.clear()
+            self.gfg_notes.blockSignals(False)
+            return
+        item = current.data(Qt.ItemDataRole.UserRole) or {}
+        value = self.gfg_notes_by_schedule.get(str(item.get("id", "")), "")
+        self.gfg_notes.blockSignals(True)
+        self.gfg_notes.setPlainText(value)
+        self.gfg_notes.blockSignals(False)
+
+    def _refresh_gfg_schedules(self):
+        if not hasattr(self, "gfg_schedule_list"):
+            return
+        try:
+            from .vice_backend import get_gfg_schedules, get_gfg_task_status
+            schedules = get_gfg_schedules(1000)
+            self.gfg_schedule_list.clear()
+            for item in schedules:
+                if str(item.get("status", "")).lower() == "cancelled":
+                    continue
+                try:
+                    task = get_gfg_task_status(item["id"])
+                    task_label = "WAKE TASK REGISTERED" if task.get("registered") else "NO WAKE TASK"
+                except Exception:
+                    task_label = "WAKE TASK STATUS UNKNOWN"
+                row = QListWidgetItem(
+                    f"#{item['id']} · {item['course_name']} — {item['class_title']}\n"
+                    f"{item['scheduled_start_utc']} · {item['status'].upper()} · {task_label}"
+                )
+                row.setData(Qt.ItemDataRole.UserRole, item)
+                self.gfg_schedule_list.addItem(row)
+            self.gfg_status_lbl.setText(f"{len(schedules)} saved GFG schedule(s). Automatic attendance runs through VICE's Windows WakeToRun helper.")
+        except Exception as exc:
+            self.gfg_status_lbl.setText(f"Could not load GFG schedules: {exc}")
+
+    def _submit_gfg(self, operation, **kwargs):
+        if not hasattr(self, "gfg_worker"):
+            self.gfg_status_lbl.setText("GFG worker is not ready.")
+            return
+        self._gfg_request_counter += 1
+        request_id = str(self._gfg_request_counter)
+        self._gfg_pending[request_id] = operation
+        self.gfg_status_lbl.setText(f"GFG: {operation.replace('_', ' ').title()}…")
+        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
+            button.setEnabled(False)
+        self.gfg_worker.submit(request_id, operation, **kwargs)
+
+    def _on_gfg_worker_completed(self, request_id, result):
+        operation = self._gfg_pending.pop(str(request_id), "")
+        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
+            button.setEnabled(True)
+        if operation == "speakers":
+            self.gfg_speaker_combo.clear()
+            self.gfg_speaker_combo.addItem("Windows default output", "")
+            for speaker in result or []:
+                self.gfg_speaker_combo.addItem(str(speaker.get("name", "Output device")), speaker.get("id"))
+            saved_index = self.gfg_speaker_combo.findData(self.gfg_loopback_speaker_id)
+            if saved_index >= 0:
+                self.gfg_speaker_combo.setCurrentIndex(saved_index)
+            self.gfg_status_lbl.setText(f"Found {len(result or [])} Windows output device(s).")
+            return
+        if operation == "schedule":
+            self.gfg_course_input.clear(); self.gfg_title_input.clear(); self.gfg_start_input.setDateTime(QDateTime.currentDateTime().addSecs(3600))
+            self._refresh_gfg_schedules()
+        if operation in {"cancel", "set_wake_enabled"}:
+            self._refresh_gfg_schedules()
+        if operation == "set_wake_enabled":
+            self.gfg_wake_enabled = self.gfg_wake_chk.isChecked()
+            self.gfg_auto_join_chk.setEnabled(self.gfg_wake_enabled)
+            if not self.gfg_wake_enabled:
+                self.gfg_auto_join_chk.blockSignals(True)
+                self.gfg_auto_join_chk.setChecked(False)
+                self.gfg_auto_join_chk.blockSignals(False)
+                self.gfg_auto_join_enabled = False
+                self.gfg_audio_chk.blockSignals(True)
+                self.gfg_audio_chk.setChecked(False)
+                self.gfg_audio_chk.blockSignals(False)
+                self.gfg_audio_chk.setEnabled(False)
+                self.gfg_audio_enabled = False
+        elif operation == "set_auto_join_enabled":
+            self.gfg_auto_join_enabled = self.gfg_auto_join_chk.isChecked()
+            self.gfg_audio_chk.setEnabled(self.gfg_auto_join_enabled)
+            if not self.gfg_auto_join_enabled:
+                self.gfg_audio_chk.blockSignals(True)
+                self.gfg_audio_chk.setChecked(False)
+                self.gfg_audio_chk.blockSignals(False)
+                self.gfg_audio_enabled = False
+        elif operation == "set_audio_enabled":
+            self.gfg_audio_enabled = self.gfg_audio_chk.isChecked()
+            self.gfg_asr_engine_default = self.gfg_asr_engine.currentText()
+            self.gfg_asr_language_default = self.gfg_asr_language.currentText()
+            self.gfg_loopback_speaker_id = self.gfg_speaker_combo.currentData()
+        message = result.get("message", "") if isinstance(result, dict) else str(result)
+        state = result.get("state", "") if isinstance(result, dict) else ""
+        self.gfg_status_lbl.setText((f"{state}: " if state else "") + message)
+
+    def _on_gfg_worker_failed(self, request_id, message):
+        operation = self._gfg_pending.pop(str(request_id), "")
+        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
+            button.setEnabled(True)
+        self.gfg_status_lbl.setText(f"GFG {operation.replace('_', ' ')} failed: {message}")
+        if operation == "set_wake_enabled":
+            self.gfg_wake_chk.blockSignals(True); self.gfg_wake_chk.setChecked(not self.gfg_wake_chk.isChecked()); self.gfg_wake_chk.blockSignals(False)
+            self.gfg_auto_join_chk.setEnabled(self.gfg_wake_chk.isChecked())
+        elif operation == "set_auto_join_enabled":
+            self.gfg_auto_join_chk.blockSignals(True); self.gfg_auto_join_chk.setChecked(False); self.gfg_auto_join_chk.blockSignals(False)
+        elif operation == "set_audio_enabled":
+            self.gfg_audio_chk.blockSignals(True); self.gfg_audio_chk.setChecked(False); self.gfg_audio_chk.blockSignals(False)
+
+    def _schedule_gfg_from_ui(self):
+        course = self.gfg_course_input.text().strip()
+        title = self.gfg_title_input.text().strip()
+        if not course or not title:
+            QMessageBox.information(self, "GFG schedule details", "Enter the exact course and class title, then choose its date and time.")
+            return
+        start = self.gfg_start_input.dateTime().toPython().astimezone().isoformat(timespec="seconds")
+        self._submit_gfg("schedule", course=course, title=title, start_at=start)
+
+    def _selected_gfg_schedule_id(self):
+        row = self.gfg_schedule_list.currentItem()
+        if row is None:
+            return None
+        item = row.data(Qt.ItemDataRole.UserRole) or {}
+        return int(item.get("id", 0)) or None
+
+    def _cancel_gfg_from_ui(self):
+        schedule_id = self._selected_gfg_schedule_id()
+        if not schedule_id:
+            QMessageBox.information(self, "Select a class", "Choose a saved GFG class first.")
+            return
+        answer = QMessageBox.question(self, "Cancel GFG class", f"Cancel schedule #{schedule_id}?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer == QMessageBox.StandardButton.Yes:
+            self._submit_gfg("cancel", schedule_id=schedule_id)
+
+    def _delete_gfg_from_ui(self):
+        schedule_id = self._selected_gfg_schedule_id()
+        if not schedule_id:
+            QMessageBox.information(self, "Select a class", "Choose a saved GFG class first.")
+            return
+        answer = QMessageBox.question(
+            self, "Delete GFG class",
+            f"Remove schedule #{schedule_id} from active GFG schedules? VICE will cancel it and retain the audit record.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._submit_gfg("cancel", schedule_id=schedule_id)
+
+    def _prepare_gfg_signin(self):
+        answer = QMessageBox.question(
+            self, "Prepare VICE-only GFG sign-in",
+            "Allow VICE to create its own persistent browser profile for GeeksforGeeks? You will sign in manually. VICE will not read or store your password.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._submit_gfg("prepare_signin")
+
+    def _prepare_selected_gfg_class(self):
+        schedule_id = self._selected_gfg_schedule_id()
+        if not schedule_id:
+            QMessageBox.information(self, "Select a class", "Choose a saved GFG class first.")
+            return
+        self._submit_gfg("prepare_class", schedule_id=schedule_id)
+
+    def _set_gfg_wake_enabled(self, enabled):
+        if enabled:
+            answer = QMessageBox.question(self, "Enable Windows WakeToRun", "Register least-privilege per-user Windows wake tasks for saved future GFG classes? The laptop must support waking from sleep; it cannot power on from shutdown.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            if answer != QMessageBox.StandardButton.Yes:
+                self.gfg_wake_chk.blockSignals(True); self.gfg_wake_chk.setChecked(False); self.gfg_wake_chk.blockSignals(False)
+                return
+        self._submit_gfg("set_wake_enabled", enabled=bool(enabled))
+
+    def _set_gfg_auto_join_enabled(self, enabled):
+        if enabled:
+            answer = QMessageBox.question(
+                self, "Enable automatic GFG attendance",
+                "Confirm your course/platform permits automated attendance. VICE will open the exact saved class and use one scoped Join attempt only after verifying the class and privacy safeguards. Camera, microphone and screen capture remain blocked; VICE never answers polls or quizzes. Lecture audio remains separately disabled.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.gfg_auto_join_chk.blockSignals(True); self.gfg_auto_join_chk.setChecked(False); self.gfg_auto_join_chk.blockSignals(False)
+                return
+        self._submit_gfg("set_auto_join_enabled", enabled=bool(enabled))
+
+    def _set_gfg_audio_enabled(self, enabled):
+        if enabled:
+            answer = QMessageBox.question(
+                self, "Enable GFG lecture audio notes",
+                "Confirm your course/provider permits capturing and processing lecture audio. VICE captures all audio from the selected Windows output device (not only the GFG tab), never uses the microphone, keeps bounded chunks in memory and does not retain a complete recording.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.gfg_audio_chk.blockSignals(True); self.gfg_audio_chk.setChecked(False); self.gfg_audio_chk.blockSignals(False)
+                return
+        self._submit_gfg(
+            "set_audio_enabled", enabled=bool(enabled),
+            engine=self.gfg_asr_engine.currentText(),
+            language=self.gfg_asr_language.currentText(),
+            speaker_id=self.gfg_speaker_combo.currentData(),
+        )
+
+    def _build_reminders_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(14)
+        h = QLabel("Reminders")
+        h.setStyleSheet("font-size: 22px; font-weight: 600;")
+        lay.addWidget(h)
+
+        form_card = QFrame()
+        form_card.setObjectName("Card")
+        fl = QHBoxLayout(form_card)
+        fl.setContentsMargins(14, 14, 14, 14)
+        self.rem_input = QLineEdit()
+        self.rem_input.setPlaceholderText("Reminder title…")
+        self.rem_due_input = QDateTimeEdit(QDateTime.currentDateTime())
+        self.rem_due_input.setCalendarPopup(True)
+        self.rem_due_input.setDisplayFormat("dd MMM yyyy  hh:mm AP")
+        self.rem_due_input.setToolTip("Choose reminder date and time")
+        self.rem_due_input.setMinimumWidth(190)
+        add_btn = QPushButton("+ Create Reminder")
+        add_btn.setObjectName("PrimaryBtn")
+        add_btn.clicked.connect(self._add_reminder_from_input)
+        delete_btn = QPushButton("Delete Selected")
+        delete_btn.clicked.connect(self._delete_selected_reminder)
+        fl.addWidget(self.rem_input, 2)
+        fl.addWidget(self.rem_due_input, 3)
+        fl.addWidget(add_btn)
+        fl.addWidget(delete_btn)
+        lay.addWidget(form_card)
+
+        list_card = QFrame()
+        list_card.setObjectName("Card")
+        ll = QVBoxLayout(list_card)
+        ll.setContentsMargins(12, 12, 12, 12)
+        self.rem_list = QListWidget()
+        ll.addWidget(self.rem_list)
+        lay.addWidget(list_card, 1)
+        self._register_page("reminders", page)
+
+    # =========================================================================
+    # PROFILE, PERSONALIZATION & SETTINGS (THEMES & COLORS STUDIO)
+    # =========================================================================
+    def _build_profile_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(16)
+        h = QLabel("Profile")
+        h.setStyleSheet("font-size: 22px; font-weight: 600;")
+        lay.addWidget(h)
+
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setMaximumWidth(640)
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(20, 20, 20, 20)
+        cl.setSpacing(12)
+
+        self.prof_name_in = QLineEdit(self.profile_cfg["name"])
+        self.prof_email_in = QLineEdit(self.profile_cfg["email"])
+        self.prof_role_in = QLineEdit(self.profile_cfg["role"])
+        self.prof_ws_in = QLineEdit(self.profile_cfg["workspace"])
+
+        for label, widget in [
+            ("Display Name", self.prof_name_in),
+            ("Account Email", self.prof_email_in),
+            ("Role", self.prof_role_in),
+            ("Workspace Name", self.prof_ws_in),
+        ]:
+            cl.addWidget(QLabel(label))
+            cl.addWidget(widget)
+
+        save_btn = QPushButton("Save Profile")
+        save_btn.setObjectName("PrimaryBtn")
+        save_btn.clicked.connect(self._save_profile_form)
+        cl.addWidget(save_btn, 0, Qt.AlignmentFlag.AlignRight)
+        lay.addWidget(card)
+        lay.addStretch()
+        self._register_page("profile", page)
+
+    def _save_profile_form(self):
+        self.profile_cfg = {
+            "name": self.prof_name_in.text().strip(),
+            "email": self.prof_email_in.text().strip(),
+            "role": self.prof_role_in.text().strip(),
+            "workspace": self.prof_ws_in.text().strip() or "Local",
+        }
+        self.profile_btn.setText(
+            f"{self.profile_cfg.get('name') or 'VICE Profile'} · {self.profile_cfg.get('role') or 'Local user'} ▾"
+        )
+        self._save_settings()
+
+    def _build_personalization_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(16)
+        h = QLabel("Personalization")
+        h.setStyleSheet("font-size: 22px; font-weight: 600;")
+        lay.addWidget(h)
+
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setMaximumWidth(640)
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(20, 20, 20, 20)
+        cl.setSpacing(14)
+
+        cl.addWidget(QLabel("Response Style"))
+        self.style_combo = QComboBox()
+        self.style_combo.addItems(["concise", "balanced", "detailed"])
+        self.style_combo.setCurrentText(self.personalization_cfg.get("style", "balanced"))
+        self.style_combo.currentTextChanged.connect(
+            lambda v: (self.personalization_cfg.update({"style": v}), self._save_settings())
+        )
+        cl.addWidget(self.style_combo)
+
+        cl.addWidget(QLabel("Speech Rate"))
+        self.rate_slider = QSlider(Qt.Orientation.Horizontal)
+        self.rate_slider.setRange(7, 15)
+        self.rate_slider.setValue(int(float(self.personalization_cfg.get("rate", 1.0)) * 10))
+        self.rate_slider.valueChanged.connect(
+            lambda v: (self.personalization_cfg.update({"rate": v / 10.0}), self._save_settings())
+        )
+        cl.addWidget(self.rate_slider)
+
+        self.auto_speak_chk = QCheckBox("Speak VICE responses aloud in Voice / Commands")
+        self.auto_speak_chk.setChecked(bool(self.personalization_cfg.get("auto_speak", True)))
+        self.auto_speak_chk.toggled.connect(
+            lambda c: (self.personalization_cfg.update({"auto_speak": c}), self._save_settings())
+        )
+        cl.addWidget(self.auto_speak_chk)
+
+        cl.addWidget(QLabel("Custom Instructions"))
+        self.instr_edit = QTextEdit(self.personalization_cfg.get("instructions", ""))
+        self.instr_edit.setMaximumHeight(110)
+        self.instr_edit.textChanged.connect(
+            lambda: (
+                self.personalization_cfg.update({"instructions": self.instr_edit.toPlainText()}),
+                self._save_settings(),
+            )
+        )
+        cl.addWidget(self.instr_edit)
+
+        lay.addWidget(card)
+        lay.addStretch()
+        self._register_page("personalization", page)
+
+    def _build_settings_page(self):
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(18)
+
+        hdr = QHBoxLayout()
+        title = QLabel("Settings")
+        title.setStyleSheet("font-size: 22px; font-weight: 600;")
+        reset_btn = QPushButton("Reset Theme")
+        reset_btn.clicked.connect(self._reset_theme)
+        hdr.addWidget(title)
+        hdr.addStretch()
+        hdr.addWidget(reset_btn)
+        lay.addLayout(hdr)
+
+        # Themes & UI Colors Studio Card
+        theme_card = QFrame()
+        theme_card.setObjectName("Card")
+        tc_lay = QVBoxLayout(theme_card)
+        tc_lay.setContentsMargins(20, 20, 20, 20)
+        tc_lay.setSpacing(16)
+
+        sub_t = QLabel("Themes & UI Colors")
+        sub_t.setStyleSheet("font-size: 16px; font-weight: 600;")
+        tc_lay.addWidget(sub_t)
+
+        # Preset Theme Cards Grid
+        preset_grid = QGridLayout()
+        preset_grid.setSpacing(10)
+        self.preset_buttons: Dict[str, QPushButton] = {}
+        for idx, (name, pdata) in enumerate(DESKTOP_THEME_PRESETS.items()):
+            btn = QPushButton(f"{name}\n{pdata['mode'].title()} · {pdata['accent']}")
+            btn.setMinimumHeight(64)
+            btn.clicked.connect(lambda _=False, n=name: self._on_theme_preset_selected(n))
+            self.preset_buttons[name] = btn
+            preset_grid.addWidget(btn, idx // 3, idx % 3)
+        tc_lay.addLayout(preset_grid)
+
+        # Quick Accent Swatches
+        sw_lbl = QLabel("Accent Color Swatches")
+        sw_lbl.setStyleSheet("color: #94A3B8; font-weight: 500;")
+        tc_lay.addWidget(sw_lbl)
+        sw_row = QHBoxLayout()
+        sw_row.setSpacing(8)
+        for s_name, s_prim, s_sec in ACCENT_SWATCHES:
+            s_btn = QPushButton(s_name)
+            s_btn.clicked.connect(
+                lambda _=False, p=s_prim, s=s_sec: self._apply_accent_swatch(p, s)
+            )
+            sw_row.addWidget(s_btn)
+        tc_lay.addLayout(sw_row)
+
+        # Custom Color Pickers
+        pk_lbl = QLabel("Custom Color Pickers")
+        pk_lbl.setStyleSheet("color: #94A3B8; font-weight: 500;")
+        tc_lay.addWidget(pk_lbl)
+        color_row = QHBoxLayout()
+        color_row.setSpacing(10)
+        self.accent_btn = QPushButton(f"Primary Accent ({self.theme_cfg['accent']})")
+        self.accent_btn.clicked.connect(lambda: self._pick_theme_color("accent"))
+        self.secondary_btn = QPushButton(f"Secondary Glow ({self.theme_cfg['secondary']})")
+        self.secondary_btn.clicked.connect(lambda: self._pick_theme_color("secondary"))
+        self.bg_btn = QPushButton(f"Canvas Color ({self.theme_cfg['bg']})")
+        self.bg_btn.clicked.connect(lambda: self._pick_theme_color("bg"))
+        color_row.addWidget(self.accent_btn)
+        color_row.addWidget(self.secondary_btn)
+        color_row.addWidget(self.bg_btn)
+        tc_lay.addLayout(color_row)
+
+        self.sync_orb_chk = QCheckBox("Harmonize Liquid Pearl Neural Orb with UI Theme")
+        self.sync_orb_chk.setChecked(bool(self.theme_cfg.get("sync_orb", True)))
+        self.sync_orb_chk.toggled.connect(self._on_sync_orb_toggled)
+        tc_lay.addWidget(self.sync_orb_chk)
+
+        lay.addWidget(theme_card)
+        lay.addStretch()
+        scroll.setWidget(page)
+        self._register_page("settings", scroll)
+
+    def _build_tools_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(12)
+        heading = QLabel("Tools")
+        heading.setStyleSheet("font-size: 22px; font-weight: 600;")
+        lay.addWidget(heading)
+        tabs = QTabWidget()
+
+        workflow_page = QWidget()
+        wl = QVBoxLayout(workflow_page)
+        self.workflow_list = QListWidget()
+        self.workflow_name_input = QLineEdit(); self.workflow_name_input.setPlaceholderText("Workflow name")
+        self.workflow_desc_input = QLineEdit(); self.workflow_desc_input.setPlaceholderText("What should this workflow do?")
+        self.workflow_steps_input = QTextEdit()
+        self.workflow_steps_input.setMaximumHeight(110)
+        self.workflow_steps_input.setPlainText('[{"operation":"open_app","target":"Notepad"}]')
+        self.workflow_schedule_type = QComboBox(); self.workflow_schedule_type.addItems(["manual", "once", "interval"])
+        self.workflow_schedule_input = QLineEdit(); self.workflow_schedule_input.setPlaceholderText("ISO timestamp for once / interval minutes in schedule field")
+        buttons = QHBoxLayout()
+        self.workflow_create_btn = QPushButton("Create workflow")
+        self.workflow_enable_btn = QPushButton("Enable")
+        self.workflow_disable_btn = QPushButton("Disable")
+        self.workflow_delete_btn = QPushButton("Delete")
+        self.workflow_refresh_btn = QPushButton("Refresh")
+        self.workflow_schedule_btn = QPushButton("Set schedule")
+        for b in (self.workflow_create_btn, self.workflow_enable_btn, self.workflow_disable_btn, self.workflow_delete_btn, self.workflow_refresh_btn, self.workflow_schedule_btn): buttons.addWidget(b)
+        wl.addWidget(QLabel("Saved workflows are stored in VICE SQLite. Scheduled workflows remain approval-gated."))
+        wl.addWidget(self.workflow_list, 1)
+        wl.addWidget(self.workflow_name_input); wl.addWidget(self.workflow_desc_input); wl.addWidget(self.workflow_steps_input)
+        sched = QHBoxLayout(); sched.addWidget(self.workflow_schedule_type); sched.addWidget(self.workflow_schedule_input, 1); wl.addLayout(sched)
+        wl.addLayout(buttons)
+        self.workflow_create_btn.clicked.connect(self._create_workflow_from_ui)
+        self.workflow_enable_btn.clicked.connect(lambda: self._set_selected_workflow_enabled(True))
+        self.workflow_disable_btn.clicked.connect(lambda: self._set_selected_workflow_enabled(False))
+        self.workflow_delete_btn.clicked.connect(self._delete_selected_workflow)
+        self.workflow_refresh_btn.clicked.connect(self._refresh_tools_data)
+        self.workflow_schedule_btn.clicked.connect(self._schedule_selected_workflow)
+        self.workflow_list.currentItemChanged.connect(self._select_tool_workflow)
+        tabs.addTab(workflow_page, "Workflow Manager")
+
+        activity_page = QWidget()
+        al = QVBoxLayout(activity_page)
+        self.activity_list = QListWidget()
+        self.activity_refresh_btn = QPushButton("Refresh Activity History")
+        self.activity_refresh_btn.clicked.connect(self._refresh_tools_data)
+        al.addWidget(QLabel("Task runs and audit events from VICE's existing local history."))
+        al.addWidget(self.activity_list, 1)
+        al.addWidget(self.activity_refresh_btn)
+        tabs.addTab(activity_page, "Activity History")
+        lay.addWidget(tabs, 1)
+        self._register_page("tools", page)
+
+    def _refresh_tools_data(self):
+        if not hasattr(self, "workflow_list"):
+            return
+        self.workflow_list.clear()
+        try:
+            for item in get_workflow_definitions(100):
+                row = QListWidgetItem(f"#{item['id']} · {item['name']} · {'ENABLED' if item.get('enabled') else 'DISABLED'} · {item.get('schedule_type') or 'manual'}")
+                row.setData(Qt.ItemDataRole.UserRole, item)
+                self.workflow_list.addItem(row)
+        except Exception as exc:
+            self.workflow_list.addItem(f"Could not load workflows: {exc}")
+        self.activity_list.clear()
+        try:
+            for run in get_workflow_runs(100):
+                self.activity_list.addItem(f"RUN #{run.get('id')} · {run.get('source')} · {run.get('status')} · {run.get('description')}")
+            for event in get_activity_history(100):
+                self.activity_list.addItem(f"AUDIT · {event.get('event')} · {event.get('details')}")
+        except Exception as exc:
+            self.activity_list.addItem(f"Could not load activity history: {exc}")
+
+    def _select_tool_workflow(self, current, _previous=None):
+        if current is None:
+            self._tools_selected_workflow = None
+            return
+        item = current.data(Qt.ItemDataRole.UserRole)
+        if isinstance(item, dict):
+            self._tools_selected_workflow = item
+            self.workflow_name_input.setText(str(item.get("name", "")))
+            self.workflow_desc_input.setText(str(item.get("description", "")))
+            self.workflow_steps_input.setPlainText(json.dumps(item.get("steps", []), indent=2))
+
+    def _create_workflow_from_ui(self):
+        try:
+            steps = json.loads(self.workflow_steps_input.toPlainText())
+            workflow_id = create_workflow(self.workflow_name_input.text(), self.workflow_desc_input.text(), steps)
+            self._refresh_tools_data()
+            self.statusBar().showMessage(f"Workflow #{workflow_id} created. It will require approval when due.", 7000)
+        except Exception as exc:
+            QMessageBox.warning(self, "Workflow not created", str(exc))
+
+    def _set_selected_workflow_enabled(self, enabled):
+        item = self._tools_selected_workflow
+        if not item:
+            QMessageBox.information(self, "Select a workflow", "Choose a saved workflow first.")
+            return
+        try:
+            enable_workflow(item["id"], bool(enabled))
+            self._refresh_tools_data()
+        except Exception as exc:
+            QMessageBox.warning(self, "Workflow setting failed", str(exc))
+
+    def _schedule_selected_workflow(self):
+        item = self._tools_selected_workflow
+        if not item:
+            QMessageBox.information(self, "Select a workflow", "Choose a saved workflow first.")
+            return
+        kind = self.workflow_schedule_type.currentText()
+        value = self.workflow_schedule_input.text().strip()
+        try:
+            if kind == "once":
+                if not value:
+                    raise ValueError("Enter a timezone-aware ISO date/time for a one-time schedule.")
+                schedule_workflow(item["id"], "once", next_run_at=value)
+            elif kind == "interval":
+                minutes = int(value)
+                if not 1 <= minutes <= 525600:
+                    raise ValueError("Interval must be between 1 minute and 365 days.")
+                first_run = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=minutes)
+                schedule_workflow(
+                    item["id"], "interval", next_run_at=first_run.isoformat(),
+                    interval_minutes=minutes,
+                )
+            else:
+                schedule_workflow(item["id"], "manual")
+            self._refresh_tools_data()
+        except Exception as exc:
+            QMessageBox.warning(self, "Workflow schedule not saved", str(exc))
+
+    def _delete_selected_workflow(self):
+        item = self._tools_selected_workflow
+        if not item:
+            QMessageBox.information(self, "Select a workflow", "Choose a saved workflow first.")
+            return
+        answer = QMessageBox.question(self, "Delete workflow", f"Delete workflow '{item['name']}'?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer == QMessageBox.StandardButton.Yes:
+            try:
+                remove_workflow(item["id"])
+                self._refresh_tools_data()
+            except Exception as exc:
+                QMessageBox.warning(self, "Workflow not deleted", str(exc))
+
+    def _apply_theme_to_window(self):
+        self.setStyleSheet(build_qss_theme(self.theme_cfg))
+        bg_c = QColor(self.theme_cfg["bg"])
+        p_c = QColor(self.theme_cfg["accent"])
+        s_c = QColor(self.theme_cfg["secondary"])
+        self.orb.set_theme_colors(
+            (bg_c.redF(), bg_c.greenF(), bg_c.blueF()),
+            (p_c.redF(), p_c.greenF(), p_c.blueF()),
+            (s_c.redF(), s_c.greenF(), s_c.blueF()),
+            bool(self.theme_cfg.get("sync_orb", True)),
+        )
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        is_listening = self.speech_worker is not None and self.speech_worker.isRunning()
+        self.voice_mic_btn.setIcon(
+            make_mic_icon(self.theme_cfg["accent"] if is_listening else icon_col, is_listening)
+        )
+        if hasattr(self, "chat_mic_btn"):
+            chat_listening = self.chat_speech_worker is not None and self.chat_speech_worker.isRunning()
+            self.chat_mic_btn.setIcon(
+                make_mic_icon(self.theme_cfg["accent"] if chat_listening else icon_col, chat_listening)
+            )
+        self.accent_btn.setText(f"Primary Accent ({self.theme_cfg['accent']})")
+        self.secondary_btn.setText(f"Secondary Glow ({self.theme_cfg['secondary']})")
+        self.bg_btn.setText(f"Canvas Color ({self.theme_cfg['bg']})")
+        self._save_settings()
+
+    def _on_theme_preset_selected(self, name: str):
+        preset = DESKTOP_THEME_PRESETS.get(name)
+        if not preset:
+            return
+        self.theme_cfg["preset"] = name
+        self.theme_cfg["bg"] = preset["bg"]
+        self.theme_cfg["accent"] = preset["accent"]
+        self.theme_cfg["secondary"] = preset["secondary"]
+        self._apply_theme_to_window()
+
+    def _apply_accent_swatch(self, primary: str, secondary: str):
+        self.theme_cfg["accent"] = primary
+        self.theme_cfg["secondary"] = secondary
+        self._apply_theme_to_window()
+
+    def _pick_theme_color(self, key: str):
+        chosen = QColorDialog.getColor(QColor(self.theme_cfg[key]), self, f"Choose {key} color")
+        if chosen.isValid():
+            self.theme_cfg[key] = chosen.name().upper()
+            self._apply_theme_to_window()
+
+    def _on_sync_orb_toggled(self, checked: bool):
+        self.theme_cfg["sync_orb"] = checked
+        self._apply_theme_to_window()
+
+    def _reset_theme(self):
+        self.sync_orb_chk.setChecked(True)
+        self.theme_cfg["sync_orb"] = True
+        self._on_theme_preset_selected("Liquid Obsidian")
+
+    # =========================================================================
+    # NAVIGATION & SIDEBAR
+    # =========================================================================
+    def _toggle_sidebar(self):
+        self.sidebar_collapsed = not self.sidebar_collapsed
+        self.left_sidebar.setFixedWidth(70 if self.sidebar_collapsed else 258)
+        self.brand_lbl.setVisible(not self.sidebar_collapsed)
+        self.chats_caret_btn.setVisible(not self.sidebar_collapsed)
+        self.chats_submenu.setVisible(not self.sidebar_collapsed and self.chats_expanded)
+        profile_name = self.profile_cfg.get("name") or "VICE Profile"
+        profile_role = self.profile_cfg.get("role") or "Local user"
+        self.profile_btn.setText(
+            "◉" if self.sidebar_collapsed
+            else f"{profile_name} · {profile_role} ▾"
+        )
+        self.profile_btn.setToolTip(f"{profile_name} · {profile_role}" if self.sidebar_collapsed else "")
+        nav_icons = {
+            "voice": "◉", "chats": "▤", "applications": "▦",
+            "connectors": "⌘", "skills": "✧", "gfg": "▣",
+            "reminders": "◷", "tools": "⚙",
+        }
+        for key, btn in self.nav_buttons.items():
+            full = btn.property("full_label") or btn.text()
+            btn.setText(nav_icons.get(key, "•") if self.sidebar_collapsed else full)
+            btn.setToolTip(full if self.sidebar_collapsed else "")
+            if self.sidebar_collapsed:
+                btn.setFixedHeight(42)
+                btn.setStyleSheet("text-align: center; padding: 8px 0;")
+            else:
+                btn.setFixedHeight(42)
+                btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+                btn.setStyleSheet("")
+
+    def _toggle_chats_submenu(self):
+        self.chats_expanded = not self.chats_expanded
+        self.chats_submenu.setVisible(self.chats_expanded and not self.sidebar_collapsed)
+        self.chats_caret_btn.setText("▾" if self.chats_expanded else "▸")
+
+    def _register_page(self, key: str, page: QWidget) -> int:
+        """Register a workspace and retain its actual stack index by stable key."""
+        if key in self.page_indices:
+            raise RuntimeError(f"Duplicate VICE workspace registration: {key}")
+        index = self.stack.addWidget(page)
+        self.page_indices[key] = index
+        return index
+
+    def _navigate(self, key: str):
+        index = self.page_indices.get(key)
+        if index is None:
+            # Fail visibly instead of silently opening an unrelated workspace.
+            QMessageBox.warning(self, "Workspace unavailable", f"The {key} workspace has not been registered.")
+            return
+        self.stack.setCurrentIndex(index)
+        if key == "gfg":
+            self._refresh_gfg_schedules()
+        elif key == "tools":
+            self._refresh_tools_data()
+        for k, btn in self.nav_buttons.items():
+            if not btn.property("full_label"):
+                btn.setProperty("full_label", btn.text())
+            btn.setProperty("active", k == key)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+    def _open_profile_menu(self):
+        menu = QMenu(self)
+        menu.addAction("Profile", lambda: self._navigate("profile"))
+        menu.addAction("Personalization", lambda: self._navigate("personalization"))
+        menu.addAction("Settings", lambda: self._navigate("settings"))
+        menu.addSeparator()
+        menu.addAction("Log out", self.close)
+        menu.exec(self.profile_btn.mapToGlobal(self.profile_btn.rect().topLeft()))
+
+    # =========================================================================
+    # MODELS & SYSTEM VITALS
+    # =========================================================================
+    def _refresh_models(self):
+        connected, models = self.ollama.discover_models()
+        self.model_combo.blockSignals(True)
+        self.model_combo.clear()
+        self.model_combo.addItems(models)
+        idx = self.model_combo.findText(self.ollama.active_model)
+        if idx >= 0:
+            self.model_combo.setCurrentIndex(idx)
+        self.model_combo.blockSignals(False)
+        self.model_status_lbl.setText("Local Ollama connected" if connected else "Ollama offline")
+
+    def _on_model_changed(self, model_name: str):
+        if not model_name:
+            return
+        _ok, msg = self.ollama.switch_model(model_name)
+        self.model_status_lbl.setText(msg)
+
+    def _update_vitals(self):
+        v = self.vitals_monitor.sample()
+        self.cores_lbl.setText(f"{v['cpu_cores']} cores")
+        self.ram_val.setText(f"{v['ram_percent']}%")
+        self.ram_sub.setText(f"{v['ram_used_gb']} / {v['ram_total_gb']} GB")
+        self.ram_bar.setValue(int(v["ram_percent"]))
+
+        self.cpu_val.setText(f"{v['cpu_percent']}%")
+        self.cpu_sub.setText(f"{v['cpu_cores']} logical cores")
+        self.cpu_bar.setValue(int(v["cpu_percent"]))
+
+        if v["gpu"]["available"]:
+            self.gpu_val.setText(f"{v['gpu']['percent']}%")
+            self.gpu_sub.setText(v["gpu"].get("name", "NVIDIA GPU"))
+            self.gpu_bar.setValue(int(v["gpu"]["percent"]))
+            self.vram_val.setText(f"{v['vram']['percent']}%")
+            self.vram_sub.setText(f"{v['vram']['used_gb']} / {v['vram']['total_gb']} GB")
+            self.vram_bar.setValue(int(v["vram"]["percent"]))
+        else:
+            self.gpu_val.setText("N/A")
+            self.gpu_sub.setText("Unavailable")
+            self.vram_val.setText("N/A")
+            self.vram_sub.setText("Unavailable")
+
+        self.net_dl_lbl.setText(f"↓ {_format_rate(v['download_bps'])}")
+        self.net_ul_lbl.setText(f"↑ {_format_rate(v['upload_bps'])}")
+
+    # =========================================================================
+    # VOICE COMMANDS, MIC & TTS
+    # =========================================================================
+    def _on_tts_started(self):
+        self.orb.set_orb_state("speaking")
+        self.mute_btn.setVisible(True)
+        self.voice_status_lbl.setText("Speaking response…")
+
+    def _on_tts_finished(self):
+        self.orb.set_orb_state("idle")
+        self.mute_btn.setVisible(False)
+        if not self.broker.stopped:
+            self.voice_status_lbl.setText("Ready · Click orb or speak a command")
+
+    def _toggle_think(self):
+        self.think_mode = self.think_btn.isChecked()
+        target = "qwen3:4b" if self.think_mode else "qwen3:4b-instruct-2507-q4_K_M"
+        idx = self.model_combo.findText(target)
+        if idx >= 0:
+            self.model_combo.setCurrentIndex(idx)
+
+    def _toggle_voice_mic(self):
+        if self.broker.stopped:
+            return
+        if self.speech_worker and self.speech_worker.isRunning():
+            self.speech_worker.stop()
+            self.mic_analyzer.stop()
+            icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+            self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
+            return
+        self.orb.set_orb_state("listening")
+        self.voice_status_lbl.setText("Listening to microphone input…")
+        self.voice_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
+        self.mic_analyzer.start()
+        self.speech_worker = SpeechCaptureWorker()
+        self.speech_worker.transcribed.connect(self._execute_voice_command)
+        self.speech_worker.error.connect(lambda e: self.voice_status_lbl.setText(e))
+        self.speech_worker.finished_listening.connect(self._on_speech_capture_done)
+        self.speech_worker.start()
+
+    def _on_speech_capture_done(self):
+        self.mic_analyzer.stop()
+        self.orb.set_orb_state("idle")
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
+
+    def _send_voice_command(self):
+        text = self.voice_input.text().strip()
+        if not text:
+            return
+        self.voice_input.clear()
+        self._execute_voice_command(text)
+
+    def _execute_voice_command(self, text: str):
+        if self.broker.stopped or (self.active_inference and self.active_inference.isRunning()):
+            return
+        self.orb.set_compact(True)
+        self.orb.set_orb_state("thinking")
+        self.voice_top_spacer.setVisible(False)
+        self.voice_bottom_spacer.setVisible(False)
+        self.voice_scroll.setVisible(True)
+        self.return_idle_btn.setVisible(True)
+        self._add_bubble(self.voice_stream_lay, "user", text, "You")
+        self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Processing command…")
+
+        def _work():
+            return self.broker.execute_voice_intent(
+                text,
+                self.ollama,
+                self.think_mode,
+                self.voice_history,
+                self._add_reminder_text,
+                on_mode_cb=lambda m: self.active_inference.mode_changed.emit(m) if self.active_inference else None,
+            )
+
+        self.active_inference = InferenceWorker(_work, self)
+        self.active_inference.mode_changed.connect(self._sync_mode_ui)
+        self.active_inference.completed.connect(lambda r, a: self._on_voice_done(text, r, a))
+        self.active_inference.failed.connect(self._on_voice_error)
+        self.active_inference.start()
+
+    def _activate_desktop_mode(self, mode_id: str):
+        if self.broker.stopped:
+            return
+        resolved_mode, summary = self.broker.activate_mode(mode_id)
+        self._sync_mode_ui(resolved_mode)
+        self.voice_status_lbl.setText(summary)
+
+    def _sync_mode_ui(self, mode_id: str):
+        for mid, btn in self.mode_buttons.items():
+            btn.setProperty("active", mid == mode_id)
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+        is_standard = mode_id == "standard"
+        self.mode_deck.setVisible(not is_standard)
+        self.gaming_panel.setVisible(mode_id == "gaming")
+        self.work_panel.setVisible(mode_id == "work")
+        self.study_panel.setVisible(mode_id == "study")
+        self.relax_panel.setVisible(mode_id == "relax")
+
+        if not is_standard:
+            self.orb.set_compact(True)
+            self.voice_top_spacer.setVisible(False)
+            self.voice_bottom_spacer.setVisible(False)
+        elif not self.voice_scroll.isVisible():
+            self.orb.set_compact(False)
+            self.voice_top_spacer.setVisible(True)
+            self.voice_bottom_spacer.setVisible(True)
+
+        if mode_id == "gaming":
+            self.mode_deck_title.setText("Gaming Mode")
+            self.mode_deck_sub.setText(f"Power: {self.broker.power_profile} · Say 'open <game>'")
+            self._populate_games_list()
+        elif mode_id == "work":
+            self.mode_deck_title.setText("Work Mode · 50 / 50 Split Screen")
+            self.mode_deck_sub.setText("ChatGPT + VS Code")
+        elif mode_id == "study":
+            self.mode_deck_title.setText("Study Mode · Focus Mode ON")
+            self.mode_deck_sub.setText("Notifications muted")
+            self.study_seconds = 25 * 60
+            self.study_running = True
+            self.study_toggle_btn.setText("Pause Timer")
+            self.study_timer_lbl.setText("25:00")
+            self.study_qtimer.start(1000)
+        elif mode_id == "coding":
+            self.mode_deck_title.setText("Coding Mode")
+            self.mode_deck_sub.setText("Think reasoning & Focus Mode active")
+            if not self.think_btn.isChecked():
+                self.think_btn.setChecked(True)
+                self._toggle_think()
+        elif mode_id == "relax":
+            self.mode_deck_title.setText("Relax & Media Mode")
+            self.mode_deck_sub.setText(f"Power: {self.broker.power_profile}")
+        else:
+            self.study_qtimer.stop()
+            self.study_running = False
+
+    def _populate_games_list(self):
+        self.games_list.clear()
+        games = self.broker.discover_games()
+        if not games:
+            self.games_list.addItem("No Steam/Epic games detected yet · Click '+ Add Game' to add any .exe")
+            return
+        for g in games:
+            item = QListWidgetItem(f"{g['name']} ({g.get('source', 'PC')})")
+            item.setData(Qt.ItemDataRole.UserRole, g["id"])
+            self.games_list.addItem(item)
+
+    def _add_custom_game_dialog(self):
+        name, ok1 = QInputDialog.getText(self, "Add Game", "Game title:")
+        if not ok1 or not name.strip():
+            return
+        cmd, ok2 = QInputDialog.getText(
+            self, "Add Game", "Executable path or launch URI (e.g. C:\\Games\\game.exe or steam://rungameid/...):"
+        )
+        if ok2 and cmd.strip():
+            self.broker.add_custom_game(name.strip(), cmd.strip())
+            self._populate_games_list()
+
+    def _launch_selected_game(self):
+        item = self.games_list.currentItem()
+        if item and item.data(Qt.ItemDataRole.UserRole):
+            self._launch_game_by_id(item.data(Qt.ItemDataRole.UserRole))
+
+    def _launch_game_by_id(self, game_id: str):
+        game = next((g for g in self.broker.discover_games() if str(g.get("id")) == str(game_id)), None)
+        if not game:
+            QMessageBox.information(self, "Gaming Mode", "Saved game was not found.")
+            return
+        answer = QMessageBox.question(self, "Approve game launch", f"Allow VICE to launch {game.get('name', 'this game')}?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        ok, msg = self.broker.launch_game(game_id, approved=True)
+        self.voice_status_lbl.setText(msg)
+        if not ok:
+            QMessageBox.information(self, "Gaming Mode", msg)
+
+    def _toggle_study_timer(self):
+        self.study_running = not self.study_running
+        if self.study_running:
+            self.study_qtimer.start(1000)
+            self.study_toggle_btn.setText("Pause Timer")
+        else:
+            self.study_qtimer.stop()
+            self.study_toggle_btn.setText("Resume Timer")
+
+    def _tick_study_timer(self):
+        if self.study_seconds > 0:
+            self.study_seconds -= 1
+        m, s = divmod(self.study_seconds, 60)
+        self.study_timer_lbl.setText(f"{m:02d}:{s:02d}")
+
+    def _on_voice_done(self, prompt: str, reply: str, action_note: str):
+        self.voice_history.append({"role": "user", "content": prompt})
+        self.voice_history.append({"role": "assistant", "content": reply})
+        meta = f"VICE · {self.ollama.active_model}"
+        if action_note:
+            meta += f" · {action_note}"
+        self._add_bubble(self.voice_stream_lay, "assistant", reply, meta)
+        QTimer.singleShot(40, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
+        self.voice_status_lbl.setText("Ready · Click orb or speak a command")
+        if self.personalization_cfg.get("auto_speak", True):
+            self.tts.speak(reply, float(self.personalization_cfg.get("rate", 1.0)))
+
+    def _on_voice_error(self, err: str):
+        self.orb.set_orb_state("idle")
+        self._add_bubble(self.voice_stream_lay, "assistant", f"Error: {err}", "System")
+        self.voice_status_lbl.setText("Ready")
+
+    def _reset_voice_to_idle(self):
+        self.tts.stop()
+        self._clear_layout(self.voice_stream_lay)
+        self.voice_scroll.setVisible(False)
+        self.return_idle_btn.setVisible(False)
+        is_std = self.broker.active_mode == "standard"
+        self.voice_top_spacer.setVisible(is_std)
+        self.voice_bottom_spacer.setVisible(is_std)
+        self.orb.set_compact(not is_std)
+        self.orb.set_orb_state("idle")
+
+    # =========================================================================
+    # CHATS (STRICTLY INDEPENDENT)
+    # =========================================================================
+    def _render_recent_chats(self):
+        self.recent_list.clear()
+        for c in self.chats:
+            item = QListWidgetItem(c["title"])
+            item.setData(Qt.ItemDataRole.UserRole, c["id"])
+            item.setSizeHint(QSize(0, 62))
+            self.recent_list.addItem(item)
+
+    def _show_chat_context_menu(self, pos):
+        item = self.recent_list.itemAt(pos)
+        if item is None:
+            return
+        self.recent_list.setCurrentItem(item)
+        self.active_chat_id = item.data(Qt.ItemDataRole.UserRole)
+        menu = QMenu(self)
+        rename_action = menu.addAction("Rename Chat")
+        delete_action = menu.addAction("Delete Chat")
+        chosen = menu.exec(self.recent_list.viewport().mapToGlobal(pos))
+        if chosen == rename_action:
+            self._rename_active_chat()
+        elif chosen == delete_action:
+            self._delete_active_chat()
+
+    def _on_recent_clicked(self, item: QListWidgetItem):
+        self.active_chat_id = item.data(Qt.ItemDataRole.UserRole)
+        self._load_active_chat()
+        self._navigate("chats")
+
+    def _create_new_chat(self):
+        new_id = create_chat()
+        new_c = {"id": str(new_id), "title": "New chat", "messages": []}
+        self.chats.insert(0, new_c)
+        self.active_chat_id = new_c["id"]
+        self._render_recent_chats()
+        self._load_active_chat()
+        self._navigate("chats")
+
+    def _rename_active_chat(self):
+        c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
+        if not c:
+            return
+        name, ok = QInputDialog.getText(self, "Rename Chat", "Conversation title:", text=c["title"])
+        if ok and name.strip():
+            if rename_chat(c["id"], name.strip()):
+                c["title"] = name.strip()
+            self._render_recent_chats()
+            self._load_active_chat()
+
+    def _delete_active_chat(self):
+        delete_chat(self.active_chat_id)
+        self.chats = load_chats()
+        if not self.chats:
+            new_id = create_chat()
+            self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
+        self.active_chat_id = self.chats[0]["id"]
+        self._render_recent_chats()
+        self._load_active_chat()
+
+    def _load_active_chat(self):
+        c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
+        self._clear_layout(self.chat_stream_lay)
+        if not c:
+            return
+        self.chat_title_lbl.setText(c["title"])
+        self.chat_meta_lbl.setText(f"{self.ollama.active_model} · {len(c['messages'])} messages")
+        for m in c["messages"]:
+            who = "You" if m["role"] == "user" else "VICE"
+            self._add_bubble(self.chat_stream_lay, m["role"], m["content"], who)
+        QTimer.singleShot(40, lambda: self.chat_scroll.verticalScrollBar().setValue(self.chat_scroll.verticalScrollBar().maximum()))
+
+    def _toggle_chat_mic(self):
+        """Dictate into the chat composer without sending before user review."""
+        worker = self.chat_speech_worker
+        if worker is not None and worker.isRunning():
+            worker.stop()
+            self.chat_mic_btn.setToolTip("Stopping dictation…")
+            self.chat_mic_btn.setEnabled(False)
+            return
+        if self.broker.stopped:
+            return
+        worker = SpeechCaptureWorker(parent=self)
+        self.chat_speech_worker = worker
+        self.chat_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
+        self.chat_mic_btn.setToolTip("Listening… click to stop")
+        worker.transcribed.connect(self._on_chat_dictation)
+        worker.error.connect(lambda message: self.statusBar().showMessage(f"Dictation: {message}", 8000))
+        worker.finished_listening.connect(self._on_chat_dictation_done)
+        worker.start()
+
+    def _on_chat_dictation(self, text):
+        value = str(text or "").strip()
+        if value:
+            current = self.chat_input.text().strip()
+            self.chat_input.setText((current + " " + value).strip())
+            self.chat_input.setFocus()
+
+    def _on_chat_dictation_done(self):
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.chat_mic_btn.setIcon(make_mic_icon(icon_col, False))
+        self.chat_mic_btn.setToolTip("Dictate a message")
+        self.chat_mic_btn.setEnabled(True)
+
+    def _send_chat_message(self):
+        text = self.chat_input.text().strip()
+        if not text or self.broker.stopped:
+            return
+        c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
+        if not c:
+            return
+        self.chat_input.clear()
+        if not c["messages"]:
+            c["title"] = text[:34]
+            rename_chat(c["id"], c["title"])
+            self._render_recent_chats()
+        append_chat_message(c["id"], "user", text)
+        c["messages"].append({"role": "user", "content": text})
+        self._load_active_chat()
+
+        def _work():
+            return self.ollama.chat(c["messages"][-12:], think=self.think_mode), ""
+
+        self.active_inference = InferenceWorker(_work, self)
+        self.active_inference.completed.connect(lambda r, _: self._on_chat_reply(c, r))
+        self.active_inference.failed.connect(
+            lambda e: self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {e}", "System")
+        )
+        self.active_inference.start()
+
+    def _on_chat_reply(self, chat_obj: Dict, reply: str):
+        append_chat_message(chat_obj["id"], "assistant", reply)
+        chat_obj["messages"].append({"role": "assistant", "content": reply})
+        self._load_active_chat()
+
+    # =========================================================================
+    # WAKE WORD, EMERGENCY STOP, APPS & REMINDERS
+    # =========================================================================
+    def _set_wake_button_state(self, enabled):
+        enabled = bool(enabled)
+        self.wake_btn.setText("Enable Wake Word · VICE   ON" if enabled else "Enable Wake Word · VICE   OFF")
+        self.wake_btn.setObjectName("WakeOn" if enabled else "WakeOff")
+        self.wake_btn.style().unpolish(self.wake_btn)
+        self.wake_btn.style().polish(self.wake_btn)
+
+    def _toggle_wake_word(self):
+        # A listener can fail and exit while the button still says ON. Treat the
+        # displayed state as authoritative so the user can always switch it OFF.
+        if self.wake_btn.objectName() == "WakeOn" or (self.wake_worker and self.wake_worker.isRunning()):
+            self._request_wake_word_stop()
+            return
+        if self.broker.stopped:
+            return
+        worker = WakeWordWorker(self)
+        self.wake_worker = worker
+        worker.wake_detected.connect(self._on_wakeword_detected)
+        worker.status_error.connect(self._on_wakeword_status)
+        worker.finished.connect(lambda w=worker: self._on_wakeword_worker_finished(w))
+        self._set_wake_button_state(True)
+        worker.start()
+
+    def _on_wakeword_status(self, message):
+        self.voice_status_lbl.setText(str(message))
+
+    def _on_wakeword_worker_finished(self, worker):
+        if self.wake_worker is worker and self.wake_btn.objectName() == "WakeOn":
+            self.wake_worker = None
+            self._set_wake_button_state(False)
+
+    def _request_wake_word_stop(self):
+        worker = self.wake_worker
+        if worker is None or not worker.isRunning():
+            self.wake_worker = None
+            self._set_wake_button_state(False)
+            self.wake_btn.setEnabled(True)
+            return
+        worker.stop()
+        self.wake_btn.setEnabled(False)
+        self.voice_status_lbl.setText("Stopping wake-word listener and releasing the Windows microphone…")
+        def finalize():
+            if worker.isRunning():
+                QTimer.singleShot(80, finalize)
+                return
+            if self.wake_worker is worker:
+                self.wake_worker = None
+            self.wake_btn.setEnabled(True)
+            self._set_wake_button_state(False)
+        QTimer.singleShot(80, finalize)
+
+    def _on_wakeword_detected(self, command):
+        worker = self.wake_worker
+        if worker is not None:
+            worker.stop()
+        self._navigate("voice")
+        def after_release():
+            if worker is not None and worker.isRunning():
+                QTimer.singleShot(80, after_release)
+                return
+            if self.wake_worker is worker:
+                self.wake_worker = None
+            if command:
+                self._execute_voice_command(command)
+            else:
+                self._toggle_voice_mic()
+        QTimer.singleShot(100, after_release)
+
+    def _emergency_stop(self):
+        self.broker.emergency_stop()
+        self.tts.stop()
+        self.mic_analyzer.stop()
+        if self.speech_worker and self.speech_worker.isRunning():
+            self.speech_worker.stop()
+        if self.wake_worker and self.wake_worker.isRunning():
+            self.wake_worker.stop()
+            self._set_wake_button_state(False)
+        self.orb.set_orb_state("idle")
+        self.voice_status_lbl.setText("Execution paused · Click Resume Actions")
+        self.stop_btn.setText("Emergency Stop Active")
+        self.stop_btn.setEnabled(False)
+        self.resume_btn.setEnabled(True)
+        self.resume_btn.setProperty("ready", True)
+        self.resume_btn.style().unpolish(self.resume_btn)
+        self.resume_btn.style().polish(self.resume_btn)
+
+    def _resume_actions(self):
+        self.broker.resume()
+        self.stop_btn.setText("Emergency Stop")
+        self.stop_btn.setEnabled(True)
+        self.resume_btn.setEnabled(False)
+        self.resume_btn.setProperty("ready", False)
+        self.resume_btn.style().unpolish(self.resume_btn)
+        self.resume_btn.style().polish(self.resume_btn)
+        self.voice_status_lbl.setText("Ready · Click orb or speak a command")
+
+    def _refresh_apps(self):
+        self.apps_list.clear()
+        for app in self.broker.discover_apps():
+            status = "Installed" if app["installed"] else "Not on host"
+            item = QListWidgetItem(f"{app['name']} ({app['category']}) · {status}")
+            item.setData(Qt.ItemDataRole.UserRole, app["id"])
+            self.apps_list.addItem(item)
+
+    def _launch_selected_app(self):
+        item = self.apps_list.currentItem()
+        if item:
+            app_id = item.data(Qt.ItemDataRole.UserRole)
+            answer = QMessageBox.question(
+                self, "Approve application launch",
+                f"Allow VICE to launch {item.text()}? This is a one-use approval.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+            ok, msg = self.broker.launch_app(app_id, approved=True)
+            if not ok:
+                QMessageBox.warning(self, "Application Launch", msg)
+            else:
+                self.voice_status_lbl.setText(msg)
+
+    def _add_reminder_text(self, title: str, due_at: str = ""):
+        if not due_at:
+            raise ValueError("A reminder needs an explicit time. Use 'remind me in 20 minutes to …' or enter a date/time on the Reminders page.")
+        create_reminder(title, due_at)
+        self.reminders = LocalStore.load(REMINDERS_FILE, [])
+        self._render_reminders()
+
+    def _add_reminder_from_input(self):
+        t = self.rem_input.text().strip()
+        if not t:
+            QMessageBox.information(self, "Reminder details required", "Enter a reminder title and choose its date and time.")
+            return
+        try:
+            local_due = self.rem_due_input.dateTime().toPython().astimezone()
+            due_at = local_due.isoformat(timespec="seconds")
+            self._add_reminder_text(t, due_at)
+            self.rem_input.clear()
+            self.rem_due_input.setDateTime(QDateTime.currentDateTime().addSecs(3600))
+        except Exception as exc:
+            QMessageBox.warning(self, "Reminder not saved", str(exc))
+
+    def _render_reminders(self):
+        self.rem_list.clear()
+        for r in self.reminders:
+            item = QListWidgetItem(
+                f"○  {r['title']} · due {str(r.get('due_at', ''))[:16].replace('T', ' ')} · {r.get('status', 'pending')}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
+            self.rem_list.addItem(item)
+
+    def _delete_selected_reminder(self):
+        item = self.rem_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, "Select a reminder", "Choose a reminder first.")
+            return
+        reminder_id = item.data(Qt.ItemDataRole.UserRole)
+        from .vice_backend import delete_reminder_by_id
+        if delete_reminder_by_id(reminder_id):
+            self.reminders = LocalStore.load(REMINDERS_FILE, [])
+            self._render_reminders()
+        else:
+            QMessageBox.information(self, "Reminder unchanged", "Only a pending reminder can be cancelled.")
+
+
+    def closeEvent(self, event):
+        try:
+            if self.gfg_worker is not None and self.gfg_worker.isRunning():
+                self.gfg_worker.stop()
+                self.gfg_worker.wait(5000)
+        except Exception:
+            pass
+        try:
+            if self.wake_worker is not None:
+                self.wake_worker.stop()
+                self.wake_worker.wait(4000)
+            if self.speech_worker is not None:
+                self.speech_worker.stop()
+                self.speech_worker.wait(4000)
+            self.tts.shutdown()
+            self.broker.emergency_stop()
+        except Exception:
+            pass
+        super().closeEvent(event)
+

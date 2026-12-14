@@ -1,0 +1,201 @@
+"""Voice adapters using VICE's existing Core Audio, Sherpa, ASR and TTS.
+
+There is deliberately no QtAudio/PyAudio microphone stream here. VICE owns the
+single Windows capture endpoint through vice.voice and vice.wakeword.
+"""
+from __future__ import annotations
+
+import threading
+import time
+import os
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QThread, Signal
+from vice.config import load_config
+from vice.voice import listen_once, SpeechController
+from vice.wakeword import WakeWordListener
+from vice.voice_manager import VoiceManager
+
+_ANALYZERS = set()
+_ANALYZERS_LOCK = threading.RLock()
+
+
+class MicrophoneAnalyzer(QObject):
+    levelsChanged = Signal(float, float, float, float)
+    statusChanged = Signal(str)
+
+    def __init__(self, sample_rate: int = 16000, parent=None):
+        super().__init__(parent)
+        self._active = False
+        with _ANALYZERS_LOCK:
+            _ANALYZERS.add(self)
+
+    def start(self):
+        # No second capture stream. Levels arrive from listen_once's existing
+        # Core Audio PCM callback and are forwarded to the orb.
+        self._active = True
+        self.statusChanged.emit("Using VICE's shared Windows Core Audio capture")
+        return True
+
+    def stop(self):
+        self._active = False
+        self.levelsChanged.emit(0.0, 0.0, 0.0, 0.0)
+        self.statusChanged.emit("Microphone idle")
+
+    @staticmethod
+    def publish(levels):
+        if not levels or len(levels) != 4:
+            return
+        with _ANALYZERS_LOCK:
+            targets = list(_ANALYZERS)
+        for analyzer in targets:
+            if analyzer._active:
+                analyzer.levelsChanged.emit(*(float(x) for x in levels))
+
+
+class SpeechCaptureWorker(QThread):
+    transcribed = Signal(str)
+    error = Signal(str)
+    finished_listening = Signal()
+
+    def __init__(self, device_index=None, parent=None):
+        super().__init__(parent)
+        self.device_index = device_index
+        self._cancel = threading.Event()
+
+    def stop(self):
+        self._cancel.set()
+
+    def run(self):
+        try:
+            cfg = load_config()
+            model_path = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+            if not model_path.is_absolute():
+                model_path = Path(__file__).resolve().parents[2] / model_path
+            text = listen_once(
+                str(model_path),
+                seconds=max(3, min(int(cfg.get("voice_max_capture_seconds", 30)), 60)),
+                engine=cfg.get("voice_recognition_engine", "auto"),
+                model_size=cfg.get("voice_model_size", "small"),
+                device=cfg.get("voice_device", "auto"),
+                compute_type=cfg.get("voice_compute_type", "int8_float16"),
+                language=cfg.get("asr_language", "auto"),
+                initial_prompt=cfg.get("voice_initial_prompt", ""),
+                silence_seconds=max(0.35, min(float(cfg.get("voice_silence_seconds", 0.85)), 2.5)),
+                start_timeout_seconds=max(2.0, min(float(cfg.get("voice_start_timeout_seconds", 8)), 15.0)),
+                input_device=self.device_index if self.device_index is not None else cfg.get("voice_input_device", "default"),
+                cancel_event=self._cancel,
+                on_audio_spectrum=lambda rms, bass, mid, treble: MicrophoneAnalyzer.publish((rms, bass, mid, treble)),
+            )
+            if not self._cancel.is_set() and text:
+                self.transcribed.emit(str(text))
+        except Exception as exc:
+            if not self._cancel.is_set():
+                self.error.emit(str(exc))
+        finally:
+            self.finished_listening.emit()
+
+
+class WakeWordWorker(QThread):
+    wake_detected = Signal(str)
+    status_error = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._stop_event = threading.Event()
+        self._listener = None
+
+    def stop(self):
+        self._stop_event.set()
+        if self._listener is not None:
+            self._listener.stop(wait=False)
+
+    def run(self):
+        try:
+            cfg = load_config()
+            root = Path(__file__).resolve().parents[2]
+            legacy_model = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
+            if not legacy_model.is_absolute():
+                legacy_model = root / legacy_model
+            keyword_model = Path(cfg.get("wake_word_model_path") or (
+                Path(os.environ.get("LOCALAPPDATA", str(Path.home()))) / "ViceAI" / "models" /
+                "sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+            ))
+            if not keyword_model.is_absolute():
+                keyword_model = root / keyword_model
+            self._listener = WakeWordListener(
+                str(legacy_model), "vice",
+                input_device=cfg.get("voice_input_device", "default"),
+                keyword_model_path=str(keyword_model),
+            )
+            self._listener.start(
+                lambda: (self.wake_detected.emit(""), self._stop_event.set()),
+                on_error=lambda message: self.status_error.emit(str(message)),
+                on_ready=lambda: self.status_error.emit("Wake-word listener ready · say VICE"),
+                on_reconnecting=lambda message: self.status_error.emit(str(message)),
+            )
+            while not self._stop_event.wait(0.1):
+                if not self._listener.is_alive:
+                    break
+        except Exception as exc:
+            self.status_error.emit(str(exc))
+        finally:
+            if self._listener is not None:
+                self._listener.stop(wait=True, timeout=4)
+
+
+class TTSSpeaker(QObject):
+    speaking_started = Signal()
+    speaking_finished = Signal()
+    amplitudeChanged = Signal(float)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        cfg = load_config()
+        self._voice_manager = VoiceManager(cfg.get("piper_models_dir"))
+        self._controller = SpeechController(
+            rate=cfg.get("voice_rate", 175),
+            volume=cfg.get("voice_volume", 1.0),
+            voice_id=cfg.get("voice_id", ""),
+            engine_mode=cfg.get("voice_engine", "auto"),
+            piper_voice_id=cfg.get("piper_voice_id", "en_US-amy-medium"),
+            piper_models_dir=self._voice_manager.voices_dir,
+            style=cfg.get("voice_style", "natural"),
+        )
+        self._speaking = False
+        self._lock = threading.RLock()
+
+    @property
+    def error(self):
+        return self._controller.error
+
+    def speak(self, text, rate=1.0):
+        value = str(text or "").strip()
+        if not value:
+            return
+        with self._lock:
+            if self._speaking:
+                self._controller.stop()
+            target_rate = max(100, min(240, int(175 * float(rate))))
+            if target_rate != self._controller.rate:
+                self._controller.update_settings(rate=target_rate)
+            self._speaking = True
+            self.speaking_started.emit()
+            self.amplitudeChanged.emit(0.22)
+            self._controller._on_finished = self._on_finished
+            self._controller.speak(value)
+
+    def _on_finished(self):
+        with self._lock:
+            if self._speaking:
+                self._speaking = False
+                self.amplitudeChanged.emit(0.0)
+                self.speaking_finished.emit()
+
+    def stop(self):
+        self._controller.stop()
+        self._on_finished()
+
+    def shutdown(self):
+        self._controller.shutdown()
+        self._on_finished()

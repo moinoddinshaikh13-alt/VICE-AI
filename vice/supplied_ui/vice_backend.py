@@ -1,0 +1,411 @@
+"""Adapter layer from the supplied VICE desktop UI to the real VICE backend.
+
+No standalone Ollama client, JSON chat database, direct shell executor or
+independent microphone/TTS service is created here. Persistence, model routing,
+action policy, reminders, GFG scheduling and task history remain owned by VICE.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from vice.config import load_config, save_config_updates
+from vice import database
+from vice.ai import OllamaClient
+from vice.apps import discover_applications
+from vice.policy import PolicyBroker
+from vice.agent import execute_approved
+from vice.system_monitor import SystemMonitor
+from vice.automation import add_reminder, list_reminders, cancel_reminder, update_reminder, delete_reminder
+from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
+from vice.gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
+from vice.workflow_store import (
+    list_workflows, get_workflow, list_workflow_definitions,
+    create_workflow_definition, set_workflow_schedule,
+    set_workflow_enabled, delete_workflow_definition,
+)
+
+# Sentinel paths keep the supplied UI's existing API while routing data to VICE.
+CHATS_FILE = Path("__VICE_SQLITE_CHATS__")
+REMINDERS_FILE = Path("__VICE_SQLITE_REMINDERS__")
+SETTINGS_FILE = Path("__VICE_CONFIG_SETTINGS__")
+GAMES_FILE = Path("__VICE_CONFIG_GAMES__")
+
+
+def _ensure_db():
+    database.initialize()
+
+
+class LocalStore:
+    """Compatibility facade backed by VICE config and SQLite, never JSON files."""
+    @staticmethod
+    def load(path: Path, default: Any) -> Any:
+        cfg = load_config()
+        if path == SETTINGS_FILE:
+            return {
+                **dict(cfg.get("vice_ui_theme", {}) or {}),
+                "profile": dict(cfg.get("vice_ui_profile", {}) or {}),
+                "personalization": dict(cfg.get("vice_ui_personalization", {}) or {}),
+                "games": list(cfg.get("vice_ui_games", []) or []),
+                "gfg_wake_to_run_enabled": bool(cfg.get("gfg_wake_to_run_enabled", False)),
+                "gfg_auto_join_enabled": bool(cfg.get("gfg_auto_join_enabled", False)),
+                "gfg_class_audio_permitted": bool(cfg.get("gfg_class_audio_permitted", False)),
+                "gfg_class_audio_opted_in": bool(cfg.get("gfg_class_audio_opted_in", False)),
+                "gfg_asr_engine": str(cfg.get("gfg_asr_engine", "auto")),
+                "gfg_asr_language": str(cfg.get("gfg_asr_language", "auto")),
+                "gfg_loopback_speaker_id": cfg.get("gfg_loopback_speaker_id"),
+                "gfg_notes": dict(cfg.get("vice_ui_gfg_notes", {}) or {}),
+            }
+        if path == CHATS_FILE:
+            _ensure_db()
+            chats = []
+            for item in database.list_conversations():
+                conversation_id = int(item["id"])
+                messages = database.recent_messages(limit=500, conversation_id=conversation_id)
+                chats.append({
+                    "id": str(conversation_id),
+                    "title": str(item.get("title") or "New chat"),
+                    "messages": [
+                        {"role": str(m.get("role", "user")), "content": str(m.get("content", ""))}
+                        for m in messages
+                    ],
+                })
+            if not chats:
+                conversation_id = database.create_conversation()
+                chats.append({"id": str(conversation_id), "title": "New chat", "messages": []})
+            return chats
+        if path == REMINDERS_FILE:
+            _ensure_db()
+            return [
+                {
+                    "id": int(item["id"]),
+                    "title": str(item.get("content", item.get("text", "Reminder"))),
+                    "created": str(item.get("created_at", item.get("due_at", ""))),
+                    "due_at": str(item.get("due_at", "")),
+                    "status": str(item.get("status", "pending")),
+                }
+                for item in list_reminders()
+            ]
+        if path == GAMES_FILE:
+            return list(cfg.get("vice_ui_games", []) or [])
+        return default
+
+    @staticmethod
+    def save(path: Path, data: Any) -> None:
+        if path == SETTINGS_FILE and isinstance(data, dict):
+            save_config_updates({
+                "vice_ui_theme": {
+                    k: data[k] for k in ("preset", "bg", "accent", "secondary", "sync_orb") if k in data
+                },
+                "vice_ui_profile": dict(data.get("profile") or {}),
+                "vice_ui_personalization": dict(data.get("personalization") or {}),
+                "vice_ui_gfg_notes": dict(data.get("gfg_notes") or {}),
+            })
+        elif path == GAMES_FILE:
+            save_config_updates({"vice_ui_games": list(data or [])})
+        # Chat/reminder persistence is performed through the explicit SQLite
+        # methods below. Never serialize these records into a sidecar JSON file.
+
+
+def load_chats():
+    return LocalStore.load(CHATS_FILE, [])
+
+
+def create_chat(title="New Conversation"):
+    _ensure_db()
+    return str(database.create_conversation(title))
+
+
+def rename_chat(conversation_id, title):
+    _ensure_db()
+    return database.rename_conversation(int(conversation_id), str(title))
+
+
+def delete_chat(conversation_id):
+    _ensure_db()
+    return database.delete_conversation(int(conversation_id))
+
+
+def append_chat_message(conversation_id, role, content):
+    _ensure_db()
+    return database.add_message(str(role), str(content), conversation_id=int(conversation_id))
+
+
+def load_chat_messages(conversation_id, limit=500):
+    _ensure_db()
+    return database.recent_messages(limit=limit, conversation_id=int(conversation_id))
+
+
+class OllamaManager:
+    """UI wrapper around VICE's existing loopback-only OllamaClient."""
+    def __init__(self):
+        self.config = load_config()
+        self.active_model = str(self.config["model"])
+        self._client = self._make_client()
+
+    def _make_client(self):
+        return OllamaClient(
+            self.config["ollama_base_url"], self.active_model,
+            self.config.get("request_timeout_seconds", 180),
+        )
+
+    def discover_models(self):
+        models = sorted(self._client.available_models())
+        if self.active_model and self.active_model not in models:
+            models.insert(0, self.active_model)
+        return bool(models), models
+
+    def switch_model(self, new_model: str):
+        value = str(new_model or "").strip()
+        if not value or len(value) > 160:
+            return False, "Invalid model name."
+        if value not in self._client.available_models():
+            return False, "That model is not installed in VICE's local Ollama instance."
+        try:
+            self.config = save_config_updates({"model": value})
+            self.active_model = value
+            self._client = self._make_client()
+            return True, f"VICE model selected: {value}"
+        except Exception as exc:
+            return False, f"Model selection failed: {type(exc).__name__}: {exc}"
+
+    def chat(self, messages, think: bool = False):
+        self.config = load_config()
+        prompt = str(self.config.get("system_prompt", ""))
+        preferences = self.config.get("vice_ui_personalization", {}) or {}
+        style = str(preferences.get("style", "balanced")).casefold()
+        if style == "concise":
+            prompt += "\nPrefer concise, direct answers unless the user asks for detail."
+        elif style == "detailed":
+            prompt += "\nGive thorough, structured explanations with useful examples when appropriate."
+        instructions = str(preferences.get("instructions", "")).strip()
+        if instructions:
+            prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
+        return self._client.chat(list(messages), prompt, think=bool(think))
+
+    def unload_model(self):
+        return self._client.unload_model(self.active_model)
+
+
+class SystemVitalsMonitor:
+    def __init__(self):
+        self._monitor = SystemMonitor()
+
+    def sample(self):
+        snap = self._monitor.snapshot()
+        ram = snap.get("ram_percent")
+        cpu = snap.get("cpu_percent")
+        gpu = snap.get("gpu_percent")
+        vram = snap.get("vram_percent")
+        return {
+            "cpu_cores": snap.get("cpu_cores") or 0,
+            "cpu_percent": round(float(cpu or 0), 1),
+            "ram_percent": round(float(ram or 0), 1),
+            "ram_used_gb": round(float(snap.get("ram_used_gb") or 0), 2),
+            "ram_total_gb": round(float(snap.get("ram_total_gb") or 0), 2),
+            "gpu": {"available": gpu is not None, "name": snap.get("gpu_name") or "GPU unavailable", "percent": round(float(gpu or 0), 1)},
+            "vram": {
+                "available": vram is not None,
+                "used_gb": round(float(snap.get("vram_used_mb") or 0) / 1024, 2),
+                "total_gb": round(float(snap.get("vram_total_mb") or 0) / 1024, 2),
+                "percent": round(float(vram or 0), 1),
+            },
+            "download_bps": round(float(snap.get("download_mbps") or 0) * 125000),
+            "upload_bps": round(float(snap.get("upload_mbps") or 0) * 125000),
+        }
+
+
+class WindowsActionBroker:
+    """Approval-gated bridge to VICE PolicyBroker; no direct shell execution."""
+    def __init__(self):
+        self._policy = PolicyBroker()
+        self.active_mode = str(load_config().get("vice_ui_mode", "standard"))
+        self.power_profile = "VICE managed"
+
+    @property
+    def stopped(self):
+        return bool(self._policy.emergency_stopped)
+
+    def emergency_stop(self):
+        self._policy.stop()
+
+    def resume(self):
+        self._policy.resume()
+
+    def discover_apps(self):
+        inventory = discover_applications()
+        result = []
+        for name, command in inventory.items():
+            result.append({"id": str(name), "name": str(name), "category": "Installed application", "installed": True, "cmd": command})
+        return result
+
+    def launch_app(self, name_or_id: str, *, approved: bool = False):
+        if self.stopped:
+            return False, "Emergency Stop is active. Resume actions before launching applications."
+        inventory = discover_applications()
+        command = next((cmd for name, cmd in inventory.items() if str(name).casefold() == str(name_or_id).casefold()), None)
+        if command is None:
+            return False, "VICE could not find a verified installed application."
+        proposal = self._policy.propose_open(str(name_or_id), command)
+        if not approved:
+            self._policy.reject(proposal.action_id)
+            return False, "Application launch requires your explicit confirmation."
+        try:
+            consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
+            return True, str(execute_approved(consumed))
+        except Exception as exc:
+            return False, f"VICE blocked the application launch: {type(exc).__name__}: {exc}"
+
+    def execute_voice_intent(self, text, ollama, think, history, reminder_callback, on_mode_cb=None):
+        request = str(text or "").strip()
+        if not request:
+            return "I didn't catch that. Please try again.", ""
+        if self.stopped:
+            return "Emergency Stop is active. Resume actions before continuing.", ""
+        from vice.natural_reminders import is_reminder_request, parse_natural_reminder
+        if is_reminder_request(request):
+            parsed = parse_natural_reminder(request)
+            if parsed is None:
+                return "I can create that reminder, but I couldn't safely understand its time. Try 'remind me in 20 minutes to …' or 'remind me tomorrow at 9am to …'.", "Reminder time needs clarification"
+            from vice.schedule_parser import parse_schedule
+            try:
+                due = parse_schedule(parsed["schedule"])
+                reminder_callback(parsed["content"], due["due_at"])
+                return f"I've saved a reminder for {due['local_display']}: {parsed['content']}", "Reminder saved"
+            except Exception as exc:
+                return f"I couldn't save that reminder: {exc}", "Reminder not saved"
+        action_prefixes = ("open ", "launch ", "close ", "delete ", "move ", "copy ", "shutdown ", "restart ", "type ", "press ", "click ")
+        if request.casefold().startswith(action_prefixes):
+            return (
+                "I understood that as a computer action. I have not executed it. "
+                "Use Applications to select the target and explicitly approve the action.",
+                "Action not executed",
+            )
+        history.append({"role": "user", "content": request})
+        reply = ollama.chat(history[-12:], think=think)
+        history.append({"role": "assistant", "content": reply})
+        return reply, ""
+
+    def activate_mode(self, mode_id):
+        allowed = {"standard", "gaming", "work", "study", "coding", "relax"}
+        mode = str(mode_id or "").lower()
+        if mode not in allowed:
+            return self.active_mode, "Unknown VICE mode."
+        self.active_mode = mode
+        save_config_updates({"vice_ui_mode": mode})
+        return mode, f"{mode.title()} mode selected."
+
+    def activate_work_split_screen(self):
+        return False, "Window tiling is not currently exposed by VICE's approved action broker."
+
+    def discover_games(self):
+        games = load_config().get("vice_ui_games", []) or []
+        return [dict(item) for item in games if isinstance(item, dict)]
+
+    def add_custom_game(self, name, command):
+        title, target = str(name or "").strip(), str(command or "").strip()
+        if not title or len(title) > 100 or not target or len(target) > 500:
+            return False
+        games = self.discover_games()
+        if any(g.get("name", "").casefold() == title.casefold() for g in games):
+            return False
+        games.append({"id": title.casefold(), "name": title, "command": target, "source": "Custom"})
+        save_config_updates({"vice_ui_games": games})
+        return True
+
+    def launch_game(self, game_id, *, approved=False):
+        game = next((g for g in self.discover_games() if str(g.get("id")) == str(game_id)), None)
+        if not game:
+            return False, "Game not found in the saved VICE game library."
+        if not approved:
+            return False, "Game launch requires explicit confirmation."
+        if self.stopped:
+            return False, "Emergency Stop is active."
+        try:
+            command = str(game.get("command", "")).strip()
+            if not command:
+                return False, "The saved game has no launch target."
+            proposal = self._policy.propose_open(str(game.get("name", "Game")), [command])
+            consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
+            return True, str(execute_approved(consumed))
+        except Exception as exc:
+            return False, f"VICE blocked the game launch: {type(exc).__name__}: {exc}"
+
+    def media_or_volume(self, *_args, **_kwargs):
+        return False, "Media controls are retained in the interface but are not yet connected to a VICE-approved system-control service."
+
+
+# Reminders are exposed directly for the replacement UI.
+def create_reminder(text: str, due_at: str):
+    return add_reminder(text, due_at)
+
+
+def get_reminders():
+    return list_reminders()
+
+
+def delete_reminder_by_id(reminder_id: int):
+    return delete_reminder(reminder_id)
+
+
+# Existing SQLite-backed VICE workflow and activity services.
+def get_workflow_runs(limit=100):
+    return list_workflows(limit)
+
+
+def get_workflow_definitions(limit=50):
+    return list_workflow_definitions(limit)
+
+
+def create_workflow(name, description, steps):
+    return create_workflow_definition(name, description, steps)
+
+
+def get_workflow_run(run_id):
+    return get_workflow(run_id)
+
+
+def schedule_workflow(definition_id, schedule_type, next_run_at=None, interval_minutes=None):
+    return set_workflow_schedule(definition_id, schedule_type, next_run_at, interval_minutes)
+
+
+def enable_workflow(definition_id, enabled):
+    return set_workflow_enabled(definition_id, enabled)
+
+
+def remove_workflow(definition_id):
+    return delete_workflow_definition(definition_id)
+
+
+def get_activity_history(limit=100):
+    _ensure_db()
+    return database.list_audit_events(limit)
+
+
+# GFG service functions; browser ownership is kept in the GFG worker thread.
+def get_gfg_schedules(limit=1000):
+    return list_gfg_schedules(limit)
+
+
+def get_gfg_task_status(schedule_id):
+    return gfg_wake_task_status(int(schedule_id))
+
+
+def create_gfg_schedule(course, title, start_at):
+    return schedule_gfg_class(course, title, start_at)
+
+
+def cancel_gfg_schedule_by_id(schedule_id):
+    return cancel_gfg_schedule(schedule_id)
+
+
+def register_gfg_task(schedule_id, start_utc):
+    return register_gfg_wake_task(schedule_id, start_utc)
+
+
+def remove_gfg_task(schedule_id):
+    return remove_gfg_wake_task(schedule_id)
+
+
+def get_gfg_task_status(schedule_id):
+    return gfg_wake_task_status(schedule_id)
