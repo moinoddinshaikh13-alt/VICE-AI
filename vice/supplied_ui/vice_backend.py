@@ -354,7 +354,13 @@ class WindowsActionBroker:
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
         config = load_config()
-        roots = list(config.get("search_roots", []) or [])
+        roots_value = config.get("search_roots", [])
+        if isinstance(roots_value, (list, tuple)):
+            roots = [str(item) for item in roots_value if str(item).strip()]
+        elif isinstance(roots_value, str) and roots_value.strip():
+            roots = [roots_value.strip()]
+        else:
+            roots = []
         proposals = []
         metadata = []
         step_list = tuple(steps or ())
