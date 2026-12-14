@@ -4,7 +4,11 @@ on:
   push:
     branches:
       - feature/vice-v10-ui-rebuild
+      - vice-v1-latest-ui-upload
     paths:
+      - "vice/supplied_ui/**"
+      - "tests/test_supplied_ui_navigation_contract.py"
+      - "main.py"
       - "vice/pyside6_v10.py"
       - "vice/v10_theme_studio.py"
       - "tests/test_v10_theme_studio.py"
