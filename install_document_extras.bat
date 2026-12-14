@@ -12,6 +12,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo XLSX workbook extraction support is installed. Restart VICE.
+echo XLSX extraction and PDF export support are installed. Restart VICE.
 pause
 endlocal
