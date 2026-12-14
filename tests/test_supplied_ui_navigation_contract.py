@@ -104,7 +104,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._stop_capture_worker(worker, timeout_ms=5000)', close)
         self.assertIn('wake_worker.wait(5000)', close)
         self.assertIn('self.tts.shutdown()', close)
-        self.assertIn('self.broker.emergency_stop()', close)
+        self.assertIn('self.broker.shutdown()', close)
 
     def test_emergency_stop_updates_gfg_consent_controls(self):
         source = self.source
