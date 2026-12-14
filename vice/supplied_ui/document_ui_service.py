@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import queue
+from time import monotonic
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
@@ -36,7 +37,7 @@ class DocumentWorkspaceService:
             "fingerprint": proposal.fingerprint,
             "operation": proposal.operation,
             "target": proposal.target,
-            "expires_in_seconds": max(1, int(proposal.expires_at)),
+            "expires_in_seconds": max(1, int(proposal.expires_at - monotonic())),
         }
 
     def reject_read(self, action_id):
