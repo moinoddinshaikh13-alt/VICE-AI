@@ -148,6 +148,15 @@ class OllamaManager:
         self._client = self._make_client()
         self._summary_cache = {}
         self.last_response_model = self.active_model
+        self._active_response = None
+
+    def cancel_generation(self):
+        response = self._active_response
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
 
     def _make_client(self):
         return OllamaClient(
@@ -189,7 +198,7 @@ class OllamaManager:
             prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
         return prompt
 
-    def respond(self, messages, *, request, conversation_id, mode="auto"):
+    def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None):
         """Generate a response using VICE's shared bounded context and model router.
 
         The caller owns transcript persistence. This method is intentionally
@@ -225,11 +234,23 @@ class OllamaManager:
                 self.config.get("request_timeout_seconds", 180),
             )
         self.last_response_model = selected
-        return client.chat(
-            history,
-            self._system_prompt(),
-            think=should_use_think(str(request or ""), mode),
-        )
+        system_prompt = self._system_prompt()
+        think = should_use_think(str(request or ""), mode)
+        if on_chunk is not None:
+            def _track_response(response):
+                self._active_response = response
+            try:
+                return client.chat_stream(
+                    history,
+                    system_prompt,
+                    on_chunk,
+                    think=think,
+                    cancel_event=cancel_event,
+                    on_response=_track_response,
+                )
+            finally:
+                self._active_response = None
+        return client.chat(history, system_prompt, think=think)
 
     def chat(self, messages, think: bool = False):
         """Backward-compatible entry point for callers without request metadata."""
@@ -520,7 +541,7 @@ class WindowsActionBroker:
 
     def process_request(
         self, text, ollama, history, *, conversation_id=None, mode="auto",
-        reminder_callback=None, on_mode_cb=None,
+        reminder_callback=None, on_mode_cb=None, on_chunk=None, cancel_event=None,
     ):
         """Shared chat/voice request entry point.
 
@@ -610,6 +631,8 @@ class WindowsActionBroker:
                 request=request,
                 conversation_id=conversation_id,
                 mode=mode,
+                on_chunk=on_chunk,
+                cancel_event=cancel_event,
             )
         else:
             reply = ollama.chat(history[-12:], think=(str(mode).lower() == "think"))
