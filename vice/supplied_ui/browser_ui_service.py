@@ -7,8 +7,16 @@ from __future__ import annotations
 
 import queue
 import threading
+from time import monotonic
 
 from PySide6.QtCore import QThread, Signal
+
+
+_ALLOWED_BROWSER_OPERATIONS = frozenset({
+    "status", "propose_navigate", "propose_allow_domain", "propose_click",
+    "propose_type", "propose_search", "propose_history", "propose_close",
+    "inspect", "approve", "reject", "emergency_stop", "resume",
+})
 
 from vice import database
 from vice.browser_automation import BrowserAutomation
@@ -39,6 +47,12 @@ class BrowserWorkspaceService:
         }
 
     def _remember(self, proposal):
+        now = monotonic()
+        for action_id, pending in tuple(self._pending.items()):
+            if now >= pending.expires_at:
+                self._pending.pop(action_id, None)
+        while len(self._pending) >= 64:
+            self._pending.pop(next(iter(self._pending)))
         self._pending[proposal.action_id] = proposal
         return self._proposal_payload(proposal)
 
@@ -160,7 +174,10 @@ class BrowserTaskWorker(QThread):
     def submit(self, request_id, operation, **kwargs):
         if self._stopping.is_set():
             raise RuntimeError("Browser worker is stopping.")
-        self._queue.put((str(request_id), str(operation), kwargs))
+        selected = str(operation)
+        if selected not in _ALLOWED_BROWSER_OPERATIONS:
+            raise ValueError("Unsupported browser worker operation.")
+        self._queue.put((str(request_id), selected, kwargs))
 
     def cancel_current(self):
         if not self._busy.is_set():
