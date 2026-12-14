@@ -594,9 +594,7 @@ class ViceMainWindow(QMainWindow):
         # Hardware polling runs in its own worker; only immutable snapshots cross to Qt UI slots.
         self.vitals_worker = SystemVitalsWorker(self.vitals_monitor, interval_seconds=2.0, parent=self)
         self.vitals_worker.sampled.connect(self._update_vitals)
-        self.vitals_worker.failed.connect(
-            lambda error: self.statusBar().showMessage(f"System vitals unavailable: {error}", 5000)
-        )
+        self.vitals_worker.failed.connect(self._on_vitals_failed)
         self.vitals_worker.start()
 
         # Reminders are delivered by the foreground VICE process, not merely
@@ -2961,6 +2959,8 @@ class ViceMainWindow(QMainWindow):
         worker = self.sender()
         job_id = getattr(worker, "job_id", "")
         if self._background_workers.get(job_id) is not worker:
+            if worker is not None:
+                worker.deleteLater()
             return
         self._background_workers.pop(job_id, None)
         if job_id == "models":
@@ -3001,6 +3001,7 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_run_btn.setEnabled(True)
+        worker.deleteLater()
 
     def _on_background_completed(self, job_id: str, result):
         worker = self.sender()
@@ -3114,6 +3115,9 @@ class ViceMainWindow(QMainWindow):
             self.model_combo.setEnabled(True)
             self.model_refresh_btn.setEnabled(True)
             self.think_btn.setEnabled(True)
+
+    def _on_vitals_failed(self, error: str):
+        self.statusBar().showMessage(f"System vitals unavailable: {error}", 5000)
 
     def _update_vitals(self, v):
         self.cores_lbl.setText(f"{v['cpu_cores']} cores")
