@@ -77,6 +77,13 @@ on:
       - "vice/notification_settings.py"
       - "main.py"
       - "README.md"
+      - "VERSION.txt"
+      - "docs/VICE_MASTER.md"
+      - "docs/VICE_CURRENT_STATE.md"
+      - "docs/VICE_TASKS.md"
+      - "docs/VICE_CHANGELOG.md"
+      - "docs/VICE_MASTER_ROADMAP.md"
+      - "docs/VICE_COMPLETE_RELIABILITY_CHECKLIST.md"
       - ".github/workflows/vice-v10-ui.yml"
   workflow_dispatch:
 
