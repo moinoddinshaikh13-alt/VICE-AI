@@ -3577,7 +3577,10 @@ class ViceMainWindow(QMainWindow):
             return True
 
     def _emergency_stop(self):
+        self._stop_generation()
         self._request_generation += 1
+        self._set_generation_controls(False)
+        self._active_stream_label = None
         stop_message = self.broker.emergency_stop()
         self.gfg_auto_join_enabled = False
         self.gfg_audio_enabled = False
