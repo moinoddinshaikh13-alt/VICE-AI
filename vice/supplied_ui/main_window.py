@@ -2868,12 +2868,32 @@ class ViceMainWindow(QMainWindow):
         text = self.voice_input.text().strip()
         if not text:
             return
+        if self.broker.stopped:
+            self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
+            return
+        if self.active_inference and self.active_inference.isRunning():
+            self.statusBar().showMessage("VICE is still working. Your voice request has been kept.", 6000)
+            return
         self.voice_input.clear()
         self._execute_voice_command(text)
 
     def _execute_voice_command(self, text: str):
-        if self.broker.stopped or (self.active_inference and self.active_inference.isRunning()):
+        if self.broker.stopped:
+            self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
             return
+        if self.active_inference and self.active_inference.isRunning():
+            self.statusBar().showMessage("VICE is still working. Please wait before sending another request.", 6000)
+            return
+        chat_obj = next((item for item in self.chats if item["id"] == self.active_chat_id), None)
+        if chat_obj is None:
+            self.statusBar().showMessage("No active conversation is available.", 6000)
+            return
+        if not chat_obj["messages"]:
+            chat_obj["title"] = str(text)[:34]
+            rename_chat(chat_obj["id"], chat_obj["title"])
+            self._render_recent_chats()
+        append_chat_message(chat_obj["id"], "user", text)
+        chat_obj["messages"].append({"role": "user", "content": text})
         self.orb.set_compact(True)
         self.orb.set_orb_state("thinking")
         self.voice_top_spacer.setVisible(False)
@@ -2884,18 +2904,19 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Processing command…")
 
         def _work():
-            return self.broker.execute_voice_intent(
+            return self.broker.process_request(
                 text,
                 self.ollama,
-                self.think_mode,
-                self.voice_history,
-                self._add_reminder_text,
-                on_mode_cb=lambda m: self.active_inference.mode_changed.emit(m) if self.active_inference else None,
+                chat_obj["messages"],
+                conversation_id=chat_obj["id"],
+                mode="think" if self.think_mode else "auto",
             )
 
         self.active_inference = InferenceWorker(_work, self)
         self.active_inference.mode_changed.connect(self._sync_mode_ui)
-        self.active_inference.completed.connect(lambda r, a: self._on_voice_done(text, r, a))
+        self.active_inference.completed.connect(
+            lambda r, a: self._on_voice_done(text, r, a, chat_obj)
+        )
         self.active_inference.failed.connect(self._on_voice_error)
         self.active_inference.start()
 
@@ -3011,10 +3032,14 @@ class ViceMainWindow(QMainWindow):
         m, s = divmod(self.study_seconds, 60)
         self.study_timer_lbl.setText(f"{m:02d}:{s:02d}")
 
-    def _on_voice_done(self, prompt: str, reply: str, action_note: str):
-        self.voice_history.append({"role": "user", "content": prompt})
-        self.voice_history.append({"role": "assistant", "content": reply})
-        meta = f"VICE · {self.ollama.active_model}"
+    def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+        if chat_obj is not None:
+            append_chat_message(chat_obj["id"], "assistant", reply)
+            chat_obj["messages"].append({"role": "assistant", "content": reply})
+        if action_note == "Reminder saved":
+            self.reminders = LocalStore.load(REMINDERS_FILE, [])
+            self._render_reminders()
+        meta = f"VICE · {getattr(self.ollama, 'last_response_model', self.ollama.active_model)}"
         if action_note:
             meta += f" · {action_note}"
         self._add_bubble(self.voice_stream_lay, "assistant", reply, meta)
@@ -3146,7 +3171,13 @@ class ViceMainWindow(QMainWindow):
 
     def _send_chat_message(self):
         text = self.chat_input.text().strip()
-        if not text or self.broker.stopped:
+        if not text:
+            return
+        if self.broker.stopped:
+            self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
+            return
+        if self.active_inference and self.active_inference.isRunning():
+            self.statusBar().showMessage("VICE is still working. Your chat message has been kept.", 6000)
             return
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
         if not c:
@@ -3161,19 +3192,29 @@ class ViceMainWindow(QMainWindow):
         self._load_active_chat()
 
         def _work():
-            return self.ollama.chat(c["messages"][-12:], think=self.think_mode), ""
+            return self.broker.process_request(
+                text,
+                self.ollama,
+                c["messages"],
+                conversation_id=c["id"],
+                mode="think" if self.think_mode else "auto",
+            )
 
         self.active_inference = InferenceWorker(_work, self)
-        self.active_inference.completed.connect(lambda r, _: self._on_chat_reply(c, r))
+        self.active_inference.completed.connect(lambda r, note: self._on_chat_reply(c, r, note))
         self.active_inference.failed.connect(
             lambda e: self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {e}", "System")
         )
         self.active_inference.start()
 
-    def _on_chat_reply(self, chat_obj: Dict, reply: str):
+    def _on_chat_reply(self, chat_obj: Dict, reply: str, action_note: str = ""):
         append_chat_message(chat_obj["id"], "assistant", reply)
         chat_obj["messages"].append({"role": "assistant", "content": reply})
-        self._load_active_chat()
+        if action_note == "Reminder saved":
+            self.reminders = LocalStore.load(REMINDERS_FILE, [])
+            self._render_reminders()
+        if self.active_chat_id == chat_obj["id"]:
+            self._load_active_chat()
 
     # =========================================================================
     # WAKE WORD, EMERGENCY STOP, APPS & REMINDERS
