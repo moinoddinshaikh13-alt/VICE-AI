@@ -2,7 +2,7 @@
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, the PySide6 v10 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, GFG scheduled-class workflows, reminders, an optional Android companion and local data/security foundations. This v10 UI work is on `feature/vice-v10-ui-rebuild` (PR #24, draft). The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, GFG scheduled-class workflows, reminders, an optional Android companion and local data/security foundations. This v10 UI work is on `feature/vice-v10-ui-rebuild` (PR #24, draft). The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
@@ -12,7 +12,7 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Requirements
 - Windows 10/11 (Windows 11 recommended)
-- Python 3.11–3.14 (the PySide6 v10 desktop launcher does not require Tcl/Tk)
+- Python 3.11–3.14 (the supplied PySide6 desktop launcher does not require Tcl/Tk)
 - Ollama installed separately
 - A model pulled in Ollama (the configured default is `qwen3:4b`)
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
@@ -21,7 +21,7 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
 2. Install a supported Python version from 3.11 through 3.14 and enable the Python launcher (`py`). The v10 PySide6 desktop runtime does not require Tcl/Tk.
 3. Install Ollama and ensure it is running. Pull the model configured in `config.json` when prompted, or run `setup_model.bat` later.
-4. Double-click `install_and_run.bat`. It prepares/reuses the shared Python environment, installs the PySide6 desktop requirements, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and starts the v10 PySide6 UI.
+4. Double-click `install_and_run.bat`. It prepares/reuses the shared Python environment, installs the PySide6 desktop requirements, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and starts the supplied VICE workspace.
 
 **Shared dependency environment:** When VICE is stored in a parent folder containing both `VICE-Current` and `Old-Releases`, versioned Python environments are stored inside that parent at `Shared-Dependencies\\python-environments`. Current and older release folders automatically find and reuse this same cache. Each release gets a small `.venv` directory junction pointing to the matching shared environment. When the Python interpreter and runtime dependency manifests are unchanged, later releases reuse the existing environment instead of downloading all core packages again. A dependency change or Python-version change creates a separate environment; previous environments are retained so older VICE folders keep working. For installations outside this folder layout, VICE continues to use `%LOCALAPPDATA%\ViceAI\\python-environments`. Existing real per-folder `.venv` installations are preserved. Optional features such as offline voice or browser support may still require their own setup scripts.
 
@@ -74,7 +74,7 @@ WakeToRun uses the current Windows user's interactive token at least privilege. 
 - VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
 - The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
-- The PySide6 desktop workspace is an incremental migration; the legacy UI remains available as a rollback path until feature parity and physical Windows acceptance are complete. GFG attendance is a separately consented scheduled workflow, not a general-purpose background action runner.
+- The supplied PySide6 workspace is the default desktop interface. Earlier desktop interfaces remain in the repository for diagnostics and rollback; feature parity and physical Windows acceptance are still being validated. GFG attendance is a separately consented scheduled workflow, not a general-purpose background action runner.
 - Opening applications depends on the local Windows installation.
 - No feature is described as tested on your physical devices. Run the test suite and follow `docs/TESTING.md`.
 
