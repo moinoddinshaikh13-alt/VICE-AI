@@ -34,6 +34,24 @@
 - Each item must record: source paths/functions, tests added/run, CI run/commit, Windows acceptance evidence (when applicable), and remaining limitations.
 - Labels: **Verified-source** means directly established by code; **CI** means automated tests passed; **Windows acceptance** means exercised on the target Windows 11 machine; **Research** means an externally sourced design recommendation.
 
+### Implementation progress — 15 December 2026
+
+**Latest validated source commit:** `839ce7de89a7553d0bffbadcc572dfb9633a7c94`  
+**CI:** VICE v10 UI validation run [#175](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49401563498) — completed successfully. Python compile, UI import smoke, targeted contracts and full repository regression all passed.  
+**Artifact:** `VICE-AI-v10-UI`, 926,649 bytes, expires 28 December 2026 (GitHub Actions artifact ID `16813796782`).
+
+Implemented and covered by CI on this branch:
+- Chat and voice now share the approved request-routing path; creative prompts can fall through to normal chat.
+- Explicit application launches from chat and voice use the same one-use confirmation and verified launch service.
+- Planner-generated task plans create PolicyBroker proposals, show per-step previews and require explicit approval before sequential execution. Unsupported or stale-window plans fail closed.
+- Local PC date/time and supported local system reports route through deterministic local-intent handlers.
+- Chat and voice use the shared SQLite conversation context; duplicate voice-history ownership was removed.
+- Foreground one-time and recurring reminder delivery is wired into the approved UI. Reminder records now consistently use SQLite's `content` field rather than the old JSON `title` field.
+- Emergency Stop now reaches browser, document and GFG workers, suppresses stale chat/voice inference results, and revokes persisted GFG unattended-join/audio consent. The scheduled GFG runner rechecks consent before Join and during monitoring.
+- Normal desktop shutdown is kept separate from Emergency Stop so closing VICE does not silently revoke the user's scheduled GFG opt-in.
+
+**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or a real GFG class. Those remain open acceptance tasks. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
+
 ---
 
 ## 1. Original problem register — P1 to P58
@@ -42,10 +60,10 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### A. Main window and architecture
 
-- [ ] **P1 — Three screens/four independent message routers.** Cause: Tk, previous PySide6, default chat and default voice paths decide what a message means independently. Fix: create one shared application core and make the approved v10 UI's chat, voice, command box, Applications page and other action entry points call it. Retain legacy screens only for rollback until parity is proven. Acceptance: the same request produces the same intent, approval and result regardless of input source.
-- [ ] **P2 — Default chat bypasses VICE's action/capability system.** Cause: `_send_chat_message` sends directly to `OllamaManager.chat`. Fix: route every message through the shared core first; use normal chat only when the core classifies it as conversation. Acceptance: chat can safely reach supported VICE services and ordinary conversation remains ordinary conversation.
-- [ ] **P3 — Default voice box refuses actions.** Cause: `execute_voice_intent` has a hard-coded action-prefix refusal instead of using the task/action system. Fix: replace refusal routing with the same shared core used by chat; create proposals and approval requests for supported actions. Acceptance: voice commands can reach supported actions and unsafe/unsupported commands are clearly handled.
-- [ ] **P4 — App launching is limited to Applications page.** Cause: chat/voice do not reach the broker/action executor. Fix: route chat, voice and Applications through one propose → approve → execute → verify service. Acceptance: same app request behaves consistently from chat, voice and Applications.
+- [~] **P1 — Three screens/four independent message routers.** Cause: Tk, previous PySide6, default chat and default voice paths decide what a message means independently. Fix: create one shared application core and make the approved v10 UI's chat, voice, command box, Applications page and other action entry points call it. Retain legacy screens only for rollback until parity is proven. Acceptance: the same request produces the same intent, approval and result regardless of input source.
+- [~] **P2 — Default chat bypasses VICE's action/capability system.** Cause: `_send_chat_message` sends directly to `OllamaManager.chat`. Fix: route every message through the shared core first; use normal chat only when the core classifies it as conversation. Acceptance: chat can safely reach supported VICE services and ordinary conversation remains ordinary conversation.
+- [~] **P3 — Default voice box refuses actions.** Cause: `execute_voice_intent` has a hard-coded action-prefix refusal instead of using the task/action system. Fix: replace refusal routing with the same shared core used by chat; create proposals and approval requests for supported actions. Acceptance: voice commands can reach supported actions and unsafe/unsupported commands are clearly handled.
+- [x] **P4 — App launching is limited to Applications page.** Cause: chat/voice do not reach the broker/action executor. Fix: route chat, voice and Applications through one propose → approve → execute → verify service. Acceptance: same app request behaves consistently from chat, voice and Applications.
 - [x] **P5 — Installer checked a different UI from the one it launched (original finding).** Current branch now imports the supplied UI module in `install_and_run.bat` and launches `launch_vice.py`; this source-level correction is present. Follow-up: [ ] strengthen smoke test to construct the actual `ViceMainWindow` offscreen and validate first-run startup without network/model assumptions.
 - [ ] **P6 — UI inventory/documentation disagrees with implementation.** Cause: feature inventory still describes supplied UI backend/voice modules as demo components, while the current backend adapter has been refactored to reuse VICE's SQLite, Ollama, PolicyBroker, voice and GFG services. Fix: audit each statement against the live code, update the inventory, and document what remains unwired (especially chat/action routing); do not hide gaps or call all adapters complete.
 
@@ -56,9 +74,9 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [ ] **P9 — Typo correction and approval use different text.** Examples: “opn notepad”, “open notepas”. Fix: use one normalized interpretation record for target resolution and approval provenance; accept only a unique best match with a safe margin; ask when ambiguous.
 - [ ] **P10 — Common aliases are missing.** Examples: “vs code”, “vscode”, “code”, “calc”, “cmd”, “files”. Fix: maintain a tested alias registry linked to discovered canonical app identities, not ad-hoc substring checks.
 - [ ] **P11 — Hindi/Hinglish commands are missed.** Examples: “notepad kholo”, “chrome chalao”, “band kar do”. Fix: add language-aware phrase/verb maps, code-switch support, app-before-verb and verb-before-app forms; ask for clarification when uncertain.
-- [ ] **P12 — Ordinary conversation is misclassified as an action.** Examples: “make me laugh”, “create a poem”, “find the derivative”, “read me a story”. Fix: classify the object and intent, not a verb alone; a planner result of `chat` must fall through to normal chat.
+- [~] **P12 — Ordinary conversation is misclassified as an action.** Examples: “make me laugh”, “create a poem”, “find the derivative”, “read me a story”. Fix: classify the object and intent, not a verb alone; a planner result of `chat` must fall through to normal chat.
 - [ ] **P13 — Websites by name cannot be opened reliably.** Fix: deterministic, curated site alias/domain mapping plus strict URL validation; never let a small model invent a destination URL; apply the existing approval policy.
-- [ ] **P14 — Multiple-app requests depend too much on the LLM.** Example: “open notepad and calculator”. Fix: split simple conjunctions locally, preserve order and resolve each clause deterministically; ask before acting if any clause is ambiguous.
+- [~] **P14 — Multiple-app requests depend too much on the LLM.** Example: “open notepad and calculator”. Fix: split simple conjunctions locally, preserve order and resolve each clause deterministically; ask before acting if any clause is ambiguous.
 - [ ] **P15 — Planner output/history handling is brittle.** Fix: schema-validate structured planner output, tolerate safe optional fields, reject unknown operations, handle malformed/partial output with bounded retry, strip model reasoning tags where applicable, and pass bounded untrusted conversation context plus pending-action state.
 
 ### C. Approval consistency
@@ -67,7 +85,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [ ] **P17 — Window actions have inconsistent confirmation rules.** Fix: use one risk table. A directly named low-risk window action may follow the approved direct-action rule; ambiguous/unnamed targets require a confirmation listing exact matching windows.
 - [ ] **P18 — A veto word in one clause cancels another explicit action.** Fix: evaluate “don't”, “how to”, “explain”, “what is” and similar language per clause, not across the entire multi-clause request.
 - [ ] **P19 — Multi-step plans produce repeated/inconsistent approvals.** Fix: show one clear plan summary for eligible low-risk explicit actions; retain per-step approval for file mutation, typing, external submission and other sensitive operations.
-- [ ] **P20 — Default chat/voice and Applications do not share one approval flow.** Fix: one approval service, one pending-action store and one Emergency Stop state; every UI entry point uses it.
+- [~] **P20 — Default chat/voice and Applications do not share one approval flow.** Fix: one approval service, one pending-action store and one Emergency Stop state; every UI entry point uses it.
 
 ### D. Capability truthfulness and prompts
 
@@ -80,11 +98,11 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### E. Basic assistant functions
 
-- [ ] **P27 — Current date/time/timezone are missing from default chat.** Fix: answer local date/time directly from the PC clock and inject offset-aware current time/timezone into normal chat; include English and Hinglish phrasing tests.
+- [~] **P27 — Current date/time/timezone are missing from default chat.** Fix: answer local date/time directly from the PC clock and inject offset-aware current time/timezone into normal chat; include English and Hinglish phrasing tests.
 - [ ] **P28 — Weather/live facts have no reliable source.** Fix: either integrate a user-enabled, validated live source or clearly state that the source is unavailable. Never fabricate live conditions.
-- [ ] **P29 — Timers and alarms are not consistently routed.** Fix: reuse the existing timezone-aware scheduler/parser, support create/list/cancel, confirm parsed due time and state exactly when the background worker must be running.
+- [~] **P29 — Timers and alarms are not consistently routed.** Fix: reuse the existing timezone-aware scheduler/parser, support create/list/cancel, confirm parsed due time and state exactly when the background worker must be running.
 - [ ] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Fix: route to existing approved Windows controls, implement play/pause/next/previous only where a safe adapter exists, and remove/disable inert controls.
-- [ ] **P31 — Local system reports depend on exact wording/legacy path.** Fix: route battery, charging, CPU, RAM, GPU/VRAM, storage, network/IP, Wi-Fi and process reports through typed local-intent handlers before model chat.
+- [~] **P31 — Local system reports depend on exact wording/legacy path.** Fix: route battery, charging, CPU, RAM, GPU/VRAM, storage, network/IP, Wi-Fi and process reports through typed local-intent handlers before model chat.
 - [ ] **P32 — Memory create/recall/edit/delete are not naturally accessible from the approved UI.** Fix: expose explicit, user-controlled memory actions and visible review/edit/delete; do not silently capture sensitive personal facts.
 - [ ] **P33 — “Delete file” is ambiguous and not safely handled.** Fix: map ordinary delete to Recycle Bin only, clearly explain that behavior, confirm the exact target, and keep permanent deletion unsupported unless separately authorized.
 - [ ] **P34 — Screenshot/OCR/screen-description capabilities are unreachable from natural requests.** Fix: route to existing local modules, require explicit permission for capture, disclose that screenshots may contain private information, and verify output.
@@ -102,9 +120,9 @@ The following preserves the 58 problems and their intended fixes from the suppli
 ### G. Existing feature parity
 
 - [ ] **P42 — Legacy slash-command catalogue is inaccessible from the main UI.** Fix: move supported commands to a typed command registry with handler, usage, permission/risk rule, source and tests; generate help from the registry. Do not copy command handlers wholesale from Tk.
-- [ ] **P43 — Plain-language requests do not reach existing controls.** Fix: build phrase-to-intent mappings for volume, brightness, Wi-Fi, screenshot/OCR, system reports, memory, reminders, folders/files, web search, tiling and window management.
-- [ ] **P44 — Reminder creation/list/edit/cancel works differently by screen.** Fix: one reminder service for natural language and UI forms, with timezone/DST correctness, list/edit/cancel and delivery notifications.
-- [ ] **P45 — Battery/storage/process/network reports are not available in the default main chat path.** Fix: connect existing local report functions to the shared core and capability registry.
+- [~] **P43 — Plain-language requests do not reach existing controls.** Fix: build phrase-to-intent mappings for volume, brightness, Wi-Fi, screenshot/OCR, system reports, memory, reminders, folders/files, web search, tiling and window management.
+- [~] **P44 — Reminder creation/list/edit/cancel works differently by screen.** Fix: one reminder service for natural language and UI forms, with timezone/DST correctness, list/edit/cancel and delivery notifications.
+- [~] **P45 — Battery/storage/process/network reports are not available in the default main chat path.** Fix: connect existing local report functions to the shared core and capability registry.
 - [ ] **P46 — Help/examples are missing or stale in the new interface.** Fix: generate `/help`, “what can you do?” and first-run examples from the actual command/capability registry.
 
 ### H. Incorrect results and inert controls
@@ -112,11 +130,11 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [ ] **P47 — “Running apps” can return installed apps.** Fix: distinguish installed-application inventory from currently running top-level windows/processes and test both.
 - [ ] **P48 — Buttons appear functional while backend actions are placeholders.** Fix: inventory every button/toggle/menu item; connect it to a real service with state readback or clearly disable/label it. No silent no-op controls.
 - [ ] **P49 — Game discovery only reads manually saved config entries.** Fix: implement bounded scanners for supported Steam/Epic/EA/Xbox sources or clearly scope the feature; reject installers/uninstallers and ambiguous entries.
-- [ ] **P50 — Each interface has different conversation history limits.** Fix: one context builder with token/character budget, chronology, summary digest validation, recent verbatim messages, truncation markers and explicit Ollama `num_ctx` configuration.
+- [~] **P50 — Each interface has different conversation history limits.** Fix: one context builder with token/character budget, chronology, summary digest validation, recent verbatim messages, truncation markers and explicit Ollama `num_ctx` configuration.
 - [ ] **P51 — Personalization/settings keys differ across paths.** Fix: define one typed settings schema and migration from old keys; all screens and the shared core read the same source.
-- [ ] **P52 — Emergency Stop can silently suppress chat.** Fix: show a visible paused message, preserve typed input, explain how to resume, and prevent queued actions from executing.
-- [ ] **P53 — Voice requests can disappear while another inference is active.** Fix: queue one bounded request or visibly reject it with a “still working” message; never silently discard recognized speech.
-- [ ] **P54 — Voice and chat have separate histories.** Fix: use one conversation history and one shared action/session state across typed chat, voice and commands, with source metadata.
+- [~] **P52 — Emergency Stop can silently suppress chat.** Fix: show a visible paused message, preserve typed input, explain how to resume, and prevent queued actions from executing.
+- [~] **P53 — Voice requests can disappear while another inference is active.** Fix: queue one bounded request or visibly reject it with a “still working” message; never silently discard recognized speech.
+- [~] **P54 — Voice and chat have separate histories.** Fix: use one conversation history and one shared action/session state across typed chat, voice and commands, with source metadata.
 
 ### I. Documentation, packaging and tests
 
@@ -133,31 +151,31 @@ These are additional findings beyond the PDF. They are based on the current bran
 
 ### Shared brain, chat and conversation
 
-- [ ] **G01 — Default chat bypasses the shared task/action core.** Evidence: `vice/supplied_ui/main_window.py::_send_chat_message` and `vice/supplied_ui/vice_backend.py::OllamaManager.chat`. Fix: make the UI a thin adapter to the shared orchestrator.
-- [ ] **G02 — Default voice broker is not the constrained task planner.** Evidence: `WindowsActionBroker.execute_voice_intent` handles reminders, then refuses common action prefixes, then chats. Fix: connect the existing planner and `execute_approved` through the core; do not duplicate the planner.
+- [~] **G01 — Default chat bypasses the shared task/action core.** Evidence: `vice/supplied_ui/main_window.py::_send_chat_message` and `vice/supplied_ui/vice_backend.py::OllamaManager.chat`. Fix: make the UI a thin adapter to the shared orchestrator.
+- [~] **G02 — Default voice broker is not the constrained task planner.** Evidence: `WindowsActionBroker.execute_voice_intent` handles reminders, then refuses common action prefixes, then chats. Fix: connect the existing planner and `execute_approved` through the core; do not duplicate the planner.
 - [ ] **G03 — Legacy capability features are not automatically present in the supplied UI.** Evidence: old `main.py` has local-intent routing, planner, context builder, adaptive model selection, memory context and reminder polling; the supplied UI's chat path does not call these. Fix: parity-map every legacy service to the final UI and shared core.
-- [ ] **G04 — Default chat does not use the existing conversation-context builder.** Evidence: `OllamaManager.chat` accepts the UI-provided message list and `_send_chat_message` limits it to a short recent window; it does not call `build_conversation_context`. Fix: use the shared bounded context builder and explicit `num_ctx` settings.
-- [ ] **G05 — Adaptive Quick/Auto/Think model routing is not connected to the default UI chat path.** Evidence: `vice/model_router.py` is imported by legacy `main.py`, not the supplied UI adapter. Fix: centralize response-mode/model selection and use it for chat and voice.
+- [~] **G04 — Default chat does not use the existing conversation-context builder.** Evidence: `OllamaManager.chat` accepts the UI-provided message list and `_send_chat_message` limits it to a short recent window; it does not call `build_conversation_context`. Fix: use the shared bounded context builder and explicit `num_ctx` settings.
+- [~] **G05 — Adaptive Quick/Auto/Think model routing is not connected to the default UI chat path.** Evidence: `vice/model_router.py` is imported by legacy `main.py`, not the supplied UI adapter. Fix: centralize response-mode/model selection and use it for chat and voice.
 - [ ] **G06 — Default chat uses non-streaming chat while the UI inventory promises streaming.** Evidence: supplied `OllamaManager.chat` calls `OllamaClient.chat` (`stream=False)); the UI waits for the complete response. Fix: reuse the existing cancellable `chat_stream` pipeline and display partial/incomplete states honestly.
-- [ ] **G07 — Voice turn history can be duplicated.** Evidence: `execute_voice_intent` appends user/assistant messages to `voice_history`, and `_on_voice_done` appends the same pair again. Fix: assign history ownership to one layer and add exact turn-count tests.
-- [ ] **G08 — Chat and voice have separate active-context stores.** Evidence: `voice_history` and the selected SQLite chat transcript are distinct. Fix: one active conversation ID/context builder for both sources, with an explicit new-chat/reset behavior.
+- [x] **G07 — Voice turn history can be duplicated.** Evidence: `execute_voice_intent` appends user/assistant messages to `voice_history`, and `_on_voice_done` appends the same pair again. Fix: assign history ownership to one layer and add exact turn-count tests.
+- [x] **G08 — Chat and voice have separate active-context stores.** Evidence: `voice_history` and the selected SQLite chat transcript are distinct. Fix: one active conversation ID/context builder for both sources, with an explicit new-chat/reset behavior.
 - [ ] **G09 — Capability facts, current clock/timezone and live service readiness are not consistently injected into supplied chat.** Fix: construct one factual runtime context per request; include only relevant, current state and never expose secrets.
 - [ ] **G10 — Prompt/config migration needs a versioned schema.** Evidence: prompt version mismatch is documented and `config.py` must be checked for migration. Fix: version and migrate system prompt, response style, custom instructions, voice language and model settings without losing user customizations.
 
 ### Threading, task lifecycle and Emergency Stop
 
-- [ ] **G11 — Reminder callback can update Qt widgets from the inference worker thread.** Evidence: `execute_voice_intent` runs inside `InferenceWorker` and calls `self._add_reminder_text`, which writes reminder widgets. Fix: workers return typed results; update all widgets only on the GUI thread through queued signals/slots.
+- [x] **G11 — Reminder callback can update Qt widgets from the inference worker thread.** Evidence: `execute_voice_intent` runs inside `InferenceWorker` and calls `self._add_reminder_text`, which writes reminder widgets. Fix: workers return typed results; update all widgets only on the GUI thread through queued signals/slots.
 - [ ] **G12 — Microphone capture ownership is not globally serialized.** Evidence: voice push-to-talk, chat dictation and wake-word workers have independent start paths. Fix: one capture coordinator/state machine with exclusive endpoint ownership, deterministic handoff and reconnect handling.
-- [ ] **G13 — Emergency Stop is not one global cancellation boundary.** Evidence: the main broker owns a PolicyBroker; browser and document services create separate PolicyBroker instances; the UI stop handler explicitly stops the main broker and browser worker but not document/GFG/inference workers. Fix: shared global stop/cancellation service, queue draining, invalidation of every pending proposal and tests for every worker/service.
+- [~] **G13 — Emergency Stop is not one global cancellation boundary.** Evidence: the main broker owns a PolicyBroker; browser and document services create separate PolicyBroker instances; the UI stop handler explicitly stops the main broker and browser worker but not document/GFG/inference workers. Fix: shared global stop/cancellation service, queue draining, invalidation of every pending proposal and tests for every worker/service.
 - [ ] **G14 — Document and GFG work are not clearly governed by the same Emergency Stop contract.** Fix: define which operations stop immediately, which can safely finish cleanup, and how revocation/stop state is communicated across worker threads and scheduled helper processes.
-- [ ] **G15 — Busy-state handling silently drops requests.** Evidence: voice command returns early when inference is active or the broker is stopped; typed voice input is cleared before execution. Fix: queue one bounded request or preserve and visibly reject it.
+- [~] **G15 — Busy-state handling silently drops requests.** Evidence: voice command returns early when inference is active or the broker is stopped; typed voice input is cleared before execution. Fix: queue one bounded request or preserve and visibly reject it.
 - [ ] **G16 — Active inference is not explicitly cancelled/joined during window shutdown.** Evidence: `closeEvent` handles speech, wake, browser, document and GFG workers but does not visibly cancel/wait for `active_inference`. Fix: cancellable model requests, task registry, bounded shutdown and no QThread destruction while running.
 - [ ] **G17 — GFG worker shutdown does not enforce its wait result.** Evidence: `closeEvent` calls `gfg_worker.stop()` and waits 5 seconds without checking whether it finished. Fix: bounded cancellation/cleanup, check wait result and prevent unsafe Qt teardown while the worker still runs.
 - [ ] **G18 — Worker-thread/GUI-thread rules need a full audit.** Research: Qt documents that QObjects have thread affinity and GUI objects must be updated in their owning thread; use queued signals/slots and worker objects where appropriate. Review every callback/lambda, not just the reminder path.
 
 ### Reminders, system status and UI behavior
 
-- [ ] **G19 — Supplied UI reminder page saves/lists/deletes but does not show a due-reminder polling/delivery loop.** Evidence: supplied UI reminder builder and backend wrappers; legacy `main.py::_poll_reminders` handles due reminders but is not the default window. Fix: shared reminder scheduler/notification delivery and restart/sleep/resume tests.
+- [~] **G19 — Supplied UI reminder page saves/lists/deletes but does not show a due-reminder polling/delivery loop.** Evidence: supplied UI reminder builder and backend wrappers; legacy `main.py::_poll_reminders` handles due reminders but is not the default window. Fix: shared reminder scheduler/notification delivery and restart/sleep/resume tests.
 - [ ] **G20 — Recurring reminder functions are not fully exposed in the supplied Reminders page.** Fix: parity audit create/list/edit/pause/resume/cancel and explain background-worker requirements.
 - [ ] **G21 — System vitals sampling runs from a UI timer path.** Evidence: `_update_vitals` directly calls `SystemVitalsMonitor.sample`. Fix: measure worst-case provider latency; move blocking hardware/driver queries off the GUI thread and publish cached snapshots.
 - [ ] **G22 — App inventory refresh runs synchronously from the UI callback.** Evidence: `_refresh_apps` directly calls `discover_apps`. Fix: use a worker with progress/cancel/cache age and stale-result protection.
@@ -179,7 +197,7 @@ These are additional findings beyond the PDF. They are based on the current bran
 - [ ] **G35 — Data retention/deletion must be traced end-to-end.** Inventory SQLite, summaries, logs, audit records, browser profile/cookies, exports, backups, caches, ASR temp files and companion data. Deletion must report what was and was not deleted.
 - [ ] **G36 — Database encryption is optional and currently OFF by default.** Do not claim local data is encrypted merely because DPAPI key storage exists. Verify database, backups, exports, logs and ACLs separately; keep encryption migration supervised and backed up.
 - [ ] **G37 — Browser DNS-pinning/SSRF mitigations need target Windows and independent review.** Test redirects, DNS changes, IPv4/IPv6, private/reserved addresses, proxy parsing, downloads and browser persistence.
-- [ ] **G38 — GFG needs real-device end-to-end acceptance.** Confirm WakeToRun task registration, sleep/wake capability, exact class identity, privacy enforcement, one Join attempt, independently verified joined state, 30–60 second monitoring, bounded recovery, loopback-only audio opt-in, ASR, timestamped notes/PDF, cleanup and notification. Never use the microphone for lecture capture; never enable camera/mic, answer quizzes/polls, or retain full recordings.
+- [~] **G38 — GFG needs real-device end-to-end acceptance.** Confirm WakeToRun task registration, sleep/wake capability, exact class identity, privacy enforcement, one Join attempt, independently verified joined state, 30–60 second monitoring, bounded recovery, loopback-only audio opt-in, ASR, timestamped notes/PDF, cleanup and notification. Never use the microphone for lecture capture; never enable camera/mic, answer quizzes/polls, or retain full recordings.
 - [ ] **G39 — GFG negative/privacy tests must pass.** Automatic attendance off means reminder only; uncertain login/class/privacy stops; no duplicate Join; no audio without both provider permission and user opt-in; revoked consent stops capture and discards pending chunks; no assessment interaction.
 - [ ] **G40 — Windows Task Scheduler WakeToRun is conditional on device power state/configuration.** Test sleep vs shutdown, firmware wake support, AC/battery policy, sign-in/session availability and screen-off wake behavior. Do not promise that a shut-down laptop can be powered on by VICE.
 - [ ] **G41 — Background workflow scheduler only queues approval requests; it does not autonomously execute saved actions.** Verify this is accurately explained in UI/docs; test overlap/idempotency, timezone/DST, sleep/resume, crash recovery and pending approval persistence.
@@ -403,4 +421,4 @@ A problem is complete only when all applicable evidence exists:
 
 ### GFG follow-up discovered in prior validation history
 
-- [ ] **G45 — GFG session verification and worker lifecycle need explicit persistence/revalidation rules.** The UI service keeps `session_verified` in memory; define what happens after app/worker restart, require safe re-verification when needed, and test that a stale in-memory flag can never authorize attendance. Also record actual Windows Task Scheduler registration and real scheduled launch evidence; unit tests alone do not prove that a task exists or runs on the target laptop.
+- [~] **G45 — GFG session verification and worker lifecycle need explicit persistence/revalidation rules.** The UI service keeps `session_verified` in memory; define what happens after app/worker restart, require safe re-verification when needed, and test that a stale in-memory flag can never authorize attendance. Also record actual Windows Task Scheduler registration and real scheduled launch evidence; unit tests alone do not prove that a task exists or runs on the target laptop.
