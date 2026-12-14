@@ -3410,6 +3410,14 @@ class ViceMainWindow(QMainWindow):
     def _emergency_stop(self):
         self._request_generation += 1
         stop_message = self.broker.emergency_stop()
+        self.gfg_auto_join_enabled = False
+        self.gfg_audio_enabled = False
+        if hasattr(self, "gfg_auto_join_chk"):
+            self.gfg_auto_join_chk.setChecked(False)
+            self.gfg_auto_join_chk.setEnabled(bool(self.gfg_wake_enabled))
+        if hasattr(self, "gfg_audio_chk"):
+            self.gfg_audio_chk.setChecked(False)
+            self.gfg_audio_chk.setEnabled(False)
         if stop_message:
             self.statusBar().showMessage(str(stop_message), 15000)
         if getattr(self, "browser_worker", None) is not None:
