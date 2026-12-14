@@ -2957,6 +2957,8 @@ class ViceMainWindow(QMainWindow):
 
     def _on_background_thread_finished(self):
         worker = self.sender()
+        if worker is None:
+            return
         job_id = getattr(worker, "job_id", "")
         if self._background_workers.get(job_id) is not worker:
             if worker is not None:
