@@ -343,7 +343,11 @@ class WindowsActionBroker:
                 return f"I've saved a reminder for {due['local_display']}: {parsed['content']}", "Reminder saved"
             except Exception as exc:
                 return f"I couldn't save that reminder: {exc}", "Reminder not saved"
-        from vice.task_planner import looks_like_action_request, resolve_explicit_app_launch
+        from vice.task_planner import (
+            NaturalLanguageTaskPlanner,
+            looks_like_action_request,
+            resolve_explicit_app_launch,
+        )
         if looks_like_action_request(request):
             try:
                 app_name = resolve_explicit_app_launch(
@@ -357,12 +361,29 @@ class WindowsActionBroker:
                     "Please review the confirmation before I launch it.",
                     "APP_LAUNCH:" + app_name,
                 )
-            return (
-                "I recognized this as a computer-action request, but I could not "
-                "resolve one safe, unambiguous supported target. No action was taken. "
-                "Please specify the exact application or target.",
-                "Action not executed",
-            )
+            # Verb-led language is not automatically a computer action:
+            # "create a poem" and "make me laugh" remain normal conversation.
+            try:
+                interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(request)
+            except Exception:
+                return (
+                    "I recognized a possible computer-action request, but I could not "
+                    "validate a safe plan. No action was taken. Please restate the exact "
+                    "target and operation.",
+                    "Action not executed",
+                )
+            if interpreted.kind == "plan":
+                return (
+                    "I understood this as a computer task, but this task type is not yet "
+                    "connected to the approved execution flow. No action was taken.",
+                    "Action not executed",
+                )
+            if interpreted.kind == "unsupported":
+                return (
+                    "I couldn't validate this as a supported VICE action. No action was taken. "
+                    "Please clarify what you want VICE to do.",
+                    "Action not executed",
+                )
         if hasattr(ollama, "respond"):
             reply = ollama.respond(
                 history,
