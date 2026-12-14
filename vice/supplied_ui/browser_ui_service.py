@@ -15,7 +15,7 @@ from PySide6.QtCore import QThread, Signal
 _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "status", "propose_navigate", "propose_allow_domain", "propose_click",
     "propose_type", "propose_search", "propose_history", "propose_close",
-    "inspect", "approve", "reject", "emergency_stop", "resume",
+    "propose_persistence", "propose_clear_profile", "inspect", "approve", "reject", "emergency_stop", "resume",
 })
 
 from vice import database
@@ -57,13 +57,9 @@ class BrowserWorkspaceService:
         return self._proposal_payload(proposal)
 
     def status(self):
-        if self.browser is None:
-            return {
-                "open": False, "url": "", "persistent": False,
-                "allowed_domains": [], "navigations": 0,
-                "unexpected_popups": [], "gfg_mode": False,
-            }
-        return self.browser.status()
+        # Recreate only the lightweight adapter when a session was closed so
+        # its persisted preference remains visible without launching Playwright.
+        return self._ensure_browser().status()
 
     def propose_navigate(self, url):
         browser = self._ensure_browser()
@@ -88,6 +84,13 @@ class BrowserWorkspaceService:
     def propose_history(self, operation):
         browser = self._ensure_browser()
         return self._remember(self.policy.propose_browser_history(str(operation), browser))
+
+    def propose_persistence(self, enabled):
+        return self._remember(self.policy.propose_browser_persistence(bool(enabled)))
+
+    def propose_clear_profile(self):
+        browser = self._ensure_browser()
+        return self._remember(self.policy.propose_browser_clear_profile(browser))
 
     def propose_close(self):
         if self.browser is None:
@@ -122,6 +125,8 @@ class BrowserWorkspaceService:
             result = {"allowed_domain": browser.allow_domain(params[0])}
         elif operation == "browser_session_persistence":
             result = {"persistent": browser.set_persistence(params[1] == "on")}
+        elif operation == "browser_session_clear":
+            result = {"cleared_profile": browser.clear_persistent_profile()}
         elif operation == "browser_close":
             browser.shutdown()
             self.browser = None
