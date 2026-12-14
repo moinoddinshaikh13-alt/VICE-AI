@@ -14,8 +14,11 @@ class WindowsControlPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _media_virtual_key("launch_calculator")
         self.assertEqual(parse_media_command("pause music"), "play_pause")
+        self.assertEqual(parse_media_command("VICE, pause music"), "play_pause")
         self.assertEqual(parse_media_command("next track"), "next_track")
         self.assertEqual(parse_media_command("volume down"), "volume_down")
+        self.assertIsNone(parse_media_command("next"))
+        self.assertIsNone(parse_media_command("toggle the window"))
         self.assertIsNone(parse_media_command("explain how media keys work"))
 
     def test_send_media_key_fails_closed_off_windows(self):
