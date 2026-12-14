@@ -63,7 +63,9 @@ class StreamingChatTests(unittest.TestCase):
         self.assertEqual(answer, "Hello there")
         manager._client.chat_stream.assert_called_once()
         kwargs = manager._client.chat_stream.call_args.kwargs
-        self.assertIs(kwargs["on_chunk"], chunks.append)
+        self.assertTrue(callable(kwargs["on_chunk"]))
+        kwargs["on_chunk"]("streamed")
+        self.assertEqual(chunks, ["streamed"])
         self.assertIs(kwargs["cancel_event"], cancel_event)
         self.assertIsNone(manager._active_response)
 
