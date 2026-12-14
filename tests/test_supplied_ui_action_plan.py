@@ -71,6 +71,28 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             ))
         self.assertEqual(self.broker._task_step_kinds, {})
 
+    def test_system_control_and_window_steps_create_exact_policy_proposals(self):
+        prepared = self.broker.prepare_task_plan((
+            TaskStep("system_volume", "35"),
+            TaskStep("system_brightness", "70"),
+            TaskStep("window_action", "Untitled - Notepad", "minimize"),
+        ))
+        self.assertEqual(len(prepared), 3)
+        proposals = [
+            self.broker._policy._pending[item["action_id"]]
+            for item in prepared
+        ]
+        self.assertEqual(
+            [(item.operation, item.target, item.parameters) for item in proposals],
+            [
+                ("system_volume", "Windows master volume 35%", ("35",)),
+                ("system_brightness", "Primary display brightness 70%", ("70",)),
+                ("window_action", "Untitled - Notepad", ("minimize", "Untitled - Notepad")),
+            ],
+        )
+        self.broker.reject_task_plan([item["action_id"] for item in prepared])
+        self.assertEqual(self.broker._policy.pending_actions(), [])
+
     def test_rejected_plan_never_mutates_the_filesystem(self):
         target = self.root / "Do Not Create"
         prepared = self.broker.prepare_task_plan(
