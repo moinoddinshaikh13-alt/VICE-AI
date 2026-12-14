@@ -2966,25 +2966,158 @@ class ViceMainWindow(QMainWindow):
     # =========================================================================
     # MODELS & SYSTEM VITALS
     # =========================================================================
+    def _start_background_job(self, job_id: str, callback) -> bool:
+        key = str(job_id)
+        existing = self._background_workers.get(key)
+        if existing is not None and existing.isRunning():
+            return False
+        worker = FunctionWorker(key, callback, self)
+        worker.completed.connect(self._on_background_completed)
+        worker.failed.connect(self._on_background_failed)
+        worker.finished.connect(
+            lambda selected=key, finished_worker=worker:
+                self._remove_background_worker(selected, finished_worker)
+        )
+        self._background_workers[key] = worker
+        worker.start()
+        return True
+
+    def _remove_background_worker(self, job_id: str, worker):
+        if self._background_workers.get(job_id) is worker:
+            self._background_workers.pop(job_id, None)
+
+    def _on_background_completed(self, job_id: str, result):
+        if job_id == "models":
+            connected, models = result
+            self.model_combo.blockSignals(True)
+            self.model_combo.clear()
+            self.model_combo.addItems(list(models or []))
+            index = self.model_combo.findText(self.ollama.active_model)
+            if index >= 0:
+                self.model_combo.setCurrentIndex(index)
+            self.model_combo.blockSignals(False)
+            self.model_status_lbl.setText(
+                "Local Ollama connected" if connected else "Ollama offline · existing model selection retained"
+            )
+            self.model_refresh_btn.setEnabled(not self._model_switch_pending)
+        elif job_id == "apps":
+            self.apps_list.clear()
+            for app in result or []:
+                status = "Installed" if app.get("installed") else "Not on host"
+                item = QListWidgetItem(
+                    f"{app.get('name', app.get('id', 'Application'))} "
+                    f"({app.get('category', 'Application')}) · {status}"
+                )
+                item.setData(Qt.ItemDataRole.UserRole, app.get("id"))
+                self.apps_list.addItem(item)
+            self.apps_status_lbl.setText(
+                f"Host scan completed · {len(result or [])} application entries found."
+            )
+            self.apps_rescan_btn.setEnabled(True)
+        elif job_id == "diagnostics":
+            results = list(result or [])
+            report = format_diagnostics(results)
+            self.diagnostics_output.setPlainText(report)
+            required_failures = sum(item.get("status") == "NEEDS ATTENTION" for item in results)
+            optional_missing = sum(item.get("status") == "OPTIONAL" for item in results)
+            self.diagnostics_status.setText(
+                f"Completed: {required_failures} required issue(s), "
+                f"{optional_missing} optional capability/capabilities not ready. "
+                "No report was uploaded."
+            )
+            self.diagnostics_copy_btn.setEnabled(bool(report))
+            self.diagnostics_run_btn.setEnabled(True)
+        elif job_id == "switch_model":
+            ok, message = result
+            self._model_switch_pending = False
+            self.model_combo.setEnabled(True)
+            self.think_btn.setEnabled(True)
+            self.model_refresh_btn.setEnabled(True)
+            if not ok:
+                self.think_mode = False
+                self.response_mode = "auto"
+                self.think_btn.setChecked(False)
+                self.model_combo.blockSignals(True)
+                index = self.model_combo.findText(self.ollama.active_model)
+                if index >= 0:
+                    self.model_combo.setCurrentIndex(index)
+                self.model_combo.blockSignals(False)
+            self.model_status_lbl.setText(message)
+
+    def _on_background_failed(self, job_id: str, error: str):
+        if job_id == "models":
+            self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
+            self.model_refresh_btn.setEnabled(not self._model_switch_pending)
+        elif job_id == "apps":
+            self.apps_status_lbl.setText(f"Application scan failed safely: {error}")
+            self.apps_rescan_btn.setEnabled(True)
+        elif job_id == "diagnostics":
+            self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
+            self.diagnostics_copy_btn.setEnabled(False)
+            self.diagnostics_run_btn.setEnabled(True)
+        elif job_id == "switch_model":
+            self._model_switch_pending = False
+            self.model_combo.setEnabled(True)
+            self.think_btn.setEnabled(True)
+            self.model_refresh_btn.setEnabled(True)
+            self.think_mode = False
+            self.response_mode = "auto"
+            self.think_btn.setChecked(False)
+            self.model_combo.blockSignals(True)
+            index = self.model_combo.findText(self.ollama.active_model)
+            if index >= 0:
+                self.model_combo.setCurrentIndex(index)
+            self.model_combo.blockSignals(False)
+            self.model_status_lbl.setText(f"Model selection failed safely: {error}")
+
+    def _run_local_diagnostics(self):
+        if self._start_background_job("diagnostics", run_diagnostics):
+            self.diagnostics_run_btn.setEnabled(False)
+            self.diagnostics_status.setText("Checking local VICE services in the background...")
+            self.diagnostics_copy_btn.setEnabled(False)
+
+    def _copy_diagnostics_report(self):
+        report = self.diagnostics_output.toPlainText()
+        if report:
+            QApplication.clipboard().setText(report)
+            self.diagnostics_status.setText("Local diagnostics report copied to clipboard.")
+
     def _refresh_models(self):
-        connected, models = self.ollama.discover_models()
-        self.model_combo.blockSignals(True)
-        self.model_combo.clear()
-        self.model_combo.addItems(models)
-        idx = self.model_combo.findText(self.ollama.active_model)
-        if idx >= 0:
-            self.model_combo.setCurrentIndex(idx)
-        self.model_combo.blockSignals(False)
-        self.model_status_lbl.setText("Local Ollama connected" if connected else "Ollama offline")
+        if self._model_switch_pending:
+            return
+        existing = self._background_workers.get("models")
+        if existing is not None and existing.isRunning():
+            return
+        self.model_refresh_btn.setEnabled(False)
+        self.model_status_lbl.setText("Checking local Ollama in the background…")
+        if not self._start_background_job("models", lambda: OllamaManager().discover_models()):
+            self.model_refresh_btn.setEnabled(True)
 
     def _on_model_changed(self, model_name: str):
-        if not model_name:
+        if not model_name or self._model_switch_pending:
             return
-        _ok, msg = self.ollama.switch_model(model_name)
-        self.model_status_lbl.setText(msg)
+        if self.active_inference and self.active_inference.isRunning():
+            self.model_combo.blockSignals(True)
+            index = self.model_combo.findText(self.ollama.active_model)
+            if index >= 0:
+                self.model_combo.setCurrentIndex(index)
+            self.model_combo.blockSignals(False)
+            self.model_status_lbl.setText("Finish the current response before switching models.")
+            return
+        self._model_switch_pending = True
+        self.model_combo.setEnabled(False)
+        self.model_refresh_btn.setEnabled(False)
+        self.think_btn.setEnabled(False)
+        self.model_status_lbl.setText("Verifying and switching the local model…")
+        if not self._start_background_job(
+            "switch_model", lambda: self.ollama.switch_model(model_name)
+        ):
+            self._model_switch_pending = False
+            self.model_combo.setEnabled(True)
+            self.model_refresh_btn.setEnabled(True)
+            self.think_btn.setEnabled(True)
 
-    def _update_vitals(self):
-        v = self.vitals_monitor.sample()
+    def _update_vitals(self, v):
         self.cores_lbl.setText(f"{v['cpu_cores']} cores")
         self.ram_val.setText(f"{v['ram_percent']}%")
         self.ram_sub.setText(f"{v['ram_used_gb']} / {v['ram_total_gb']} GB")
