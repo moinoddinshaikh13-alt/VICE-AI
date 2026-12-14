@@ -146,6 +146,19 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("self._preserve_voice_request(text)", execute)
         self.assertIn("recognized voice request has been preserved", execute)
 
+    def test_browser_workspace_exposes_history_and_privacy_controls(self):
+        source = self.source
+        for token in (
+            "self.browser_back_btn", "self.browser_forward_btn", "self.browser_reload_btn",
+            "self.browser_persistence_chk", "self.browser_clear_profile_btn",
+            "def _propose_browser_history", "def _propose_browser_persistence",
+            "def _propose_browser_clear_profile", "def _sync_browser_controls",
+            'self._submit_browser("status")',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, source)
+        self.assertNotIn("browser_worker._service.status()", source)
+
     def test_emergency_stop_covers_document_and_gfg_workers(self):
         source = self.source
         self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
