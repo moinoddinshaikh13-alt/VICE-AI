@@ -125,6 +125,16 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("worker.emergency_stop()", source)
         self.assertIn("worker.resume_actions()", source)
 
+    def test_reminder_due_times_are_displayed_in_local_timezone(self):
+        from datetime import datetime
+        from vice.supplied_ui.main_window import ViceMainWindow
+
+        value = "2026-12-15T12:00:00+00:00"
+        expected = datetime.fromisoformat(value).astimezone().strftime("%d %b %Y, %I:%M %p %Z")
+        self.assertEqual(ViceMainWindow._format_reminder_due(value), expected)
+        self.assertEqual(ViceMainWindow._format_reminder_due(""), "time unavailable")
+        self.assertEqual(ViceMainWindow._format_reminder_due("invalid"), "invalid")
+
     def test_reminders_workspace_reads_sqlite_content_field(self):
         source = self.source
         self.assertIn("self.reminders: List[Dict] = get_reminders()", source)
