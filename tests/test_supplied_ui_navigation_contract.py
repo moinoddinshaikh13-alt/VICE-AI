@@ -229,7 +229,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertNotIn("results = run_diagnostics()", self.source)
         self.assertIn("def _copy_diagnostics_report(self):", self.source)
         self.assertIn("QApplication.clipboard().setText(report)", self.source)
-        self.assertIn("No report was uploaded.", settings)
+        self.assertIn("No report was uploaded.", self.source)
 
     def test_gfg_ui_exposes_runner_generated_markdown_and_pdf_exports(self):
         self.assertIn('def _gfg_exports_directory():', self.source)
