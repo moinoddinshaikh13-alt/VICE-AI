@@ -481,3 +481,16 @@ A problem is complete only when all applicable evidence exists:
 ### GFG follow-up discovered in prior validation history
 
 - [~] **G45 — GFG session verification and worker lifecycle need explicit persistence/revalidation rules.** The UI service's `session_verified` flag remains memory-only; a new sign-in attempt clears it, and unattended opt-in now reopens the isolated persistent profile and requires a live signed-in dashboard before saving consent. New tests cover stale in-memory verification and reject stale sessions. WakeToRun registration now queries Task Scheduler after creation before reporting success. Remaining acceptance: verify actual registration, real scheduled launch, worker restart and sleep/wake behavior on the target Windows laptop.
+
+
+### Latest implementation and validation — 15 December 2026
+
+- **Validated source commit:** `a17d45c00d4b62c137d1276d5f4c19747a4f93dc`.
+- **CI:** VICE v10 UI validation run [#251](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163) — completed successfully. Python 3.12 compile/import checks, 340 targeted contracts, 1,088 full repository regression tests, source ZIP packaging and upload all passed.
+- **Artifact:** `VICE-AI-v10-UI`, 949,955 bytes, SHA-256 `07ae354c76d6e54d55cd4c92c1494ac3fd6d4162f52fc262eb26672332540956`, artifact ID `16822316322`, expires 28 December 2026.
+- **Browser workspace:** approval-gated Back/Forward/Reload; opt-in persistent isolated profile; separate approval to clear stored cookies/site data; status retains persistence after closing; worker operation allowlist and proposal-expiry cleanup. Service and UI contracts pass.
+- **Document workspace:** bounded multi-segment analysis and hierarchical reduction; existing Ollama streaming path with cancellation; explicit warnings when extraction limits are reached; warnings carried into analysis/exports; Emergency Stop clears loaded document content and pending approvals. Service/UI contracts pass.
+- **Reliability:** restored the shared `requires_confirmation` helper required by compatibility launchers; CI path filters now include the shared permission policy and workflow file; visible stale Skills approvals clear on Emergency Stop.
+- **Still partial/open:** G13/G14/G33 remain partial because workers still own separate PolicyBroker instances rather than one shared global cancellation boundary. G21–G24 (vitals, app inventory, model discovery and diagnostics on the UI thread), G18 thread audit, G29 full offscreen instantiation, G30 target display/accessibility, G34 adversarial prompt-injection acceptance, G35 end-to-end data retention, G37 SSRF/DNS review, G38–G41 real GFG/WakeToRun acceptance, and G44 version/document reconciliation remain open.
+- **Explicit deferrals:** G42 Android APK remains out of scope. G43 Connectors remain deferred by user instruction; do not implement until explicitly re-authorized.
+- **Device boundary:** CI does not certify actual Playwright sessions, Windows media playback, microphone/headset behavior, Ollama latency/VRAM, live GFG classes, Task Scheduler registration or sleep/wake behavior on the target laptop.
