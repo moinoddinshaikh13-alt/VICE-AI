@@ -1444,8 +1444,16 @@ class ViceMainWindow(QMainWindow):
         self.document_export_md_btn = QPushButton("Export Markdown")
         self.document_export_md_btn.setEnabled(False)
         self.document_export_md_btn.clicked.connect(self._export_document_markdown)
+        self.document_open_export_btn = QPushButton("Open Export")
+        self.document_open_export_btn.setEnabled(False)
+        self.document_open_export_btn.clicked.connect(self._open_document_export)
+        self.document_open_folder_btn = QPushButton("Open Export Folder")
+        self.document_open_folder_btn.setEnabled(False)
+        self.document_open_folder_btn.clicked.connect(self._open_document_export_folder)
         export_row.addWidget(self.document_export_pdf_btn)
         export_row.addWidget(self.document_export_md_btn)
+        export_row.addWidget(self.document_open_export_btn)
+        export_row.addWidget(self.document_open_folder_btn)
         export_row.addStretch()
         analysis_lay.addLayout(export_row)
         lay.addWidget(analysis_card, 1)
@@ -1626,10 +1634,11 @@ class ViceMainWindow(QMainWindow):
         proposal = self._document_proposal
         if not proposal:
             return
+        self._submit_document("reject_read", action_id=proposal["action_id"])
         self._document_proposal = None
         self.document_approve_btn.setEnabled(False)
         self.document_reject_btn.setEnabled(False)
-        self.document_status_lbl.setText("Document read rejected. No file content was extracted.")
+        self.document_status_lbl.setText("Rejecting document read approval...")
 
     def _analyze_document(self):
         prompt = self.document_prompt_input.text().strip()
@@ -1655,6 +1664,21 @@ class ViceMainWindow(QMainWindow):
                 path += ".md"
             self._submit_document("export_markdown", path=path)
 
+    def _open_document_export(self):
+        path = getattr(self, "_last_document_export_path", "")
+        if path and Path(path).is_file():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+        else:
+            self.document_status_lbl.setText("The last exported file is no longer available.")
+
+    def _open_document_export_folder(self):
+        path = getattr(self, "_last_document_export_path", "")
+        folder = Path(path).parent if path else None
+        if folder and folder.is_dir():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+        else:
+            self.document_status_lbl.setText("The export folder is no longer available.")
+
     def _on_document_completed(self, request_id, result):
         operation = self._document_requests.pop(request_id, "")
         if operation == "propose_read":
@@ -1674,6 +1698,8 @@ class ViceMainWindow(QMainWindow):
                 "Source anchors are retained; ask VICE to analyze the document."
             )
             self.document_analyze_btn.setEnabled(True)
+        elif operation == "reject_read":
+            self.document_status_lbl.setText(result.get("message", "Document read rejected."))
         elif operation == "analyze":
             self.document_output.setPlainText(result.get("answer", ""))
             removed = int(result.get("unsupported_citations_removed", 0))
@@ -1683,6 +1709,9 @@ class ViceMainWindow(QMainWindow):
             self.document_export_pdf_btn.setEnabled(bool(result.get("answer")))
             self.document_export_md_btn.setEnabled(bool(result.get("answer")))
         elif operation in {"export_pdf", "export_markdown"}:
+            self._last_document_export_path = str(result.get("path") or "")
+            self.document_open_export_btn.setEnabled(bool(self._last_document_export_path))
+            self.document_open_folder_btn.setEnabled(bool(self._last_document_export_path))
             self.document_status_lbl.setText(f"Export created: {result.get('path')}")
         else:
             self.document_status_lbl.setText(str(result))
