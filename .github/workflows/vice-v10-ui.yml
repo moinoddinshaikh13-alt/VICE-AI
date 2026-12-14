@@ -9,6 +9,8 @@ on:
       - "vice/neural_orb_widget.py"
       - "pyproject.toml"
       - "desktop-requirements.txt"
+      - "scripts/ensure_desktop_environment.py"
+      - "tests/test_desktop_environment.py"
       - "docs/NEURAL_ORB_INTEGRATION.md"
       - "vice/pyside6_app.py"
       - "tests/test_pyside6_v10_ui.py"
