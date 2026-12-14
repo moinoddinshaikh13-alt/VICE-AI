@@ -10,6 +10,8 @@ on:
       - "tests/test_supplied_ui_navigation_contract.py"
       - "package_release.py"
       - "main.py"
+      - "launch_vice.py"
+      - "vice/startup.py"
       - "vice/pyside6_v10.py"
       - "vice/v10_theme_studio.py"
       - "tests/test_v10_theme_studio.py"
@@ -67,7 +69,7 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           python -m pip install -r desktop-requirements.txt
       - name: Compile supplied workspace, legacy UI and launcher
-        run: python -m py_compile scripts/ensure_desktop_environment.py vice/supplied_ui/main.py vice/supplied_ui/main_window.py vice/supplied_ui/neural_orb.py vice/supplied_ui/vice_backend.py vice/supplied_ui/voice_engine.py vice/supplied_ui/gfg_ui_service.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
+        run: python -m py_compile scripts/ensure_desktop_environment.py launch_vice.py vice/startup.py vice/supplied_ui/main.py vice/supplied_ui/main_window.py vice/supplied_ui/neural_orb.py vice/supplied_ui/vice_backend.py vice/supplied_ui/voice_engine.py vice/supplied_ui/gfg_ui_service.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
       - name: Smoke-test the installed supplied workspace imports
         env:
           QT_QPA_PLATFORM: offscreen
