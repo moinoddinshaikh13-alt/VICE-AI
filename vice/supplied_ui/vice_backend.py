@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import json
+import threading
 from typing import Any
 
 from vice.config import load_config, save_config_updates
@@ -284,12 +285,14 @@ class WindowsActionBroker:
         self.active_mode = str(load_config().get("vice_ui_mode", "standard"))
         self.power_profile = "VICE managed"
         self._task_step_kinds = {}
+        self._cancel_event = threading.Event()
 
     @property
     def stopped(self):
         return bool(self._policy.emergency_stopped)
 
     def emergency_stop(self):
+        self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
         try:
@@ -310,10 +313,12 @@ class WindowsActionBroker:
 
     def resume(self):
         self._policy.resume()
+        self._cancel_event.clear()
         return "VICE actions resumed. GFG unattended attendance and audio remain disabled until explicitly re-enabled."
 
     def shutdown(self):
         """Stop foreground approvals on exit without revoking scheduled GFG consent."""
+        self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
 
@@ -338,7 +343,7 @@ class WindowsActionBroker:
             return False, "Application launch requires your explicit confirmation."
         try:
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            return True, str(execute_approved(consumed))
+            return True, str(execute_approved(consumed, cancel_event=self._cancel_event))
         except Exception as exc:
             return False, f"VICE blocked the application launch: {type(exc).__name__}: {exc}"
 
@@ -452,7 +457,7 @@ class WindowsActionBroker:
         operation = self._task_step_kinds.get(str(action_id), "")
         try:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            result = execute_approved(approved)
+            result = execute_approved(approved, cancel_event=self._cancel_event)
         finally:
             self._task_step_kinds.pop(str(action_id), None)
         if operation == "summarize_file" and ollama is not None:
