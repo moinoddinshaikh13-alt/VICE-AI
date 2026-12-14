@@ -4166,6 +4166,18 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = None
         self._active_stream_label = None
 
+        if not self._stop_and_wait_for_worker(
+            getattr(self, "vitals_worker", None), "system vitals", 5000
+        ):
+            event.ignore()
+            return
+        self.vitals_worker = None
+        for job_id, worker in tuple(self._background_workers.items()):
+            if not self._stop_and_wait_for_worker(worker, f"{job_id} background task", 10000):
+                event.ignore()
+                return
+        self._background_workers.clear()
+
         self.mic_analyzer.stop()
         for attr, label in (
             ("speech_worker", "voice capture"),
