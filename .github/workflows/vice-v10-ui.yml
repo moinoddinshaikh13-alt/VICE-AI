@@ -12,6 +12,8 @@ on:
       - "tests/test_supplied_ui_conversation_routing.py"
       - "tests/test_gfg_ui_service.py"
       - "tests/test_gfg_runner.py"
+      - "tests/test_gfg_wake_task.py"
+      - "vice/gfg_wake_task.py"
       - "vice/gfg_runner.py"
       - "tests/test_local_intents.py"
       - "vice/local_intents.py"
@@ -94,7 +96,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
-        run: python -X faulthandler -m unittest tests.test_supplied_ui_navigation_contract tests.test_supplied_ui_skills_contract tests.test_supplied_ui_conversation_routing tests.test_gfg_ui_service tests.test_gfg_runner tests.test_local_intents tests.test_browser_workspace_service tests.test_document_workspace_service tests.test_startup tests.test_package_release tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
+        run: python -X faulthandler -m unittest tests.test_supplied_ui_navigation_contract tests.test_supplied_ui_skills_contract tests.test_supplied_ui_conversation_routing tests.test_gfg_ui_service tests.test_gfg_runner tests.test_gfg_wake_task tests.test_local_intents tests.test_browser_workspace_service tests.test_document_workspace_service tests.test_startup tests.test_package_release tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
       - name: Run full repository regression suite
         env:
           QT_QPA_PLATFORM: offscreen
