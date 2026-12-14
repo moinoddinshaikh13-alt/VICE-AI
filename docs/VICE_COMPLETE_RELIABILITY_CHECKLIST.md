@@ -36,9 +36,9 @@
 
 ### Implementation progress — 15 December 2026
 
-**Latest validated source commit:** `839ce7de89a7553d0bffbadcc572dfb9633a7c94`  
-**CI:** VICE v10 UI validation run [#175](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49401563498) — completed successfully. Python compile, UI import smoke, targeted contracts and full repository regression all passed.  
-**Artifact:** `VICE-AI-v10-UI`, 926,649 bytes, expires 28 December 2026 (GitHub Actions artifact ID `16813796782`).
+**Latest validated source commit:** `258f770a4114848eaae54b7ba53cb0a7d4d0f5e5`  
+**CI:** VICE v10 UI validation run [#176](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49402462738) — completed successfully. Python compile, UI import smoke, 229 targeted tests and 1,039 full-regression tests all passed.  
+**Artifact:** `VICE-AI-v10-UI`, 927,647 bytes, SHA-256 `281bdaa76feeca07b37733998b6e47c4e2f856d586834ce7cbaf9d54589b3ad3`, expires 28 December 2026 (GitHub Actions artifact ID `16813313130`). [Download from run #176](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49402462738/artifacts/16813313130).
 
 Implemented and covered by CI on this branch:
 - Chat and voice now share the approved request-routing path; creative prompts can fall through to normal chat.
