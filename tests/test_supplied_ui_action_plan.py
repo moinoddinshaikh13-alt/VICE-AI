@@ -54,6 +54,15 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("Step 1", result)
         self.assertIn("Step 2", result)
 
+    def test_policy_boundary_rejects_more_than_five_steps(self):
+        steps = tuple(
+            TaskStep("create_folder", str(self.root / f"folder-{index}"))
+            for index in range(6)
+        )
+        with self.assertRaisesRegex(ValueError, "one and five"):
+            self.broker.prepare_task_plan(steps)
+        self.assertEqual(self.broker._task_step_kinds, {})
+
     def test_multi_step_plan_cannot_target_a_window_that_will_change(self):
         with self.assertRaisesRegex(ValueError, "separate action"):
             self.broker.prepare_task_plan((
