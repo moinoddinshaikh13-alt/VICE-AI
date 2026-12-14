@@ -2,6 +2,7 @@ import datetime
 import uuid
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -467,14 +468,21 @@ class InferenceWorker(QThread):
     completed = Signal(str, str)
     failed = Signal(str)
     mode_changed = Signal(str)
+    streamed = Signal(int, str)
 
-    def __init__(self, fn, parent=None):
+    def __init__(self, fn, parent=None, generation=None):
         super().__init__(parent)
         self.fn = fn
+        self.generation = generation
 
     def run(self):
         try:
-            reply, action_note = self.fn()
+            if self.generation is None:
+                reply, action_note = self.fn()
+            else:
+                reply, action_note = self.fn(
+                    lambda chunk: self.streamed.emit(self.generation, str(chunk))
+                )
             self.completed.emit(reply, action_note or "")
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -545,6 +553,8 @@ class ViceMainWindow(QMainWindow):
         self.wake_worker: Optional[WakeWordWorker] = None
         self.active_inference: Optional[InferenceWorker] = None
         self._request_generation = 0
+        self._active_stream_label = None
+        self._active_generation_cancel = None
 
         self._build_ui()
         self.gfg_worker = GFGTaskWorker(self)
@@ -916,6 +926,41 @@ class ViceMainWindow(QMainWindow):
 
         insert_idx = max(0, layout.count() - 1)
         layout.insertLayout(insert_idx, row)
+        return msg_lbl
+
+    def _on_stream_chunk(self, generation: int, chunk: str):
+        if generation != self._request_generation:
+            return
+        if self._active_stream_label is None:
+            return
+        self._active_stream_label.setText(self._active_stream_label.text() + str(chunk))
+        if hasattr(self, "chat_scroll") and self.chat_scroll.isVisible():
+            QTimer.singleShot(0, lambda: self.chat_scroll.verticalScrollBar().setValue(
+                self.chat_scroll.verticalScrollBar().maximum()
+            ))
+        if hasattr(self, "voice_scroll") and self.voice_scroll.isVisible():
+            QTimer.singleShot(0, lambda: self.voice_scroll.verticalScrollBar().setValue(
+                self.voice_scroll.verticalScrollBar().maximum()
+            ))
+
+    def _stop_generation(self):
+        event = self._active_generation_cancel
+        if event is None or event.is_set():
+            return
+        event.set()
+        try:
+            self.ollama.cancel_generation()
+        except Exception:
+            pass
+        self.chat_stop_btn.setEnabled(False)
+        self.voice_stop_btn.setEnabled(False)
+        self.statusBar().showMessage("Stopping response…", 3000)
+
+    def _set_generation_controls(self, active: bool):
+        self.chat_stop_btn.setVisible(bool(active))
+        self.voice_stop_btn.setVisible(bool(active))
+        self.chat_stop_btn.setEnabled(bool(active))
+        self.voice_stop_btn.setEnabled(bool(active))
 
     def _clear_layout(self, layout: QVBoxLayout):
         while layout.count() > 1:
@@ -995,6 +1040,11 @@ class ViceMainWindow(QMainWindow):
         self.mute_btn.setVisible(False)
         self.mute_btn.clicked.connect(self.tts.stop)
         ctrl_row.addWidget(self.mute_btn)
+
+        self.voice_stop_btn = QPushButton("Stop generating")
+        self.voice_stop_btn.setVisible(False)
+        self.voice_stop_btn.clicked.connect(self._stop_generation)
+        ctrl_row.addWidget(self.voice_stop_btn)
 
         self.return_idle_btn = QPushButton("Return to Idle")
         self.return_idle_btn.setVisible(False)
@@ -1208,12 +1258,16 @@ class ViceMainWindow(QMainWindow):
         self.chat_mic_btn.setFixedSize(36, 36)
         self.chat_mic_btn.setToolTip("Dictate a message")
         self.chat_mic_btn.clicked.connect(self._toggle_chat_mic)
+        self.chat_stop_btn = QPushButton("Stop")
+        self.chat_stop_btn.setVisible(False)
+        self.chat_stop_btn.clicked.connect(self._stop_generation)
         self.chat_send_btn = QPushButton("↑")
         self.chat_send_btn.setObjectName("PrimaryBtn")
         self.chat_send_btn.setFixedSize(36, 36)
         self.chat_send_btn.clicked.connect(self._send_chat_message)
         c_lay.addWidget(self.chat_input, 1)
         c_lay.addWidget(self.chat_mic_btn)
+        c_lay.addWidget(self.chat_stop_btn)
         c_lay.addWidget(self.chat_send_btn)
 
         comp_wrap = QHBoxLayout()
