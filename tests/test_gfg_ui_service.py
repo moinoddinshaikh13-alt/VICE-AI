@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from vice.supplied_ui.gfg_ui_service import GFGService
 
