@@ -57,6 +57,51 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertTrue(looks_like_action_request("Could you please find my resume PDF"))
         self.assertTrue(looks_like_action_request("I want to copy this file"))
 
+    def test_volume_brightness_and_window_actions_are_recognized(self):
+        self.assertTrue(looks_like_action_request("set volume to 35 percent"))
+        self.assertTrue(looks_like_action_request("set brightness to 70"))
+        self.assertTrue(looks_like_action_request("minimize Chrome"))
+        self.assertTrue(looks_like_action_request("maximize the VICE settings window"))
+        self.assertTrue(looks_like_action_request("restore Notepad"))
+        self.assertTrue(looks_like_action_request("focus Calculator"))
+
+    def test_planner_validates_volume_brightness_and_exact_window_action(self):
+        payload = {
+            "kind": "plan",
+            "steps": [
+                {"operation": "system_volume", "target": "35", "destination": "", "reason": ""},
+                {"operation": "system_brightness", "target": "70", "destination": "", "reason": ""},
+                {"operation": "window_action", "target": "Untitled - Notepad", "destination": "minimize", "reason": ""},
+            ],
+            "explanation": "Adjust the PC and minimize the exact visible window.",
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret(
+            "set volume to 35, brightness to 70 and minimize Untitled - Notepad"
+        )
+        self.assertEqual(
+            [(step.operation, step.target, step.destination) for step in result.steps],
+            [
+                ("system_volume", "35", ""),
+                ("system_brightness", "70", ""),
+                ("window_action", "Untitled - Notepad", "minimize"),
+            ],
+        )
+
+    def test_planner_rejects_out_of_range_system_control_percentages_and_invalid_window_action(self):
+        for operation, target, destination in (
+            ("system_volume", "101", ""),
+            ("system_brightness", "-1", ""),
+            ("window_action", "Notepad", "close"),
+        ):
+            payload = {
+                "kind": "plan",
+                "steps": [{"operation": operation, "target": target, "destination": destination, "reason": ""}],
+                "explanation": "",
+            }
+            with self.subTest(operation=operation, target=target, destination=destination):
+                with self.assertRaises(ValueError):
+                    NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("perform this action")
+
     def test_misspelled_action_verb_and_target_are_normalized_safely(self):
         from vice.task_planner import is_simple_app_launch_request, resolve_explicit_app_launch
         self.assertTrue(looks_like_action_request("opne notpad"))
