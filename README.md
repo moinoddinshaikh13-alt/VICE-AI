@@ -2,7 +2,7 @@
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, backup/security foundations, persisted scheduled-workflow definitions and an opt-in background approval-queue worker. Current development branch: `feature/phase1-8-integrated-completion`. The GitHub Actions workflow run associated with each commit is the source of truth for its validation status and package artifacts; use the run attached to the exact ZIP rather than a hard-coded commit/run reference. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, the PySide6 v10 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, GFG scheduled-class workflows, reminders, an optional Android companion and local data/security foundations. This v10 UI work is on `feature/vice-v10-ui-rebuild` (PR #24, draft). The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
@@ -12,20 +12,20 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Requirements
 - Windows 10/11 (Windows 11 recommended)
-- Python 3.11–3.14 with Tcl/Tk support (the launcher verifies this before startup)
+- Python 3.11–3.14 (the PySide6 v10 desktop launcher does not require Tcl/Tk)
 - Ollama installed separately
 - A model pulled in Ollama (the configured default is `qwen3:4b`)
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
 
 ## Windows quick start
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
-2. Install a supported Python version from 3.11 through 3.14 with Tcl/Tk support. VICE selects the newest installed interpreter whose Tkinter/Tcl DLLs load successfully.
+2. Install a supported Python version from 3.11 through 3.14 and enable the Python launcher (`py`). The v10 PySide6 desktop runtime does not require Tcl/Tk.
 3. Install Ollama and ensure it is running. Pull the model configured in `config.json` when prompted, or run `setup_model.bat` later.
-4. Double-click `install_and_run.bat`. It checks Python/Tcl, prepares the shared environment, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and then starts VICE.
+4. Double-click `install_and_run.bat`. It prepares/reuses the shared Python environment, installs the PySide6 desktop requirements, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and starts the v10 PySide6 UI.
 
 **Shared dependency environment:** When VICE is stored in a parent folder containing both `VICE-Current` and `Old-Releases`, versioned Python environments are stored inside that parent at `Shared-Dependencies\\python-environments`. Current and older release folders automatically find and reuse this same cache. Each release gets a small `.venv` directory junction pointing to the matching shared environment. When the Python interpreter and runtime dependency manifests are unchanged, later releases reuse the existing environment instead of downloading all core packages again. A dependency change or Python-version change creates a separate environment; previous environments are retained so older VICE folders keep working. For installations outside this folder layout, VICE continues to use `%LOCALAPPDATA%\ViceAI\\python-environments`. Existing real per-folder `.venv` installations are preserved. Optional features such as offline voice or browser support may still require their own setup scripts.
 
-The launcher verifies that Tkinter and Tcl can load before installing dependencies. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
+The launcher validates the selected Python version and the PySide6 v10 import before starting the application. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
 - Run `setup_voice_model.bat` after installing VICE. It installs Faster-Whisper and the optional Core Audio/Sherpa-ONNX packages, prepares the local Sherpa keyword model and pinned Silero VAD model, and downloads the small English Vosk model only as a wake-word compatibility fallback. To opt into Qwen3-ASR and Parakeet, run `setup_asr_models.bat`; their models and Qwen's isolated Python 3.12 environment are cached under `%LOCALAPPDATA%\ViceAI` and are not redownloaded for each VICE source update.
