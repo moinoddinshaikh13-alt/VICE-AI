@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from vice.ai import OllamaClient, OllamaError
+from vice.supplied_ui.vice_backend import OllamaManager
 
 
 class _FakeResponse:
@@ -29,6 +30,68 @@ class _FakeJsonResponse:
 
 
 class StreamingChatTests(unittest.TestCase):
+    def test_desktop_ollama_manager_uses_streaming_api_when_callback_is_supplied(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        manager.config = {
+            "model": "qwen3:4b",
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "request_timeout_seconds": 30,
+        }
+        manager._client = unittest.mock.Mock()
+        manager._client.model = "qwen3:4b"
+        manager._summary_cache = {}
+        manager._active_response = None
+        manager.last_response_model = "qwen3:4b"
+        chunks = []
+        cancel_event = threading.Event()
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=manager.config), \
+             patch("vice.supplied_ui.vice_backend.build_conversation_context", return_value=[
+                 {"role": "user", "content": "Hello"}
+             ]), \
+             patch("vice.supplied_ui.vice_backend.select_model_for_request", return_value="qwen3:4b"), \
+             patch("vice.supplied_ui.vice_backend.should_use_think", return_value=False), \
+             patch.object(manager, "_system_prompt", return_value="You are VICE"):
+            manager._client.chat_stream.return_value = "Hello there"
+            answer = manager.respond(
+                [{"role": "user", "content": "Hello"}],
+                request="Hello",
+                conversation_id="chat-1",
+                mode="auto",
+                on_chunk=chunks.append,
+                cancel_event=cancel_event,
+            )
+        self.assertEqual(answer, "Hello there")
+        manager._client.chat_stream.assert_called_once()
+        kwargs = manager._client.chat_stream.call_args.kwargs
+        self.assertIs(kwargs["on_chunk"], chunks.append)
+        self.assertIs(kwargs["cancel_event"], cancel_event)
+        self.assertIsNone(manager._active_response)
+
+    def test_desktop_ollama_manager_keeps_legacy_non_streaming_path_without_callback(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        manager.config = {
+            "model": "qwen3:4b",
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "request_timeout_seconds": 30,
+        }
+        manager._client = unittest.mock.Mock()
+        manager._client.model = "qwen3:4b"
+        manager._summary_cache = {}
+        manager._active_response = None
+        manager.last_response_model = "qwen3:4b"
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=manager.config), \
+             patch("vice.supplied_ui.vice_backend.build_conversation_context", return_value=[]), \
+             patch("vice.supplied_ui.vice_backend.select_model_for_request", return_value="qwen3:4b"), \
+             patch("vice.supplied_ui.vice_backend.should_use_think", return_value=False), \
+             patch.object(manager, "_system_prompt", return_value="You are VICE"):
+            manager._client.chat.return_value = "Legacy answer"
+            answer = manager.respond(
+                [], request="Hi", conversation_id=None, mode="auto"
+            )
+        self.assertEqual(answer, "Legacy answer")
+        manager._client.chat.assert_called_once()
+        manager._client.chat_stream.assert_not_called()
+
     def test_unload_model_requests_zero_keep_alive_and_verifies_absence(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         with patch.object(client.session, "post", return_value=_FakeJsonResponse({})) as post, \
