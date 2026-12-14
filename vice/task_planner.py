@@ -12,7 +12,8 @@ import re
 SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
-    "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey"
+    "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
+    "system_volume", "system_brightness", "window_action"
 }
 MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
@@ -27,7 +28,8 @@ _UNSAFE_APP_LABEL_PATTERN = re.compile(
 _ACTION_VERBS = (
     "open", "launch", "start", "close", "quit", "find", "search", "locate",
     "read", "summarize", "summarise", "copy", "move", "rename", "create",
-    "make", "recycle", "type", "press", "click", "visit", "go",
+    "make", "recycle", "type", "press", "click", "visit", "go", "set",
+    "minimize", "maximize", "restore", "focus", "activate",
 )
 _ACTION_PREFIX = re.compile(
     r"^\s*(?:(?:please|can\s+(?:you|u)|could\s+(?:you|u)|would\s+(?:you|u)|"
@@ -39,7 +41,8 @@ _ACTION_LEAD = re.compile(
     r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u)|i want to|i need to|"
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
-    r"copy|move|rename|create|make|recycle|type|press|click|visit|go to)\b",
+    r"copy|move|rename|create|make|recycle|type|press|click|visit|go to|"
+    r"minimize|maximize|restore|focus|activate)\b|set\s+(?:system\s+)?(?:volume|brightness)\b",
     re.I,
 )
 
@@ -248,7 +251,11 @@ class NaturalLanguageTaskPlanner:
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
             "open_url, read_public_webpage, create_folder, rename_file, recycle_file, "
-            "desktop_type_text, desktop_hotkey. open_app target must be a short installed application display name "
+            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action. "
+            "system_volume and system_brightness target is an integer percentage from 0 to 100. "
+            "window_action target is the exact currently visible window title and destination is one of "
+            "minimize, maximize, restore, activate. Never guess a window title. "
+            "open_app target must be a short installed application display name "
             "(for example Google Chrome, Zoom, Notepad or Calculator), never a path or executable command. "
             "VICE resolves it against its locally discovered application inventory and never executes "
             "a model-supplied shell command. search_files target is a filename search phrase. "
@@ -321,8 +328,16 @@ class NaturalLanguageTaskPlanner:
             destination = destination.strip()
             if operation in {"copy_file", "move_file", "rename_file"} and not destination:
                 raise ValueError(f"{operation} requires both a source and destination/name.")
-            if operation not in {"copy_file", "move_file", "rename_file"} and destination:
+            if operation == "window_action":
+                if destination not in {"minimize", "maximize", "restore", "activate"}:
+                    raise ValueError("Window action must be minimize, maximize, restore or activate.")
+                if len(target) > 180 or any(ord(char) < 32 for char in target):
+                    raise ValueError("Window action requires an exact visible window title.")
+            elif operation not in {"copy_file", "move_file", "rename_file"} and destination:
                 raise ValueError(f"{operation} does not accept a destination path.")
+            if operation in {"system_volume", "system_brightness"}:
+                if not target.isdecimal() or not 0 <= int(target) <= 100:
+                    raise ValueError(f"{operation} target must be an integer percentage from 0 to 100.")
             if operation == "desktop_type_text" and (len(target) > 500 or not target.isascii()):
                 raise ValueError("Desktop text entry is limited to 500 ASCII characters.")
             if operation == "desktop_hotkey" and target.lower() not in {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+f", "ctrl+s", "ctrl+z", "ctrl+y", "alt+tab", "win+d", "esc", "tab", "shift+tab"}:
