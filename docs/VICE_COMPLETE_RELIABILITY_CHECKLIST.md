@@ -504,3 +504,13 @@ A problem is complete only when all applicable evidence exists:
 - **UI responsiveness:** SystemVitalsWorker, app inventory, model discovery/switching and diagnostics now execute off the GUI thread. Qt signals carry results to bound UI slots; stale results are rejected; model operations are serialized; shutdown joins workers. G21–G24 remain [~] until progress/cancel/cache-age/latency telemetry and target-device acceptance are complete.
 - **Browser/doc/voice/media:** browser history, opt-in profile persistence and explicit profile deletion; bounded multi-segment document analysis and extraction warnings; shared voice preference routing and allowlisted PolicyBroker-controlled Windows media keys are present and covered by CI.
 - **Remaining boundaries:** no CI claim for actual Windows GUI responsiveness, live browser login, media-player playback, local Ollama/TTS latency, GFG scheduled execution, Task Scheduler registration or sleep/wake behavior. G13/G14/G33 remain partial due separate PolicyBroker instances and no shared global cancellation event. Connectors (G43) and Android (G42) remain explicitly deferred.
+
+
+### Latest CI confirmation — 15 December 2026
+
+- Branch HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; [CI #280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed: 341 targeted tests, 1,092 full regression tests, Windows Python 3.12 compile/import and package upload.
+- Artifact `VICE-AI-v10-UI`, 963,067 bytes, SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`, ID `16824733709`, expires 28 December 2026.
+- G21–G24 implementation remains partial: background workers exist, but cooperative cancellation/progress, cache-age/latency telemetry and target-device acceptance remain.
+- G13/G14/G33 remain partial because Browser, Document, GFG and desktop policy services still have separate policy/cancellation state; the UI currently fans Emergency Stop out to each worker.
+- G18 full callback/thread audit, G29 full offscreen instantiation, G30 display/accessibility, G34 adversarial prompt-injection, G35 end-to-end data retention, G37 SSRF/DNS, G38–G41 real GFG/WakeToRun acceptance and G44 release/document reconciliation remain open.
+- CI does not validate live Playwright sessions, actual GFG joining, Task Scheduler registration, laptop wake/sleep, real loopback/ASR, local Ollama/TTS latency or Windows media playback.
