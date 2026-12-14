@@ -49,7 +49,7 @@ def run(schedule_id):
     if latest["status"] in {"due", "needs_user_action", "preparing", "class_found"}:
         if config.get("gfg_auto_join_enabled", False):
             from .gfg_runner import run_scheduled_class
-            result = run_scheduled_class(schedule_id, config=config)
+            result = run_scheduled_class(schedule_id)
             latest = get_gfg_schedule(schedule_id)
             if latest and latest["status"] in {
                 "completed", "needs_user_action", "failed", "cancelled"
