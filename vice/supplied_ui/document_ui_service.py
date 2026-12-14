@@ -39,6 +39,11 @@ class DocumentWorkspaceService:
             "expires_in_seconds": max(1, int(proposal.expires_at)),
         }
 
+    def reject_read(self, action_id):
+        self._pending.pop(str(action_id), None)
+        self.policy.reject(str(action_id))
+        return {"message": "Document read rejected. No file content was extracted."}
+
     def approve_read(self, action_id, fingerprint):
         proposal = self._pending.pop(str(action_id), None)
         if proposal is None:
