@@ -3409,7 +3409,9 @@ class ViceMainWindow(QMainWindow):
 
     def _emergency_stop(self):
         self._request_generation += 1
-        self.broker.emergency_stop()
+        stop_message = self.broker.emergency_stop()
+        if stop_message:
+            self.statusBar().showMessage(str(stop_message), 15000)
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.emergency_stop()
         for worker_name in ("document_worker", "gfg_worker"):
@@ -3441,7 +3443,9 @@ class ViceMainWindow(QMainWindow):
         self.resume_btn.style().polish(self.resume_btn)
 
     def _resume_actions(self):
-        self.broker.resume()
+        resume_message = self.broker.resume()
+        if resume_message:
+            self.statusBar().showMessage(str(resume_message), 12000)
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.resume_actions()
         for worker_name in ("document_worker", "gfg_worker"):
