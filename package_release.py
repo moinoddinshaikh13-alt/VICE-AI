@@ -13,7 +13,7 @@ from pathlib import Path
 import zipfile
 
 EXCLUDED_DIRS = {
-    ".git", ".venv", "__pycache__", ".idea", ".gradle", "build", "dist",
+    ".git", ".venv", "__pycache__", ".pytest_cache", ".idea", ".gradle", "build", "dist",
     "data", "backups", "models", "browser-profile", "browser-state",
     "browser-cache", "logs",
 }
