@@ -1705,7 +1705,6 @@ class ViceMainWindow(QMainWindow):
     def _on_document_completed(self, request_id, result):
         operation = self._document_requests.pop(request_id, "")
         if operation == "propose_read":
-            self.document_extract_btn.setEnabled(True)
             self._document_proposal = result
             self.document_status_lbl.setText(
                 f"Read approval required for: {result.get('target')}\nThe approval is one-use and expires automatically."
@@ -1714,6 +1713,7 @@ class ViceMainWindow(QMainWindow):
             self.document_reject_btn.setEnabled(True)
         elif operation == "approve_read":
             self._document_proposal = None
+            self.document_extract_btn.setEnabled(True)
             self.document_approve_btn.setEnabled(False)
             self.document_reject_btn.setEnabled(False)
             self.document_source_preview.setPlainText(result.get("preview", ""))
@@ -1723,6 +1723,7 @@ class ViceMainWindow(QMainWindow):
             )
             self.document_analyze_btn.setEnabled(True)
         elif operation == "reject_read":
+            self.document_extract_btn.setEnabled(True)
             self.document_status_lbl.setText(result.get("message", "Document read rejected."))
         elif operation == "analyze":
             self.document_output.setPlainText(result.get("answer", ""))
@@ -1743,8 +1744,9 @@ class ViceMainWindow(QMainWindow):
     def _on_document_failed(self, request_id, message):
         operation = self._document_requests.pop(request_id, "")
         self.document_status_lbl.setText(f"{operation or 'Document operation'} failed: {message}")
-        if operation == "propose_read":
+        if operation in {"propose_read", "approve_read", "reject_read"}:
             self.document_extract_btn.setEnabled(True)
+        if operation == "propose_read":
             self._document_proposal = None
             self.document_approve_btn.setEnabled(False)
             self.document_reject_btn.setEnabled(False)
