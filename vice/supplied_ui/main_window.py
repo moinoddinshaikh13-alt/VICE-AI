@@ -559,6 +559,7 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = None
         self._background_workers = {}
         self._model_switch_pending = False
+        self._model_discovery_pending = False
 
         self._build_ui()
         self.gfg_worker = GFGTaskWorker(self)
@@ -969,7 +970,7 @@ class ViceMainWindow(QMainWindow):
         self.voice_stop_btn.setVisible(bool(active))
         self.chat_stop_btn.setEnabled(bool(active))
         self.voice_stop_btn.setEnabled(bool(active))
-        controls_enabled = not bool(active) and not self._model_switch_pending
+        controls_enabled = not bool(active) and not self._model_switch_pending and not self._model_discovery_pending
         self.model_combo.setEnabled(controls_enabled)
         self.model_refresh_btn.setEnabled(controls_enabled)
         self.think_btn.setEnabled(controls_enabled)
@@ -3003,7 +3004,11 @@ class ViceMainWindow(QMainWindow):
             self.model_status_lbl.setText(
                 "Local Ollama connected" if connected else "Ollama offline · existing model selection retained"
             )
-            self.model_refresh_btn.setEnabled(not self._model_switch_pending)
+            self._model_discovery_pending = False
+            controls_enabled = not self._model_switch_pending and not (self.active_inference and self.active_inference.isRunning())
+            self.model_combo.setEnabled(controls_enabled)
+            self.model_refresh_btn.setEnabled(controls_enabled)
+            self.think_btn.setEnabled(controls_enabled)
         elif job_id == "apps":
             self.apps_list.clear()
             for app in result or []:
@@ -3034,9 +3039,11 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "switch_model":
             ok, message = result
             self._model_switch_pending = False
-            self.model_combo.setEnabled(True)
-            self.think_btn.setEnabled(True)
-            self.model_refresh_btn.setEnabled(True)
+            self.model_switch_pending = False
+            controls_enabled = not self._model_discovery_pending and not (self.active_inference and self.active_inference.isRunning())
+            self.model_combo.setEnabled(controls_enabled)
+            self.think_btn.setEnabled(controls_enabled)
+            self.model_refresh_btn.setEnabled(controls_enabled)
             if not ok:
                 self.think_mode = False
                 self.response_mode = "auto"
@@ -3051,7 +3058,11 @@ class ViceMainWindow(QMainWindow):
     def _on_background_failed(self, job_id: str, error: str):
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
-            self.model_refresh_btn.setEnabled(not self._model_switch_pending)
+            self._model_discovery_pending = False
+            controls_enabled = not self._model_switch_pending and not (self.active_inference and self.active_inference.isRunning())
+            self.model_combo.setEnabled(controls_enabled)
+            self.model_refresh_btn.setEnabled(controls_enabled)
+            self.think_btn.setEnabled(controls_enabled)
         elif job_id == "apps":
             self.apps_status_lbl.setText(f"Application scan failed safely: {error}")
             self.apps_rescan_btn.setEnabled(True)
@@ -3061,9 +3072,10 @@ class ViceMainWindow(QMainWindow):
             self.diagnostics_run_btn.setEnabled(True)
         elif job_id == "switch_model":
             self._model_switch_pending = False
-            self.model_combo.setEnabled(True)
-            self.think_btn.setEnabled(True)
-            self.model_refresh_btn.setEnabled(True)
+            controls_enabled = not self._model_discovery_pending and not (self.active_inference and self.active_inference.isRunning())
+            self.model_combo.setEnabled(controls_enabled)
+            self.think_btn.setEnabled(controls_enabled)
+            self.model_refresh_btn.setEnabled(controls_enabled)
             self.think_mode = False
             self.response_mode = "auto"
             self.think_btn.setChecked(False)
@@ -3087,18 +3099,24 @@ class ViceMainWindow(QMainWindow):
             self.diagnostics_status.setText("Local diagnostics report copied to clipboard.")
 
     def _refresh_models(self):
-        if self._model_switch_pending:
+        if self._model_switch_pending or self._model_discovery_pending:
             return
         existing = self._background_workers.get("models")
         if existing is not None and existing.isRunning():
             return
+        self._model_discovery_pending = True
+        self.model_combo.setEnabled(False)
+        self.think_btn.setEnabled(False)
         self.model_refresh_btn.setEnabled(False)
         self.model_status_lbl.setText("Checking local Ollama in the background…")
         if not self._start_background_job("models", lambda: OllamaManager().discover_models()):
+            self._model_discovery_pending = False
+            self.model_combo.setEnabled(True)
+            self.think_btn.setEnabled(True)
             self.model_refresh_btn.setEnabled(True)
 
     def _on_model_changed(self, model_name: str):
-        if not model_name or self._model_switch_pending:
+        if not model_name or self._model_switch_pending or self._model_discovery_pending:
             return
         if self.active_inference and self.active_inference.isRunning():
             self.model_combo.blockSignals(True)
