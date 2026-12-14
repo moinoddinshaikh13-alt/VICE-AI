@@ -2974,22 +2974,16 @@ class ViceMainWindow(QMainWindow):
     def _start_background_job(self, job_id: str, callback) -> bool:
         key = str(job_id)
         existing = self._background_workers.get(key)
-        if existing is not None and existing.isRunning():
-            return False
+        if existing is not None:
+            if existing.isRunning():
+                return False
+            existing.deleteLater()
         worker = FunctionWorker(key, callback, self)
         worker.completed.connect(self._on_background_completed)
         worker.failed.connect(self._on_background_failed)
-        worker.finished.connect(
-            lambda selected=key, finished_worker=worker:
-                self._remove_background_worker(selected, finished_worker)
-        )
         self._background_workers[key] = worker
         worker.start()
         return True
-
-    def _remove_background_worker(self, job_id: str, worker):
-        if self._background_workers.get(job_id) is worker:
-            self._background_workers.pop(job_id, None)
 
     def _on_background_completed(self, job_id: str, result):
         if job_id == "models":
