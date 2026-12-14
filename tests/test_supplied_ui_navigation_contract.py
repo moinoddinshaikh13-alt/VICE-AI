@@ -149,6 +149,13 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
         self.assertIn("worker.emergency_stop()", source)
         self.assertIn("worker.resume_actions()", source)
+        stop = source.split("    def _emergency_stop(self):", 1)[1].split("    def _resume_actions", 1)[0]
+        self.assertIn("self._browser_proposal = None", stop)
+        self.assertIn("self._document_proposal = None", stop)
+        self.assertIn("self.document_source_preview.clear()", stop)
+        self.assertIn("self.document_output.clear()", stop)
+        resume = source.split("    def _resume_actions(self):", 1)[1].split("    def ", 1)[0]
+        self.assertIn("self.document_extract_btn.setEnabled", resume)
 
     def test_reminder_due_times_are_displayed_in_local_timezone(self):
         from datetime import datetime
