@@ -28,6 +28,10 @@ EXCLUDED_SUFFIXES = {
 }
 REQUIRED = {
     "VERSION.txt", "README.md", "LICENSE", "main.py", "vice/pyside6_app.py", "assets/vice.ico", "config.example.json",
+    "vice/supplied_ui/__init__.py", "vice/supplied_ui/main.py",
+    "vice/supplied_ui/main_window.py", "vice/supplied_ui/neural_orb.py",
+    "vice/supplied_ui/vice_backend.py", "vice/supplied_ui/voice_engine.py",
+    "vice/supplied_ui/gfg_ui_service.py", "tests/test_supplied_ui_navigation_contract.py",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt", "desktop-requirements.txt",
     "tests/test_pyside6_ui.py", "docs/PYSIDE6_UI_MIGRATION.md", "docs/PYSIDE6_GFG_ACCEPTANCE.md",
     "scripts/ensure_shared_environment.py", "scripts/ensure_desktop_environment.py", "scripts/voice_acceptance.py",
