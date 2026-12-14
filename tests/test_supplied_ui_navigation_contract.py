@@ -146,6 +146,17 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("self._preserve_voice_request(text)", execute)
         self.assertIn("recognized voice request has been preserved", execute)
 
+    def test_blocking_utility_tasks_are_dispatched_to_background_workers(self):
+        source = self.source
+        self.assertIn("SystemVitalsWorker(self.vitals_monitor", source)
+        self.assertNotIn("self.vitals_monitor.sample()", source)
+        self.assertIn('self._start_background_job("models"', source)
+        self.assertIn('self._start_background_job("apps"', source)
+        self.assertIn('self._start_background_job("diagnostics"', source)
+        diagnostics = source.split("    def _run_local_diagnostics(self):", 1)[1].split("    def _copy_diagnostics_report", 1)[0]
+        self.assertNotIn("QApplication.processEvents()", diagnostics)
+        self.assertIn("self._background_workers", source)
+
     def test_browser_workspace_exposes_history_and_privacy_controls(self):
         source = self.source
         for token in (
