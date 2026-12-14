@@ -1,6 +1,5 @@
 VICE AI 0.85.0-dev
-Development snapshot date: 2026-12-10
-Scope: Integrated Phase 1–8 development branch with chat/transcript fixes, Quick/Auto/Think routing, Faster-Whisper transcription, Sherpa-ONNX wake-word detection with Vosk fallback, Windows Core Audio/WASAPI endpoint routing, endpoint-change recovery, dictation foundations, approval-gated desktop actions, Android companion foundations, and security/backup tooling.
+Development snapshot date: 2026-12-15
+Scope: Approved PySide6 VICE v10 desktop UI with shared Chat/Voice request routing, Browser and Document Skills, approval-gated desktop/media actions, bounded document analysis, background utility workers, GFG attendance/lecture-companion foundations, voice and wake-word integration, and security/backup tooling. Consult the current-state and reliability checklist for incomplete features and acceptance boundaries.
 Validation: Automated validation and release-package evidence are recorded in the GitHub Actions workflow run and artifact metadata for the exact source commit that produced this archive. Do not infer the source commit or CI run from this file; use the artifact's associated workflow run.
 Boundary: Supervised development/test snapshot only. Target-Windows GUI/hardware acceptance, Phase 2/3 local model and voice acceptance, physical Android acceptance, residual security review, and remaining roadmap features are not complete. Database encryption stays OFF by default.
-Latest validation: CI #277 passed 341 targeted and 1,092 full repository tests; source artifact 16824732371.
