@@ -53,6 +53,7 @@ class BackgroundSchedulerStartupTests(unittest.TestCase):
              patch("vice.startup.Path.is_file", return_value=True):
             command = _startup_command()
         self.assertIn(executable.lower(), command.lower())
+        self.assertIn("launch_vice.py", command.lower())
         self.assertNotIn(str(base_python).lower(), command.lower())
 
     def test_worker_command_uses_hidden_python_and_repository_entrypoint(self):
