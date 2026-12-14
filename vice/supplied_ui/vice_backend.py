@@ -309,6 +309,11 @@ class WindowsActionBroker:
         self._policy.resume()
         return "VICE actions resumed. GFG unattended attendance and audio remain disabled until explicitly re-enabled."
 
+    def shutdown(self):
+        """Stop foreground approvals on exit without revoking scheduled GFG consent."""
+        self._policy.stop()
+
+
     def discover_apps(self):
         inventory = discover_applications()
         result = []
