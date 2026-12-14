@@ -67,6 +67,24 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("submit lab", reply)
         self.assertEqual(len(history), 1)
 
+    def test_creative_request_that_starts_with_action_verb_remains_chat(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        planner = Mock()
+        planner.interpret.return_value = Mock(kind="chat")
+        with patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
+            reply, note = broker.process_request(
+                "create a poem about the moon", ollama,
+                [{"role": "user", "content": "create a poem about the moon"}],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(reply, "shared response")
+        self.assertEqual(note, "")
+
     def test_explicit_app_action_returns_for_gui_approval_instead_of_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
