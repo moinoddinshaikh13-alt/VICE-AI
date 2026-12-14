@@ -25,6 +25,16 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('tabs.addTab(self._build_browser_workspace(), "Browser Automation")', self.source)
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
 
+
+    def test_skills_workspaces_use_real_worker_services_and_approval_controls(self):
+        self.assertIn("BrowserTaskWorker", self.source)
+        self.assertIn("DocumentTaskWorker", self.source)
+        self.assertIn('self.browser_approve_btn.clicked.connect(self._approve_browser_action)', self.source)
+        self.assertIn('self.document_approve_btn.clicked.connect(self._approve_document_read)', self.source)
+        self.assertIn('self.document_open_folder_btn.clicked.connect(self._open_document_export_folder)', self.source)
+        self.assertIn('self.browser_worker.emergency_stop()', self.source)
+        self.assertIn('self.browser_worker.resume_actions()', self.source)
+
     def test_navigation_uses_actual_registered_indexes_not_hardcoded_positions(self):
         nav = self.source.split('    def _navigate(self, key: str):', 1)[1].split('\n    def ', 1)[0]
         self.assertIn('index = self.page_indices.get(key)', nav)
