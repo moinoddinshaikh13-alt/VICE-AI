@@ -48,7 +48,9 @@ def _split_document_source(source, max_chars):
 from vice import database
 from vice.agent import execute_approved
 from vice.config import load_config
-from vice.documents import validate_document_citations, export_document_pdf
+from vice.documents import (
+    SOURCE_TRUNCATION_MARKER, validate_document_citations, export_document_pdf,
+)
 from vice.policy import PolicyBroker
 from vice.supplied_ui.vice_backend import OllamaManager
 
@@ -60,6 +62,7 @@ class DocumentWorkspaceService:
         self._pending = {}
         self.source_path = None
         self.source_text = ""
+        self.source_truncated = False
         self.answer = ""
         self._ollama = None
 
@@ -69,6 +72,7 @@ class DocumentWorkspaceService:
         self.policy.stop()
         self.source_path = None
         self.source_text = ""
+        self.source_truncated = False
         self.answer = ""
         return {"message": "Document actions paused; pending approvals and loaded source data cleared."}
 
@@ -112,6 +116,7 @@ class DocumentWorkspaceService:
             raise ValueError("VICE extracted no readable text from this document.")
         self.source_path = Path(approved.target)
         self.source_text = text
+        self.source_truncated = SOURCE_TRUNCATION_MARKER in text
         self.answer = ""
         return {
             "path": str(self.source_path),
@@ -119,6 +124,8 @@ class DocumentWorkspaceService:
             "characters": len(text),
             "preview": text[:6000],
             "truncated": len(text) > 6000,
+            "preview_truncated": len(text) > 6000,
+            "source_truncated": self.source_truncated,
         }
 
     def _ask_model(self, prompt, think=False, cancel_event=None):
@@ -223,12 +230,19 @@ class DocumentWorkspaceService:
 
         check_cancelled()
         cleaned, removed = validate_document_citations(answer, self.source_text)
+        if self.source_truncated:
+            cleaned = (
+                "SOURCE COVERAGE WARNING: VICE extracted only a bounded portion of this source. "
+                "The analysis and exports below cover the extracted portion only; remaining source "
+                "content was not included.\n\n" + cleaned
+            )
         self.answer = cleaned.strip()
         return {
             "answer": self.answer,
             "unsupported_citations_removed": removed,
             "source_name": self.source_path.name,
             "source_characters": len(self.source_text),
+            "source_truncated": self.source_truncated,
             "analysis_segments": len(chunks),
         }
 
