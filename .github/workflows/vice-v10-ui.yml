@@ -6,6 +6,7 @@ on:
       - feature/vice-v10-ui-rebuild
       - vice-v1-latest-ui-upload
     paths:
+      - ".github/workflows/vice-v10-ui.yml"
       - "vice/supplied_ui/**"
       - "vice/windows_control.py"
       - "vice/system_controls.py"
