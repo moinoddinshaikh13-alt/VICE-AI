@@ -791,3 +791,14 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 - Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions and GFG scheduled-class acceptance remain unverified.
 - Connectors and Android APK remain deferred/out of scope. Do not merge or modify `main` without explicit approval.
 
+
+
+## Latest verified branch checkpoint — 15 December 2026
+
+- Branch `vice-v1-latest-ui-upload`, validated HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; main remains unchanged.
+- CI [#280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636): 341 targeted tests, 1,092 full regression tests, Windows Python 3.12 compile/import and package upload passed.
+- Artifact [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636/artifacts/16824733709): 963,067 bytes; SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`.
+- Background UI work: vitals, app inventory, model discovery/switching and diagnostics now execute off the GUI thread. Keep G21–G24 partial until progress, cancellation, telemetry and target-Windows checks are complete.
+- Remaining high-priority release gates: shared global cancellation boundary, complete worker-thread audit, GFG target-device attendance/wake acceptance, browser SSRF/DNS review, prompt-injection/data-retention audit, full UI/backend parity and release archive reconciliation.
+- Explicitly deferred: Connectors and Android APK work.
+
