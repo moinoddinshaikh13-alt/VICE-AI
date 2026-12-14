@@ -2975,22 +2975,29 @@ class ViceMainWindow(QMainWindow):
         self.voice_scroll.setVisible(True)
         self.return_idle_btn.setVisible(True)
         self._add_bubble(self.voice_stream_lay, "user", text, "You")
-        self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Processing command…")
+        self._active_stream_label = self._add_bubble(self.voice_stream_lay, "assistant", "", "VICE")
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
+        self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Responding…")
 
-        def _work():
+        def _work(on_chunk):
             return self.broker.process_request(
                 text,
                 self.ollama,
                 chat_obj["messages"],
                 conversation_id=chat_obj["id"],
                 mode="think" if self.think_mode else "auto",
+                on_chunk=on_chunk,
+                cancel_event=cancel_event,
             )
 
-        self.active_inference = InferenceWorker(_work, self)
+        self.active_inference = InferenceWorker(_work, self, generation=request_generation)
+        self.active_inference.streamed.connect(self._on_stream_chunk)
         self.active_inference.mode_changed.connect(self._sync_mode_ui)
         self.active_inference.completed.connect(
             lambda r, a: (
-                self._on_voice_done(text, r, a, chat_obj)
+                self._finish_voice_request(text, r, a, chat_obj)
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     chat_obj, "voice", "This request was cancelled by Emergency Stop. No action was taken."
@@ -3117,6 +3124,11 @@ class ViceMainWindow(QMainWindow):
         self.study_timer_lbl.setText(f"{m:02d}:{s:02d}")
 
     def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+        if self._active_stream_label is not None:
+            self._active_stream_label.setText(reply)
+            self._active_stream_label = None
+        else:
+            self._add_bubble(self.voice_stream_lay, "assistant", reply, "VICE")
         if chat_obj is not None:
             append_chat_message(chat_obj["id"], "assistant", reply)
             chat_obj["messages"].append({"role": "assistant", "content": reply})
@@ -3126,7 +3138,6 @@ class ViceMainWindow(QMainWindow):
         meta = f"VICE · {getattr(self.ollama, 'last_response_model', self.ollama.active_model)}"
         if action_note:
             meta += f" · {action_note}"
-        self._add_bubble(self.voice_stream_lay, "assistant", reply, meta)
         QTimer.singleShot(40, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
@@ -3137,6 +3148,9 @@ class ViceMainWindow(QMainWindow):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
 
     def _on_voice_error(self, err: str):
+        self._set_generation_controls(False)
+        self._active_generation_cancel = None
+        self._active_stream_label = None
         self.orb.set_orb_state("idle")
         self._add_bubble(self.voice_stream_lay, "assistant", f"Error: {err}", "System")
         self.voice_status_lbl.setText("Ready")
@@ -3279,20 +3293,27 @@ class ViceMainWindow(QMainWindow):
         c["messages"].append({"role": "user", "content": text})
         request_generation = self._request_generation
         self._load_active_chat()
+        self._active_stream_label = self._add_bubble(self.chat_stream_lay, "assistant", "", "VICE")
+        self._active_generation_cancel = threading.Event()
+        cancel_event = self._active_generation_cancel
+        self._set_generation_controls(True)
 
-        def _work():
+        def _work(on_chunk):
             return self.broker.process_request(
                 text,
                 self.ollama,
                 c["messages"],
                 conversation_id=c["id"],
                 mode="think" if self.think_mode else "auto",
+                on_chunk=on_chunk,
+                cancel_event=cancel_event,
             )
 
-        self.active_inference = InferenceWorker(_work, self)
+        self.active_inference = InferenceWorker(_work, self, generation=request_generation)
+        self.active_inference.streamed.connect(self._on_stream_chunk)
         self.active_inference.completed.connect(
             lambda r, note: (
-                self._on_chat_reply(c, r, note)
+                self._finish_chat_request(c, r, note)
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     c, "chat", "This request was cancelled by Emergency Stop. No action was taken."
@@ -3306,7 +3327,19 @@ class ViceMainWindow(QMainWindow):
         )
         self.active_inference.start()
 
+    def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = ""):
+        self._set_generation_controls(False)
+        self._active_generation_cancel = None
+        self._active_stream_label = None
+        self._on_chat_reply(chat_obj, reply, action_note)
+
+    def _finish_voice_request(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+        self._set_generation_controls(False)
+        self._active_generation_cancel = None
+        self._on_voice_done(prompt, reply, action_note, chat_obj)
+
     def _on_chat_reply(self, chat_obj: Dict, reply: str, action_note: str = ""):
+        self._active_stream_label = None
         append_chat_message(chat_obj["id"], "assistant", reply)
         chat_obj["messages"].append({"role": "assistant", "content": reply})
         if action_note == "Reminder saved":
@@ -3320,6 +3353,10 @@ class ViceMainWindow(QMainWindow):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "chat")
 
     def _handle_request_worker_failure(self, chat_obj: Dict, surface: str, generation: int, error: str):
+        if generation == self._request_generation:
+            self._set_generation_controls(False)
+            self._active_generation_cancel = None
+            self._active_stream_label = None
         if generation != self._request_generation:
             self._record_request_action_result(
                 chat_obj, surface, "This request was cancelled by Emergency Stop. No action was taken."
