@@ -1,3 +1,18 @@
+# Latest execution status — 15 December 2026
+
+**Validated branch:** `vice-v1-latest-ui-upload`  
+**Validated commit:** `40909bf717d464a497b3aab7d02a7dbf1b032f78`  
+**CI:** [Run #277](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047) passed (341 targeted tests, 1,092 full repository tests, compile/import and package checks).  
+**Artifact:** [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047/artifacts/16824732371).
+
+Completed in this checkpoint: browser history and privacy controls; bounded/cancellable document analysis with extraction warnings; shared voice preference routing and approved Windows media controls; background workers for vitals, apps, model discovery/switching and diagnostics.
+
+G21–G24 remain partial because progress/cancel/cache-age telemetry is incomplete. Next priorities: unify global cancellation, finish feature parity and thread audit, test browser SSRF/DNS defenses, and perform GFG/Windows acceptance on the target laptop. Connectors and Android remain deferred.
+
+Historical roadmap content follows.
+
+---
+
 # Current execution checkpoint — 15 December 2026
 
 **Validated branch:** `vice-v1-latest-ui-upload`  
