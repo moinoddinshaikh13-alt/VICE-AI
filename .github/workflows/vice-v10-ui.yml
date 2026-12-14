@@ -6,6 +6,8 @@ on:
       - feature/vice-v10-ui-rebuild
     paths:
       - "vice/pyside6_v10.py"
+      - "vice/v10_theme_studio.py"
+      - "tests/test_v10_theme_studio.py"
       - "vice/neural_orb_widget.py"
       - "pyproject.toml"
       - "desktop-requirements.txt"
