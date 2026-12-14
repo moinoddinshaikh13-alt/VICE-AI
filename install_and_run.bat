@@ -8,7 +8,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem The PySide6 v10 desktop runtime does not require Tcl/Tk.
+rem The supplied PySide6 desktop runtime does not require Tcl/Tk.
 set "PYTHON_LAUNCHER="
 if "%VICE_PYTHON_VERSION%"=="3.11" set "PYTHON_LAUNCHER=py -3.11"
 if "%VICE_PYTHON_VERSION%"=="3.12" set "PYTHON_LAUNCHER=py -3.12"
