@@ -1,3 +1,20 @@
+# Current authoritative state — 15 December 2026
+
+> This checkpoint supersedes older branch/version descriptions below. Historical notes are retained for traceability, but the active source of truth is the approved v10 UI branch listed here.
+
+- Repository: `moinoddinshaikh13-alt/VICE-AI`
+- Active branch: `vice-v1-latest-ui-upload`
+- Validated HEAD: `a17d45c00d4b62c137d1276d5f4c19747a4f93dc`
+- Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge performed)
+- CI run: [#251](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163) — successful; Python 3.12 compile/import checks, 340 targeted contracts, 1,088 full regression tests and source ZIP packaging passed.
+- Latest tested artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163/artifacts/16822316322), 949,955 bytes, SHA-256 `07ae354c76d6e54d55cd4c92c1494ac3fd6d4162f52fc262eb26672332540956`, expires 28 December 2026.
+
+The approved PySide6 VICE v10 supplied UI is the normal desktop interface. Browser and Document workspaces are connected to existing services and policy controls. The Browser workspace now supports approved navigation/history, safe inspection and interaction, opt-in persistent profile storage and explicit profile deletion. Document analysis supports bounded multi-segment analysis, source-anchor validation, cancellation and explicit extraction-limit warnings.
+
+The working branch also contains shared Chat/Voice preference routing and allowlisted Windows media controls. Their automated contracts pass, but real playback, local Ollama/TTS behavior, browser sessions, GFG scheduled attendance and sleep/wake behavior still require target-Windows acceptance.
+
+Open work remains: UI-thread performance (vitals/apps/models/diagnostics), full feature parity, a genuinely shared global cancellation boundary, browser SSRF/DNS review, GFG target-device acceptance, and release/documentation reconciliation. Connectors are explicitly deferred; Android APK work is excluded.
+ 
 # VICE current development state
 
 Last updated: 2026-12-10 (validated source HEAD `668287f7`; PR #15 remains open/draft; latest full CI run #1386 passed 13/13)
