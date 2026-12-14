@@ -4158,7 +4158,6 @@ class ViceMainWindow(QMainWindow):
         # Never destroy this window while a QThread still references its signals.
         self._stop_generation()
         self._request_generation += 1
-        self.broker.shutdown()
         if not self._stop_and_wait_for_worker(self.active_inference, "model inference", 10000):
             event.ignore()
             return
@@ -4177,6 +4176,7 @@ class ViceMainWindow(QMainWindow):
                 event.ignore()
                 return
         self._background_workers.clear()
+        self.broker.shutdown()
 
         self.mic_analyzer.stop()
         for attr, label in (
