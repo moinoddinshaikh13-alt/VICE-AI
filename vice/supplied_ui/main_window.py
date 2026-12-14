@@ -52,6 +52,7 @@ from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, W
 from .gfg_ui_service import GFGTaskWorker
 from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
+from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice.config import load_config
 from vice.automation import due_reminders, due_recurring_reminders
@@ -556,6 +557,8 @@ class ViceMainWindow(QMainWindow):
         self._request_generation = 0
         self._active_stream_label = None
         self._active_generation_cancel = None
+        self._background_workers = {}
+        self._model_switch_pending = False
 
         self._build_ui()
         self.gfg_worker = GFGTaskWorker(self)
@@ -586,11 +589,13 @@ class ViceMainWindow(QMainWindow):
         self._load_active_chat()
         self._render_reminders()
 
-        # Live System Vitals Timer (2s)
-        self.vitals_timer = QTimer(self)
-        self.vitals_timer.timeout.connect(self._update_vitals)
-        self.vitals_timer.start(2000)
-        self._update_vitals()
+        # Hardware polling runs in its own worker; only immutable snapshots cross to Qt UI slots.
+        self.vitals_worker = SystemVitalsWorker(self.vitals_monitor, interval_seconds=2.0, parent=self)
+        self.vitals_worker.sampled.connect(self._update_vitals)
+        self.vitals_worker.failed.connect(
+            lambda error: self.statusBar().showMessage(f"System vitals unavailable: {error}", 5000)
+        )
+        self.vitals_worker.start()
 
         # Reminders are delivered by the foreground VICE process, not merely
         # saved in the Reminders workspace.
@@ -765,13 +770,13 @@ class ViceMainWindow(QMainWindow):
         ms_hdr = QHBoxLayout()
         ms_title = QLabel("Model Selector")
         ms_title.setStyleSheet("color: #94A3B8; font-weight: 600; font-size: 12.5px;")
-        ms_refresh = QPushButton("↻")
-        ms_refresh.setObjectName("IconGhostBtn")
-        ms_refresh.setFixedSize(28, 28)
-        ms_refresh.clicked.connect(self._refresh_models)
+        self.model_refresh_btn = QPushButton("↻")
+        self.model_refresh_btn.setObjectName("IconGhostBtn")
+        self.model_refresh_btn.setFixedSize(28, 28)
+        self.model_refresh_btn.clicked.connect(self._refresh_models)
         ms_hdr.addWidget(ms_title)
         ms_hdr.addStretch()
-        ms_hdr.addWidget(ms_refresh)
+        ms_hdr.addWidget(self.model_refresh_btn)
         right_lay.addLayout(ms_hdr)
 
         model_card = QFrame()
@@ -1292,12 +1297,15 @@ class ViceMainWindow(QMainWindow):
         top = QHBoxLayout()
         h = QLabel("Applications")
         h.setStyleSheet("font-size: 22px; font-weight: 600;")
-        rescan = QPushButton("Rescan Host")
-        rescan.clicked.connect(self._refresh_apps)
+        self.apps_rescan_btn = QPushButton("Rescan Host")
+        self.apps_rescan_btn.clicked.connect(self._refresh_apps)
         top.addWidget(h)
         top.addStretch()
-        top.addWidget(rescan)
+        top.addWidget(self.apps_rescan_btn)
         lay.addLayout(top)
+        self.apps_status_lbl = QLabel("Application inventory has not been scanned yet.")
+        self.apps_status_lbl.setWordWrap(True)
+        lay.addWidget(self.apps_status_lbl)
 
         self.apps_list = QListWidget()
         self.apps_list.itemDoubleClicked.connect(lambda _item: self._launch_selected_app())
