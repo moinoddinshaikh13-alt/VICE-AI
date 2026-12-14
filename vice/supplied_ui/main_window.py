@@ -1586,9 +1586,9 @@ class ViceMainWindow(QMainWindow):
     def _on_browser_failed(self, request_id, message):
         operation = self._browser_requests.pop(request_id, "")
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
-        if operation.startswith("propose_"):
+        if operation.startswith("propose_") or operation in {"approve", "reject"}:
             self._browser_proposal = None
-            self.browser_proposal_lbl.setText("No pending browser action.")
+            self.browser_proposal_lbl.setText("No pending browser action. Propose the action again if needed.")
             self.browser_approve_btn.setEnabled(False)
             self.browser_reject_btn.setEnabled(False)
 
@@ -1746,7 +1746,6 @@ class ViceMainWindow(QMainWindow):
         self.document_status_lbl.setText(f"{operation or 'Document operation'} failed: {message}")
         if operation in {"propose_read", "approve_read", "reject_read"}:
             self.document_extract_btn.setEnabled(True)
-        if operation == "propose_read":
             self._document_proposal = None
             self.document_approve_btn.setEnabled(False)
             self.document_reject_btn.setEnabled(False)
