@@ -34,6 +34,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
     def test_desktop_shutdown_does_not_revoke_scheduled_gfg_consent(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
+        broker._task_step_kinds = {}
         broker._cancel_event = threading.Event()
         with patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             broker.shutdown()
@@ -44,6 +45,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
     def test_emergency_stop_revokes_unattended_gfg_and_audio_consent(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
+        broker._task_step_kinds = {}
         broker._cancel_event = threading.Event()
         with patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             message = broker.emergency_stop()
