@@ -153,6 +153,9 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._start_background_job("models"', source)
         self.assertIn('self._start_background_job("apps"', source)
         self.assertIn('self._start_background_job("diagnostics"', source)
+        self.assertIn("worker.finished.connect(self._on_background_thread_finished)", source)
+        self.assertIn("self._background_workers.get(job_id) is not worker", source)
+        self.assertIn('self._start_background_job(\n            "switch_model"', source)
         diagnostics = source.split("    def _run_local_diagnostics(self):", 1)[1].split("    def _copy_diagnostics_report", 1)[0]
         self.assertNotIn("QApplication.processEvents()", diagnostics)
         self.assertIn("self._background_workers", source)
