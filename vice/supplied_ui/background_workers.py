@@ -21,6 +21,10 @@ class FunctionWorker(QThread):
         self.error = None
         self._stop_requested = threading.Event()
 
+    @property
+    def stop_requested(self):
+        return self._stop_requested.is_set()
+
     def stop(self):
         # One-shot callbacks are not forcibly interrupted. This prevents a
         # queued task from starting during shutdown; callers must join the QThread.
