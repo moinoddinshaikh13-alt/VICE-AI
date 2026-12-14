@@ -331,6 +331,17 @@ class WindowsActionBroker:
             return "I didn't catch that. Please try again.", ""
         if self.stopped:
             return "Emergency Stop is active. Resume actions before continuing.", ""
+        from vice.local_intents import resolve_local_query
+        try:
+            local_result = resolve_local_query(request)
+        except Exception as exc:
+            return (
+                f"I couldn't retrieve that local system information: {type(exc).__name__}: {exc}",
+                "Local report failed",
+            )
+        if local_result is not None:
+            return str(local_result), "Local report"
+
         from vice.natural_reminders import is_reminder_request, parse_natural_reminder
         if is_reminder_request(request):
             parsed = parse_natural_reminder(request)
