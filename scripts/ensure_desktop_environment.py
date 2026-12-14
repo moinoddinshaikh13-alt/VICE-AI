@@ -1,44 +1,51 @@
-"""Install optional desktop dependencies only when the pinned versions are absent."""
+"""Install optional desktop dependencies only when installed versions violate the manifest."""
 from __future__ import annotations
 
 import argparse
 from importlib import metadata
 from pathlib import Path
-import re
 import subprocess
 import sys
 
-
-_PINNED_REQUIREMENT = re.compile(
-    r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)$"
-)
+from pip._vendor.packaging.requirements import InvalidRequirement, Requirement
+from pip._vendor.packaging.version import InvalidVersion, Version
 
 
-def read_pinned_requirements(manifest: Path) -> list[tuple[str, str]] | None:
-    """Return exact pins, or None when the manifest needs normal pip resolution."""
-    requirements: list[tuple[str, str]] = []
+def read_requirements(manifest: Path) -> list[Requirement] | None:
+    """Parse PEP 508 requirements, or return None for pip-specific directives."""
+    requirements: list[Requirement] = []
     for raw_line in manifest.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#"):
             continue
-        match = _PINNED_REQUIREMENT.fullmatch(line)
-        if match is None:
+        try:
+            requirements.append(Requirement(line))
+        except InvalidRequirement:
+            # Options such as --index-url need pip's own resolver.
             return None
-        requirements.append((match.group(1), match.group(2)))
     return requirements
 
 
 def desktop_requirements_satisfied(manifest: Path) -> bool:
-    requirements = read_pinned_requirements(manifest)
+    requirements = read_requirements(manifest)
     if requirements is None:
         return False
-    for name, expected_version in requirements:
+
+    for requirement in requirements:
+        if requirement.marker is not None and not requirement.marker.evaluate():
+            continue
         try:
-            installed_version = metadata.version(name)
+            installed_version = metadata.version(requirement.name)
         except metadata.PackageNotFoundError:
             return False
-        if installed_version != expected_version:
-            return False
+
+        if requirement.specifier:
+            try:
+                version = Version(installed_version)
+            except InvalidVersion:
+                return False
+            if not requirement.specifier.contains(version, prereleases=True):
+                return False
     return True
 
 
@@ -46,10 +53,10 @@ def ensure_desktop_environment(
     project_root: Path,
     python_executable: str | Path = sys.executable,
 ) -> bool:
-    """Install/update the desktop manifest only when local versions need it.
+    """Install/update desktop dependencies only when local versions need it.
 
     pip's normal persistent cache is deliberately retained. Binary wheels are
-    required so a desktop install never unexpectedly compiles Qt from source.
+    preferred so a desktop install does not unexpectedly compile Qt from source.
     Returns True when pip was invoked and False when the local environment was
     already correct.
     """
@@ -59,10 +66,10 @@ def ensure_desktop_environment(
         raise FileNotFoundError(f"Desktop dependency manifest is missing: {manifest}")
 
     if desktop_requirements_satisfied(manifest):
-        print("Pinned desktop dependencies are already installed; skipping PyPI.")
+        print("Desktop dependencies already satisfy the manifest; skipping PyPI.")
         return False
 
-    print("Installing missing or changed desktop dependencies (pip cache retained)...")
+    print("Installing missing or incompatible desktop dependencies (pip cache retained)...")
     command = [
         str(python_executable),
         "-m",
@@ -80,8 +87,8 @@ def ensure_desktop_environment(
     subprocess.run(command, cwd=str(project_root), check=True)
 
     if not desktop_requirements_satisfied(manifest):
-        raise RuntimeError("Desktop dependency installation finished, but pinned versions did not validate.")
-    print("Pinned desktop dependencies installed and verified.")
+        raise RuntimeError("Desktop dependency installation finished, but installed versions still do not satisfy the manifest.")
+    print("Desktop dependencies installed and verified.")
     return True
 
 
