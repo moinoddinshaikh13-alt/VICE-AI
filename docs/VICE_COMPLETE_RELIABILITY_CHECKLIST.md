@@ -399,3 +399,8 @@ A problem is complete only when all applicable evidence exists:
 - [ ] Checklist status, commit SHA, CI run and device evidence are recorded.
 
 **Project completion rule:** VICE is not “finished” when errors are fixed. It is ready only after the reliability gates, broader improvements, required feature acceptance, security review, installation/recovery tests and final release evidence are all complete.
+
+
+### GFG follow-up discovered in prior validation history
+
+- [ ] **G45 — GFG session verification and worker lifecycle need explicit persistence/revalidation rules.** The UI service keeps `session_verified` in memory; define what happens after app/worker restart, require safe re-verification when needed, and test that a stale in-memory flag can never authorize attendance. Also record actual Windows Task Scheduler registration and real scheduled launch evidence; unit tests alone do not prove that a task exists or runs on the target laptop.
