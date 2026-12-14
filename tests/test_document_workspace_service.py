@@ -76,7 +76,7 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
 
         fake = FakeOllama()
         self.service.source_path = self.source
-        self.service.source_text = "[Line 1] First line\\n[Line 2] Second line"
+        self.service.source_text = "[Line 1] First line\n[Line 2] Second line"
         with patch("vice.supplied_ui.document_ui_service.OllamaManager", return_value=fake):
             result = self.service.analyze("Summarize the source", think=True)
         self.assertEqual(len(fake.calls), 1)
@@ -101,7 +101,7 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
 
         fake = FakeOllama()
         self.service.source_path = self.source
-        self.service.source_text = "\\n".join(
+        self.service.source_text = "\n".join(
             f"[Line {index}] " + ("source detail " * 100)
             for index in range(1, 26)
         )
