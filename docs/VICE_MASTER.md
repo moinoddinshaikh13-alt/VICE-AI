@@ -76,3 +76,23 @@ Electron conversion, full background/system-tray operation and final signed Wind
 - Browser SSRF/DNS-pinning acceptance, global stop/cancellation unification, UI-thread performance work (G21–G24), complete UI/backend feature parity, GFG real scheduled execution and sleep/wake acceptance remain open.
 - Connector implementation remains deferred by the user's instruction; Android APK work remains out of scope.
 - Do not merge, rebase, force-push or modify `main` without explicit approval.
+
+
+## Latest verified desktop build — 15 December 2026
+
+- Branch: `vice-v1-latest-ui-upload`
+- Validated commit: `40909bf717d464a497b3aab7d02a7dbf1b032f78`
+- CI: [VICE v10 UI validation #277](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047) — passed.
+- Evidence: Python 3.12 compile/import checks, 341 targeted tests, 1,092 full repository tests, source package build and upload.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047/artifacts/16824732371), 959,003 bytes, SHA-256 `a00316909dfaf1489eed6711b83e09f46348287f89a7d23ece7e7954396c4487`, expires 28 December 2026.
+- Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; branch comparison is 1,912 ahead and 2 behind.
+
+### Latest implementation
+
+- Browser workspace: approval-gated Back/Forward/Reload; opt-in persistent isolated profile; separate approval for permanently clearing stored cookies/site data; session persistence remains visible after browser close.
+- Document workspace: bounded multi-segment analysis, hierarchical reduction, cancellation, extraction-coverage warnings and Emergency Stop clearing of loaded source data.
+- Voice/media: explicit voice preference requests share Chat/Voice routing; TTS settings reload; allowlisted Windows media keys pass through PolicyBroker.
+- UI responsiveness: system vitals, app inventory, model discovery/switching and diagnostics run in background workers; Qt signals carry results to UI slots; stale job signals are ignored; workers are joined before window destruction.
+- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions and GFG scheduled-class acceptance remain unverified.
+- Connectors and Android APK remain deferred/out of scope. Do not merge or modify `main` without explicit approval.
+
