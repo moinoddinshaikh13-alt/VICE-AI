@@ -106,6 +106,12 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.tts.shutdown()', close)
         self.assertIn('self.broker.emergency_stop()', close)
 
+    def test_emergency_stop_invalidates_active_chat_and_voice_results(self):
+        source = self.read("vice/supplied_ui/main_window.py")
+        self.assertIn("self._request_generation += 1", source)
+        self.assertIn("request_generation == self._request_generation", source)
+        self.assertIn("This request was cancelled by Emergency Stop. No action was taken.", source)
+
     def test_emergency_stop_covers_document_and_gfg_workers(self):
         source = self.read("vice/supplied_ui/main_window.py")
         self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
