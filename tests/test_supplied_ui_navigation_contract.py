@@ -79,6 +79,21 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.gfg_worker = GFGTaskWorker(self)', self.source)
         self.assertIn('self.gfg_worker.submit(request_id, operation, **kwargs)', self.source)
 
+    def test_emergency_stop_cancels_voice_and_chat_dictation_workers(self):
+        stop = self.source.split('    def _emergency_stop(self):', 1)[1].split('    def _resume_actions', 1)[0]
+        self.assertIn('self._stop_capture_worker(self.speech_worker)', stop)
+        self.assertIn('self._stop_capture_worker(self.chat_speech_worker)', stop)
+        self.assertIn('self.wake_worker.wait(4000)', stop)
+        self.assertIn('self.broker.emergency_stop()', stop)
+
+    def test_shutdown_cleans_up_both_capture_workers_before_tts_and_exit(self):
+        close = self.source.split('    def closeEvent(self, event):', 1)[1]
+        self.assertIn('("speech_worker", "chat_speech_worker")', close)
+        self.assertIn('self._stop_capture_worker(worker, timeout_ms=5000)', close)
+        self.assertIn('wake_worker.wait(5000)', close)
+        self.assertIn('self.tts.shutdown()', close)
+        self.assertIn('self.broker.emergency_stop()', close)
+
 
 if __name__ == "__main__":
     unittest.main()
