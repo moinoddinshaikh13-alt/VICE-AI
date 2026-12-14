@@ -1,0 +1,215 @@
+"""Thread-affine browser workspace service for the supplied VICE UI.
+
+All BrowserAutomation and PolicyBroker operations are serialized on one worker
+thread. The UI receives only bounded proposal metadata and page inspection data.
+"""
+from __future__ import annotations
+
+import queue
+import threading
+
+from PySide6.QtCore import QThread, Signal
+
+from vice import database
+from vice.browser_automation import BrowserAutomation
+from vice.policy import PolicyBroker
+
+
+class BrowserWorkspaceService:
+    def __init__(self):
+        database.initialize()
+        self.browser = None
+        self.policy = PolicyBroker()
+        self._pending = {}
+
+    def _ensure_browser(self):
+        if self.browser is None:
+            self.browser = BrowserAutomation()
+        return self.browser
+
+    @staticmethod
+    def _proposal_payload(proposal):
+        return {
+            "action_id": proposal.action_id,
+            "fingerprint": proposal.fingerprint,
+            "operation": proposal.operation,
+            "target": proposal.target,
+            "parameters": list(proposal.parameters),
+            "expires_at": proposal.expires_at,
+        }
+
+    def _remember(self, proposal):
+        self._pending[proposal.action_id] = proposal
+        return self._proposal_payload(proposal)
+
+    def status(self):
+        if self.browser is None:
+            return {
+                "open": False, "url": "", "persistent": False,
+                "allowed_domains": [], "navigations": 0,
+                "unexpected_popups": [], "gfg_mode": False,
+            }
+        return self.browser.status()
+
+    def propose_navigate(self, url):
+        browser = self._ensure_browser()
+        return self._remember(self.policy.propose_browser_navigate(str(url), browser))
+
+    def propose_allow_domain(self, domain):
+        self._ensure_browser()
+        return self._remember(self.policy.propose_browser_allow_domain(str(domain)))
+
+    def propose_click(self, element_id):
+        browser = self._ensure_browser()
+        return self._remember(self.policy.propose_browser_click(str(element_id), browser))
+
+    def propose_type(self, element_id, text):
+        browser = self._ensure_browser()
+        return self._remember(self.policy.propose_browser_type(str(element_id), str(text), browser))
+
+    def propose_search(self, element_id, text):
+        browser = self._ensure_browser()
+        return self._remember(self.policy.propose_browser_search(str(element_id), str(text), browser))
+
+    def propose_history(self, operation):
+        browser = self._ensure_browser()
+        return self._remember(self.policy.propose_browser_history(str(operation), browser))
+
+    def propose_close(self):
+        if self.browser is None:
+            raise RuntimeError("No VICE-managed browser session is open.")
+        return self._remember(self.policy.propose_browser_close())
+
+    def inspect(self):
+        if self.browser is None:
+            raise RuntimeError("Open a URL in the VICE-managed browser first.")
+        return self.browser.inspect()
+
+    def approve(self, action_id, fingerprint):
+        proposal = self._pending.pop(str(action_id), None)
+        if proposal is None:
+            raise PermissionError("This browser proposal is missing, expired, or already used.")
+        approved = self.policy.approve(proposal.action_id, str(fingerprint))
+        operation = approved.operation
+        params = approved.parameters
+        browser = self._ensure_browser()
+
+        if operation == "browser_navigate":
+            result = browser.navigate(params[1])
+        elif operation == "browser_click":
+            result = browser.click(params[1], params[2], params[3])
+        elif operation == "browser_type":
+            result = browser.type_text(params[1], params[2], params[3])
+        elif operation == "browser_search":
+            result = browser.search(params[1], params[2], params[3])
+        elif operation == "browser_history":
+            result = browser.history(params[0])
+        elif operation == "browser_allow_domain":
+            result = {"allowed_domain": browser.allow_domain(params[0])}
+        elif operation == "browser_session_persistence":
+            result = {"persistent": browser.set_persistence(params[1] == "on")}
+        elif operation == "browser_close":
+            browser.shutdown()
+            self.browser = None
+            result = {"message": "VICE-managed browser session closed."}
+        else:
+            raise PermissionError("Unsupported browser operation.")
+        return {"operation": operation, "result": result, "status": self.status()}
+
+    def reject(self, action_id):
+        self._pending.pop(str(action_id), None)
+        self.policy.reject(str(action_id))
+        return {"message": "Browser action rejected. No browser action was executed."}
+
+    def emergency_stop(self):
+        self.policy.stop()
+        if self.browser is not None:
+            self.browser.cancel()
+        return {"message": "Browser actions stopped by VICE Emergency Stop."}
+
+    def resume(self):
+        self.policy.resume()
+        if self.browser is not None:
+            self.browser.resume()
+        return {"message": "Browser actions resumed."}
+
+    def shutdown(self):
+        self.policy.stop()
+        if self.browser is not None:
+            try:
+                self.browser.shutdown()
+            finally:
+                self.browser = None
+                self._pending.clear()
+
+
+class BrowserTaskWorker(QThread):
+    completed = Signal(str, object)
+    failed = Signal(str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._queue = queue.Queue()
+        self._service = None
+        self._stopping = threading.Event()
+        self._cancel_requested = threading.Event()
+
+    def submit(self, request_id, operation, **kwargs):
+        if self._stopping.is_set():
+            raise RuntimeError("Browser worker is stopping.")
+        self._queue.put((str(request_id), str(operation), kwargs))
+
+    def cancel_current(self):
+        self._cancel_requested.set()
+        service = self._service
+        # BrowserAutomation.cancel() is explicitly thread-safe; no Playwright
+        # object or other browser method is touched from the UI thread.
+        if service is not None and service.browser is not None:
+            service.browser.cancel()
+
+    def emergency_stop(self):
+        self.cancel_current()
+        self.submit("browser-emergency-stop", "emergency_stop")
+
+    def resume_actions(self):
+        self.submit("browser-resume", "resume")
+
+    def run(self):
+        self._service = BrowserWorkspaceService()
+        try:
+            while not self._stopping.is_set():
+                try:
+                    item = self._queue.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if item is None:
+                    break
+                request_id, operation, kwargs = item
+                try:
+                    method = getattr(self._service, operation, None)
+                    if method is None or operation.startswith("_"):
+                        raise ValueError("Unsupported browser operation.")
+                    result = method(**kwargs)
+                    self.completed.emit(request_id, result)
+                except Exception as exc:
+                    self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
+                finally:
+                    if self._cancel_requested.is_set():
+                        self._cancel_requested.clear()
+                        if not self._service.policy.emergency_stopped and self._service.browser is not None:
+                            try:
+                                self._service.browser.resume()
+                            except Exception:
+                                pass
+        finally:
+            if self._service is not None:
+                try:
+                    self._service.shutdown()
+                except Exception:
+                    pass
+                self._service = None
+
+    def stop(self):
+        self._stopping.set()
+        self.cancel_current()
+        self._queue.put(None)
