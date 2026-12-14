@@ -4,6 +4,7 @@ This deliberately handles only clear device-status and inventory requests.
 Ambiguous requests fall through to the normal local assistant/task planner.
 """
 from __future__ import annotations
+from datetime import datetime
 import re
 from .system_intelligence import system_report, storage_report, battery_report, process_report, network_report
 from .desktop_inspection import list_windows
@@ -11,6 +12,11 @@ from .diagnostics import run_diagnostics, format_diagnostics
 from .apps import discover_applications
 
 _RULES = (
+    ("clock", re.compile(
+        r"\\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
+        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\\b",
+        re.I,
+    )),
     ("battery", re.compile(
         r"\b(?:battery|power)\b.*\b(?:status|level|remaining|left|charge|charging|percentage|percent)\b"
         r"|\bhow much battery\b|\bbattery status\b|\bcheck battery\b"
@@ -49,6 +55,18 @@ def resolve_local_query(request: str) -> str | None:
     text = str(request).strip()
     if not text or len(text) > 500:
         return None
+    clock_question = re.search(
+        r"\\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
+        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\\b",
+        text,
+        re.I,
+    )
+    if clock_question:
+        now = datetime.now().astimezone()
+        return (
+            f"Your PC's local date and time: {now.strftime('%A, %d %B %Y at %I:%M:%S %p %Z')} "
+            f"(UTC offset {now.strftime('%z')})."
+        )
     battery_question = re.search(r"\bwhat(?:'s| is) (?:my )?battery\b", text, re.I)
     if re.search(r"\b(?:how do i|how to|what is|what are|explain|define|meaning of)\b", text, re.I):
         if not (battery_question or re.search(r"\bwhat is using (?:the most )?(?:memory|cpu)\b", text, re.I)):
