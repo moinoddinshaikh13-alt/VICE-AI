@@ -3493,19 +3493,27 @@ class ViceMainWindow(QMainWindow):
         if not target or self.broker.stopped:
             self.statusBar().showMessage("Application launch was not started; VICE is paused.", 6000)
             return
-        answer = QMessageBox.question(
-            self,
-            "Approve application launch",
-            f"VICE matched '{target}' to an installed application.\n\n"
-            "Allow this one-use launch request?",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer != QMessageBox.StandardButton.Yes:
-            self._record_request_action_result(
-                chat_obj, surface, f"Launch of {target} was declined. No action was taken."
+        latest_user_request = ""
+        if isinstance(chat_obj, dict):
+            for message in reversed(chat_obj.get("messages") or []):
+                if isinstance(message, dict) and message.get("role") == "user":
+                    latest_user_request = str(message.get("content") or "")
+                    break
+        from vice.permission_policy import requires_confirmation_for_request
+        if requires_confirmation_for_request(latest_user_request, "open_app", target):
+            answer = QMessageBox.question(
+                self,
+                "Approve application launch",
+                f"VICE matched '{target}' to an installed application.\n\n"
+                "Allow this one-use launch request?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
             )
-            return
+            if answer != QMessageBox.StandardButton.Yes:
+                self._record_request_action_result(
+                    chat_obj, surface, f"Launch of {target} was declined. No action was taken."
+                )
+                return
 
         def _work():
             ok, message = self.broker.launch_app(target, approved=True)

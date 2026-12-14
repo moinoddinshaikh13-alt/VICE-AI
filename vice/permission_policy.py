@@ -25,12 +25,27 @@ CONFIRMATION_REQUIRED = frozenset({
 
 def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     """Check direct user text, not model reasoning or page/document content."""
-    text = " ".join(str(request or "").casefold().split())
+    raw_text = " ".join(str(request or "").casefold().split())
     value = " ".join(str(target or "").casefold().split())
-    if not text or not value or len(value) > 2048:
+    if not raw_text or not value or len(value) > 2048:
         return False
-    if re.search(r"\b(?:don't|do not|never|how do i|how to|what is|explain)\b", text):
+    if re.search(r"\b(?:don't|do not|never|how do i|how to|what is|explain)\b", raw_text):
         return False
+    try:
+        from .task_planner import normalize_action_verb
+        normalized_request = normalize_action_verb(request)
+    except Exception:
+        normalized_request = str(request or "")
+    text = " ".join(str(normalized_request).casefold().split())
+    if str(operation or "").strip().lower() in {"open_app", "open_application"}:
+        # Use the same unique installed-app resolver as the action router so
+        # aliases, ASR typos and Hinglish phrasing keep their original provenance.
+        try:
+            from .task_planner import resolve_explicit_app_launch
+            resolved = resolve_explicit_app_launch(request, [target])
+        except Exception:
+            return False
+        return bool(resolved and resolved.casefold() == value)
     verbs = {
         "open_app": r"\b(?:open|launch|start)\b",
         "open_application": r"\b(?:open|launch|start)\b",
@@ -67,6 +82,12 @@ def requires_confirmation(operation: str, *, explicitly_requested: bool = False)
     """Skip only the second dialog for safe actions grounded in user text."""
     name = str(operation or "").strip().lower()
     return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
+
+
+def requires_confirmation_for_request(request: str, operation: str, target: str) -> bool:
+    """Apply the shared provenance and risk rules to one UI action request."""
+    explicit = is_explicitly_requested(request, operation, target)
+    return requires_confirmation(operation, explicitly_requested=explicit)
 
 
 def confirmation_reason(operation: str) -> str:

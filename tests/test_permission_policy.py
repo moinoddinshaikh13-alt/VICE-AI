@@ -65,6 +65,23 @@ class PermissionPolicyTests(unittest.TestCase):
             "Open Chrome", "open_application", "Chrome"
         ))
 
+    def test_normalized_direct_app_requests_share_target_and_approval_provenance(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        cases = (
+            ("bro open notepad now", "open_app", "Notepad"),
+            ("notepad kholo", "open_app", "Notepad"),
+            ("open vscode", "open_app", "Visual Studio Code"),
+            ("open calc", "open_app", "Calculator"),
+            ("open explorer", "open_app", "File Explorer"),
+        )
+        for request, operation, target in cases:
+            with self.subTest(request=request):
+                self.assertTrue(is_explicitly_requested(request, operation, target))
+                self.assertFalse(requires_confirmation_for_request(request, operation, target))
+        self.assertTrue(requires_confirmation_for_request("how do i open Notepad", "open_app", "Notepad"))
+        self.assertTrue(requires_confirmation_for_request("don't open Notepad", "open_app", "Notepad"))
+        self.assertTrue(requires_confirmation_for_request("open Notepad then Calculator", "open_app", "Calculator"))
+
     def test_browser_clicks_and_desktop_input_remain_confirmed(self):
         for operation in ("browser_click", "browser_type", "desktop_type_text", "desktop_hotkey"):
             with self.subTest(operation=operation):

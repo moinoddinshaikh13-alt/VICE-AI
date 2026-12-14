@@ -131,6 +131,14 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("1-step task plan", reply)
         self.assertTrue(note.startswith("TASK_PLAN:"))
 
+    def test_direct_app_launch_uses_shared_request_provenance_before_skipping_confirmation(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "main_window.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("latest_user_request", source)
+        self.assertIn('requires_confirmation_for_request(latest_user_request, "open_app", target)', source)
+
     def test_approved_ui_presents_each_step_before_execution(self):
         source = (
             Path(__file__).resolve().parents[1]

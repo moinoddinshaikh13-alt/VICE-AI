@@ -82,6 +82,14 @@ Implemented and covered by CI on this branch:
 - **Voice/media follow-up:** explicit voice preference commands now share the Chat/Voice request router and reload the existing local TTS engine; media buttons and bounded media phrases route through the existing PolicyBroker approval/audit boundary. Automated tests cover parsing, allowlisting, shared routing and policy execution. Real Windows playback and voice output still require target-device acceptance.
 - **Evidence boundary:** run #207 is the first passing CI after the media-control parser regression was corrected. It does not certify actual media-player state, microphone/headset switching, GFG scheduled execution, Windows Task Scheduler registration on the target laptop, or GUI acceptance.
 
+
+### Follow-up implementation and validation — 15 December 2026
+
+- **Validated source commit:** `9ce556a7c45ea70724ce48db3c830ce129edf684`.
+- **CI:** VICE v10 UI validation run [#210](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49411928232) — completed successfully. Targeted GFG session/WakeToRun tests, full repository regression, source ZIP packaging and artifact upload passed.
+- **Artifact:** `VICE-AI-v10-UI`, 936,649 bytes, SHA-256 `967212ddf01411c2e8a053f3d2a35a120ef8333f1374eb8b4b3e688305e83bf9`, artifact ID `16818751497`, expires 28 December 2026.
+- **GFG hardening:** sign-in verification is reset on a new sign-in attempt and service shutdown; unattended opt-in rechecks the live signed-in dashboard in the isolated persistent profile; WakeToRun registration is queried back after creation. Unit/CI coverage passes; actual target-PC task launch and sleep/wake acceptance remain open.
+
 ## 1. Original problem register — P1 to P58
 
 The following preserves the 58 problems and their intended fixes from the supplied 22-page PDF. These items must be rechecked against this branch before editing; some implementation details may have changed since the PDF's source snapshot.
@@ -97,11 +105,11 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### B. Understanding user requests
 
-- [ ] **P7 — Filler words before commands break intent detection.** Examples: “bro open notepad”, “yo open notepad”, “okay open notepad”. Fix: normalize common filler words and punctuation without destroying the original request/provenance; test English and Hinglish variants.
-- [ ] **P8 — Trailing filler words break app resolution.** Examples: “open notepad now”, “open it quickly”, “open chrome na”. Fix: clause-aware normalization for trailing fillers, urgency and politeness words.
-- [ ] **P9 — Typo correction and approval use different text.** Examples: “opn notepad”, “open notepas”. Fix: use one normalized interpretation record for target resolution and approval provenance; accept only a unique best match with a safe margin; ask when ambiguous.
-- [ ] **P10 — Common aliases are missing.** Examples: “vs code”, “vscode”, “code”, “calc”, “cmd”, “files”. Fix: maintain a tested alias registry linked to discovered canonical app identities, not ad-hoc substring checks.
-- [ ] **P11 — Hindi/Hinglish commands are missed.** Examples: “notepad kholo”, “chrome chalao”, “band kar do”. Fix: add language-aware phrase/verb maps, code-switch support, app-before-verb and verb-before-app forms; ask for clarification when uncertain.
+- [~] **P7 — Filler words before commands break intent detection.** Examples: “bro open notepad”, “yo open notepad”, “okay open notepad”. Fix: normalize common filler words and punctuation without destroying the original request/provenance; test English and Hinglish variants.
+- [~] **P8 — Trailing filler words break app resolution.** Examples: “open notepad now”, “open it quickly”, “open chrome na”. Fix: clause-aware normalization for trailing fillers, urgency and politeness words.
+- [~] **P9 — Typo correction and approval use different text.** Examples: “opn notepad”, “open notepas”. Fix: use one normalized interpretation record for target resolution and approval provenance; accept only a unique best match with a safe margin; ask when ambiguous.
+- [~] **P10 — Common aliases are missing.** Examples: “vs code”, “vscode”, “code”, “calc”, “cmd”, “files”. Fix: maintain a tested alias registry linked to discovered canonical app identities, not ad-hoc substring checks.
+- [~] **P11 — Hindi/Hinglish commands are missed.** Examples: “notepad kholo”, “chrome chalao”, “band kar do”. Fix: add language-aware phrase/verb maps, code-switch support, app-before-verb and verb-before-app forms; ask for clarification when uncertain.
 - [~] **P12 — Ordinary conversation is misclassified as an action.** Examples: “make me laugh”, “create a poem”, “find the derivative”, “read me a story”. Fix: classify the object and intent, not a verb alone; a planner result of `chat` must fall through to normal chat.
 - [ ] **P13 — Websites by name cannot be opened reliably.** Fix: deterministic, curated site alias/domain mapping plus strict URL validation; never let a small model invent a destination URL; apply the existing approval policy.
 - [~] **P14 — Multiple-app requests depend too much on the LLM.** Example: “open notepad and calculator”. Fix: split simple conjunctions locally, preserve order and resolve each clause deterministically; ask before acting if any clause is ambiguous.
@@ -109,7 +117,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### C. Approval consistency
 
-- [ ] **P16 — Intent matching and approval provenance disagree.** Fix: one normalized intent/provenance result must drive both resolution and approval. Explicit user-named low-risk targets may use the policy's direct-action rule; inferred targets must not inherit authorization.
+- [~] **P16 — Intent matching and approval provenance disagree.** Fix: one normalized intent/provenance result must drive both resolution and approval. Explicit user-named low-risk targets may use the policy's direct-action rule; inferred targets must not inherit authorization.
 - [ ] **P17 — Window actions have inconsistent confirmation rules.** Fix: use one risk table. A directly named low-risk window action may follow the approved direct-action rule; ambiguous/unnamed targets require a confirmation listing exact matching windows.
 - [ ] **P18 — A veto word in one clause cancels another explicit action.** Fix: evaluate “don't”, “how to”, “explain”, “what is” and similar language per clause, not across the entire multi-clause request.
 - [ ] **P19 — Multi-step plans produce repeated/inconsistent approvals.** Fix: show one clear plan summary for eligible low-risk explicit actions; retain per-step approval for file mutation, typing, external submission and other sensitive operations.
@@ -167,7 +175,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 ### I. Documentation, packaging and tests
 
 - [ ] **P55 — README promises capabilities the default UI may not expose.** Fix: after routing/parity work, rewrite docs from the live capability registry and acceptance results, not from old Tk behavior.
-- [ ] **P56 — Version numbers disagree.** Current branch evidence: `vice/__init__.py` says `0.1.0`, while `pyproject.toml` says `0.85.0.dev0`. Fix: establish one version source and test every displayed/package/diagnostic version against it.
+- [x] **P56 — Version numbers disagree.** Current branch evidence: `vice/__init__.py` says `0.1.0`, while `pyproject.toml` says `0.85.0.dev0`. Fix: establish one version source and test every displayed/package/diagnostic version against it.
 - [ ] **P57 — Documentation is fragmented/stale.** Fix: maintain one current-state page, one active roadmap/checklist, and archive historical audits. Ensure branch/commit/CI evidence is current and clearly label stale documents.
 - [ ] **P58 — Tests do not exercise complete sentences through the approved UI's real routing path.** Fix: add golden intent tests, service integration tests, offscreen UI tests and Windows acceptance tests; a green suite of helper-only/static tests is not sufficient.
 

@@ -18,10 +18,11 @@ class PackageReleaseTests(unittest.TestCase):
         release_version = (
             (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].split()[-1]
         )
-        self.assertEqual(
-            metadata["project"]["version"],
-            release_version.replace("-dev", ".dev0"),
-        )
+        expected = release_version.replace("-dev", ".dev0")
+        self.assertEqual(metadata["project"]["version"], expected)
+        from vice import __version__
+        self.assertEqual(__version__, expected)
+        self.assertIn(release_version.split()[-1], (ROOT / "README.md").read_text(encoding="utf-8"))
 
     def test_builds_verified_source_apk_and_security_evidence_bundle(self):
         with tempfile.TemporaryDirectory() as folder:

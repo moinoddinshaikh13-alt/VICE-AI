@@ -225,6 +225,36 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(result.steps[0].operation, "recycle_file")
 
 
+    def test_filler_words_hinglish_and_common_app_aliases_share_one_normalizer(self):
+        from vice.task_planner import (
+            is_simple_app_launch_request, looks_like_action_request,
+            normalize_action_verb, resolve_explicit_app_launch,
+        )
+        cases = (
+            ("bro open notepad", ["Notepad"], "Notepad"),
+            ("yo open notepad now", ["Notepad"], "Notepad"),
+            ("okay, open chrome quickly", ["Google Chrome"], "Google Chrome"),
+            ("open chrome na", ["Google Chrome"], "Google Chrome"),
+            ("notepad kholo", ["Notepad"], "Notepad"),
+            ("chrome chalao", ["Google Chrome"], "Google Chrome"),
+            ("open notepas", ["Notepad"], "Notepad"),
+            ("open vs code", ["Visual Studio Code"], "Visual Studio Code"),
+            ("open vscode", ["Visual Studio Code"], "Visual Studio Code"),
+            ("open code", ["Visual Studio Code"], "Visual Studio Code"),
+            ("open calc", ["Calculator"], "Calculator"),
+            ("open cmd", ["Command Prompt"], "Command Prompt"),
+        )
+        for request, inventory, expected in cases:
+            with self.subTest(request=request):
+                self.assertTrue(looks_like_action_request(request))
+                self.assertTrue(is_simple_app_launch_request(request))
+                self.assertEqual(resolve_explicit_app_launch(request, inventory), expected)
+        self.assertEqual(normalize_action_verb("notepad band kar do"), "close notepad")
+        self.assertEqual(normalize_action_verb("notepad chhota karo"), "minimize notepad")
+        self.assertEqual(normalize_action_verb("notepad bada karo"), "maximize notepad")
+        self.assertEqual(normalize_action_verb("notepad wapas lao"), "restore notepad")
+        self.assertEqual(normalize_action_verb("how do i opne chrome"), "how do i opne chrome")
+
     def test_understands_colloquial_and_partially_transcribed_launch_requests(self):
         from vice.task_planner import (
             is_simple_app_launch_request, looks_like_action_request,

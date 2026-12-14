@@ -1,6 +1,6 @@
 # VICE supplied UI replacement — feature inventory
 
-Status: implementation inventory; not a claim that the replacement is integrated.
+Status: source-checked implementation inventory for the approved v10 replacement. This document distinguishes wired services from intentional placeholders and remaining acceptance work.
 
 ## Non-negotiable replacement boundary
 
@@ -32,12 +32,33 @@ Status: implementation inventory; not a claim that the replacement is integrated
 | Study timer | Start/stop and elapsed timer | Preserve local timer behavior; persist only if the existing product behavior requires it |
 | Orb | Idle/listening/thinking/speaking shader states and audio animation | Supplied orb widget driven by existing VICE audio and speech signals; never open a second capture stream |
 
-## ZIP demo components that must not become production authorities
+## Supplied UI module integration status — source checked 15 December 2026
 
-- `vice_backend.py`: demonstration Ollama manager, action broker, vitals monitor and JSON store. Do not use as a replacement for VICE's existing backend.
-- `voice_engine.py`: standalone microphone, wake-word and TTS workers. Do not start a competing microphone/TTS pipeline.
-- `main.py`: supplied demo launcher. Replace its demo bootstrap with the VICE production launcher wiring.
-- `neural_orb.py`: preserve the supplied visual/orb implementation, adapting only its imports/signals as needed.
+The supplied workspace is now the launched PySide6 application window. `launch_vice.py` enters `vice.supplied_ui.main`, which constructs `ViceMainWindow`; the supplied UI is not embedded in a legacy Tk window.
+
+- `vice_backend.py` is now the VICE production adapter, not the ZIP demo's JSON authority. It routes chat/voice requests through the shared broker and reuses the existing Ollama client, SQLite persistence, PolicyBroker, approved executor, reminder store, GFG services and runtime monitors. Remaining gaps are recorded in the reliability checklist (notably broader intent coverage, capability context and global cancellation).
+- `voice_engine.py` is the UI's speech-output adapter over VICE's existing `SpeechController` and `VoiceManager`; it does not own a second microphone or wake-word capture pipeline. The orb consumes the existing voice/audio signals.
+- `main.py` is the supplied Qt bootstrap used by the production launcher; it does not start the old demo JSON chat store.
+- `neural_orb.py` remains the supplied visual implementation, connected to VICE's voice state and audio-level signals.
+
+## Current supplied-page wiring and explicit gaps
+
+| Page / feature | Current source-checked status | Remaining work / boundary |
+|---|---|---|
+| Voice and Chats | Both use the shared `WindowsActionBroker.process_request` path, SQLite conversation history, response-mode routing and existing voice/TTS services. | Complete the remaining intent, streaming/cancellation and physical Windows voice acceptance items in the reliability checklist. |
+| Applications | Uses discovered local app inventory and PolicyBroker-gated launch. | Broaden aliases/window matching and verify launch postconditions; game discovery is still saved-config/manual entry only. |
+| Skills — Browser Automation | Connected to the isolated `BrowserAutomation` and browser workspace service with per-action approvals. | Complete adversarial/SSRF and real Windows browser acceptance. |
+| Skills — Document Generator | Connected to `vice.documents`, approval-gated extraction, source-grounded analysis and PDF/Markdown export. | Complete remaining format, retention and Windows acceptance. |
+| Skills — Codebase Diagnostics / Clipboard Intelligence | Explicitly labelled as not yet connected; not represented as working controls. | Do not claim completion until real services and tests exist. |
+| Connectors | Presentation/future-use surface only; no provider OAuth or account actions are claimed as implemented. | Deferred by user approval; Gmail/Calendar/Drive require separate OAuth/token-vault design and explicit write approvals. |
+| GFG Classes | Connected to the existing scheduler, browser companion, wake-task, loopback/ASR, notes and export services. | Real Task Scheduler registration, scheduled launch, sleep/wake, class join and audio acceptance still require the target Windows laptop. |
+| Reminders | Uses the shared reminder persistence and scheduling helpers. | Complete recurring reminder, delivery, restart and sleep/resume parity. |
+| Profile / Personalization / Settings | Profile/config and theme settings are persisted; settings surface exposes runtime/privacy/notification controls. | Complete the typed settings schema/migration and inventory every legacy setting. |
+| Tools / Workflows | Workflow CRUD, enable/disable, scheduling and activity history are wired to the local workflow service. | Task/session history and background execution/cancellation parity remain in the reliability checklist. |
+| Right rail / Diagnostics | Model, vitals, network, wake-word and emergency-stop status are connected to local services. | Some hardware sampling and diagnostics still need worker-thread and physical-device acceptance. |
+| Games / Work split-screen | Custom game entry/launch and saved game records exist. | Discovery is not a Steam/Epic/EA scanner; work split-screen remains a clearly reported unsupported broker action. |
+
+The ZIP demo modules are not independent production authorities. Any remaining placeholder must stay visibly labelled or disabled; do not describe it as functional merely because its UI control exists.
 
 ## Existing VICE backend capability-parity audit
 

@@ -48,9 +48,48 @@ _ACTION_LEAD = re.compile(
 
 
 def normalize_action_verb(request: str) -> str:
-    """Correct only a near-match command verb at the start of a likely action."""
+    """Normalize bounded English/Hinglish command phrasing without guessing targets."""
     text = str(request or "").strip()
     text = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", text, flags=re.I).strip()
+    text = re.sub(r"^[,:\s]+|[,:\s]+$", "", text)
+
+    text = re.sub(
+        r"^(?:(?:bro|yo|okay|ok|hey|bhai|yaar|zara|please|pls|just)\b[\s,]*)+",
+        "", text, flags=re.I,
+    ).strip()
+
+    trailing = re.compile(
+        r"(?:\s+(?:now|quickly|please|pls|na|yaar|bro|bhai|zara|fast))+$",
+        re.I,
+    )
+    candidate = trailing.sub("", text).strip()
+    hinglish_patterns = (
+        (re.compile(r"^(?P<target>.+?)\s+(?:kholo|khol|chalao|chala|start\s+karo|open\s+karo)$", re.I), "open"),
+        (re.compile(r"^(?:kholo|khol|chalao|chala)\s+(?P<target>.+)$", re.I), "open"),
+        (re.compile(r"^(?P<target>.+?)\s+(?:ko\s+)?(?:band\s+kar\s+do|band\s+karo|band\s+krdo|band\s+kr\s+do|close\s+karo)$", re.I), "close"),
+        (re.compile(r"^(?:band\s+kar\s+do|band\s+karo|band\s+krdo|close\s+karo)\s+(?P<target>.+)$", re.I), "close"),
+        (re.compile(r"^(?P<target>.+?)\s+chhota\s+karo$", re.I), "minimize"),
+        (re.compile(r"^(?P<target>.+?)\s+bada\s+karo$", re.I), "maximize"),
+        (re.compile(r"^(?P<target>.+?)\s+wapas\s+lao$", re.I), "restore"),
+        (re.compile(r"^(?P<target>.+?)\s+par\s+jao$", re.I), "activate"),
+    )
+    if candidate != text and (
+        _ACTION_LEAD.match(candidate)
+        or any(pattern.fullmatch(candidate) for pattern, _verb in hinglish_patterns)
+    ):
+        text = candidate
+
+    for pattern, verb in hinglish_patterns:
+        match = pattern.fullmatch(text)
+        if match:
+            text = f"{verb} {match.group('target').strip()}"
+            break
+
+    text = re.sub(r"^minimise\b", "minimize", text, flags=re.I)
+    text = re.sub(r"^maximise\b", "maximize", text, flags=re.I)
+    if _ACTION_LEAD.match(text):
+        text = trailing.sub("", text).strip()
+
     match = _ACTION_PREFIX.match(text)
     if not match:
         return text
@@ -86,7 +125,8 @@ def looks_like_action_request(request: str) -> bool:
 
 
 _DIRECT_APP_LAUNCH = __import__("re").compile(
-    r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u))\s+)*"
+    r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u)|"
+    r"i want to|i need to|i want you to|i need you to|help me)\s+)*"
     r"(?:open|launch|start)\s+(.+?)\s*[.!?]*\s*$",
     __import__("re").I,
 )
@@ -129,7 +169,17 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
     if target is None:
         return None
 
-    lowered = re.sub(r"\s+", " ", target.casefold()).strip()
+    names = [
+        name for name in (str(value).strip() for value in (available_app_names or []))
+        if name and not _UNSAFE_APP_LABEL_PATTERN.search(name)
+    ]
+    raw_target = re.sub(r"\s+", " ", target.casefold()).strip()
+    exact = [name for name in names if name.casefold() == raw_target]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        return None
+
     aliases = {
         "the thing where deleted files go": "recycle bin",
         "thing where deleted files go": "recycle bin",
@@ -139,18 +189,23 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         "my downloads": "downloads",
         "download folder": "downloads",
         "windows setting": "windows settings",
+        "vs code": "visual studio code",
+        "vscode": "visual studio code",
+        "code": "visual studio code",
+        "calc": "calculator",
+        "cmd": "command prompt",
+        "files": "file explorer",
+        "explorer": "file explorer",
     }
-    target = aliases.get(lowered, target)
+    target = aliases.get(raw_target, target)
     target = re.sub(r"^(?:the|my|a|an)\s+", "", str(target), flags=re.I).strip()
     target = re.sub(
         r"\s+(?:app|application|program|browser|desktop|launcher|software)$",
         "", target, flags=re.I
     ).strip()
     target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
-    names = [
-        name for name in (str(value).strip() for value in (available_app_names or []))
-        if name and not _UNSAFE_APP_LABEL_PATTERN.search(name)
-    ]
+    lowered = re.sub(r"\s+", " ", target.casefold()).strip()
+    target = aliases.get(lowered, target)
     exact = [name for name in names if name.casefold() == target.casefold()]
     if len(exact) == 1:
         return exact[0]
@@ -209,7 +264,7 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
             ]
             phrase_score = SequenceMatcher(None, target_compact, name_compact).ratio()
             score = max([phrase_score, *token_scores], default=0.0)
-        if score >= 0.88:
+        if score >= 0.84:
             scored.append((score, name))
     scored.sort(reverse=True)
     if not scored:
