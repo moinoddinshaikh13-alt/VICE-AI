@@ -289,9 +289,25 @@ class WindowsActionBroker:
 
     def emergency_stop(self):
         self._policy.stop()
+        try:
+            # GFG attendance runs in a separate Windows scheduled process.
+            # Revoke its persisted consent so a scheduled runner cannot join
+            # after the desktop Emergency Stop has been activated.
+            save_config_updates({
+                "gfg_auto_join_enabled": False,
+                "gfg_class_audio_permitted": False,
+                "gfg_class_audio_opted_in": False,
+            })
+            return "Emergency Stop active. GFG unattended attendance and lecture-audio consent were disabled; re-enable them explicitly when ready."
+        except Exception as exc:
+            return (
+                "Emergency Stop active for foreground VICE actions, but the GFG "
+                f"scheduled-runner stop flag could not be persisted: {type(exc).__name__}."
+            )
 
     def resume(self):
         self._policy.resume()
+        return "VICE actions resumed. GFG unattended attendance and audio remain disabled until explicitly re-enabled."
 
     def discover_apps(self):
         inventory = discover_applications()
