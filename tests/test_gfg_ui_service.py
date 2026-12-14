@@ -1,7 +1,22 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from vice.supplied_ui.gfg_ui_service import GFGService
+from vice.supplied_ui.gfg_ui_service import GFGService, GFGTaskWorker
+
+
+class GFGTaskWorkerShutdownTests(unittest.TestCase):
+    def test_stop_cancels_active_browser_without_disabling_saved_schedule_consent(self):
+        worker = GFGTaskWorker()
+        browser = Mock()
+        service = Mock()
+        service.browser = browser
+        worker._service = service
+
+        worker.stop()
+
+        self.assertTrue(worker._stopping.is_set())
+        browser.cancel.assert_called_once_with()
+        service.save_config_updates.assert_not_called()
 
 
 class GFGServiceSessionVerificationTests(unittest.TestCase):

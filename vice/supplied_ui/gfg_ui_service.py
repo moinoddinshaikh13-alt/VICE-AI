@@ -302,5 +302,15 @@ class GFGTaskWorker(QThread):
                 self._service = None
 
     def stop(self):
+        """Stop queue intake and cancel an in-flight browser operation safely."""
         self._stopping.set()
+        service = self._service
+        browser = getattr(service, "browser", None) if service is not None else None
+        if browser is not None:
+            try:
+                # BrowserAutomation.cancel() is the cross-thread cancellation
+                # hook; service.shutdown() still owns final browser cleanup.
+                browser.cancel()
+            except Exception:
+                pass
         self._queue.put(None)

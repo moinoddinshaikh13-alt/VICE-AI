@@ -3819,57 +3819,65 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.information(self, "Reminder unchanged", "Only a pending reminder can be cancelled.")
 
 
-    def closeEvent(self, event):
-        # Stop foreground approvals on exit without revoking the user's
-        # separately opted-in scheduled GFG attendance configuration.
-        self.broker.shutdown()
-        self.mic_analyzer.stop()
-        for worker_name in ("speech_worker", "chat_speech_worker"):
-            worker = getattr(self, worker_name, None)
-            if worker is not None:
-                self._stop_capture_worker(worker, timeout_ms=5000)
-                if not worker.isRunning():
-                    setattr(self, worker_name, None)
-
-        wake_worker = getattr(self, "wake_worker", None)
-        if wake_worker is not None:
-            try:
-                wake_worker.stop()
-                if wake_worker.wait(5000):
-                    self.wake_worker = None
-            except RuntimeError:
-                self.wake_worker = None
-
+    def _stop_and_wait_for_worker(self, worker, label: str, timeout_ms: int = 5000) -> bool:
+        """Stop a QThread and refuse window destruction until it has actually exited."""
+        if worker is None:
+            return True
         try:
-            self.tts.shutdown()
-        except Exception:
-            pass
+            if not worker.isRunning():
+                return True
+            self.statusBar().showMessage(f"Stopping {label}...", 10000)
+            stop = getattr(worker, "stop", None)
+            if callable(stop):
+                stop()
+            if not worker.wait(int(timeout_ms)):
+                self.statusBar().showMessage(
+                    f"{label} is still running. VICE remains open; wait for it to stop, then close again.",
+                    15000,
+                )
+                return False
+            return True
+        except RuntimeError:
+            # Qt wrapper already deleted: there is no live thread left to join.
+            return True
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Could not safely stop {label}: {type(exc).__name__}: {exc}",
+                15000,
+            )
+            return False
 
-        for worker_name in ("browser_worker", "document_worker"):
-            worker = getattr(self, worker_name, None)
-            if worker is not None and worker.isRunning():
-                try:
-                    worker.stop()
-                    if not worker.wait(10000):
-                        QMessageBox.warning(
-                            self, "VICE is still shutting down",
-                            f"The {worker_name.replace('_', ' ')} is finishing its current bounded operation. Close VICE again after it completes.",
-                        )
-                        event.ignore()
-                        return
-                except Exception:
-                    pass
+    def closeEvent(self, event):
+        # Cancel model streaming first, then invalidate pending action proposals.
+        # Never destroy this window while a QThread still references its signals.
+        self._stop_generation()
+        self._request_generation += 1
+        self.broker.shutdown()
+        if not self._stop_and_wait_for_worker(self.active_inference, "model inference", 10000):
+            event.ignore()
+            return
+        self.active_inference = None
+        self._active_generation_cancel = None
+        self._active_stream_label = None
 
-        gfg_worker = getattr(self, "gfg_worker", None)
-        if gfg_worker is not None and gfg_worker.isRunning():
-            try:
-                gfg_worker.stop()
-                gfg_worker.wait(5000)
-            except Exception:
-                pass
+        self.mic_analyzer.stop()
+        for attr, label in (
+            ("speech_worker", "voice capture"),
+            ("chat_speech_worker", "chat speech capture"),
+            ("wake_worker", "wake-word listener"),
+            ("browser_worker", "browser automation"),
+            ("document_worker", "document processing"),
+            ("gfg_worker", "GeeksforGeeks class worker"),
+        ):
+            worker = getattr(self, attr, None)
+            timeout = 10000 if attr == "gfg_worker" else 5000
+            if not self._stop_and_wait_for_worker(worker, label, timeout):
+                event.ignore()
+                return
+            setattr(self, attr, None)
 
+        self.tts.shutdown()
         reminder_timer = getattr(self, "reminder_timer", None)
         if reminder_timer is not None:
             reminder_timer.stop()
         super().closeEvent(event)
-

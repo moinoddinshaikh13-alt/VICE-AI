@@ -98,13 +98,18 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.wake_worker.wait(4000)', stop)
         self.assertIn('self.broker.emergency_stop()', stop)
 
-    def test_shutdown_cleans_up_both_capture_workers_before_tts_and_exit(self):
+    def test_shutdown_cancels_and_joins_inference_and_all_background_workers(self):
         close = self.source.split('    def closeEvent(self, event):', 1)[1]
-        self.assertIn('("speech_worker", "chat_speech_worker")', close)
-        self.assertIn('self._stop_capture_worker(worker, timeout_ms=5000)', close)
-        self.assertIn('wake_worker.wait(5000)', close)
-        self.assertIn('self.tts.shutdown()', close)
+        self.assertIn('self._stop_generation()', close)
+        self.assertIn('self._request_generation += 1', close)
         self.assertIn('self.broker.shutdown()', close)
+        self.assertIn('self._stop_and_wait_for_worker(self.active_inference', close)
+        self.assertIn('("speech_worker", "voice capture")', close)
+        self.assertIn('("chat_speech_worker", "chat speech capture")', close)
+        self.assertIn('("gfg_worker", "GeeksforGeeks class worker")', close)
+        self.assertIn('if not worker.wait(int(timeout_ms))', self.source)
+        self.assertIn('event.ignore()', close)
+        self.assertIn('self.tts.shutdown()', close)
 
     def test_emergency_stop_updates_gfg_consent_controls(self):
         source = self.source
