@@ -119,6 +119,7 @@ def confirmation_reason(operation: str) -> str:
         "browser_read_page": "This retrieves readable text from an external public webpage.",
         "system_volume": "This changes the Windows master audio output level.",
         "system_brightness": "This changes the primary display brightness.",
+        "media_key": "This sends a Windows media key that can change playback or audio output.",
         "window_action": "This changes the state or focus of an exact desktop window.",
         "desktop_type_text": "This types text into the currently identified application window.",
         "desktop_hotkey": "This sends a keyboard shortcut to the currently identified application window.",
