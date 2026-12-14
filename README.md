@@ -2,7 +2,7 @@
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, GFG scheduled-class workflows, reminders, an optional Android companion and local data/security foundations. This v10 UI work is on `feature/vice-v10-ui-rebuild` (PR #24, draft). The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, GFG scheduled-class workflows, reminders, an optional Android companion and local data/security foundations. The supplied replacement UI is the default interface on `vice-v1-latest-ui-upload`; the legacy interfaces remain available for diagnostics. The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
@@ -19,13 +19,13 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Windows quick start
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
-2. Install a supported Python version from 3.11 through 3.14 and enable the Python launcher (`py`). The v10 PySide6 desktop runtime does not require Tcl/Tk.
+2. Install a supported Python version from 3.11 through 3.14 and enable the Python launcher (`py`). The supplied PySide6 desktop runtime does not require Tcl/Tk.
 3. Install Ollama and ensure it is running. Pull the model configured in `config.json` when prompted, or run `setup_model.bat` later.
 4. Double-click `install_and_run.bat`. It prepares/reuses the shared Python environment, installs the PySide6 desktop requirements, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and starts the supplied VICE workspace.
 
 **Shared dependency environment:** When VICE is stored in a parent folder containing both `VICE-Current` and `Old-Releases`, versioned Python environments are stored inside that parent at `Shared-Dependencies\\python-environments`. Current and older release folders automatically find and reuse this same cache. Each release gets a small `.venv` directory junction pointing to the matching shared environment. When the Python interpreter and runtime dependency manifests are unchanged, later releases reuse the existing environment instead of downloading all core packages again. A dependency change or Python-version change creates a separate environment; previous environments are retained so older VICE folders keep working. For installations outside this folder layout, VICE continues to use `%LOCALAPPDATA%\ViceAI\\python-environments`. Existing real per-folder `.venv` installations are preserved. Optional features such as offline voice or browser support may still require their own setup scripts.
 
-The launcher validates the selected Python version and the PySide6 v10 import before starting the application. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
+The installer validates the supplied UI and its VICE backend adapters before starting `launch_vice.py`. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
 - Run `setup_voice_model.bat` after installing VICE. It installs Faster-Whisper and the optional Core Audio/Sherpa-ONNX packages, prepares the local Sherpa keyword model and pinned Silero VAD model, and downloads the small English Vosk model only as a wake-word compatibility fallback. To opt into Qwen3-ASR and Parakeet, run `setup_asr_models.bat`; their models and Qwen's isolated Python 3.12 environment are cached under `%LOCALAPPDATA%\ViceAI` and are not redownloaded for each VICE source update.
@@ -416,7 +416,7 @@ The desktop command `/audit [1-200]` now displays recent persistent action-audit
 
 ### 0.75.0-dev — automated platform validation
 
-The `.github/workflows/validation.yml` workflow is prepared to run Linux and Windows Python regression tests, real SQLCipher migration/key-rotation checks, Windows DPAPI/ACL checks, dependency locking plus pip-audit/SBOM generation, an Android debug APK build and unit tests, then a clean Windows installer smoke test and gated package creation. It has not yet executed because this workspace is not connected to a GitHub repository. The local Python suite reports 263 passed, 0 failed and 9 skipped; seven skips require the real SQLCipher driver and two require Windows APIs. The pure Kotlin signing helper compiled separately and passed the shared Python HMAC vector. This source snapshot is still not an install-ready test release.
+The `.github/workflows/validation.yml` workflow runs Linux and Windows Python regression tests, SQLCipher/DPAPI/ACL checks, dependency audits/SBOM generation and a clean Windows installer smoke test. Android APK compilation is intentionally deferred and is not a dependency of the Windows package. The local Python suite reports 263 passed, 0 failed and 9 skipped; seven skips require the real SQLCipher driver and two require Windows APIs. The pure Kotlin signing helper compiled separately and passed the shared Python HMAC vector. This source snapshot is still not an install-ready test release.
 
 
 ### 0.76.0-dev — Android protocol correction and release packaging groundwork
@@ -424,7 +424,7 @@ The `.github/workflows/validation.yml` workflow is prepared to run Linux and Win
 - Fixed a critical PC-to-phone shared-file download authentication mismatch. Android now uses actual newline-delimited HMAC canonical messages matching the Python companion.
 - Centralized Android HMAC signing for chat, ping and downloads; added JVM unit tests plus a fixed cross-language test vector.
 - Added crash-recoverable SQLCipher master-key rotation using a staged encrypted copy and a DPAPI-protected recovery journal. `/rotatekey` is available only when database encryption is enabled. Do not use it until the real SQLCipher/Windows CI tests pass.
-- Added a clean release packager that excludes runtime config, databases, keys, certificates, logs, browser state, caches and local model files. It can include a CI-built Android debug APK and generates a SHA-256 manifest/checksum.
+- Added a clean release packager that excludes runtime config, databases, keys, certificates, logs, browser state, caches and local model files. It can optionally include a separately built Android debug APK later and generates a SHA-256 manifest/checksum.
 - The Windows installer now creates `config.json` from `config.example.json` only when no existing config is present. CI can exercise the installer without launching VICE or downloading an Ollama model.
 - Fixed test dependency installation and the CI `uv lock` invocation. Full remote CI and dependency audit remain unrun.
 
