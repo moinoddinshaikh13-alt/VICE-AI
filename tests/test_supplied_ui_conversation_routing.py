@@ -151,6 +151,44 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("Notepad", reply)
         self.assertEqual(note, "APP_LAUNCH:Notepad")
 
+    def test_voice_settings_are_handled_by_the_shared_chat_voice_router(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with (
+            patch("vice.voice_manager.parse_voice_command", return_value={"action": "rate", "rate": 190}),
+            patch("vice.supplied_ui.vice_backend.load_config", return_value={"voice_rate": 175}),
+            patch("vice.supplied_ui.vice_backend.save_config_updates") as save,
+        ):
+            reply, note = broker.process_request(
+                "set speaking speed to 190", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        save.assert_called_once_with({"voice_rate": 190})
+        self.assertEqual(note, "VOICE_SETTINGS_CHANGED")
+        self.assertIn("190", reply)
+
+    def test_voice_response_mode_command_is_returned_for_ui_application(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.voice_manager.parse_voice_command", return_value={"action": "response_mode", "mode": "quick"}):
+            reply, note = broker.process_request(
+                "switch to quick mode", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(note, "VOICE_MODE:quick")
+        self.assertIn("Quick", reply)
+
+    def test_open_settings_voice_command_is_routed_to_the_ui(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.voice_manager.parse_voice_command", return_value={"action": "open_settings"}):
+            reply, note = broker.process_request(
+                "VICE, open settings", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(note, "OPEN_SETTINGS")
+        self.assertIn("Settings", reply)
+
     def test_response_uses_shared_context_and_adaptive_model_selection(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
