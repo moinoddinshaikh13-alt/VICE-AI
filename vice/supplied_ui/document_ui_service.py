@@ -333,5 +333,6 @@ class DocumentTaskWorker(QThread):
             self._service = None
 
     def stop(self):
+        self._emergency_stop_requested.set()
         self._stopping = True
         self._queue.put(None)
