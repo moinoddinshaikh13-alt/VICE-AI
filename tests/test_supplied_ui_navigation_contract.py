@@ -94,6 +94,14 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.tts.shutdown()', close)
         self.assertIn('self.broker.emergency_stop()', close)
 
+    def test_gfg_ui_exposes_runner_generated_markdown_and_pdf_exports(self):
+        self.assertIn('def _gfg_exports_directory():', self.source)
+        self.assertIn('return root / "GFG Notes"', self.source)
+        self.assertIn('folder.glob("*.md")', self.source)
+        self.assertIn('markdown.with_suffix(".pdf")', self.source)
+        self.assertIn('def _open_selected_gfg_export(self):', self.source)
+        self.assertIn('self._refresh_gfg_exports()', self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
