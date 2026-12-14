@@ -2981,9 +2981,33 @@ class ViceMainWindow(QMainWindow):
         worker = FunctionWorker(key, callback, self)
         worker.completed.connect(self._on_background_completed)
         worker.failed.connect(self._on_background_failed)
+        worker.finished.connect(self._on_background_thread_finished)
         self._background_workers[key] = worker
         worker.start()
         return True
+
+    def _on_background_thread_finished(self):
+        worker = self.sender()
+        job_id = getattr(worker, "job_id", "")
+        if self._background_workers.get(job_id) is worker:
+            self._background_workers.pop(job_id, None)
+        if job_id == "models":
+            self._model_discovery_pending = False
+            controls_enabled = not self._model_switch_pending and not (self.active_inference and self.active_inference.isRunning())
+            self.model_combo.setEnabled(controls_enabled)
+            self.model_refresh_btn.setEnabled(controls_enabled)
+            self.think_btn.setEnabled(controls_enabled)
+        elif job_id == "switch_model":
+            if self._model_switch_pending:
+                self._model_switch_pending = False
+                controls_enabled = not self._model_discovery_pending and not (self.active_inference and self.active_inference.isRunning())
+                self.model_combo.setEnabled(controls_enabled)
+                self.model_refresh_btn.setEnabled(controls_enabled)
+                self.think_btn.setEnabled(controls_enabled)
+        elif job_id == "apps":
+            self.apps_rescan_btn.setEnabled(True)
+        elif job_id == "diagnostics":
+            self.diagnostics_run_btn.setEnabled(True)
 
     def _on_background_completed(self, job_id: str, result):
         if job_id == "models":
