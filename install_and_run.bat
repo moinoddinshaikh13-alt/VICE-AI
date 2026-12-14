@@ -91,9 +91,9 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-".venv\Scripts\python.exe" -c "import PySide6; from vice.pyside6_v10 import run_pyside6_v10" >nul 2>nul
+".venv\Scripts\python.exe" -c "import PySide6; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker" >nul 2>nul
 if errorlevel 1 (
-  echo PySide6 startup validation failed. VICE will not silently fall back to the legacy UI.
+  echo Supplied VICE workspace startup validation failed. VICE will not silently fall back to an older UI.
   pause
   exit /b 1
 )
@@ -118,14 +118,14 @@ if not exist "config.json" (
 )
 if "%VICE_INSTALL_ONLY%"=="1" (
   echo VICE dependencies and first-run configuration are ready.
-  echo PySide6 v10 import check passed.
+  echo Supplied VICE workspace import check passed.
   echo Installer smoke-test mode requested; the app and model setup were not launched.
   endlocal
   exit /b 0
 )
 ".venv\Scripts\python.exe" setup_model.py
 if errorlevel 1 echo Model setup did not complete. You can retry it later with setup_model.bat.
-".venv\Scripts\python.exe" main.py --pyside6
+".venv\Scripts\python.exe" -m vice.supplied_ui.main
 if errorlevel 1 pause
 endlocal
 exit /b 0
