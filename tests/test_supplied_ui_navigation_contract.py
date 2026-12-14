@@ -114,19 +114,19 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("self.gfg_audio_chk.setChecked(False)", source)
 
     def test_emergency_stop_invalidates_active_chat_and_voice_results(self):
-        source = self.read("vice/supplied_ui/main_window.py")
+        source = self.source
         self.assertIn("self._request_generation += 1", source)
         self.assertIn("request_generation == self._request_generation", source)
         self.assertIn("This request was cancelled by Emergency Stop. No action was taken.", source)
 
     def test_emergency_stop_covers_document_and_gfg_workers(self):
-        source = self.read("vice/supplied_ui/main_window.py")
+        source = self.source
         self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
         self.assertIn("worker.emergency_stop()", source)
         self.assertIn("worker.resume_actions()", source)
 
     def test_reminders_page_has_a_foreground_due_delivery_loop(self):
-        source = self.read("vice/supplied_ui/main_window.py")
+        source = self.source
         self.assertIn("self.reminder_timer.timeout.connect(self._poll_due_reminders)", source)
         self.assertIn("self.reminder_timer.start(10000)", source)
         self.assertIn("for item in due_reminders():", source)
