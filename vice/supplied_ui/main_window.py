@@ -531,6 +531,7 @@ class ViceMainWindow(QMainWindow):
         self.sidebar_collapsed = False
         self.chats_expanded = False
         self.think_mode = False
+        self.response_mode = "auto"
         self.chats: List[Dict] = load_chats()
         if not self.chats:
             new_id = create_chat()
@@ -2908,6 +2909,7 @@ class ViceMainWindow(QMainWindow):
 
     def _toggle_think(self):
         self.think_mode = self.think_btn.isChecked()
+        self.response_mode = "think" if self.think_mode else "auto"
         target = "qwen3:4b" if self.think_mode else "qwen3:4b-instruct-2507-q4_K_M"
         idx = self.model_combo.findText(target)
         if idx >= 0:
@@ -2988,7 +2990,7 @@ class ViceMainWindow(QMainWindow):
                 self.ollama,
                 chat_obj["messages"],
                 conversation_id=chat_obj["id"],
-                mode="think" if self.think_mode else "auto",
+                mode=self.response_mode,
                 on_chunk=on_chunk,
                 cancel_event=cancel_event,
             )
@@ -3124,7 +3126,36 @@ class ViceMainWindow(QMainWindow):
         m, s = divmod(self.study_seconds, 60)
         self.study_timer_lbl.setText(f"{m:02d}:{s:02d}")
 
+    def _apply_voice_command_note(self, action_note: str):
+        note = str(action_note or "")
+        if note == "OPEN_SETTINGS":
+            self._navigate("settings")
+        elif note.startswith("VOICE_MODE:"):
+            mode = note.split(":", 1)[1].strip().lower()
+            if mode in {"quick", "auto", "think"}:
+                self.response_mode = mode
+                self.think_mode = mode == "think"
+                self.think_btn.setChecked(self.think_mode)
+                if mode == "think":
+                    target = "qwen3:4b"
+                elif mode == "quick":
+                    target = str(load_config().get("fast_model", self.ollama.active_model))
+                else:
+                    target = "qwen3:4b-instruct-2507-q4_K_M"
+                index = self.model_combo.findText(target)
+                if index >= 0:
+                    self.model_combo.setCurrentIndex(index)
+        elif note == "VOICE_SETTINGS_CHANGED":
+            try:
+                self.tts.reload_from_config()
+            except Exception as exc:
+                self.statusBar().showMessage(
+                    f"Voice preference saved, but the speech engine could not reload: {type(exc).__name__}: {exc}",
+                    8000,
+                )
+
     def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+        self._apply_voice_command_note(action_note)
         if self._active_stream_label is not None:
             self._active_stream_label.setText(reply)
             self._active_stream_label = None
@@ -3310,7 +3341,7 @@ class ViceMainWindow(QMainWindow):
                 self.ollama,
                 c["messages"],
                 conversation_id=c["id"],
-                mode="think" if self.think_mode else "auto",
+                mode=self.response_mode,
                 on_chunk=on_chunk,
                 cancel_event=cancel_event,
             )
@@ -3345,6 +3376,7 @@ class ViceMainWindow(QMainWindow):
         self._on_voice_done(prompt, reply, action_note, chat_obj)
 
     def _on_chat_reply(self, chat_obj: Dict, reply: str, action_note: str = ""):
+        self._apply_voice_command_note(action_note)
         self._active_stream_label = None
         append_chat_message(chat_obj["id"], "assistant", reply)
         chat_obj["messages"].append({"role": "assistant", "content": reply})
