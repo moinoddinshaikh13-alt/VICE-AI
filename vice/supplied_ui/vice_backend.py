@@ -19,6 +19,8 @@ from vice.system_monitor import SystemMonitor
 from vice.automation import add_reminder, list_reminders, cancel_reminder, update_reminder, delete_reminder
 from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
 from vice.gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
+from vice.conversation_context import build_conversation_context
+from vice.model_router import select_model_for_request, should_use_think
 from vice.workflow_store import (
     list_workflows, get_workflow, list_workflow_definitions,
     create_workflow_definition, set_workflow_schedule,
@@ -142,6 +144,8 @@ class OllamaManager:
         self.config = load_config()
         self.active_model = str(self.config["model"])
         self._client = self._make_client()
+        self._summary_cache = {}
+        self.last_response_model = self.active_model
 
     def _make_client(self):
         return OllamaClient(
@@ -169,7 +173,7 @@ class OllamaManager:
         except Exception as exc:
             return False, f"Model selection failed: {type(exc).__name__}: {exc}"
 
-    def chat(self, messages, think: bool = False):
+    def _system_prompt(self):
         self.config = load_config()
         prompt = str(self.config.get("system_prompt", ""))
         preferences = self.config.get("vice_ui_personalization", {}) or {}
@@ -181,7 +185,64 @@ class OllamaManager:
         instructions = str(preferences.get("instructions", "")).strip()
         if instructions:
             prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
-        return self._client.chat(list(messages), prompt, think=bool(think))
+        return prompt
+
+    def respond(self, messages, *, request, conversation_id, mode="auto"):
+        """Generate a response using VICE's shared bounded context and model router.
+
+        The caller owns transcript persistence. This method is intentionally
+        side-effect-free with respect to chat history so chat and voice cannot
+        append duplicate turns.
+        """
+        self.config = load_config()
+        history = build_conversation_context(
+            list(messages),
+            client=self._client,
+            cache=self._summary_cache,
+            conversation_id=conversation_id,
+            max_chars=self.config.get("conversation_context_chars", 24000),
+            max_messages=24,
+            load_summary=database.get_conversation_summary,
+            save_summary=lambda chat_id, entry: database.save_conversation_summary(
+                chat_id,
+                summary=entry["summary"],
+                covered_count=entry["covered_count"],
+                prefix_digest=entry["prefix_digest"],
+                user_edited=entry.get("user_edited", False),
+            ),
+            delete_summary=database.delete_conversation_summary,
+        )
+        selected = select_model_for_request(
+            str(request or ""), self.config, self._client, mode=mode
+        )
+        client = self._client
+        if selected != self._client.model:
+            client = OllamaClient(
+                self.config["ollama_base_url"],
+                selected,
+                self.config.get("request_timeout_seconds", 180),
+            )
+        self.last_response_model = selected
+        return client.chat(
+            history,
+            self._system_prompt(),
+            think=should_use_think(str(request or ""), mode),
+        )
+
+    def chat(self, messages, think: bool = False):
+        """Backward-compatible entry point for callers without request metadata."""
+        request = next(
+            (str(item.get("content", "")) for item in reversed(list(messages or []))
+             if isinstance(item, dict) and item.get("role") == "user"),
+            "",
+        )
+        mode = "think" if think else "auto"
+        return self.respond(
+            messages,
+            request=request,
+            conversation_id=None,
+            mode=mode,
+        )
 
     def unload_model(self):
         return self._client.unload_model(self.active_model)
