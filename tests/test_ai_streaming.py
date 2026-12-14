@@ -72,7 +72,6 @@ class StreamingChatTests(unittest.TestCase):
         args = manager._client.chat_stream.call_args.args
         kwargs = manager._client.chat_stream.call_args.kwargs
         self.assertTrue(callable(args[2]))
-        args[2]("streamed")
         self.assertEqual(chunks, ["streamed"])
         self.assertIs(kwargs["cancel_event"], cancel_event)
         self.assertIsNone(manager._active_response)
