@@ -123,6 +123,7 @@ class BrowserWorkspaceService:
 
     def emergency_stop(self):
         self.policy.stop()
+        self._pending.clear()
         if self.browser is not None:
             self.browser.cancel()
         return {"message": "Browser actions stopped by VICE Emergency Stop."}
