@@ -1,10 +1,11 @@
 import datetime
 import uuid
 import json
+import os
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, QDateTime
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, QDateTime, QUrl
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -1389,6 +1390,26 @@ class ViceMainWindow(QMainWindow):
         self.gfg_notes.textChanged.connect(self._save_gfg_notes)
         lay.addWidget(self.gfg_notes)
 
+        # Automated lecture notes/PDFs are written by vice.gfg_runner to the
+        # same per-user folder whether VICE is open or running from WakeToRun.
+        export_header = QHBoxLayout()
+        export_header.addWidget(QLabel("Generated Lecture Notes"))
+        export_header.addStretch()
+        self.gfg_exports_refresh = QPushButton("Refresh")
+        self.gfg_exports_open_folder = QPushButton("Open notes folder")
+        self.gfg_exports_open_pdf = QPushButton("Open selected PDF")
+        export_header.addWidget(self.gfg_exports_refresh)
+        export_header.addWidget(self.gfg_exports_open_folder)
+        export_header.addWidget(self.gfg_exports_open_pdf)
+        lay.addLayout(export_header)
+        self.gfg_exports_list = QListWidget()
+        self.gfg_exports_list.setMaximumHeight(170)
+        self.gfg_exports_list.itemDoubleClicked.connect(lambda _item: self._open_selected_gfg_export())
+        lay.addWidget(self.gfg_exports_list)
+
+        self.gfg_exports_refresh.clicked.connect(self._refresh_gfg_exports)
+        self.gfg_exports_open_folder.clicked.connect(self._open_gfg_exports_folder)
+        self.gfg_exports_open_pdf.clicked.connect(self._open_selected_gfg_export)
         self.gfg_schedule_btn.clicked.connect(self._schedule_gfg_from_ui)
         self.gfg_refresh_btn.clicked.connect(self._refresh_gfg_schedules)
         self.gfg_cancel_btn.clicked.connect(self._cancel_gfg_from_ui)
@@ -1405,6 +1426,61 @@ class ViceMainWindow(QMainWindow):
         page.setWidget(content)
         self._register_page("gfg", page)
         return page
+
+    @staticmethod
+    def _gfg_exports_directory():
+        local = os.environ.get("LOCALAPPDATA")
+        root = Path(local) / "ViceAI" if local else Path.home() / ".viceai"
+        return root / "GFG Notes"
+
+    def _refresh_gfg_exports(self):
+        if not hasattr(self, "gfg_exports_list"):
+            return
+        self.gfg_exports_list.clear()
+        folder = self._gfg_exports_directory()
+        try:
+            files = sorted(folder.glob("*.md"), key=lambda item: item.stat().st_mtime, reverse=True)
+        except OSError as exc:
+            self.gfg_status_lbl.setText(f"Could not inspect generated GFG notes: {exc}")
+            return
+        for markdown in files[:100]:
+            pdf = markdown.with_suffix(".pdf")
+            label = f"{markdown.stem} · {'PDF + Markdown' if pdf.is_file() else 'Markdown only'}"
+            row = QListWidgetItem(label)
+            row.setData(Qt.ItemDataRole.UserRole, {
+                "markdown": str(markdown), "pdf": str(pdf) if pdf.is_file() else "",
+            })
+            self.gfg_exports_list.addItem(row)
+        if not files:
+            self.gfg_exports_list.addItem("No generated lecture notes yet. Completed scheduled classes will appear here.")
+        self.gfg_exports_open_pdf.setEnabled(bool(files))
+
+    def _open_gfg_exports_folder(self):
+        folder = self._gfg_exports_directory()
+        if not folder.is_dir():
+            QMessageBox.information(
+                self, "GFG notes folder not created",
+                "No automated lecture notes have been generated yet. The folder is created after a class completes.",
+            )
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+            QMessageBox.warning(self, "Could not open folder", str(folder))
+
+    def _open_selected_gfg_export(self):
+        row = self.gfg_exports_list.currentItem() if hasattr(self, "gfg_exports_list") else None
+        if row is None:
+            QMessageBox.information(self, "Select lecture notes", "Choose a generated lecture note first.")
+            return
+        item = row.data(Qt.ItemDataRole.UserRole)
+        if not isinstance(item, dict):
+            return
+        target = Path(item.get("pdf") or item.get("markdown") or "")
+        if not target.is_file():
+            QMessageBox.warning(self, "Lecture notes unavailable", "The selected exported file no longer exists.")
+            self._refresh_gfg_exports()
+            return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
+            QMessageBox.warning(self, "Could not open lecture notes", str(target))
 
     def _save_gfg_notes(self):
         row = self.gfg_schedule_list.currentItem() if hasattr(self, "gfg_schedule_list") else None
@@ -2109,6 +2185,7 @@ class ViceMainWindow(QMainWindow):
         self.stack.setCurrentIndex(index)
         if key == "gfg":
             self._refresh_gfg_schedules()
+            self._refresh_gfg_exports()
         elif key == "tools":
             self._refresh_tools_data()
         for k, btn in self.nav_buttons.items():
