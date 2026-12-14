@@ -1,3 +1,20 @@
+# Latest authoritative checkpoint — 15 December 2026
+
+> This section supersedes earlier current-state snapshots below. Historical notes are retained for traceability.
+
+- Repository: `moinoddinshaikh13-alt/VICE-AI`
+- Active branch: `vice-v1-latest-ui-upload`
+- Validated HEAD: `40909bf717d464a497b3aab7d02a7dbf1b032f78`
+- Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge)
+- CI run [#277](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047) passed: 341 targeted tests, 1,092 full repository tests, compile/import checks and source package upload.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047/artifacts/16824732371), 959,003 bytes, SHA-256 `a00316909dfaf1489eed6711b83e09f46348287f89a7d23ece7e7954396c4487`, expires 28 December 2026.
+
+Browser and Document workspaces are connected to their existing services and approval boundaries. Browser history, opt-in persistent session storage and explicit profile deletion are exposed. Document analysis handles bounded multi-segment sources, cancellation and extraction coverage warnings. Voice preferences and allowlisted media actions use the shared Chat/Voice route.
+
+System vitals, app inventory, model discovery/switching and diagnostics now run off the GUI thread through background workers and Qt signals. Model operations are serialized, stale worker results are rejected, and window shutdown joins the workers. G21–G24 are **partially** addressed: progress, cooperative cancellation and cache-age/latency telemetry remain incomplete for some workers.
+
+Still open: full global cancellation unification, microphone ownership, UI/backend feature parity, full worker-thread audit, browser SSRF/DNS review, prompt-injection acceptance, data-retention inventory, GFG target-Windows acceptance, and release/document archive reconciliation. Connectors remain deferred; Android APK work is out of scope.
+ 
 # Current authoritative state — 15 December 2026
 
 > This checkpoint supersedes older branch/version descriptions below. Historical notes are retained for traceability, but the active source of truth is the approved v10 UI branch listed here.
