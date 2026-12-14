@@ -137,6 +137,14 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             worker.submit("bad", "__class__")
 
+    def test_document_worker_stop_signals_active_model_cancellation(self):
+        from vice.supplied_ui.document_ui_service import DocumentTaskWorker
+        worker = DocumentTaskWorker()
+        worker.stop()
+        self.assertTrue(worker._emergency_stop_requested.is_set())
+        with self.assertRaises(RuntimeError):
+            worker.submit("late", "analyze", prompt="Summarize")
+
     def test_markdown_export_is_real_and_never_overwrites(self):
         self.service.source_path = self.source
         self.service.answer = "Summary [Line 1]."
