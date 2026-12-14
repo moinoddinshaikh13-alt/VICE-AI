@@ -1460,6 +1460,12 @@ class ViceMainWindow(QMainWindow):
         return page
 
     def _submit_browser(self, operation, **kwargs):
+        if operation.startswith("propose_") and self._browser_proposal:
+            previous = self._browser_proposal
+            self._browser_proposal = None
+            self.browser_approve_btn.setEnabled(False)
+            self.browser_reject_btn.setEnabled(False)
+            self._submit_browser("reject", action_id=previous["action_id"])
         self._browser_request_counter += 1
         request_id = f"browser-{self._browser_request_counter}"
         self._browser_requests[request_id] = operation
@@ -1557,8 +1563,16 @@ class ViceMainWindow(QMainWindow):
             self.browser_approve_btn.setEnabled(False)
             self.browser_reject_btn.setEnabled(False)
             status = result.get("status", {})
+            action_result = result.get("result", {})
+            summary = (
+                action_result.get("message")
+                or action_result.get("allowed_domain")
+                or action_result.get("url")
+                or str(action_result)
+            )
+            location = status.get("url") or ("session open" if status.get("open") else "session closed")
             self.browser_status_lbl.setText(
-                f"Action completed: {result.get('operation')} · {status.get('url') or status.get('open')}"
+                f"Completed {result.get('operation')}: {summary} · Browser {location}"
             )
             if result.get("operation") == "browser_close":
                 self.browser_elements_list.clear()
@@ -1600,6 +1614,11 @@ class ViceMainWindow(QMainWindow):
             "Supported documents (*.pdf *.docx *.xlsx *.txt *.md *.csv *.json *.log *.py *.html *.htm *.xml *.yaml *.yml);;All files (*.*)",
         )
         if path:
+            if self._document_proposal:
+                self._submit_document("reject_read", action_id=self._document_proposal["action_id"])
+                self._document_proposal = None
+            self.document_approve_btn.setEnabled(False)
+            self.document_reject_btn.setEnabled(False)
             self.document_path_input.setText(path)
             self.document_extract_btn.setEnabled(True)
             self.document_status_lbl.setText("Selected. VICE will request a policy-checked read before extracting content.")
@@ -1622,6 +1641,7 @@ class ViceMainWindow(QMainWindow):
     def _propose_document_read(self):
         path = self.document_path_input.text().strip()
         if path:
+            self.document_extract_btn.setEnabled(False)
             self.document_status_lbl.setText("Preparing a one-use document-read approval...")
             self._submit_document("propose_read", path=path)
 
@@ -1682,6 +1702,7 @@ class ViceMainWindow(QMainWindow):
     def _on_document_completed(self, request_id, result):
         operation = self._document_requests.pop(request_id, "")
         if operation == "propose_read":
+            self.document_extract_btn.setEnabled(True)
             self._document_proposal = result
             self.document_status_lbl.setText(
                 f"Read approval required for: {result.get('target')}\nThe approval is one-use and expires automatically."
@@ -1720,6 +1741,7 @@ class ViceMainWindow(QMainWindow):
         operation = self._document_requests.pop(request_id, "")
         self.document_status_lbl.setText(f"{operation or 'Document operation'} failed: {message}")
         if operation == "propose_read":
+            self.document_extract_btn.setEnabled(True)
             self._document_proposal = None
             self.document_approve_btn.setEnabled(False)
             self.document_reject_btn.setEnabled(False)
