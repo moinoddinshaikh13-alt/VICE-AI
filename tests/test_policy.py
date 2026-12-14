@@ -55,6 +55,25 @@ class PolicyTests(unittest.TestCase):
                 self.assertTrue(reason)
                 self.assertNotEqual(reason, "This action needs an additional safety check.")
 
+    def test_media_key_proposals_are_allowlisted_and_one_use(self):
+        proposal = self.broker.propose_media_key("play_pause")
+        self.assertEqual(proposal.operation, "media_key")
+        self.assertEqual(proposal.parameters, ("play_pause",))
+        approved = self.broker.approve(proposal.action_id, proposal.fingerprint)
+        self.assertEqual(approved, proposal)
+        with self.assertRaises(PermissionError):
+            self.broker.approve(proposal.action_id, proposal.fingerprint)
+        with self.assertRaises(ValueError):
+            self.broker.propose_media_key("open_browser")
+
+    def test_approved_media_key_uses_the_bounded_windows_adapter(self):
+        proposal = self.broker.propose_media_key("play_pause")
+        approved = self.broker.approve(proposal.action_id, proposal.fingerprint)
+        with patch("vice.windows_control.send_media_key", return_value="media key sent") as send:
+            result = execute_approved(approved)
+        send.assert_called_once_with("play_pause")
+        self.assertEqual(result, "media key sent")
+
     def test_desktop_proposals_bind_exact_foreground_window_identity(self):
         identity = {"title": "Untitled - Notepad", "hwnd": 100, "pid": 200}
         with patch("vice.windows_control.active_window_identity", return_value=identity):
