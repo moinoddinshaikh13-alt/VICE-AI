@@ -32,6 +32,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.browser_approve_btn.clicked.connect(self._approve_browser_action)', self.source)
         self.assertIn('self.document_approve_btn.clicked.connect(self._approve_document_read)', self.source)
         self.assertIn('self.document_open_folder_btn.clicked.connect(self._open_document_export_folder)', self.source)
+        self.assertIn('source extraction reached a safety limit', self.source)
+        self.assertIn('source extraction was truncated', self.source)
         self.assertIn('self.browser_worker.emergency_stop()', self.source)
         self.assertIn('self.browser_worker.resume_actions()', self.source)
 
