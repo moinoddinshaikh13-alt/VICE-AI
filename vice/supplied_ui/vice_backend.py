@@ -562,6 +562,14 @@ class WindowsActionBroker:
             return "I didn't catch that. Please try again.", ""
         if self.stopped:
             return "Emergency Stop is active. Resume actions before continuing.", ""
+
+        # Explicit voice settings are handled before generic action planning or
+        # chat so the same command works identically from typed Chat and Voice.
+        from vice.voice_manager import parse_voice_command
+        voice_command = parse_voice_command(request)
+        if voice_command is not None:
+            return self._handle_voice_command(voice_command)
+
         from vice.local_intents import resolve_local_query
         try:
             local_result = resolve_local_query(request)
@@ -646,6 +654,68 @@ class WindowsActionBroker:
         else:
             reply = ollama.chat(history[-12:], think=(str(mode).lower() == "think"))
         return reply, ""
+
+    def _handle_voice_command(self, command):
+        """Apply a narrowly parsed voice preference without sending it to the LLM."""
+        action = str(command.get("action", ""))
+        if action == "open_settings":
+            return "Opening VICE Settings.", "OPEN_SETTINGS"
+        if action == "response_mode":
+            mode = str(command.get("mode", "")).lower()
+            if mode not in {"quick", "auto", "think"}:
+                return "That response mode is not supported.", "Voice mode unchanged"
+            return f"Response mode changed to {mode.title()}.", f"VOICE_MODE:{mode}"
+
+        config = load_config()
+        if action == "default":
+            save_config_updates({
+                "voice_rate": 175, "voice_volume": 1.0, "voice_id": "",
+                "voice_engine": "auto", "piper_voice_id": "en_US-amy-medium",
+                "voice_style": "natural",
+            })
+            return "Restored VICE's default voice settings.", "VOICE_SETTINGS_CHANGED"
+
+        if action == "rate":
+            rate = int(command.get("rate", 0))
+        elif action == "rate_delta":
+            rate = int(config.get("voice_rate", 175)) + int(command.get("delta", 0))
+        else:
+            rate = None
+        if rate is not None:
+            if not 100 <= rate <= 240:
+                return "Speaking speed must be between 100 and 240 words per minute.", "Voice settings unchanged"
+            save_config_updates({"voice_rate": rate})
+            return f"Speaking speed set to {rate} words per minute.", "VOICE_SETTINGS_CHANGED"
+
+        if action == "style":
+            style = str(command.get("style", "")).lower()
+            if style not in {"natural", "friendly", "professional", "calm"}:
+                return "That speaking style is not supported.", "Voice settings unchanged"
+            save_config_updates({"voice_style": style})
+            return f"Speaking style changed to {style}.", "VOICE_SETTINGS_CHANGED"
+
+        if action in {"language", "select"}:
+            query = str(command.get("language") or command.get("query") or "").strip()
+            from vice.voice_manager import VoiceManager
+            manager = VoiceManager(config.get("piper_models_dir"))
+            profiles = manager.available_voices()
+            profile = manager.find_profile(query, profiles=profiles)
+            if profile is None and query.casefold() in {"male", "female"}:
+                profile = next((item for item in profiles if item.get("engine") == "windows" and query.casefold() in str(item.get("gender", "")).casefold()), None)
+            if profile is None:
+                return (
+                    f"I couldn't find an installed local voice matching {query!r}. "
+                    "Install a supported voice first, then try again.",
+                    "Voice not changed",
+                )
+            try:
+                selection = manager.resolve_selection(profile["id"])
+            except Exception as exc:
+                return f"That voice is not ready: {type(exc).__name__}: {exc}", "Voice not changed"
+            save_config_updates(selection)
+            return f"Voice changed to {profile.get('display_name') or profile.get('name') or query}.", "VOICE_SETTINGS_CHANGED"
+
+        return "I recognized a voice-settings request but could not apply it safely.", "Voice settings unchanged"
 
     def execute_voice_intent(
         self, text, ollama, think, history, reminder_callback=None,
