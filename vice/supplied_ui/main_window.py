@@ -2,6 +2,7 @@ import datetime
 import uuid
 import json
 import os
+from pathlib import Path
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, QDateTime, QUrl
@@ -1397,7 +1398,7 @@ class ViceMainWindow(QMainWindow):
         export_header.addStretch()
         self.gfg_exports_refresh = QPushButton("Refresh")
         self.gfg_exports_open_folder = QPushButton("Open notes folder")
-        self.gfg_exports_open_pdf = QPushButton("Open selected PDF")
+        self.gfg_exports_open_pdf = QPushButton("Open selected notes")
         export_header.addWidget(self.gfg_exports_refresh)
         export_header.addWidget(self.gfg_exports_open_folder)
         export_header.addWidget(self.gfg_exports_open_pdf)
