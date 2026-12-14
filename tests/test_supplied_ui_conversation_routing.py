@@ -67,6 +67,18 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("submit lab", reply)
         self.assertEqual(len(history), 1)
 
+    def test_explicit_app_action_returns_for_gui_approval_instead_of_chat(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value="Notepad"), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}):
+            reply, note = broker.process_request(
+                "open notepad", FakeOllama(), [], conversation_id="42", mode="auto"
+            )
+        self.assertIn("Notepad", reply)
+        self.assertEqual(note, "APP_LAUNCH:Notepad")
+
     def test_response_uses_shared_context_and_adaptive_model_selection(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
@@ -117,6 +129,13 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn('conversation_id=chat_obj["id"]', source)
         self.assertIn('conversation_id=c["id"]', source)
         self.assertNotIn('self.voice_history.append(', source)
+
+    def test_app_launch_confirmation_is_explicit_and_uses_approved_broker(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("def _confirm_app_launch(", source)
+        self.assertIn("QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No", source)
+        self.assertIn("self.broker.launch_app(target, approved=True)", source)
+        self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")', source)
 
     def test_busy_requests_are_not_silently_discarded(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
