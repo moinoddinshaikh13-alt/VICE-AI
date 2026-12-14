@@ -106,6 +106,13 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.tts.shutdown()', close)
         self.assertIn('self.broker.emergency_stop()', close)
 
+    def test_emergency_stop_updates_gfg_consent_controls(self):
+        source = self.read("vice/supplied_ui/main_window.py")
+        self.assertIn("self.gfg_auto_join_enabled = False", source)
+        self.assertIn("self.gfg_audio_enabled = False", source)
+        self.assertIn("self.gfg_auto_join_chk.setChecked(False)", source)
+        self.assertIn("self.gfg_audio_chk.setChecked(False)", source)
+
     def test_emergency_stop_invalidates_active_chat_and_voice_results(self):
         source = self.read("vice/supplied_ui/main_window.py")
         self.assertIn("self._request_generation += 1", source)
