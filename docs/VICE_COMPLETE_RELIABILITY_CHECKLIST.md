@@ -105,6 +105,14 @@ Implemented and covered by CI on this branch:
 - **Artifact:** `VICE-AI-v10-UI`, 942,356 bytes, SHA-256 `338a12340a051715bb4ad176e0d17039cfaedca9c8ea0128f01e8c5f3da69318`, artifact ID `16820920054`, expires 28 December 2026.
 - **Media/system controls:** explicit media commands now create approval-gated task plans; volume and brightness percentage requests use the existing PolicyBroker controls. Direct Relax-mode button clicks use the bounded Windows media adapter.
 
+
+### Follow-up implementation and validation — 15 December 2026
+
+- **Validated source commit:** `5cc2d80ff0606c8fcbac2d4405c8e9a46f84b34d`.
+- **CI:** VICE v10 UI validation run [#215](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49415381299) — completed successfully. Shutdown contract tests, full repository regression, source ZIP packaging and artifact upload passed.
+- **Artifact:** `VICE-AI-v10-UI`, 943,356 bytes, SHA-256 `f79c55ffa972de1f96f9c284d99b1bcfc86d44c0f76d9e51ffbfb2ef38b2ff94`, artifact ID `16820800451`, expires 28 December 2026.
+- **Shutdown:** active inference is cancelled/joined; browser, document, voice, wake-word and GFG workers are stopped and joined. A failed bounded wait now prevents unsafe window destruction.
+
 ## 1. Original problem register — P1 to P58
 
 The following preserves the 58 problems and their intended fixes from the supplied 22-page PDF. These items must be rechecked against this branch before editing; some implementation details may have changed since the PDF's source snapshot.
@@ -134,7 +142,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 - [x] **P16 — Intent matching and approval provenance disagree.** App resolution and direct-launch confirmation now share `normalize_action_verb`, `resolve_explicit_app_launch` and `requires_confirmation_for_request`. Directly named, uniquely resolved low-risk app launches use the direct-action rule; inferred, ambiguous, compound or explanatory requests still require approval. Tests cover aliases, ASR typos, Hinglish and negated/explanatory requests.
 - [ ] **P17 — Window actions have inconsistent confirmation rules.** Fix: use one risk table. A directly named low-risk window action may follow the approved direct-action rule; ambiguous/unnamed targets require a confirmation listing exact matching windows.
-- [ ] **P18 — A veto word in one clause cancels another explicit action.** Fix: evaluate “don't”, “how to”, “explain”, “what is” and similar language per clause, not across the entire multi-clause request.
+- [x] **P18 — A veto word in one clause cancels another explicit action.** `is_explicitly_requested` now splits independent clauses before checking negation/explanatory language and target provenance. A negated or explanatory clause cannot authorize its target or cancel a separate positive clause. Tests cover negative-plus-positive, explanatory-plus-positive and target isolation.
 - [ ] **P19 — Multi-step plans produce repeated/inconsistent approvals.** Fix: show one clear plan summary for eligible low-risk explicit actions; retain per-step approval for file mutation, typing, external submission and other sensitive operations.
 - [~] **P20 — Default chat/voice and Applications do not share one approval flow.** Fix: one approval service, one pending-action store and one Emergency Stop state; every UI entry point uses it.
 
@@ -184,7 +192,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [~] **P50 — Each interface has different conversation history limits.** Fix: one context builder with token/character budget, chronology, summary digest validation, recent verbatim messages, truncation markers and explicit Ollama `num_ctx` configuration.
 - [ ] **P51 — Personalization/settings keys differ across paths.** Fix: define one typed settings schema and migration from old keys; all screens and the shared core read the same source.
 - [~] **P52 — Emergency Stop can silently suppress chat.** Fix: show a visible paused message, preserve typed input, explain how to resume, and prevent queued actions from executing.
-- [~] **P53 — Voice requests can disappear while another inference is active.** Fix: queue one bounded request or visibly reject it with a “still working” message; never silently discard recognized speech.
+- [x] **P53 — Voice requests can disappear while another inference is active.** Typed Voice input remains in its field when busy; recognized speech is now preserved in that field when inference is active or actions are paused, with an explicit status message asking the user to review and resend it. No silent transcript loss; automatic queuing remains intentionally disabled.
 - [~] **P54 — Voice and chat have separate histories.** Fix: use one conversation history and one shared action/session state across typed chat, voice and commands, with source metadata.
 
 ### I. Documentation, packaging and tests
@@ -219,7 +227,7 @@ These are additional findings beyond the PDF. They are based on the current bran
 - [ ] **G12 — Microphone capture ownership is not globally serialized.** Evidence: voice push-to-talk, chat dictation and wake-word workers have independent start paths. Fix: one capture coordinator/state machine with exclusive endpoint ownership, deterministic handoff and reconnect handling.
 - [~] **G13 — Emergency Stop is not one global cancellation boundary.** Evidence: the main broker owns a PolicyBroker; browser and document services create separate PolicyBroker instances; the UI stop handler explicitly stops the main broker and browser worker but not document/GFG/inference workers. Fix: shared global stop/cancellation service, queue draining, invalidation of every pending proposal and tests for every worker/service.
 - [ ] **G14 — Document and GFG work are not clearly governed by the same Emergency Stop contract.** Fix: define which operations stop immediately, which can safely finish cleanup, and how revocation/stop state is communicated across worker threads and scheduled helper processes.
-- [~] **G15 — Busy-state handling silently drops requests.** Evidence: voice command returns early when inference is active or the broker is stopped; typed voice input is cleared before execution. Fix: queue one bounded request or preserve and visibly reject it.
+- [x] **G15 — Busy-state handling silently drops requests.** Chat and typed Voice inputs are left intact when busy; ASR transcripts are copied into the Voice input field when VICE is busy or paused, with an explicit retry message. Requests are visibly rejected/preserved rather than silently discarded; no unbounded queue is introduced.
 - [~] **G16 — Active inference is not explicitly cancelled/joined during window shutdown.** `closeEvent` now calls `_stop_generation()` to set the active cancellation event and close the Ollama stream, invalidates the request generation, shuts down the broker and waits up to 10 seconds for `active_inference`. If the worker does not exit, the close event is ignored so Qt cannot destroy a running QThread. Windows hang/timeout acceptance remains open.
 - [~] **G17 — GFG worker shutdown does not enforce its wait result.** `GFGTaskWorker.stop()` now cancels an in-flight BrowserAutomation operation through its thread-safe cancellation hook, then queues shutdown. `closeEvent` waits up to 10 seconds and refuses to destroy the window while the worker is still running. Real Windows/browser teardown acceptance remains open.
 - [ ] **G18 — Worker-thread/GUI-thread rules need a full audit.** Research: Qt documents that QObjects have thread affinity and GUI objects must be updated in their owning thread; use queued signals/slots and worker objects where appropriate. Review every callback/lambda, not just the reminder path.

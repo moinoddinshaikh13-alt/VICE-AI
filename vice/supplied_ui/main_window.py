@@ -2961,12 +2961,30 @@ class ViceMainWindow(QMainWindow):
         self.voice_input.clear()
         self._execute_voice_command(text)
 
+    def _preserve_voice_request(self, text: str):
+        """Keep a recognized utterance visible when VICE cannot accept it yet."""
+        pending = self.voice_input.text().strip()
+        recognized = str(text or "").strip()
+        if recognized:
+            self.voice_input.setText(
+                f"{pending} ; {recognized}" if pending and pending != recognized else recognized
+            )
+            self.voice_input.setFocus()
+
     def _execute_voice_command(self, text: str):
         if self.broker.stopped:
-            self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
+            self._preserve_voice_request(text)
+            self.statusBar().showMessage(
+                "Actions are paused. Your recognized voice request has been preserved in the Voice input field; resume VICE and send it when ready.",
+                8000,
+            )
             return
         if self.active_inference and self.active_inference.isRunning():
-            self.statusBar().showMessage("VICE is still working. Please wait before sending another request.", 6000)
+            self._preserve_voice_request(text)
+            self.statusBar().showMessage(
+                "VICE is still working. Your recognized voice request has been preserved in the Voice input field; review and send it when ready.",
+                8000,
+            )
             return
         chat_obj = next((item for item in self.chats if item["id"] == self.active_chat_id), None)
         if chat_obj is None:

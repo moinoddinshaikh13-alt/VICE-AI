@@ -137,6 +137,13 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("request_generation == self._request_generation", source)
         self.assertIn("This request was cancelled by Emergency Stop. No action was taken.", source)
 
+    def test_busy_or_paused_voice_transcription_is_preserved_for_retry(self):
+        preserve = self.source.split("def _preserve_voice_request", 1)[1].split("def _execute_voice_command", 1)[0]
+        execute = self.source.split("def _execute_voice_command", 1)[1].split("def _activate_desktop_mode", 1)[0]
+        self.assertIn("self.voice_input.setText", preserve)
+        self.assertIn("self._preserve_voice_request(text)", execute)
+        self.assertIn("recognized voice request has been preserved", execute)
+
     def test_emergency_stop_covers_document_and_gfg_workers(self):
         source = self.source
         self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)

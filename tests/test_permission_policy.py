@@ -65,6 +65,26 @@ class PermissionPolicyTests(unittest.TestCase):
             "Open Chrome", "open_application", "Chrome"
         ))
 
+    def test_explicit_authority_is_checked_per_clause_not_globally(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        cases = (
+            ("don't open Notepad, open Calculator", "Calculator", True),
+            ("don't open Notepad, open Calculator", "Notepad", False),
+            ("open Notepad then explain Chrome", "Notepad", True),
+            ("open Notepad then explain Chrome", "Chrome", False),
+            ("how to open Notepad; open Calculator", "Notepad", False),
+            ("how to open Notepad; open Calculator", "Calculator", True),
+        )
+        for request, target, expected in cases:
+            with self.subTest(request=request, target=target):
+                self.assertEqual(is_explicitly_requested(request, "open_app", target), expected)
+        self.assertFalse(requires_confirmation_for_request(
+            "don't open Notepad, open Calculator", "open_app", "Calculator"
+        ))
+        self.assertTrue(requires_confirmation_for_request(
+            "don't open Notepad, open Calculator", "open_app", "Notepad"
+        ))
+
     def test_normalized_direct_app_requests_share_target_and_approval_provenance(self):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (

@@ -23,65 +23,77 @@ CONFIRMATION_REQUIRED = frozenset({
 })
 
 
+def _request_clauses(request: str) -> list[str]:
+    """Split independent user-request clauses without splitting ordinary targets."""
+    raw = str(request or "").strip()
+    if not raw:
+        return []
+    separator = re.compile(
+        r"\s*(?:;|\n|\b(?:and\s+then|then|but|however)\b|"
+        r",(?=\s*(?:don't|do not|never|open|launch|start|close|find|search|read|visit|go to|set|please|hey|bro|yo)\b)|"
+        r"\band(?=\s*(?:open|launch|start|close|find|search|read|visit|go to|set)\b))\s*",
+        re.I,
+    )
+    return [part.strip() for part in separator.split(raw) if part.strip()]
+
+
 def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
-    """Check direct user text, not model reasoning or page/document content."""
-    raw_text = " ".join(str(request or "").casefold().split())
+    """Check each direct user clause, never borrowing permission across clauses."""
+    raw_text = str(request or "")
     value = " ".join(str(target or "").casefold().split())
-    if not raw_text or not value or len(value) > 2048:
+    if not raw_text.strip() or not value or len(value) > 2048:
         return False
-    if re.search(r"\b(?:don't|do not|never|how do i|how to|what is|explain)\b", raw_text):
-        return False
-    try:
-        from .task_planner import normalize_action_verb
-        normalized_request = normalize_action_verb(request)
-    except Exception:
-        normalized_request = str(request or "")
-    text = " ".join(str(normalized_request).casefold().split())
-    if str(operation or "").strip().lower() in {"open_app", "open_application"}:
-        # Use the same unique installed-app resolver as the action router so
-        # aliases, ASR typos and Hinglish phrasing keep their original provenance.
+
+    explanatory_or_negative = re.compile(
+        r"\b(?:don't|do not|never|how do i|how to|what is|explain)\b",
+        re.I,
+    )
+    operation_name = str(operation or "").strip().lower()
+    clauses = _request_clauses(raw_text)
+
+    if operation_name in {"open_app", "open_application"}:
         try:
             from .task_planner import resolve_explicit_app_launch
-            resolved = resolve_explicit_app_launch(request, [target])
         except Exception:
             return False
-        return bool(resolved and resolved.casefold() == value)
+        for clause in clauses:
+            if explanatory_or_negative.search(clause):
+                continue
+            try:
+                resolved = resolve_explicit_app_launch(clause, [target])
+            except Exception:
+                continue
+            if resolved and resolved.casefold() == value:
+                return True
+        return False
+
     verbs = {
-        "open_app": r"\b(?:open|launch|start)\b",
-        "open_application": r"\b(?:open|launch|start)\b",
         "search_files": r"\b(?:find|search(?:\s+for)?|locate)\b",
         "read_file": r"\bread\b",
         "open_url": r"\b(?:open|visit|go to|navigate to)\b",
         "browser_open_url": r"\b(?:open|visit|go to|navigate to)\b",
         "read_public_webpage": r"\b(?:read|fetch)\b",
         "browser_read_page": r"\b(?:read|fetch)\b",
-    }.get(str(operation or "").strip().lower())
+    }.get(operation_name)
     if not verbs:
         return False
-    target_pattern = re.compile(r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])")
-    # The planner may normalize a user's short app alias to its full inventory
-    # label (for example, "Explorer" -> "File Explorer"). Preserve provenance
-    # for that uniquely resolved app without granting authority to other targets.
-    app_alias_pattern = None
-    if str(operation or "").strip().lower() in {"open_app", "open_application"}:
-        target_tokens = re.findall(r"[a-z0-9]+", value)
-        if len(target_tokens) >= 2:
-            suffix = " ".join(target_tokens[-(2 if len(target_tokens) >= 3 else 1):])
-            app_alias_pattern = re.compile(
-                r"(?<![a-z0-9])" + re.escape(suffix) + r"(?![a-z0-9])"
-            )
-    clauses = re.split(r"\s+(?:and then|then|and)\s+|[,;]\s*", text)
+
+    try:
+        from .task_planner import normalize_action_verb
+    except Exception:
+        normalize_action_verb = lambda value: str(value or "")
+
+    target_pattern = re.compile(
+        r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])",
+        re.I,
+    )
     for clause in clauses:
-        if (target_pattern.search(clause) or (app_alias_pattern and app_alias_pattern.search(clause))) and re.search(verbs, clause):
-            if not re.search(r"\b(?:don't|do not|never)\b", clause):
-                return True
+        if explanatory_or_negative.search(clause):
+            continue
+        text = " ".join(normalize_action_verb(clause).casefold().split())
+        if target_pattern.search(text) and re.search(verbs, text, re.I):
+            return True
     return False
-
-
-def requires_confirmation(operation: str, *, explicitly_requested: bool = False) -> bool:
-    """Skip only the second dialog for safe actions grounded in user text."""
-    name = str(operation or "").strip().lower()
-    return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
 
 
 def requires_confirmation_for_request(request: str, operation: str, target: str) -> bool:
