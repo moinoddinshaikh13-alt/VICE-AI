@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import queue
+import threading
 from time import monotonic
 from pathlib import Path
 
@@ -24,6 +25,16 @@ class DocumentWorkspaceService:
         self.source_text = ""
         self.answer = ""
         self._ollama = None
+
+    def emergency_stop(self):
+        """Invalidate pending document approvals after the active operation returns."""
+        self._pending.clear()
+        self.policy.stop()
+        return {"message": "Document actions paused; pending approvals invalidated."}
+
+    def resume(self):
+        self.policy.resume()
+        return {"message": "Document actions resumed."}
 
     def propose_read(self, path):
         config = load_config()
@@ -129,11 +140,22 @@ class DocumentTaskWorker(QThread):
         self._queue = queue.Queue()
         self._service = None
         self._stopping = False
+        self._emergency_stop_requested = threading.Event()
 
     def submit(self, request_id, operation, **kwargs):
         if self._stopping:
             raise RuntimeError("Document worker is stopping.")
+        if self._emergency_stop_requested.is_set():
+            raise PermissionError("Document actions are paused by VICE Emergency Stop.")
         self._queue.put((str(request_id), str(operation), kwargs))
+
+    def emergency_stop(self):
+        self._emergency_stop_requested.set()
+        self._queue.put(("document-emergency-stop", "emergency_stop", {}))
+
+    def resume_actions(self):
+        self._emergency_stop_requested.clear()
+        self._queue.put(("document-resume", "resume", {}))
 
     def run(self):
         self._service = DocumentWorkspaceService()
@@ -147,10 +169,22 @@ class DocumentTaskWorker(QThread):
                     break
                 request_id, operation, kwargs = item
                 try:
+                    if operation == "emergency_stop":
+                        result = self._service.emergency_stop()
+                        self.completed.emit(request_id, result)
+                        continue
+                    if operation == "resume":
+                        result = self._service.resume()
+                        self.completed.emit(request_id, result)
+                        continue
+                    if self._emergency_stop_requested.is_set():
+                        raise PermissionError("Document action cancelled or blocked by VICE Emergency Stop.")
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported document operation.")
                     result = method(**kwargs)
+                    if self._emergency_stop_requested.is_set():
+                        raise PermissionError("Document result suppressed by VICE Emergency Stop.")
                     self.completed.emit(request_id, result)
                 except Exception as exc:
                     self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
