@@ -3047,6 +3047,8 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
             self.tts.speak(reply, float(self.personalization_cfg.get("rate", 1.0)))
+        if str(action_note).startswith("APP_LAUNCH:"):
+            self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
 
     def _on_voice_error(self, err: str):
         self.orb.set_orb_state("idle")
@@ -3215,6 +3217,58 @@ class ViceMainWindow(QMainWindow):
             self._render_reminders()
         if self.active_chat_id == chat_obj["id"]:
             self._load_active_chat()
+        if str(action_note).startswith("APP_LAUNCH:"):
+            self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")
+
+    def _confirm_app_launch(self, app_name: str, chat_obj: Dict, surface: str):
+        target = str(app_name or "").strip()
+        if not target or self.broker.stopped:
+            self.statusBar().showMessage("Application launch was not started; VICE is paused.", 6000)
+            return
+        answer = QMessageBox.question(
+            self,
+            "Approve application launch",
+            f"VICE matched '{target}' to an installed application.\n\n"
+            "Allow this one-use launch request?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self._record_request_action_result(
+                chat_obj, surface, f"Launch of {target} was declined. No action was taken."
+            )
+            return
+
+        def _work():
+            ok, message = self.broker.launch_app(target, approved=True)
+            return str(message), ("Launch request accepted" if ok else "Launch blocked")
+
+        worker = InferenceWorker(_work, self)
+        worker.completed.connect(
+            lambda result, note: self._record_request_action_result(
+                chat_obj, surface, result
+            )
+        )
+        worker.failed.connect(
+            lambda error: self._record_request_action_result(
+                chat_obj, surface, f"VICE could not complete the launch request: {error}"
+            )
+        )
+        self.active_inference = worker
+        worker.start()
+
+    def _record_request_action_result(self, chat_obj: Dict, surface: str, result: str):
+        value = str(result or "No result was returned.")
+        try:
+            append_chat_message(chat_obj["id"], "assistant", value)
+            chat_obj["messages"].append({"role": "assistant", "content": value})
+        except Exception:
+            pass
+        if surface == "voice":
+            self._add_bubble(self.voice_stream_lay, "assistant", value, "VICE · Action result")
+        elif self.active_chat_id == chat_obj.get("id"):
+            self._load_active_chat()
+        self.statusBar().showMessage(value, 10000)
 
     # =========================================================================
     # WAKE WORD, EMERGENCY STOP, APPS & REMINDERS
