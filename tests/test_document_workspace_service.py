@@ -120,6 +120,23 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         self.assertIn("Combined result", result["answer"])
         self.assertEqual(result["source_characters"], len(self.service.source_text))
 
+    def test_truncated_source_warning_is_kept_in_analysis_and_exports(self):
+        class FakeOllama:
+            def respond(self, messages, **kwargs):
+                return "Summary supported by [Line 1]."
+
+        self.service.source_path = self.source
+        self.service.source_text = (
+            "[Line 1] Extracted section\n"
+            "[VICE: SOURCE EXTRACTION TRUNCATED — text limit reached. Remaining content was not included.]"
+        )
+        self.service.source_truncated = True
+        self.service._ollama = FakeOllama()
+        result = self.service.analyze("Summarize")
+        self.assertTrue(result["source_truncated"])
+        self.assertIn("SOURCE COVERAGE WARNING", result["answer"])
+        self.assertIn("remaining source content was not included", result["answer"].lower())
+
     def test_analysis_cancellation_stops_before_result_is_saved(self):
         cancel_event = threading.Event()
 
