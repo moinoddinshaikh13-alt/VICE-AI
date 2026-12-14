@@ -1,3 +1,18 @@
+# Current execution checkpoint — 15 December 2026
+
+**Validated branch:** `vice-v1-latest-ui-upload`  
+**Validated commit:** `a17d45c00d4b62c137d1276d5f4c19747a4f93dc`  
+**CI:** [Run #251](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163) — successful (340 targeted tests, 1,088 full regression tests, package uploaded).  
+**Artifact:** [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163/artifacts/16822316322).
+
+Completed in this checkpoint: browser history and opt-in persistence/profile clearing through approval controls; browser worker allowlist and stale proposal cleanup; bounded multi-part document analysis with cancellation; explicit extraction-limit and export coverage warnings; Emergency Stop document-data clearing; shared permission helper restoration.
+
+Next priority: move hardware vitals, app inventory, model discovery and diagnostics off the UI thread; complete remaining UI/backend parity; unify the stop boundary; finish GFG target-Windows acceptance. Browser SSRF/DNS review remains required. Connectors are deferred by user instruction, and Android APK work is out of scope.
+
+Historical roadmap content follows.
+
+---
+
 # VICE Master Roadmap — Repository Audit Checklist
 
 **Audit date:** 2026-12-10  
