@@ -529,7 +529,7 @@ class ViceMainWindow(QMainWindow):
             self.chats = [{"id": str(new_id), "title": "New chat", "messages": []}]
         self.active_chat_id: str = self.chats[0]["id"]
 
-        self.reminders: List[Dict] = LocalStore.load(REMINDERS_FILE, [])
+        self.reminders: List[Dict] = get_reminders()
         self.gfg_notes_by_schedule: Dict = dict(saved_settings.get("gfg_notes", {}) or {})
         self.gfg_wake_enabled = bool(saved_settings.get("gfg_wake_to_run_enabled", False))
         self.gfg_auto_join_enabled = bool(saved_settings.get("gfg_auto_join_enabled", False))
@@ -3067,7 +3067,7 @@ class ViceMainWindow(QMainWindow):
             append_chat_message(chat_obj["id"], "assistant", reply)
             chat_obj["messages"].append({"role": "assistant", "content": reply})
         if action_note == "Reminder saved":
-            self.reminders = LocalStore.load(REMINDERS_FILE, [])
+            self.reminders = get_reminders()
             self._render_reminders()
         meta = f"VICE · {getattr(self.ollama, 'last_response_model', self.ollama.active_model)}"
         if action_note:
@@ -3601,8 +3601,9 @@ class ViceMainWindow(QMainWindow):
     def _render_reminders(self):
         self.rem_list.clear()
         for r in self.reminders:
+            content = str(r.get("content") or r.get("title") or "Reminder")
             item = QListWidgetItem(
-                f"○  {r['title']} · due {str(r.get('due_at', ''))[:16].replace('T', ' ')} · {r.get('status', 'pending')}"
+                f"○  {content} · due {str(r.get('due_at', ''))[:16].replace('T', ' ')} · {r.get('status', 'pending')}"
             )
             item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
             self.rem_list.addItem(item)
