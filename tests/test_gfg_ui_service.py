@@ -4,6 +4,60 @@ from unittest.mock import Mock
 from vice.supplied_ui.gfg_ui_service import GFGService
 
 
+class GFGServiceSessionVerificationTests(unittest.TestCase):
+    def test_new_service_starts_with_no_in_memory_session_authorization(self):
+        self.assertFalse(GFGService().session_verified)
+
+    def test_new_signin_attempt_invalidates_previous_verification(self):
+        service = GFGService()
+        service.session_verified = True
+        browser = Mock()
+        browser._persistent = True
+        companion = Mock()
+        companion.open_dashboard.return_value = {"state": "AUTHENTICATION_REQUIRED"}
+        with patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=browser), \\
+             patch("vice.supplied_ui.gfg_ui_service.GFGBrowserCompanion", return_value=companion):
+            result = service.prepare_signin()
+        self.assertEqual(result["state"], "AUTHENTICATION_REQUIRED")
+        self.assertFalse(service.session_verified)
+
+    def test_auto_join_rechecks_live_profile_and_rejects_stale_memory_flag(self):
+        service = GFGService()
+        service.session_verified = True
+        probe = Mock()
+        probe._persistent = True
+        companion = Mock()
+        companion.open_dashboard.return_value = {"state": "AUTHENTICATION_REQUIRED"}
+        with patch("vice.supplied_ui.gfg_ui_service.load_config", return_value={
+                "gfg_wake_to_run_enabled": True, "windows_notifications_enabled": True}), \\
+             patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=probe), \\
+             patch("vice.supplied_ui.gfg_ui_service.GFGBrowserCompanion", return_value=companion), \\
+             patch("vice.supplied_ui.gfg_ui_service.save_config_updates") as save:
+            with self.assertRaisesRegex(RuntimeError, "could not be re-verified"):
+                service.set_auto_join_enabled(True)
+        self.assertFalse(service.session_verified)
+        probe.shutdown.assert_called_once_with()
+        save.assert_not_called()
+
+    def test_auto_join_requires_live_signed_in_dashboard_before_opt_in(self):
+        service = GFGService()
+        service.session_verified = True
+        probe = Mock()
+        probe._persistent = True
+        companion = Mock()
+        companion.open_dashboard.return_value = {"state": "DASHBOARD_OR_COURSES"}
+        with patch("vice.supplied_ui.gfg_ui_service.load_config", return_value={
+                "gfg_wake_to_run_enabled": True, "windows_notifications_enabled": True}), \\
+             patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=probe), \\
+             patch("vice.supplied_ui.gfg_ui_service.GFGBrowserCompanion", return_value=companion), \\
+             patch("vice.supplied_ui.gfg_ui_service.find_spec", return_value=object()), \\
+             patch("vice.supplied_ui.gfg_ui_service.save_config_updates") as save:
+            result = service.set_auto_join_enabled(True)
+        self.assertIn("enabled", result["message"].lower())
+        save.assert_called_once_with({"gfg_auto_join_enabled": True})
+        probe.shutdown.assert_called_once_with()
+
+
 class GFGServiceEmergencyStopTests(unittest.TestCase):
     def test_emergency_stop_cancels_browser_and_invalidates_session_verification(self):
         service = GFGService.__new__(GFGService)

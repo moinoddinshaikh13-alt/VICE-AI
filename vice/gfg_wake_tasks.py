@@ -144,6 +144,10 @@ def register_gfg_wake_task(schedule_id, scheduled_start_utc):
         )
     if result.returncode != 0:
         raise RuntimeError("Windows could not register the GFG wake task.")
+    # A successful /Create exit code is not enough: query Task Scheduler back
+    # so VICE never reports WakeToRun as enabled without verifying registration.
+    if not gfg_wake_task_status(schedule_id).get("registered"):
+        raise RuntimeError("Windows accepted the GFG task registration request but VICE could not verify that the task exists.")
     return _task_name(schedule_id)
 
 

@@ -37,6 +37,27 @@ class GFGWakeTaskTests(unittest.TestCase):
         register.assert_any_call(1, schedules[0]["scheduled_start_utc"])
         register.assert_any_call(2, schedules[1]["scheduled_start_utc"])
 
+    def test_registration_is_not_reported_successful_without_task_query_verification(self):
+        from types import SimpleNamespace
+        from vice.gfg_wake_tasks import register_gfg_wake_task
+        with patch("vice.gfg_wake_tasks._windows_only"), \\
+             patch("vice.gfg_wake_tasks.build_gfg_wake_task_xml", return_value="<Task />"), \\
+             patch("vice.gfg_wake_tasks.subprocess.run", return_value=SimpleNamespace(returncode=0)), \\
+             patch("vice.gfg_wake_tasks.gfg_wake_task_status", return_value={"registered": False}):
+            with self.assertRaisesRegex(RuntimeError, "could not verify"):
+                register_gfg_wake_task(7, "2099-01-01T10:00:00+00:00")
+
+    def test_registration_succeeds_only_after_task_query_verification(self):
+        from types import SimpleNamespace
+        from vice.gfg_wake_tasks import register_gfg_wake_task
+        with patch("vice.gfg_wake_tasks._windows_only"), \\
+             patch("vice.gfg_wake_tasks.build_gfg_wake_task_xml", return_value="<Task />"), \\
+             patch("vice.gfg_wake_tasks.subprocess.run", return_value=SimpleNamespace(returncode=0)), \\
+             patch("vice.gfg_wake_tasks.gfg_wake_task_status", return_value={"registered": True}) as status:
+            result = register_gfg_wake_task(7, "2099-01-01T10:00:00+00:00")
+        status.assert_called_once_with(7)
+        self.assertEqual(result, r"\VICE AI GFG Class 7")
+
     def test_task_registration_is_windows_only(self):
         with patch("vice.gfg_wake_tasks.os.name", "posix"):
             with self.assertRaises(RuntimeError):

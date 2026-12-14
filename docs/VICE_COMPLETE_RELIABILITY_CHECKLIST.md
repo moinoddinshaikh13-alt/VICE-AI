@@ -73,6 +73,15 @@ Implemented and covered by CI on this branch:
 
 ---
 
+
+### Follow-up implementation and validation — 15 December 2026
+
+- **Validated source commit:** `f7d57d0caf43bf7cc76e1b23645963777fb00058`.
+- **CI:** VICE v10 UI validation run [#207](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49410649865) — completed successfully. Python 3.12 dependency install, compile, supplied UI/backend/GFG smoke test, targeted contracts, full repository regression suite, source ZIP packaging and artifact upload all passed.
+- **Artifact:** `VICE-AI-v10-UI`, 934,825 bytes, SHA-256 `51f062a5f3ae2b1194e1f9de27edddd9a4bea806f65d1850ebdc68a080348f17`, artifact ID `16818705516`, expires 28 December 2026.
+- **Voice/media follow-up:** explicit voice preference commands now share the Chat/Voice request router and reload the existing local TTS engine; media buttons and bounded media phrases route through the existing PolicyBroker approval/audit boundary. Automated tests cover parsing, allowlisting, shared routing and policy execution. Real Windows playback and voice output still require target-device acceptance.
+- **Evidence boundary:** run #207 is the first passing CI after the media-control parser regression was corrected. It does not certify actual media-player state, microphone/headset switching, GFG scheduled execution, Windows Task Scheduler registration on the target laptop, or GUI acceptance.
+
 ## 1. Original problem register — P1 to P58
 
 The following preserves the 58 problems and their intended fixes from the supplied 22-page PDF. These items must be rechecked against this branch before editing; some implementation details may have changed since the PDF's source snapshot.
@@ -120,7 +129,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [~] **P27 — Current date/time/timezone are missing from default chat.** Fix: answer local date/time directly from the PC clock and inject offset-aware current time/timezone into normal chat; include English and Hinglish phrasing tests.
 - [ ] **P28 — Weather/live facts have no reliable source.** Fix: either integrate a user-enabled, validated live source or clearly state that the source is unavailable. Never fabricate live conditions.
 - [~] **P29 — Timers and alarms are not consistently routed.** Fix: reuse the existing timezone-aware scheduler/parser, support create/list/cancel, confirm parsed due time and state exactly when the background worker must be running.
-- [ ] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Fix: route to existing approved Windows controls, implement play/pause/next/previous only where a safe adapter exists, and remove/disable inert controls.
+- [~] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Fix: route to existing approved Windows controls, implement play/pause/next/previous only where a safe adapter exists, and remove/disable inert controls.
 - [~] **P31 — Local system reports depend on exact wording/legacy path.** Fix: route battery, charging, CPU, RAM, GPU/VRAM, storage, network/IP, Wi-Fi and process reports through typed local-intent handlers before model chat.
 - [ ] **P32 — Memory create/recall/edit/delete are not naturally accessible from the approved UI.** Fix: expose explicit, user-controlled memory actions and visible review/edit/delete; do not silently capture sensitive personal facts.
 - [ ] **P33 — “Delete file” is ambiguous and not safely handled.** Fix: map ordinary delete to Recycle Bin only, clearly explain that behavior, confirm the exact target, and keep permanent deletion unsupported unless separately authorized.
@@ -147,7 +156,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 ### H. Incorrect results and inert controls
 
 - [ ] **P47 — “Running apps” can return installed apps.** Fix: distinguish installed-application inventory from currently running top-level windows/processes and test both.
-- [ ] **P48 — Buttons appear functional while backend actions are placeholders.** Fix: inventory every button/toggle/menu item; connect it to a real service with state readback or clearly disable/label it. No silent no-op controls.
+- [~] **P48 — Buttons appear functional while backend actions are placeholders.** Fix: inventory every button/toggle/menu item; connect it to a real service with state readback or clearly disable/label it. No silent no-op controls.
 - [ ] **P49 — Game discovery only reads manually saved config entries.** Fix: implement bounded scanners for supported Steam/Epic/EA/Xbox sources or clearly scope the feature; reject installers/uninstallers and ambiguous entries.
 - [~] **P50 — Each interface has different conversation history limits.** Fix: one context builder with token/character budget, chronology, summary digest validation, recent verbatim messages, truncation markers and explicit Ollama `num_ctx` configuration.
 - [ ] **P51 — Personalization/settings keys differ across paths.** Fix: define one typed settings schema and migration from old keys; all screens and the shared core read the same source.
@@ -440,4 +449,4 @@ A problem is complete only when all applicable evidence exists:
 
 ### GFG follow-up discovered in prior validation history
 
-- [~] **G45 — GFG session verification and worker lifecycle need explicit persistence/revalidation rules.** The UI service keeps `session_verified` in memory; define what happens after app/worker restart, require safe re-verification when needed, and test that a stale in-memory flag can never authorize attendance. Also record actual Windows Task Scheduler registration and real scheduled launch evidence; unit tests alone do not prove that a task exists or runs on the target laptop.
+- [~] **G45 — GFG session verification and worker lifecycle need explicit persistence/revalidation rules.** The UI service's `session_verified` flag remains memory-only; a new sign-in attempt clears it, and unattended opt-in now reopens the isolated persistent profile and requires a live signed-in dashboard before saving consent. New tests cover stale in-memory verification and reject stale sessions. WakeToRun registration now queries Task Scheduler after creation before reporting success. Remaining acceptance: verify actual registration, real scheduled launch, worker restart and sleep/wake behavior on the target Windows laptop.

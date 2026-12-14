@@ -78,6 +78,9 @@ class GFGService:
     def prepare_signin(self):
         if self.browser is not None:
             raise RuntimeError("A VICE GFG browser session is already open.")
+        # A newly opened sign-in attempt must never inherit an earlier in-memory
+        # verification result from a different browser session.
+        self.session_verified = False
         self.browser = BrowserAutomation()
         self.companion = GFGBrowserCompanion(self.browser)
         self.companion.enable_persistent_session(confirmed=True)
@@ -95,6 +98,12 @@ class GFGService:
             self.browser = BrowserAutomation()
             self.companion = GFGBrowserCompanion(self.browser)
             if not self.browser._persistent:
+                try:
+                    self.browser.shutdown()
+                finally:
+                    self.browser = None
+                    self.companion = None
+                    self.session_verified = False
                 raise RuntimeError("Enable the VICE-only persistent GFG profile and sign in manually first.")
             self.companion.open_dashboard()
         result = self.companion.inspect()
@@ -115,9 +124,16 @@ class GFGService:
     def close_browser(self):
         if self.browser is None:
             return {"message": "No VICE-managed GFG browser is open."}
-        self.browser.shutdown()
-        self.browser = None
-        self.companion = None
+        try:
+            self.browser.shutdown()
+        except Exception:
+            self.session_verified = False
+            raise
+        finally:
+            self.browser = None
+            self.companion = None
+        # A successful verification is retained only until the next sign-in
+        # attempt; auto-join performs a fresh live profile check before opt-in.
         return {"message": "VICE GFG browser closed. The VICE-only persistent sign-in profile remains saved and released."}
 
     def set_wake_enabled(self, enabled):
@@ -153,6 +169,24 @@ class GFGService:
         probe.shutdown()
         if not persistent or not self.session_verified:
             raise RuntimeError("Prepare the VICE-only sign-in profile, verify the signed-in GFG dashboard, and close the browser first.")
+        # session_verified is deliberately memory-only and is not sufficient on
+        # its own: re-open the isolated persistent profile and re-check the live
+        # dashboard immediately before enabling unattended attendance.
+        probe = BrowserAutomation()
+        try:
+            if not probe._persistent:
+                raise RuntimeError("The VICE-only persistent GFG profile is not enabled.")
+            live_session = GFGBrowserCompanion(probe).open_dashboard()
+            if live_session.get("state") != "DASHBOARD_OR_COURSES":
+                raise RuntimeError("The saved GFG sign-in is no longer valid; sign in manually and verify again.")
+        except Exception as exc:
+            self.session_verified = False
+            raise RuntimeError(
+                "The saved VICE-only GFG session could not be re-verified. "
+                "Sign in manually and verify again; automatic attendance remains disabled."
+            ) from exc
+        finally:
+            probe.shutdown()
         missing = [name for name in ("winotify", "reportlab") if find_spec(name) is None]
         if missing:
             raise RuntimeError("Run setup_gfg.bat to install: " + ", ".join(missing))
@@ -192,6 +226,7 @@ class GFGService:
         return list_loopback_speakers()
 
     def shutdown(self):
+        self.session_verified = False
         if self.browser is not None:
             try:
                 self.browser.shutdown()
