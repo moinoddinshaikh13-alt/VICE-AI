@@ -350,9 +350,18 @@ class WindowsActionBroker:
         roots = list(config.get("search_roots", []) or [])
         proposals = []
         metadata = []
+        step_list = tuple(steps or ())
+        if len(step_list) > 1 and any(
+            str(step.operation) in {"desktop_type_text", "desktop_hotkey"}
+            for step in step_list
+        ):
+            raise ValueError(
+                "Desktop typing and shortcuts must be requested as a separate action "
+                "after the intended target window is active. No plan steps were proposed."
+            )
         try:
             from vice.task_planner import resolve_explicit_app_launch
-            for step in tuple(steps or ()):
+            for step in step_list:
                 operation = str(step.operation)
                 target = str(step.target)
                 destination = str(getattr(step, "destination", "") or "")
