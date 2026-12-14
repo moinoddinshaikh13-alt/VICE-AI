@@ -121,6 +121,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.chat_stop_btn.clicked.connect(self._stop_generation)', self.source)
         self.assertIn('self.voice_stop_btn.clicked.connect(self._stop_generation)', self.source)
         self.assertIn("self.ollama.cancel_generation()", self.source)
+        self.assertIn("msg_lbl.setTextFormat(Qt.TextFormat.PlainText)", self.source)
         self.assertIn("self._stop_generation()\n        self._request_generation += 1", self.source)
 
     def test_emergency_stop_invalidates_active_chat_and_voice_results(self):
