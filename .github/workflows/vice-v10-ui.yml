@@ -63,7 +63,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: vice-v10-ui-${{ github.ref }}
+  group: vice-v10-ui-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
