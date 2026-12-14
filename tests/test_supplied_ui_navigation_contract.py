@@ -107,7 +107,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.broker.emergency_stop()', close)
 
     def test_emergency_stop_updates_gfg_consent_controls(self):
-        source = self.read("vice/supplied_ui/main_window.py")
+        source = self.source
         self.assertIn("self.gfg_auto_join_enabled = False", source)
         self.assertIn("self.gfg_audio_enabled = False", source)
         self.assertIn("self.gfg_auto_join_chk.setChecked(False)", source)
