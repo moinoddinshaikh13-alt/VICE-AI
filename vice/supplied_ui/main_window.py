@@ -544,6 +544,7 @@ class ViceMainWindow(QMainWindow):
         self.chat_speech_worker: Optional[SpeechCaptureWorker] = None
         self.wake_worker: Optional[WakeWordWorker] = None
         self.active_inference: Optional[InferenceWorker] = None
+        self._request_generation = 0
 
         self._build_ui()
         self.gfg_worker = GFGTaskWorker(self)
@@ -2912,6 +2913,7 @@ class ViceMainWindow(QMainWindow):
             self._render_recent_chats()
         append_chat_message(chat_obj["id"], "user", text)
         chat_obj["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
         self.orb.set_compact(True)
         self.orb.set_orb_state("thinking")
         self.voice_top_spacer.setVisible(False)
@@ -2933,9 +2935,19 @@ class ViceMainWindow(QMainWindow):
         self.active_inference = InferenceWorker(_work, self)
         self.active_inference.mode_changed.connect(self._sync_mode_ui)
         self.active_inference.completed.connect(
-            lambda r, a: self._on_voice_done(text, r, a, chat_obj)
+            lambda r, a: (
+                self._on_voice_done(text, r, a, chat_obj)
+                if request_generation == self._request_generation
+                else self._record_request_action_result(
+                    chat_obj, "voice", "This request was cancelled by Emergency Stop. No action was taken."
+                )
+            )
         )
-        self.active_inference.failed.connect(self._on_voice_error)
+        self.active_inference.failed.connect(
+            lambda error: self._handle_request_worker_failure(
+                chat_obj, "voice", request_generation, error
+            )
+        )
         self.active_inference.start()
 
     def _activate_desktop_mode(self, mode_id: str):
@@ -3209,6 +3221,7 @@ class ViceMainWindow(QMainWindow):
             self._render_recent_chats()
         append_chat_message(c["id"], "user", text)
         c["messages"].append({"role": "user", "content": text})
+        request_generation = self._request_generation
         self._load_active_chat()
 
         def _work():
@@ -3221,9 +3234,19 @@ class ViceMainWindow(QMainWindow):
             )
 
         self.active_inference = InferenceWorker(_work, self)
-        self.active_inference.completed.connect(lambda r, note: self._on_chat_reply(c, r, note))
+        self.active_inference.completed.connect(
+            lambda r, note: (
+                self._on_chat_reply(c, r, note)
+                if request_generation == self._request_generation
+                else self._record_request_action_result(
+                    c, "chat", "This request was cancelled by Emergency Stop. No action was taken."
+                )
+            )
+        )
         self.active_inference.failed.connect(
-            lambda e: self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {e}", "System")
+            lambda error: self._handle_request_worker_failure(
+                c, "chat", request_generation, error
+            )
         )
         self.active_inference.start()
 
@@ -3237,6 +3260,17 @@ class ViceMainWindow(QMainWindow):
             self._load_active_chat()
         if str(action_note).startswith("APP_LAUNCH:"):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")
+
+    def _handle_request_worker_failure(self, chat_obj: Dict, surface: str, generation: int, error: str):
+        if generation != self._request_generation:
+            self._record_request_action_result(
+                chat_obj, surface, "This request was cancelled by Emergency Stop. No action was taken."
+            )
+            return
+        if surface == "voice":
+            self._on_voice_error(error)
+        else:
+            self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {error}", "System")
 
     def _confirm_app_launch(self, app_name: str, chat_obj: Dict, surface: str):
         target = str(app_name or "").strip()
@@ -3374,6 +3408,7 @@ class ViceMainWindow(QMainWindow):
             return True
 
     def _emergency_stop(self):
+        self._request_generation += 1
         self.broker.emergency_stop()
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.emergency_stop()
