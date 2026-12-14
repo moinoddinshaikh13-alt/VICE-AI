@@ -1798,7 +1798,15 @@ class ViceMainWindow(QMainWindow):
             self.document_output.setPlainText(result.get("answer", ""))
             removed = int(result.get("unsupported_citations_removed", 0))
             suffix = f" Removed {removed} unsupported citation label(s)." if removed else ""
-            self.document_status_lbl.setText(f"Analysis completed for {result.get('source_name')}.{suffix}")
+            segments = int(result.get("analysis_segments", 1) or 1)
+            characters = int(result.get("source_characters", 0) or 0)
+            coverage = (
+                f" Analyzed {characters:,} source characters across {segments} segments."
+                if characters else ""
+            )
+            self.document_status_lbl.setText(
+                f"Analysis completed for {result.get('source_name')}.{coverage}{suffix}"
+            )
             self.document_analyze_btn.setEnabled(True)
             self.document_export_pdf_btn.setEnabled(bool(result.get("answer")))
             self.document_export_md_btn.setEnabled(bool(result.get("answer")))
