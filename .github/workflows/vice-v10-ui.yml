@@ -25,6 +25,7 @@ on:
       - "tests/test_supplied_ui_action_plan.py"
       - "tests/test_policy.py"
       - "tests/test_supplied_ui_navigation_contract.py"
+      - "tests/test_supplied_ui_background_workers.py"
       - "tests/test_supplied_ui_skills_contract.py"
       - "tests/test_supplied_ui_conversation_routing.py"
       - "tests/test_supplied_ui_action_plan.py"
