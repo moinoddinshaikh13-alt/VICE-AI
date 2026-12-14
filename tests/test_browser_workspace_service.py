@@ -11,6 +11,9 @@ class FakeBrowser:
         self.allowed = set()
         self.closed = False
         self.cancelled = False
+        self.persistent = False
+        self.history_actions = []
+        self.profile_cleared = False
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -28,12 +31,27 @@ class FakeBrowser:
         return {
             "open": bool(self.current_url) and not self.closed,
             "url": self.current_url,
-            "persistent": False,
+            "persistent": self.persistent,
             "allowed_domains": sorted(self.allowed),
             "navigations": 1 if self.current_url else 0,
             "unexpected_popups": [],
             "gfg_mode": False,
         }
+
+    def history(self, operation):
+        self.history_actions.append(operation)
+        return {"operation": operation, "url": self.current_url}
+
+    def set_persistence(self, enabled):
+        self.shutdown()
+        self.persistent = bool(enabled)
+        return self.persistent
+
+    def clear_persistent_profile(self):
+        if self.persistent or self.current_url:
+            raise ValueError("Close the browser and turn persistence off first.")
+        self.profile_cleared = True
+        return "fake-profile"
 
     def cancel(self):
         self.cancelled = True
@@ -89,6 +107,29 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         self.service.resume()
         proposal = self.service.propose_navigate("https://example.com/")
         self.assertEqual(proposal["operation"], "browser_navigate")
+
+    def test_history_navigation_is_approval_gated(self):
+        proposal = self.service.propose_navigate("https://example.com/")
+        self.service.approve(proposal["action_id"], proposal["fingerprint"])
+        history = self.service.propose_history("back")
+        result = self.service.approve(history["action_id"], history["fingerprint"])
+        self.assertEqual(self.service.browser.history_actions, ["back"])
+        self.assertEqual(result["operation"], "browser_history")
+
+    def test_session_persistence_requires_approval_and_can_be_cleared(self):
+        enable = self.service.propose_persistence(True)
+        enabled = self.service.approve(enable["action_id"], enable["fingerprint"])
+        self.assertTrue(enabled["status"]["persistent"])
+        with self.assertRaises(ValueError):
+            self.service.propose_clear_profile()
+
+        disable = self.service.propose_persistence(False)
+        disabled = self.service.approve(disable["action_id"], disable["fingerprint"])
+        self.assertFalse(disabled["status"]["persistent"])
+        clear = self.service.propose_clear_profile()
+        result = self.service.approve(clear["action_id"], clear["fingerprint"])
+        self.assertEqual(result["operation"], "browser_session_clear")
+        self.assertTrue(self.service.browser.profile_cleared)
 
     def test_worker_rejects_operations_outside_the_browser_workspace_allowlist(self):
         from vice.supplied_ui.browser_ui_service import BrowserTaskWorker
