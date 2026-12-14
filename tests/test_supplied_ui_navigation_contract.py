@@ -153,6 +153,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
             "self.browser_persistence_chk", "self.browser_clear_profile_btn",
             "def _propose_browser_history", "def _propose_browser_persistence",
             "def _propose_browser_clear_profile", "def _sync_browser_controls",
+            "controls local cookie/site-data retention",
+            "permanently deletes the stored VICE browser profile",
             'self._submit_browser("status")',
         ):
             with self.subTest(token=token):
