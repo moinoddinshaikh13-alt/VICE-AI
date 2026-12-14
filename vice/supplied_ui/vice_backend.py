@@ -343,6 +343,8 @@ class WindowsActionBroker:
             return False, "Application launch requires your explicit confirmation."
         try:
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
+            if self.stopped or self._cancel_event.is_set():
+                raise PermissionError("Emergency Stop was activated before the application launch began.")
             return True, str(execute_approved(consumed, cancel_event=self._cancel_event))
         except Exception as exc:
             return False, f"VICE blocked the application launch: {type(exc).__name__}: {exc}"
@@ -457,6 +459,8 @@ class WindowsActionBroker:
         operation = self._task_step_kinds.get(str(action_id), "")
         try:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
+            if self.stopped or self._cancel_event.is_set():
+                raise PermissionError("Emergency Stop was activated before the approved action began.")
             result = execute_approved(approved, cancel_event=self._cancel_event)
         finally:
             self._task_step_kinds.pop(str(action_id), None)
