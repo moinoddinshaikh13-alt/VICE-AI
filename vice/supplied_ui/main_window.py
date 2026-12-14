@@ -2602,15 +2602,32 @@ class ViceMainWindow(QMainWindow):
                 self._toggle_voice_mic()
         QTimer.singleShot(100, after_release)
 
+    @staticmethod
+    def _stop_capture_worker(worker, timeout_ms=4000):
+        """Cancel a capture worker and wait for its Core Audio stream to close."""
+        if worker is None:
+            return True
+        try:
+            if worker.isRunning():
+                worker.stop()
+                return bool(worker.wait(timeout_ms))
+            return True
+        except RuntimeError:
+            # Qt may already have deleted a worker after its finished signal.
+            return True
+
     def _emergency_stop(self):
         self.broker.emergency_stop()
         self.tts.stop()
         self.mic_analyzer.stop()
-        if self.speech_worker and self.speech_worker.isRunning():
-            self.speech_worker.stop()
-        if self.wake_worker and self.wake_worker.isRunning():
+        self._stop_capture_worker(self.speech_worker)
+        self._stop_capture_worker(self.chat_speech_worker)
+        if self.wake_worker is not None:
             self.wake_worker.stop()
+            if self.wake_worker.wait(4000):
+                self.wake_worker = None
             self._set_wake_button_state(False)
+            self.wake_btn.setEnabled(self.wake_worker is None)
         self.orb.set_orb_state("idle")
         self.voice_status_lbl.setText("Execution paused · Click Resume Actions")
         self.stop_btn.setText("Emergency Stop Active")
@@ -2701,22 +2718,39 @@ class ViceMainWindow(QMainWindow):
 
 
     def closeEvent(self, event):
+        # Stop every microphone owner, including chat dictation, before closing
+        # the Qt window. Each service is isolated so one cleanup error cannot
+        # skip the remaining privacy-sensitive shutdown steps.
+        self.broker.emergency_stop()
+        self.mic_analyzer.stop()
+        for worker_name in ("speech_worker", "chat_speech_worker"):
+            worker = getattr(self, worker_name, None)
+            if worker is not None:
+                self._stop_capture_worker(worker, timeout_ms=5000)
+                if not worker.isRunning():
+                    setattr(self, worker_name, None)
+
+        wake_worker = getattr(self, "wake_worker", None)
+        if wake_worker is not None:
+            try:
+                wake_worker.stop()
+                if wake_worker.wait(5000):
+                    self.wake_worker = None
+            except RuntimeError:
+                self.wake_worker = None
+
         try:
-            if self.gfg_worker is not None and self.gfg_worker.isRunning():
-                self.gfg_worker.stop()
-                self.gfg_worker.wait(5000)
-        except Exception:
-            pass
-        try:
-            if self.wake_worker is not None:
-                self.wake_worker.stop()
-                self.wake_worker.wait(4000)
-            if self.speech_worker is not None:
-                self.speech_worker.stop()
-                self.speech_worker.wait(4000)
             self.tts.shutdown()
-            self.broker.emergency_stop()
         except Exception:
             pass
+
+        gfg_worker = getattr(self, "gfg_worker", None)
+        if gfg_worker is not None and gfg_worker.isRunning():
+            try:
+                gfg_worker.stop()
+                gfg_worker.wait(5000)
+            except Exception:
+                pass
+
         super().closeEvent(event)
 
