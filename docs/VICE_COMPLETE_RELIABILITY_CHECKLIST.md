@@ -10,7 +10,7 @@
 - Baseline CI: VICE v10 UI validation, run **#116**, completed successfully on this commit.
 - Primary interface: `vice/supplied_ui` — the approved VICE v10 standalone sidebar UI.
 - Legacy Tk and previous PySide6 windows are rollback/troubleshooting references only. They are not alternative final products.
-- No application code was changed while preparing this checklist. This commit adds the checklist only.
+- The initial checklist commit was documentation-only. Subsequent implementation commits and their CI evidence are recorded in the implementation progress log.
 - CI success is not proof of successful interaction with the user's actual Windows desktop, microphones, speakers, installed apps, Ollama models, sleep/wake hardware or Android phone.
 
 ### Non-negotiable project rules
@@ -36,9 +36,28 @@
 
 ### Implementation progress — 15 December 2026
 
-**Latest validated source commit:** `a3567ce6915ae517472bb55b4a01e397dd322617`  
-**CI:** VICE v10 UI validation run [#177](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49402505908) — completed successfully. Python compile, UI import smoke, 230 targeted tests and 1,040 full-regression tests all passed.  
-**Artifact:** `VICE-AI-v10-UI`, 927,815 bytes, SHA-256 `c4690d2d519c6e2b52cb74d8514bf10bebbf812b74ca848a15898cf8e574889a`, expires 28 December 2026 (GitHub Actions artifact ID `16815355850`). [Download from run #177](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49402505908/artifacts/16815355850).
+**Latest validated source commit:** `6cc014d76f5a8b038dd2c3fff456520e93adc1a6`  
+**CI:** VICE v10 UI validation run [#193](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49405403064) — completed successfully. Python compile, UI import smoke, 248 targeted tests and 1,044 full-regression tests all passed.  
+**Artifact:** `VICE-AI-v10-UI`, 929,670 bytes, SHA-256 `8fbc573f7909866fa2adbe489b62510ddf3e49511d4c02c6c0c92050419c5728`, expires 28 December 2026 (GitHub Actions artifact ID `16815559308`). [Download from run #193](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49405403064/artifacts/16815559308).
+
+Newly implemented and covered by CI:
+- The supplied desktop Chat and Voice entry points now pass streamed chunks from the existing `OllamaClient.chat_stream` through a Qt worker signal into live transcript bubbles.
+- Both Chat and Voice expose Stop controls. Cancellation sets a per-generation event and closes the active HTTP response; stopped streams retain an explicit partial-response notice.
+- Emergency Stop cancels the active stream, invalidates stale generation callbacks and leaves a visible cancellation state instead of an empty bubble.
+- Chat navigation and Voice reset detach the live label before deleting its widget; streamed model text is rendered as plain text.
+- The existing Core Audio endpoint resolver, WASAPI endpoint-ID mapping, endpoint-change notifications, push-to-talk reopen logic and Sherpa wake-word recovery were re-audited. Automated coverage exists for endpoint identity and push-to-talk recovery; real headset/laptop-microphone switching still requires Windows acceptance.
+
+Previously implemented and covered by CI on this branch:
+- Chat and voice share the approved request-routing path; creative prompts can fall through to normal chat.
+- Explicit application launches from chat and voice use the same one-use confirmation and verified launch service.
+- Planner-generated task plans create PolicyBroker proposals, show per-step previews and require explicit approval before sequential execution. Unsupported or stale-window plans fail closed.
+- Local PC date/time and supported local system reports route through deterministic local-intent handlers.
+- Chat and voice use the shared SQLite conversation context; duplicate voice-history ownership was removed.
+- Foreground one-time and recurring reminder delivery is wired into the approved UI. Reminder records use SQLite's `content` field and display due times in the PC's local timezone.
+- Emergency Stop reaches browser, document and GFG workers, suppresses stale chat/voice inference results, and revokes persisted GFG unattended-join/audio consent. The scheduled GFG runner rechecks consent before Join and during monitoring.
+- Normal desktop shutdown is separate from Emergency Stop so closing VICE does not silently revoke the user's scheduled GFG opt-in.
+
+**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or a real GFG class. Those remain open acceptance tasks. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
 
 Implemented and covered by CI on this branch:
 - Chat and voice now share the approved request-routing path; creative prompts can fall through to normal chat.
