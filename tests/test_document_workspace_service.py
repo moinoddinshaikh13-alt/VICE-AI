@@ -41,6 +41,17 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         self.assertEqual(result["name"], "lecture.txt")
         self.assertGreater(result["characters"], 0)
 
+    def test_emergency_stop_invalidates_pending_document_approvals(self):
+        proposal = self.service.propose_read(str(self.source))
+        result = self.service.emergency_stop()
+        self.assertTrue(self.service.policy.emergency_stopped)
+        self.assertEqual(self.service.policy.pending_actions(), [])
+        self.assertIn("paused", result["message"].lower())
+        with self.assertRaises(PermissionError):
+            self.service.approve_read(proposal["action_id"], proposal["fingerprint"])
+        self.service.resume()
+        self.assertFalse(self.service.policy.emergency_stopped)
+
     def test_rejected_file_read_does_not_extract_content(self):
         proposal = self.service.propose_read(str(self.source))
         self.service.reject_read(proposal["action_id"])
