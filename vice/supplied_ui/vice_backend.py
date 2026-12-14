@@ -358,6 +358,8 @@ class WindowsActionBroker:
         proposals = []
         metadata = []
         step_list = tuple(steps or ())
+        if not step_list or len(step_list) > 5:
+            raise ValueError("A task plan must contain between one and five steps.")
         if len(step_list) > 1 and any(
             str(step.operation) in {"desktop_type_text", "desktop_hotkey"}
             for step in step_list
