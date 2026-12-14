@@ -3686,6 +3686,22 @@ class ViceMainWindow(QMainWindow):
                     self.statusBar().showMessage(
                         f"Could not pause {worker_name.replace('_', ' ')}: {exc}", 8000
                     )
+        # The worker services invalidate these approvals too; clear the visible
+        # controls immediately so the UI cannot offer a stale approval button.
+        self._browser_proposal = None
+        self.browser_proposal_lbl.setText("Emergency Stop cleared pending browser approvals.")
+        self.browser_approve_btn.setEnabled(False)
+        self.browser_reject_btn.setEnabled(False)
+        self._document_proposal = None
+        self.document_approve_btn.setEnabled(False)
+        self.document_reject_btn.setEnabled(False)
+        self.document_extract_btn.setEnabled(False)
+        self.document_analyze_btn.setEnabled(False)
+        self.document_export_pdf_btn.setEnabled(False)
+        self.document_export_md_btn.setEnabled(False)
+        self.document_source_preview.clear()
+        self.document_output.clear()
+        self.document_status_lbl.setText("Emergency Stop cleared pending approvals and loaded document data.")
         self.tts.stop()
         self.mic_analyzer.stop()
         self._stop_capture_worker(self.speech_worker)
@@ -3720,6 +3736,10 @@ class ViceMainWindow(QMainWindow):
                     self.statusBar().showMessage(
                         f"Could not resume {worker_name.replace('_', ' ')}: {exc}", 8000
                     )
+        self.document_extract_btn.setEnabled(bool(self.document_path_input.text().strip()))
+        self.document_analyze_btn.setEnabled(False)
+        self.document_export_pdf_btn.setEnabled(False)
+        self.document_export_md_btn.setEnabled(False)
         self.stop_btn.setText("Emergency Stop")
         self.stop_btn.setEnabled(True)
         self.resume_btn.setEnabled(False)
