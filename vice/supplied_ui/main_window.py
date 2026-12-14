@@ -3079,6 +3079,8 @@ class ViceMainWindow(QMainWindow):
             self.tts.speak(reply, float(self.personalization_cfg.get("rate", 1.0)))
         if str(action_note).startswith("APP_LAUNCH:"):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
+        elif str(action_note).startswith("TASK_PLAN:"):
+            self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
 
     def _on_voice_error(self, err: str):
         self.orb.set_orb_state("idle")
@@ -3260,6 +3262,8 @@ class ViceMainWindow(QMainWindow):
             self._load_active_chat()
         if str(action_note).startswith("APP_LAUNCH:"):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")
+        elif str(action_note).startswith("TASK_PLAN:"):
+            self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "chat")
 
     def _handle_request_worker_failure(self, chat_obj: Dict, surface: str, generation: int, error: str):
         if generation != self._request_generation:
@@ -3271,6 +3275,80 @@ class ViceMainWindow(QMainWindow):
             self._on_voice_error(error)
         else:
             self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {error}", "System")
+
+    def _show_task_plan_approvals(self, payload: str, chat_obj: Dict, surface: str):
+        try:
+            plan = json.loads(payload)
+        except Exception:
+            self._record_request_action_result(
+                chat_obj, surface, "VICE could not read the proposed task plan. No action was taken."
+            )
+            return
+        if not isinstance(plan, list) or not plan or any(not isinstance(item, dict) for item in plan):
+            self._record_request_action_result(
+                chat_obj, surface, "VICE received an invalid task plan. No action was taken."
+            )
+            return
+        self._confirm_task_plan(plan, chat_obj, surface)
+
+    def _confirm_task_plan(self, plan: List[Dict], chat_obj: Dict, surface: str):
+        action_ids = [str(item.get("action_id", "")) for item in plan]
+        if any(not item for item in action_ids):
+            self.broker.reject_task_plan(action_ids)
+            self._record_request_action_result(
+                chat_obj, surface, "The task plan was missing an approval token. No action was taken."
+            )
+            return
+        for index, item in enumerate(plan):
+            if self.broker.stopped:
+                self.broker.reject_task_plan(action_ids)
+                self._record_request_action_result(
+                    chat_obj, surface, "Emergency Stop is active. The task plan was cancelled."
+                )
+                return
+            preview = str(item.get("preview") or item.get("target") or item.get("operation") or "Requested action")
+            remaining = item.get("expires_in_seconds")
+            expiry = f"\n\nThis proposal expires in about {int(remaining)} seconds." if remaining else ""
+            answer = QMessageBox.question(
+                self,
+                f"Approve task step {index + 1} of {len(plan)}",
+                f"{preview}\n\nApprove this exact one-use action as part of the plan? "
+                "Nothing will execute until every step has been approved."
+                + expiry,
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                self.broker.reject_task_plan(action_ids)
+                self._record_request_action_result(
+                    chat_obj, surface,
+                    f"Task plan cancelled at step {index + 1}. No plan steps were executed.",
+                )
+                return
+
+        if self.broker.stopped:
+            self.broker.reject_task_plan(action_ids)
+            self._record_request_action_result(
+                chat_obj, surface, "Emergency Stop is active. The task plan was cancelled."
+            )
+            return
+
+        def _work():
+            return self.broker.execute_task_plan(action_ids, ollama=self.ollama), "Task plan execution finished"
+
+        worker = InferenceWorker(_work, self)
+        worker.completed.connect(
+            lambda result, note: self._record_request_action_result(
+                chat_obj, surface, result
+            )
+        )
+        worker.failed.connect(
+            lambda error: self._record_request_action_result(
+                chat_obj, surface, f"Task plan stopped with an error: {error}"
+            )
+        )
+        self.active_inference = worker
+        worker.start()
 
     def _confirm_app_launch(self, app_name: str, chat_obj: Dict, surface: str):
         target = str(app_name or "").strip()
