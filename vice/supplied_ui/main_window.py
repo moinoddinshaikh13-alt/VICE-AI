@@ -1516,8 +1516,11 @@ class ViceMainWindow(QMainWindow):
 
     def _cancel_browser_operation(self):
         try:
-            self.browser_worker.cancel_current()
-            self.browser_status_lbl.setText("Cancellation requested. The active browser operation will stop safely.")
+            cancelled = self.browser_worker.cancel_current()
+            self.browser_status_lbl.setText(
+                "Cancellation requested. The active browser operation will stop safely."
+                if cancelled else "No browser operation is currently running."
+            )
         except Exception as exc:
             self.browser_status_lbl.setText(f"Could not cancel browser operation: {exc}")
 
