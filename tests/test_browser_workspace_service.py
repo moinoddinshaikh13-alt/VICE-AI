@@ -145,8 +145,10 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         self.service.approve(proposal["action_id"], proposal["fingerprint"])
         close = self.service.propose_close()
         self.service.approve(close["action_id"], close["fingerprint"])
-        self.assertIsNone(self.service.browser)
+        self.assertIsNotNone(self.service.browser)
         self.assertFalse(self.service.status()["open"])
+        with self.assertRaises(RuntimeError):
+            self.service.propose_close()
 
 
 if __name__ == "__main__":
