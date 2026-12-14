@@ -3603,6 +3603,9 @@ class ViceMainWindow(QMainWindow):
         if self.broker.stopped:
             self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
             return
+        if self._model_switch_pending:
+            self.statusBar().showMessage("VICE is finishing a local model switch. Your chat message has been kept.", 6000)
+            return
         if self.active_inference and self.active_inference.isRunning():
             self.statusBar().showMessage("VICE is still working. Your chat message has been kept.", 6000)
             return
