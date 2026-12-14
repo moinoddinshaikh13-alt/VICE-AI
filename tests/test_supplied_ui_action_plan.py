@@ -54,6 +54,14 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("Step 1", result)
         self.assertIn("Step 2", result)
 
+    def test_multi_step_plan_cannot_target_a_window_that_will_change(self):
+        with self.assertRaisesRegex(ValueError, "separate action"):
+            self.broker.prepare_task_plan((
+                TaskStep("open_app", "Notepad"),
+                TaskStep("desktop_type_text", "Hello"),
+            ))
+        self.assertEqual(self.broker._task_step_kinds, {})
+
     def test_rejected_plan_never_mutates_the_filesystem(self):
         target = self.root / "Do Not Create"
         prepared = self.broker.prepare_task_plan(
