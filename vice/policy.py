@@ -286,6 +286,16 @@ class PolicyBroker:
              str(identity["hwnd"]), str(identity["pid"])]
         )
 
+    def propose_media_key(self, action):
+        allowed = {
+            "play_pause", "next_track", "previous_track", "stop_media",
+            "volume_mute", "volume_down", "volume_up",
+        }
+        value = str(action or "").strip().lower()
+        if value not in allowed:
+            raise ValueError("Unsupported Windows media action.")
+        return self._create("media_key", f"Windows media action {value}", [value])
+
     def propose_system_volume(self, percent):
         value = int(percent)
         if not 0 <= value <= 100:
