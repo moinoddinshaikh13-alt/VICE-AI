@@ -68,3 +68,13 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
         run: python -X faulthandler -m unittest discover -s tests -v
+      - name: Package tested v10 source ZIP
+        shell: pwsh
+        run: git archive --format=zip --output="$env:RUNNER_TEMP/VICE-AI-v10-UI.zip" HEAD
+      - name: Upload tested v10 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: VICE-AI-v10-UI
+          path: ${{ runner.temp }}/VICE-AI-v10-UI.zip
+          if-no-files-found: error
+          retention-days: 14
