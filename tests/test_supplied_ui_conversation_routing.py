@@ -15,6 +15,7 @@ class FakePolicy:
 class FakeOllama:
     def __init__(self):
         self.calls = []
+        self._client = Mock()
 
     def respond(self, history, **kwargs):
         self.calls.append((history, kwargs))
