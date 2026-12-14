@@ -317,7 +317,15 @@ class WindowsActionBroker:
         except Exception as exc:
             return False, f"VICE blocked the application launch: {type(exc).__name__}: {exc}"
 
-    def execute_voice_intent(self, text, ollama, think, history, reminder_callback, on_mode_cb=None):
+    def process_request(
+        self, text, ollama, history, *, conversation_id=None, mode="auto",
+        reminder_callback=None, on_mode_cb=None,
+    ):
+        """Shared chat/voice request entry point.
+
+        The UI persists each user/assistant turn exactly once. The broker may
+        create a reminder in the worker thread, but it never updates Qt widgets.
+        """
         request = str(text or "").strip()
         if not request:
             return "I didn't catch that. Please try again.", ""
@@ -331,7 +339,7 @@ class WindowsActionBroker:
             from vice.schedule_parser import parse_schedule
             try:
                 due = parse_schedule(parsed["schedule"])
-                reminder_callback(parsed["content"], due["due_at"])
+                create_reminder(parsed["content"], due["due_at"])
                 return f"I've saved a reminder for {due['local_display']}: {parsed['content']}", "Reminder saved"
             except Exception as exc:
                 return f"I couldn't save that reminder: {exc}", "Reminder not saved"
@@ -342,10 +350,30 @@ class WindowsActionBroker:
                 "Use Applications to select the target and explicitly approve the action.",
                 "Action not executed",
             )
-        history.append({"role": "user", "content": request})
-        reply = ollama.chat(history[-12:], think=think)
-        history.append({"role": "assistant", "content": reply})
+        if hasattr(ollama, "respond"):
+            reply = ollama.respond(
+                history,
+                request=request,
+                conversation_id=conversation_id,
+                mode=mode,
+            )
+        else:
+            reply = ollama.chat(history[-12:], think=(str(mode).lower() == "think"))
         return reply, ""
+
+    def execute_voice_intent(
+        self, text, ollama, think, history, reminder_callback=None,
+        on_mode_cb=None, conversation_id=None, mode=None,
+    ):
+        """Compatibility wrapper; new UI entry points call process_request."""
+        selected_mode = mode or ("think" if think else "auto")
+        return self.process_request(
+            text, ollama, history,
+            conversation_id=conversation_id,
+            mode=selected_mode,
+            reminder_callback=reminder_callback,
+            on_mode_cb=on_mode_cb,
+        )
 
     def activate_mode(self, mode_id):
         allowed = {"standard", "gaming", "work", "study", "coding", "relax"}
