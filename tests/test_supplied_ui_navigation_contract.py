@@ -131,6 +131,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('content = str(r.get("content") or r.get("title") or "Reminder")', source)
         self.assertNotIn("f\"○  {r['title']}", source)
         self.assertIn("self.reminders = get_reminders()", source)
+        self.assertNotIn("LocalStore.load(REMINDERS_FILE", source)
 
     def test_reminders_page_has_a_foreground_due_delivery_loop(self):
         source = self.source
