@@ -343,11 +343,24 @@ class WindowsActionBroker:
                 return f"I've saved a reminder for {due['local_display']}: {parsed['content']}", "Reminder saved"
             except Exception as exc:
                 return f"I couldn't save that reminder: {exc}", "Reminder not saved"
-        action_prefixes = ("open ", "launch ", "close ", "delete ", "move ", "copy ", "shutdown ", "restart ", "type ", "press ", "click ")
-        if request.casefold().startswith(action_prefixes):
+        from vice.task_planner import looks_like_action_request, resolve_explicit_app_launch
+        if looks_like_action_request(request):
+            try:
+                app_name = resolve_explicit_app_launch(
+                    request, discover_applications().keys()
+                )
+            except Exception:
+                app_name = None
+            if app_name:
+                return (
+                    f"I found {app_name} in the installed application inventory. "
+                    "Please review the confirmation before I launch it.",
+                    "APP_LAUNCH:" + app_name,
+                )
             return (
-                "I understood that as a computer action. I have not executed it. "
-                "Use Applications to select the target and explicitly approve the action.",
+                "I recognized this as a computer-action request, but I could not "
+                "resolve one safe, unambiguous supported target. No action was taken. "
+                "Please specify the exact application or target.",
                 "Action not executed",
             )
         if hasattr(ollama, "respond"):
