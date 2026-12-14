@@ -904,6 +904,7 @@ class ViceMainWindow(QMainWindow):
         b_lay.setSpacing(6)
 
         msg_lbl = QLabel(text)
+        msg_lbl.setTextFormat(Qt.TextFormat.PlainText)
         msg_lbl.setWordWrap(True)
         msg_lbl.setMaximumWidth(580)
         msg_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
