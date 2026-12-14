@@ -66,13 +66,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           python -m pip install -r desktop-requirements.txt
-      - name: Compile v10 UI and launcher
-        run: python -m py_compile scripts/ensure_desktop_environment.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
-      - name: Run v10 and existing PySide6 UI contracts
+      - name: Compile supplied workspace, legacy UI and launcher
+        run: python -m py_compile scripts/ensure_desktop_environment.py vice/supplied_ui/main.py vice/supplied_ui/main_window.py vice/supplied_ui/neural_orb.py vice/supplied_ui/vice_backend.py vice/supplied_ui/voice_engine.py vice/supplied_ui/gfg_ui_service.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
+      - name: Smoke-test the installed supplied workspace imports
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; from vice.supplied_ui.gfg_ui_service import GFGService; print('Supplied workspace, backend and GFG adapters: PASS')"
+      - name: Run supplied navigation and existing PySide6 backend contracts
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
-        run: python -X faulthandler -m unittest tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
+        run: python -X faulthandler -m unittest tests.test_supplied_ui_navigation_contract tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
       - name: Run full repository regression suite
         env:
           QT_QPA_PLATFORM: offscreen
