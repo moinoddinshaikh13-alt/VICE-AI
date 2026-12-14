@@ -164,6 +164,7 @@ class TTSSpeaker(QObject):
         )
         self._speaking = False
         self._lock = threading.RLock()
+        self._base_rate = max(100, min(240, int(cfg.get("voice_rate", 175))))
 
     @property
     def error(self):
@@ -176,7 +177,7 @@ class TTSSpeaker(QObject):
         with self._lock:
             if self._speaking:
                 self._controller.stop()
-            target_rate = max(100, min(240, int(175 * float(rate))))
+            target_rate = max(100, min(240, int(self._base_rate * float(rate))))
             if target_rate != self._controller.rate:
                 self._controller.update_settings(rate=target_rate)
             self._speaking = True
@@ -184,6 +185,27 @@ class TTSSpeaker(QObject):
             self.amplitudeChanged.emit(0.22)
             self._controller._on_finished = self._on_finished
             self._controller.speak(value)
+
+    def reload_from_config(self):
+        """Apply persisted voice preferences to the existing local speech engine."""
+        cfg = load_config()
+        manager = VoiceManager(cfg.get("piper_models_dir"))
+        with self._lock:
+            if self._speaking:
+                self.stop()
+            base_rate = max(100, min(240, int(cfg.get("voice_rate", 175))))
+            self._controller.update_settings(
+                rate=base_rate,
+                volume=cfg.get("voice_volume", 1.0),
+                voice_id=cfg.get("voice_id", ""),
+                engine_mode=cfg.get("voice_engine", "auto"),
+                piper_voice_id=cfg.get("piper_voice_id", "en_US-amy-medium"),
+                piper_models_dir=manager.voices_dir,
+                style=cfg.get("voice_style", "natural"),
+            )
+            self._voice_manager = manager
+            self._base_rate = base_rate
+        return True
 
     def _on_finished(self):
         with self._lock:
