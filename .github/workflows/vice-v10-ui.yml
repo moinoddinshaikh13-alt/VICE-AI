@@ -7,6 +7,11 @@ on:
       - vice-v1-latest-ui-upload
     paths:
       - "vice/supplied_ui/**"
+      - "vice/windows_control.py"
+      - "vice/policy.py"
+      - "vice/agent.py"
+      - "tests/test_windows_control.py"
+      - "tests/test_policy.py"
       - "tests/test_supplied_ui_navigation_contract.py"
       - "tests/test_supplied_ui_skills_contract.py"
       - "tests/test_supplied_ui_conversation_routing.py"
