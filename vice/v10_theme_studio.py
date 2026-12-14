@@ -205,7 +205,7 @@ def _persist(window):
 def _apply_theme(window, persist=True):
     theme = window._v10_theme_cfg
     base_stylesheet = getattr(window, "_v10_base_stylesheet", "")
-    window.setStyleSheet(base_stylesheet + "\\n" + _theme_stylesheet(theme))
+    window.setStyleSheet(base_stylesheet + "\n" + _theme_stylesheet(theme))
     for key, button in window._theme_color_buttons.items():
         label = {"accent": "Primary accent", "secondary": "Secondary glow", "bg": "Canvas color"}[key]
         button.setText(f"{label} · {theme[key]}")
