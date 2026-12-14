@@ -1,0 +1,401 @@
+# VICE AI — Complete Reliability, Integration and Product-Completion Checklist
+
+> **This is the active working checklist for the approved VICE v10 desktop UI.** Tick an item only after its acceptance criteria pass. A source edit or a green CI run alone is not enough where Windows/device acceptance is required.
+
+## 0. Scope lock and audit baseline
+
+- Repository: `moinoddinshaikh13-alt/VICE-AI`
+- Audit branch: `vice-v1-latest-ui-upload`
+- Baseline commit: `d35d35650e9bb97a7e134dbce78411759758feac`
+- Baseline CI: VICE v10 UI validation, run **#116**, completed successfully on this commit.
+- Primary interface: `vice/supplied_ui` — the approved VICE v10 standalone sidebar UI.
+- Legacy Tk and previous PySide6 windows are rollback/troubleshooting references only. They are not alternative final products.
+- No application code was changed while preparing this checklist. This commit adds the checklist only.
+- CI success is not proof of successful interaction with the user's actual Windows desktop, microphones, speakers, installed apps, Ollama models, sleep/wake hardware or Android phone.
+
+### Non-negotiable project rules
+
+- [ ] Keep the approved VICE v10 interface as the only normal/main desktop interface. Do not restore or redesign the old interface.
+- [ ] Preserve the current architecture and working services. Read the complete current file before modifying it; do not copy older files over current files.
+- [ ] Do not rewrite VICE from scratch. Extract shared services from existing code and connect them through adapters.
+- [ ] Do not change database tables/columns unless a documented migration is necessary and backward-compatible.
+- [ ] Do not merge, rebase, force-push, or modify `main`. Keep work on the approved working branch unless the user explicitly changes that instruction.
+- [ ] Keep all actions behind the existing PolicyBroker/proposal/approval model. Preserve one-use, expiring, fingerprint-bound approvals, audit history, Emergency Stop, safe path checks and the no-shell execution rule.
+- [ ] Never claim success without a verifiable postcondition. Distinguish completed, partially completed, rejected, cancelled, failed and unverified.
+- [ ] Android APK implementation/build work is **deferred**; the user will handle that separately. Preserve compatibility, but do not start Android APK work in this checklist.
+- [ ] Connector implementation is **deferred by the user's instruction**. Do not build Gmail/Calendar/Drive OAuth or connector UI now. Keep its security requirements recorded for a later explicitly approved workstream.
+- [ ] Error fixing is **not project completion**. After all discovered defects are fixed and verified, continue into the broader feature, quality, performance and release-readiness work in Section 8.
+
+### Status and evidence convention
+
+- `[x]` = implemented in the audited branch and supported by relevant automated evidence; it does not automatically mean real-device acceptance is complete.
+- `[ ]` = unresolved, not connected, not sufficiently tested, or acceptance evidence missing.
+- `[~]` = partial implementation or mixed evidence; do not call it complete.
+- Each item must record: source paths/functions, tests added/run, CI run/commit, Windows acceptance evidence (when applicable), and remaining limitations.
+- Labels: **Verified-source** means directly established by code; **CI** means automated tests passed; **Windows acceptance** means exercised on the target Windows 11 machine; **Research** means an externally sourced design recommendation.
+
+---
+
+## 1. Original problem register — P1 to P58
+
+The following preserves the 58 problems and their intended fixes from the supplied 22-page PDF. These items must be rechecked against this branch before editing; some implementation details may have changed since the PDF's source snapshot.
+
+### A. Main window and architecture
+
+- [ ] **P1 — Three screens/four independent message routers.** Cause: Tk, previous PySide6, default chat and default voice paths decide what a message means independently. Fix: create one shared application core and make the approved v10 UI's chat, voice, command box, Applications page and other action entry points call it. Retain legacy screens only for rollback until parity is proven. Acceptance: the same request produces the same intent, approval and result regardless of input source.
+- [ ] **P2 — Default chat bypasses VICE's action/capability system.** Cause: `_send_chat_message` sends directly to `OllamaManager.chat`. Fix: route every message through the shared core first; use normal chat only when the core classifies it as conversation. Acceptance: chat can safely reach supported VICE services and ordinary conversation remains ordinary conversation.
+- [ ] **P3 — Default voice box refuses actions.** Cause: `execute_voice_intent` has a hard-coded action-prefix refusal instead of using the task/action system. Fix: replace refusal routing with the same shared core used by chat; create proposals and approval requests for supported actions. Acceptance: voice commands can reach supported actions and unsafe/unsupported commands are clearly handled.
+- [ ] **P4 — App launching is limited to Applications page.** Cause: chat/voice do not reach the broker/action executor. Fix: route chat, voice and Applications through one propose → approve → execute → verify service. Acceptance: same app request behaves consistently from chat, voice and Applications.
+- [x] **P5 — Installer checked a different UI from the one it launched (original finding).** Current branch now imports the supplied UI module in `install_and_run.bat` and launches `launch_vice.py`; this source-level correction is present. Follow-up: [ ] strengthen smoke test to construct the actual `ViceMainWindow` offscreen and validate first-run startup without network/model assumptions.
+- [ ] **P6 — UI inventory/documentation disagrees with implementation.** Cause: feature inventory still describes supplied UI backend/voice modules as demo components, while the current backend adapter has been refactored to reuse VICE's SQLite, Ollama, PolicyBroker, voice and GFG services. Fix: audit each statement against the live code, update the inventory, and document what remains unwired (especially chat/action routing); do not hide gaps or call all adapters complete.
+
+### B. Understanding user requests
+
+- [ ] **P7 — Filler words before commands break intent detection.** Examples: “bro open notepad”, “yo open notepad”, “okay open notepad”. Fix: normalize common filler words and punctuation without destroying the original request/provenance; test English and Hinglish variants.
+- [ ] **P8 — Trailing filler words break app resolution.** Examples: “open notepad now”, “open it quickly”, “open chrome na”. Fix: clause-aware normalization for trailing fillers, urgency and politeness words.
+- [ ] **P9 — Typo correction and approval use different text.** Examples: “opn notepad”, “open notepas”. Fix: use one normalized interpretation record for target resolution and approval provenance; accept only a unique best match with a safe margin; ask when ambiguous.
+- [ ] **P10 — Common aliases are missing.** Examples: “vs code”, “vscode”, “code”, “calc”, “cmd”, “files”. Fix: maintain a tested alias registry linked to discovered canonical app identities, not ad-hoc substring checks.
+- [ ] **P11 — Hindi/Hinglish commands are missed.** Examples: “notepad kholo”, “chrome chalao”, “band kar do”. Fix: add language-aware phrase/verb maps, code-switch support, app-before-verb and verb-before-app forms; ask for clarification when uncertain.
+- [ ] **P12 — Ordinary conversation is misclassified as an action.** Examples: “make me laugh”, “create a poem”, “find the derivative”, “read me a story”. Fix: classify the object and intent, not a verb alone; a planner result of `chat` must fall through to normal chat.
+- [ ] **P13 — Websites by name cannot be opened reliably.** Fix: deterministic, curated site alias/domain mapping plus strict URL validation; never let a small model invent a destination URL; apply the existing approval policy.
+- [ ] **P14 — Multiple-app requests depend too much on the LLM.** Example: “open notepad and calculator”. Fix: split simple conjunctions locally, preserve order and resolve each clause deterministically; ask before acting if any clause is ambiguous.
+- [ ] **P15 — Planner output/history handling is brittle.** Fix: schema-validate structured planner output, tolerate safe optional fields, reject unknown operations, handle malformed/partial output with bounded retry, strip model reasoning tags where applicable, and pass bounded untrusted conversation context plus pending-action state.
+
+### C. Approval consistency
+
+- [ ] **P16 — Intent matching and approval provenance disagree.** Fix: one normalized intent/provenance result must drive both resolution and approval. Explicit user-named low-risk targets may use the policy's direct-action rule; inferred targets must not inherit authorization.
+- [ ] **P17 — Window actions have inconsistent confirmation rules.** Fix: use one risk table. A directly named low-risk window action may follow the approved direct-action rule; ambiguous/unnamed targets require a confirmation listing exact matching windows.
+- [ ] **P18 — A veto word in one clause cancels another explicit action.** Fix: evaluate “don't”, “how to”, “explain”, “what is” and similar language per clause, not across the entire multi-clause request.
+- [ ] **P19 — Multi-step plans produce repeated/inconsistent approvals.** Fix: show one clear plan summary for eligible low-risk explicit actions; retain per-step approval for file mutation, typing, external submission and other sensitive operations.
+- [ ] **P20 — Default chat/voice and Applications do not share one approval flow.** Fix: one approval service, one pending-action store and one Emergency Stop state; every UI entry point uses it.
+
+### D. Capability truthfulness and prompts
+
+- [ ] **P21 — The model is not given current VICE capabilities in every chat path.** Fix: inject a compact, factual runtime capability snapshot and relevant live state into every normal chat call; do not infer readiness from source code alone.
+- [ ] **P22 — Prompt wording can cause false refusals.** Fix: distinguish “VICE has this capability” from “this particular request is currently unavailable/blocked”; never claim a capability is absent when runtime facts say otherwise.
+- [ ] **P23 — Capability questions depend on a narrow phrase list.** Fix: recognize paraphrases and English/Hinglish questions and answer from the same runtime capability registry used by routing.
+- [ ] **P24 — Old saved prompts override new defaults.** Fix: add a prompt schema/version and explicit migration. Keep user custom instructions separate; do not silently overwrite user-authored preferences.
+- [ ] **P25 — Different screens report failures in different/confusing wording.** Fix: one response builder with reason codes: not understood, ambiguous target, unsupported, blocked by policy, approval declined/expired, Emergency Stop, dependency unavailable, execution failed, or postcondition unverified.
+- [ ] **P26 — Chat text can contradict an action running elsewhere.** Fix: action-result text must come from the core/executor after postcondition verification; the LLM must not independently claim that an action happened.
+
+### E. Basic assistant functions
+
+- [ ] **P27 — Current date/time/timezone are missing from default chat.** Fix: answer local date/time directly from the PC clock and inject offset-aware current time/timezone into normal chat; include English and Hinglish phrasing tests.
+- [ ] **P28 — Weather/live facts have no reliable source.** Fix: either integrate a user-enabled, validated live source or clearly state that the source is unavailable. Never fabricate live conditions.
+- [ ] **P29 — Timers and alarms are not consistently routed.** Fix: reuse the existing timezone-aware scheduler/parser, support create/list/cancel, confirm parsed due time and state exactly when the background worker must be running.
+- [ ] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Fix: route to existing approved Windows controls, implement play/pause/next/previous only where a safe adapter exists, and remove/disable inert controls.
+- [ ] **P31 — Local system reports depend on exact wording/legacy path.** Fix: route battery, charging, CPU, RAM, GPU/VRAM, storage, network/IP, Wi-Fi and process reports through typed local-intent handlers before model chat.
+- [ ] **P32 — Memory create/recall/edit/delete are not naturally accessible from the approved UI.** Fix: expose explicit, user-controlled memory actions and visible review/edit/delete; do not silently capture sensitive personal facts.
+- [ ] **P33 — “Delete file” is ambiguous and not safely handled.** Fix: map ordinary delete to Recycle Bin only, clearly explain that behavior, confirm the exact target, and keep permanent deletion unsupported unless separately authorized.
+- [ ] **P34 — Screenshot/OCR/screen-description capabilities are unreachable from natural requests.** Fix: route to existing local modules, require explicit permission for capture, disclose that screenshots may contain private information, and verify output.
+- [ ] **P35 — Stop/cancel/again/undo/never mind are not resolved against active work.** Fix: maintain task IDs and pending state; implement cancellation and safe repeat; implement undo only where a reversible operation and fresh state verification exist.
+
+### F. App/window management and follow-ups
+
+- [ ] **P36 — No polite close-app operation in the shared action path.** Fix: add close via the target window's normal close request (WM_CLOSE/UI Automation Window pattern); never use taskkill/force-kill. Verify the window disappears; report honestly if a save dialog keeps it open.
+- [ ] **P37 — Minimize/maximize/restore/activate are not available through natural language in the main UI.** Fix: route to existing Windows window-control adapters with English/Hinglish aliases.
+- [ ] **P38 — Window matching requires exact titles.** Fix: resolve by app identity/process metadata and window title; list multiple matches and ask the user to choose. Revalidate HWND/PID/title immediately before action; never rely on stale handles.
+- [ ] **P39 — “it/that/this/again/wo” has no shared action memory.** Fix: create a bounded session state for last app/window, file, search results, task and pending clarification; resolve references deterministically and ask when no safe referent exists.
+- [ ] **P40 — Launches are not consistently tracked by resulting windows.** Fix: after launch, poll a bounded interval for new windows and record stable metadata (HWND while live, PID, executable, title, start time); packaged apps and Explorer handoffs must not depend only on a short-lived PID.
+- [ ] **P41 — Enter/click/scroll are incomplete or inconsistently exposed.** Fix: define a safe allowlist and target-window binding for Enter/hotkeys; click/scroll stay disabled unless a separate explicit design and safety review approves them.
+
+### G. Existing feature parity
+
+- [ ] **P42 — Legacy slash-command catalogue is inaccessible from the main UI.** Fix: move supported commands to a typed command registry with handler, usage, permission/risk rule, source and tests; generate help from the registry. Do not copy command handlers wholesale from Tk.
+- [ ] **P43 — Plain-language requests do not reach existing controls.** Fix: build phrase-to-intent mappings for volume, brightness, Wi-Fi, screenshot/OCR, system reports, memory, reminders, folders/files, web search, tiling and window management.
+- [ ] **P44 — Reminder creation/list/edit/cancel works differently by screen.** Fix: one reminder service for natural language and UI forms, with timezone/DST correctness, list/edit/cancel and delivery notifications.
+- [ ] **P45 — Battery/storage/process/network reports are not available in the default main chat path.** Fix: connect existing local report functions to the shared core and capability registry.
+- [ ] **P46 — Help/examples are missing or stale in the new interface.** Fix: generate `/help`, “what can you do?” and first-run examples from the actual command/capability registry.
+
+### H. Incorrect results and inert controls
+
+- [ ] **P47 — “Running apps” can return installed apps.** Fix: distinguish installed-application inventory from currently running top-level windows/processes and test both.
+- [ ] **P48 — Buttons appear functional while backend actions are placeholders.** Fix: inventory every button/toggle/menu item; connect it to a real service with state readback or clearly disable/label it. No silent no-op controls.
+- [ ] **P49 — Game discovery only reads manually saved config entries.** Fix: implement bounded scanners for supported Steam/Epic/EA/Xbox sources or clearly scope the feature; reject installers/uninstallers and ambiguous entries.
+- [ ] **P50 — Each interface has different conversation history limits.** Fix: one context builder with token/character budget, chronology, summary digest validation, recent verbatim messages, truncation markers and explicit Ollama `num_ctx` configuration.
+- [ ] **P51 — Personalization/settings keys differ across paths.** Fix: define one typed settings schema and migration from old keys; all screens and the shared core read the same source.
+- [ ] **P52 — Emergency Stop can silently suppress chat.** Fix: show a visible paused message, preserve typed input, explain how to resume, and prevent queued actions from executing.
+- [ ] **P53 — Voice requests can disappear while another inference is active.** Fix: queue one bounded request or visibly reject it with a “still working” message; never silently discard recognized speech.
+- [ ] **P54 — Voice and chat have separate histories.** Fix: use one conversation history and one shared action/session state across typed chat, voice and commands, with source metadata.
+
+### I. Documentation, packaging and tests
+
+- [ ] **P55 — README promises capabilities the default UI may not expose.** Fix: after routing/parity work, rewrite docs from the live capability registry and acceptance results, not from old Tk behavior.
+- [ ] **P56 — Version numbers disagree.** Current branch evidence: `vice/__init__.py` says `0.1.0`, while `pyproject.toml` says `0.85.0.dev0`. Fix: establish one version source and test every displayed/package/diagnostic version against it.
+- [ ] **P57 — Documentation is fragmented/stale.** Fix: maintain one current-state page, one active roadmap/checklist, and archive historical audits. Ensure branch/commit/CI evidence is current and clearly label stale documents.
+- [ ] **P58 — Tests do not exercise complete sentences through the approved UI's real routing path.** Fix: add golden intent tests, service integration tests, offscreen UI tests and Windows acceptance tests; a green suite of helper-only/static tests is not sufficient.
+
+---
+
+## 2. Additional generalized findings from the live branch audit
+
+These are additional findings beyond the PDF. They are based on the current branch source inspection and must be confirmed with focused tests before implementation is finalized.
+
+### Shared brain, chat and conversation
+
+- [ ] **G01 — Default chat bypasses the shared task/action core.** Evidence: `vice/supplied_ui/main_window.py::_send_chat_message` and `vice/supplied_ui/vice_backend.py::OllamaManager.chat`. Fix: make the UI a thin adapter to the shared orchestrator.
+- [ ] **G02 — Default voice broker is not the constrained task planner.** Evidence: `WindowsActionBroker.execute_voice_intent` handles reminders, then refuses common action prefixes, then chats. Fix: connect the existing planner and `execute_approved` through the core; do not duplicate the planner.
+- [ ] **G03 — Legacy capability features are not automatically present in the supplied UI.** Evidence: old `main.py` has local-intent routing, planner, context builder, adaptive model selection, memory context and reminder polling; the supplied UI's chat path does not call these. Fix: parity-map every legacy service to the final UI and shared core.
+- [ ] **G04 — Default chat does not use the existing conversation-context builder.** Evidence: `OllamaManager.chat` accepts the UI-provided message list and `_send_chat_message` limits it to a short recent window; it does not call `build_conversation_context`. Fix: use the shared bounded context builder and explicit `num_ctx` settings.
+- [ ] **G05 — Adaptive Quick/Auto/Think model routing is not connected to the default UI chat path.** Evidence: `vice/model_router.py` is imported by legacy `main.py`, not the supplied UI adapter. Fix: centralize response-mode/model selection and use it for chat and voice.
+- [ ] **G06 — Default chat uses non-streaming chat while the UI inventory promises streaming.** Evidence: supplied `OllamaManager.chat` calls `OllamaClient.chat` (`stream=False)); the UI waits for the complete response. Fix: reuse the existing cancellable `chat_stream` pipeline and display partial/incomplete states honestly.
+- [ ] **G07 — Voice turn history can be duplicated.** Evidence: `execute_voice_intent` appends user/assistant messages to `voice_history`, and `_on_voice_done` appends the same pair again. Fix: assign history ownership to one layer and add exact turn-count tests.
+- [ ] **G08 — Chat and voice have separate active-context stores.** Evidence: `voice_history` and the selected SQLite chat transcript are distinct. Fix: one active conversation ID/context builder for both sources, with an explicit new-chat/reset behavior.
+- [ ] **G09 — Capability facts, current clock/timezone and live service readiness are not consistently injected into supplied chat.** Fix: construct one factual runtime context per request; include only relevant, current state and never expose secrets.
+- [ ] **G10 — Prompt/config migration needs a versioned schema.** Evidence: prompt version mismatch is documented and `config.py` must be checked for migration. Fix: version and migrate system prompt, response style, custom instructions, voice language and model settings without losing user customizations.
+
+### Threading, task lifecycle and Emergency Stop
+
+- [ ] **G11 — Reminder callback can update Qt widgets from the inference worker thread.** Evidence: `execute_voice_intent` runs inside `InferenceWorker` and calls `self._add_reminder_text`, which writes reminder widgets. Fix: workers return typed results; update all widgets only on the GUI thread through queued signals/slots.
+- [ ] **G12 — Microphone capture ownership is not globally serialized.** Evidence: voice push-to-talk, chat dictation and wake-word workers have independent start paths. Fix: one capture coordinator/state machine with exclusive endpoint ownership, deterministic handoff and reconnect handling.
+- [ ] **G13 — Emergency Stop is not one global cancellation boundary.** Evidence: the main broker owns a PolicyBroker; browser and document services create separate PolicyBroker instances; the UI stop handler explicitly stops the main broker and browser worker but not document/GFG/inference workers. Fix: shared global stop/cancellation service, queue draining, invalidation of every pending proposal and tests for every worker/service.
+- [ ] **G14 — Document and GFG work are not clearly governed by the same Emergency Stop contract.** Fix: define which operations stop immediately, which can safely finish cleanup, and how revocation/stop state is communicated across worker threads and scheduled helper processes.
+- [ ] **G15 — Busy-state handling silently drops requests.** Evidence: voice command returns early when inference is active or the broker is stopped; typed voice input is cleared before execution. Fix: queue one bounded request or preserve and visibly reject it.
+- [ ] **G16 — Active inference is not explicitly cancelled/joined during window shutdown.** Evidence: `closeEvent` handles speech, wake, browser, document and GFG workers but does not visibly cancel/wait for `active_inference`. Fix: cancellable model requests, task registry, bounded shutdown and no QThread destruction while running.
+- [ ] **G17 — GFG worker shutdown does not enforce its wait result.** Evidence: `closeEvent` calls `gfg_worker.stop()` and waits 5 seconds without checking whether it finished. Fix: bounded cancellation/cleanup, check wait result and prevent unsafe Qt teardown while the worker still runs.
+- [ ] **G18 — Worker-thread/GUI-thread rules need a full audit.** Research: Qt documents that QObjects have thread affinity and GUI objects must be updated in their owning thread; use queued signals/slots and worker objects where appropriate. Review every callback/lambda, not just the reminder path.
+
+### Reminders, system status and UI behavior
+
+- [ ] **G19 — Supplied UI reminder page saves/lists/deletes but does not show a due-reminder polling/delivery loop.** Evidence: supplied UI reminder builder and backend wrappers; legacy `main.py::_poll_reminders` handles due reminders but is not the default window. Fix: shared reminder scheduler/notification delivery and restart/sleep/resume tests.
+- [ ] **G20 — Recurring reminder functions are not fully exposed in the supplied Reminders page.** Fix: parity audit create/list/edit/pause/resume/cancel and explain background-worker requirements.
+- [ ] **G21 — System vitals sampling runs from a UI timer path.** Evidence: `_update_vitals` directly calls `SystemVitalsMonitor.sample`. Fix: measure worst-case provider latency; move blocking hardware/driver queries off the GUI thread and publish cached snapshots.
+- [ ] **G22 — App inventory refresh runs synchronously from the UI callback.** Evidence: `_refresh_apps` directly calls `discover_apps`. Fix: use a worker with progress/cancel/cache age and stale-result protection.
+- [ ] **G23 — Model discovery is synchronous.** Evidence: `_refresh_models` calls `discover_models`, which queries Ollama. Fix: bounded worker, timeout status and non-blocking UI.
+- [ ] **G24 — Diagnostics execute synchronously in the UI callback.** Fix: run diagnostics in a worker, report progress and keep the UI responsive.
+- [ ] **G25 — Settings and utility surface is not yet proven feature-complete.** Audit every config key, setting and old command; assign each to Voice, Chats, Applications, Skills, Reminders, Profile, Personalization, Settings or Tools. No capability may disappear merely because it lacks a visible control.
+- [ ] **G26 — Game discovery currently returns saved config entries only.** Evidence: `WindowsActionBroker.discover_games`. Fix: connect supported game inventory scanners or label the current manual-only behavior clearly.
+- [ ] **G27 — Several visible controls/workspaces are intentionally incomplete.** Evidence: Connectors is a future-use card; Skills explicitly says Codebase Diagnostics and Clipboard Intelligence are not connected; work-split-screen/media placeholders remain in backend. Fix: maintain a control-to-service inventory and remove false affordances or connect them.
+- [ ] **G28 — Main window is a large monolithic module.** Fix: split by service/controller/view modules only where it reduces coupling; keep the approved UI visually unchanged and add module contracts.
+- [ ] **G29 — First-run UI construction and full offscreen instantiation are not proven by import-only smoke tests.** Fix: instantiate `ViceMainWindow` with fake local services and test every page, signal connection, teardown and no-network startup.
+- [ ] **G30 — UI acceptance across display scaling/resolution/accessibility remains incomplete.** Test 100/125/150/200% DPI, short/tall windows, dual monitors, keyboard navigation, focus, screen readers, scrolling, high contrast and theme changes.
+
+### App control, security and external workflows
+
+- [ ] **G31 — Window close/minimize/maximize operations are not routed through the approved main UI's shared core.** Reuse existing `vice.system_controls` where possible; add polite close with verified postconditions; no force-kill.
+- [ ] **G32 — Application launch verification must distinguish process start from a usable window.** Test Start Menu shortcuts, Explorer/ShellExecute, packaged apps, Settings and short-lived launchers; report unverified when no window/process postcondition is observable.
+- [ ] **G33 — Browser, document and desktop actions need one global approval/stop/audit contract.** Verify expiry, replay, cancellation, target changes, user rejection, service restart and policy state across all workers.
+- [ ] **G34 — Prompt injection remains a residual risk in documents, webpages, saved memories and model-generated plans.** Add adversarial end-to-end tests; content must remain untrusted and cannot grant permission or override user intent.
+- [ ] **G35 — Data retention/deletion must be traced end-to-end.** Inventory SQLite, summaries, logs, audit records, browser profile/cookies, exports, backups, caches, ASR temp files and companion data. Deletion must report what was and was not deleted.
+- [ ] **G36 — Database encryption is optional and currently OFF by default.** Do not claim local data is encrypted merely because DPAPI key storage exists. Verify database, backups, exports, logs and ACLs separately; keep encryption migration supervised and backed up.
+- [ ] **G37 — Browser DNS-pinning/SSRF mitigations need target Windows and independent review.** Test redirects, DNS changes, IPv4/IPv6, private/reserved addresses, proxy parsing, downloads and browser persistence.
+- [ ] **G38 — GFG needs real-device end-to-end acceptance.** Confirm WakeToRun task registration, sleep/wake capability, exact class identity, privacy enforcement, one Join attempt, independently verified joined state, 30–60 second monitoring, bounded recovery, loopback-only audio opt-in, ASR, timestamped notes/PDF, cleanup and notification. Never use the microphone for lecture capture; never enable camera/mic, answer quizzes/polls, or retain full recordings.
+- [ ] **G39 — GFG negative/privacy tests must pass.** Automatic attendance off means reminder only; uncertain login/class/privacy stops; no duplicate Join; no audio without both provider permission and user opt-in; revoked consent stops capture and discards pending chunks; no assessment interaction.
+- [ ] **G40 — Windows Task Scheduler WakeToRun is conditional on device power state/configuration.** Test sleep vs shutdown, firmware wake support, AC/battery policy, sign-in/session availability and screen-off wake behavior. Do not promise that a shut-down laptop can be powered on by VICE.
+- [ ] **G41 — Background workflow scheduler only queues approval requests; it does not autonomously execute saved actions.** Verify this is accurately explained in UI/docs; test overlap/idempotency, timezone/DST, sleep/resume, crash recovery and pending approval persistence.
+- [ ] **G42 — Android companion is out of implementation scope for this work.** Record physical-device acceptance as deferred; do not create/build/modify the APK without explicit new approval.
+- [ ] **G43 — Connectors are deferred.** Keep a future design note for least-privilege OAuth, encrypted token vault, revoke/disconnect, audit and explicit write/send approvals; do not implement now.
+- [ ] **G44 — Version, README, current-state, roadmap, manifest and package docs must agree.** Fix the current `0.1.0` vs `0.85.0.dev0` mismatch and archive stale historical docs after the active state is consolidated.
+
+---
+
+## 3. Generalized solution architecture — implementation design gate
+
+Do not patch each phrase independently. First design and test the shared architecture below.
+
+- [ ] **One message orchestration entry point.** Example contract: `handle_message(text, source, conversation_id, session_state)`. Sources include chat, voice, command box and UI action requests. It returns a typed result: answer, action proposal, clarification question, queued/busy response, cancellation result or ordinary-chat request.
+- [ ] **Deterministic processing order.** (1) global Emergency Stop/pending approval/cancel controls; (2) safe normalization; (3) clause splitting and language detection; (4) pronoun/referent resolution; (5) deterministic local intents and aliases; (6) constrained planner only for unresolved action-like requests; (7) ordinary chat fallback.
+- [ ] **Typed intent/plan schema.** Every operation has a canonical name, validated arguments, target provenance, risk level, reversibility, required permissions and postcondition verifier. Unknown fields/operations fail closed. Use model structured output only as a parser aid, never as authority to execute.
+- [ ] **Single operation registry.** Each operation declares handler, validation, permission rule, approval wording, cancellation support, audit event, timeout and verification. Generate help/capability answers from this registry.
+- [ ] **Single policy/approval service.** Share the Emergency Stop state and pending-action invalidation across all action workers. Keep one-use, expiring, fingerprint-bound proposals. No separate worker-local broker may bypass the global stop boundary.
+- [ ] **Session and conversation state.** One chat history across text/voice, bounded context, pending question/plan, last app/window/file/search result, and source metadata. Resolve “it/that/again/wo” only when a fresh unambiguous referent exists.
+- [ ] **Risk-based approvals.** Directly named low-risk actions may follow the approved policy. File mutations, typing, clicks, external writes/sends, ambiguous targets and inferred destinations require explicit approval. Approval is scoped to exact target and exact operation.
+- [ ] **Postcondition-based results.** Use states such as PROPOSED, AWAITING_APPROVAL, APPROVED, RUNNING, SUCCEEDED, PARTIAL, FAILED, CANCELLED, BLOCKED and UNVERIFIED. Never infer success from a subprocess call or model response.
+- [ ] **Task lifecycle manager.** Track task IDs, resource locks, cancellation tokens, queue limits, timeouts, progress, recovery and shutdown. A busy request is queued once or visibly rejected; never silently discarded.
+- [ ] **Thin approved UI.** UI pages render state and send requests to services; no page implements its own command grammar, approval rules or execution semantics.
+- [ ] **Thread-safe UI boundary.** Blocking IO/model/device/browser work happens outside the GUI thread. Worker results return through queued signals/slots; only the GUI thread mutates widgets.
+- [ ] **Shared service contracts.** Chat, voice, Applications, Reminders, Skills, GFG and Tools use the same task/policy/status contracts while retaining service-specific adapters.
+- [ ] **Feature inventory before moving controls.** Map every existing capability to a visible approved location. Preserve the user's already-approved placements; ask before moving or omitting any other feature.
+- [ ] **Architecture review gate.** Document interfaces, state transitions, failure semantics, migration plan and tests before refactoring. Avoid large one-shot rewrites.
+
+---
+
+## 4. Test and verification framework
+
+- [ ] **Golden sentence suite.** Run every phrase in the PDF and this checklist through the same core with fake model, clock, app inventory, window list, file tree, audio devices and policy broker.
+- [ ] **English/Hinglish matrix.** Include filler prefixes/suffixes, spelling errors, punctuation, app-before-verb, verb-before-app, code-switching, negation, quoted text, ambiguous referents and multi-clause requests.
+- [ ] **Intent boundary tests.** Verify jokes/poems/math/explanations never become desktop actions; “how do I open X?” never executes; “don't open X” never executes; a true command in one clause is not cancelled by unrelated wording in another.
+- [ ] **Approval provenance tests.** Direct named target, alias, typo, model-inferred target, ambiguous target, multi-step plan, expired proposal, altered fingerprint, replay, rejection and Emergency Stop.
+- [ ] **Action adapter tests.** Fake Windows windows/processes, apps, files, registry, network, monitors, speakers, browser, scheduler and notifications. Include absent, duplicate, stale, inaccessible and changing targets.
+- [ ] **Postcondition tests.** For every operation, simulate success, partial success, timeout, stale target, access denied, user cancellation and no state change. Result wording must match actual state.
+- [ ] **Conversation tests.** Shared voice/chat history, duplicate-turn prevention, follow-up resolution, long context, summaries, summary invalidation, explicit `num_ctx`, Quick/Auto/Think selection and model-unavailable fallback.
+- [ ] **Thread/lifecycle tests.** GUI-thread-only widget updates, concurrent dictation prevention, cancellation, worker shutdown, app close during inference, app close during browser/document/GFG work, restart and stale worker cleanup.
+- [ ] **Emergency Stop matrix.** Activate while chat, voice, browser, document, file action, workflow and GFG are active; ensure no new mutation starts, queued approvals are invalidated and cleanup completes.
+- [ ] **Reminder tests.** Create/list/edit/cancel/recurring/pause/resume/due notification; timezone offsets, DST ambiguous/nonexistent times, restart, sleep/resume and notification disabled.
+- [ ] **UI runtime tests.** Construct the actual `ViceMainWindow` offscreen with fake dependencies; navigate every page, trigger every control, validate status/error states, and close with active workers.
+- [ ] **Contract tests are not enough.** Keep static source checks as a supplement, not the only evidence. Exercise actual core/service functions and the real UI event path.
+- [ ] **Windows 11 acceptance on target laptop.** Type and speak every golden sentence; test Notepad, Chrome, Edge, Explorer, Settings, packaged apps, two Chrome windows, save dialogs, OneDrive Desktop, multiple monitors, scaling, headset connect/disconnect, wake-word and ASR.
+- [ ] **Voice acceptance metrics.** Measure WER/CER for English/Hindi/Hinglish and code-switching, false wake accepts/misses, time-to-first-transcript, end-to-end latency, RAM/VRAM and coexistence with Ollama.
+- [ ] **GFG controlled acceptance.** Use a controlled test class or real scheduled class only after the required opt-ins; preserve sanitized evidence, not passwords/cookies/raw lecture recordings.
+- [ ] **Security acceptance.** Threat model, permission review, local data inventory, backup/restore, browser SSRF/DNS tests, malicious documents/pages, dependency audit, ACL/DPAPI/SQLCipher tests and independent review.
+- [ ] **Release acceptance.** Clean install, upgrade, repair, rollback, uninstall/reinstall, preserve user data, checksum, manifest, version consistency and recovery instructions.
+
+---
+
+## 5. Implementation order and release gates
+
+### Gate 0 — Baseline and safety
+
+- [x] Confirm final UI branch and baseline commit.
+- [x] Confirm current CI run #116 succeeded.
+- [ ] Re-run the latest full CI suite after the first code change; retain run URL and exact commit.
+- [ ] Add a source-to-feature map before changing code.
+- [ ] Record current test skips, expected hardware skips and untested Windows-only paths.
+
+### Gate 1 — Shared core and global safety (highest priority)
+
+- [ ] Design/approve shared orchestrator, operation registry, session state and typed results.
+- [ ] Unify chat and voice routing.
+- [ ] Unify approval/provenance and Emergency Stop across all services.
+- [ ] Fix task queue, cancellation, busy states and shutdown.
+- [ ] Add golden tests before migrating UI calls.
+
+### Gate 2 — Core assistant behavior and action parity
+
+- [ ] Natural language, aliases, typo handling, English/Hinglish and chat/action separation.
+- [ ] App launch/close/window management and follow-ups.
+- [ ] File operations, screenshots/OCR, local reports and safe system controls.
+- [ ] Reminder/timer/alarms and notifications.
+- [ ] Memory, help, capability facts and prompt/settings migration.
+- [ ] Model routing, streaming and conversation context.
+
+### Gate 3 — Voice reliability
+
+- [ ] One microphone owner and robust Core Audio endpoint switching.
+- [ ] Wake word, VAD, ASR provider routing, multilingual accuracy and TTS.
+- [ ] Continuous listening/turn-taking, cancellation and barge-in.
+- [ ] Target-device performance and long-session acceptance.
+
+### Gate 4 — Every UI page and control
+
+- [ ] Full feature placement audit.
+- [ ] Wire/hide all placeholders.
+- [ ] Worker-thread and non-blocking behavior.
+- [ ] Runtime construction, navigation, accessibility, resize/DPI and shutdown tests.
+- [ ] Verify final UI visually on target Windows; do not redesign the approved UI.
+
+### Gate 5 — GFG, browser, documents, workflows and security
+
+- [ ] Complete GFG Windows scheduled attendance acceptance and privacy negative tests.
+- [ ] Browser/document end-to-end and prompt-injection acceptance.
+- [ ] Workflow overlap/idempotency, sleep/resume and recovery tests.
+- [ ] Security review, retention/deletion and backup/restore verification.
+
+### Gate 6 — Documentation and release readiness
+
+- [ ] Reconcile README, current-state, roadmap, version, manifest, installer and package.
+- [ ] Archive stale historical docs without deleting useful evidence.
+- [ ] Clean install/upgrade/repair/rollback/uninstall acceptance.
+- [ ] Independent security review findings resolved or explicitly accepted.
+- [ ] Final full regression and target-device acceptance signed off.
+
+---
+
+## 6. Required target-Windows acceptance references
+
+The existing repository documents remain active test references and must be reconciled into this checklist rather than discarded:
+
+- `docs/PHASE1_TEST_READINESS.md` — source/CI vs target-device boundary and remaining Phase 1 acceptance.
+- `docs/PHASE2_3_ACCEPTANCE.md` — Quick/Auto/Think, context, ASR engines, model installation, multilingual voice, endpoint switching, TTS and physical microphone tests.
+- `docs/PYSIDE6_GFG_ACCEPTANCE.md` — WakeToRun, exact class discovery, privacy checks, one Join attempt, monitoring, loopback opt-in, ASR, notes/PDF, cleanup and negative tests.
+- `docs/SECURITY_AUDIT.md` — local data, companion service, prompt injection, browser SSRF/DNS pinning, screenshots, exports, dependency supply chain and independent security review.
+- `docs/VICE_MASTER_ROADMAP.md` — wider product roadmap. Reconcile its branch/commit/CI metadata before treating its statuses as current.
+
+Important known acceptance boundaries from those docs:
+- Qwen3-ASR, Parakeet and Faster-Whisper require real language/latency/RAM/VRAM benchmarking; Windows Auto must not silently use an unvalidated provider.
+- Voice endpoint changes require physical headset/laptop-mic switching tests.
+- VoiceLifecycle/continuous streaming/barge-in are not complete merely because wake word and push-to-talk exist.
+- Workflow background worker queues due approvals; it does not execute actions autonomously.
+- WakeToRun can wake a supported sleeping device; it does not turn on a fully shut-down laptop. Firmware/power settings and Windows session state matter.
+- GFG is not complete until a real scheduled/controlled Windows run passes; mocked tests do not prove attendance.
+- SQLCipher database encryption is OFF by default. DPAPI-protected key storage does not mean the live database, exports, logs and backups are all encrypted.
+
+---
+
+## 7. External technical research and design references
+
+Use these as design evidence, not as a substitute for testing the actual implementation.
+
+1. **Qt for Python — QThread and thread affinity:** use worker objects/signals and respect QObject thread affinity; do not update widgets from worker threads.  
+   https://doc.qt.io/qtforpython-6/PySide6/QtCore/QThread.html  
+   https://doc.qt.io/qtforpython-6.10/overviews/qtdoc-threads-qobject.html
+
+2. **Ollama — structured outputs:** JSON Schema-constrained outputs can improve consistency for intent extraction/planning. The application must still validate every field, target and allowed operation before policy approval.  
+   https://ollama.com/blog/structured-outputs
+
+3. **Windows — polite window close:** WM_CLOSE is a close request that lets the target application process the request and potentially ask the user to save changes. It is not equivalent to force-killing a process.  
+   https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-close  
+   https://learn.microsoft.com/en-us/windows/desktop/api/winuser/nf-winuser-sendmessage
+
+4. **Windows — UI Automation:** use supported control patterns and accessible element identity where title-only or coordinate-only automation is brittle; verify target identity and state before acting.  
+   https://learn.microsoft.com/en-us/windows/desktop/WinAuto/uiauto-uiautomationoverview  
+   https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-controlpatternsoverview
+
+5. **Windows Core Audio:** default endpoint changes are asynchronous notifications. A robust capture pipeline must handle `IMMNotificationClient::OnDefaultDeviceChanged`, device state changes and stream reconnection rather than trusting a numeric device index.  
+   https://learn.microsoft.com/en-us/windows/win32/api/mmdeviceapi/nf-mmdeviceapi-immnotificationclient-ondefaultdevicechanged  
+   https://learn.microsoft.com/en-us/windows/win32/coreaudio/stream-routing-implementation-considerations
+
+6. **Windows Task Scheduler:** WakeToRun requests waking the device for a scheduled task, but real behavior depends on power state, firmware and device configuration.  
+   https://learn.microsoft.com/en-us/windows/win32/taskschd/tasksettings-waketorun  
+   https://learn.microsoft.com/en-us/windows/win32/taskschd/about-the-task-scheduler
+
+---
+
+## 8. After error fixing — broader product improvements (mandatory continuation)
+
+> **IMPORTANT: Completing P1–P58 and every additional error item is not the end of VICE AI. Error fixing is only the reliability prerequisite. Once the error register is closed, work must continue through this section. Do not stop development or call VICE complete merely because the bug checklist is green.**
+
+### Conversational intelligence and personalization
+
+- [ ] Deliver natural multi-turn conversation across chat and voice, with accurate reference resolution and long-session continuity.
+- [ ] Improve local-model answer quality, latency, context-window use, summary quality and truthful uncertainty.
+- [ ] Validate Quick/Auto/Think model selection and VRAM arbitration on the actual HP Victus RTX 4050.
+- [ ] Expand user-controlled memory review, correction, provenance, expiry and deletion; preserve opt-in and privacy lifecycle.
+- [ ] Add robust multi-language/code-switching behavior across both speech recognition and spoken responses.
+
+### Voice-first experience
+
+- [ ] Complete continuous turn-taking, barge-in, interruption, partial transcripts, queueing and recovery.
+- [ ] Complete global DICTATE hotkey, focused-app context, optional style-aware cleanup and explicit insertion workflow if approved.
+- [ ] Optimize wake-word false accept/miss rates, ASR WER/CER, TTS quality and long-duration stability.
+- [ ] Add voice pipeline diagnostics that reflect actual capture/ASR/LLM/TTS state.
+
+### Computer use and productivity
+
+- [ ] Make supported computer-control tasks reliable end-to-end with transparent plan previews, approvals, progress and verified outcomes.
+- [ ] Improve safe multi-step workflows, recovery, idempotency, pause/resume and user review.
+- [ ] Complete app inventory breadth and launch/window tracking for supported installed applications.
+- [ ] Expand file/document productivity with previews, safe no-overwrite defaults, provenance and undo where genuinely reversible.
+- [ ] Add source-grounded research/citations and a local knowledge base/RAG only with provenance, refresh and deletion lifecycle.
+
+### Product polish, performance and release
+
+- [ ] Optimize startup, app discovery, UI responsiveness, model warmup, RAM/VRAM and idle CPU/battery use.
+- [ ] Complete background/tray lifecycle, visible listening/background status, pause/stop and crash recovery if retained in product scope.
+- [ ] Complete polished installer, first-run setup, optional component selection, upgrade/repair/rollback/uninstall and signed release packaging when infrastructure is available.
+- [ ] Complete independent security review, data-retention/deletion review and recovery drills.
+- [ ] Produce a final end-to-end release report with all evidence and known limitations.
+
+### Deferred items — do not start without renewed approval
+
+- [ ] **Android APK/Android companion implementation:** user will handle this separately; preserve integration compatibility only.
+- [ ] **Gmail/Calendar/Drive/GitHub/Notion connectors:** deferred; do not build now. Future implementation must use least-privilege OAuth, encrypted token storage, revocation, audit logs and explicit approval for write/send actions.
+- [ ] **Electron conversion:** not part of the immediate reliability checklist unless the user explicitly reopens that product decision. Preserve the approved v10 UI in the current desktop stack.
+
+---
+
+## 9. Definition of done
+
+A problem is complete only when all applicable evidence exists:
+
+- [ ] Root cause identified and documented.
+- [ ] Fix is in the approved branch and preserves existing functionality.
+- [ ] Focused regression test fails before the fix and passes after it (or equivalent proof).
+- [ ] Full relevant test suite and package/installer checks pass.
+- [ ] Same behavior verified through the approved main UI's actual chat/voice/command entry paths.
+- [ ] Windows 11 hardware/UI acceptance passed where the operation depends on Windows, audio devices, browser, apps, scheduler or system APIs.
+- [ ] Security/approval/postcondition behavior is tested for actions.
+- [ ] Docs, capability registry and UI state match the real implementation.
+- [ ] Checklist status, commit SHA, CI run and device evidence are recorded.
+
+**Project completion rule:** VICE is not “finished” when errors are fixed. It is ready only after the reliability gates, broader improvements, required feature acceptance, security review, installation/recovery tests and final release evidence are all complete.
