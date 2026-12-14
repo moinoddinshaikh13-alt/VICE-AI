@@ -125,6 +125,13 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("worker.emergency_stop()", source)
         self.assertIn("worker.resume_actions()", source)
 
+    def test_reminders_workspace_reads_sqlite_content_field(self):
+        source = self.source
+        self.assertIn("self.reminders: List[Dict] = get_reminders()", source)
+        self.assertIn('content = str(r.get("content") or r.get("title") or "Reminder")', source)
+        self.assertNotIn("f\"○  {r['title']}", source)
+        self.assertIn("self.reminders = get_reminders()", source)
+
     def test_reminders_page_has_a_foreground_due_delivery_loop(self):
         source = self.source
         self.assertIn("self.reminder_timer.timeout.connect(self._poll_due_reminders)", source)
