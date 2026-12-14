@@ -77,7 +77,7 @@ class GFGWakeTaskEntrypointTests(unittest.TestCase):
                    return_value={"state": "COMPLETED"}) as runner, \
              patch("vice.gfg_wake_task.remove_gfg_wake_task") as remove:
             self.assertTrue(run(12))
-        runner.assert_called_once_with(12, config=config)
+        runner.assert_called_once_with(12)
         remove.assert_called_once_with(12)
 
 if __name__ == "__main__":
