@@ -3151,9 +3151,12 @@ class ViceMainWindow(QMainWindow):
     def _on_voice_error(self, err: str):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
-        self._active_stream_label = None
+        if self._active_stream_label is not None:
+            self._active_stream_label.setText(f"Error: {err}")
+            self._active_stream_label = None
+        else:
+            self._add_bubble(self.voice_stream_lay, "assistant", f"Error: {err}", "System")
         self.orb.set_orb_state("idle")
-        self._add_bubble(self.voice_stream_lay, "assistant", f"Error: {err}", "System")
         self.voice_status_lbl.setText("Ready")
 
     def _reset_voice_to_idle(self):
@@ -3365,6 +3368,9 @@ class ViceMainWindow(QMainWindow):
             return
         if surface == "voice":
             self._on_voice_error(error)
+        elif self._active_stream_label is not None:
+            self._active_stream_label.setText(f"Error: {error}")
+            self._active_stream_label = None
         else:
             self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {error}", "System")
 
@@ -3581,7 +3587,9 @@ class ViceMainWindow(QMainWindow):
         self._stop_generation()
         self._request_generation += 1
         self._set_generation_controls(False)
-        self._active_stream_label = None
+        if self._active_stream_label is not None:
+            self._active_stream_label.setText("Generation cancelled by Emergency Stop.")
+            self._active_stream_label = None
         stop_message = self.broker.emergency_stop()
         self.gfg_auto_join_enabled = False
         self.gfg_audio_enabled = False
