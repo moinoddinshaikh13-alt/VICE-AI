@@ -38,6 +38,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         with patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             broker.shutdown()
         self.assertTrue(broker.stopped)
+        self.assertTrue(broker._cancel_event.is_set())
         save.assert_not_called()
 
     def test_emergency_stop_revokes_unattended_gfg_and_audio_consent(self):
@@ -47,12 +48,15 @@ class SharedConversationRoutingTests(unittest.TestCase):
         with patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
             message = broker.emergency_stop()
         self.assertTrue(broker.stopped)
+        self.assertTrue(broker._cancel_event.is_set())
         save.assert_called_once_with({
             "gfg_auto_join_enabled": False,
             "gfg_class_audio_permitted": False,
             "gfg_class_audio_opted_in": False,
         })
         self.assertIn("GFG unattended attendance", message)
+        broker.resume()
+        self.assertFalse(broker._cancel_event.is_set())
 
     def test_chat_and_voice_broker_entry_point_does_not_mutate_transcript(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
