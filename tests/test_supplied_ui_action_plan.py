@@ -1,0 +1,107 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from vice.supplied_ui.vice_backend import WindowsActionBroker
+from vice.task_planner import InterpretedRequest, TaskStep
+
+
+class TaskPlanPolicyExecutionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.config = {"search_roots": [str(self.root)]}
+        self.config_patch = patch(
+            "vice.supplied_ui.vice_backend.load_config",
+            return_value=self.config,
+        )
+        self.log_patch = patch("vice.policy.database.log_event")
+        self.agent_log_patch = patch("vice.agent.database.log_event")
+        self.config_patch.start()
+        self.log_patch.start()
+        self.agent_log_patch.start()
+        self.addCleanup(self.agent_log_patch.stop)
+        self.addCleanup(self.log_patch.stop)
+        self.addCleanup(self.config_patch.stop)
+        self.broker = WindowsActionBroker()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_folder_plan_creates_proposals_but_does_not_execute_before_approval(self):
+        first = self.root / "Lecture Notes"
+        second = self.root / "Revision"
+        steps = (
+            TaskStep("create_folder", str(first)),
+            TaskStep("create_folder", str(second)),
+        )
+
+        prepared = self.broker.prepare_task_plan(steps)
+
+        self.assertEqual(len(prepared), 2)
+        self.assertFalse(first.exists())
+        self.assertFalse(second.exists())
+        self.assertTrue(all(item["action_id"] for item in prepared))
+        self.assertTrue(all(item["expires_in_seconds"] > 0 for item in prepared))
+
+        result = self.broker.execute_task_plan(
+            [item["action_id"] for item in prepared]
+        )
+
+        self.assertTrue(first.is_dir())
+        self.assertTrue(second.is_dir())
+        self.assertIn("Step 1", result)
+        self.assertIn("Step 2", result)
+
+    def test_rejected_plan_never_mutates_the_filesystem(self):
+        target = self.root / "Do Not Create"
+        prepared = self.broker.prepare_task_plan(
+            (TaskStep("create_folder", str(target)),)
+        )
+        self.broker.reject_task_plan([prepared[0]["action_id"]])
+        self.assertFalse(target.exists())
+        self.assertEqual(self.broker._task_step_kinds, {})
+
+    def test_shared_request_router_returns_plan_for_gui_approval(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False)
+        broker._task_step_kinds = {}
+        planner = Mock()
+        planner.interpret.return_value = InterpretedRequest(
+            "plan", (TaskStep("create_folder", str(self.root / "Planned")),), ""
+        )
+        prepared = [{
+            "action_id": "one-use-id",
+            "operation": "create_folder",
+            "target": str(self.root / "Planned"),
+            "preview": "Create folder",
+            "expires_in_seconds": 60,
+        }]
+        with patch("vice.local_intents.resolve_local_query", return_value=None), \
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \
+             patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
+             patch.object(broker, "prepare_task_plan", return_value=prepared):
+            reply, note = broker.process_request(
+                "create a folder called Planned", Mock(_client=Mock()), [],
+                conversation_id="12", mode="auto",
+            )
+        self.assertIn("1-step task plan", reply)
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+
+    def test_approved_ui_presents_each_step_before_execution(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "main_window.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("def _confirm_task_plan(", source)
+        self.assertIn("Approve this exact one-use action as part of the plan?", source)
+        self.assertIn("Nothing will execute until every step has been approved.", source)
+        self.assertIn("self.broker.execute_task_plan(action_ids, ollama=self.ollama)", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
