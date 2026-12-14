@@ -1,0 +1,129 @@
+from pathlib import Path
+import unittest
+from unittest.mock import Mock, patch
+
+from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakePolicy:
+    emergency_stopped = False
+
+
+class FakeOllama:
+    def __init__(self):
+        self.calls = []
+
+    def respond(self, history, **kwargs):
+        self.calls.append((history, kwargs))
+        return "shared response"
+
+
+class SharedConversationRoutingTests(unittest.TestCase):
+    def test_chat_and_voice_broker_entry_point_does_not_mutate_transcript(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        history = [{"role": "user", "content": "explain recursion"}]
+
+        reply, note = broker.process_request(
+            "explain recursion",
+            ollama,
+            history,
+            conversation_id="42",
+            mode="auto",
+        )
+
+        self.assertEqual((reply, note), ("shared response", ""))
+        self.assertEqual(len(history), 1, "the UI must own transcript persistence")
+        self.assertEqual(ollama.calls[0][1], {
+            "request": "explain recursion",
+            "conversation_id": "42",
+            "mode": "auto",
+        })
+
+    def test_reminder_creation_is_database_work_not_a_widget_callback(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        callback = Mock()
+        history = [{"role": "user", "content": "remind me in 20 minutes to submit lab"}]
+        parsed = {"schedule": "in 20 minutes", "content": "submit lab"}
+        due = {"due_at": "2026-12-15T12:00:00+05:30", "local_display": "12:00 PM"}
+
+        with patch("vice.natural_reminders.is_reminder_request", return_value=True), \
+             patch("vice.natural_reminders.parse_natural_reminder", return_value=parsed), \
+             patch("vice.schedule_parser.parse_schedule", return_value=due), \
+             patch("vice.supplied_ui.vice_backend.create_reminder", return_value=7) as save:
+            reply, note = broker.process_request(
+                history[-1]["content"], FakeOllama(), history,
+                conversation_id="42", mode="auto", reminder_callback=callback,
+            )
+
+        save.assert_called_once_with("submit lab", due["due_at"])
+        callback.assert_not_called()
+        self.assertEqual(note, "Reminder saved")
+        self.assertIn("submit lab", reply)
+        self.assertEqual(len(history), 1)
+
+    def test_response_uses_shared_context_and_adaptive_model_selection(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        manager.config = {
+            "model": "base-model",
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "request_timeout_seconds": 30,
+            "system_prompt": "VICE system prompt",
+            "vice_ui_personalization": {"style": "concise", "instructions": ""},
+        }
+        manager._client = Mock()
+        manager._client.model = "base-model"
+        manager._summary_cache = {}
+        manager.last_response_model = "base-model"
+        selected_client = Mock()
+        selected_client.chat.return_value = "answer"
+
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=manager.config), \
+             patch("vice.supplied_ui.vice_backend.build_conversation_context", return_value=[{"role": "user", "content": "why?"}]) as build, \
+             patch("vice.supplied_ui.vice_backend.select_model_for_request", return_value="fast-model") as select, \
+             patch("vice.supplied_ui.vice_backend.should_use_think", return_value=False) as think, \
+             patch("vice.supplied_ui.vice_backend.OllamaClient", return_value=selected_client) as client_type:
+            result = manager.respond(
+                [{"role": "user", "content": "why?"}],
+                request="why?",
+                conversation_id="42",
+                mode="auto",
+            )
+
+        self.assertEqual(result, "answer")
+        self.assertEqual(manager.last_response_model, "fast-model")
+        select.assert_called_once_with("why?", manager.config, manager._client, mode="auto")
+        think.assert_called_once_with("why?", "auto")
+        self.assertEqual(build.call_args.kwargs["conversation_id"], "42")
+        client_type.assert_called_once_with(
+            "http://127.0.0.1:11434", "fast-model", 30
+        )
+        selected_client.chat.assert_called_once_with(
+            [{"role": "user", "content": "why?"}],
+            "VICE system prompt\nPrefer concise, direct answers unless the user asks for detail.",
+            think=False,
+        )
+
+
+class ApprovedUIRoutingContractTests(unittest.TestCase):
+    def test_chat_and_voice_use_the_same_request_entry_point(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertGreaterEqual(source.count("self.broker.process_request("), 2)
+        self.assertIn('conversation_id=chat_obj["id"]', source)
+        self.assertIn('conversation_id=c["id"]', source)
+        self.assertNotIn('self.voice_history.append(', source)
+
+    def test_busy_requests_are_not_silently_discarded(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("Your chat message has been kept.", source)
+        self.assertIn("Your voice request has been kept.", source)
+        self.assertIn("if self.active_inference and self.active_inference.isRunning():", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
