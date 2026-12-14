@@ -14,7 +14,7 @@ DIRECT_USER_ACTIONS = frozenset({
 CONFIRMATION_REQUIRED = frozenset({
     "copy_file", "move_file", "rename_file", "recycle_file", "create_folder",
     "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
-    "window_action", "browser_navigate", "browser_click", "browser_type",
+    "media_key", "window_action", "browser_navigate", "browser_click", "browser_type",
     "browser_search", "browser_history", "browser_allow_domain",
     "browser_session_persistence", "browser_close",
     "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",

@@ -90,6 +90,13 @@ Implemented and covered by CI on this branch:
 - **Artifact:** `VICE-AI-v10-UI`, 936,649 bytes, SHA-256 `967212ddf01411c2e8a053f3d2a35a120ef8333f1374eb8b4b3e688305e83bf9`, artifact ID `16818751497`, expires 28 December 2026.
 - **GFG hardening:** sign-in verification is reset on a new sign-in attempt and service shutdown; unattended opt-in rechecks the live signed-in dashboard in the isolated persistent profile; WakeToRun registration is queried back after creation. Unit/CI coverage passes; actual target-PC task launch and sleep/wake acceptance remain open.
 
+
+### Follow-up implementation and validation — 15 December 2026
+
+- **Validated source commit:** `fc97c42ba602da4e9d722515515d9c428bed0021`.
+- **CI:** VICE v10 UI validation run [#211](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49412841924) — completed successfully. Natural-language normalization, app aliases, shared request/approval provenance, runtime version consistency, full repository regression, source ZIP packaging and artifact upload passed.
+- **Artifact:** `VICE-AI-v10-UI`, 940,198 bytes, SHA-256 `4a02d1d4e961127d495af8d36fd7cedaba184c5a3a16c72e5b9d6fb4896dc255`, artifact ID `16818687241`, expires 28 December 2026.
+
 ## 1. Original problem register — P1 to P58
 
 The following preserves the 58 problems and their intended fixes from the supplied 22-page PDF. These items must be rechecked against this branch before editing; some implementation details may have changed since the PDF's source snapshot.
@@ -137,7 +144,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [~] **P27 — Current date/time/timezone are missing from default chat.** Fix: answer local date/time directly from the PC clock and inject offset-aware current time/timezone into normal chat; include English and Hinglish phrasing tests.
 - [ ] **P28 — Weather/live facts have no reliable source.** Fix: either integrate a user-enabled, validated live source or clearly state that the source is unavailable. Never fabricate live conditions.
 - [~] **P29 — Timers and alarms are not consistently routed.** Fix: reuse the existing timezone-aware scheduler/parser, support create/list/cancel, confirm parsed due time and state exactly when the background worker must be running.
-- [~] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Fix: route to existing approved Windows controls, implement play/pause/next/previous only where a safe adapter exists, and remove/disable inert controls.
+- [~] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Explicit Chat/Voice media phrases now create one-use `media_key` task proposals and require the existing UI approval step; set-volume and set-brightness percentage commands create the corresponding PolicyBroker plans. Relax-mode buttons still use the approved Windows adapter directly on user click. Remaining acceptance: real Windows volume/brightness read-back, media-player behavior, device-specific limitations and UI verification.
 - [~] **P31 — Local system reports depend on exact wording/legacy path.** Fix: route battery, charging, CPU, RAM, GPU/VRAM, storage, network/IP, Wi-Fi and process reports through typed local-intent handlers before model chat.
 - [ ] **P32 — Memory create/recall/edit/delete are not naturally accessible from the approved UI.** Fix: expose explicit, user-controlled memory actions and visible review/edit/delete; do not silently capture sensitive personal facts.
 - [ ] **P33 — “Delete file” is ambiguous and not safely handled.** Fix: map ordinary delete to Recycle Bin only, clearly explain that behavior, confirm the exact target, and keep permanent deletion unsupported unless separately authorized.
@@ -175,7 +182,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 ### I. Documentation, packaging and tests
 
 - [ ] **P55 — README promises capabilities the default UI may not expose.** Fix: after routing/parity work, rewrite docs from the live capability registry and acceptance results, not from old Tk behavior.
-- [x] **P56 — Version numbers disagree.** Current branch evidence: `vice/__init__.py` says `0.1.0`, while `pyproject.toml` says `0.85.0.dev0`. Fix: establish one version source and test every displayed/package/diagnostic version against it.
+- [x] **P56 — Version numbers disagree.** `VERSION.txt` is now the canonical version source for `vice.__version__` and release packaging; `pyproject.toml` is checked against its normalized development version, and tests assert runtime, project metadata and README version consistency.
 - [ ] **P57 — Documentation is fragmented/stale.** Fix: maintain one current-state page, one active roadmap/checklist, and archive historical audits. Ensure branch/commit/CI evidence is current and clearly label stale documents.
 - [ ] **P58 — Tests do not exercise complete sentences through the approved UI's real routing path.** Fix: add golden intent tests, service integration tests, offscreen UI tests and Windows acceptance tests; a green suite of helper-only/static tests is not sufficient.
 

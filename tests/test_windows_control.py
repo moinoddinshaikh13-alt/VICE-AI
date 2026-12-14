@@ -14,6 +14,7 @@ class WindowsControlPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _media_virtual_key("launch_calculator")
         self.assertEqual(parse_media_command("pause music"), "play_pause")
+        self.assertEqual(parse_media_command("pause"), "play_pause")
         self.assertEqual(parse_media_command("VICE, pause music"), "play_pause")
         self.assertEqual(parse_media_command("next track"), "next_track")
         self.assertEqual(parse_media_command("previous song"), "previous_track")

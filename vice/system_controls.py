@@ -1,7 +1,29 @@
 """Narrow, optional Windows controls. Every mutation is invoked only after policy approval."""
 
+import re
 import sys
 import time
+
+
+def parse_system_control_command(request):
+    """Parse only explicit, bounded volume/brightness percentage commands."""
+    text = str(request or "").strip().casefold()
+    text = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", text).strip()
+    text = re.sub(r"^(?:bro|yo|okay|ok|please|pls)\s+", "", text).strip()
+    text = re.sub(r"\s+(?:now|quickly|please|pls)$", "", text).strip().rstrip(".!?")
+    volume = re.fullmatch(
+        r"(?:set\s+)?(?:the\s+)?(?:(?:master|system)\s+)?volume\s+(?:(?:to|at)\s+)?(\d{1,3})\s*(?:%|percent)?",
+        text, re.I,
+    )
+    if volume:
+        return {"operation": "system_volume", "target": str(int(volume.group(1)))}
+    brightness = re.fullmatch(
+        r"(?:set\s+)?(?:the\s+)?(?:(?:primary|screen|display)\s+)?brightness\s+(?:(?:to|at)\s+)?(\d{1,3})\s*(?:%|percent)?",
+        text, re.I,
+    )
+    if brightness:
+        return {"operation": "system_brightness", "target": str(int(brightness.group(1)))}
+    return None
 
 
 def set_master_volume(percent):

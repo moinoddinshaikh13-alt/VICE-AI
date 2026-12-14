@@ -93,6 +93,23 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.broker.reject_task_plan([item["action_id"] for item in prepared])
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
+    def test_media_key_plan_requires_user_approval_before_windows_adapter_runs(self):
+        prepared = self.broker.prepare_task_plan((TaskStep("media_key", "play_pause"),))
+        proposal = self.broker._policy._pending[prepared[0]["action_id"]]
+        self.assertEqual(proposal.operation, "media_key")
+        self.assertEqual(proposal.parameters, ("play_pause",))
+        with patch("vice.windows_control.send_media_key", return_value="media key sent") as send:
+            result = self.broker.execute_task_plan([prepared[0]["action_id"]])
+        send.assert_called_once_with("play_pause")
+        self.assertIn("media key sent", result)
+
+    def test_media_button_click_uses_the_policy_approved_adapter(self):
+        with patch("vice.windows_control.send_media_key", return_value="media key sent") as send:
+            ok, result = self.broker.media_or_volume("play_pause")
+        self.assertTrue(ok)
+        self.assertEqual(result, "media key sent")
+        send.assert_called_once_with("play_pause")
+
     def test_rejected_plan_never_mutates_the_filesystem(self):
         target = self.root / "Do Not Create"
         prepared = self.broker.prepare_task_plan(

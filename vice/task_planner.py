@@ -13,7 +13,7 @@ SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
     "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
-    "system_volume", "system_brightness", "window_action"
+    "system_volume", "system_brightness", "window_action", "media_key"
 }
 MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
@@ -306,7 +306,7 @@ class NaturalLanguageTaskPlanner:
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
             "open_url, read_public_webpage, create_folder, rename_file, recycle_file, "
-            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action. "
+            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, media_key. "
             "system_volume and system_brightness target is an integer percentage from 0 to 100. "
             "window_action target is the exact currently visible window title and destination is one of "
             "minimize, maximize, restore, activate. Never guess a window title. "
@@ -383,6 +383,9 @@ class NaturalLanguageTaskPlanner:
             destination = destination.strip()
             if operation in {"copy_file", "move_file", "rename_file"} and not destination:
                 raise ValueError(f"{operation} requires both a source and destination/name.")
+            if operation == "media_key":
+                if target not in {"play_pause", "next_track", "previous_track", "stop_media", "volume_mute", "volume_down", "volume_up"}:
+                    raise ValueError("Media action is not in the supported Windows media-key allowlist.")
             if operation == "window_action":
                 if destination not in {"minimize", "maximize", "restore", "activate"}:
                     raise ValueError("Window action must be minimize, maximize, restore or activate.")

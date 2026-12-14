@@ -189,20 +189,34 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(note, "OPEN_SETTINGS")
         self.assertIn("Settings", reply)
 
-    def test_media_commands_use_the_policy_controlled_windows_service(self):
+    def test_media_commands_return_a_confirmation_plan_not_immediate_execution(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
-        broker._cancel_event = threading.Event()
-        with (
-            patch("vice.windows_control.parse_media_command", return_value="play_pause"),
-            patch.object(broker, "media_or_volume", return_value=(True, "Sent Windows media key: play/pause.")) as control,
-        ):
+        prepared = [{"action_id": "media-once", "operation": "media_key", "target": "play_pause", "preview": "Send play/pause", "expires_in_seconds": 60}]
+        with patch("vice.windows_control.parse_media_command", return_value="play_pause"), \\
+             patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
                 "pause music", FakeOllama(), [], conversation_id="42", mode="auto"
             )
-        control.assert_called_once_with("play_pause")
-        self.assertEqual(reply, "Sent Windows media key: play/pause.")
-        self.assertEqual(note, "Media control")
+        step = prepare.call_args.args[0][0]
+        self.assertEqual((step.operation, step.target), ("media_key", "play_pause"))
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        self.assertIn("approve", reply.lower())
+
+    def test_volume_and_brightness_commands_return_approval_plans(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        prepared = [{"action_id": "control-once", "operation": "system_volume", "target": "35", "preview": "Set volume", "expires_in_seconds": 60}]
+        with patch("vice.windows_control.parse_media_command", return_value=None), \\
+             patch("vice.system_controls.parse_system_control_command", return_value={"operation": "system_volume", "target": "35"}), \\
+             patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
+            reply, note = broker.process_request(
+                "set volume to 35 percent", FakeOllama(), [], conversation_id="42", mode="auto"
+            )
+        step = prepare.call_args.args[0][0]
+        self.assertEqual((step.operation, step.target), ("system_volume", "35"))
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        self.assertIn("approve", reply.lower())
 
     def test_response_uses_shared_context_and_adaptive_model_selection(self):
         manager = OllamaManager.__new__(OllamaManager)

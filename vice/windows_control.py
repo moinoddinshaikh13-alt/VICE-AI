@@ -39,11 +39,13 @@ def parse_media_command(message):
     patterns = (
         (r"(?:please\s+)?play\s*/\s*pause(?:\s+(?:the\s+)?(?:music|media|song|audio))?", "play_pause"),
         (r"(?:please\s+)?toggle\s+(?:the\s+)?(?:music|media|song|audio)", "play_pause"),
-        (r"(?:please\s+)?(?:pause|resume|continue|play)(?:\s+(?:the\s+)?(?:music|media|song|audio))", "play_pause"),
+        (r"(?:please\s+)?(?:pause|resume|continue|play)(?:\s+(?:the\s+)?(?:music|media|song|audio))?", "play_pause"),
         (r"(?:please\s+)?next\s+(?:track|song)", "next_track"),
         (r"(?:please\s+)?previous\s+(?:track|song)", "previous_track"),
-        (r"(?:please\s+)?stop(?:\s+(?:the\s+)?(?:music|media|song|audio))", "stop_media"),
+        (r"(?:please\s+)?stop(?:\s+(?:the\s+)?(?:music|media|song|audio))?", "stop_media"),
         (r"(?:please\s+)?volume\s+(up|down)", None),
+        (r"(?:please\s+)?(?:increase|raise)\s+(?:the\s+)?volume", "volume_up"),
+        (r"(?:please\s+)?(?:decrease|lower)\s+(?:the\s+)?volume", "volume_down"),
         (r"(?:please\s+)?mute(?:\s+(?:the\s+)?(?:system\s+)?(?:volume|audio))?", "volume_mute"),
     )
     for pattern, action in patterns:

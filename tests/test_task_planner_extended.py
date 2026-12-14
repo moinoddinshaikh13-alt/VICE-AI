@@ -204,6 +204,19 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Open calculator")
 
+    def test_media_key_is_a_bounded_supported_task_operation(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "media_key", "target": "play_pause", "destination": "", "reason": "Pause music"}],
+            "explanation": "Send the play/pause media key.",
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("pause music")
+        self.assertEqual(result.steps[0].operation, "media_key")
+        self.assertEqual(result.steps[0].target, "play_pause")
+        payload["steps"][0]["target"] = "launch_calculator"
+        with self.assertRaisesRegex(ValueError, "media-key allowlist"):
+            NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("pause music")
+
     def test_unsafe_keyboard_shortcut_is_rejected(self):
         payload = {
             "kind": "plan",

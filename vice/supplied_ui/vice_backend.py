@@ -452,6 +452,9 @@ class WindowsActionBroker:
                 elif operation == "system_brightness":
                     proposal = self._policy.propose_system_brightness(target)
                     preview = f"Set primary display brightness to {int(target)}%"
+                elif operation == "media_key":
+                    proposal = self._policy.propose_media_key(target)
+                    preview = f"Send this Windows media action: {target.replace('_', ' ')}"
                 elif operation == "window_action":
                     proposal = self._policy.propose_window_action(destination, target)
                     preview = f"{destination.title()} the exact visible window: {target}"
@@ -573,10 +576,35 @@ class WindowsActionBroker:
         from vice.windows_control import parse_media_command
         media_action = parse_media_command(request)
         if media_action:
-            ok, result = self.media_or_volume(media_action)
-            if ok:
-                return result, "Media control"
-            return f"VICE could not complete that media action: {result}", "Media control unavailable"
+            try:
+                from vice.task_planner import TaskStep
+                prepared = self.prepare_task_plan((
+                    TaskStep("media_key", media_action, reason="Direct user media-control request"),
+                ))
+                return (
+                    "I prepared the requested media action. Review and approve it before VICE sends the Windows media key.",
+                    "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                )
+            except Exception as exc:
+                return f"VICE could not prepare that media action: {type(exc).__name__}: {exc}", "Media control unavailable"
+
+        from vice.system_controls import parse_system_control_command
+        system_control = parse_system_control_command(request)
+        if system_control:
+            try:
+                from vice.task_planner import TaskStep
+                prepared = self.prepare_task_plan((
+                    TaskStep(
+                        system_control["operation"], system_control["target"],
+                        reason="Direct user system-control request",
+                    ),
+                ))
+                return (
+                    "I prepared the requested Windows control. Review and approve the exact setting before VICE changes it.",
+                    "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                )
+            except Exception as exc:
+                return f"VICE could not prepare that Windows control: {type(exc).__name__}: {exc}", "System control unavailable"
 
         from vice.local_intents import resolve_local_query
         try:
