@@ -32,6 +32,20 @@ class GFGService:
         self.companion = None
         self.session_verified = False
 
+    def emergency_stop(self):
+        """Cancel the active browser operation and invalidate the verified session."""
+        self.session_verified = False
+        if self.browser is not None:
+            self.browser.cancel()
+        return {"message": "GFG actions paused. Re-verify the sign-in session before preparing another class."}
+
+    def resume(self):
+        if self.browser is not None:
+            self.browser.resume()
+        # A stopped session is deliberately not trusted after resume.
+        self.session_verified = False
+        return {"message": "GFG worker resumed. Sign-in verification is required again."}
+
     def list_schedules(self):
         return list_gfg_schedules(1000)
 
@@ -195,11 +209,26 @@ class GFGTaskWorker(QThread):
         self._queue = queue.Queue()
         self._service = None
         self._stopping = threading.Event()
+        self._emergency_stop_requested = threading.Event()
 
     def submit(self, request_id, operation, **kwargs):
         if self._stopping.is_set():
             raise RuntimeError("GFG worker is stopping.")
+        if self._emergency_stop_requested.is_set():
+            raise PermissionError("GFG actions are paused by VICE Emergency Stop.")
         self._queue.put((str(request_id), str(operation), kwargs))
+
+    def emergency_stop(self):
+        self._emergency_stop_requested.set()
+        service = self._service
+        # BrowserAutomation.cancel() is explicitly thread-safe and is the
+        # supported way to interrupt an active Playwright operation.
+        if service is not None and service.browser is not None:
+            service.browser.cancel()
+        self._queue.put(("gfg-emergency-stop", "emergency_stop", {}))
+
+    def resume_actions(self):
+        self._queue.put(("gfg-resume", "resume", {}))
 
     def run(self):
         self._service = GFGService()
@@ -213,10 +242,23 @@ class GFGTaskWorker(QThread):
                     break
                 request_id, operation, kwargs = item
                 try:
+                    if operation == "emergency_stop":
+                        result = self._service.emergency_stop()
+                        self.completed.emit(request_id, result)
+                        continue
+                    if operation == "resume":
+                        result = self._service.resume()
+                        self._emergency_stop_requested.clear()
+                        self.completed.emit(request_id, result)
+                        continue
+                    if self._emergency_stop_requested.is_set():
+                        raise PermissionError("GFG action cancelled or blocked by VICE Emergency Stop.")
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported GFG operation.")
                     result = method(**kwargs)
+                    if self._emergency_stop_requested.is_set():
+                        raise PermissionError("GFG result suppressed by VICE Emergency Stop.")
                     self.completed.emit(request_id, result)
                 except Exception as exc:
                     self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
