@@ -520,7 +520,6 @@ class ViceMainWindow(QMainWindow):
         self.sidebar_collapsed = False
         self.chats_expanded = False
         self.think_mode = False
-        self.voice_history: List[Dict[str, str]] = []
         self.chats: List[Dict] = load_chats()
         if not self.chats:
             new_id = create_chat()
@@ -3067,7 +3066,7 @@ class ViceMainWindow(QMainWindow):
         self.orb.set_orb_state("idle")
 
     # =========================================================================
-    # CHATS (STRICTLY INDEPENDENT)
+    # SHARED CONVERSATION HISTORY (CHAT + VOICE)
     # =========================================================================
     def _render_recent_chats(self):
         self.recent_list.clear()
