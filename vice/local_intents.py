@@ -13,8 +13,8 @@ from .apps import discover_applications
 
 _RULES = (
     ("clock", re.compile(
-        r"\\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
-        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\\b",
+        r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
+        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\b",
         re.I,
     )),
     ("battery", re.compile(
@@ -56,8 +56,8 @@ def resolve_local_query(request: str) -> str | None:
     if not text or len(text) > 500:
         return None
     clock_question = re.search(
-        r"\\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
-        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\\b",
+        r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
+        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\b",
         text,
         re.I,
     )
