@@ -15,8 +15,8 @@ class DesktopControlUnavailable(RuntimeError):
 
 _MEDIA_VIRTUAL_KEYS = {
     "play_pause": 0xB3,
-    "next_track": 0xB0,
-    "previous_track": 0xB1,
+        (r"(?:please\s+)?next\s+(?:track|song)", "next_track"),
+        (r"(?:please\s+)?previous\s+(?:track|song)", "previous_track"),
     "stop_media": 0xB2,
     "volume_mute": 0xAD,
     "volume_down": 0xAE,
@@ -37,7 +37,8 @@ def parse_media_command(message):
     text = str(message or "").strip().lower()
     text = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", text)
     patterns = (
-        (r"(?:please\s+)?(?:play\s*/\s*pause|toggle)(?:\s+(?:the\s+)?(?:music|media|song|audio))?", "play_pause"),
+        (r"(?:please\s+)?play\s*/\s*pause(?:\s+(?:the\s+)?(?:music|media|song|audio))?", "play_pause"),
+        (r"(?:please\s+)?toggle\s+(?:the\s+)?(?:music|media|song|audio)", "play_pause"),
         (r"(?:please\s+)?(?:pause|resume|continue|play)(?:\s+(?:the\s+)?(?:music|media|song|audio))", "play_pause"),
         (r"(?:please\s+)?next(?:\s+(?:track|song))?", "next_track"),
         (r"(?:please\s+)?previous(?:\s+(?:track|song))?", "previous_track"),
