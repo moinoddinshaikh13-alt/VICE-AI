@@ -80,6 +80,8 @@ class SharedConversationRoutingTests(unittest.TestCase):
             "request": "explain recursion",
             "conversation_id": "42",
             "mode": "auto",
+            "on_chunk": None,
+            "cancel_event": None,
         })
 
     def test_local_reports_bypass_the_chat_model_for_both_entry_points(self):
