@@ -338,6 +338,39 @@ class GFGScheduledRunnerTests(unittest.TestCase):
         notify.assert_not_called()
         companion.open_dashboard.assert_not_called()
 
+    def test_emergency_stop_config_change_prevents_join_before_click(self):
+        schedule = dict(self.schedule, status="class_found", workflow_run_id=5)
+        workflow = _workflow("CLASS_FOUND")
+        companion = FakeCompanion()
+        disabled = dict(self.config, gfg_auto_join_enabled=False)
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state"), \
+             patch("vice.config.load_config", return_value=disabled):
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        self.assertIn("before Join", result["message"])
+        companion.join_scheduled_class.assert_not_called()
+
+    def test_emergency_stop_during_monitoring_stops_active_attendance(self):
+        schedule = dict(self.schedule, status="class_found", workflow_run_id=5)
+        workflow = _workflow("MONITORING")
+        companion = FakeCompanion()
+        disabled = dict(self.config, gfg_auto_join_enabled=False)
+        with patch("vice.gfg_runner.get_gfg_schedule", return_value=schedule), \
+             patch("vice.gfg_runner.set_gfg_schedule_state"), \
+             patch("vice.gfg_runner.GFGLectureAudioSession", FakeLectureSession), \
+             patch("vice.config.load_config", return_value=disabled):
+            result = run_scheduled_class(
+                4, config=self.config, browser_companion=companion,
+                workflow_resumer=lambda _run_id: workflow, notify=Mock(),
+            )
+        self.assertEqual(result["state"], "NEEDS_USER_ACTION")
+        self.assertIn("disabled by VICE Emergency Stop", result["message"])
+        self.assertEqual(workflow.state, "NEEDS_USER_ACTION")
+
     def test_auto_join_disabled_never_opens_browser(self):
         companion = FakeCompanion()
         companion.open_dashboard = Mock()
