@@ -114,3 +114,143 @@ def validate_document_citations(answer, source_text):
 
     cleaned = _POTENTIAL_CITATION_PATTERN.sub(keep_or_remove, str(answer or ""))
     return cleaned, removed
+
+
+def export_document_pdf(content, destination, *, title="VICE Document Analysis"):
+    """Export user-approved analysis text as a searchable PDF without overwriting files."""
+    from pathlib import Path
+    from xml.sax.saxutils import escape
+
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Preformatted
+    except ImportError as exc:
+        raise RuntimeError(
+            "PDF export requires ReportLab. Run install_document_extras.bat and restart VICE."
+        ) from exc
+
+    body = str(content or "").strip()
+    if not body:
+        raise ValueError("There is no analysis text to export.")
+    target = Path(destination).expanduser()
+    if target.suffix.lower() != ".pdf":
+        raise ValueError("Choose a PDF (.pdf) output file.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() or target.is_symlink():
+        raise FileExistsError("VICE will not overwrite an existing PDF export.")
+
+    font_name = "Helvetica"
+    shaping = False
+    if any("\u0900" <= char <= "\u097f" for char in body + str(title)):
+        try:
+            from vice.gfg_lecture import _find_devanagari_font
+            from reportlab.pdfbase import pdfmetrics
+            from reportlab.pdfbase.ttfonts import TTFont
+            font_path = _find_devanagari_font()
+            if font_path is None:
+                raise RuntimeError(
+                    "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
+                )
+            import uharfbuzz  # noqa: F401
+            font_name = "VICEDevanagari"
+            try:
+                pdfmetrics.getFont(font_name)
+            except KeyError:
+                pdfmetrics.registerFont(TTFont(font_name, str(font_path)))
+            pdfmetrics.registerFontFamily(
+                font_name, normal=font_name, bold=font_name,
+                italic=font_name, boldItalic=font_name,
+            )
+            shaping = True
+        except ImportError as exc:
+            raise RuntimeError(
+                "Hindi/Devanagari PDF shaping is unavailable. Run install_document_extras.bat."
+            ) from exc
+
+    styles = getSampleStyleSheet()
+    title_style = ParagraphStyle(
+        "ViceDocumentTitle", parent=styles["Title"], alignment=TA_CENTER,
+        fontName=font_name, shaping=shaping, fontSize=16, leading=21,
+        textColor=colors.HexColor("#142033"), spaceAfter=8 * mm,
+    )
+    heading_style = ParagraphStyle(
+        "ViceDocumentHeading", parent=styles["Heading2"],
+        fontName=font_name, shaping=shaping, fontSize=12, leading=15,
+        spaceBefore=4 * mm, spaceAfter=2 * mm,
+    )
+    body_style = ParagraphStyle(
+        "ViceDocumentBody", parent=styles["BodyText"],
+        fontName=font_name, shaping=shaping, fontSize=9.5, leading=14,
+        spaceAfter=2 * mm, wordWrap="CJK",
+    )
+    code_style = ParagraphStyle(
+        "ViceDocumentCode", parent=styles["Code"],
+        fontName=font_name, fontSize=8, leading=11,
+        backColor=colors.HexColor("#F1F4F8"), borderPadding=5,
+    )
+
+    story = [Paragraph(escape(str(title)), title_style)]
+    in_code = False
+    code_lines = []
+    paragraph_lines = []
+
+    def flush_paragraph():
+        if paragraph_lines:
+            story.append(Paragraph(escape(" ".join(paragraph_lines)), body_style))
+            paragraph_lines.clear()
+
+    def flush_code():
+        if code_lines:
+            story.append(Preformatted("\\n".join(code_lines), code_style))
+            story.append(Spacer(1, 2 * mm))
+            code_lines.clear()
+
+    for raw_line in body.splitlines():
+        line = raw_line.rstrip()
+        if line.strip().startswith("```"):
+            flush_paragraph()
+            if in_code:
+                flush_code()
+            in_code = not in_code
+            continue
+        if in_code:
+            code_lines.append(line)
+            continue
+        if not line.strip():
+            flush_paragraph()
+            continue
+        if line.startswith("#"):
+            flush_paragraph()
+            level = len(line) - len(line.lstrip("#"))
+            heading = line[level:].strip()
+            story.append(Paragraph(escape(heading), title_style if level == 1 else heading_style))
+        elif line.lstrip().startswith(("- ", "* ", "• ")):
+            flush_paragraph()
+            bullet = line.lstrip()[2:].strip()
+            story.append(Paragraph("• " + escape(bullet), body_style))
+        else:
+            paragraph_lines.append(line.strip())
+    flush_paragraph()
+    flush_code()
+
+    created = False
+    try:
+        with target.open("xb") as output:
+            created = True
+            document = SimpleDocTemplate(
+                output, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
+                topMargin=18 * mm, bottomMargin=18 * mm,
+                title=str(title), author="VICE AI",
+            )
+            document.build(story)
+    except FileExistsError:
+        raise
+    except Exception:
+        if created:
+            target.unlink(missing_ok=True)
+        raise
+    return target
