@@ -1142,7 +1142,7 @@ class ViceMainWindow(QMainWindow):
         rp_lay.setSpacing(8)
         for act_id, lbl in [("play_pause", "Play / Pause"), ("volume_down", "Vol -"), ("volume_up", "Vol +"), ("mute", "Mute")]:
             b = QPushButton(lbl)
-            b.clicked.connect(lambda _=False, a=act_id: self.broker.media_or_volume(a))
+            b.clicked.connect(lambda _=False, a=act_id: self._run_media_control(a))
             rp_lay.addWidget(b)
         rp_lay.addStretch()
         md_lay.addWidget(self.relax_panel)
@@ -3110,6 +3110,12 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText(msg)
         if not ok:
             QMessageBox.information(self, "Gaming Mode", msg)
+
+    def _run_media_control(self, action):
+        ok, message = self.broker.media_or_volume(action)
+        self.voice_status_lbl.setText(message)
+        if not ok:
+            self.statusBar().showMessage(message, 7000)
 
     def _toggle_study_timer(self):
         self.study_running = not self.study_running
