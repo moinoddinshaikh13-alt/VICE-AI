@@ -3052,7 +3052,6 @@ class ViceMainWindow(QMainWindow):
             self.apps_status_lbl.setText(
                 f"Host scan completed · {len(result or [])} application entries found."
             )
-            self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             results = list(result or [])
             report = format_diagnostics(results)
@@ -3065,7 +3064,6 @@ class ViceMainWindow(QMainWindow):
                 "No report was uploaded."
             )
             self.diagnostics_copy_btn.setEnabled(bool(report))
-            self.diagnostics_run_btn.setEnabled(True)
         elif job_id == "switch_model":
             ok, message = result
             self._model_switch_result_handled = True
@@ -3086,11 +3084,9 @@ class ViceMainWindow(QMainWindow):
             self._model_discovery_result_handled = True
         elif job_id == "apps":
             self.apps_status_lbl.setText(f"Application scan failed safely: {error}")
-            self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
             self.diagnostics_copy_btn.setEnabled(False)
-            self.diagnostics_run_btn.setEnabled(True)
         elif job_id == "switch_model":
             self._model_switch_result_handled = True
             self.think_mode = False
