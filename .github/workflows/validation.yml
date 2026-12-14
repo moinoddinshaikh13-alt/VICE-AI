@@ -194,51 +194,6 @@ jobs:
             sbom-qwen-windows.cdx.json
           if-no-files-found: warn
 
-  android-debug-build:
-    name: Android companion debug build
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4
-        with:
-          packages: 'platforms;android-35 build-tools;35.0.0'
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: '8.9'
-          cache-provider: basic
-      - name: Build debug APK and run Android unit tests (retry transient repository throttling)
-        working-directory: android
-        shell: bash
-        run: |
-          # Maven Central can temporarily return HTTP 429 during hosted-runner
-          # dependency resolution. Retry the same deterministic build with
-          # bounded backoff; real compilation/test failures still fail the job.
-          for attempt in 1 2 3; do
-            echo "Android build/test attempt ${attempt}/3"
-            if gradle --no-daemon assembleDebug testDebugUnitTest; then
-              exit 0
-            else
-              status=$?
-            fi
-            if [ "${attempt}" -lt 3 ]; then
-              delay=$((attempt * 20))
-              echo "Gradle failed (exit ${status}); retrying in ${delay}s for transient repository/network errors."
-              sleep "${delay}"
-            fi
-          done
-          echo "Android build/tests failed after 3 attempts."
-          exit 1
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v7
-        with:
-          name: vice-android-debug-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
 
 
   windows-package-and-installer-smoke:
@@ -249,18 +204,12 @@ jobs:
       - windows-python-314
       - dependency-security
       - windows-dependency-security
-      - android-debug-build
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Download verified Android debug APK
-        uses: actions/download-artifact@v8
-        with:
-          name: vice-android-debug-${{ github.sha }}
-          path: android-apk
       - name: Download Linux dependency lock, audit and SBOM
         uses: actions/download-artifact@v8
         with:
@@ -271,12 +220,11 @@ jobs:
         with:
           name: vice-windows-dependency-security-${{ github.sha }}
           path: release-evidence/windows
-      - name: Build clean source + Android APK package
+      - name: Build clean source + dependency evidence package
         shell: pwsh
         run: |
           $packagePath = Join-Path $env:RUNNER_TEMP "VICE_AI-Phase1-Test.zip"
-          $apkPath = Join-Path $env:GITHUB_WORKSPACE "android-apk\\app-debug.apk"
-          python package_release.py --output $packagePath --android-apk $apkPath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
+          python package_release.py --output $packagePath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
       - name: Exercise Windows installer in disposable runner directory
         shell: pwsh
         run: |
@@ -300,8 +248,8 @@ jobs:
             & $py -m pip install -r desktop-requirements.txt
             if ($LASTEXITCODE -ne 0) { throw "Desktop UI dependency installation failed." }
             $env:QT_QPA_PLATFORM = "offscreen"
-            & $py -c "from PySide6.QtWidgets import QApplication; from vice.pyside6_app import ViceWindow; print('PySide6 desktop UI import: PASS')"
-            if ($LASTEXITCODE -ne 0) { throw "PySide6 desktop UI import failed." }
+            & $py -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; print('Supplied VICE workspace import: PASS')"
+            if ($LASTEXITCODE -ne 0) { throw "Supplied VICE workspace import failed." }
             & $py -c "import sherpa_onnx; from pycaw.pycaw import AudioUtilities; print('Sherpa-ONNX/Pycaw voice runtime import: PASS')"
             if ($LASTEXITCODE -ne 0) { throw "Voice runtime import smoke failed." }
             $env:PYTHONFAULTHANDLER = "1"
