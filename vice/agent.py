@@ -142,6 +142,15 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         database.log_event(proposal.action_id, "executed", f"moved to Recycle Bin: {target}")
         return f"Moved to the Windows Recycle Bin: {target}"
 
+    if proposal.operation == "media_key":
+        from .windows_control import send_media_key
+        if (len(proposal.parameters) != 1
+                or proposal.target != f"Windows media action {proposal.parameters[0]}"):
+            raise PermissionError("Media-control proposal is invalid.")
+        result = send_media_key(proposal.parameters[0])
+        database.log_event(proposal.action_id, "executed", result)
+        return result
+
     if proposal.operation == "system_volume":
         from .system_controls import set_master_volume
         if len(proposal.parameters) != 1 or proposal.target != f"Windows master volume {proposal.parameters[0]}%":
