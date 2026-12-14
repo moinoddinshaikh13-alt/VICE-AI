@@ -446,6 +446,15 @@ class WindowsActionBroker:
                     keys = tuple(part.strip().casefold() for part in target.split("+"))
                     proposal = self._policy.propose_desktop_hotkey(keys)
                     preview = f"Send shortcut '{target}' to the current window: {proposal.target}"
+                elif operation == "system_volume":
+                    proposal = self._policy.propose_system_volume(target)
+                    preview = f"Set Windows master volume to {int(target)}%"
+                elif operation == "system_brightness":
+                    proposal = self._policy.propose_system_brightness(target)
+                    preview = f"Set primary display brightness to {int(target)}%"
+                elif operation == "window_action":
+                    proposal = self._policy.propose_window_action(destination, target)
+                    preview = f"{destination.title()} the exact visible window: {target}"
                 elif operation == "open_url":
                     proposal = self._policy.propose_browser_open(target)
                     preview = f"Open this website in the browser: {proposal.target}"
