@@ -45,6 +45,20 @@ class SharedConversationRoutingTests(unittest.TestCase):
             "mode": "auto",
         })
 
+    def test_local_reports_bypass_the_chat_model_for_both_entry_points(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        with patch("vice.local_intents.resolve_local_query", return_value="Local PC report"):
+            reply, note = broker.process_request(
+                "show my PC specs", ollama,
+                [{"role": "user", "content": "show my PC specs"}],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(reply, "Local PC report")
+        self.assertEqual(note, "Local report")
+        self.assertEqual(ollama.calls, [])
+
     def test_reminder_creation_is_database_work_not_a_widget_callback(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
