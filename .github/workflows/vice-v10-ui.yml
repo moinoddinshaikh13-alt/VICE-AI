@@ -21,6 +21,7 @@ on:
       - "tests/test_gfg_ui_service.py"
       - "tests/test_gfg_runner.py"
       - "tests/test_gfg_wake_task.py"
+      - "tests/test_gfg_wake_tasks.py"
       - "vice/gfg_wake_task.py"
       - "vice/gfg_runner.py"
       - "tests/test_local_intents.py"

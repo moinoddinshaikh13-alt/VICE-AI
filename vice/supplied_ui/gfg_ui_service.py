@@ -163,11 +163,7 @@ class GFGService:
             raise RuntimeError("Enable Windows WakeToRun first.")
         if self.browser is not None:
             raise RuntimeError("Close the GFG browser and release its profile before enabling unattended attendance.")
-        # Verify the persisted preference using VICE's own browser profile store.
-        probe = BrowserAutomation()
-        persistent = bool(probe._persistent)
-        probe.shutdown()
-        if not persistent or not self.session_verified:
+        if not self.session_verified:
             raise RuntimeError("Prepare the VICE-only sign-in profile, verify the signed-in GFG dashboard, and close the browser first.")
         # session_verified is deliberately memory-only and is not sufficient on
         # its own: re-open the isolated persistent profile and re-check the live
