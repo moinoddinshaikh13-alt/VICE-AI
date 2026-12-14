@@ -113,6 +113,16 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("self.gfg_auto_join_chk.setChecked(False)", source)
         self.assertIn("self.gfg_audio_chk.setChecked(False)", source)
 
+    def test_chat_and_voice_use_live_streaming_and_stop_controls(self):
+        self.assertIn("streamed = Signal(int, str)", self.source)
+        self.assertIn("self.active_inference.streamed.connect(self._on_stream_chunk)", self.source)
+        self.assertIn("self._active_stream_label = self._add_bubble(self.chat_stream_lay, \"assistant\", \"\", \"VICE\")", self.source)
+        self.assertIn("self._active_stream_label = self._add_bubble(self.voice_stream_lay, \"assistant\", \"\", \"VICE\")", self.source)
+        self.assertIn('self.chat_stop_btn.clicked.connect(self._stop_generation)', self.source)
+        self.assertIn('self.voice_stop_btn.clicked.connect(self._stop_generation)', self.source)
+        self.assertIn("self.ollama.cancel_generation()", self.source)
+        self.assertIn("self._stop_generation()\n        self._request_generation += 1", self.source)
+
     def test_emergency_stop_invalidates_active_chat_and_voice_results(self):
         source = self.source
         self.assertIn("self._request_generation += 1", source)
