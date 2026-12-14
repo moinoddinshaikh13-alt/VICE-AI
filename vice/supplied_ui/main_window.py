@@ -2664,36 +2664,6 @@ class ViceMainWindow(QMainWindow):
         scroll.setWidget(page)
         self._register_page("settings", scroll)
 
-    def _run_local_diagnostics(self):
-        self.diagnostics_run_btn.setEnabled(False)
-        self.diagnostics_status.setText("Checking local VICE services...")
-        QApplication.processEvents()
-        try:
-            results = run_diagnostics()
-            report = format_diagnostics(results)
-            self.diagnostics_output.setPlainText(report)
-            required_failures = sum(item.get("status") == "NEEDS ATTENTION" for item in results)
-            optional_missing = sum(item.get("status") == "OPTIONAL" for item in results)
-            self.diagnostics_status.setText(
-                f"Completed: {required_failures} required issue(s), "
-                f"{optional_missing} optional capability/capabilities not ready. "
-                "No report was uploaded."
-            )
-            self.diagnostics_copy_btn.setEnabled(bool(report))
-        except Exception as exc:
-            self.diagnostics_status.setText(
-                f"Diagnostics failed safely: {type(exc).__name__}: {exc}"
-            )
-            self.diagnostics_copy_btn.setEnabled(False)
-        finally:
-            self.diagnostics_run_btn.setEnabled(True)
-
-    def _copy_diagnostics_report(self):
-        report = self.diagnostics_output.toPlainText()
-        if report:
-            QApplication.clipboard().setText(report)
-            self.diagnostics_status.setText("Local diagnostics report copied to clipboard.")
-
     def _build_tools_page(self):
         page = QWidget()
         lay = QVBoxLayout(page)
