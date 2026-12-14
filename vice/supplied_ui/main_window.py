@@ -48,6 +48,7 @@ from .vice_backend import (
 )
 from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, WakeWordWorker
 from .gfg_ui_service import GFGTaskWorker
+from vice.diagnostics import run_diagnostics, format_diagnostics
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
     "Liquid Obsidian": {
@@ -1926,9 +1927,74 @@ class ViceMainWindow(QMainWindow):
         tc_lay.addWidget(self.sync_orb_chk)
 
         lay.addWidget(theme_card)
+
+        diagnostics_card = QFrame()
+        diagnostics_card.setObjectName("Card")
+        diagnostics_layout = QVBoxLayout(diagnostics_card)
+        diagnostics_layout.setContentsMargins(20, 18, 20, 18)
+        diagnostics_layout.setSpacing(10)
+        diagnostics_title = QLabel("Diagnostics & Runtime Health")
+        diagnostics_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        diagnostics_layout.addWidget(diagnostics_title)
+        diagnostics_help = QLabel(
+            "Check local configuration, database, Ollama, dependencies and voice readiness. "
+            "The report stays on this device."
+        )
+        diagnostics_help.setWordWrap(True)
+        diagnostics_layout.addWidget(diagnostics_help)
+        diagnostics_actions = QHBoxLayout()
+        self.diagnostics_run_btn = QPushButton("Run Diagnostics")
+        self.diagnostics_run_btn.clicked.connect(self._run_local_diagnostics)
+        self.diagnostics_copy_btn = QPushButton("Copy Report")
+        self.diagnostics_copy_btn.setEnabled(False)
+        self.diagnostics_copy_btn.clicked.connect(self._copy_diagnostics_report)
+        diagnostics_actions.addWidget(self.diagnostics_run_btn)
+        diagnostics_actions.addWidget(self.diagnostics_copy_btn)
+        diagnostics_actions.addStretch()
+        diagnostics_layout.addLayout(diagnostics_actions)
+        self.diagnostics_status = QLabel("Diagnostics have not been run in this session.")
+        self.diagnostics_status.setWordWrap(True)
+        diagnostics_layout.addWidget(self.diagnostics_status)
+        self.diagnostics_output = QTextEdit()
+        self.diagnostics_output.setReadOnly(True)
+        self.diagnostics_output.setMinimumHeight(190)
+        self.diagnostics_output.setPlaceholderText("Your local diagnostics report will appear here.")
+        diagnostics_layout.addWidget(self.diagnostics_output)
+        lay.addWidget(diagnostics_card)
+
         lay.addStretch()
         scroll.setWidget(page)
         self._register_page("settings", scroll)
+
+    def _run_local_diagnostics(self):
+        self.diagnostics_run_btn.setEnabled(False)
+        self.diagnostics_status.setText("Checking local VICE services...")
+        QApplication.processEvents()
+        try:
+            results = run_diagnostics()
+            report = format_diagnostics(results)
+            self.diagnostics_output.setPlainText(report)
+            required_failures = sum(item.get("status") == "NEEDS ATTENTION" for item in results)
+            optional_missing = sum(item.get("status") == "OPTIONAL" for item in results)
+            self.diagnostics_status.setText(
+                f"Completed: {required_failures} required issue(s), "
+                f"{optional_missing} optional capability/capabilities not ready. "
+                "No report was uploaded."
+            )
+            self.diagnostics_copy_btn.setEnabled(bool(report))
+        except Exception as exc:
+            self.diagnostics_status.setText(
+                f"Diagnostics failed safely: {type(exc).__name__}: {exc}"
+            )
+            self.diagnostics_copy_btn.setEnabled(False)
+        finally:
+            self.diagnostics_run_btn.setEnabled(True)
+
+    def _copy_diagnostics_report(self):
+        report = self.diagnostics_output.toPlainText()
+        if report:
+            QApplication.clipboard().setText(report)
+            self.diagnostics_status.setText("Local diagnostics report copied to clipboard.")
 
     def _build_tools_page(self):
         page = QWidget()
