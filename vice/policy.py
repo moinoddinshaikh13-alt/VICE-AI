@@ -220,6 +220,18 @@ class PolicyBroker:
             ["persistence", "on" if value else "off"]
         )
 
+    def propose_browser_clear_profile(self, browser):
+        status = browser.status()
+        if status.get("open") or status.get("persistent"):
+            raise ValueError(
+                "Close the VICE browser and turn session persistence off before clearing its profile."
+            )
+        return self._create(
+            "browser_session_clear",
+            "Clear VICE isolated browser profile data",
+            ["clear"],
+        )
+
     def propose_browser_close(self):
         return self._create("browser_close", "VICE isolated browser session", ["close"])
 
