@@ -1,3 +1,19 @@
+# Changelog — 15 December 2026 (CI run #280)
+
+## VICE v10 UI — latest repository validation
+
+- Validated HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; [CI #280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed 341 targeted tests and 1,092 full repository tests, compile/import checks and source package upload.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636/artifacts/16824733709), 963,067 bytes, SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`.
+- Current v10 work includes approval-gated browser history and profile privacy controls; bounded/cancellable document analysis with extraction coverage warnings; Chat/Voice preference routing and allowlisted media controls.
+- System vitals, app inventory, model discovery/switching and diagnostics run on background QThreads. UI updates return through Qt signals, stale worker results are rejected, model operations are serialized and shutdown joins workers.
+
+### Remaining acceptance
+
+G21–G24 remain partial pending cooperative cancellation/progress/cache-age/latency telemetry and target-device acceptance. Global stop unification, full worker-thread audit, browser SSRF/DNS review, GFG target-device acceptance, real Windows media playback, Ollama/TTS performance and UI/backend parity remain open.
+
+
+---
+
 # Changelog — 15 December 2026 (CI run #277)
 
 ## VICE v10 UI — background responsiveness and workspace reliability
