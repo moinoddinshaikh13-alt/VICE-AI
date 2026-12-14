@@ -205,7 +205,7 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
 
     def flush_code():
         if code_lines:
-            story.append(Preformatted("\\n".join(code_lines), code_style))
+            story.append(Preformatted("\n".join(code_lines), code_style))
             story.append(Spacer(1, 2 * mm))
             code_lines.clear()
 
