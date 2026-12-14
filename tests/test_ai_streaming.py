@@ -94,6 +94,16 @@ class StreamingChatTests(unittest.TestCase):
         manager._client.chat.assert_called_once()
         manager._client.chat_stream.assert_not_called()
 
+    def test_desktop_ollama_manager_can_close_an_active_stream(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        response = unittest.mock.Mock()
+        manager._active_response = response
+        manager.cancel_generation()
+        response.close.assert_called_once_with()
+        manager._active_response = None
+        manager.cancel_generation()
+        response.close.assert_called_once_with()
+
     def test_unload_model_requests_zero_keep_alive_and_verifies_absence(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         with patch.object(client.session, "post", return_value=_FakeJsonResponse({})) as post, \
