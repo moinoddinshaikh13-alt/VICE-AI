@@ -2,6 +2,8 @@ from pathlib import Path
 import re
 from .policy import MAX_READ_BYTES, MAX_TEXT_CHARS, READABLE_EXTENSIONS
 
+SOURCE_TRUNCATION_MARKER = "[VICE: SOURCE EXTRACTION TRUNCATED"
+
 def extract_document_text(path_text, *, include_anchors=False):
     path = Path(path_text)
     if not path.is_file() or path.is_symlink():
@@ -12,12 +14,17 @@ def extract_document_text(path_text, *, include_anchors=False):
     if path.stat().st_size > MAX_READ_BYTES:
         raise ValueError("Document exceeds the 10 MB limit.")
 
+    truncation_reasons = []
     if suffix == ".pdf":
         try:
             from pypdf import PdfReader
         except ImportError as exc:
             raise RuntimeError("PDF support is optional. Install pypdf using install_and_run.bat.") from exc
         reader = PdfReader(str(path), strict=False)
+        if len(reader.pages) > 100:
+            truncation_reasons.append(
+                f"PDF page limit reached (first 100 of {len(reader.pages)} pages)"
+            )
         parts = []
         for page_number, page in enumerate(reader.pages[:100], start=1):
             page_text = page.extract_text() or ""
@@ -53,12 +60,27 @@ def extract_document_text(path_text, *, include_anchors=False):
         workbook = load_workbook(str(path), read_only=True, data_only=True)
         parts = []
         try:
+            if len(workbook.worksheets) > 10:
+                truncation_reasons.append(
+                    f"workbook sheet limit reached (first 10 of {len(workbook.worksheets)} sheets)"
+                )
             for sheet in workbook.worksheets[:10]:
                 parts.append(f"[Sheet: {sheet.title}]")
                 for row_index, row in enumerate(sheet.iter_rows(values_only=True), start=1):
                     if row_index > 500:
                         parts.append("[Sheet truncated after 500 rows.]")
+                        truncation_reasons.append(
+                            f"sheet {sheet.title!r} exceeded the 500-row limit"
+                        )
                         break
+                    if len(row) > 50:
+                        truncation_reasons.append(
+                            f"sheet {sheet.title!r} exceeded the 50-column limit"
+                        )
+                    if any(value is not None and len(str(value)) > 300 for value in row[:50]):
+                        truncation_reasons.append(
+                            f"sheet {sheet.title!r} contained a cell exceeding 300 characters"
+                        )
                     cells = ["" if value is None else str(value)[:300] for value in row[:50]]
                     if any(cells):
                         row_text = " | ".join(cells)
@@ -67,6 +89,7 @@ def extract_document_text(path_text, *, include_anchors=False):
                             + row_text
                         )
                     if sum(len(part) for part in parts) >= MAX_TEXT_CHARS:
+                        truncation_reasons.append("workbook text-size limit reached")
                         break
                 if sum(len(part) for part in parts) >= MAX_TEXT_CHARS:
                     break
@@ -83,8 +106,20 @@ def extract_document_text(path_text, *, include_anchors=False):
             if include_anchors else raw_text
         )
 
-    return text[:MAX_TEXT_CHARS]
-
+    if len(text) > MAX_TEXT_CHARS:
+        truncation_reasons.append(
+            f"extracted text exceeded the {MAX_TEXT_CHARS:,}-character limit"
+        )
+    if truncation_reasons:
+        reasons = "; ".join(dict.fromkeys(truncation_reasons))
+        notice = (
+            f"\n\n{SOURCE_TRUNCATION_MARKER} — {reasons}. "
+            "Remaining content was not included in the analysis.]"
+        )
+        text = text[:max(0, MAX_TEXT_CHARS - len(notice))] + notice
+    else:
+        text = text[:MAX_TEXT_CHARS]
+    return text
 
 _DOCUMENT_CITATION_PATTERN = re.compile(
     r"\[(PDF page \d+|Paragraph \d+|Table \d+, row \d+|"
