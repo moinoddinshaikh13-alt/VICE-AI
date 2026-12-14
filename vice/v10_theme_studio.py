@@ -113,6 +113,8 @@ def install_theme_studio(window):
     config = getattr(window, "config", {})
     theme = normalize_theme(config.get("ui_theme", {}))
     window._v10_theme_cfg = theme
+    # Keep the approved v10 component styling; the theme layer only overrides palette tokens.
+    window._v10_base_stylesheet = window.styleSheet()
 
     card = QFrame(window._settings_page)
     card.setObjectName("V10Card")
@@ -202,7 +204,8 @@ def _persist(window):
 
 def _apply_theme(window, persist=True):
     theme = window._v10_theme_cfg
-    window.setStyleSheet(_theme_stylesheet(theme))
+    base_stylesheet = getattr(window, "_v10_base_stylesheet", "")
+    window.setStyleSheet(base_stylesheet + "\\n" + _theme_stylesheet(theme))
     for key, button in window._theme_color_buttons.items():
         label = {"accent": "Primary accent", "secondary": "Secondary glow", "bg": "Canvas color"}[key]
         button.setText(f"{label} · {theme[key]}")
