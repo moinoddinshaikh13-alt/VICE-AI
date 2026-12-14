@@ -3598,12 +3598,27 @@ class ViceMainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(self, "Reminder not saved", str(exc))
 
+    @staticmethod
+    def _format_reminder_due(value: str) -> str:
+        raw = str(value or "").strip()
+        if not raw:
+            return "time unavailable"
+        try:
+            due = datetime.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if due.tzinfo is None:
+                # The SQLite reminder service stores UTC timestamps.
+                due = due.replace(tzinfo=datetime.timezone.utc)
+            return due.astimezone().strftime("%d %b %Y, %I:%M %p %Z")
+        except (TypeError, ValueError):
+            return raw
+
     def _render_reminders(self):
         self.rem_list.clear()
         for r in self.reminders:
             content = str(r.get("content") or r.get("title") or "Reminder")
+            due_label = self._format_reminder_due(r.get("due_at", ""))
             item = QListWidgetItem(
-                f"○  {content} · due {str(r.get('due_at', ''))[:16].replace('T', ' ')} · {r.get('status', 'pending')}"
+                f"○  {content} · due {due_label} · {r.get('status', 'pending')}"
             )
             item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
             self.rem_list.addItem(item)
