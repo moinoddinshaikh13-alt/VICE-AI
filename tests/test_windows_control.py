@@ -7,6 +7,23 @@ from vice.windows_control import (
 
 
 class WindowsControlPolicyTests(unittest.TestCase):
+    def test_media_virtual_keys_are_allowlisted(self):
+        from vice.windows_control import _media_virtual_key, parse_media_command
+        self.assertEqual(_media_virtual_key("play_pause"), 0xB3)
+        self.assertEqual(_media_virtual_key("volume_up"), 0xAF)
+        with self.assertRaises(ValueError):
+            _media_virtual_key("launch_calculator")
+        self.assertEqual(parse_media_command("pause music"), "play_pause")
+        self.assertEqual(parse_media_command("next track"), "next_track")
+        self.assertEqual(parse_media_command("volume down"), "volume_down")
+        self.assertIsNone(parse_media_command("explain how media keys work"))
+
+    def test_send_media_key_fails_closed_off_windows(self):
+        from vice.windows_control import send_media_key
+        with patch("vice.windows_control.sys.platform", "linux"):
+            with self.assertRaisesRegex(Exception, "only on Windows"):
+                send_media_key("play_pause")
+
     def test_shortcut_allowlist_is_bounded(self):
         self.assertIn(("ctrl", "c"), ALLOWED_HOTKEYS)
         self.assertIn(("alt", "tab"), ALLOWED_HOTKEYS)
