@@ -13,6 +13,99 @@ class DesktopControlUnavailable(RuntimeError):
     pass
 
 
+_MEDIA_VIRTUAL_KEYS = {
+    "play_pause": 0xB3,
+    "next_track": 0xB0,
+    "previous_track": 0xB1,
+    "stop_media": 0xB2,
+    "volume_mute": 0xAD,
+    "volume_down": 0xAE,
+    "volume_up": 0xAF,
+}
+
+
+def _media_virtual_key(action):
+    key = str(action or "").strip().lower()
+    if key not in _MEDIA_VIRTUAL_KEYS:
+        raise ValueError("Unsupported Windows media action.")
+    return _MEDIA_VIRTUAL_KEYS[key]
+
+
+def parse_media_command(message):
+    """Recognize only explicit, bounded media-control phrases."""
+    import re
+    text = str(message or "").strip().lower()
+    text = re.sub(r"^(?:hey\\s+)?vice[\\s,:-]+", "", text)
+    patterns = (
+        (r"(?:please\\s+)?(?:play\\s*/\\s*pause|toggle)(?:\\s+(?:the\\s+)?(?:music|media|song|audio))?", "play_pause"),
+        (r"(?:please\\s+)?(?:pause|resume|continue|play)(?:\\s+(?:the\\s+)?(?:music|media|song|audio))", "play_pause"),
+        (r"(?:please\\s+)?next(?:\\s+(?:track|song))?", "next_track"),
+        (r"(?:please\\s+)?previous(?:\\s+(?:track|song))?", "previous_track"),
+        (r"(?:please\\s+)?stop(?:\\s+(?:the\\s+)?(?:music|media|song|audio))", "stop_media"),
+        (r"(?:please\\s+)?volume\\s+(up|down)", None),
+        (r"(?:please\\s+)?mute(?:\\s+(?:the\\s+)?(?:system\\s+)?(?:volume|audio))?", "volume_mute"),
+    )
+    for pattern, action in patterns:
+        match = re.fullmatch(pattern, text, re.I)
+        if match:
+            return ("volume_" + match.group(1)) if action is None else action
+    return None
+
+
+def send_media_key(action):
+    """Send one allowlisted Windows media virtual-key press/release pair."""
+    if sys.platform != "win32":
+        raise DesktopControlUnavailable("Windows media controls are supported only on Windows.")
+    virtual_key = _media_virtual_key(action)
+    import ctypes
+    from ctypes import wintypes
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG), ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+    events = (INPUT * 2)()
+    events[0].type = 1  # INPUT_KEYBOARD
+    events[0].union.ki = KEYBDINPUT(virtual_key, 0, 0, 0, 0)
+    events[1].type = 1
+    events[1].union.ki = KEYBDINPUT(virtual_key, 0, 0x0002, 0, 0)  # KEYEVENTF_KEYUP
+    sent = int(user32.SendInput(2, events, ctypes.sizeof(INPUT)))
+    if sent != 2:
+        error = ctypes.get_last_error()
+        raise DesktopControlUnavailable(
+            f"Windows accepted only {sent}/2 media-key events (Win32 error {error}). "
+            "The foreground application may be running at a higher integrity level."
+        )
+    labels = {
+        "play_pause": "play/pause", "next_track": "next track",
+        "previous_track": "previous track", "stop_media": "stop media",
+        "volume_mute": "mute toggle", "volume_down": "volume down", "volume_up": "volume up",
+    }
+    return f"Sent Windows media key: {labels[action]}. Playback state is not independently verifiable."
+
+
 def _pyautogui():
     if sys.platform != "win32":
         raise DesktopControlUnavailable("Desktop keyboard control is supported only on Windows.")
