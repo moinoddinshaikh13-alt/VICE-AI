@@ -1,3 +1,20 @@
+# Changelog — latest verified checkpoint (15 December 2026)
+
+## VICE v10 supplied UI — browser/document reliability follow-up
+
+- Validated branch commit: `a17d45c00d4b62c137d1276d5f4c19747a4f93dc`.
+- CI run [#251](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163) passed: compile, import smoke, 340 targeted tests, 1,088 full regression tests, package and artifact upload.
+- Browser: added Back/Forward/Reload controls, opt-in persistent profile controls, separate approval for clearing stored profile data, accurate closed-session persistence status, worker operation allowlist and proposal expiry pruning.
+- Documents: added multi-segment analysis, hierarchical reduction, stream cancellation, extraction-limit notices for bounded PDF/XLSX/text extraction, export coverage warnings, and Emergency Stop clearing of loaded source data.
+- Reliability: restored the shared permission-confirmation helper used by compatibility launchers; updated CI path filters; cleared visible stale approvals during Emergency Stop.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49418505163/artifacts/16822316322) (949,955 bytes; SHA-256 `07ae354c76d6e54d55cd4c92c1494ac3fd6d4162f52fc262eb26672332540956`).
+
+### Still open
+
+Real Windows browser/media/TTS/GFG acceptance, global stop unification, UI-thread performance, full UI/backend parity, browser SSRF/DNS review and release documentation reconciliation. Connectors and Android remain deferred.
+
+---
+
 # VICE_CHANGELOG
 
 ## 2026-11-27 — 0.1.0
