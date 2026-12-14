@@ -93,12 +93,12 @@ class BrowserWorkspaceService:
         return self._remember(self.policy.propose_browser_clear_profile(browser))
 
     def propose_close(self):
-        if self.browser is None:
+        if self.browser is None or not self.browser.status().get("open"):
             raise RuntimeError("No VICE-managed browser session is open.")
         return self._remember(self.policy.propose_browser_close())
 
     def inspect(self):
-        if self.browser is None:
+        if self.browser is None or not self.browser.status().get("open"):
             raise RuntimeError("Open a URL in the VICE-managed browser first.")
         return self.browser.inspect()
 
@@ -129,7 +129,6 @@ class BrowserWorkspaceService:
             result = {"cleared_profile": browser.clear_persistent_profile()}
         elif operation == "browser_close":
             browser.shutdown()
-            self.browser = None
             result = {"message": "VICE-managed browser session closed."}
         else:
             raise PermissionError("Unsupported browser operation.")
