@@ -19,6 +19,7 @@ class FakeBrowser:
         return domain in self.allowed
 
     def navigate(self, url):
+        self.closed = False
         self.current_url = url
         self.allowed.add((urlparse(url).hostname or "").lower())
         return {"url": url, "message": "fake page loaded"}
