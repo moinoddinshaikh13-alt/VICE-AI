@@ -370,3 +370,11 @@ See the full [user-reported defect register](USER_REPORTED_BUG_REGISTER_2026-12-
 7. Handle Electron, tray/background and polished installer as the three separate requirements.
 
 Do not restart completed checklist items. Reopen an item only when new evidence demonstrates a regression or a previously untested acceptance requirement fails.
+
+
+## Latest validation checkpoint — 15 December 2026
+
+- Validated HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; [CI #280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed 341 targeted and 1,092 full regression tests, compile/import and package upload.
+- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636/artifacts/16824733709), 963,067 bytes.
+- UI background workers now cover vitals, application inventory, model discovery/switching and diagnostics. G21–G24 remain partial pending cooperative cancellation, progress, telemetry and target-device verification.
+- Next: shared global stop/cancellation design, full worker-thread audit, GFG scheduled workflow target-device acceptance, browser SSRF/DNS review, prompt-injection/data-retention review and UI/backend parity. Connectors and Android remain deferred.
