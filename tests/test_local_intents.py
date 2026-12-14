@@ -5,6 +5,23 @@ from vice.local_intents import resolve_local_query
 
 
 class LocalIntentTests(unittest.TestCase):
+    def test_routes_local_date_and_time_questions(self):
+        for question in (
+            "What time is it?",
+            "What's the time?",
+            "Tell me the time",
+            "What is today's date?",
+            "What day is it?",
+        ):
+            with self.subTest(question=question):
+                result = resolve_local_query(question)
+                self.assertIn("PC's local date and time:", result)
+                self.assertIn("UTC offset", result)
+
+    def test_does_not_route_unrelated_time_questions(self):
+        self.assertIsNone(resolve_local_query("Explain time complexity"))
+        self.assertIsNone(resolve_local_query("What is time dilation?"))
+
     def test_routes_clear_system_status_question(self):
         with patch("vice.local_intents.system_report", return_value="SYSTEM") as report:
             self.assertEqual(resolve_local_query("Show my PC specs"), "SYSTEM")
