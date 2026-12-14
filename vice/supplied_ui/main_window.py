@@ -569,6 +569,7 @@ class ViceMainWindow(QMainWindow):
         self.browser_worker.completed.connect(self._on_browser_completed)
         self.browser_worker.failed.connect(self._on_browser_failed)
         self.browser_worker.start()
+        self._submit_browser("status")
         self._document_request_counter = 0
         self._document_requests = {}
         self._document_proposal = None
@@ -1389,6 +1390,45 @@ class ViceMainWindow(QMainWindow):
         for button in (self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn, self.browser_close_btn):
             controls.addWidget(button)
         status_lay.addLayout(controls)
+
+        history_row = QHBoxLayout()
+        self.browser_back_btn = QPushButton("Back")
+        self.browser_forward_btn = QPushButton("Forward")
+        self.browser_reload_btn = QPushButton("Reload")
+        for button, operation in (
+            (self.browser_back_btn, "back"),
+            (self.browser_forward_btn, "forward"),
+            (self.browser_reload_btn, "reload"),
+        ):
+            button.setEnabled(False)
+            button.clicked.connect(lambda _checked=False, action=operation: self._propose_browser_history(action))
+            history_row.addWidget(button)
+        status_lay.addLayout(history_row)
+
+        persistence_row = QHBoxLayout()
+        self._browser_persistent = False
+        self.browser_persistence_chk = QCheckBox(
+            "Remember website sign-ins in VICE's isolated browser profile (opt-in)"
+        )
+        self.browser_persistence_chk.setToolTip(
+            "Off by default. When enabled, cookies and site data are stored locally in VICE's isolated profile. "
+            "Changing this setting closes the current VICE browser session."
+        )
+        self.browser_persistence_chk.toggled.connect(self._propose_browser_persistence)
+        self.browser_clear_profile_btn = QPushButton("Clear Stored Session Data")
+        self.browser_clear_profile_btn.setEnabled(False)
+        self.browser_clear_profile_btn.setToolTip(
+            "Requires the browser closed and session persistence disabled. This permanently deletes stored cookies and site data."
+        )
+        self.browser_clear_profile_btn.clicked.connect(self._propose_browser_clear_profile)
+        persistence_row.addWidget(self.browser_persistence_chk, 1)
+        persistence_row.addWidget(self.browser_clear_profile_btn)
+        status_lay.addLayout(persistence_row)
+        self.browser_persistence_note = QLabel(
+            "Stored session data is separate from your personal browser. Clear it explicitly when no longer needed."
+        )
+        self.browser_persistence_note.setWordWrap(True)
+        status_lay.addWidget(self.browser_persistence_note)
         lay.addWidget(status_card)
 
         inventory_card = QFrame()
@@ -1551,6 +1591,37 @@ class ViceMainWindow(QMainWindow):
             return
         self._submit_browser("propose_navigate", url=url)
 
+    def _propose_browser_history(self, operation):
+        self._submit_browser("propose_history", operation=operation)
+
+    def _propose_browser_persistence(self, enabled):
+        requested = bool(enabled)
+        current = bool(getattr(self, "_browser_persistent", False))
+        self.browser_persistence_chk.blockSignals(True)
+        self.browser_persistence_chk.setChecked(current)
+        self.browser_persistence_chk.blockSignals(False)
+        if requested != current:
+            self._submit_browser("propose_persistence", enabled=requested)
+
+    def _propose_browser_clear_profile(self):
+        self._submit_browser("propose_clear_profile")
+
+    def _sync_browser_controls(self, status):
+        self._browser_persistent = bool(status.get("persistent"))
+        self.browser_persistence_chk.blockSignals(True)
+        self.browser_persistence_chk.setChecked(self._browser_persistent)
+        self.browser_persistence_chk.blockSignals(False)
+        opened = bool(status.get("open"))
+        for button in (self.browser_back_btn, self.browser_forward_btn, self.browser_reload_btn):
+            button.setEnabled(opened)
+        self.browser_clear_profile_btn.setEnabled(not opened and not self._browser_persistent)
+        allowed = status.get("allowed_domains") or []
+        location = status.get("url") or ("session open" if opened else "session closed")
+        persistence = "persistent profile ON" if self._browser_persistent else "temporary session"
+        domains = ", ".join(str(domain) for domain in allowed[:8])
+        suffix = f" · Allowed domains: {domains}" if domains else ""
+        self.browser_status_lbl.setText(f"Browser {location} · {persistence}{suffix}")
+
     def _propose_browser_allow_domain(self):
         domain, accepted = QInputDialog.getText(self, "Approve browser domain", "Hostname only (example.com):")
         if accepted and domain.strip():
@@ -1601,6 +1672,9 @@ class ViceMainWindow(QMainWindow):
 
     def _on_browser_completed(self, request_id, result):
         operation = self._browser_requests.pop(request_id, "")
+        if operation == "status":
+            self._sync_browser_controls(result or {})
+            return
         if operation.startswith("propose_"):
             self._browser_proposal = result
             details = " · ".join(str(x) for x in result.get("parameters", []))
@@ -1635,6 +1709,7 @@ class ViceMainWindow(QMainWindow):
             self.browser_approve_btn.setEnabled(False)
             self.browser_reject_btn.setEnabled(False)
             status = result.get("status", {})
+            self._sync_browser_controls(status)
             action_result = result.get("result", {})
             summary = (
                 action_result.get("message")
@@ -1656,6 +1731,7 @@ class ViceMainWindow(QMainWindow):
         operation = self._browser_requests.pop(request_id, "")
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
+            self._sync_browser_controls(self.browser_worker._service.status() if self.browser_worker._service else {})
             self._browser_proposal = None
             self.browser_proposal_lbl.setText("No pending browser action. Propose the action again if needed.")
             self.browser_approve_btn.setEnabled(False)
