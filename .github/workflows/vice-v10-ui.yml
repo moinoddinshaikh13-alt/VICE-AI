@@ -8,6 +8,7 @@ on:
     paths:
       - "vice/supplied_ui/**"
       - "tests/test_supplied_ui_navigation_contract.py"
+      - "package_release.py"
       - "main.py"
       - "vice/pyside6_v10.py"
       - "vice/v10_theme_studio.py"
