@@ -90,6 +90,14 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         proposal = self.service.propose_navigate("https://example.com/")
         self.assertEqual(proposal["operation"], "browser_navigate")
 
+    def test_worker_rejects_operations_outside_the_browser_workspace_allowlist(self):
+        from vice.supplied_ui.browser_ui_service import BrowserTaskWorker
+        worker = BrowserTaskWorker()
+        with self.assertRaises(ValueError):
+            worker.submit("bad", "shutdown")
+        with self.assertRaises(ValueError):
+            worker.submit("bad", "__class__")
+
     def test_close_is_also_approval_gated(self):
         proposal = self.service.propose_navigate("https://example.com/")
         self.service.approve(proposal["action_id"], proposal["fingerprint"])
