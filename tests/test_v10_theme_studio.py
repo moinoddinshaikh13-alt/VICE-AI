@@ -1,6 +1,6 @@
 import unittest
 
-from vice.v10_theme_studio import ACCENT_SWATCHES, THEME_PRESETS, _theme_stylesheet, normalize_theme
+from vice.v10_theme_studio import ACCENT_SWATCHES, THEME_PRESETS, _compose_stylesheet, _theme_stylesheet, normalize_theme
 
 
 class V10ThemeStudioTests(unittest.TestCase):
@@ -34,6 +34,14 @@ class V10ThemeStudioTests(unittest.TestCase):
     def test_invalid_custom_color_falls_back_to_selected_preset(self):
         theme = normalize_theme({"preset": "Emerald Carbon", "accent": "not-a-color"})
         self.assertEqual(theme["accent"], THEME_PRESETS["Emerald Carbon"]["accent"])
+
+    def test_theme_layer_preserves_the_existing_v10_component_styles(self):
+        theme = normalize_theme({"preset": "Midnight Sapphire"})
+        base = "QLabel#V10Title { font-size:19pt; font-weight:700; }"
+        stylesheet = _compose_stylesheet(base, theme)
+        self.assertIn(base, stylesheet)
+        self.assertIn(theme["accent"], stylesheet)
+        self.assertIn(theme["secondary"], stylesheet)
 
     def test_stylesheet_uses_the_selected_palette(self):
         theme = normalize_theme({"preset": "Amber Noir"})

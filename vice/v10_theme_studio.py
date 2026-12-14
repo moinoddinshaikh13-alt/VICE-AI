@@ -108,6 +108,13 @@ def _theme_stylesheet(theme):
     """
 
 
+def _compose_stylesheet(base_stylesheet, theme):
+    """Layer the selected palette over the existing v10 component styling."""
+    base = str(base_stylesheet or "").strip()
+    palette = _theme_stylesheet(theme)
+    return f"{base}\n{palette}" if base else palette
+
+
 def install_theme_studio(window):
     """Append the supplied theme studio to VICE's existing Settings page."""
     config = getattr(window, "config", {})
@@ -205,7 +212,7 @@ def _persist(window):
 def _apply_theme(window, persist=True):
     theme = window._v10_theme_cfg
     base_stylesheet = getattr(window, "_v10_base_stylesheet", "")
-    window.setStyleSheet(base_stylesheet + "\n" + _theme_stylesheet(theme))
+    window.setStyleSheet(_compose_stylesheet(base_stylesheet, theme))
     for key, button in window._theme_color_buttons.items():
         label = {"accent": "Primary accent", "secondary": "Secondary glow", "bg": "Canvas color"}[key]
         button.setText(f"{label} · {theme[key]}")
