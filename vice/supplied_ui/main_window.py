@@ -560,7 +560,6 @@ class ViceMainWindow(QMainWindow):
         self._background_workers = {}
         self._model_switch_pending = False
         self._model_discovery_pending = False
-        self._model_switch_result_handled = False
         self._model_discovery_result_handled = False
 
         self._build_ui()
@@ -2991,8 +2990,9 @@ class ViceMainWindow(QMainWindow):
     def _on_background_thread_finished(self):
         worker = self.sender()
         job_id = getattr(worker, "job_id", "")
-        if self._background_workers.get(job_id) is worker:
-            self._background_workers.pop(job_id, None)
+        if self._background_workers.get(job_id) is not worker:
+            return
+        self._background_workers.pop(job_id, None)
         if job_id == "models":
             if not self._model_discovery_result_handled:
                 self.model_status_lbl.setText("Model discovery stopped before completion.")
@@ -3004,7 +3004,15 @@ class ViceMainWindow(QMainWindow):
             self.think_btn.setEnabled(controls_enabled)
         elif job_id == "switch_model":
             if self._model_switch_pending:
-                if not self._model_switch_result_handled:
+                worker_result = getattr(worker, "result", None)
+                worker_error = getattr(worker, "error", None)
+                if worker_error:
+                    ok, message = False, f"Model selection failed safely: {worker_error}"
+                elif isinstance(worker_result, tuple) and len(worker_result) == 2:
+                    ok, message = worker_result
+                else:
+                    ok, message = False, "Model switch stopped before completion."
+                if not ok:
                     self.think_mode = False
                     self.response_mode = "auto"
                     self.think_btn.setChecked(False)
@@ -3013,9 +3021,8 @@ class ViceMainWindow(QMainWindow):
                     if index >= 0:
                         self.model_combo.setCurrentIndex(index)
                     self.model_combo.blockSignals(False)
-                    self.model_status_lbl.setText("Model switch stopped before completion.")
+                self.model_status_lbl.setText(str(message))
                 self._model_switch_pending = False
-                self._model_switch_result_handled = False
                 controls_enabled = not self._model_discovery_pending and not (self.active_inference and self.active_inference.isRunning())
                 self.model_combo.setEnabled(controls_enabled)
                 self.model_refresh_btn.setEnabled(controls_enabled)
@@ -3026,6 +3033,9 @@ class ViceMainWindow(QMainWindow):
             self.diagnostics_run_btn.setEnabled(True)
 
     def _on_background_completed(self, job_id: str, result):
+        worker = self.sender()
+        if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
         if job_id == "models":
             connected, models = result
             self.model_combo.blockSignals(True)
@@ -3064,21 +3074,12 @@ class ViceMainWindow(QMainWindow):
                 "No report was uploaded."
             )
             self.diagnostics_copy_btn.setEnabled(bool(report))
-        elif job_id == "switch_model":
-            ok, message = result
-            self._model_switch_result_handled = True
-            if not ok:
-                self.think_mode = False
-                self.response_mode = "auto"
-                self.think_btn.setChecked(False)
-                self.model_combo.blockSignals(True)
-                index = self.model_combo.findText(self.ollama.active_model)
-                if index >= 0:
-                    self.model_combo.setCurrentIndex(index)
-                self.model_combo.blockSignals(False)
-            self.model_status_lbl.setText(message)
+
 
     def _on_background_failed(self, job_id: str, error: str):
+        worker = self.sender()
+        if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
             self._model_discovery_result_handled = True
@@ -3087,17 +3088,7 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "diagnostics":
             self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
             self.diagnostics_copy_btn.setEnabled(False)
-        elif job_id == "switch_model":
-            self._model_switch_result_handled = True
-            self.think_mode = False
-            self.response_mode = "auto"
-            self.think_btn.setChecked(False)
-            self.model_combo.blockSignals(True)
-            index = self.model_combo.findText(self.ollama.active_model)
-            if index >= 0:
-                self.model_combo.setCurrentIndex(index)
-            self.model_combo.blockSignals(False)
-            self.model_status_lbl.setText(f"Model selection failed safely: {error}")
+
 
     def _run_local_diagnostics(self):
         if self._start_background_job("diagnostics", run_diagnostics):
@@ -3142,7 +3133,6 @@ class ViceMainWindow(QMainWindow):
             self.model_status_lbl.setText("Finish the current response before switching models.")
             return
         self._model_switch_pending = True
-        self._model_switch_result_handled = False
         self.model_combo.setEnabled(False)
         self.model_refresh_btn.setEnabled(False)
         self.think_btn.setEnabled(False)
