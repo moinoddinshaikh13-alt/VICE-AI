@@ -9,6 +9,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, 
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QCheckBox,
     QColorDialog,
     QComboBox,
@@ -48,6 +49,8 @@ from .vice_backend import (
 )
 from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, WakeWordWorker
 from .gfg_ui_service import GFGTaskWorker
+from .browser_ui_service import BrowserTaskWorker
+from .document_ui_service import DocumentTaskWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
@@ -545,6 +548,20 @@ class ViceMainWindow(QMainWindow):
         self.gfg_worker.completed.connect(self._on_gfg_worker_completed)
         self.gfg_worker.failed.connect(self._on_gfg_worker_failed)
         self.gfg_worker.start()
+        self._browser_request_counter = 0
+        self._browser_requests = {}
+        self._browser_proposal = None
+        self.browser_worker = BrowserTaskWorker(self)
+        self.browser_worker.completed.connect(self._on_browser_completed)
+        self.browser_worker.failed.connect(self._on_browser_failed)
+        self.browser_worker.start()
+        self._document_request_counter = 0
+        self._document_requests = {}
+        self._document_proposal = None
+        self.document_worker = DocumentTaskWorker(self)
+        self.document_worker.completed.connect(self._on_document_completed)
+        self.document_worker.failed.connect(self._on_document_failed)
+        self.document_worker.start()
         self._apply_theme_to_window()
         self.mic_analyzer.levelsChanged.connect(self.orb.set_audio_levels)
         self.tts.amplitudeChanged.connect(self.orb.set_tts_amplitude)
@@ -1241,17 +1258,445 @@ class ViceMainWindow(QMainWindow):
         )
 
     def _build_skills_page(self):
-        self._build_future_grid_page(
-            "skills",
-            "Skills",
-            "Modular assistant skill slots reserved for upcoming VICE automation plugins.",
-            [
-                ("Document & PDF Generator", "Structured report export pipeline · For future use"),
-                ("Browser Automation", "Headless page inspection & task runner · For future use"),
-                ("Codebase Diagnostics", "Local workspace symbol & build checks · For future use"),
-                ("Clipboard Intelligence", "Context-aware clipboard transforms · For future use"),
-            ],
+        page = QScrollArea()
+        page.setWidgetResizable(True)
+        page.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        lay = QVBoxLayout(content)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(14)
+
+        heading = QLabel("Skills")
+        heading.setStyleSheet("font-size: 22px; font-weight: 600;")
+        subtitle = QLabel("Real VICE capabilities, connected to the existing isolated browser, policy broker, document reader and local model.")
+        subtitle.setWordWrap(True)
+        subtitle.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(heading)
+        lay.addWidget(subtitle)
+
+        tabs = QTabWidget()
+        tabs.addTab(self._build_browser_workspace(), "Browser Automation")
+        tabs.addTab(self._build_document_workspace(), "Document Generator")
+        lay.addWidget(tabs, 1)
+
+        note = QLabel("Codebase Diagnostics and Clipboard Intelligence are not yet connected to backend services; they are intentionally not presented as working skills.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        lay.addWidget(note)
+        page.setWidget(content)
+        self._register_page("skills", page)
+
+    def _build_browser_workspace(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(10)
+
+        status_card = QFrame()
+        status_card.setObjectName("Card")
+        status_lay = QVBoxLayout(status_card)
+        status_lay.addWidget(QLabel("VICE isolated browser"))
+        self.browser_status_lbl = QLabel("Closed · No VICE-managed browser session")
+        self.browser_status_lbl.setWordWrap(True)
+        status_lay.addWidget(self.browser_status_lbl)
+        url_row = QHBoxLayout()
+        self.browser_url_input = QLineEdit("https://www.google.com/")
+        self.browser_url_input.setPlaceholderText("https://example.com")
+        self.browser_open_btn = QPushButton("Open / Navigate")
+        self.browser_open_btn.setObjectName("PrimaryBtn")
+        self.browser_open_btn.clicked.connect(self._propose_browser_navigate)
+        url_row.addWidget(self.browser_url_input, 1)
+        url_row.addWidget(self.browser_open_btn)
+        status_lay.addLayout(url_row)
+        controls = QHBoxLayout()
+        self.browser_inspect_btn = QPushButton("Inspect Page")
+        self.browser_inspect_btn.clicked.connect(lambda: self._submit_browser("inspect"))
+        self.browser_allow_btn = QPushButton("Approve Domain")
+        self.browser_allow_btn.clicked.connect(self._propose_browser_allow_domain)
+        self.browser_stop_btn = QPushButton("Stop Operation")
+        self.browser_stop_btn.clicked.connect(self._cancel_browser_operation)
+        self.browser_close_btn = QPushButton("Close Session")
+        self.browser_close_btn.clicked.connect(self._propose_browser_close)
+        for button in (self.browser_inspect_btn, self.browser_allow_btn, self.browser_stop_btn, self.browser_close_btn):
+            controls.addWidget(button)
+        status_lay.addLayout(controls)
+        lay.addWidget(status_card)
+
+        inventory_card = QFrame()
+        inventory_card.setObjectName("Card")
+        inventory_lay = QVBoxLayout(inventory_card)
+        inventory_lay.addWidget(QLabel("Safe page element inventory"))
+        self.browser_elements_list = QListWidget()
+        self.browser_elements_list.setMinimumHeight(150)
+        self.browser_elements_list.currentItemChanged.connect(self._on_browser_element_selected)
+        inventory_lay.addWidget(self.browser_elements_list)
+        action_row = QHBoxLayout()
+        self.browser_click_btn = QPushButton("Propose Click")
+        self.browser_click_btn.clicked.connect(self._propose_browser_click)
+        self.browser_type_btn = QPushButton("Propose Type")
+        self.browser_type_btn.clicked.connect(self._propose_browser_type)
+        self.browser_search_btn = QPushButton("Propose Search")
+        self.browser_search_btn.clicked.connect(self._propose_browser_search)
+        for button in (self.browser_click_btn, self.browser_type_btn, self.browser_search_btn):
+            button.setEnabled(False)
+            action_row.addWidget(button)
+        inventory_lay.addLayout(action_row)
+        self.browser_page_preview = QTextEdit()
+        self.browser_page_preview.setReadOnly(True)
+        self.browser_page_preview.setMinimumHeight(130)
+        self.browser_page_preview.setPlaceholderText("Page text and inspection results appear here. Page content is treated as untrusted data.")
+        inventory_lay.addWidget(self.browser_page_preview)
+        lay.addWidget(inventory_card, 1)
+
+        approval_card = QFrame()
+        approval_card.setObjectName("Card")
+        approval_lay = QVBoxLayout(approval_card)
+        approval_lay.addWidget(QLabel("Action approval"))
+        self.browser_proposal_lbl = QLabel("No pending browser action.")
+        self.browser_proposal_lbl.setWordWrap(True)
+        approval_lay.addWidget(self.browser_proposal_lbl)
+        approval_buttons = QHBoxLayout()
+        self.browser_approve_btn = QPushButton("Approve Action")
+        self.browser_approve_btn.setObjectName("PrimaryBtn")
+        self.browser_approve_btn.setEnabled(False)
+        self.browser_approve_btn.clicked.connect(self._approve_browser_action)
+        self.browser_reject_btn = QPushButton("Reject Action")
+        self.browser_reject_btn.setEnabled(False)
+        self.browser_reject_btn.clicked.connect(self._reject_browser_action)
+        approval_buttons.addWidget(self.browser_approve_btn)
+        approval_buttons.addWidget(self.browser_reject_btn)
+        approval_lay.addLayout(approval_buttons)
+        lay.addWidget(approval_card)
+        return page
+
+    def _build_document_workspace(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(8, 8, 8, 8)
+        lay.setSpacing(10)
+
+        source_card = QFrame()
+        source_card.setObjectName("Card")
+        source_lay = QVBoxLayout(source_card)
+        source_lay.addWidget(QLabel("User-selected source document"))
+        path_row = QHBoxLayout()
+        self.document_path_input = QLineEdit()
+        self.document_path_input.setReadOnly(True)
+        self.document_path_input.setPlaceholderText("Select a PDF, DOCX, XLSX, TXT, Markdown or other supported file")
+        self.document_select_btn = QPushButton("Choose File")
+        self.document_select_btn.clicked.connect(self._choose_document_file)
+        path_row.addWidget(self.document_path_input, 1)
+        path_row.addWidget(self.document_select_btn)
+        source_lay.addLayout(path_row)
+        self.document_extract_btn = QPushButton("Request Document Read")
+        self.document_extract_btn.setObjectName("PrimaryBtn")
+        self.document_extract_btn.setEnabled(False)
+        self.document_extract_btn.clicked.connect(self._propose_document_read)
+        source_lay.addWidget(self.document_extract_btn, 0, Qt.AlignmentFlag.AlignRight)
+        self.document_status_lbl = QLabel("No document selected.")
+        self.document_status_lbl.setWordWrap(True)
+        source_lay.addWidget(self.document_status_lbl)
+        proposal_row = QHBoxLayout()
+        self.document_approve_btn = QPushButton("Approve Read")
+        self.document_approve_btn.setObjectName("PrimaryBtn")
+        self.document_approve_btn.setEnabled(False)
+        self.document_approve_btn.clicked.connect(self._approve_document_read)
+        self.document_reject_btn = QPushButton("Reject")
+        self.document_reject_btn.setEnabled(False)
+        self.document_reject_btn.clicked.connect(self._reject_document_read)
+        proposal_row.addWidget(self.document_approve_btn)
+        proposal_row.addWidget(self.document_reject_btn)
+        source_lay.addLayout(proposal_row)
+        lay.addWidget(source_card)
+
+        extract_card = QFrame()
+        extract_card.setObjectName("Card")
+        extract_lay = QVBoxLayout(extract_card)
+        extract_lay.addWidget(QLabel("Extracted source preview · citation anchors retained"))
+        self.document_source_preview = QTextEdit()
+        self.document_source_preview.setReadOnly(True)
+        self.document_source_preview.setMinimumHeight(100)
+        self.document_source_preview.setPlaceholderText("The selected document's extracted text will appear here after approval.")
+        extract_lay.addWidget(self.document_source_preview)
+        lay.addWidget(extract_card)
+
+        analysis_card = QFrame()
+        analysis_card.setObjectName("Card")
+        analysis_lay = QVBoxLayout(analysis_card)
+        analysis_lay.addWidget(QLabel("Ask VICE to summarize or analyze"))
+        self.document_prompt_input = QLineEdit("Summarize this document, identify key points and explain important details.")
+        self.document_prompt_input.setPlaceholderText("Ask a question about the selected document")
+        analysis_lay.addWidget(self.document_prompt_input)
+        self.document_analyze_btn = QPushButton("Analyze with Current VICE Model")
+        self.document_analyze_btn.setObjectName("PrimaryBtn")
+        self.document_analyze_btn.setEnabled(False)
+        self.document_analyze_btn.clicked.connect(self._analyze_document)
+        analysis_lay.addWidget(self.document_analyze_btn, 0, Qt.AlignmentFlag.AlignRight)
+        self.document_output = QTextEdit()
+        self.document_output.setReadOnly(True)
+        self.document_output.setMinimumHeight(180)
+        self.document_output.setPlaceholderText("Analysis results with source-grounded citations appear here.")
+        analysis_lay.addWidget(self.document_output)
+        export_row = QHBoxLayout()
+        self.document_export_pdf_btn = QPushButton("Export PDF")
+        self.document_export_pdf_btn.setEnabled(False)
+        self.document_export_pdf_btn.clicked.connect(self._export_document_pdf)
+        self.document_export_md_btn = QPushButton("Export Markdown")
+        self.document_export_md_btn.setEnabled(False)
+        self.document_export_md_btn.clicked.connect(self._export_document_markdown)
+        export_row.addWidget(self.document_export_pdf_btn)
+        export_row.addWidget(self.document_export_md_btn)
+        export_row.addStretch()
+        analysis_lay.addLayout(export_row)
+        lay.addWidget(analysis_card, 1)
+        return page
+
+    def _submit_browser(self, operation, **kwargs):
+        self._browser_request_counter += 1
+        request_id = f"browser-{self._browser_request_counter}"
+        self._browser_requests[request_id] = operation
+        try:
+            self.browser_worker.submit(request_id, operation, **kwargs)
+        except Exception as exc:
+            self._browser_requests.pop(request_id, None)
+            self.browser_status_lbl.setText(f"Browser request failed: {exc}")
+
+    def _propose_browser_navigate(self):
+        url = self.browser_url_input.text().strip()
+        if not url:
+            self.browser_status_lbl.setText("Enter a valid HTTP or HTTPS URL.")
+            return
+        self._submit_browser("propose_navigate", url=url)
+
+    def _propose_browser_allow_domain(self):
+        domain, accepted = QInputDialog.getText(self, "Approve browser domain", "Hostname only (example.com):")
+        if accepted and domain.strip():
+            self._submit_browser("propose_allow_domain", domain=domain.strip())
+
+    def _propose_browser_click(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if data:
+            self._submit_browser("propose_click", element_id=data.get("id", ""))
+
+    def _propose_browser_type(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        value, accepted = QInputDialog.getText(self, "Type into safe field", f"Text for {data.get('label', data.get('id'))}:")
+        if accepted and value:
+            self._submit_browser("propose_type", element_id=data.get("id", ""), text=value)
+
+    def _propose_browser_search(self):
+        item = self.browser_elements_list.currentItem()
+        data = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not data:
+            return
+        value, accepted = QInputDialog.getText(self, "Submit safe search", "Search query:")
+        if accepted and value:
+            self._submit_browser("propose_search", element_id=data.get("id", ""), text=value)
+
+    def _propose_browser_close(self):
+        self._submit_browser("propose_close")
+
+    def _cancel_browser_operation(self):
+        try:
+            self.browser_worker.cancel_current()
+            self.browser_status_lbl.setText("Cancellation requested. The active browser operation will stop safely.")
+        except Exception as exc:
+            self.browser_status_lbl.setText(f"Could not cancel browser operation: {exc}")
+
+    def _on_browser_element_selected(self, current, _previous):
+        data = current.data(Qt.ItemDataRole.UserRole) if current else None
+        self.browser_click_btn.setEnabled(bool(data and data.get("click_allowed")))
+        self.browser_type_btn.setEnabled(bool(data and data.get("type_allowed")))
+        self.browser_search_btn.setEnabled(bool(data and data.get("search_allowed")))
+
+    def _on_browser_completed(self, request_id, result):
+        operation = self._browser_requests.pop(request_id, "")
+        if operation.startswith("propose_"):
+            self._browser_proposal = result
+            details = " · ".join(str(x) for x in result.get("parameters", []))
+            self.browser_proposal_lbl.setText(
+                f"Pending: {result.get('operation')}\nTarget: {result.get('target')}\nDetails: {details}\nThis approval is one-use and expires automatically."
+            )
+            self.browser_approve_btn.setEnabled(True)
+            self.browser_reject_btn.setEnabled(True)
+            return
+        if operation == "inspect":
+            self.browser_elements_list.clear()
+            for element in result.get("elements", []):
+                permissions = []
+                if element.get("click_allowed"):
+                    permissions.append("click")
+                if element.get("type_allowed"):
+                    permissions.append("type")
+                if element.get("search_allowed"):
+                    permissions.append("search")
+                label = element.get("label") or "(unlabelled element)"
+                item = QListWidgetItem(f"{element.get('id')} · {label} · {', '.join(permissions) or 'read only'}")
+                item.setData(Qt.ItemDataRole.UserRole, element)
+                self.browser_elements_list.addItem(item)
+            self.browser_page_preview.setPlainText(
+                f"{result.get('title', '')}\n{result.get('url', '')}\n\n{result.get('text', '')}"
+            )
+            self.browser_status_lbl.setText(f"Inspected {result.get('url', '')} · {len(result.get('elements', []))} safe element(s)")
+            return
+        if operation == "approve":
+            self._browser_proposal = None
+            self.browser_proposal_lbl.setText("No pending browser action.")
+            self.browser_approve_btn.setEnabled(False)
+            self.browser_reject_btn.setEnabled(False)
+            status = result.get("status", {})
+            self.browser_status_lbl.setText(
+                f"Action completed: {result.get('operation')} · {status.get('url') or status.get('open')}"
+            )
+            if result.get("operation") == "browser_close":
+                self.browser_elements_list.clear()
+                self.browser_page_preview.clear()
+            return
+        self.browser_status_lbl.setText(str(result.get("message") or result))
+
+    def _on_browser_failed(self, request_id, message):
+        operation = self._browser_requests.pop(request_id, "")
+        self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
+        if operation.startswith("propose_"):
+            self._browser_proposal = None
+            self.browser_proposal_lbl.setText("No pending browser action.")
+            self.browser_approve_btn.setEnabled(False)
+            self.browser_reject_btn.setEnabled(False)
+
+    def _approve_browser_action(self):
+        proposal = self._browser_proposal
+        if not proposal:
+            return
+        self._submit_browser(
+            "approve", action_id=proposal["action_id"],
+            fingerprint=proposal["fingerprint"],
         )
+
+    def _reject_browser_action(self):
+        proposal = self._browser_proposal
+        if not proposal:
+            return
+        self._submit_browser("reject", action_id=proposal["action_id"])
+        self._browser_proposal = None
+        self.browser_proposal_lbl.setText("Action rejected.")
+        self.browser_approve_btn.setEnabled(False)
+        self.browser_reject_btn.setEnabled(False)
+
+    def _choose_document_file(self):
+        path, _selected_filter = QFileDialog.getOpenFileName(
+            self, "Select a document", "",
+            "Supported documents (*.pdf *.docx *.xlsx *.txt *.md *.csv *.json *.log *.py *.html *.htm *.xml *.yaml *.yml);;All files (*.*)",
+        )
+        if path:
+            self.document_path_input.setText(path)
+            self.document_extract_btn.setEnabled(True)
+            self.document_status_lbl.setText("Selected. VICE will request a policy-checked read before extracting content.")
+            self.document_source_preview.clear()
+            self.document_output.clear()
+            self.document_analyze_btn.setEnabled(False)
+            self.document_export_pdf_btn.setEnabled(False)
+            self.document_export_md_btn.setEnabled(False)
+
+    def _submit_document(self, operation, **kwargs):
+        self._document_request_counter += 1
+        request_id = f"document-{self._document_request_counter}"
+        self._document_requests[request_id] = operation
+        try:
+            self.document_worker.submit(request_id, operation, **kwargs)
+        except Exception as exc:
+            self._document_requests.pop(request_id, None)
+            self.document_status_lbl.setText(f"Document request failed: {exc}")
+
+    def _propose_document_read(self):
+        path = self.document_path_input.text().strip()
+        if path:
+            self.document_status_lbl.setText("Preparing a one-use document-read approval...")
+            self._submit_document("propose_read", path=path)
+
+    def _approve_document_read(self):
+        proposal = self._document_proposal
+        if proposal:
+            self._submit_document("approve_read", action_id=proposal["action_id"], fingerprint=proposal["fingerprint"])
+
+    def _reject_document_read(self):
+        proposal = self._document_proposal
+        if not proposal:
+            return
+        self._document_proposal = None
+        self.document_approve_btn.setEnabled(False)
+        self.document_reject_btn.setEnabled(False)
+        self.document_status_lbl.setText("Document read rejected. No file content was extracted.")
+
+    def _analyze_document(self):
+        prompt = self.document_prompt_input.text().strip()
+        self.document_analyze_btn.setEnabled(False)
+        self.document_status_lbl.setText("VICE is analyzing the approved document with the current local model...")
+        self._submit_document("analyze", prompt=prompt, think=bool(self.think_mode))
+
+    def _export_document_pdf(self):
+        path, _selected_filter = QFileDialog.getSaveFileName(
+            self, "Export analysis as PDF", "VICE-document-analysis.pdf", "PDF files (*.pdf)"
+        )
+        if path:
+            if not path.lower().endswith(".pdf"):
+                path += ".pdf"
+            self._submit_document("export_pdf", path=path)
+
+    def _export_document_markdown(self):
+        path, _selected_filter = QFileDialog.getSaveFileName(
+            self, "Export analysis as Markdown", "VICE-document-analysis.md", "Markdown files (*.md)"
+        )
+        if path:
+            if not path.lower().endswith(".md"):
+                path += ".md"
+            self._submit_document("export_markdown", path=path)
+
+    def _on_document_completed(self, request_id, result):
+        operation = self._document_requests.pop(request_id, "")
+        if operation == "propose_read":
+            self._document_proposal = result
+            self.document_status_lbl.setText(
+                f"Read approval required for: {result.get('target')}\nThe approval is one-use and expires automatically."
+            )
+            self.document_approve_btn.setEnabled(True)
+            self.document_reject_btn.setEnabled(True)
+        elif operation == "approve_read":
+            self._document_proposal = None
+            self.document_approve_btn.setEnabled(False)
+            self.document_reject_btn.setEnabled(False)
+            self.document_source_preview.setPlainText(result.get("preview", ""))
+            self.document_status_lbl.setText(
+                f"Extracted {result.get('characters')} characters from {result.get('name')}. "
+                "Source anchors are retained; ask VICE to analyze the document."
+            )
+            self.document_analyze_btn.setEnabled(True)
+        elif operation == "analyze":
+            self.document_output.setPlainText(result.get("answer", ""))
+            removed = int(result.get("unsupported_citations_removed", 0))
+            suffix = f" Removed {removed} unsupported citation label(s)." if removed else ""
+            self.document_status_lbl.setText(f"Analysis completed for {result.get('source_name')}.{suffix}")
+            self.document_analyze_btn.setEnabled(True)
+            self.document_export_pdf_btn.setEnabled(bool(result.get("answer")))
+            self.document_export_md_btn.setEnabled(bool(result.get("answer")))
+        elif operation in {"export_pdf", "export_markdown"}:
+            self.document_status_lbl.setText(f"Export created: {result.get('path')}")
+        else:
+            self.document_status_lbl.setText(str(result))
+
+    def _on_document_failed(self, request_id, message):
+        operation = self._document_requests.pop(request_id, "")
+        self.document_status_lbl.setText(f"{operation or 'Document operation'} failed: {message}")
+        if operation == "propose_read":
+            self._document_proposal = None
+            self.document_approve_btn.setEnabled(False)
+            self.document_reject_btn.setEnabled(False)
+        if operation == "analyze":
+            self.document_analyze_btn.setEnabled(True)
+
 
     def _build_future_grid_page(self, page_key: str, title: str, subtitle: str, items: List[tuple]):
         page = QWidget()
@@ -2762,6 +3207,8 @@ class ViceMainWindow(QMainWindow):
 
     def _emergency_stop(self):
         self.broker.emergency_stop()
+        if getattr(self, "browser_worker", None) is not None:
+            self.browser_worker.emergency_stop()
         self.tts.stop()
         self.mic_analyzer.stop()
         self._stop_capture_worker(self.speech_worker)
@@ -2783,6 +3230,8 @@ class ViceMainWindow(QMainWindow):
 
     def _resume_actions(self):
         self.broker.resume()
+        if getattr(self, "browser_worker", None) is not None:
+            self.browser_worker.resume_actions()
         self.stop_btn.setText("Emergency Stop")
         self.stop_btn.setEnabled(True)
         self.resume_btn.setEnabled(False)
@@ -2887,6 +3336,21 @@ class ViceMainWindow(QMainWindow):
             self.tts.shutdown()
         except Exception:
             pass
+
+        for worker_name in ("browser_worker", "document_worker"):
+            worker = getattr(self, worker_name, None)
+            if worker is not None and worker.isRunning():
+                try:
+                    worker.stop()
+                    if not worker.wait(10000):
+                        QMessageBox.warning(
+                            self, "VICE is still shutting down",
+                            f"The {worker_name.replace('_', ' ')} is finishing its current bounded operation. Close VICE again after it completes.",
+                        )
+                        event.ignore()
+                        return
+                except Exception:
+                    pass
 
         gfg_worker = getattr(self, "gfg_worker", None)
         if gfg_worker is not None and gfg_worker.isRunning():
