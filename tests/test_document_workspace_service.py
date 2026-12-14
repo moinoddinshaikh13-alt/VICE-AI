@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
@@ -63,6 +64,97 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
             outside.write_text("not allowed", encoding="utf-8")
             with self.assertRaises(PermissionError):
                 self.service.propose_read(str(outside))
+
+    def test_analysis_uses_the_active_vice_model_and_removes_unsupported_citations(self):
+        class FakeOllama:
+            def __init__(self):
+                self.calls = []
+
+            def respond(self, messages, **kwargs):
+                self.calls.append((messages, kwargs))
+                return "Summary supported by [Line 1]. Unsupported [Line 99]."
+
+        fake = FakeOllama()
+        self.service.source_path = self.source
+        self.service.source_text = "[Line 1] First line\\n[Line 2] Second line"
+        with patch("vice.supplied_ui.document_ui_service.OllamaManager", return_value=fake):
+            result = self.service.analyze("Summarize the source", think=True)
+        self.assertEqual(len(fake.calls), 1)
+        self.assertEqual(fake.calls[0][1]["mode"], "think")
+        self.assertTrue(callable(fake.calls[0][1]["on_chunk"]))
+        self.assertEqual(result["analysis_segments"], 1)
+        self.assertIn("[Line 1]", result["answer"])
+        self.assertNotIn("[Line 99]", result["answer"])
+        self.assertEqual(result["unsupported_citations_removed"], 1)
+
+    def test_large_document_is_analyzed_in_bounded_segments(self):
+        class FakeOllama:
+            def __init__(self):
+                self.prompts = []
+
+            def respond(self, messages, **kwargs):
+                prompt = messages[0]["content"]
+                self.prompts.append(prompt)
+                if "Answer the user's request using only" in prompt:
+                    return "Combined result [Line 1]."
+                return "Segment findings [Line 1]."
+
+        fake = FakeOllama()
+        self.service.source_path = self.source
+        self.service.source_text = "\\n".join(
+            f"[Line {index}] " + ("source detail " * 100)
+            for index in range(1, 26)
+        )
+        with patch("vice.supplied_ui.document_ui_service.OllamaManager", return_value=fake):
+            result = self.service.analyze("Summarize every important section")
+        self.assertGreater(result["analysis_segments"], 1)
+        self.assertEqual(len(fake.prompts), result["analysis_segments"] + 1)
+        self.assertIn("Segment 1 of", fake.prompts[0])
+        self.assertIn("Segment 2 of", fake.prompts[1])
+        self.assertIn("Combined result", result["answer"])
+        self.assertEqual(result["source_characters"], len(self.service.source_text))
+
+    def test_analysis_cancellation_stops_before_result_is_saved(self):
+        cancel_event = threading.Event()
+
+        class FakeOllama:
+            def respond(self, messages, **kwargs):
+                kwargs["cancel_event"].set()
+                return "Partial result"
+
+        self.service.source_path = self.source
+        self.service.source_text = "[Line 1] First line"
+        self.service._ollama = FakeOllama()
+        with self.assertRaises(InterruptedError):
+            self.service.analyze("Summarize", cancel_event=cancel_event)
+        self.assertEqual(self.service.answer, "")
+
+    def test_worker_rejects_operations_outside_document_allowlist(self):
+        from vice.supplied_ui.document_ui_service import DocumentTaskWorker
+        worker = DocumentTaskWorker()
+        with self.assertRaises(ValueError):
+            worker.submit("bad", "shutdown")
+        with self.assertRaises(ValueError):
+            worker.submit("bad", "__class__")
+
+    def test_markdown_export_is_real_and_never_overwrites(self):
+        self.service.source_path = self.source
+        self.service.answer = "Summary [Line 1]."
+        target = self.root / "analysis.md"
+        result = self.service.export_markdown(target)
+        self.assertEqual(Path(result["path"]).read_text(encoding="utf-8").count("Summary"), 1)
+        with self.assertRaises(FileExistsError):
+            self.service.export_markdown(target)
+
+    @unittest.skipUnless(find_spec("reportlab"), "Optional ReportLab dependency is not installed.")
+    def test_service_pdf_export_creates_real_non_overwriting_pdf(self):
+        self.service.source_path = self.source
+        self.service.answer = "Summary [Line 1]."
+        target = self.root / "service-analysis.pdf"
+        result = self.service.export_pdf(target)
+        self.assertTrue(Path(result["path"]).read_bytes().startswith(b"%PDF"))
+        with self.assertRaises(FileExistsError):
+            self.service.export_pdf(target)
 
     @unittest.skipUnless(find_spec("reportlab"), "Optional ReportLab dependency is not installed.")
     def test_pdf_export_creates_real_non_overwriting_pdf(self):
