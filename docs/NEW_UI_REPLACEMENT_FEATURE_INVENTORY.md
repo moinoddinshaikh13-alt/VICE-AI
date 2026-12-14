@@ -67,3 +67,21 @@ The above list is the backend parity baseline, not permission to hide missing ca
 5. No duplicate microphone or TTS owner is started.
 6. Missing backend-to-UI placements are explicitly approved by the user.
 7. Existing regression tests pass, new UI contract tests pass, and Windows hardware acceptance is completed before declaring the replacement finished.
+
+## User-approved placement decisions
+
+The user approved the proposed destinations for existing VICE capabilities:
+
+- Browser automation → Skills → Browser Automation.
+- Document/PDF generation → Skills → Document Generator.
+- Task planning and workflow history → Tools.
+- System controls and approved actions → Voice + Applications.
+- Diagnostics and runtime health → Settings.
+- Email and external account integrations → Connectors.
+
+These placements are approved for implementation; do not move, hide, merge, or omit any other capability without a separate decision.
+
+## Connector product requirement
+
+The Connectors page is intended to become a real provider integration experience comparable in concept to ChatGPT Connectors / Claude Integrations, not a static catalog of cards. The target experience includes provider discovery, official OAuth authorization, secure token storage and refresh, connection status, permission scopes, disconnect/revoke, and provider-backed actions. Gmail, Google Calendar, and Google Drive are the initial proposed providers, with GitHub, Notion, Outlook, and Microsoft Calendar as later candidates. This is a product requirement, not a claim that these integrations are currently implemented. Sensitive write actions (such as sending email or modifying calendar events) must use explicit user confirmation.
+
