@@ -6,6 +6,8 @@ import threading
 from time import monotonic
 from pathlib import Path
 
+from PySide6.QtCore import QThread, Signal
+
 
 _ALLOWED_DOCUMENT_OPERATIONS = frozenset({
     "propose_read", "reject_read", "approve_read", "analyze",
@@ -42,8 +44,6 @@ def _split_document_source(source, max_chars):
         current_size += len(line)
     flush()
     return chunks or [text]
-
-from PySide6.QtCore import QThread, Signal
 
 from vice import database
 from vice.agent import execute_approved
