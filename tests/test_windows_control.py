@@ -16,6 +16,7 @@ class WindowsControlPolicyTests(unittest.TestCase):
         self.assertEqual(parse_media_command("pause music"), "play_pause")
         self.assertEqual(parse_media_command("VICE, pause music"), "play_pause")
         self.assertEqual(parse_media_command("next track"), "next_track")
+        self.assertEqual(parse_media_command("previous song"), "previous_track")
         self.assertEqual(parse_media_command("volume down"), "volume_down")
         self.assertIsNone(parse_media_command("next"))
         self.assertIsNone(parse_media_command("toggle the window"))
