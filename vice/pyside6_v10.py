@@ -32,6 +32,7 @@ from .gfg_wake_tasks import remove_gfg_wake_task, register_gfg_wake_task
 from .config import save_config_updates, database_encryption_enabled
 from .notification_settings import set_notifications_enabled
 from .startup import startup_status, enable_startup, disable_startup
+from .v10_theme_studio import install_theme_studio
 
 logger = logging.getLogger(__name__)
 
@@ -393,6 +394,7 @@ class ViceV10Window(ViceWindow):
         self._personalization_page = self._build_personalization_page()
         self.workspace_stack.addWidget(self._personalization_page)
         self._settings_page = self._build_settings_page()
+        install_theme_studio(self)
         self.workspace_stack.addWidget(self._settings_page)
         center_layout.setContentsMargins(0, 0, 0, 0)
         center_layout.setSpacing(0)
