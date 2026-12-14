@@ -3039,7 +3039,6 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "switch_model":
             ok, message = result
             self._model_switch_pending = False
-            self.model_switch_pending = False
             controls_enabled = not self._model_discovery_pending and not (self.active_inference and self.active_inference.isRunning())
             self.model_combo.setEnabled(controls_enabled)
             self.think_btn.setEnabled(controls_enabled)
