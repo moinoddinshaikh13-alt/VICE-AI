@@ -154,7 +154,6 @@ class DocumentTaskWorker(QThread):
         self._queue.put(("document-emergency-stop", "emergency_stop", {}))
 
     def resume_actions(self):
-        self._emergency_stop_requested.clear()
         self._queue.put(("document-resume", "resume", {}))
 
     def run(self):
@@ -175,6 +174,7 @@ class DocumentTaskWorker(QThread):
                         continue
                     if operation == "resume":
                         result = self._service.resume()
+                        self._emergency_stop_requested.clear()
                         self.completed.emit(request_id, result)
                         continue
                     if self._emergency_stop_requested.is_set():
