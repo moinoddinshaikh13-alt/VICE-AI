@@ -189,6 +189,21 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(note, "OPEN_SETTINGS")
         self.assertIn("Settings", reply)
 
+    def test_media_commands_use_the_policy_controlled_windows_service(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        broker._cancel_event = threading.Event()
+        with (
+            patch("vice.windows_control.parse_media_command", return_value="play_pause"),
+            patch.object(broker, "media_or_volume", return_value=(True, "Sent Windows media key: play/pause.")) as control,
+        ):
+            reply, note = broker.process_request(
+                "pause music", FakeOllama(), [], conversation_id="42", mode="auto"
+            )
+        control.assert_called_once_with("play_pause")
+        self.assertEqual(reply, "Sent Windows media key: play/pause.")
+        self.assertEqual(note, "Media control")
+
     def test_response_uses_shared_context_and_adaptive_model_selection(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
