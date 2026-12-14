@@ -3161,6 +3161,7 @@ class ViceMainWindow(QMainWindow):
 
     def _reset_voice_to_idle(self):
         self.tts.stop()
+        self._active_stream_label = None
         self._clear_layout(self.voice_stream_lay)
         self.voice_scroll.setVisible(False)
         self.return_idle_btn.setVisible(False)
@@ -3233,6 +3234,7 @@ class ViceMainWindow(QMainWindow):
 
     def _load_active_chat(self):
         c = next((x for x in self.chats if x["id"] == self.active_chat_id), None)
+        self._active_stream_label = None
         self._clear_layout(self.chat_stream_lay)
         if not c:
             return
