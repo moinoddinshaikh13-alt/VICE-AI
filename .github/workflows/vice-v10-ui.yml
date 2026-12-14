@@ -71,7 +71,8 @@ jobs:
       - name: Smoke-test the installed supplied workspace imports
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; from vice.supplied_ui.gfg_ui_service import GFGService; print('Supplied workspace, backend and GFG adapters: PASS')"
+        run: >-
+          python -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; from vice.supplied_ui.gfg_ui_service import GFGService; print('Supplied workspace, backend and GFG adapters: PASS')"
       - name: Run supplied navigation and existing PySide6 backend contracts
         env:
           QT_QPA_PLATFORM: offscreen
