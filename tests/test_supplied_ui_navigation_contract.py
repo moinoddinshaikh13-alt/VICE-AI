@@ -106,6 +106,15 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self.tts.shutdown()', close)
         self.assertIn('self.broker.emergency_stop()', close)
 
+    def test_reminders_page_has_a_foreground_due_delivery_loop(self):
+        source = self.read("vice/supplied_ui/main_window.py")
+        self.assertIn("self.reminder_timer.timeout.connect(self._poll_due_reminders)", source)
+        self.assertIn("self.reminder_timer.start(10000)", source)
+        self.assertIn("for item in due_reminders():", source)
+        self.assertIn("for item in due_recurring_reminders():", source)
+        self.assertIn('show_windows_toast("VICE reminder", content)', source)
+        self.assertIn("reminder_timer.stop()", source)
+
     def test_settings_exposes_real_local_diagnostics_and_report_copy(self):
         settings = self.source.split("    def _build_settings_page(self):", 1)[1].split(
             "    def _build_tools_page(self):", 1
