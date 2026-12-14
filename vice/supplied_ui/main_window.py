@@ -3141,7 +3141,6 @@ class ViceMainWindow(QMainWindow):
             "switch_model", lambda: self.ollama.switch_model(model_name)
         ):
             self._model_switch_pending = False
-            self._model_switch_result_handled = False
             self.model_combo.setEnabled(True)
             self.model_refresh_btn.setEnabled(True)
             self.think_btn.setEnabled(True)
