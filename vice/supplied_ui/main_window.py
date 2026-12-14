@@ -969,6 +969,10 @@ class ViceMainWindow(QMainWindow):
         self.voice_stop_btn.setVisible(bool(active))
         self.chat_stop_btn.setEnabled(bool(active))
         self.voice_stop_btn.setEnabled(bool(active))
+        controls_enabled = not bool(active) and not self._model_switch_pending
+        self.model_combo.setEnabled(controls_enabled)
+        self.model_refresh_btn.setEnabled(controls_enabled)
+        self.think_btn.setEnabled(controls_enabled)
 
     def _clear_layout(self, layout: QVBoxLayout):
         while layout.count() > 1:
@@ -3197,6 +3201,9 @@ class ViceMainWindow(QMainWindow):
         if self.broker.stopped:
             self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
             return
+        if self._model_switch_pending:
+            self.statusBar().showMessage("VICE is finishing a local model switch. Your voice request has been kept.", 6000)
+            return
         if self.active_inference and self.active_inference.isRunning():
             self.statusBar().showMessage("VICE is still working. Your voice request has been kept.", 6000)
             return
@@ -3218,6 +3225,13 @@ class ViceMainWindow(QMainWindow):
             self._preserve_voice_request(text)
             self.statusBar().showMessage(
                 "Actions are paused. Your recognized voice request has been preserved in the Voice input field; resume VICE and send it when ready.",
+                8000,
+            )
+            return
+        if self._model_switch_pending:
+            self._preserve_voice_request(text)
+            self.statusBar().showMessage(
+                "VICE is switching its local model. Your recognized voice request has been preserved in the Voice input field.",
                 8000,
             )
             return
@@ -3991,12 +4005,13 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
 
     def _refresh_apps(self):
-        self.apps_list.clear()
-        for app in self.broker.discover_apps():
-            status = "Installed" if app["installed"] else "Not on host"
-            item = QListWidgetItem(f"{app['name']} ({app['category']}) · {status}")
-            item.setData(Qt.ItemDataRole.UserRole, app["id"])
-            self.apps_list.addItem(item)
+        existing = self._background_workers.get("apps")
+        if existing is not None and existing.isRunning():
+            return
+        self.apps_rescan_btn.setEnabled(False)
+        self.apps_status_lbl.setText("Scanning installed applications in the background…")
+        if not self._start_background_job("apps", self.broker.discover_apps):
+            self.apps_rescan_btn.setEnabled(True)
 
     def _launch_selected_app(self):
         item = self.apps_list.currentItem()
