@@ -44,6 +44,13 @@ class StreamingChatTests(unittest.TestCase):
         manager.last_response_model = "qwen3:4b"
         chunks = []
         cancel_event = threading.Event()
+        response = unittest.mock.Mock()
+        def fake_stream(_history, _prompt, on_chunk, **kwargs):
+            kwargs["on_response"](response)
+            self.assertIs(manager._active_response, response)
+            on_chunk("streamed")
+            kwargs["on_response"](None)
+            return "Hello there"
         with patch("vice.supplied_ui.vice_backend.load_config", return_value=manager.config), \
              patch("vice.supplied_ui.vice_backend.build_conversation_context", return_value=[
                  {"role": "user", "content": "Hello"}
@@ -51,7 +58,7 @@ class StreamingChatTests(unittest.TestCase):
              patch("vice.supplied_ui.vice_backend.select_model_for_request", return_value="qwen3:4b"), \
              patch("vice.supplied_ui.vice_backend.should_use_think", return_value=False), \
              patch.object(manager, "_system_prompt", return_value="You are VICE"):
-            manager._client.chat_stream.return_value = "Hello there"
+            manager._client.chat_stream.side_effect = fake_stream
             answer = manager.respond(
                 [{"role": "user", "content": "Hello"}],
                 request="Hello",
