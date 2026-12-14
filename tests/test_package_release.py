@@ -59,6 +59,10 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("config.example.json", names)
                 self.assertIn("assets/vice.ico", names)
                 self.assertIn("vice/pyside6_app.py", names)
+                self.assertIn("launch_vice.py", names)
+                self.assertIn("vice/supplied_ui/main_window.py", names)
+                self.assertIn("vice/supplied_ui/vice_backend.py", names)
+                self.assertIn("tests/test_supplied_ui_navigation_contract.py", names)
                 self.assertIn("tests/test_pyside6_ui.py", names)
                 self.assertIn("docs/PYSIDE6_UI_MIGRATION.md", names)
                 self.assertIn("docs/PYSIDE6_GFG_ACCEPTANCE.md", names)
@@ -130,6 +134,8 @@ class PackageReleaseTests(unittest.TestCase):
             with zipfile.ZipFile(output) as archive:
                 names = set(archive.namelist())
                 self.assertNotIn("android-artifacts/VICE-Android-debug.apk", names)
+                self.assertIn("launch_vice.py", names)
+                self.assertIn("vice/supplied_ui/main_window.py", names)
                 self.assertIn("release-evidence/uv.lock", names)
                 manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
                 self.assertEqual(
