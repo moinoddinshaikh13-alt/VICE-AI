@@ -64,10 +64,13 @@ class DocumentWorkspaceService:
         self._ollama = None
 
     def emergency_stop(self):
-        """Invalidate pending document approvals after the active operation returns."""
+        """Invalidate approvals and clear loaded document data on VICE Emergency Stop."""
         self._pending.clear()
         self.policy.stop()
-        return {"message": "Document actions paused; pending approvals invalidated."}
+        self.source_path = None
+        self.source_text = ""
+        self.answer = ""
+        return {"message": "Document actions paused; pending approvals and loaded source data cleared."}
 
     def resume(self):
         self.policy.resume()
