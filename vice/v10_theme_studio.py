@@ -103,7 +103,8 @@ def _theme_stylesheet(theme):
     QPushButton#V10Primary {{ background:{accent}; color:{'#08202A' if not light else '#FFFFFF'}; border:0; font-weight:800; }}
     QLineEdit, QTextBrowser, QComboBox {{ background:{surface}; color:{fg}; border:1px solid {border}; border-radius:10px; padding:9px; }}
     QCheckBox {{ color:{fg}; }}
-    QProgressBar::chunk {{ background:{accent}; }}
+    QProgressBar::chunk {{ background:qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {accent}, stop:1 {secondary}); }}
+    QLabel#V10Accent {{ color:{secondary}; }}
     """
 
 
