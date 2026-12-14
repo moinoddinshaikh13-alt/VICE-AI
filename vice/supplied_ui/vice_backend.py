@@ -789,7 +789,8 @@ class WindowsActionBroker:
         if self.stopped:
             return False, "Emergency Stop is active. Resume VICE before using media controls."
         try:
-            proposal = self._policy.propose_media_key(action)
+            normalized = "volume_mute" if str(action).strip().lower() == "mute" else action
+            proposal = self._policy.propose_media_key(normalized)
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the media action began.")
