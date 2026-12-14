@@ -570,6 +570,14 @@ class WindowsActionBroker:
         if voice_command is not None:
             return self._handle_voice_command(voice_command)
 
+        from vice.windows_control import parse_media_command
+        media_action = parse_media_command(request)
+        if media_action:
+            ok, result = self.media_or_volume(media_action)
+            if ok:
+                return result, "Media control"
+            return f"VICE could not complete that media action: {result}", "Media control unavailable"
+
         from vice.local_intents import resolve_local_query
         try:
             local_result = resolve_local_query(request)
@@ -776,8 +784,18 @@ class WindowsActionBroker:
         except Exception as exc:
             return False, f"VICE blocked the game launch: {type(exc).__name__}: {exc}"
 
-    def media_or_volume(self, *_args, **_kwargs):
-        return False, "Media controls are retained in the interface but are not yet connected to a VICE-approved system-control service."
+    def media_or_volume(self, action):
+        """Execute one explicit media-button request through the shared policy audit."""
+        if self.stopped:
+            return False, "Emergency Stop is active. Resume VICE before using media controls."
+        try:
+            proposal = self._policy.propose_media_key(action)
+            approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
+            if self.stopped or self._cancel_event.is_set():
+                raise PermissionError("Emergency Stop was activated before the media action began.")
+            return True, str(execute_approved(approved, cancel_event=self._cancel_event))
+        except Exception as exc:
+            return False, f"{type(exc).__name__}: {exc}"
 
 
 # Reminders are exposed directly for the replacement UI.
