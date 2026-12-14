@@ -19,6 +19,8 @@ class WindowsControlPolicyTests(unittest.TestCase):
         self.assertEqual(parse_media_command("next track"), "next_track")
         self.assertEqual(parse_media_command("previous song"), "previous_track")
         self.assertEqual(parse_media_command("volume down"), "volume_down")
+        self.assertEqual(parse_media_command("turn up volume"), "volume_up")
+        self.assertEqual(parse_media_command("turn volume down"), "volume_down")
         self.assertIsNone(parse_media_command("next"))
         self.assertIsNone(parse_media_command("toggle the window"))
         self.assertIsNone(parse_media_command("explain how media keys work"))

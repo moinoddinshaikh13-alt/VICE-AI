@@ -193,7 +193,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
         prepared = [{"action_id": "media-once", "operation": "media_key", "target": "play_pause", "preview": "Send play/pause", "expires_in_seconds": 60}]
-        with patch("vice.windows_control.parse_media_command", return_value="play_pause"), \\
+        with patch("vice.windows_control.parse_media_command", return_value="play_pause"), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
                 "pause music", FakeOllama(), [], conversation_id="42", mode="auto"
@@ -207,8 +207,8 @@ class SharedConversationRoutingTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
         prepared = [{"action_id": "control-once", "operation": "system_volume", "target": "35", "preview": "Set volume", "expires_in_seconds": 60}]
-        with patch("vice.windows_control.parse_media_command", return_value=None), \\
-             patch("vice.system_controls.parse_system_control_command", return_value={"operation": "system_volume", "target": "35"}), \\
+        with patch("vice.windows_control.parse_media_command", return_value=None), \
+             patch("vice.system_controls.parse_system_control_command", return_value={"operation": "system_volume", "target": "35"}), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
                 "set volume to 35 percent", FakeOllama(), [], conversation_id="42", mode="auto"
