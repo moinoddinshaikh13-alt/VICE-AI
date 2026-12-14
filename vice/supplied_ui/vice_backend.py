@@ -439,9 +439,11 @@ class WindowsActionBroker:
             self._task_step_kinds.pop(str(action_id), None)
             raise PermissionError("The action proposal is missing, expired or was invalidated.")
         operation = self._task_step_kinds.get(str(action_id), "")
-        approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
-        result = execute_approved(approved)
-        self._task_step_kinds.pop(str(action_id), None)
+        try:
+            approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
+            result = execute_approved(approved)
+        finally:
+            self._task_step_kinds.pop(str(action_id), None)
         if operation == "summarize_file" and ollama is not None:
             from vice.documents import validate_document_citations
             source = str(result or "")
