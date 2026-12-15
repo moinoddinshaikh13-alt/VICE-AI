@@ -44,6 +44,9 @@ from .vice_backend import (
     OllamaManager, SystemVitalsMonitor, WindowsActionBroker,
     load_chats, create_chat, rename_chat, delete_chat,
     append_chat_message, create_reminder, get_reminders,
+    create_recurring_reminder, get_recurring_reminders,
+    pause_recurring_reminder_by_id, resume_recurring_reminder_by_id,
+    update_recurring_reminder_by_id, cancel_recurring_reminder_by_id,
     get_gfg_schedules, get_workflow_definitions, get_workflow_runs,
     get_activity_history, create_workflow, schedule_workflow,
     enable_workflow, remove_workflow,
@@ -555,6 +558,7 @@ class ViceMainWindow(QMainWindow):
         self.active_chat_id: str = self.chats[0]["id"]
 
         self.reminders: List[Dict] = get_reminders()
+        self.recurring_reminders: List[Dict] = get_recurring_reminders()
         self.gfg_notes_by_schedule: Dict = dict(saved_settings.get("gfg_notes", {}) or {})
         self.gfg_wake_enabled = bool(saved_settings.get("gfg_wake_to_run_enabled", False))
         self.gfg_auto_join_enabled = bool(saved_settings.get("gfg_auto_join_enabled", False))
@@ -2437,21 +2441,45 @@ class ViceMainWindow(QMainWindow):
         add_btn = QPushButton("+ Create Reminder")
         add_btn.setObjectName("PrimaryBtn")
         add_btn.clicked.connect(self._add_reminder_from_input)
+        repeat_btn = QPushButton("Create Recurring")
+        repeat_btn.clicked.connect(self._add_recurring_reminder_from_input)
         delete_btn = QPushButton("Delete Selected")
         delete_btn.clicked.connect(self._delete_selected_reminder)
         fl.addWidget(self.rem_input, 2)
         fl.addWidget(self.rem_due_input, 3)
         fl.addWidget(add_btn)
+        fl.addWidget(repeat_btn)
         fl.addWidget(delete_btn)
         lay.addWidget(form_card)
 
-        list_card = QFrame()
-        list_card.setObjectName("Card")
-        ll = QVBoxLayout(list_card)
-        ll.setContentsMargins(12, 12, 12, 12)
+        one_time_card = QFrame()
+        one_time_card.setObjectName("Card")
+        one_time_layout = QVBoxLayout(one_time_card)
+        one_time_layout.setContentsMargins(12, 12, 12, 12)
+        one_time_layout.addWidget(QLabel("One-time reminders"))
         self.rem_list = QListWidget()
-        ll.addWidget(self.rem_list)
-        lay.addWidget(list_card, 1)
+        one_time_layout.addWidget(self.rem_list)
+        lay.addWidget(one_time_card, 1)
+
+        recurring_card = QFrame()
+        recurring_card.setObjectName("Card")
+        recurring_layout = QVBoxLayout(recurring_card)
+        recurring_layout.setContentsMargins(12, 12, 12, 12)
+        recurring_layout.addWidget(QLabel("Recurring reminders"))
+        self.recurring_rem_list = QListWidget()
+        recurring_layout.addWidget(self.recurring_rem_list)
+        recurring_actions = QHBoxLayout()
+        pause_btn = QPushButton("Pause / Resume")
+        pause_btn.clicked.connect(self._toggle_selected_recurring_reminder)
+        edit_btn = QPushButton("Edit")
+        edit_btn.clicked.connect(self._edit_selected_recurring_reminder)
+        cancel_btn = QPushButton("Cancel recurring")
+        cancel_btn.clicked.connect(self._cancel_selected_recurring_reminder)
+        recurring_actions.addWidget(pause_btn)
+        recurring_actions.addWidget(edit_btn)
+        recurring_actions.addWidget(cancel_btn)
+        recurring_layout.addLayout(recurring_actions)
+        lay.addWidget(recurring_card, 1)
         self._register_page("reminders", page)
 
     # =========================================================================
@@ -3582,8 +3610,7 @@ class ViceMainWindow(QMainWindow):
                 8000,
             )
         if action_note == "Reminder saved":
-            self.reminders = get_reminders()
-            self._render_reminders()
+            self._refresh_reminder_lists()
         meta = f"VICE · {getattr(self.ollama, 'last_response_model', self.ollama.active_model)}"
         if action_note:
             meta += f" · {action_note}"
@@ -4261,6 +4288,126 @@ class ViceMainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
             self.rem_list.addItem(item)
 
+    def _refresh_reminder_lists(self):
+        self.reminders = get_reminders()
+        self.recurring_reminders = get_recurring_reminders()
+        self._render_reminders()
+        self._render_recurring_reminders()
+
+    def _render_recurring_reminders(self):
+        self.recurring_rem_list.clear()
+        for reminder in self.recurring_reminders:
+            paused = bool(reminder.get("paused"))
+            status = "paused" if paused else str(reminder.get("status", "active"))
+            interval = int(reminder.get("interval_minutes", 0) or 0)
+            item = QListWidgetItem(
+                f"{'Ⅱ' if paused else '↻'}  {reminder.get('content', 'Recurring reminder')} · "
+                f"every {interval} min · next {self._format_reminder_due(reminder.get('next_due_at', ''))} · {status}"
+            )
+            item.setData(Qt.ItemDataRole.UserRole, reminder.get("id"))
+            item.setData(Qt.ItemDataRole.UserRole + 1, paused)
+            self.recurring_rem_list.addItem(item)
+
+    def _selected_recurring_reminder(self):
+        item = self.recurring_rem_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, "Select a recurring reminder", "Choose a recurring reminder first.")
+            return None
+        reminder_id = item.data(Qt.ItemDataRole.UserRole)
+        return next((r for r in self.recurring_reminders if r.get("id") == reminder_id), None)
+
+    def _add_recurring_reminder_from_input(self):
+        title = self.rem_input.text().strip()
+        if not title:
+            QMessageBox.information(self, "Reminder details required", "Enter a reminder title first.")
+            return
+        interval, accepted = QInputDialog.getInt(
+            self, "Repeat interval", "Repeat every (minutes):", 60, 1, 525600, 1
+        )
+        if not accepted:
+            return
+        due_at = self.rem_due_input.dateTime().toPython().astimezone().isoformat()
+        try:
+            create_recurring_reminder(title, due_at, interval)
+            self.rem_input.clear()
+            self._refresh_reminder_lists()
+            self.statusBar().showMessage("Recurring reminder created.", 5000)
+        except Exception as exc:
+            QMessageBox.warning(self, "Recurring reminder not saved", str(exc))
+
+    def _toggle_selected_recurring_reminder(self):
+        reminder = self._selected_recurring_reminder()
+        if reminder is None:
+            return
+        reminder_id = reminder.get("id")
+        try:
+            if reminder.get("paused"):
+                changed = resume_recurring_reminder_by_id(reminder_id)
+                message = "Recurring reminder resumed." if changed else "Recurring reminder could not be resumed."
+            else:
+                changed = pause_recurring_reminder_by_id(reminder_id)
+                message = "Recurring reminder paused." if changed else "Recurring reminder could not be paused."
+            self._refresh_reminder_lists()
+            self.statusBar().showMessage(message, 6000)
+        except Exception as exc:
+            QMessageBox.warning(self, "Recurring reminder unchanged", str(exc))
+
+    def _edit_selected_recurring_reminder(self):
+        reminder = self._selected_recurring_reminder()
+        if reminder is None:
+            return
+        content, accepted = QInputDialog.getText(
+            self, "Edit recurring reminder", "Reminder title:",
+            text=str(reminder.get("content", "")),
+        )
+        if not accepted:
+            return
+        interval, accepted = QInputDialog.getInt(
+            self, "Edit repeat interval", "Repeat every (minutes):",
+            int(reminder.get("interval_minutes", 60)), 1, 525600, 1,
+        )
+        if not accepted:
+            return
+        try:
+            due_text = str(reminder.get("next_due_at", ""))
+            due = datetime.datetime.fromisoformat(due_text.replace("Z", "+00:00"))
+            if due.tzinfo is None:
+                due = due.replace(tzinfo=datetime.timezone.utc)
+            if due <= datetime.datetime.now(datetime.timezone.utc):
+                due = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=interval)
+            changed = update_recurring_reminder_by_id(
+                reminder.get("id"), content, due.astimezone().isoformat(), interval
+            )
+            self._refresh_reminder_lists()
+            self.statusBar().showMessage(
+                "Recurring reminder updated." if changed else "Recurring reminder was not changed.",
+                6000,
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Recurring reminder not updated", str(exc))
+
+    def _cancel_selected_recurring_reminder(self):
+        reminder = self._selected_recurring_reminder()
+        if reminder is None:
+            return
+        answer = QMessageBox.question(
+            self, "Cancel recurring reminder",
+            f"Cancel '{reminder.get('content', 'this reminder')}'?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            changed = cancel_recurring_reminder_by_id(reminder.get("id"))
+            self._refresh_reminder_lists()
+            self.statusBar().showMessage(
+                "Recurring reminder cancelled." if changed else "Recurring reminder was already inactive.",
+                6000,
+            )
+        except Exception as exc:
+            QMessageBox.warning(self, "Recurring reminder not cancelled", str(exc))
+
     def _poll_due_reminders(self):
         """Claim and deliver due one-time and recurring reminders on the UI thread."""
         delivered = False
@@ -4285,8 +4432,7 @@ class ViceMainWindow(QMainWindow):
                 QApplication.beep()
                 delivered = True
             if delivered:
-                self.reminders = get_reminders()
-                self._render_reminders()
+                self._refresh_reminder_lists()
         except Exception as exc:
             self.statusBar().showMessage(
                 f"Reminder delivery error: {type(exc).__name__}: {exc}", 10000
