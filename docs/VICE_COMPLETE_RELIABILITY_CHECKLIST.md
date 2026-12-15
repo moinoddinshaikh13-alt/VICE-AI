@@ -8,6 +8,12 @@
 - Audit branch: `vice-v1-latest-ui-upload`
 - Baseline commit: `d35d35650e9bb97a7e134dbce78411759758feac`
 - Baseline CI: VICE v10 UI validation, run **#116**, completed successfully on this commit.
+
+## Scope change — retired class-automation feature (15 December 2026)
+- The user has retired the GeeksforGeeks class-automation feature from active VICE scope. Do not restore its UI, routes, website aliases, scheduler, WakeToRun tasks, lecture capture, ASR workflow, notes/PDF workflow, settings, dedicated dependencies or tests.
+- Study Mode and the Study Focus Timer remain supported. Only the retired class-automation entry and implementation were removed.
+- G38, G39, G40 and G45 are not pending implementation; they are not applicable because the feature was retired. Older implementation notes below are historical audit records, not active requirements.
+- The legacy class-schedule table name is accepted only by backup compatibility validation for old user backups. New databases do not create it, and VICE does not use or mutate its records.
 - Primary interface: `vice/supplied_ui` — the approved VICE v10 standalone sidebar UI.
 - Legacy Tk and previous PySide6 windows are rollback/troubleshooting references only. They are not alternative final products.
 - The initial checklist commit was documentation-only. Subsequent implementation commits and their CI evidence are recorded in the implementation progress log.
@@ -57,7 +63,7 @@ Previously implemented and covered by CI on this branch:
 - Emergency Stop reaches browser and document workers, suppresses stale chat/voice inference results, and invalidates pending browser and document operations.
 - Normal desktop shutdown is separate from Emergency Stop so closing VICE does not silently revoke unrelated user preferences.
 
-**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or retired class automation. Those remain open acceptance tasks. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
+**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows or other physical-device acceptance. Retired class automation is out of scope. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
 
 Implemented and covered by CI on this branch:
 - Chat and voice now share the approved request-routing path; creative prompts can fall through to normal chat.
@@ -69,7 +75,7 @@ Implemented and covered by CI on this branch:
 - Emergency Stop now reaches browser, document   workers, suppresses stale chat/voice inference results, and revokes persisted retired-feature consent. The scheduled retired runner was removed.
 - Normal desktop shutdown is kept separate from Emergency Stop so closing VICE does not silently revoke the user's scheduled retired-feature opt-in.
 
-**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or a real retired class automation. Those remain open acceptance tasks. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
+**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or other physical-device acceptance. Retired class automation is out of scope. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
 
 ---
 
@@ -111,7 +117,7 @@ Implemented and covered by CI on this branch:
 - **Validated source commit:** `5cc2d80ff0606c8fcbac2d4405c8e9a46f84b34d`.
 - **CI:** VICE v10 UI validation run [#215](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49415381299) — completed successfully. Shutdown contract tests, full repository regression, source ZIP packaging and artifact upload passed.
 - **Artifact:** `VICE-AI-v10-UI`, 943,356 bytes, SHA-256 `f79c55ffa972de1f96f9c284d99b1bcfc86d44c0f76d9e51ffbfb2ef38b2ff94`, artifact ID `16820800451`, expires 28 December 2026.
-- **Shutdown:** active inference is cancelled/joined; browser, document, voice, wake-word and retired class automation workers are stopped and joined. A failed bounded wait now prevents unsafe window destruction.
+- **Shutdown:** active inference is cancelled/joined; browser, document, voice and wake-word workers are stopped and joined. A failed bounded wait now prevents unsafe window destruction.
 
 ## 1. Original problem register — P1 to P58
 
@@ -374,7 +380,7 @@ The existing repository documents remain active test references and must be reco
 
 - `docs/PHASE1_TEST_READINESS.md` — source/CI vs target-device boundary and remaining Phase 1 acceptance.
 - `docs/PHASE2_3_ACCEPTANCE.md` — Quick/Auto/Think, context, ASR engines, model installation, multilingual voice, endpoint switching, TTS and physical microphone tests.
-- `docs/PYSIDE6_GFG_ACCEPTANCE.md` — WakeToRun, exact class discovery, privacy checks, one Join attempt, monitoring, loopback opt-in, ASR, notes/PDF, cleanup and negative tests.
+- The former class-automation acceptance document was removed with the retired feature; it is not an active release requirement.
 - `docs/SECURITY_AUDIT.md` — local data, companion service, prompt injection, browser SSRF/DNS pinning, screenshots, exports, dependency supply chain and independent security review.
 - `docs/VICE_MASTER_ROADMAP.md` — wider product roadmap. Reconcile its branch/commit/CI metadata before treating its statuses as current.
 
@@ -503,7 +509,7 @@ A problem is complete only when all applicable evidence exists:
 - **Artifact:** `VICE-AI-v10-UI`, 959,003 bytes, SHA-256 `a00316909dfaf1489eed6711b83e09f46348287f89a7d23ece7e7954396c4487`, artifact ID `16824732371`, expires 28 December 2026.
 - **UI responsiveness:** SystemVitalsWorker, app inventory, model discovery/switching and diagnostics now execute off the GUI thread. Qt signals carry results to bound UI slots; stale results are rejected; model operations are serialized; shutdown joins workers. G21–G24 remain [~] until progress/cancel/cache-age/latency telemetry and target-device acceptance are complete.
 - **Browser/doc/voice/media:** browser history, opt-in profile persistence and explicit profile deletion; bounded multi-segment document analysis and extraction warnings; shared voice preference routing and allowlisted PolicyBroker-controlled Windows media keys are present and covered by CI.
-- **Remaining boundaries:** no CI claim for actual Windows GUI responsiveness, live browser login, media-player playback, local Ollama/TTS latency, retired class automation (N/A), Task Scheduler registration or sleep/wake behavior. G13/G14/G33 remain partial due separate PolicyBroker instances and no shared global cancellation event. Connectors (G43) and Android (G42) remain explicitly deferred.
+- **Remaining boundaries:** no CI claim for actual Windows GUI responsiveness, live browser login, media-player playback, local Ollama/TTS latency, retired class automation (N/A). G13/G14/G33 remain partial due separate PolicyBroker instances and no shared global cancellation event. Connectors (G43) and Android (G42) remain explicitly deferred.
 
 
 ### Latest CI confirmation — 15 December 2026
@@ -513,7 +519,7 @@ A problem is complete only when all applicable evidence exists:
 - G21–G24 implementation remains partial: background workers exist, but cooperative cancellation/progress, cache-age/latency telemetry and target-device acceptance remain.
 - G12 is now partial: exclusive microphone ownership and v10 UI handoff are implemented and CI-tested; physical headset/default-endpoint recovery remains. G13/G14/G33 remain partial: the shared in-process cancellation generation now spans foreground, Browser and Document workers, but pending approval stores remain per service and scheduled GFG is a separate process.
 - G18 full callback/thread audit, G29 full offscreen instantiation, G30 display/accessibility, G34 adversarial prompt-injection, G35 end-to-end data retention, G37 SSRF/DNS, G38–G41 real retired-feature WakeToRun acceptance and G44 release/document reconciliation remain open.
-- CI does not validate live Playwright sessions, retired class automation (N/A), Task Scheduler registration, laptop wake/sleep, real loopback/ASR, local Ollama/TTS latency or Windows media playback.
+- CI does not validate live Playwright sessions, retired class automation (N/A), real loopback/ASR, local Ollama/TTS latency or Windows media playback.
 
 
 ### Shared Emergency Stop implementation and CI validation — 15 December 2026
