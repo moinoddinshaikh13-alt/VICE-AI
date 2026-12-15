@@ -493,7 +493,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         think.assert_called_once_with("why?", "auto")
         self.assertEqual(build.call_args.kwargs["conversation_id"], "42")
         client_type.assert_called_once_with(
-            "http://127.0.0.1:11434", "fast-model", 30
+            "http://127.0.0.1:11434", "fast-model", 30, num_ctx=8192
         )
         selected_client.chat.assert_called_once_with(
             [{"role": "user", "content": "why?"}],
