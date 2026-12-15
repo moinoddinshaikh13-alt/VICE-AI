@@ -412,5 +412,32 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         )
 
 
+    def test_planner_accepts_only_supported_approval_gated_vision_operations(self):
+        payload = {
+            "kind": "plan",
+            "steps": [
+                {"operation": "capture_screenshot", "target": "C:/Users/Test/Pictures/screen.png", "destination": "", "reason": "User requested screenshot"},
+                {"operation": "ocr_image", "target": "C:/Users/Test/Pictures/receipt.png", "destination": "", "reason": "User requested OCR"},
+            ],
+            "explanation": "Capture the screen and read the selected image.",
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret(
+            "Take a screenshot and extract text from my receipt image"
+        )
+        self.assertEqual(
+            [step.operation for step in result.steps],
+            ["capture_screenshot", "ocr_image"],
+        )
+
+    def test_planner_rejects_unsupported_vision_operation(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "record_screen", "target": "C:/temp/video.mp4", "destination": "", "reason": ""}],
+            "explanation": "",
+        }
+        with self.assertRaises(ValueError):
+            NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Record my screen")
+
+
 if __name__ == "__main__":
     unittest.main()
