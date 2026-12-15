@@ -463,6 +463,12 @@ class WindowsActionBroker:
                 elif operation == "recycle_file":
                     proposal = self._policy.propose_recycle_file(target, roots)
                     preview = f"Move file to Recycle Bin: {proposal.target}"
+                elif operation == "capture_screenshot":
+                    proposal = self._policy.propose_screenshot(target, roots)
+                    preview = f"Capture the current desktop to a new image file: {proposal.target}"
+                elif operation == "ocr_image":
+                    proposal = self._policy.propose_ocr_image(target, roots)
+                    preview = f"Extract text locally from this approved image: {proposal.target}"
                 elif operation == "desktop_type_text":
                     proposal = self._policy.propose_desktop_type(target)
                     preview = (
