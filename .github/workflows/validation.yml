@@ -40,9 +40,15 @@ jobs:
           cache-dependency-path: |
             requirements-core.txt
             requirements-test.txt
+      - name: Install Linux Qt runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libegl1 libgl1
       - name: Install core dependencies
         run: python -m pip install --upgrade pip && python -m pip install -r requirements-core.txt -r requirements-test.txt -r desktop-requirements.txt
       - name: Run Python regression suite with periodic hang diagnostics
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: python -c "import faulthandler, sys, unittest; faulthandler.dump_traceback_later(300, repeat=True); suite=unittest.defaultTestLoader.discover('tests'); result=unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(not result.wasSuccessful())"
       - name: Compile Python source
         run: python -m compileall -q main.py setup_model.py setup_wakeword_model.py setup_asr_models.py setup_vad_model.py scripts/voice_acceptance.py vice tests
