@@ -37,6 +37,7 @@ REQUIRED = {
     "tests/test_microphone_capture.py", "tests/test_microphone_handoff_contract.py",
     "tests/test_worker_thread_affinity_contract.py", "tests/test_stale_ui_callback_contract.py",
     "tests/test_supplied_ui_recurring_reminders_contract.py",
+    "tests/test_runtime_context.py", "tests/test_runtime_context_integration.py",
     "tests/test_supplied_ui_navigation_contract.py", "tests/test_supplied_ui_skills_contract.py",
     "tests/test_browser_workspace_service.py", "tests/test_document_workspace_service.py",
     "vice/documents.py", "document-requirements.txt", "install_document_extras.bat",
