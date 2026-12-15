@@ -19,6 +19,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             {"role": "assistant", "content": "Notepad launch proposal prepared"},
         ]
         self.assertEqual(resolve_action_reference("close it", context), ("close Notepad", True))
+        self.assertEqual(resolve_action_reference("close wo", context), ("close Notepad", True))
         self.assertEqual(resolve_action_reference("minimize that window", context), ("minimize Notepad", True))
         self.assertEqual(resolve_action_reference("close it", []), ("close it", False))
 
@@ -135,6 +136,15 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
                 ("window_action", "Untitled - Notepad", "minimize"),
             ],
         )
+
+    def test_planner_accepts_normal_close_as_a_window_action(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "window_action", "target": "Untitled - Notepad", "destination": "close", "reason": ""}],
+            "explanation": "Close the selected window normally.",
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("close Untitled - Notepad")
+        self.assertEqual(result.steps[0].destination, "close")
 
     def test_planner_rejects_out_of_range_system_control_percentages_and_invalid_window_action(self):
         for operation, target, destination in (
