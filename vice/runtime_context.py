@@ -33,7 +33,7 @@ def build_fallback_chat_runtime_facts(config, *, model: str, now: datetime | Non
         "- A configured feature or running worker does not prove that a specific action succeeded. Never claim completion without a verified result.",
         "- Connectors and Android companion remain deferred and must not be claimed as available.",
     ]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def build_runtime_capability_facts(
