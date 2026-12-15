@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, QDateTime, QUrl
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -2968,6 +2968,7 @@ class ViceMainWindow(QMainWindow):
         self._inference_workers.add(worker)
         return worker
 
+    @Slot(object, str, str)
     def _dispatch_inference_completed(self, worker, reply, action_note):
         callback = getattr(worker, "_ui_completed_callback", None)
         worker._ui_completed_callback = None
@@ -2981,6 +2982,7 @@ class ViceMainWindow(QMainWindow):
                 10000,
             )
 
+    @Slot(object, str)
     def _dispatch_inference_failed(self, worker, error):
         callback = getattr(worker, "_ui_failed_callback", None)
         worker._ui_failed_callback = None
@@ -2994,6 +2996,7 @@ class ViceMainWindow(QMainWindow):
                 10000,
             )
 
+    @Slot()
     def _on_inference_worker_finished(self):
         worker = self.sender()
         if worker is None:
@@ -3296,6 +3299,7 @@ class ViceMainWindow(QMainWindow):
         self.speech_worker.finished_listening.connect(self._on_speech_capture_done)
         self.speech_worker.start()
 
+    @Slot(str)
     def _on_speech_capture_error(self, message):
         self.voice_status_lbl.setText(str(message))
 
@@ -3706,6 +3710,7 @@ class ViceMainWindow(QMainWindow):
             self.chat_input.setText((current + " " + value).strip())
             self.chat_input.setFocus()
 
+    @Slot(str)
     def _on_chat_dictation_error(self, message):
         self.statusBar().showMessage(f"Dictation: {message}", 8000)
 
@@ -3986,6 +3991,7 @@ class ViceMainWindow(QMainWindow):
     def _on_wakeword_status(self, message):
         self.voice_status_lbl.setText(str(message))
 
+    @Slot()
     def _on_wakeword_worker_finished(self, worker=None):
         worker = worker or self.sender()
         if self.wake_worker is worker and self.wake_btn.objectName() == "WakeOn":
