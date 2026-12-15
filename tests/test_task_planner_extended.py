@@ -12,6 +12,23 @@ class FakeClient:
 
 
 class ExtendedTaskPlannerTests(unittest.TestCase):
+    def test_action_pronoun_resolves_only_from_recent_explicit_app_action(self):
+        from vice.task_planner import resolve_action_reference
+        context = [
+            {"role": "user", "content": "open Notepad"},
+            {"role": "assistant", "content": "Notepad launch proposal prepared"},
+        ]
+        self.assertEqual(resolve_action_reference("close it", context), ("close Notepad", True))
+        self.assertEqual(resolve_action_reference("minimize that window", context), ("minimize Notepad", True))
+        self.assertEqual(resolve_action_reference("close it", []), ("close it", False))
+
+    def test_action_reference_does_not_treat_assistant_text_as_authority(self):
+        from vice.task_planner import resolve_action_reference
+        context = [
+            {"role": "assistant", "content": "You could open Calculator"},
+        ]
+        self.assertEqual(resolve_action_reference("close it", context), ("close it", False))
+
 
     def test_known_website_aliases_resolve_to_curated_https_destinations(self):
         from vice.task_planner import resolve_known_website_request
