@@ -347,10 +347,11 @@ class DocumentTaskWorker(QThread):
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported document operation.")
+                    operation_snapshot = self._coordinator.snapshot()
                     if operation in {"analyze", "export_pdf", "export_markdown"}:
-                        kwargs.setdefault("cancel_event", self._emergency_stop_requested)
+                        kwargs.setdefault("cancel_event", operation_snapshot.event)
                     result = method(**kwargs)
-                    if self._emergency_stop_requested.is_set():
+                    if self._coordinator.is_cancelled(operation_snapshot) or self._emergency_stop_requested.is_set():
                         raise PermissionError("Document result suppressed by VICE Emergency Stop.")
                     self.completed.emit(request_id, result)
                 except Exception as exc:
