@@ -35,6 +35,7 @@ Status: source-checked implementation inventory for the approved v10 replacement
 
 The supplied workspace is now the launched PySide6 application window. `launch_vice.py` enters `vice.supplied_ui.main`, which constructs `ViceMainWindow`; the supplied UI is not embedded in a legacy Tk window.
 
+- Shared command coverage: 90 table entries recognize all 86 legacy slash-command names after hyphen normalization. Thirty high-risk, connector-dependent or not-yet-chat-wired commands route explicitly to their workspace with a no-action explanation; they are not claimed as chat-executable.
 - `vice_backend.py` is now the VICE production adapter, not the ZIP demo's JSON authority. It routes chat/voice requests through the shared broker and reuses the existing Ollama client, SQLite persistence, PolicyBroker, approved executor, reminder store and runtime monitors. Remaining gaps are recorded in the reliability checklist (notably broader legacy command parity and real Windows/device acceptance).
 - `voice_engine.py` is the UI's speech-output adapter over VICE's existing `SpeechController` and `VoiceManager`; it does not own a second microphone or wake-word capture pipeline. The orb consumes the existing voice/audio signals.
 - `main.py` is the supplied Qt bootstrap used by the production launcher; it does not start the old demo JSON chat store.
