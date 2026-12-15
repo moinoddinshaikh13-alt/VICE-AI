@@ -120,6 +120,7 @@ _WORKSPACE_COMMANDS = {
     "importdata": ("Data Management", "Data import is available in Data Management and requires a preview and confirmation."),
     "data": ("Data Management", "Use Data Management to inspect, export or import VICE data."),
     "deletedata": ("Files", "Permanent deletion is not supported. Use /recycle <path> to move an item to the Recycle Bin; nothing was deleted."),
+    "tile": ("System", "Window tiling is not exposed through chat yet; use Windows Snap layouts. No window was changed."),
     "bluetooth": ("System", "Bluetooth status/control is not exposed through chat yet; use the System workspace."),
     "preview": ("Documents", "Use Documents to preview the selected file; this chat command did not open or read a file."),
     "batchcopy": ("Files", "Batch copy changes files; use Files to review the source and destination and approve the operation."),
