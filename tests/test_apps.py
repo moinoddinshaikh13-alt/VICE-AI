@@ -1,3 +1,5 @@
+import json
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -75,6 +77,47 @@ class ApplicationDiscoveryTests(unittest.TestCase):
             found = apps._discover_applications_uncached(messages.append)
         self.assertEqual(set(found), {"notepad", "calc", "explorer", "taskmgr"})
         self.assertTrue(any("Checking available desktop applications" in item for item in messages))
+
+
+class InstalledGameDiscoveryTests(unittest.TestCase):
+    def test_epic_manifest_resolves_only_a_contained_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "Binaries" / "Win64" / "Example.exe"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("test", encoding="utf-8")
+            parsed = apps._parse_epic_manifest("example.item", {
+                "DisplayName": "Example Game",
+                "InstallLocation": str(root),
+                "LaunchExecutable": "Binaries/Win64/Example.exe",
+            })
+            self.assertEqual(parsed, ("Example Game", [str(executable.resolve())]))
+
+    def test_epic_manifest_rejects_path_traversal_and_non_executable_targets(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertIsNone(apps._parse_epic_manifest("bad.item", {
+                "DisplayName": "Example Game",
+                "InstallLocation": str(root),
+                "LaunchExecutable": "../outside.exe",
+            }))
+            self.assertIsNone(apps._parse_epic_manifest("bad.item", {
+                "DisplayName": "Example Game",
+                "InstallLocation": str(root),
+                "LaunchExecutable": "readme.txt",
+            }))
+
+    def test_installed_game_discovery_merges_supported_launchers(self):
+        with patch("vice.apps.sys.platform", "win32"), \
+             patch("vice.apps._discover_steam_apps", return_value={"steam game": ["steam://rungameid/123"]}), \
+             patch("vice.apps._discover_ea_games", return_value={"ea sports fc 26": ["C:/Games/FC26.exe"]}), \
+             patch("vice.apps._discover_epic_games", return_value={"epic game": ["C:/Epic/Game.exe"]}), \
+             patch("vice.apps._discover_packaged_apps", return_value={"xbox": ["explorer.exe", "shell:AppsFolder\\Xbox!App"]}):
+            games = apps.discover_installed_games()
+        self.assertIn("steam game", games)
+        self.assertIn("ea sports fc 26", games)
+        self.assertIn("epic game", games)
+        self.assertIn("xbox", games)
 
 
 class ExplorerLaunchTests(unittest.TestCase):
