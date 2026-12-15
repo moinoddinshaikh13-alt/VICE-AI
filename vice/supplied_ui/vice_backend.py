@@ -707,7 +707,8 @@ class WindowsActionBroker:
                 kind = parsed_timer["kind"].title()
                 return (
                     f"{kind} saved for {due['local_display']}: {parsed_timer['content']}. "
-                    "VICE must be running with reminder delivery enabled for the notification to fire.",
+                    "VICE must be running with reminder delivery enabled for the notification to fire. "
+                    "This is a VICE reminder notification, not a guaranteed audible system alarm.",
                     f"{kind} saved",
                 )
             except Exception as exc:
