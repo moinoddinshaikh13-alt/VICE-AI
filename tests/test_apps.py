@@ -117,7 +117,7 @@ class InstalledGameDiscoveryTests(unittest.TestCase):
         self.assertIn("steam game", games)
         self.assertIn("ea sports fc 26", games)
         self.assertIn("epic game", games)
-        self.assertIn("xbox", games)
+        self.assertNotIn("xbox", games, "The launcher itself is not an installed game title")
 
 
 class ExplorerLaunchTests(unittest.TestCase):
