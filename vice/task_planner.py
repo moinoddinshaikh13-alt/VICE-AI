@@ -414,7 +414,7 @@ def resolve_action_reference(request, context=None, action_state=None):
             }.get(pending_action, pending_action)
             if pending_action in {"rename", "copy", "move", "read", "summarize", "recycle"}:
                 matches = []
-                for item in state.get("last_search_results", []) if isinstance(state.get("last_search_results"), list) else []:
+                for item in (state.get("last_search_results", []) if isinstance(state.get("last_search_results"), list) else []):
                     if not isinstance(item, dict) or item.get("verified") is not True:
                         continue
                     path = str(item.get("path") or "").strip()
