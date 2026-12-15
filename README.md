@@ -3,18 +3,18 @@
 ## Latest verified desktop build — 15 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`
-- Validated source commit: `16dcdad68aa5382097d59a2d0ab99f15c55d5edd`
-- CI: [VICE v10 UI validation #725](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842) — successful on the exact commit above.
-- Evidence: Windows Python 3.12 / PySide6 contract job passed; 400 targeted tests passed; 1,135 full regression tests passed with 8 skipped because optional `sqlcipher3` was not installed.
-- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842/artifacts/16910999408), 944,500 bytes; SHA-256 `fae8844bf1bb919298754be7542f906faa0299f535024463a82b4cb631b93cf1`.
+- Validated source commit: `48a8af66bdac9f9fa42f87df8f003801515dba2c`
+- CI: [VICE v10 UI validation #754](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49609658465) — successful on the exact commit above.
+- Evidence: Windows Python 3.12 / PySide6 contract job passed; 400 targeted tests passed; 1,127 full regression tests passed with 8 skipped because optional `sqlcipher3` was not installed.
+- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49609658465/artifacts/16914016671), 939,636 bytes; SHA-256 `9f0fa6f196c184c790faf22992a6aeded8aacb5b2e094a50d5d953fea105a987`.
 - `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
 - CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 
 ### Current audit findings
 
-- The supplied UI's slash-command table contains 28 entries.
-- A source scan of `main.py` found 88 distinct command-dispatch names (not 86); 60 are absent from the supplied UI command table. Some may be represented by workspace controls or natural-language actions, but each requires explicit mapping and tests before parity can be claimed.
-- Historical build numbers and old validation snapshots elsewhere in this README are not current evidence; the exact artifact-associated workflow run is authoritative.
+- The supplied UI's shared slash-command table contains 40 entries.
+- A source scan of `main.py` found 88 distinct legacy command-dispatch names. The 40-entry shared router overlaps 38 of them; 50 legacy names remain outside the router. The router also contains two additional aliases (`/gpu` and `/time`). Some legacy functions may already be represented by workspace controls, but they need explicit mapping and tests before parity can be claimed.
+- A repository-wide text scan covered 371 text files across source, tests, docs and root configuration; no retired class-automation references remain. Study Mode and Study Focus Timer remain in scope. Historical build numbers elsewhere in this README are not current evidence; the exact artifact-associated workflow run is authoritative.
 
 ## Current development snapshot — 0.85.0-dev
 
