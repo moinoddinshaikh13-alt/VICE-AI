@@ -72,10 +72,26 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(result.kind, "chat")
         self.assertEqual(result.steps, ())
 
-    def test_planner_rejects_missing_required_top_level_fields(self):
-        client = FakeClient({"kind": "chat", "steps": []})
-        with self.assertRaisesRegex(ValueError, "omitted required"):
-            NaturalLanguageTaskPlanner(client).interpret("hello")
+    def test_planner_accepts_missing_optional_explanation(self):
+        result = NaturalLanguageTaskPlanner(FakeClient({"kind": "chat", "steps": []})).interpret("hello")
+        self.assertEqual(result.kind, "chat")
+        self.assertEqual(result.steps, ())
+        self.assertEqual(result.explanation, "")
+
+    def test_planner_retries_once_when_required_fields_are_missing(self):
+        class SequenceClient:
+            def __init__(self):
+                self.responses = [{"kind": "chat"}, {"kind": "chat", "steps": []}]
+                self.calls = []
+            def chat_json(self, messages, system):
+                self.calls.append((messages, system))
+                return self.responses.pop(0)
+        client = SequenceClient()
+        result = NaturalLanguageTaskPlanner(client).interpret("hello")
+        self.assertEqual(result.kind, "chat")
+        self.assertEqual(result.steps, ())
+        self.assertEqual(len(client.calls), 2)
+        self.assertIn("Retry once", client.calls[1][0][-1]["content"])
 
     def test_planner_rejects_non_object_model_response(self):
         client = FakeClient(["chat", []])
