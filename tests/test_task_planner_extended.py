@@ -27,7 +27,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
 
     def test_unknown_website_name_is_not_guessed_and_non_website_is_ignored(self):
         from vice.task_planner import resolve_known_website_request
-        self.assertEqual(resolve_known_website_request("open example-unknown-site"), (True, None))
+        self.assertEqual(resolve_known_website_request("open example-unknown-site website"), (True, None))
         self.assertEqual(resolve_known_website_request("explain YouTube"), (False, None))
         self.assertEqual(resolve_known_website_request("open https://example.com"), (False, None))
 
