@@ -5,6 +5,7 @@ from uuid import uuid4
 from pathlib import Path
 import json
 from . import database
+from .cancellation import EmergencyStopCoordinator
 
 READABLE_EXTENSIONS = {
     ".txt", ".md", ".csv", ".json", ".log", ".py", ".html", ".htm",
@@ -21,6 +22,7 @@ class ActionProposal:
     parameters: tuple
     fingerprint: str
     expires_at: float
+    generation: int = 0
 
 def _fingerprint(operation, target, parameters):
     canonical = json.dumps(
@@ -49,12 +51,16 @@ def _resolve_allowed(path_text, roots, must_exist=True):
 
 class PolicyBroker:
     """In-process policy gate. Approvals are one-use, short-lived and action-bound."""
-    def __init__(self, approval_ttl_seconds=60):
+    def __init__(self, approval_ttl_seconds=60, *, coordinator=None):
         if approval_ttl_seconds <= 0:
             raise ValueError("Approval lifetime must be positive.")
-        self.emergency_stopped = False
+        self.coordinator = coordinator or EmergencyStopCoordinator()
         self.approval_ttl_seconds = approval_ttl_seconds
         self._pending = {}
+
+    @property
+    def emergency_stopped(self):
+        return self.coordinator.stopped
 
     def _expire_pending(self, now=None):
         current = monotonic() if now is None else now
@@ -64,8 +70,8 @@ class PolicyBroker:
                 database.log_event(action_id, "expired", proposal.target)
 
     def _create(self, operation, target, parameters):
-        if self.emergency_stopped:
-            raise PermissionError("Emergency stop is active.")
+        snapshot = self.coordinator.snapshot()
+        self.coordinator.require_running(snapshot)
         now = monotonic()
         self._expire_pending(now)
         params = tuple(str(x) for x in parameters)
@@ -73,8 +79,10 @@ class PolicyBroker:
             action_id=str(uuid4()), operation=operation, target=str(target),
             parameters=params,
             fingerprint=_fingerprint(operation, str(target), params),
-            expires_at=now + self.approval_ttl_seconds
+            expires_at=now + self.approval_ttl_seconds,
+            generation=snapshot.generation,
         )
+        self.coordinator.require_running(snapshot)
         self._pending[proposal.action_id] = proposal
         database.log_event(proposal.action_id, "proposed", f"{operation}: {target}")
         return proposal
@@ -347,11 +355,13 @@ class PolicyBroker:
         return pending
 
     def approve(self, action_id, expected_fingerprint):
-        if self.emergency_stopped:
-            raise PermissionError("Emergency stop is active.")
+        self.coordinator.require_running()
         proposal = self._pending.pop(action_id, None)
         if proposal is None:
             raise PermissionError("Approval is missing, expired, or already used.")
+        if proposal.generation != self.coordinator.generation:
+            database.log_event(action_id, "cancelled_by_emergency_stop", proposal.target)
+            raise PermissionError("Approval was invalidated by VICE Emergency Stop. Propose the action again.")
         if monotonic() >= proposal.expires_at:
             database.log_event(action_id, "expired", proposal.target)
             raise PermissionError("Approval expired. Propose the action again.")
@@ -370,10 +380,10 @@ class PolicyBroker:
             database.log_event(action_id, "rejected", f"{proposal.operation}: {proposal.target}")
 
     def stop(self):
-        self.emergency_stopped = True
+        self.coordinator.stop()
         for action_id, proposal in list(self._pending.items()):
             database.log_event(action_id, "cancelled_by_emergency_stop", proposal.target)
         self._pending.clear()
 
     def resume(self):
-        self.emergency_stopped = False
+        self.coordinator.resume()
