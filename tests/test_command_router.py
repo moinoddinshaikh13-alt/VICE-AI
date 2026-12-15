@@ -41,6 +41,43 @@ class SlashCommandRouterTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(parse_slash_command(command)["kind"], "invalid")
 
+    def test_memory_commands_route_through_explicit_memory_intents(self):
+        cases = {
+            "/remember preference | I prefer dark mode": "remember I prefer dark mode as preference",
+            "/memories": "show my saved memories",
+            "/recall VICE UI": "what do you remember about VICE UI",
+            "/forget 12": "forget memory 12",
+            "/edit-memory 12 | Use concise responses | preference": "update memory #12 to Use concise responses as preference",
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(parse_slash_command(command)["request"], expected)
+
+    def test_memory_commands_validate_categories_and_ids(self):
+        for command in ("/remember unknown | value", "/forget all", "/edit-memory x | value", "/edit-memory 2 | value | invalid"):
+            with self.subTest(command=command):
+                result = parse_slash_command(command)
+                self.assertIn(result["kind"], {"invalid", "reply"})
+
+    def test_approved_desktop_command_aliases_use_shared_action_router(self):
+        cases = {
+            "/folder C:/safe/Reports": "create folder C:/safe/Reports",
+            "/rename C:/safe/old.txt | new.txt": "rename C:/safe/old.txt to new.txt",
+            "/recycle C:/safe/old.txt": "recycle C:/safe/old.txt",
+            "/type hello world": "type hello world",
+            "/hotkey ctrl+c": "press ctrl+c",
+            "/cancelrepeat 4": "cancel recurring reminder 4",
+            "/repeatreminders": "what are my reminders",
+        }
+        for command, expected in cases.items():
+            with self.subTest(command=command):
+                self.assertEqual(parse_slash_command(command)["request"], expected)
+
+    def test_desktop_command_aliases_reject_malformed_arguments(self):
+        for command in ("/folder", "/rename C:/safe/a.txt", "/recycle", "/type", "/hotkey", "/cancelrepeat x"):
+            with self.subTest(command=command):
+                self.assertEqual(parse_slash_command(command)["kind"], "invalid")
+
     def test_tile_command_is_explicitly_unavailable(self):
         result = parse_slash_command("/tile left")
         self.assertEqual(result["kind"], "reply")
