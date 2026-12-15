@@ -3565,21 +3565,22 @@ class ViceMainWindow(QMainWindow):
             self._active_stream_label = None
         else:
             self._add_bubble(self.voice_stream_lay, "assistant", reply, "VICE")
-        if chat_obj is not None:
-            if self._chat_still_exists(chat_obj):
-                try:
-                    append_chat_message(chat_obj["id"], "assistant", reply)
-                    chat_obj["messages"].append({"role": "assistant", "content": reply})
-                except Exception as exc:
-                    self.statusBar().showMessage(
-                        f"Could not save the voice response to its original chat: {type(exc).__name__}: {exc}",
-                        10000,
-                    )
-            else:
+        chat_available = chat_obj is None or self._chat_still_exists(chat_obj)
+        if chat_obj is not None and chat_available:
+            try:
+                append_chat_message(chat_obj["id"], "assistant", reply)
+                chat_obj["messages"].append({"role": "assistant", "content": reply})
+            except Exception as exc:
+                chat_available = False
                 self.statusBar().showMessage(
-                    "The original chat no longer exists; the voice response was not saved.",
-                    8000,
+                    f"Could not save the voice response to its original chat: {type(exc).__name__}: {exc}",
+                    10000,
                 )
+        elif chat_obj is not None:
+            self.statusBar().showMessage(
+                "The original chat no longer exists; the voice response was not saved.",
+                8000,
+            )
         if action_note == "Reminder saved":
             self.reminders = get_reminders()
             self._render_reminders()
@@ -3590,9 +3591,9 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
             self.tts.speak(reply, float(self.personalization_cfg.get("rate", 1.0)))
-        if str(action_note).startswith("APP_LAUNCH:"):
+        if chat_available and str(action_note).startswith("APP_LAUNCH:"):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
-        elif str(action_note).startswith("TASK_PLAN:"):
+        elif chat_available and str(action_note).startswith("TASK_PLAN:"):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
 
     def _on_voice_error(self, err: str):
@@ -3816,20 +3817,21 @@ class ViceMainWindow(QMainWindow):
     def _on_chat_reply(self, chat_obj: Dict, reply: str, action_note: str = ""):
         self._apply_voice_command_note(action_note)
         self._active_stream_label = None
-        if self._chat_still_exists(chat_obj):
-            try:
-                append_chat_message(chat_obj["id"], "assistant", reply)
-                chat_obj["messages"].append({"role": "assistant", "content": reply})
-            except Exception as exc:
-                self.statusBar().showMessage(
-                    f"Could not save the response to its original chat: {type(exc).__name__}: {exc}",
-                    10000,
-                )
-        else:
+        if not self._chat_still_exists(chat_obj):
             self.statusBar().showMessage(
-                "The original chat no longer exists; the response was not saved.",
+                "The original chat no longer exists; the response and its proposed actions were discarded.",
                 8000,
             )
+            return
+        try:
+            append_chat_message(chat_obj["id"], "assistant", reply)
+            chat_obj["messages"].append({"role": "assistant", "content": reply})
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Could not save the response to its original chat: {type(exc).__name__}: {exc}",
+                10000,
+            )
+            return
         if action_note == "Reminder saved":
             self.reminders = get_reminders()
             self._render_reminders()
