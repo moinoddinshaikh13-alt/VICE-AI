@@ -11,13 +11,12 @@ from .desktop_inspection import list_windows
 from .diagnostics import run_diagnostics, format_diagnostics
 from .apps import discover_applications
 
-_RULES = (
 _CLOCK_QUESTION = re.compile(
-    r"\\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
+    r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
     r"tell me the time|today'?s date|what date is it|what day is it|current date|date today|"
     r"what time|time kya hua hai|abhi kitne baje hain|abhi kya time hai|"
     r"aaj ka date kya hai|aaj ki tareekh kya hai|aaj kaun sa din hai|"
-    r"aaj ki date batao|abhi time batao)\\b",
+    r"aaj ki date batao|abhi time batao)\b",
     re.I,
 )
 
