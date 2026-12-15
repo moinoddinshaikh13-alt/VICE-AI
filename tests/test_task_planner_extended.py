@@ -300,6 +300,16 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "media-key allowlist"):
             NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("pause music")
 
+    def test_enter_key_is_an_allowed_single_key_task(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "desktop_hotkey", "target": "enter",
+                       "destination": "", "reason": "Press Enter"}],
+            "explanation": "Send Enter to the active window.",
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("press enter")
+        self.assertEqual(result.steps[0].target, "enter")
+
     def test_unsafe_keyboard_shortcut_is_rejected(self):
         payload = {
             "kind": "plan",
