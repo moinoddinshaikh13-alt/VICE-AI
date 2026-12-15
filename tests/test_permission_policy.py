@@ -138,5 +138,13 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(task_plan_requires_per_step_approval(operations))
 
 
+    def test_screenshot_and_ocr_always_require_specific_explicit_approval(self):
+        for operation in ("capture_screenshot", "ocr_image"):
+            with self.subTest(operation=operation):
+                self.assertIn(operation, CONFIRMATION_REQUIRED)
+                self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+                self.assertIn("image", confirmation_reason(operation).lower())
+
+
 if __name__ == "__main__":
     unittest.main()
