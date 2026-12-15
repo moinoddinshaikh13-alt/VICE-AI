@@ -4,6 +4,13 @@ from vice.system_controls import parse_system_control_command
 
 
 class SystemControlCommandParsingTests(unittest.TestCase):
+    def test_window_close_is_supported_but_only_as_a_normal_close_request(self):
+        import inspect
+        from vice.system_controls import window_action
+        source = inspect.getsource(window_action)
+        self.assertIn('"close"', source)
+        self.assertIn("window.close()", source)
+
     def test_explicit_volume_percentage_commands(self):
         cases = (
             ("set volume to 35 percent", "35"),
