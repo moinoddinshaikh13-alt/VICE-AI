@@ -38,6 +38,18 @@ _COMMANDS = {
     "screenshot": ("/screenshot <path>", "Capture a screenshot to an approved path."),
     "ocr": ("/ocr <image-path>", "Extract text from an approved image."),
     "tile": ("/tile ...", "Not available in the supplied interface yet."),
+    "remember": ("/remember <category> | <text>", "Save an explicitly requested local memory."),
+    "memories": ("/memories", "List explicitly saved local memories."),
+    "recall": ("/recall <keywords>", "Search explicitly saved local memories."),
+    "forget": ("/forget <memory-id>", "Delete one saved memory; clearing all requires the Memory workspace."),
+    "edit-memory": ("/edit-memory <id> | <new content> [| <category>]", "Edit one saved memory."),
+    "folder": ("/folder <path>", "Prepare an approval-gated folder creation."),
+    "rename": ("/rename <full path> | <new filename>", "Prepare an approval-gated file rename."),
+    "recycle": ("/recycle <full path>", "Move a file to the Windows Recycle Bin after approval."),
+    "type": ("/type <text>", "Prepare exact text entry into the focused window after approval."),
+    "hotkey": ("/hotkey <allowlisted shortcut>", "Prepare an allowlisted keyboard shortcut after approval."),
+    "repeatreminders": ("/repeatreminders", "List pending one-time and active recurring reminders."),
+    "cancelrepeat": ("/cancelrepeat <id>", "Cancel one recurring reminder."),
 }
 
 def parse_slash_command(request: str):
@@ -59,7 +71,7 @@ def parse_slash_command(request: str):
         return {"kind": "reply", "reply": "\n".join(lines), "note": "Command help"}
     if name == "tile":
         return {"kind": "reply", "reply": "Window tiling is not available in the supplied interface yet.", "note": "Command unavailable"}
-    if name in {"apps", "windows", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time"}:
+    if name in {"apps", "windows", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time", "repeatreminders", "memories"}:
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = {
@@ -74,6 +86,8 @@ def parse_slash_command(request: str):
             "processes": "show running processes",
             "gpu": "show GPU usage and VRAM status",
             "time": "what time is it",
+            "repeatreminders": "what are my reminders",
+            "memories": "show my saved memories",
         }[name]
         return {"kind": "rewrite", "request": natural}
     if not argument:
@@ -97,6 +111,29 @@ def parse_slash_command(request: str):
         natural = f"read public webpage {argument}"
     elif name == "remind":
         natural = f"remind me {argument}"
+    elif name == "remember":
+        parts = [part.strip() for part in argument.split("|", 1)]
+        if len(parts) != 2 or parts[0].casefold() not in {"note", "preference", "project", "goal"} or not parts[1]:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        natural = f"remember {parts[1]} as {parts[0].casefold()}"
+    elif name == "recall":
+        natural = f"what do you remember about {argument}"
+    elif name == "forget":
+        if not re.fullmatch(r"#?\\d+", argument):
+            return {"kind": "reply", "reply": "Use /forget <memory-id> for one memory. Clearing all saved memories is available only through the Memory workspace with its explicit confirmation; nothing was deleted.", "note": "Memory clear requires workspace"}
+        natural = f"forget memory {argument.lstrip('#')}"
+    elif name == "edit-memory":
+        parts = [part.strip() for part in argument.split("|")]
+        if len(parts) not in {2, 3} or not re.fullmatch(r"#?\\d+", parts[0]) or not parts[1]:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        category = parts[2].casefold() if len(parts) == 3 else ""
+        if category and category not in {"note", "preference", "project", "goal"}:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        natural = f"update memory #{parts[0].lstrip('#')} to {parts[1]}" + (f" as {category}" if category else "")
+    elif name == "cancelrepeat":
+        if not re.fullmatch(r"#?\\d+", argument):
+            return {"kind": "invalid", "name": name, "argument": argument}
+        natural = f"cancel recurring reminder {argument.lstrip('#')}"
     elif name == "cancelreminder":
         if not re.fullmatch(r"#?\d+", argument):
             return {"kind": "invalid", "name": name, "argument": argument}
@@ -105,6 +142,19 @@ def parse_slash_command(request: str):
         natural = f"set volume to {argument}"
     elif name == "brightness":
         natural = f"set brightness to {argument}"
+    elif name == "folder":
+        natural = f"create folder {argument}"
+    elif name == "rename":
+        parts = [part.strip().strip('"') for part in argument.split("|", 1)]
+        if len(parts) != 2 or not all(parts):
+            return {"kind": "invalid", "name": name, "argument": argument}
+        natural = f"rename {parts[0]} to {parts[1]}"
+    elif name == "recycle":
+        natural = f"recycle {argument}"
+    elif name == "type":
+        natural = f"type {argument}"
+    elif name == "hotkey":
+        natural = f"press {argument}"
     elif name == "windowaction":
         parts = argument.split(None, 1)
         if len(parts) != 2:
