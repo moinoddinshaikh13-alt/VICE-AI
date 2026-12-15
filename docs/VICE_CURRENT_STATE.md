@@ -4,15 +4,16 @@
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Latest validated HEAD: `48a8af66bdac9f9fa42f87df8f003801515dba2c`
+- Latest validated HEAD: `7bc48a91f1fac7c0656128971225456c90c1d41b`
 - Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge)
-- CI [run #754](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49609658465): successful on the exact HEAD above.
-- Windows Python 3.12 / PySide6 contract job: passed; 400 targeted tests passed; 1,127 full regression tests passed, with 8 skipped because optional `sqlcipher3` was not installed.
-- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49609658465/artifacts/16914016671), 939,636 bytes; SHA-256 `9f0fa6f196c184c790faf22992a6aeded8aacb5b2e094a50d5d953fea105a987`.
+- CI [run #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081): successful on the exact HEAD above.
+- Windows Python 3.12 / PySide6 contract job: passed; 405 targeted tests passed; 1,143 full regression tests passed, with 8 skipped.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081/artifacts/16918075734), 947,620 bytes; SHA-256 `82b4fbc66c7e3af027818d1f5ce59acf77814fef5143c55e9b70e0d4a9e3d4d8`.
 - Release manifest: 352 declared files and 352 file entries at this validated commit.
-- Study Mode and Study Focus Timer are retained.
-- Command parity audit: 40 current shared-router entries versus 88 distinct legacy command-dispatch names in `main.py`; 38 names overlap, 50 legacy names remain outside the router, and `/gpu` plus `/time` are additional shared aliases. Some legacy functionality may be represented by workspace controls, but it still needs explicit mapping and regression coverage.
-- Not complete: full P1–P58 acceptance audit, command/workspace parity, stale historical documentation cleanup, and real Windows 11 / physical-device acceptance.
+- Study Mode and Study Focus Timer are retained; GFG/class-automation references were removed from the repository text scan.
+- Command parity audit: 49 shared-router entries versus 88 legacy names; 47 overlap and 41 legacy names remain outside the router. `/gpu` and `/time` are additional shared aliases.
+- Recent fixes: workflow/task commands, recurring reminders, summary toggle/context integration, disabled media placeholders, Xbox/Game Pass discovery, and multi-argument packaged-game launch through PolicyBroker.
+- Not complete: full P1–P58 acceptance audit, the remaining 41 legacy command mappings, historical documentation cleanup, and real Windows 11 / physical-device acceptance.
 - CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
 
 ## Historical checkpoints (superseded)
