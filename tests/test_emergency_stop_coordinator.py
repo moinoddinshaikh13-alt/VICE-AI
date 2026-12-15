@@ -38,3 +38,11 @@ class EmergencyStopCoordinatorTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             coordinator.require_running(snapshot)
         coordinator.require_running(coordinator.snapshot())
+
+    def test_browser_automation_observes_shared_stop_event(self):
+        coordinator = EmergencyStopCoordinator()
+        browser = BrowserAutomation(cancellation_event=coordinator.snapshot().event)
+        coordinator.stop()
+        with self.assertRaises(BrowserAutomationError):
+            browser._check_cancelled()
+
