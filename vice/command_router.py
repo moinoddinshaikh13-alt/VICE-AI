@@ -38,6 +38,8 @@ _COMMANDS = {
     "system": ("/system", "Show PC system information."),
     "inspectbackup": ("/inspectbackup <file>", "Inspect a local VICE ZIP backup by filename."),
     "inspectsecurebackup": ("/inspectsecurebackup <file>", "Inspect a local encrypted VICE backup by filename."),
+    "privacy": ("/privacy", "Summarize VICE-managed local storage without revealing paths."),
+    "notifications": ("/notifications", "Show the Windows notification opt-in setting."),
     "security": ("/security", "Show a read-only local security status report."),
     "audit": ("/audit", "Show a read-only local security status report."),
     "diagnostics": ("/diagnostics", "Run local VICE diagnostics."),
