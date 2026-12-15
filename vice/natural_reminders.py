@@ -47,23 +47,23 @@ def parse_natural_reminder(request: str) -> dict | None:
 
 
 _TIMER_REQUEST = re.compile(
-    r"^\\s*(?:hey\\s+vice[, :]\\s*)?(?:please\\s+)?"
-    r"(?:set|start|create)\\s+(?:a\\s+)?timer\\s+(?:for|in)\\s+"
-    r"(?P<amount>\\d{1,5})\\s+(?P<unit>minutes?|mins?|hours?|hrs?)"
-    r"(?:\\s+to\\s+(?P<label>.+?))?\\s*[.!?]*\\s*$",
+    r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?"
+    r"(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for|in)\s+"
+    r"(?P<amount>\d{1,5})\s+(?P<unit>minutes?|mins?|hours?|hrs?)"
+    r"(?:\s+to\s+(?P<label>.+?))?\s*[.!?]*\s*$",
     re.I,
 )
 _ALARM_REQUEST = re.compile(
-    r"^\\s*(?:hey\\s+vice[, :]\\s*)?(?:please\\s+)?"
-    r"(?:set|create|start)\\s+(?:an\\s+)?alarm\\s+(?:for\\s+|at\\s+)"
-    r"(?:(?P<day>today|tomorrow)\\s+at\\s+)?"
-    r"(?P<clock>\\d{1,2}(?::\\d{2})?\\s*(?:am|pm))"
-    r"(?:\\s+to\\s+(?P<label>.+?))?\\s*[.!?]*\\s*$",
+    r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?"
+    r"(?:set|create|start)\s+(?:an\s+)?alarm\s+(?:for\s+|at\s+)"
+    r"(?:(?P<day>today|tomorrow)\s+at\s+)?"
+    r"(?P<clock>\d{1,2}(?::\d{2})?\s*(?:am|pm))"
+    r"(?:\s+to\s+(?P<label>.+?))?\s*[.!?]*\s*$",
     re.I,
 )
 _TIMER_ALARM_PREFIX = re.compile(
-    r"^\\s*(?:hey\\s+vice[, :]\\s*)?(?:please\\s+)?"
-    r"(?:set|start|create)\\s+(?:a|an)?\\s*(?:timer|alarm)\\b",
+    r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?"
+    r"(?:set|start|create)\s+(?:a|an)?\s*(?:timer|alarm)\b",
     re.I,
 )
 
