@@ -633,7 +633,7 @@ A problem is complete only when all applicable evidence exists:
 - **P30:** strengthened volume and brightness postconditions. The requested value must match the device read-back within one percentage point; mismatch or unavailable read-back is not reported as success. Media-key responses explicitly state that playback state is not independently verifiable.
 - **Regression coverage:** updated `tests/test_local_intents.py`, `tests/test_natural_reminders.py`, `tests/test_supplied_ui_conversation_routing.py` and `tests/test_system_control_postconditions.py`.
 - **Key commits:** P28 routing `9340f05e`, P28 weather regex `c121364f`/`f902ecf4`/`fb2c3abf`; P29 parser `25a37fa2`, regex correction `7e612512`, backend routing `6eaad796`; P30 read-back `3095c353`; routing/system-control tests `f9a707ab`/`997ca1e3`.
-- **Validation:** push workflow run #479 for commit `42da62e9` was cancelled before any job started (GitHub returned no jobs/steps); this is not a passing or failing test result. Added an alarm-routing regression in commit `6f94e68a`; GitHub has not returned a run for that commit yet. P25–P30 remain [~] pending full regression and Windows acceptance.
+- **Validation:** push workflow runs #479 (`42da62e9`) and #483 (`6f94e68a`) were both cancelled before any job started (GitHub returned no jobs/steps); neither is a passing or failing test result. P25–P30 remain [~] pending full regression and Windows acceptance. The workflow exposes manual dispatch, but no workflow-dispatch action is available in the connected repository controls.
 - **Scope:** no weather provider or new external network access was introduced; existing reminder storage/scheduler is reused; the approved VICE v10 UI and PolicyBroker approval boundary are preserved.
 
 
