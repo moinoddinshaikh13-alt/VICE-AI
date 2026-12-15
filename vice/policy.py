@@ -64,8 +64,12 @@ class PolicyBroker:
 
     def _expire_pending(self, now=None):
         current = monotonic() if now is None else now
+        generation = self.coordinator.generation
         for action_id, proposal in tuple(self._pending.items()):
-            if current >= proposal.expires_at:
+            if proposal.generation != generation:
+                self._pending.pop(action_id, None)
+                database.log_event(action_id, "cancelled_by_emergency_stop", proposal.target)
+            elif current >= proposal.expires_at:
                 self._pending.pop(action_id, None)
                 database.log_event(action_id, "expired", proposal.target)
 
