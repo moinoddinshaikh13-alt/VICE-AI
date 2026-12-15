@@ -626,7 +626,8 @@ class ViceV10Window(ViceWindow):
         response_row.addWidget(QLabel("RESPONSE STYLE"))
         self.response_style_box = QComboBox()
         self.response_style_box.addItems(["Natural", "Concise", "Detailed", "Friendly", "Professional"])
-        self.response_style_box.setCurrentText(str(self.config.get("response_style", "natural")).title())
+        preferences = self.config.get("vice_ui_personalization", {}) or {}
+        self.response_style_box.setCurrentText(str(preferences.get("style", "natural")).title())
         response_row.addWidget(self.response_style_box, 1)
         layout.addLayout(response_row)
         voice_row = QHBoxLayout()
@@ -661,7 +662,7 @@ class ViceV10Window(ViceWindow):
             lambda value: self.personal_voice_volume_label.setText(str(value) + "%")
         )
         self.auto_speak_responses = QCheckBox("Speak VICE responses aloud in the Voice workspace")
-        self.auto_speak_responses.setChecked(bool(self.config.get("auto_speak_responses", True)))
+        self.auto_speak_responses.setChecked(bool(preferences.get("auto_speak", True)))
         layout.addWidget(self.auto_speak_responses)
         layout.addWidget(QLabel("CUSTOM INSTRUCTIONS"))
         self.custom_instructions_edit = QTextEdit()
@@ -669,7 +670,7 @@ class ViceV10Window(ViceWindow):
             "Tell VICE how you want it to respond. These instructions are added to your local chat system prompt."
         )
         self.custom_instructions_edit.setMaximumHeight(130)
-        self.custom_instructions_edit.setPlainText(str(self.config.get("custom_instructions", "")))
+        self.custom_instructions_edit.setPlainText(str(preferences.get("instructions", "")))
         layout.addWidget(self.custom_instructions_edit)
         self.personalization_status = QLabel("Changes are saved only when you press Save preferences.")
         self.personalization_status.setObjectName("V10Muted")
@@ -682,13 +683,17 @@ class ViceV10Window(ViceWindow):
         return page
 
     def _save_v10_personalization(self):
+        preferences = dict(self.config.get("vice_ui_personalization", {}) or {})
+        preferences.update({
+            "style": self.response_style_box.currentText().lower(),
+            "auto_speak": self.auto_speak_responses.isChecked(),
+            "instructions": self.custom_instructions_edit.toPlainText().strip(),
+        })
         updates = {
-            "response_style": self.response_style_box.currentText().lower(),
+            "vice_ui_personalization": preferences,
             "voice_style": self.personal_voice_style.currentText(),
             "voice_rate": self.personal_voice_rate.value(),
             "voice_volume": self.personal_voice_volume.value() / 100.0,
-            "auto_speak_responses": self.auto_speak_responses.isChecked(),
-            "custom_instructions": self.custom_instructions_edit.toPlainText().strip(),
         }
         try:
             self.config.update(save_config_updates(updates))
