@@ -333,9 +333,10 @@ class StreamingChatTests(unittest.TestCase):
             "system_prompt": "Old prompt: tell users VICE cannot access files.",
             "vice_ui_personalization": {"instructions": "Keep answers concise."},
         }
-        prompt = manager._system_prompt(
-            runtime_facts="RUNTIME CAPABILITY FACTS: bounded file search is supported."
-        )
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=manager.config):
+            prompt = manager._system_prompt(
+                runtime_facts="RUNTIME CAPABILITY FACTS: bounded file search is supported."
+            )
         self.assertIn("Old prompt: tell users VICE cannot access files.", prompt)
         self.assertIn("Distinguish a supported capability", prompt)
         self.assertIn("never say VICE lacks a capability", prompt)
