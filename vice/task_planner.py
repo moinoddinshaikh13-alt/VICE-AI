@@ -405,6 +405,28 @@ def resolve_action_reference(request, context=None, action_state=None):
     }.get(action, action)
 
     state = action_state if isinstance(action_state, dict) else {}
+    pending = state.get("pending_question")
+    if isinstance(pending, dict) and pending.get("kind") == "action_reference":
+        original = str(pending.get("request") or "").strip()
+        pending_match = re.fullmatch(
+            r"(?:please\\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\\s+to|bring\\s+up|rename|copy|move|read|summarize|summarise|recycle)"
+            r"\\s+(?:it|that|this|wo|ye|isko|usko)(?:\\s+again)?[.!? ]*",
+            original, re.I,
+        )
+        answer = text.strip().strip("\\"' ")
+        if (pending_match and answer and len(answer) <= 180
+                and not any(ord(char) < 32 for char in answer)
+                and answer.casefold() not in {"cancel", "stop", "never mind", "no", "yes"}
+                and not looks_like_action_request(answer)):
+            pending_action = pending_match.group(1).casefold()
+            pending_action = {
+                "quit": "close", "minimise": "minimize", "maximise": "maximize",
+                "focus": "activate", "show": "activate", "switch to": "activate",
+                "bring up": "activate", "hide": "minimize",
+                "launch": "open", "start": "open", "summarise": "summarize",
+            }.get(pending_action, pending_action)
+            return f"{pending_action} {answer}", True
+
     last_app = state.get("last_app")
     last_file = state.get("last_file")
     search_results = state.get("last_search_results")
