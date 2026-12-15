@@ -4293,7 +4293,6 @@ class ViceMainWindow(QMainWindow):
         self.reminders = get_reminders()
         self.recurring_reminders = get_recurring_reminders()
         self._render_reminders()
-        self._render_recurring_reminders()
 
     def _render_recurring_reminders(self):
         self.recurring_rem_list.clear()
