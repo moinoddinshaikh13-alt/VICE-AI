@@ -52,7 +52,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertTrue(broker.stopped)
         self.assertTrue(broker._cancel_event.is_set())
         save.assert_not_called()
-        self.assertTrue(message)
+        self.assertIsNone(message)
         broker.resume()
         self.assertFalse(broker._cancel_event.is_set())
 
