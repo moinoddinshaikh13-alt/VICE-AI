@@ -56,7 +56,7 @@ The supplied workspace is now the launched PySide6 application window. `launch_v
 | Right rail / Diagnostics | Model, vitals, network, wake-word and emergency-stop status are connected to local services. Unconnected media buttons are disabled and labelled; `/volume` remains available. | Some hardware sampling and diagnostics still need worker-thread and physical-device acceptance. |
 | Games / Work split-screen | Game discovery includes Steam, Epic manifests, EA app and Xbox/Game Pass `XboxGames` manifests. Xbox titles use a contained executable or an exact registered AppsFolder AUMID; multi-argument launch commands are preserved through PolicyBroker. | Real Windows game-install/launch acceptance remains pending. Work split-screen remains disabled and labelled unavailable. |
 
-The ZIP demo modules are not independent production authorities. Any remaining placeholder must stay visibly labelled or disabled; do not describe it as functional merely because its UI control exists. The current shared slash-command table has 49 entries; 41 legacy dispatch names remain unmapped and must not be reported as parity-complete.
+The ZIP demo modules are not independent production authorities. Any remaining placeholder must stay visibly labelled or disabled; do not describe it as functional merely because its UI control exists. The current shared slash-command table has 61 entries; 30 legacy dispatch names remain unmapped and must not be reported as parity-complete.
 
 ## Existing VICE backend capability-parity audit
 
