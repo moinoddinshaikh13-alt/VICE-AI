@@ -6,6 +6,18 @@ from vice.local_intents import resolve_local_query, resolve_unavailable_live_fac
 
 
 class LocalIntentTests(unittest.TestCase):
+    def test_routes_wifi_connection_status_to_verified_network_report(self):
+        with patch("vice.local_intents.network_report", return_value="NETWORK") as report:
+            for question in (
+                "Is my Wi-Fi connected?",
+                "Check WiFi status",
+                "Is my wifi on?",
+                "Show Wi-Fi connection status",
+            ):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "NETWORK")
+            self.assertEqual(report.call_count, 4)
+
     def test_routes_local_date_and_time_questions(self):
         for question in (
             "What time is it?",
