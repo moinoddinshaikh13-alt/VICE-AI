@@ -12,11 +12,17 @@ from .diagnostics import run_diagnostics, format_diagnostics
 from .apps import discover_applications
 
 _RULES = (
-    ("clock", re.compile(
-        r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
-        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\b",
-        re.I,
-    )),
+_CLOCK_QUESTION = re.compile(
+    r"\\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
+    r"tell me the time|today'?s date|what date is it|what day is it|current date|date today|"
+    r"what time|time kya hua hai|abhi kitne baje hain|abhi kya time hai|"
+    r"aaj ka date kya hai|aaj ki tareekh kya hai|aaj kaun sa din hai|"
+    r"aaj ki date batao|abhi time batao)\\b",
+    re.I,
+)
+
+_RULES = (
+    ("clock", _CLOCK_QUESTION),
     ("battery", re.compile(
         r"\b(?:battery|power)\b.*\b(?:status|level|remaining|left|charge|charging|percentage|percent)\b"
         r"|\bhow much battery\b|\bbattery status\b|\bcheck battery\b"
@@ -63,12 +69,7 @@ def resolve_local_query(request: str) -> str | None:
     text = str(request).strip()
     if not text or len(text) > 500:
         return None
-    clock_question = re.search(
-        r"\b(?:what time is it|what(?:'s| is) the time|current time|time now|"
-        r"tell me the time|today'?s date|what date is it|what day is it|current date|date today)\b",
-        text,
-        re.I,
-    )
+    clock_question = _CLOCK_QUESTION.search(text)
     if clock_question:
         now = datetime.now().astimezone()
         return (
