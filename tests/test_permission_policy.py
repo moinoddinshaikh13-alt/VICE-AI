@@ -16,9 +16,10 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(requires_confirmation(operation))
 
     def test_state_changing_and_external_actions_always_require_confirmation(self):
-        for operation in CONFIRMATION_REQUIRED:
+        for operation in CONFIRMATION_REQUIRED - {"window_action"}:
             with self.subTest(operation=operation):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+        self.assertTrue(requires_confirmation("window_action", explicitly_requested=False))
 
     def test_unknown_actions_default_to_confirmation(self):
         for operation in ("send_email", "make_payment", "browser_allow_domain",
@@ -108,19 +109,24 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
 
 
-    def test_window_actions_always_require_exact_target_confirmation(self):
+    def test_explicit_named_window_actions_skip_second_dialog_per_clause(self):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (
-            ("minimize Chrome", "Chrome"),
-            ("maximize the browser window", "browser window"),
-            ("how do I minimize Chrome?", "Chrome"),
-            ("minimize Chrome and Calculator", "Chrome"),
+            ("minimize Chrome", "Chrome", False),
+            ("close Untitled - Notepad", "Untitled - Notepad", False),
+            ("Notepad band karo", "Untitled - Notepad", False),
+            ("maximize Chrome", "Chrome", False),
+            ("how do I minimize Chrome?", "Chrome", True),
+            ("don't minimize Chrome", "Chrome", True),
+            ("minimize Chrome then explain Calculator", "Chrome", False),
+            ("minimize Chrome then explain Calculator", "Calculator", True),
         )
-        for request, target in cases:
+        for request, target, expected_confirmation in cases:
             with self.subTest(request=request, target=target):
-                self.assertTrue(requires_confirmation_for_request(
-                    request, "window_action", target
-                ))
+                self.assertEqual(
+                    requires_confirmation_for_request(request, "window_action", target),
+                    expected_confirmation,
+                )
 
     def test_task_plan_confirmation_groups_only_read_only_low_risk_steps(self):
         from vice.permission_policy import task_plan_requires_per_step_approval
