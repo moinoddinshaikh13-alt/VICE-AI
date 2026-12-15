@@ -153,7 +153,7 @@ def confirmation_reason(operation: str) -> str:
                        "This action needs an additional safety check.")
 
 
-# Read-only, low-impact steps can be approved together as one coherent plan.
+# Low-impact, non-mutating steps can be approved together as one coherent plan.
 # Any mutation, desktop input, external submission, or unknown operation stays
 # on the per-step confirmation path.
 LOW_RISK_PLAN_OPERATIONS = frozenset({
