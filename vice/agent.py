@@ -218,6 +218,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Window-control proposal is invalid.")
         _check_cancelled(cancel_event)
         result = window_action(proposal.parameters[0], proposal.parameters[1])
+        _check_cancelled(cancel_event)
         database.log_event(proposal.action_id, "executed", result)
         return result
 
