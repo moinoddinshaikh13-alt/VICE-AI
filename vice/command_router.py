@@ -119,19 +119,19 @@ def parse_slash_command(request: str):
     elif name == "recall":
         natural = f"what do you remember about {argument}"
     elif name == "forget":
-        if not re.fullmatch(r"#?\\d+", argument):
+        if not re.fullmatch(r"#?\d+", argument):
             return {"kind": "reply", "reply": "Use /forget <memory-id> for one memory. Clearing all saved memories is available only through the Memory workspace with its explicit confirmation; nothing was deleted.", "note": "Memory clear requires workspace"}
         natural = f"forget memory {argument.lstrip('#')}"
     elif name == "editmemory":
         parts = [part.strip() for part in argument.split("|")]
-        if len(parts) not in {2, 3} or not re.fullmatch(r"#?\\d+", parts[0]) or not parts[1]:
+        if len(parts) not in {2, 3} or not re.fullmatch(r"#?\d+", parts[0]) or not parts[1]:
             return {"kind": "invalid", "name": name, "argument": argument}
         category = parts[2].casefold() if len(parts) == 3 else ""
         if category and category not in {"note", "preference", "project", "goal"}:
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = f"update memory #{parts[0].lstrip('#')} to {parts[1]}" + (f" as {category}" if category else "")
     elif name == "cancelrepeat":
-        if not re.fullmatch(r"#?\\d+", argument):
+        if not re.fullmatch(r"#?\d+", argument):
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = f"cancel recurring reminder {argument.lstrip('#')}"
     elif name == "cancelreminder":
