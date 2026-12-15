@@ -12,11 +12,8 @@ class RuntimeCapabilityFactsTests(unittest.TestCase):
             actions_paused=False,
             browser_status="running",
             document_status="stopped",
-            gfg_status="running",
             reminders_status="available (local SQLite)",
             notifications_enabled=True,
-            gfg_auto_join_enabled=False,
-            gfg_audio_enabled=False,
             now=now,
         )
         self.assertIn("2026-12-15T10:30:00+05:30", facts)
@@ -29,31 +26,25 @@ class RuntimeCapabilityFactsTests(unittest.TestCase):
         self.assertIn("Connectors and Android companion: deferred", facts)
         self.assertIn("never authorization", facts)
 
-    def test_emergency_stop_and_privacy_flags_are_explicit(self):
+    def test_emergency_stop_and_service_states_are_explicit(self):
         facts = build_runtime_capability_facts(
             model="local-model",
             actions_paused=True,
             browser_status="stopped",
             document_status="stopped",
-            gfg_status="stopped",
             reminders_status="unavailable",
             notifications_enabled=False,
-            gfg_auto_join_enabled=True,
-            gfg_audio_enabled=True,
             now=datetime.now().astimezone(),
         )
         self.assertIn("paused by Emergency Stop", facts)
-        self.assertIn("GFG unattended attendance consent: enabled", facts)
-        self.assertIn("enabled only under both provider permission and user opt-in", facts)
-        self.assertIn("camera, microphone and screen capture remain blocked", facts)
+        self.assertIn("Windows notifications disabled", facts)
 
     def test_rejects_naive_clock_values(self):
         with self.assertRaisesRegex(ValueError, "timezone-aware"):
             build_runtime_capability_facts(
                 model="m", actions_paused=False, browser_status="unknown",
-                document_status="unknown", gfg_status="unknown",
-                reminders_status="unknown", notifications_enabled=False,
-                gfg_auto_join_enabled=False, gfg_audio_enabled=False,
+                document_status="unknown", reminders_status="unknown",
+                notifications_enabled=False,
                 now=datetime(2026, 12, 15, 10, 30),
             )
 
