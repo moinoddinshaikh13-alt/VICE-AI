@@ -22,7 +22,9 @@ def build_runtime_capability_facts(
     moment = now or datetime.now().astimezone()
     if moment.tzinfo is None or moment.utcoffset() is None:
         raise ValueError("Runtime clock snapshot must be timezone-aware.")
-    local_time = moment.astimezone()
+    # Preserve an explicitly supplied aware clock (useful for deterministic tests);
+    # the live path already creates its snapshot in the machine's local timezone.
+    local_time = moment if now is not None else moment.astimezone()
     timezone_name = local_time.tzname() or "local timezone"
     offset = local_time.strftime("%z")
     if len(offset) == 5:
