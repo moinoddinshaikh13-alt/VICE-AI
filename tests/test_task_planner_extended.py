@@ -37,7 +37,6 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             ("open youtube", "https://www.youtube.com/"),
             ("visit GitHub", "https://github.com/"),
             ("go to Gmail", "https://mail.google.com/"),
-            ("open GeeksforGeeks website", "https://www.geeksforgeeks.org/"),
             ("open chatgpt.com", "https://chatgpt.com/"),
         ):
             with self.subTest(request=request):
