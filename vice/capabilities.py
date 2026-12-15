@@ -17,11 +17,11 @@ _CAPABILITY_QUESTION = re.compile(
     r"tum kya kar sakte ho|aap kya kar sakte ho|kya kya kar sakte ho|"
     r"mere (?:files|computer|desktop) access kar sakte ho|"
     r"mic use kar rahe ho|microphone use kar rahe ho|sun rahe ho|"
-    r"(?:can|could|do|does|are|is)\\s+(?:you|vice)\\b.{0,100}\\b"
-    r"(?:able\\s+to|open|launch|close|files?|folders?|microphone|mic|listen|listening|"
+    r"(?:can|could|do|does|are|is)\s+(?:you|vice)\b.{0,100}\b"
+    r"(?:able\s+to|open|launch|close|files?|folders?|microphone|mic|listen|listening|"
     r"remind(?:ers?)?|screen|internet|camera|volume|brightness|windows?|apps?|applications?)|"
-    r"(?:kya\\s+tum|tum)\\b.{0,100}\\b(?:kar\\s+sakte|kar\\s+sakti|use\\s+kar|"
-    r"open\\s+kar|chala\\s+sakte))\\b",
+    r"(?:kya\s+tum|tum)\b.{0,100}\b(?:kar\s+sakte|kar\s+sakti|use\s+kar|"
+    r"open\s+kar|chala\s+sakte))\b",
     re.I,
 )
 
