@@ -647,3 +647,14 @@ A problem is complete only when all applicable evidence exists:
 - Re-triggering the existing `VICE v10 UI validation` workflow by updating this tracked checklist on `vice-v1-latest-ui-upload`. The workflow's push path filter explicitly includes this checklist.
 - Source HEAD before this trigger: `1b673bf39f9b0dd660f529c2b4017594e9a99a69`. The P25–P30 source and regression-test changes remain pending validation; do not mark them complete until a run on the resulting commit passes.
 - `main` remains untouched; no merge, rebase or force-push performed.
+
+
+### CI #486 failure analysis and correction — 15 December 2026
+
+- **Run:** [#486](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49487117485), commit `feb77ed85abcf24f50790c2ca9d0b7cbe5ced6d3`.
+- Dependency installation, Python compile and supplied workspace import smoke passed. The targeted suite ran 399 tests and failed 3 assertions; full regression and packaging were correctly skipped.
+- **Failure 1–2:** `tests/test_runtime_context.py` checked for the literal characters `\\n` despite the contract and test name requiring actual newline separators. Corrected both assertions to check real line breaks and reject escaped newline text.
+- **Failure 3:** `resolve_local_query` converted an already timezone-aware clock value through the runner's local timezone. It now preserves an aware supplied value and only applies `astimezone()` to a naive machine-local `datetime.now()` result.
+- **Correction commits:** clock handling `3e741ec9`; runtime-context assertion correction `7dc95019`.
+- **Validation:** corrections are committed; a fresh Windows workflow run is required before P25–P30 or the related clock/runtime items can be marked CI-verified. Target-device acceptance remains separate.
+- `main` remains untouched; no merge, rebase or force-push performed.
