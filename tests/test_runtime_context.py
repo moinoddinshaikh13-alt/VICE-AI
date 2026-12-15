@@ -71,7 +71,14 @@ class RuntimeCapabilityFactsTests(unittest.TestCase):
         self.assertIn("must not be claimed as available", facts)
         self.assertIn("\\n- Operating system:", facts)
         self.assertNotIn("\\\\n", facts)
-        self.assertRegex(facts, r"Local date/time: .*\\+05:30") if "+05:30" in facts else None
+
+    def test_fallback_runtime_snapshot_uses_offset_aware_local_clock_and_real_lines(self):
+        from vice.runtime_context import build_fallback_chat_runtime_facts
+        fixed = datetime(2026, 12, 15, 11, 45, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        facts = build_fallback_chat_runtime_facts({}, model="qwen3:4b", now=fixed)
+        self.assertIn("2026-12-15T11:45:00+05:30", facts)
+        self.assertIn("\\n- Operating system:", facts)
+        self.assertNotIn("\\\\n", facts)
 
     def test_fallback_runtime_snapshot_rejects_naive_test_clock(self):
         from datetime import datetime
