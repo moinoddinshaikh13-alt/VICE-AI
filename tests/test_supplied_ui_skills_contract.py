@@ -12,8 +12,8 @@ class SuppliedUISkillsIntegrationContractTests(unittest.TestCase):
         source = self.read("vice/supplied_ui/main_window.py")
         self.assertIn("self._build_browser_workspace()", source)
         self.assertIn("self._build_document_workspace()", source)
-        self.assertIn("self.browser_worker = BrowserTaskWorker(self)", source)
-        self.assertIn("self.document_worker = DocumentTaskWorker(self)", source)
+        self.assertIn("self.browser_worker = BrowserTaskWorker(self, coordinator=self._emergency_stop_coordinator)", source)
+        self.assertIn("self.document_worker = DocumentTaskWorker(self, coordinator=self._emergency_stop_coordinator)", source)
         self.assertNotIn("Structured report export pipeline · For future use", source)
         self.assertNotIn("Headless page inspection & task runner · For future use", source)
 
