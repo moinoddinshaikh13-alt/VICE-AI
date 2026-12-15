@@ -186,7 +186,7 @@ class BrowserTaskWorker(QThread):
             raise ValueError("Unsupported browser worker operation.")
         if selected not in {"emergency_stop", "resume"}:
             self._coordinator.require_running()
-        self._queue.put((str(request_id), selected, kwargs))
+        self._queue.put((str(request_id), selected, kwargs, self._coordinator.generation))
 
     def cancel_current(self):
         if not self._busy.is_set():
@@ -218,10 +218,12 @@ class BrowserTaskWorker(QThread):
                     continue
                 if item is None:
                     break
-                request_id, operation, kwargs = item
+                request_id, operation, kwargs, queued_generation = item
                 self._busy.set()
                 try:
                     if operation not in {"emergency_stop", "resume"}:
+                        if queued_generation != self._coordinator.generation:
+                            raise PermissionError("Browser request was invalidated by VICE Emergency Stop.")
                         self._coordinator.require_running()
                         if self._emergency_stop_requested.is_set():
                             raise PermissionError("Emergency stop is active.")
