@@ -190,6 +190,10 @@ class OllamaManager:
             prompt += "\nPrefer concise, direct answers unless the user asks for detail."
         elif style == "detailed":
             prompt += "\nGive thorough, structured explanations with useful examples when appropriate."
+        elif style == "friendly":
+            prompt += "\nUse a warm, approachable tone while staying precise and useful."
+        elif style == "professional":
+            prompt += "\nUse a polished, professional tone and clear structure."
         instructions = str(preferences.get("instructions", "")).strip()
         if instructions:
             prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
