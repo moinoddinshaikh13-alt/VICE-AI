@@ -41,6 +41,13 @@ _RULES = (
     ("system", re.compile(
         r"\b(?:system info|system information|pc specs|computer specs|system status|"
         r"hardware information|hardware specs|show (?:my )?(?:pc|computer|system) details)\b", re.I)),
+    # A running-app request is a window inventory, not an installed-app scan.
+    # Keep this before the generic apps rule so "list running apps" cannot
+    # accidentally enumerate Start Menu/registry installations.
+    ("running_apps", re.compile(
+        r"\b(?:list|show|find|tell me|what are|which are)\b.*\b(?:running|open|currently open)\b.*\b(?:apps|applications|programs)\b"
+        r"|\b(?:running|open|currently open)\b.*\b(?:apps|applications|programs)\b"
+        r"|\bwhat (?:apps|applications|programs) are (?:running|open)\b", re.I)),
     ("apps", re.compile(
         r"\b(?:list|show|find|discover)\b.*\b(?:installed )?(?:apps|applications)\b"
         r"|\b(?:installed )?(?:apps|applications)\b.*\b(?:list|show)\b", re.I)),
@@ -81,7 +88,7 @@ def resolve_local_query(request: str) -> str | None:
                 return process_report()
             if intent == "network":
                 return network_report()
-            if intent == "windows":
+            if intent in {"windows", "running_apps"}:
                 return list_windows()
             if intent == "apps":
                 apps = discover_applications()
