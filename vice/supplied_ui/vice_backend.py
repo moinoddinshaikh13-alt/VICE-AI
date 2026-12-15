@@ -939,6 +939,7 @@ class WindowsActionBroker:
         backup_inspect_command = None
         privacy_command = False
         notifications_command = False
+        permissions_command = False
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
@@ -956,6 +957,8 @@ class WindowsActionBroker:
                 privacy_command = True
             elif kind == "notifications":
                 notifications_command = True
+            elif kind == "permissions":
+                permissions_command = True
             elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
@@ -997,6 +1000,18 @@ class WindowsActionBroker:
         capability_answer = resolve_capability_query(request, capability_context)
         if capability_answer is not None:
             return capability_answer, "Capability information"
+
+        if permissions_command:
+            from vice.permission_policy import CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS
+            direct = ", ".join(sorted(DIRECT_USER_ACTIONS))
+            confirmed = ", ".join(sorted(CONFIRMATION_REQUIRED))
+            lines = [
+                "VICE approval policy (read-only):",
+                f"Direct user-requested actions may skip a second dialog only for explicit targets: {direct}.",
+                f"These operation types require approval: {confirmed}.",
+                "Emergency Stop overrides all action permissions. Supported file deletion moves items to the Recycle Bin; permanent deletion is not supported.",
+            ]
+            return "\n".join(lines), "Permission policy"
 
         if notifications_command:
             from vice.config import load_config
