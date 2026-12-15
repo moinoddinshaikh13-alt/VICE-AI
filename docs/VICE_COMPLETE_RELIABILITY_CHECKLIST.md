@@ -2,6 +2,17 @@
 
 > **This is the active working checklist for the approved VICE v10 desktop UI.** Tick an item only after its acceptance criteria pass. A source edit or a green CI run alone is not enough where Windows/device acceptance is required.
 
+## Latest verified checkpoint — 15 December 2026
+
+- Branch: `vice-v1-latest-ui-upload`; validated HEAD `7bc48a91f1fac7c0656128971225456c90c1d41b`.
+- CI run [#786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081) passed: 405 targeted tests, 1,143 full regression tests, 8 skipped; release ZIP uploaded (947,620 bytes).
+- Release manifest: 352 files. `main` remains unchanged; no merge.
+- Verified follow-up closures: P48 placeholder controls are disabled/labeled; P49 scanner and multi-argument launch path have automated coverage; P50 summary toggle is honored; P52 Emergency Stop retains typed text; P53 busy voice input is retained; P54 chat/voice use the same conversation history path.
+- Partial/open: P1/P6 legacy-screen retirement and documentation parity; P42 (49 shared commands, 41 legacy names unmapped); P43/P44 broader phrase and reminder-edit parity; P55/P57 historical documentation cleanup; physical Windows 11, audio-device, game-launch and Android acceptance.
+- Do not mark the entire P1–P58 register complete from CI alone. Items not listed as verified above remain subject to source re-audit and the Windows acceptance matrix.
+
+---
+
 ## 0. Scope lock and audit baseline
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
