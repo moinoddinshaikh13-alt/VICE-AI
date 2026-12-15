@@ -309,6 +309,44 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("resumed", reply)
         self.assertEqual(note, "Recurring reminder resumed")
 
+    def test_workflow_commands_share_the_chat_router_and_do_not_auto_run(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.supplied_ui.vice_backend._ensure_db"), patch(
+            "vice.supplied_ui.vice_backend.list_workflows",
+            return_value=[{"id": 12, "status": "failed", "description": "Open editor"}],
+        ):
+            reply, note = broker.process_request("/tasks", FakeOllama(), [], conversation_id="42", mode="auto")
+        self.assertIn("#12 [failed] Open editor", reply)
+        self.assertEqual(note, "Task history")
+
+        definition = {
+            "id": 7, "name": "Study", "description": "Open editor",
+            "steps": [{"operation": "open_app", "target": "notepad", "destination": None, "reason": "user saved"}],
+        }
+        with patch("vice.supplied_ui.vice_backend._ensure_db"), patch(
+            "vice.supplied_ui.vice_backend.get_workflow_definition", return_value=definition
+        ), patch.object(broker, "prepare_task_plan", return_value=("Approval required", "TASK_PLAN:{}")) as prepare:
+            reply, note = broker.process_request("/workflow run 7", FakeOllama(), [], conversation_id="42", mode="auto")
+        prepare.assert_called_once()
+        self.assertEqual(reply, "Approval required")
+        self.assertEqual(note, "TASK_PLAN:{}")
+
+    def test_recovery_command_is_assessment_only(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        run = {"id": 12, "status": "failed", "description": "Copy report", "steps": []}
+        with patch("vice.supplied_ui.vice_backend._ensure_db"), patch(
+            "vice.supplied_ui.vice_backend.get_workflow", return_value=run
+        ), patch(
+            "vice.workflow_recovery.assess_workflow_recovery",
+            return_value={"recoverable": False, "reason": "The source changed."},
+        ) as assess:
+            reply, note = broker.process_request("/recover 12", FakeOllama(), [], conversation_id="42", mode="auto")
+        assess.assert_called_once_with(run)
+        self.assertIn("No retry or action was executed", reply)
+        self.assertEqual(note, "Task recovery assessment")
+
     def test_creative_request_that_starts_with_action_verb_remains_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
