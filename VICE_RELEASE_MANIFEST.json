@@ -285,7 +285,7 @@
     "vice/key_recovery.py": "9ee8c7717f4819d9ed3a46141ca1343a36d61fbb4c6788f664bb99bced3b270f",
     "vice/key_rotation.py": "e208a9ccee2bcfcde82fbadf9a042b2e13504a265af7f24877e142e0d0d1d295",
     "vice/key_store.py": "ee59e802acac70eeaeaee37b627a419784f4ec2160ab3d7ad4dcc21a6cf1f599",
-    "vice/local_intents.py": "7661f439d203fe8d3ddf2924f0c04dc129d6e48d3c9d7fb1384aa44ec38c53c2",
+    "vice/local_intents.py": "201a51774c7c194d7c5a1066e102274878c196ccb3645cd5b7720321142a3cc6",
     "vice/local_vision.py": "ef30b0228d175521c75175bbefc9e3cb23924e04d435e805a2057d7f49988df9",
     "vice/memory.py": "3927118095433edf3d8bd62955e5ede11e9eea7258dfed033bf8f4fcd9c659de",
     "vice/model_router.py": "20cf95f3ae9f96df715a8b56da9a67914aedd6d3cbca3576af69ec8857009e81",
