@@ -1,6 +1,11 @@
 import unittest
 
-from vice.natural_reminders import is_reminder_request, parse_natural_reminder
+from datetime import datetime, timedelta, timezone
+
+from vice.natural_reminders import (
+    is_reminder_request, parse_natural_reminder,
+    is_timer_alarm_request, parse_timer_alarm,
+)
 
 
 class NaturalReminderParsingTests(unittest.TestCase):
@@ -32,6 +37,35 @@ class NaturalReminderParsingTests(unittest.TestCase):
         self.assertTrue(is_reminder_request("Remind me to study"))
         self.assertTrue(is_reminder_request("Hey VICE, remind me tomorrow"))
         self.assertFalse(is_reminder_request("What does a reminder mean?"))
+
+    def test_parses_timer_as_existing_one_time_reminder(self):
+        self.assertTrue(is_timer_alarm_request("set a timer for 10 minutes"))
+        self.assertEqual(
+            parse_timer_alarm("set a timer for 10 minutes to boil eggs"),
+            {"kind": "timer", "schedule": "in 10 minutes", "content": "Timer: boil eggs"},
+        )
+        self.assertEqual(
+            parse_timer_alarm("start timer in 2 hours"),
+            {"kind": "timer", "schedule": "in 2 hours", "content": "Timer finished"},
+        )
+
+    def test_alarm_uses_next_local_occurrence_without_guessing_am_pm(self):
+        local = timezone(timedelta(hours=5, minutes=30))
+        before_alarm = datetime(2026, 12, 15, 6, 0, tzinfo=local)
+        after_alarm = datetime(2026, 12, 15, 8, 0, tzinfo=local)
+        self.assertEqual(
+            parse_timer_alarm("set an alarm for 7am", before_alarm),
+            {"kind": "alarm", "schedule": "today at 7am", "content": "Alarm"},
+        )
+        self.assertEqual(
+            parse_timer_alarm("set an alarm for 7am to wake up", after_alarm),
+            {"kind": "alarm", "schedule": "tomorrow at 7am", "content": "Alarm: wake up"},
+        )
+
+    def test_incomplete_or_ambiguous_timer_alarm_needs_clarification(self):
+        self.assertTrue(is_timer_alarm_request("set a timer"))
+        self.assertIsNone(parse_timer_alarm("set a timer"))
+        self.assertIsNone(parse_timer_alarm("set an alarm for 7"))
 
     def test_parses_natural_gfg_class_schedule(self):
         from vice.natural_reminders import parse_natural_gfg_schedule, is_gfg_schedule_request
