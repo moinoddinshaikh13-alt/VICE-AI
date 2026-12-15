@@ -5,7 +5,7 @@ import re
 
 
 _CAPABILITY_QUESTION = re.compile(
-    r"\\b(?:what can you do|what are your capabilities|what can vice do|"
+    r"\b(?:what can you do|what are your capabilities|what can vice do|"
     r"what can i ask you to do|what features do you have|what functions are available|"
     r"how can you help me|what are you able to do|"
     r"do you use (?:the )?(?:microphone|mic)|"
@@ -16,7 +16,7 @@ _CAPABILITY_QUESTION = re.compile(
     r"what files can you access|where can you access files|"
     r"tum kya kar sakte ho|aap kya kar sakte ho|kya kya kar sakte ho|"
     r"mere (?:files|computer|desktop) access kar sakte ho|"
-    r"mic use kar rahe ho|microphone use kar rahe ho|sun rahe ho)\\b",
+    r"mic use kar rahe ho|microphone use kar rahe ho|sun rahe ho)\b",
     re.I,
 )
 
