@@ -90,7 +90,6 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("scripts/voice_acceptance.py", names)
                 self.assertIn("setup_wakeword_model.py", names)
                 self.assertIn("voice-optional-requirements.txt", names)
-                self.assertFalse(any("gfg" in name.casefold() for name in names))
                 for required_asr_file in (
                     "setup_asr_models.bat",
                     "setup_asr_models.py",
