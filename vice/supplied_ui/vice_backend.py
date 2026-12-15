@@ -716,6 +716,30 @@ class WindowsActionBroker:
         if not request:
             return "I didn't catch that. Please try again.", ""
 
+        from vice.command_router import parse_slash_command
+        slash_command = parse_slash_command(request)
+        if slash_command is not None:
+            kind = slash_command.get("kind")
+            if kind == "reply":
+                return slash_command["reply"], slash_command.get("note", "Command")
+            if kind == "unknown":
+                return (
+                    f"Unknown or unavailable command '/{slash_command.get('name')}'. "
+                    "Type /help to see commands supported in this interface. "
+                    "Nothing was executed.",
+                    "Unknown command",
+                )
+            if kind == "invalid":
+                return (
+                    f"Usage: {slash_command.get('name')}. Type /help for the exact syntax. "
+                    "Nothing was executed.",
+                    "Invalid command",
+                )
+            if kind == "rewrite":
+                request = str(slash_command.get("request") or "").strip()
+                if not request:
+                    return "That command did not contain a usable request. Nothing was executed.", "Invalid command"
+
         # Capability questions are answered from the same live runtime facts
         # used to ground normal chat, even while actions are Emergency-Stopped.
         from vice.capabilities import (
