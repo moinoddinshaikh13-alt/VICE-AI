@@ -395,7 +395,7 @@ class WindowsActionBroker:
                 }
         elif operation == "search_files":
             items = []
-            for item in list(result or [])[:30] if isinstance(result, (list, tuple)) else []:
+            for item in (list(result or [])[:30] if isinstance(result, (list, tuple)) else []):
                 if isinstance(item, dict):
                     path = str(item.get("path") or item.get("full_path") or "").strip()
                     name = str(item.get("name") or "").strip()
