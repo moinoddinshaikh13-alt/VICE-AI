@@ -7,6 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
 CONFIG_SCHEMA_VERSION = 1
+PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
 def _default_user_search_roots():
@@ -80,6 +81,19 @@ def _migrate_config(current):
             f"({CONFIG_SCHEMA_VERSION}); refusing to downgrade or overwrite it."
         )
     changed = False
+    prompt_version = current.get("system_prompt_schema_version", 0)
+    if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
+        raise ValueError("system_prompt_schema_version must be a non-negative integer.")
+    if prompt_version > PROMPT_SCHEMA_VERSION:
+        raise ValueError(
+            f"System prompt schema {prompt_version} is newer than this VICE build supports "
+            f"({PROMPT_SCHEMA_VERSION}); refusing to downgrade it."
+        )
+    if prompt_version < PROMPT_SCHEMA_VERSION:
+        # Preserve the user's saved system_prompt exactly. Current mandatory
+        # policy is layered at runtime rather than replacing custom text.
+        current["system_prompt_schema_version"] = PROMPT_SCHEMA_VERSION
+        changed = True
     if version < 1:
         # Version 1 is deliberately additive: all existing user and extension
         # values remain untouched; only the schema marker is introduced.
