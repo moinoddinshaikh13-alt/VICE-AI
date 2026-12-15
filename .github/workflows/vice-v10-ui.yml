@@ -14,10 +14,6 @@ on:
       - "vice/permission_policy.py"
       - "vice/__init__.py"
       - "vice/policy.py"
-      - "vice/connectors.py"
-      - "vice/supplied_ui/connectors_ui_service.py"
-      - "tests/test_connectors.py"
-      - "docs/GOOGLE_CONNECTORS_SETUP.md"
       - "vice/permission_policy.py"
       - "vice/agent.py"
       - "tests/test_permission_policy.py"
@@ -119,7 +115,7 @@ jobs:
           python -m pip install -r desktop-requirements.txt
           python -m pip install -r document-requirements.txt
       - name: Compile supplied workspace, legacy UI and launcher
-        run: python -m py_compile scripts/ensure_desktop_environment.py launch_vice.py vice/startup.py vice/supplied_ui/main.py vice/supplied_ui/main_window.py vice/supplied_ui/neural_orb.py vice/supplied_ui/vice_backend.py vice/supplied_ui/voice_engine.py vice/supplied_ui/gfg_ui_service.py vice/supplied_ui/browser_ui_service.py vice/supplied_ui/document_ui_service.py vice/supplied_ui/connectors_ui_service.py vice/connectors.py vice/documents.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
+        run: python -m py_compile scripts/ensure_desktop_environment.py launch_vice.py vice/startup.py vice/supplied_ui/main.py vice/supplied_ui/main_window.py vice/supplied_ui/neural_orb.py vice/supplied_ui/vice_backend.py vice/supplied_ui/voice_engine.py vice/supplied_ui/gfg_ui_service.py vice/supplied_ui/browser_ui_service.py vice/supplied_ui/document_ui_service.py vice/documents.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
       - name: Smoke-test the installed supplied workspace imports
         env:
           QT_QPA_PLATFORM: offscreen
@@ -129,7 +125,7 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
-        run: python -X faulthandler -m unittest tests.test_ai_streaming tests.test_task_planner_extended tests.test_system_controls tests.test_windows_control tests.test_policy tests.test_connectors tests.test_supplied_ui_navigation_contract tests.test_supplied_ui_skills_contract tests.test_supplied_ui_conversation_routing tests.test_supplied_ui_action_plan tests.test_gfg_ui_service tests.test_gfg_runner tests.test_gfg_wake_task tests.test_gfg_wake_tasks tests.test_local_intents tests.test_browser_workspace_service tests.test_document_workspace_service tests.test_startup tests.test_package_release tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
+        run: python -X faulthandler -m unittest tests.test_ai_streaming tests.test_task_planner_extended tests.test_system_controls tests.test_windows_control tests.test_policy tests.test_supplied_ui_navigation_contract tests.test_supplied_ui_skills_contract tests.test_supplied_ui_conversation_routing tests.test_supplied_ui_action_plan tests.test_gfg_ui_service tests.test_gfg_runner tests.test_gfg_wake_task tests.test_gfg_wake_tasks tests.test_local_intents tests.test_browser_workspace_service tests.test_document_workspace_service tests.test_startup tests.test_package_release tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
       - name: Run full repository regression suite
         env:
           QT_QPA_PLATFORM: offscreen
