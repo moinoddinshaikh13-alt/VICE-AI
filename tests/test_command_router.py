@@ -127,6 +127,12 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(result["kind"], "reply")
         self.assertIn("not available", result["reply"])
 
+    def test_backup_inspection_commands_accept_filenames_only(self):
+        self.assertEqual(parse_slash_command("/inspectbackup backup.zip")["kind"], "backup_inspect")
+        self.assertEqual(parse_slash_command("/inspectsecurebackup backup.vicebackup")["kind"], "backup_inspect")
+        self.assertEqual(parse_slash_command("/inspectbackup .." + chr(92) + "secret.zip")["kind"], "invalid")
+        self.assertEqual(parse_slash_command("/inspectbackup backup.txt")["kind"], "invalid")
+
     def test_security_and_audit_commands_return_local_report_even_when_stopped(self):
         self.assertEqual(parse_slash_command("/security")["kind"], "security")
         self.assertEqual(parse_slash_command("/audit")["kind"], "security")
