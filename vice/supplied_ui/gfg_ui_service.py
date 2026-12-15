@@ -36,6 +36,7 @@ class GFGService:
 
     def emergency_stop(self):
         """Cancel the active browser operation and invalidate the verified session."""
+        self.coordinator.stop()
         self.session_verified = False
         if self.browser is not None:
             self.browser.cancel()
