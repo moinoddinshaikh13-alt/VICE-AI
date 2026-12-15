@@ -65,11 +65,11 @@ _RULES = (
 
 _LIVE_WEATHER_QUESTION = re.compile(
     r"\b(?:weather|forecast|temperature outside|temperature today|"
-    r"is it raining|will it rain|rain today|humidity outside|wind speed today)\\b",
+    r"is it raining|will it rain|rain today|humidity outside|wind speed today)\b",
     re.I,
 )
 _EDUCATIONAL_LIVE_FACT = re.compile(
-    r"\b(?:define|definition of|explain|how does|how is|what is the meaning of)\\b",
+    r"\b(?:define|definition of|explain|how does|how is|what is the meaning of)\b",
     re.I,
 )
 
