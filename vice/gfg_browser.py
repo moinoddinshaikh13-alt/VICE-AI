@@ -60,15 +60,19 @@ class GFGBrowserCompanion:
                 and re.fullmatch(r"\s*(log ?in|sign ?in)\s*", item.get("label", ""), re.I)
                 and self._is_gfg_url(item["href"])
             ]
-            if len(candidates) != 1:
-                raise GFGBrowserError(
-                    "VICE could not identify exactly one same-site sign-in link. Open the sign-in page manually, then run /gfg login."
-                )
-            self.browser.navigate(candidates[0]["href"])
+            if len(candidates) == 1:
+                login_url = candidates[0]["href"]
+            else:
+                # Current GFG homepage no longer exposes a reliable same-site
+                # login link. Use GFG's dedicated first-party authentication
+                # subdomain instead of leaving the user on the public homepage.
+                login_url = "https://auth.geeksforgeeks.org/"
+            self.browser.navigate(login_url)
             snapshot = self.browser.inspect()
             if not any(item.get("type") == "password" for item in snapshot.get("elements", [])):
                 raise GFGBrowserError(
-                    "The sign-in page did not expose a standard password form. VICE will not enable a broader submission route."
+                    "The official GFG authentication page did not expose a password form. "
+                    "VICE stopped without enabling form submission."
                 )
         try:
             result = self.browser.enable_gfg_manual_auth()
