@@ -3837,6 +3837,12 @@ class ViceMainWindow(QMainWindow):
             self.voice_status_lbl.setText(message)
             return True
         if command.action == "repeat_last":
+            if self.active_inference and self.active_inference.isRunning():
+                self.statusBar().showMessage(
+                    "VICE is still working. Stop or wait for the current request before repeating it.",
+                    7000,
+                )
+                return True
             chat_obj = next((item for item in self.chats if item["id"] == self.active_chat_id), None)
             previous = next(
                 (str(item.get("content", "")).strip()
