@@ -73,7 +73,7 @@ Electron conversion, full background/system-tray operation and final signed Wind
 ### Remaining acceptance boundaries
 
 - CI does not prove live Playwright navigation, login/session persistence, real site behavior, actual media-player playback, local Ollama performance, or PDF rendering quality on the target Windows laptop.
-- Browser SSRF/DNS-pinning acceptance, global stop/cancellation unification, UI-thread performance work (G21–G24), complete UI/backend feature parity remain open.
+- Browser SSRF/DNS-pinning acceptance, global stop/cancellation unification, UI-thread performance work (G21–G24), complete UI/backend feature parity, GFG real scheduled execution and sleep/wake acceptance remain open.
 - Connector implementation remains deferred by the user's instruction; Android APK work remains out of scope.
 - Do not merge, rebase, force-push or modify `main` without explicit approval.
 
@@ -93,6 +93,6 @@ Electron conversion, full background/system-tray operation and final signed Wind
 - Document workspace: bounded multi-segment analysis, hierarchical reduction, cancellation, extraction-coverage warnings and Emergency Stop clearing of loaded source data.
 - Voice/media: explicit voice preference requests share Chat/Voice routing; TTS settings reload; allowlisted Windows media keys pass through PolicyBroker.
 - UI responsiveness: system vitals, app inventory, model discovery/switching and diagnostics run in background workers; Qt signals carry results to UI slots; stale job signals are ignored; workers are joined before window destruction.
-- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions remain unverified.
+- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions and GFG scheduled-class acceptance remain unverified.
 - Connectors and Android APK remain deferred/out of scope. Do not merge or modify `main` without explicit approval.
 

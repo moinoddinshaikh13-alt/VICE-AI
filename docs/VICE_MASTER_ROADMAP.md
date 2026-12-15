@@ -7,7 +7,7 @@
 
 Completed in this checkpoint: browser history and privacy controls; bounded/cancellable document analysis with extraction warnings; shared voice preference routing and approved Windows media controls; background workers for vitals, apps, model discovery/switching and diagnostics.
 
-G21–G24 remain partial because progress/cancel/cache-age telemetry is incomplete. Next priorities: unify global cancellation, finish feature parity and thread audit, test browser SSRF/DNS defenses, and perform Windows acceptance on the target laptop. Connectors and Android remain deferred.
+G21–G24 remain partial because progress/cancel/cache-age telemetry is incomplete. Next priorities: unify global cancellation, finish feature parity and thread audit, test browser SSRF/DNS defenses, and perform GFG/Windows acceptance on the target laptop. Connectors and Android remain deferred.
 
 Historical roadmap content follows.
 
@@ -22,7 +22,7 @@ Historical roadmap content follows.
 
 Completed in this checkpoint: browser history and opt-in persistence/profile clearing through approval controls; browser worker allowlist and stale proposal cleanup; bounded multi-part document analysis with cancellation; explicit extraction-limit and export coverage warnings; Emergency Stop document-data clearing; shared permission helper restoration.
 
-Next priority: move hardware vitals, app inventory, model discovery and diagnostics off the UI thread; complete remaining UI/backend parity; unify the stop boundary; finish Windows acceptance. Browser SSRF/DNS review remains required. Connectors are deferred by user instruction, and Android APK work is out of scope.
+Next priority: move hardware vitals, app inventory, model discovery and diagnostics off the UI thread; complete remaining UI/backend parity; unify the stop boundary; finish GFG target-Windows acceptance. Browser SSRF/DNS review remains required. Connectors are deferred by user instruction, and Android APK work is out of scope.
 
 Historical roadmap content follows.
 
@@ -377,4 +377,4 @@ Do not restart completed checklist items. Reopen an item only when new evidence 
 - Validated HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; [CI #280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed 341 targeted and 1,092 full regression tests, compile/import and package upload.
 - Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636/artifacts/16824733709), 963,067 bytes.
 - UI background workers now cover vitals, application inventory, model discovery/switching and diagnostics. G21–G24 remain partial pending cooperative cancellation, progress, telemetry and target-device verification.
-- Next: shared global stop/cancellation design, full worker-thread audit, browser SSRF/DNS review, prompt-injection/data-retention review and UI/backend parity. Connectors and Android remain deferred.
+- Next: shared global stop/cancellation design, full worker-thread audit, GFG scheduled workflow target-device acceptance, browser SSRF/DNS review, prompt-injection/data-retention review and UI/backend parity. Connectors and Android remain deferred.

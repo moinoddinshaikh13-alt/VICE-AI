@@ -768,7 +768,7 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 ### Remaining acceptance boundaries
 
 - CI does not prove live Playwright navigation, login/session persistence, real site behavior, actual media-player playback, local Ollama performance, or PDF rendering quality on the target Windows laptop.
-- Browser SSRF/DNS-pinning acceptance, global stop/cancellation unification, UI-thread performance work (G21–G24), complete UI/backend feature parity, GFG real scheduled execution and sleep/wake acceptance remain open.
+- Browser SSRF/DNS-pinning acceptance, global stop/cancellation unification, UI-thread performance work (G21–G24), complete UI/backend feature parity remains open.
 - Connector implementation remains deferred by the user's instruction; Android APK work remains out of scope.
 - Do not merge, rebase, force-push or modify `main` without explicit approval.
 
@@ -788,7 +788,7 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 - Document workspace: bounded multi-segment analysis, hierarchical reduction, cancellation, extraction-coverage warnings and Emergency Stop clearing of loaded source data.
 - Voice/media: explicit voice preference requests share Chat/Voice routing; TTS settings reload; allowlisted Windows media keys pass through PolicyBroker.
 - UI responsiveness: system vitals, app inventory, model discovery/switching and diagnostics run in background workers; Qt signals carry results to UI slots; stale job signals are ignored; workers are joined before window destruction.
-- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions and GFG scheduled-class acceptance remain unverified.
+- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions remain unverified.
 - Connectors and Android APK remain deferred/out of scope. Do not merge or modify `main` without explicit approval.
 
 
@@ -799,6 +799,6 @@ Canonical defect ledger: [USER_REPORTED_BUG_REGISTER_2026-12-06.md](USER_REPORTE
 - CI [#280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636): 341 targeted tests, 1,092 full regression tests, Windows Python 3.12 compile/import and package upload passed.
 - Artifact [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636/artifacts/16824733709): 963,067 bytes; SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`.
 - Background UI work: vitals, app inventory, model discovery/switching and diagnostics now execute off the GUI thread. Keep G21–G24 partial until progress, cancellation, telemetry and target-Windows checks are complete.
-- Remaining high-priority release gates: shared global cancellation boundary, complete worker-thread audit, GFG target-device attendance/wake acceptance, browser SSRF/DNS review, prompt-injection/data-retention audit, full UI/backend parity and release archive reconciliation.
+- Remaining high-priority release gates: shared global cancellation boundary, complete worker-thread audit, browser SSRF/DNS review, prompt-injection/data-retention audit, full UI/backend parity and release archive reconciliation.
 - Explicitly deferred: Connectors and Android APK work.
 
