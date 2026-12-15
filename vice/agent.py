@@ -46,23 +46,42 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "open_application":
         _check_cancelled(cancel_event)
+        from .system_controls import snapshot_visible_windows, wait_for_new_application_window
+        before_windows = snapshot_visible_windows()
         process = launch_application(list(proposal.parameters))
-        verified = verify_process_launch(process)
-        if verified is True:
-            message = f"Application launch verified at process level: {proposal.target}"
-            event = "executed"
-        elif verified is False:
+        _check_cancelled(cancel_event)
+        window = wait_for_new_application_window(before_windows, proposal.target, timeout_seconds=6.0)
+        if isinstance(window, dict) and window.get("ambiguous"):
+            labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))
             message = (
-                f"The launcher process exited before VICE could verify it: {proposal.target}. "
-                "It may have handed the request to an existing application process; "
-                "VICE cannot confirm whether the application window appeared."
+                f"Launch request for {proposal.target} produced multiple possible windows ({labels}). "
+                "VICE cannot safely identify which one belongs to this request."
             )
             event = "unverified"
-        else:
+        elif window:
             message = (
-                f"Windows accepted the launch request for {proposal.target}; "
-                "VICE cannot independently confirm that its window appeared."
+                f"Application window detected: {window['title']} "
+                f"(PID {window['pid']}, HWND {window['hwnd']})."
             )
+            event = "executed"
+        else:
+            verified = verify_process_launch(process)
+            if verified is True:
+                message = (
+                    f"Application process is running for {proposal.target}, but VICE did not detect "
+                    "a matching new window. Window-level launch remains unverified."
+                )
+            elif verified is False:
+                message = (
+                    f"The launcher process exited before VICE detected a matching window for {proposal.target}. "
+                    "It may have handed the request to an existing application process; "
+                    "VICE cannot confirm whether the requested window appeared."
+                )
+            else:
+                message = (
+                    f"Windows accepted the launch request for {proposal.target}, but VICE did not detect "
+                    "a matching new window. Window-level launch remains unverified."
+                )
             event = "unverified"
         database.log_event(proposal.action_id, event, message)
         return message
