@@ -126,6 +126,28 @@ class PolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(PermissionError, "changed"):
             self.broker.approve(p.action_id, "wrong")
 
+    def test_connector_writes_are_allowlisted_and_one_use_approved(self):
+        payload = {"to": "user@example.com", "subject": "Draft", "body": "Hello"}
+        proposal = self.broker.propose_connector_action("gmail", "create_draft", payload)
+        self.assertEqual(proposal.operation, "connector_write")
+        self.assertEqual(proposal.target, "gmail:create_draft")
+        approved = self.broker.approve(proposal.action_id, proposal.fingerprint)
+        self.assertEqual(approved, proposal)
+        with self.assertRaises(PermissionError):
+            self.broker.approve(proposal.action_id, proposal.fingerprint)
+
+    def test_connector_write_proposals_reject_unsupported_provider_actions(self):
+        with self.assertRaises(ValueError):
+            self.broker.propose_connector_action("gmail", "send_email", {"to": "x@example.com"})
+        with self.assertRaises(ValueError):
+            self.broker.propose_connector_action("drive", "delete_file", {"file_id": "123"})
+        with self.assertRaises(ValueError):
+            self.broker.propose_connector_action("calendar", "create_event", "not-an-object")
+
+    def test_connector_write_proposal_size_is_bounded(self):
+        with self.assertRaises(ValueError):
+            self.broker.propose_connector_action("gmail", "create_draft", {"body": "x" * 13000})
+
     def test_browser_rejects_non_http_schemes(self):
         with self.assertRaises(ValueError):
             self.broker.propose_browser_open("file:///C:/Windows/win.ini")
