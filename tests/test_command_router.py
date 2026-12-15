@@ -15,6 +15,8 @@ class SlashCommandRouterTests(unittest.TestCase):
     def test_slash_commands_rewrite_to_shared_natural_language_router(self):
         cases = {
             "/apps": "list installed applications",
+            "/backups": "list VICE backups",
+            "/startup": "show Windows startup status",
             "/windows": "list open windows",
             "/window": "list open windows",
             "/wifi": "show network status",
