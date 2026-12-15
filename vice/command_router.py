@@ -31,6 +31,9 @@ _COMMANDS = {
     "network": ("/network", "Show network status."),
     "system": ("/system", "Show PC system information."),
     "diagnostics": ("/diagnostics", "Run local VICE diagnostics."),
+    "processes": ("/processes", "Show running processes and resource usage."),
+    "gpu": ("/gpu", "Show GPU and VRAM status."),
+    "time": ("/time", "Show the PC's local date and time."),
     "windowaction": ("/windowaction <action> <window>", "Prepare a verified window action."),
     "screenshot": ("/screenshot <path>", "Capture a screenshot to an approved path."),
     "ocr": ("/ocr <image-path>", "Extract text from an approved image."),
@@ -56,7 +59,7 @@ def parse_slash_command(request: str):
         return {"kind": "reply", "reply": "\n".join(lines), "note": "Command help"}
     if name == "tile":
         return {"kind": "reply", "reply": "Window tiling is not available in the supplied interface yet.", "note": "Command unavailable"}
-    if name in {"apps", "windows", "battery", "storage", "network", "system", "diagnostics", "reminders"}:
+    if name in {"apps", "windows", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time"}:
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = {
@@ -68,6 +71,9 @@ def parse_slash_command(request: str):
             "system": "show system information",
             "diagnostics": "run local diagnostics",
             "reminders": "what are my reminders",
+            "processes": "show running processes",
+            "gpu": "show GPU usage and VRAM status",
+            "time": "what time is it",
         }[name]
         return {"kind": "rewrite", "request": natural}
     if not argument:
