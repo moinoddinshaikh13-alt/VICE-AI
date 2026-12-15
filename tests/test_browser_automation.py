@@ -221,7 +221,7 @@ class GFGJoinAutomationTests(unittest.TestCase):
         }
         browser, controls, control = self._browser(candidate)
         controls.evaluate_all.return_value = [candidate, dict(candidate, index=1)]
-        with self.assertRaisesRegex(BrowserAutomationError, "found 2"):
+        with self.assertRaisesRegex(BrowserAutomationError, "More than one class-scoped Join control"):
             browser.join_gfg_class("Queues - Live Class")
         control.click.assert_not_called()
 
