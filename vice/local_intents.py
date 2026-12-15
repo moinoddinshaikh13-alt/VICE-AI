@@ -40,11 +40,11 @@ _RULES = (
         r"\b(?:gpu|graphics card|graphics processor|vram|video memory)\b.*\b(?:status|usage|utilization|memory|specs|details|report|free|used)\b"
         r"|\b(?:gpu|graphics card|graphics processor|vram|video memory)\s*(?:status|usage|report|details)?\b", re.I)),
     ("backups", re.compile(
-        r"\\b(?:list|show|check)\\b.*\\b(?:vice )?backups?\\b"
-        r"|\\b(?:vice )?backups?\\b.*\\b(?:list|status|show)\\b", re.I)),
+        r"\b(?:list|show|check)\b.*\b(?:vice )?backups?\b"
+        r"|\b(?:vice )?backups?\b.*\b(?:list|status|show)\b", re.I)),
     ("startup", re.compile(
-        r"\\b(?:show|check|what is|is)\\b.*\\b(?:windows )?startup\\b"
-        r"|\\b(?:windows )?startup\\b.*\\b(?:status|enabled|disabled)\\b", re.I)),
+        r"\b(?:show|check|what is|is)\b.*\b(?:windows )?startup\b"
+        r"|\b(?:windows )?startup\b.*\b(?:status|enabled|disabled)\b", re.I)),
     ("network", re.compile(
         r"\b(?:is|are)\s+(?:my\s+)?(?:wi-?fi|wifi)\s+(?:connected|on|enabled)\b"
         r"|\b(?:wi-?fi|wifi)\s+(?:status|connection)\b", re.I)),
@@ -147,7 +147,7 @@ def resolve_local_query(request: str) -> str | None:
                         lines.append(f"- {backup.name} (metadata unavailable)")
                 if len(backups) > 20:
                     lines.append(f"- {len(backups) - 20} additional backup(s) omitted")
-                return "\\n".join(lines)
+                return "\n".join(lines)
             if intent == "startup":
                 try:
                     state = startup_status()
