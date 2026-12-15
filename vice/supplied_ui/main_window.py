@@ -1419,6 +1419,7 @@ class ViceMainWindow(QMainWindow):
             "Search unread messages and create drafts. VICE does not send email.",
             [
                 ("Search unread mail", self._connector_gmail_unread),
+                ("Summarize unread mail", self._connector_gmail_summarize),
                 ("Prepare email draft", self._connector_gmail_create_draft),
             ], 0, 0,
         )
@@ -1455,6 +1456,9 @@ class ViceMainWindow(QMainWindow):
         self.connector_drive_read_btn = QPushButton("Read Selected Document")
         self.connector_drive_read_btn.clicked.connect(self._connector_drive_read)
         drive_lay.addWidget(self.connector_drive_read_btn)
+        self.connector_drive_analyze_btn = QPushButton("Analyze Selected Document")
+        self.connector_drive_analyze_btn.clicked.connect(self._connector_drive_analyze)
+        drive_lay.addWidget(self.connector_drive_analyze_btn)
         providers.addWidget(QWidget(), 1, 1)
         lay.addLayout(providers)
 
@@ -1521,6 +1525,12 @@ class ViceMainWindow(QMainWindow):
 
     def _connector_gmail_unread(self):
         self._submit_connector("gmail_unread", query="", limit=10)
+
+    def _connector_gmail_summarize(self):
+        self._submit_connector(
+            "gmail_summarize_unread", query="", limit=10,
+            think=bool(self.think_mode),
+        )
 
     def _connector_gmail_create_draft(self):
         recipient, accepted = QInputDialog.getText(self, "Prepare Gmail draft", "Recipient email:")
@@ -1602,6 +1612,22 @@ class ViceMainWindow(QMainWindow):
         details = item.data(Qt.ItemDataRole.UserRole) if item else None
         if isinstance(details, dict) and details.get("id"):
             self._submit_connector("drive_read", file_id=details["id"])
+
+    def _connector_drive_analyze(self):
+        item = self.connector_drive_list.currentItem()
+        details = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if not isinstance(details, dict) or not details.get("id"):
+            self.connector_status_lbl.setText("Select a Drive document first.")
+            return
+        prompt, accepted = QInputDialog.getText(
+            self, "Analyze Drive document", "What should VICE analyze?",
+            text="Summarize the document and list its important points.",
+        )
+        if accepted and prompt.strip():
+            self._submit_connector(
+                "drive_analyze", file_id=details["id"],
+                prompt=prompt.strip(), think=bool(self.think_mode),
+            )
 
     def _update_connector_status(self, result):
         configuration = result.get("configuration") or {}
@@ -1692,7 +1718,7 @@ class ViceMainWindow(QMainWindow):
         if operation == "propose_write":
             self._connector_write_confirmation(result)
             return
-        if operation in {"gmail_unread", "calendar_events", "calendar_freebusy", "drive_search", "drive_read"}:
+        if operation in {"gmail_unread", "gmail_summarize_unread", "calendar_events", "calendar_freebusy", "drive_search", "drive_read", "drive_analyze"}:
             if operation == "drive_search":
                 self.connector_drive_list.clear()
                 for item in result.get("files") or []:
