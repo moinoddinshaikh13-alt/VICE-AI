@@ -554,11 +554,18 @@ class WindowsActionBroker:
             result = "\n".join(str(item) for item in result[:30])
         elif isinstance(result, dict):
             result = json.dumps(result, ensure_ascii=False, indent=2)
-        if result is None or not str(result).strip():
+        if result is None:
             raise RuntimeError(
                 "The approved action returned no verifiable result; VICE cannot confirm completion."
             )
-        text = str(result)
+        if isinstance(result, (list, tuple)) and not result:
+            text = "The approved search completed and found no matching items."
+        else:
+            text = str(result)
+            if not text.strip():
+                raise RuntimeError(
+                    "The approved action returned an empty result; VICE cannot confirm completion."
+                )
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
     def execute_task_plan(self, action_ids, ollama=None):
