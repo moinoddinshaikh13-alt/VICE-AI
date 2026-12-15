@@ -773,6 +773,7 @@ class WindowsActionBroker:
             resolve_explicit_app_launch,
             resolve_compound_app_launch,
             resolve_known_website_request,
+            resolve_action_reference,
         )
         website_request, website_url = resolve_known_website_request(request)
         if website_request:
@@ -840,9 +841,15 @@ class WindowsActionBroker:
             # Verb-led language is not automatically a computer action:
             # "create a poem" and "make me laugh" remain normal conversation.
             try:
+                resolved_request, reference_resolved = resolve_action_reference(request, history)
+                if re.search(r"\\b(?:close|quit|minimi[sz]e|maximi[sz]e|restore|focus|activate)\\s+(?:it|that|this)\\b", request, re.I) and not reference_resolved:
+                    return (
+                        "Which application or window do you mean? I couldn't identify a recent, unambiguous target.",
+                        "Window target needs clarification",
+                    )
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
                 interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
-                    request, context=history, pending_actions=pending_actions
+                    resolved_request, context=history, pending_actions=pending_actions
                 )
             except Exception:
                 return (
