@@ -13,7 +13,7 @@ SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
     "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
-    "system_volume", "system_brightness", "window_action", "media_key"
+    "system_volume", "system_brightness", "window_action", "media_key", "capture_screenshot", "ocr_image"
 }
 MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
@@ -410,7 +410,7 @@ class NaturalLanguageTaskPlanner:
             "explanation. For plan, steps is an array of at most five objects with keys "
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
-            "open_url, read_public_webpage, create_folder, rename_file, recycle_file, "
+            "open_url, read_public_webpage, create_folder, rename_file, recycle_file, capture_screenshot, ocr_image, "
             "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, media_key. "
             "system_volume and system_brightness target is an integer percentage from 0 to 100. "
             "media_key target must be one of play_pause, next_track, previous_track, stop_media, "
@@ -431,6 +431,8 @@ class NaturalLanguageTaskPlanner:
             "detail is missing, choose unsupported and explain what is missing. "
             "Never interpret questions like 'how do I open...' as an action; those are chat. "
             "recycle_file moves a file to the Windows Recycle Bin only, never permanent deletion. "
+            "capture_screenshot target is a new image filename inside configured search roots; it captures the current desktop only after explicit user approval. "
+            "ocr_image target is an existing image path inside configured search roots and extracts text locally only after approval. "
             "desktop_type_text types literal text into the currently focused window and never presses Enter. "
             "desktop_hotkey is limited to the allowlisted shortcuts. "
             "Never propose shell commands, scripts, permanent deletion, installation, purchases, sending "
