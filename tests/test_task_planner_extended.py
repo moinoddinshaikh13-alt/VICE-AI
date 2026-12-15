@@ -578,5 +578,20 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         )
 
 
+    def test_pending_file_clarification_resolves_unique_search_result_name(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "pending_question": {"kind": "action_reference", "request": "copy that"},
+            "last_search_results": [
+                {"path": "C:/safe/resume.pdf", "name": "resume.pdf", "verified": True},
+                {"path": "C:/safe/notes.txt", "name": "notes.txt", "verified": True},
+            ],
+        }
+        self.assertEqual(
+            resolve_action_reference("resume.pdf", [], action_state=state),
+            ("copy C:/safe/resume.pdf", True),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
