@@ -19,7 +19,11 @@ from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
 from vice.agent import execute_approved
 from vice.system_monitor import SystemMonitor
-from vice.automation import add_reminder, list_reminders, cancel_reminder, update_reminder, delete_reminder
+from vice.automation import (
+    add_reminder, list_reminders, cancel_reminder, update_reminder, delete_reminder,
+    add_recurring_reminder, list_recurring_reminders, cancel_recurring_reminder,
+    pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder,
+)
 from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
 from vice.gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
 from vice.conversation_context import build_conversation_context
@@ -847,6 +851,30 @@ def get_reminders():
 
 def delete_reminder_by_id(reminder_id: int):
     return delete_reminder(reminder_id)
+
+
+def create_recurring_reminder(text: str, first_due_at: str, interval_minutes: int):
+    return add_recurring_reminder(text, first_due_at, interval_minutes)
+
+
+def get_recurring_reminders():
+    return list_recurring_reminders()
+
+
+def pause_recurring_reminder_by_id(reminder_id: int):
+    return pause_recurring_reminder(reminder_id)
+
+
+def resume_recurring_reminder_by_id(reminder_id: int):
+    return resume_recurring_reminder(reminder_id)
+
+
+def update_recurring_reminder_by_id(reminder_id: int, text: str, next_due_at: str, interval_minutes: int):
+    return update_recurring_reminder(reminder_id, text, next_due_at, interval_minutes)
+
+
+def cancel_recurring_reminder_by_id(reminder_id: int):
+    return cancel_recurring_reminder(reminder_id)
 
 
 # Existing SQLite-backed VICE workflow and activity services.
