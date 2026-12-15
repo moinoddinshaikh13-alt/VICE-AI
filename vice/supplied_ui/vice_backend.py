@@ -16,6 +16,7 @@ from vice import database
 from vice.ai import OllamaClient
 from vice.apps import discover_applications
 from vice.policy import PolicyBroker
+from vice.cancellation import EmergencyStopCoordinator
 from vice.agent import execute_approved
 from vice.system_monitor import SystemMonitor
 from vice.automation import add_reminder, list_reminders, cancel_reminder, update_reminder, delete_reminder
@@ -301,8 +302,8 @@ class SystemVitalsMonitor:
 
 class WindowsActionBroker:
     """Approval-gated bridge to VICE PolicyBroker; no direct shell execution."""
-    def __init__(self):
-        self._policy = PolicyBroker()
+    def __init__(self, coordinator=None):
+        self._policy = PolicyBroker(coordinator=coordinator or EmergencyStopCoordinator())
         self.active_mode = str(load_config().get("vice_ui_mode", "standard"))
         self.power_profile = "VICE managed"
         self._task_step_kinds = {}
