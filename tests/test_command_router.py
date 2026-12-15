@@ -133,6 +133,27 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(parse_slash_command("/inspectbackup .." + chr(92) + "secret.zip")["kind"], "invalid")
         self.assertEqual(parse_slash_command("/inspectbackup backup.txt")["kind"], "invalid")
 
+    def test_backup_inspection_commands_use_only_listed_local_backup_files(self):
+        from pathlib import Path
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": False})()
+        with patch("vice.backup.list_backups", return_value=[Path("backup.zip")]), patch(
+            "vice.backup.inspect_backup",
+            return_value={"created_at": "2026-12-15", "files": ["backup.json", "vice.db"], "security_note": "local"},
+        ) as inspect:
+            reply, note = broker.process_request("/inspectbackup backup.zip", None, [], conversation_id="42")
+        self.assertIn("VICE backup: backup.zip", reply)
+        self.assertEqual(note, "Backup metadata")
+        inspect.assert_called_once()
+        with patch("vice.encrypted_backup.list_encrypted_backups", return_value=[Path("secure.vicebackup")]), patch(
+            "vice.encrypted_backup.inspect_encrypted_backup",
+            return_value={"size_bytes": 1024, "encrypted": True, "kdf": "scrypt"},
+        ) as inspect_secure:
+            reply, note = broker.process_request("/inspectsecurebackup secure.vicebackup", None, [], conversation_id="42")
+        self.assertIn("Encrypted VICE backup: secure.vicebackup", reply)
+        self.assertEqual(note, "Encrypted backup metadata")
+        inspect_secure.assert_called_once()
+
     def test_security_and_audit_commands_return_local_report_even_when_stopped(self):
         self.assertEqual(parse_slash_command("/security")["kind"], "security")
         self.assertEqual(parse_slash_command("/audit")["kind"], "security")
