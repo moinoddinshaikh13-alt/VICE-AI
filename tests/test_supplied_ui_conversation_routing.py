@@ -283,6 +283,33 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertTrue(note.startswith("TASK_PLAN:"))
         self.assertIn("approve", reply.lower())
 
+
+    def test_compound_app_request_creates_ordered_plan_without_model_guessing(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        prepared = [
+            {"action_id": "a1", "operation": "open_app", "target": "Notepad"},
+            {"action_id": "a2", "operation": "open_app", "target": "Calculator"},
+        ]
+        with patch("vice.voice_manager.parse_voice_command", return_value=None), \
+             patch("vice.windows_control.parse_media_command", return_value=None), \
+             patch("vice.system_controls.parse_system_control_command", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None), \
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \
+             patch("vice.task_planner.discover_applications", return_value={"Notepad": [], "Calculator": []}), \
+             patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
+            reply, note = broker.process_request(
+                "open notepad and calculator", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        steps = prepare.call_args.args[0]
+        self.assertEqual(
+            [(step.operation, step.target) for step in steps],
+            [("open_app", "Notepad"), ("open_app", "Calculator")],
+        )
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        self.assertIn("ordered plan", reply)
+
     def test_response_uses_shared_context_and_adaptive_model_selection(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
@@ -309,6 +336,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 request="why?",
                 conversation_id="42",
                 mode="auto",
+                runtime_facts="RUNTIME SNAPSHOT",
             )
 
         self.assertEqual(result, "answer")
@@ -321,7 +349,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         )
         selected_client.chat.assert_called_once_with(
             [{"role": "user", "content": "why?"}],
-            "VICE system prompt\nPrefer concise, direct answers unless the user asks for detail.",
+            "VICE system prompt\nPrefer concise, direct answers unless the user asks for detail.\n\nRUNTIME SNAPSHOT",
             think=False,
         )
 
@@ -363,6 +391,36 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)", source)
         self.assertIn("self.broker.launch_app(target, approved=True)", source)
         self.assertIn("self._confirm_app_launch(item.text(), chat_obj, \"apps\")", source)
+
+
+    def test_legacy_respond_injects_fallback_runtime_facts_when_missing(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        manager.config = {
+            "model": "base-model",
+            "ollama_base_url": "http://127.0.0.1:11434",
+            "request_timeout_seconds": 30,
+            "system_prompt": "VICE system prompt",
+            "vice_ui_personalization": {},
+        }
+        manager._client = Mock()
+        manager._client.model = "base-model"
+        manager._summary_cache = {}
+        manager.last_response_model = "base-model"
+        client = Mock()
+        client.chat.return_value = "answer"
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=manager.config), \
+             patch("vice.supplied_ui.vice_backend.build_conversation_context", return_value=[{"role": "user", "content": "hello"}]), \
+             patch("vice.supplied_ui.vice_backend.select_model_for_request", return_value="base-model"), \
+             patch("vice.supplied_ui.vice_backend.should_use_think", return_value=False), \
+             patch("vice.supplied_ui.vice_backend.OllamaClient", return_value=client), \
+             patch("vice.runtime_context.build_fallback_chat_runtime_facts", return_value="FALLBACK RUNTIME FACTS") as fallback:
+            manager.respond(
+                [{"role": "user", "content": "hello"}],
+                request="hello", conversation_id=None, mode="auto",
+            )
+        fallback.assert_called_once_with(manager.config, model="base-model")
+        self.assertIn("FALLBACK RUNTIME FACTS", client.chat.call_args.args[1])
+
 
 
 class ApprovedUIRoutingContractTests(unittest.TestCase):
