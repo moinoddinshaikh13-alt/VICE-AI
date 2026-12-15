@@ -427,6 +427,27 @@ def resolve_action_reference(request, context=None, action_state=None):
                     return text, False
             return f"{pending_action} {answer}", True
 
+    repeat_match = re.fullmatch(
+        r"(?:please\s+)?(?:do\s+(?:that|it)(?:\s+again)?|repeat(?:\s+(?:that|it|the last plan))?|"
+        r"run\s+the\s+last\s+plan|again)[.!? ]*",
+        text, re.I,
+    )
+    if repeat_match:
+        previous_plan = state.get("last_plan")
+        if isinstance(previous_plan, list) and 1 <= len(previous_plan) <= 5:
+            completed_app_targets = []
+            for step in previous_plan:
+                if not isinstance(step, dict) or step.get("operation") != "open_app" or step.get("status") != "completed":
+                    completed_app_targets = []
+                    break
+                target = str(step.get("target") or "").strip()
+                if not target or len(target) > 100 or any(ord(char) < 32 for char in target):
+                    completed_app_targets = []
+                    break
+                completed_app_targets.append(target)
+            if completed_app_targets:
+                return " and ".join(f"open {target}" for target in completed_app_targets), True
+
     action_match = re.fullmatch(
         r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summarize|summarise|recycle)"
         r"\s+(it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)(?:\s+again)?[.!? ]*",
