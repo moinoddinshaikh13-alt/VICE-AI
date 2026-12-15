@@ -580,6 +580,7 @@ class ViceMainWindow(QMainWindow):
         self._request_generation = 0
         self._active_stream_label = None
         self._active_generation_cancel = None
+        self._active_task_cancel_event = None
         self._background_workers = {}
         self._model_switch_pending = False
         self._model_discovery_pending = False
@@ -3810,7 +3811,13 @@ class ViceMainWindow(QMainWindow):
             active = bool(self.active_inference and self.active_inference.isRunning())
             if active:
                 self._stop_generation()
-                message = "Cancellation requested. VICE is stopping the current response safely."
+                task_cancel = getattr(self, "_active_task_cancel_event", None)
+                if task_cancel is not None:
+                    task_cancel.set()
+                message = (
+                    "Cancellation requested. The active response/task will stop at its next safe checkpoint; "
+                    "completed side effects are not automatically undone."
+                )
             else:
                 message = "No active response is currently running."
             self.statusBar().showMessage(message, 7000)
@@ -3820,6 +3827,9 @@ class ViceMainWindow(QMainWindow):
             active = bool(self.active_inference and self.active_inference.isRunning())
             if active:
                 self._stop_generation()
+                task_cancel = getattr(self, "_active_task_cancel_event", None)
+                if task_cancel is not None:
+                    task_cancel.set()
             try:
                 rejected = self.broker.cancel_pending_actions()
             except Exception as exc:
