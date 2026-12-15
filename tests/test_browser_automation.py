@@ -423,5 +423,57 @@ class GFGNativeChromeLaunchTests(unittest.TestCase):
         )
 
 
+
+    def test_missing_google_chrome_falls_back_to_isolated_playwright_chromium(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = True
+
+        page = Mock()
+        page.is_closed.return_value = False
+        context = Mock()
+        context.pages = [page]
+        chromium = Mock()
+        chromium.launch_persistent_context.side_effect = [
+            RuntimeError("Chromium distribution 'chrome' is not found at C:/Chrome/chrome.exe"),
+            context,
+        ]
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43125"
+            browser._ensure_browser()
+
+        self.assertEqual(chromium.launch_persistent_context.call_count, 2)
+        first_kwargs = chromium.launch_persistent_context.call_args_list[0].kwargs
+        second_kwargs = chromium.launch_persistent_context.call_args_list[1].kwargs
+        self.assertEqual(first_kwargs["channel"], "chrome")
+        self.assertNotIn("channel", second_kwargs)
+        self.assertEqual(browser._browser_engine, "chromium-fallback")
+        self.assertEqual(browser.status()["browser_engine"], "chromium-fallback")
+        self.assertEqual(second_kwargs["proxy"], {
+            "server": "http://127.0.0.1:43125", "bypass": "",
+        })
+
+    def test_non_gfg_persistent_profile_reports_chromium_engine(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        context = Mock()
+        page = Mock()
+        page.is_closed.return_value = False
+        context.pages = [page]
+        chromium = Mock()
+        chromium.launch_persistent_context.return_value = context
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43126"
+            browser._ensure_browser()
+
+        self.assertEqual(browser.status()["browser_engine"], "chromium")
+
+
 if __name__ == "__main__":
     unittest.main()
