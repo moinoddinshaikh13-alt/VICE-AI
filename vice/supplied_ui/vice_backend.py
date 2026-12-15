@@ -189,7 +189,7 @@ class OllamaManager:
         except Exception as exc:
             return False, f"Model selection failed: {type(exc).__name__}: {exc}"
 
-    def _system_prompt(self):
+    def _system_prompt(self, runtime_facts=None):
         self.config = load_config()
         prompt = str(self.config.get("system_prompt", ""))
         preferences = self.config.get("vice_ui_personalization", {}) or {}
@@ -201,9 +201,11 @@ class OllamaManager:
         instructions = str(preferences.get("instructions", "")).strip()
         if instructions:
             prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
+        if runtime_facts:
+            prompt += "\n\n" + str(runtime_facts)[:6000]
         return prompt
 
-    def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None):
+    def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None, runtime_facts=None):
         """Generate a response using VICE's shared bounded context and model router.
 
         The caller owns transcript persistence. This method is intentionally
@@ -239,7 +241,7 @@ class OllamaManager:
                 self.config.get("request_timeout_seconds", 180),
             )
         self.last_response_model = selected
-        system_prompt = self._system_prompt()
+        system_prompt = self._system_prompt(runtime_facts=runtime_facts)
         think = should_use_think(str(request or ""), mode)
         if on_chunk is not None:
             def _track_response(response):
@@ -563,6 +565,7 @@ class WindowsActionBroker:
     def process_request(
         self, text, ollama, history, *, conversation_id=None, mode="auto",
         reminder_callback=None, on_mode_cb=None, on_chunk=None, cancel_event=None,
+        runtime_facts=None,
     ):
         """Shared chat/voice request entry point.
 
@@ -688,14 +691,16 @@ class WindowsActionBroker:
                     "Action not executed",
                 )
         if hasattr(ollama, "respond"):
-            reply = ollama.respond(
-                history,
-                request=request,
-                conversation_id=conversation_id,
-                mode=mode,
-                on_chunk=on_chunk,
-                cancel_event=cancel_event,
-            )
+            response_args = {
+                "request": request,
+                "conversation_id": conversation_id,
+                "mode": mode,
+                "on_chunk": on_chunk,
+                "cancel_event": cancel_event,
+            }
+            if runtime_facts:
+                response_args["runtime_facts"] = runtime_facts
+            reply = ollama.respond(history, **response_args)
         else:
             reply = ollama.chat(history[-12:], think=(str(mode).lower() == "think"))
         return reply, ""
