@@ -874,7 +874,7 @@ class WindowsActionBroker:
                     details = str(reminder_management.get("details") or "").strip()
                     reminder_text = (
                         "remind me " + details
-                        if re.match(r"^(?:in\s+\\d|today\s+at|tomorrow\s+at|\\d{4}-\\d{2}-\\d{2}T)", details, re.I)
+                        if re.match(r"^(?:in\s+\d|today\s+at|tomorrow\s+at|\d{4}-\d{2}-\d{2}T)", details, re.I)
                         else "remind me to " + details
                     )
                     parsed_edit = parse_natural_reminder(reminder_text)
