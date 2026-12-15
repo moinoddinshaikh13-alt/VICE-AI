@@ -74,11 +74,11 @@ def parse_slash_command(request: str):
     elif name == "find":
         natural = f"find {argument}"
     elif name == "read":
-        natural = f"read public webpage {argument}"
+        natural = f"read {argument}"
     elif name == "summarize":
         natural = f"summarize {argument}"
     elif name == "readweb":
-        natural = f"read {argument}"
+        natural = f"read public webpage {argument}"
     elif name == "remind":
         natural = f"remind me {argument}"
     elif name == "cancelreminder":
