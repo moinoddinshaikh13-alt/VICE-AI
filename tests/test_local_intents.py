@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from vice.local_intents import resolve_local_query
+from vice.local_intents import resolve_local_query, resolve_unavailable_live_fact
 
 
 class LocalIntentTests(unittest.TestCase):
@@ -37,6 +37,29 @@ class LocalIntentTests(unittest.TestCase):
         self.assertIsNone(resolve_local_query("What is time dilation?"))
         self.assertIsNone(resolve_local_query("Explain how time zones work"))
         self.assertIsNone(resolve_local_query("What is time complexity?"))
+
+    def test_live_weather_requests_are_honest_when_no_source_is_connected(self):
+        for question in (
+            "What's the weather like today?",
+            "Weather in Pune",
+            "Will it rain tomorrow?",
+            "What is the temperature outside?",
+        ):
+            with self.subTest(question=question):
+                result = resolve_unavailable_live_fact(question)
+                self.assertIn("does not currently have a connected", result)
+                self.assertIn("I won't guess", result)
+
+    def test_educational_weather_questions_remain_normal_chat(self):
+        for question in (
+            "Explain how weather works",
+            "What is the meaning of weather?",
+            "Define weather",
+            "How is rain formed?",
+            "Explain climate change",
+        ):
+            with self.subTest(question=question):
+                self.assertIsNone(resolve_unavailable_live_fact(question))
 
     def test_routes_clear_system_status_question(self):
         with patch("vice.local_intents.system_report", return_value="SYSTEM") as report:
