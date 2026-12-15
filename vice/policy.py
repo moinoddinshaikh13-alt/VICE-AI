@@ -310,7 +310,7 @@ class PolicyBroker:
         allowed = {
             ("ctrl", "c"), ("ctrl", "v"), ("ctrl", "x"), ("ctrl", "a"),
             ("ctrl", "f"), ("ctrl", "s"), ("ctrl", "z"), ("ctrl", "y"),
-            ("alt", "tab"), ("win", "d"), ("esc",), ("tab",), ("shift", "tab")
+            ("alt", "tab"), ("win", "d"), ("esc",), ("tab",), ("enter",), ("shift", "tab")
         }
         normalized = tuple(str(key).lower().strip() for key in keys)
         if normalized not in allowed:
