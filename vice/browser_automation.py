@@ -863,6 +863,47 @@ class BrowserAutomation:
             except Exception:
                 pass
 
+    def inspect_gfg_scheduled_class(self, expected_title, date_tokens, time_tokens):
+        """Verify title, date and time inside one bounded class-card ancestor."""
+        self._assert_owner()
+        self._check_cancelled()
+        if not self._gfg_mode or self._page is None or self._page.is_closed():
+            raise BrowserAutomationError("A live GFG page is required for scheduled-class inspection.")
+        current = urlparse(self._page.url)
+        if current.scheme != "https" or not self._is_gfg_host(current.hostname):
+            raise BrowserAutomationError("Scheduled-class inspection is restricted to HTTPS GeeksforGeeks pages.")
+        title = str(expected_title or "").strip()
+        if not title or len(title) > 200:
+            raise ValueError("A verified class title is required.")
+        dates = [str(value).casefold() for value in date_tokens if str(value)]
+        times = [str(value).casefold() for value in time_tokens if str(value)]
+        if not dates or not times:
+            raise ValueError("Explicit date and time tokens are required.")
+        return self._page.evaluate("""({title, dates, times}) => {
+          const norm = value => (value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+          const elements = Array.from(document.querySelectorAll('body *'));
+          const titleNodes = elements.filter(el => {
+            const value = norm(el.innerText || el.textContent);
+            if (!value.includes(norm(title))) return false;
+            return !Array.from(el.children).some(child =>
+              norm(child.innerText || child.textContent).includes(norm(title))
+            );
+          });
+          for (const leaf of titleNodes) {
+            let node = leaf;
+            for (let depth = 0; node && depth <= 6; depth++, node = node.parentElement) {
+              const value = norm(node.innerText || node.textContent);
+              if (!value.includes(norm(title))) continue;
+              const dateMatches = dates.filter(token => value.includes(token));
+              const timeMatches = times.filter(token => value.includes(token));
+              if (dateMatches.length && timeMatches.length) {
+                return {matched: true, date_matches: dateMatches, time_matches: timeMatches, ancestor_depth: depth};
+              }
+            }
+          }
+          return {matched: false, date_matches: [], time_matches: [], ancestor_depth: null};
+        }""", {"title": title, "dates": dates, "times": times})
+
     def inspect_gfg_privacy(self):
         """Verify that VICE's page-level camera, microphone and screen-capture deny guard is active."""
         self._assert_owner()
