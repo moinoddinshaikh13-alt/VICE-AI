@@ -34,7 +34,7 @@ class BrowserWorkspaceService:
 
     def _ensure_browser(self):
         if self.browser is None:
-            self.browser = BrowserAutomation()
+            self.browser = BrowserAutomation(cancellation_event=self.coordinator.snapshot().event)
         return self.browser
 
     @staticmethod
@@ -152,6 +152,7 @@ class BrowserWorkspaceService:
         self.policy.resume()
         if self.browser is not None:
             self.browser.resume()
+            self.browser.set_cancellation_event(self.coordinator.snapshot().event)
         return {"message": "Browser actions resumed."}
 
     def shutdown(self):
