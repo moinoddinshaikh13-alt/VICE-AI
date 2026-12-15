@@ -44,6 +44,7 @@ class LocalIntentTests(unittest.TestCase):
             "Weather in Pune",
             "Will it rain tomorrow?",
             "What is the temperature outside?",
+            "How is the weather today?",
         ):
             with self.subTest(question=question):
                 result = resolve_unavailable_live_fact(question)
@@ -54,6 +55,7 @@ class LocalIntentTests(unittest.TestCase):
         for question in (
             "Explain how weather works",
             "What is the meaning of weather?",
+            "What is weather?",
             "Define weather",
             "How is rain formed?",
             "Explain climate change",
