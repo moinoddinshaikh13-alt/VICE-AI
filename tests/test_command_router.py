@@ -127,6 +127,18 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(result["kind"], "reply")
         self.assertIn("not available", result["reply"])
 
+    def test_privacy_command_reports_storage_counts_without_paths(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": False})()
+        with patch("vice.privacy_storage.storage_inventory", return_value={
+            "configuration": {"exists": True, "files": 1, "directories": 0, "bytes": 100, "path": "C:/private/config.json"},
+        }) as inventory:
+            reply, note = broker.process_request("/privacy", None, [], conversation_id="42")
+        self.assertIn("configuration: present; 1 file(s)", reply)
+        self.assertNotIn("C:/private", reply)
+        self.assertEqual(note, "Local privacy inventory")
+        inventory.assert_called_once_with()
+
     def test_backup_inspection_commands_accept_filenames_only(self):
         self.assertEqual(parse_slash_command("/inspectbackup backup.zip")["kind"], "backup_inspect")
         self.assertEqual(parse_slash_command("/inspectsecurebackup backup.vicebackup")["kind"], "backup_inspect")
