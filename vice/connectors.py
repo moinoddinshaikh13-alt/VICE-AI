@@ -10,6 +10,7 @@ import base64
 import email
 from email.message import EmailMessage
 from email.header import decode_header, make_header
+from email.utils import parseaddr
 import json
 import os
 from pathlib import Path
@@ -527,9 +528,15 @@ class GoogleConnectorService:
 
     def gmail_create_draft(self, to, subject, body):
         recipient = str(to or "").strip()
-        if not recipient or len(recipient) > 320 or "@" not in recipient or "\r" in recipient or "\n" in recipient:
+        parsed_recipient = parseaddr(recipient)[1]
+        if (
+            not recipient or len(recipient) > 320 or "@" not in parsed_recipient
+            or parsed_recipient != recipient or "\r" in recipient or "\n" in recipient
+        ):
             raise ValueError("Enter one valid email recipient.")
         title = str(subject or "").strip()
+        if "\r" in title or "\n" in title:
+            raise ValueError("Email subject cannot contain line breaks.")
         content = str(body or "")
         if not title or len(title) > 500 or len(content) > 20000:
             raise ValueError("Draft subject and body are required and must stay within their size limits.")
@@ -757,11 +764,13 @@ class ConnectorWorkspaceService:
             "expires_at": proposal.expires_at,
         }
 
-    def approve_write(self, action_id, fingerprint):
+    def approve_write(self, action_id, fingerprint, cancel_event=None):
         proposal = self._pending.pop(str(action_id), None)
         if proposal is None:
             raise PermissionError("Connector approval is missing, expired or already used.")
         approved = self.policy.approve(proposal.action_id, str(fingerprint))
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Connector write cancelled before the provider request was sent.")
         provider, action, encoded = approved.parameters
         payload = json.loads(encoded)
         if provider == "gmail" and action == "create_draft":
@@ -772,6 +781,11 @@ class ConnectorWorkspaceService:
             result = self.google.calendar_update_event(**payload)
         else:
             raise PermissionError("Unsupported connector write operation.")
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError(
+                "Emergency Stop arrived while the provider request was in flight. "
+                "Check the provider before retrying because the change may have completed."
+            )
         return {"operation": approved.operation, "result": result}
 
     def reject_write(self, action_id):
