@@ -213,7 +213,9 @@ class GFGBrowserCompanion:
         local = value
         dates = {local.strftime("%Y-%m-%d").casefold(), local.strftime("%d/%m/%Y").casefold(),
                  local.strftime("%d %b %Y").casefold(), local.strftime("%d %B %Y").casefold(),
-                 local.strftime("%b %d, %Y").casefold(), local.strftime("%B %d, %Y").casefold()}
+                 local.strftime("%b %d, %Y").casefold(), local.strftime("%B %d, %Y").casefold(),
+                 local.strftime("%b %d,%Y").casefold(), local.strftime("%B %d,%Y").casefold(),
+                 local.strftime("%d %b,%Y").casefold(), local.strftime("%d %B,%Y").casefold()}
         times = {local.strftime("%I:%M %p").lstrip("0").casefold(), local.strftime("%H:%M").casefold()}
         return dates, times
 
