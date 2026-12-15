@@ -11,7 +11,7 @@ from vice.connectors import ConnectorWorkspaceService
 
 _ALLOWED_CONNECTOR_OPERATIONS = frozenset({
     "status", "configure_client", "begin_auth", "finish_auth", "cancel_auth",
-    "disconnect", "gmail_unread", "calendar_events", "drive_search",
+    "disconnect", "gmail_unread", "calendar_events", "calendar_freebusy", "drive_search",
     "drive_read", "propose_write", "approve_write", "reject_write",
     "emergency_stop", "resume",
 })
