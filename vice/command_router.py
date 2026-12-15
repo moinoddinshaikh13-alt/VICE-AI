@@ -55,6 +55,10 @@ _COMMANDS = {
     "resumerepeat": ("/resumerepeat <id>", "Resume one recurring reminder."),
     "editrepeat": ("/editrepeat <id> | <minutes> | <next_due_iso> | <text>", "Review recurring reminder edits in the Reminders workspace."),
     "summary": ("/summary [on|off|status|show|edit <text>|clear]", "Manage the local conversation summary for this chat."),
+    "tasks": ("/tasks", "List recent task runs."),
+    "task": ("/task <id>", "Show one task run."),
+    "recover": ("/recover <id>", "Assess whether a failed task can be safely resumed; does not retry it."),
+    "workflow": ("/workflow [list|show|create|schedule|enable|pause|run|delete] ...", "Manage saved workflows and schedules."),
 }
 
 def parse_slash_command(request: str):
@@ -69,6 +73,53 @@ def parse_slash_command(request: str):
     argument = str(match.group(2) or "").strip()
     if name not in _COMMANDS:
         return {"kind": "unknown", "name": name, "argument": argument}
+    if name == "tasks":
+        if argument:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "workflow", "action": "list_runs"}
+    if name in {"task", "recover"}:
+        if not re.fullmatch(r"\d+", argument):
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {
+            "kind": "workflow",
+            "action": "show_run" if name == "task" else "recover_run",
+            "run_id": int(argument),
+        }
+    if name == "workflow":
+        parts = argument.split(maxsplit=1)
+        action = parts[0].casefold() if parts else "list"
+        value = parts[1].strip() if len(parts) > 1 else ""
+        if action == "list" and not value:
+            return {"kind": "workflow", "action": "list_definitions"}
+        if action == "show" and re.fullmatch(r"\d+", value):
+            return {"kind": "workflow", "action": "show_definition", "definition_id": int(value)}
+        if action == "create":
+            fields = [part.strip() for part in value.split("|", 2)]
+            if len(fields) == 3 and fields[0] and fields[1] and fields[2] and len(fields[0]) <= 100 and len(fields[1]) <= 500 and len(fields[2]) <= 8000:
+                return {"kind": "workflow", "action": "create_definition", "name": fields[0], "description": fields[1], "steps_json": fields[2]}
+            return {"kind": "invalid", "name": name, "argument": argument}
+        if action == "schedule":
+            fields = [part.strip() for part in value.split("|")]
+            if len(fields) == 3 and fields[0].isdigit() and fields[1].casefold() == "once" and fields[2]:
+                return {"kind": "workflow", "action": "schedule_definition", "definition_id": int(fields[0]), "schedule_type": "once", "next_run_at": fields[2], "interval_minutes": None}
+            if len(fields) == 4 and fields[0].isdigit() and fields[1].casefold() == "interval" and fields[2].isdigit() and 1 <= int(fields[2]) <= 525600 and fields[3]:
+                return {"kind": "workflow", "action": "schedule_definition", "definition_id": int(fields[0]), "schedule_type": "interval", "interval_minutes": int(fields[2]), "next_run_at": fields[3]}
+            return {"kind": "invalid", "name": name, "argument": argument}
+        if action in {"enable", "pause", "run"} and re.fullmatch(r"\d+", value):
+            return {"kind": "workflow", "action": {"enable": "enable_definition", "pause": "pause_definition", "run": "run_definition"}[action], "definition_id": int(value)}
+        if action == "delete" and re.fullmatch(r"\d+", value):
+            return {"kind": "reply", "reply": "Workflow deletion requires a review in Tools > Workflows. Nothing was deleted.", "note": "Workflow deletion needs review"}
+        if action == "scheduler" and value.casefold() in {"on", "off"}:
+            return {"kind": "workflow", "action": "scheduler_toggle", "enabled": value.casefold() == "on"}
+        if action in {"pause-all", "resume-all"} and not value:
+            return {"kind": "workflow", "action": "pause_all" if action == "pause-all" else "resume_all"}
+        if action == "background" and value.casefold() == "status":
+            return {"kind": "workflow", "action": "background_status"}
+        if action == "background" and value.casefold() == "off":
+            return {"kind": "workflow", "action": "background_off"}
+        if action == "background" and value.casefold() == "on":
+            return {"kind": "reply", "reply": "Enabling the Windows background worker requires a separate Windows confirmation. Use Tools > Workflows to review that permission. Nothing was enabled.", "note": "Background worker needs confirmation"}
+        return {"kind": "invalid", "name": name, "argument": argument}
     if name == "summary":
         parts = argument.split(maxsplit=1)
         mode = parts[0].casefold() if parts else "status"
