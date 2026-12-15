@@ -506,15 +506,9 @@ def discover_installed_games():
                 found.setdefault(name.casefold(), list(command))
         except Exception:
             continue
-    # Packaged Xbox/Game Pass launchers are exposed as registered Start Apps.
-    # Individual Game Pass titles are only included when Windows registers a
-    # matching game entry; the launcher itself is not misreported as a game.
-    try:
-        for name, command in _discover_packaged_apps().items():
-            if any(token in name.casefold() for token in ("xbox", "game pass")):
-                found.setdefault(name.casefold(), list(command))
-    except Exception:
-        pass
+    # Xbox/Game Pass title discovery is intentionally not inferred from the
+    # Xbox launcher package: that would mislabel the launcher as an installed game.
+    # Add a title only after a dedicated, verified Gaming Services inventory exists.
     return found
 
 def _discover_ea_games():
