@@ -381,8 +381,10 @@ class BrowserAutomation:
                 return False
             if request_url.netloc.lower() != current_url.netloc.lower():
                 return False
-            if not re.search(r"/(login|log-in|signin|sign-in|authenticate)(/|$)", request_url.path, re.I):
-                return False
+            # GFG's first-party auth service may POST to its root or a
+            # non-/login endpoint. The approval remains one-use, time-limited,
+            # same-origin, HTTPS, main-frame and tied to a trusted password-form
+            # submission; do not guess endpoint path names.
             approval = self._page.evaluate("""() => {
                 const value = window.__VICE_GFG_TRUSTED_SUBMIT;
                 window.__VICE_GFG_TRUSTED_SUBMIT = null;
@@ -481,11 +483,10 @@ class BrowserAutomation:
                 "A single same-origin password form using POST was not found. "
                 "VICE will not enable broad form submission."
             )
-        if not re.search(r"/(login|log-in|signin|sign-in|authenticate)(/|$)", form["action"], re.I):
-            raise BrowserAutomationError(
-                "The password form does not post to a recognized sign-in endpoint. "
-                "VICE will not enable submission for password changes or unrelated forms."
-            )
+        # The official GFG auth host uses a first-party password form whose
+        # endpoint is not guaranteed to contain the word "login". Safety is
+        # enforced by exact same-origin form action + trusted user click + one-use
+        # approval, rather than a brittle path-name guess.
         self._context.add_init_script("window.__VICE_GFG_MANUAL_AUTH = true;")
         self._page.evaluate("window.__VICE_GFG_MANUAL_AUTH = true;")
         self._gfg_manual_auth_enabled = True
