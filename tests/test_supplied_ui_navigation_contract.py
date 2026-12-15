@@ -20,7 +20,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         # Connectors and Skills share a page factory and are registered using page_key.
         self.assertEqual(registered | {"connectors", "skills"}, expected)
         self.assertIn('self._register_page(page_key, page)', self.source)
-        self.assertIn('"connectors",\n            "Connectors"', self.source)
+        self.assertIn("def _build_connectors_page(self):", self.source)
+        self.assertIn('self._register_page("connectors", page)', self.source)
         self.assertIn('self._register_page("skills", page)', self.source)
         self.assertIn('tabs.addTab(self._build_browser_workspace(), "Browser Automation")', self.source)
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
@@ -165,6 +166,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
 
     def test_connectors_workspace_uses_real_oauth_worker_and_approval_gates(self):
         source = self.source
+        connector = (ROOT / "vice" / "connectors.py").read_text(encoding="utf-8")
+        worker = (ROOT / "vice" / "supplied_ui" / "connectors_ui_service.py").read_text(encoding="utf-8")
         for token in (
             "ConnectorTaskWorker",
             'self.connector_worker.start()',
@@ -172,16 +175,18 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
             'self._submit_connector("begin_auth", provider=provider)',
             'self._submit_connector("finish_auth", provider=provider)',
             "authorization_url",
-            "code_challenge_method",
             "propose_write",
             "approve_write",
             "reject_write",
-            "self.connector_worker.emergency_stop()",
-            "self.connector_worker.resume_actions()",
+            '("document_worker", "gfg_worker", "connector_worker")',
             '("connector_worker", "Google connectors")',
         ):
             with self.subTest(token=token):
                 self.assertIn(token, source)
+        for token in ("code_challenge_method", "secrets.compare_digest", "AESGCM", "calendar_freebusy"):
+            with self.subTest(connector_token=token):
+                self.assertIn(token, connector)
+        self.assertIn("class ConnectorTaskWorker(QThread)", worker)
         self.assertNotIn("Google Workspace bridge · For future use", source)
         self.assertNotIn("Calendar, Gmail & Drive bridge · For future use", source)
 
