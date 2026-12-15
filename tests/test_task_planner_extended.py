@@ -355,5 +355,39 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertIn("untrusted conversation context", system)
 
 
+    def test_planner_rejects_unknown_operations_and_unexpected_step_fields(self):
+        invalid_steps = (
+            {"operation": "run_shell", "target": "whoami"},
+            {"operation": "open_app", "target": "Notepad", "command": "notepad.exe"},
+        )
+        for step in invalid_steps:
+            payload = {"kind": "plan", "steps": [step], "explanation": ""}
+            with self.subTest(step=step):
+                with self.assertRaises(ValueError):
+                    NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("open notepad")
+
+    def test_planner_tolerates_safe_optional_step_fields(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "open_app", "target": "Notepad"}],
+            "explanation": "",
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("open notepad")
+        self.assertEqual(result.steps[0].destination, "")
+        self.assertEqual(result.steps[0].reason, "")
+
+    def test_planner_malformed_response_retry_is_strictly_bounded(self):
+        class AlwaysMalformed:
+            def __init__(self):
+                self.calls = 0
+            def chat_json(self, _messages, _system):
+                self.calls += 1
+                raise ValueError("incomplete JSON")
+        client = AlwaysMalformed()
+        with self.assertRaisesRegex(ValueError, "after one bounded retry"):
+            NaturalLanguageTaskPlanner(client).interpret("open notepad")
+        self.assertEqual(client.calls, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
