@@ -870,6 +870,17 @@ class WindowsActionBroker:
                     build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"),
                     "Website action not executed",
                 )
+        # If the previous turn asked which target a pronoun referred to,
+        # accept the user's short answer as the missing target and route the
+        # original request through the same policy/approval path.
+        pending_state = self._load_action_state(conversation_id)
+        pending_request, pending_resolved = resolve_action_reference(
+            request, history, action_state=pending_state
+        )
+        if pending_resolved and pending_request != request:
+            request = pending_request
+            self._save_action_state(conversation_id, {"pending_question": None})
+
         if looks_like_action_request(request):
             try:
                 compound, app_names = resolve_compound_app_launch(
