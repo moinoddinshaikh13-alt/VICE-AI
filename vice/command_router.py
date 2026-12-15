@@ -36,6 +36,8 @@ _COMMANDS = {
     "storage": ("/storage", "Show storage status."),
     "network": ("/network", "Show network status."),
     "system": ("/system", "Show PC system information."),
+    "security": ("/security", "Show a read-only local security status report."),
+    "audit": ("/audit", "Show a read-only local security status report."),
     "diagnostics": ("/diagnostics", "Run local VICE diagnostics."),
     "processes": ("/processes", "Show running processes and resource usage."),
     "gpu": ("/gpu", "Show GPU and VRAM status."),
@@ -126,6 +128,10 @@ def parse_slash_command(request: str):
         if action == "background" and value.casefold() == "on":
             return {"kind": "reply", "reply": "Enabling the Windows background worker requires a separate Windows confirmation. Use Tools > Workflows to review that permission. Nothing was enabled.", "note": "Background worker needs confirmation"}
         return {"kind": "invalid", "name": name, "argument": argument}
+    if name in {"security", "audit"}:
+        if argument:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "security"}
     if name == "summary":
         parts = argument.split(maxsplit=1)
         mode = parts[0].casefold() if parts else "status"
