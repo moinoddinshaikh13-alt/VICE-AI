@@ -389,5 +389,28 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(client.calls, 2)
 
 
+    def test_compound_app_launch_resolver_only_splits_ordered_simple_app_requests(self):
+        from vice.task_planner import resolve_compound_app_launch
+        cases = (
+            ("open notepad and calculator", ("Notepad", "Calculator")),
+            ("launch Chrome and then Visual Studio Code", ("Google Chrome", "Visual Studio Code")),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                matched, names = resolve_compound_app_launch(
+                    request, ["Notepad", "Calculator", "Google Chrome", "Visual Studio Code"]
+                )
+                self.assertTrue(matched)
+                self.assertEqual(names, expected)
+        self.assertEqual(
+            resolve_compound_app_launch("open notepad", ["Notepad"]),
+            (False, None),
+        )
+        self.assertEqual(
+            resolve_compound_app_launch("open notepad and calculator and chrome and vscode and word and excel", []),
+            (True, None),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
