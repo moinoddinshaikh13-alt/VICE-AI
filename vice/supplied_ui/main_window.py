@@ -54,6 +54,7 @@ from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
+from vice.cancellation import EmergencyStopCoordinator
 from vice.config import load_config
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.windows_notifications import show_windows_toast
@@ -521,7 +522,8 @@ class ViceMainWindow(QMainWindow):
 
         # Core Services
         self.ollama = OllamaManager()
-        self.broker = WindowsActionBroker()
+        self._emergency_stop_coordinator = EmergencyStopCoordinator()
+        self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)
         self.vitals_monitor = SystemVitalsMonitor()
         self.tts = TTSSpeaker(self)
         self.tts.speaking_started.connect(self._on_tts_started)
@@ -563,14 +565,14 @@ class ViceMainWindow(QMainWindow):
         self._model_discovery_result_handled = False
 
         self._build_ui()
-        self.gfg_worker = GFGTaskWorker(self)
+        self.gfg_worker = GFGTaskWorker(self, coordinator=self._emergency_stop_coordinator)
         self.gfg_worker.completed.connect(self._on_gfg_worker_completed)
         self.gfg_worker.failed.connect(self._on_gfg_worker_failed)
         self.gfg_worker.start()
         self._browser_request_counter = 0
         self._browser_requests = {}
         self._browser_proposal = None
-        self.browser_worker = BrowserTaskWorker(self)
+        self.browser_worker = BrowserTaskWorker(self, coordinator=self._emergency_stop_coordinator)
         self.browser_worker.completed.connect(self._on_browser_completed)
         self.browser_worker.failed.connect(self._on_browser_failed)
         self.browser_worker.start()
@@ -578,7 +580,7 @@ class ViceMainWindow(QMainWindow):
         self._document_request_counter = 0
         self._document_requests = {}
         self._document_proposal = None
-        self.document_worker = DocumentTaskWorker(self)
+        self.document_worker = DocumentTaskWorker(self, coordinator=self._emergency_stop_coordinator)
         self.document_worker.completed.connect(self._on_document_completed)
         self.document_worker.failed.connect(self._on_document_failed)
         self.document_worker.start()
