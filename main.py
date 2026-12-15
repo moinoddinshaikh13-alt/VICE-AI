@@ -2348,6 +2348,552 @@ class ViceApp:
         if self.wake_enabled:
             self.root.after(500, self._start_wakeword)
 
+    def _confirm_natural_reminder(self, schedule, content):
+        """Confirm and save a reminder parsed from an explicit natural-language request."""
+        try:
+            preview = (
+                f"Save this local reminder?\\n\\n"
+                f"When: {schedule['local_display']}\\n"
+                f"Timezone: {schedule['timezone']}\\n"
+                f"Reminder: {content[:500]}\\n\\n"
+                "VICE will notify you while the desktop app is running."
+            )
+            if not messagebox.askyesno("Confirm reminder", preview):
+                self._append("Vice", "Reminder was not saved.")
+            else:
+                reminder_id = add_reminder(content, schedule["due_at"])
+                self._append(
+                    "Vice",
+                    f"Reminder #{reminder_id} saved locally for {schedule['local_display']}."
+                )
+        except Exception as exc:
+            self._append("Vice", f"Reminder was not saved: {exc}")
+        finally:
+            self.busy = False
+            self._set_send_button_state("normal")
+            self.status.set(f"Model: {self.active_model} · Local")
+            self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+            if self.wake_enabled:
+                self.root.after(500, self._start_wakeword)
+
+    def _abort_task_after_history_error(self, message, status="failed"):
+        """Stop a plan when its durable execution evidence cannot be maintained."""
+        run_id = self.active_workflow_id
+        if run_id:
+            try:
+                finish_workflow(run_id, status, str(message)[:2000])
+            except Exception:
+                # The database may be unavailable; never continue actions merely
+                # because the failure status itself could not be persisted.
+                pass
+        self.active_workflow_id = None
+        self._append("Vice", message)
+        self.busy = False
+        self._set_send_button_state("normal")
+        self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+        if self.wake_enabled:
+            self.root.after(500, self._start_wakeword)
+
+    def _finish_task_plan(self, interpreted):
+        self.busy = True
+        self._set_send_button_state("disabled")
+        self.status.set(f"Model: {self.active_model} · Plan ready")
+        lines = []
+        for index, step in enumerate(interpreted.steps, 1):
+            destination = f" → {step.destination}" if step.destination else ""
+            reason = f" — {step.reason}" if step.reason else ""
+            lines.append(f"{index}. {step.operation}: {step.target}{destination}{reason}")
+        simple_open = len(interpreted.steps) == 1 and interpreted.steps[0].operation == "open_app"
+        if simple_open:
+            summary = f"Opening {interpreted.steps[0].target}…"
+        else:
+            summary = "VICE prepared this plan from your request:\n\n" + "\n".join(lines)
+            summary += "\n\nDirectly requested low-impact actions can run immediately. File changes, desktop input, browser interactions and ambiguous actions pause for confirmation."
+        self._append("Vice", summary)
+        add_message("assistant", summary, self.pending_conversation_id)
+        self._refresh_chat_list()
+        definition_id = self.pending_workflow_definition_id
+        requires_scheduled_approval = self.pending_workflow_requires_approval
+        self.pending_workflow_definition_id = None
+        self.pending_workflow_requires_approval = False
+        try:
+            if definition_id is not None:
+                self.active_workflow_id = begin_saved_workflow(
+                    definition_id,
+                    self.pending_user_request,
+                    source=("scheduled_workflow" if requires_scheduled_approval else "saved_workflow"),
+                    max_steps=len(interpreted.steps),
+                    require_pending_approval=requires_scheduled_approval,
+                )
+            else:
+                self.active_workflow_id = begin_workflow(
+                    self.pending_user_request, "natural_language",
+                    max_steps=len(interpreted.steps),
+                )
+        except Exception as exc:
+            self.active_workflow_id = None
+            self._finish_unsupported_task(
+                f"VICE could not safely create the task-history record "
+                f"({type(exc).__name__}). No actions were run."
+            )
+            return
+        # The plan summary is informational. Each operation is independently
+        # checked below; only directly requested low-impact actions avoid a
+        # second confirmation. State-changing/unknown actions still pause.
+        for index, step in enumerate(interpreted.steps, 1):
+            if self.broker.emergency_stopped:
+                self._append("Vice", "Plan stopped because Emergency Stop is active.")
+                if self.active_workflow_id:
+                    finish_workflow(self.active_workflow_id, "cancelled", "Emergency Stop interrupted the plan.")
+                self.active_workflow_id = None
+                self.busy = False
+                self._set_send_button_state("normal")
+                self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+                return
+            self._append("Vice", f"Executing plan step {index}/{len(interpreted.steps)}: {step.operation}")
+            history_target = (
+                f"[text entry; {len(step.target)} characters]"
+                if step.operation == "desktop_type_text" else step.target
+            )
+            try:
+                if self.active_workflow_id:
+                    record_step(self.active_workflow_id, step.operation, history_target, "proposed")
+            except Exception as exc:
+                self._abort_task_after_history_error(
+                    f"VICE could not persist the proposed step ({type(exc).__name__}). No action was run.",
+                    status="failed",
+                )
+                return
+            explicitly_requested = is_explicitly_requested(
+                self.pending_user_request, step.operation, step.target
+            )
+            self._last_action_result = None
+            self._last_action_error = ""
+            completed = self._execute_task_step(
+                step, explicitly_requested=explicitly_requested
+            )
+            action_result = getattr(self, "_last_action_result", None)
+            action_error = str(getattr(self, "_last_action_error", "") or "")
+            result_summary = summarize_step_result(step.operation, action_result)
+            launch_handoff = (
+                step.operation == "open_app"
+                and launch_result_is_shell_handoff(action_result)
+            )
+            step_status = (
+                "verification_failed" if launch_handoff
+                else "completed" if completed
+                else "rejected" if action_error.startswith("Rejected by user")
+                else "failed"
+            )
+            if launch_handoff:
+                action_error = "Windows accepted the launch request; the target window was not independently verified."
+            if step.operation == "summarize_file" and completed:
+                self.pending_summary_workflow_id = self.active_workflow_id
+                self.pending_summary_target = step.target
+                self.active_workflow_id = None
+                return
+            try:
+                if self.active_workflow_id:
+                    record_step(
+                        self.active_workflow_id, step.operation, history_target,
+                        step_status,
+                        result_summary,
+                        action_error if not completed else ""
+                    )
+            except Exception as exc:
+                self._abort_task_after_history_error(
+                    f"VICE could not persist the result for step {index} ({type(exc).__name__}). "
+                    "The action may already have completed; remaining steps were cancelled. "
+                    "Inspect the real target state before retrying.",
+                    status="needs_attention",
+                )
+                return
+            if not completed:
+                if launch_handoff:
+                    self._append("Vice", "Windows accepted the launch request. I cannot confirm that the application window appeared, so please check it before continuing. No further plan steps were run.")
+                    if self.active_workflow_id:
+                        finish_workflow(self.active_workflow_id, "needs_attention", "Windows accepted a shell launch request, but the target window could not be independently verified.")
+                else:
+                    self._append("Vice", "This step was rejected, failed, or could not be verified. Remaining steps were cancelled.")
+                    if self.active_workflow_id:
+                        finish_workflow(self.active_workflow_id, "needs_attention", "Stopped at a rejected or failed step; inspect /task ID.")
+                self.active_workflow_id = None
+                self.busy = False
+                self._set_send_button_state("normal")
+                self.status.set(f"Model: {self.active_model} · Local")
+                self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+                if self.wake_enabled:
+                    self.root.after(500, self._start_wakeword)
+                return
+            if step.operation == "summarize_file":
+                return
+        self._append("Vice", "All approved plan steps have completed.")
+        if self.active_workflow_id:
+            finish_workflow(self.active_workflow_id, "completed", "All approved plan steps completed.")
+        self.active_workflow_id = None
+        self.busy = False
+        self._set_send_button_state("normal")
+        self.status.set(f"Model: {self.active_model} · Local")
+        self._set_assistant_mode("idle", "VICE IS READY  ·  AWAITING YOUR NEXT REQUEST")
+        if self.wake_enabled:
+            self.root.after(500, self._start_wakeword)
+
+    def _execute_task_step(self, step, *, explicitly_requested=False):
+        try:
+            if step.operation == "open_app":
+                return self._propose_open(
+                    step.target, explicitly_requested=explicitly_requested
+                )
+
+            if step.operation == "search_files":
+                proposal = self.broker.propose_search_files(step.target, self.cfg["search_roots"])
+                result = self._approve_and_execute(
+                    proposal, "Search configured folders",
+                    f"Search only these configured folders for filenames containing:\n{step.target}",
+                    explicitly_requested=explicitly_requested
+                )
+                if result is None:
+                    return False
+                self._append("Vice", "\n".join(result) if result else "No matching files were found.")
+                return True
+
+            if step.operation == "read_file":
+                proposal = self.broker.propose_read_file(step.target, self.cfg["search_roots"])
+                result = self._approve_and_execute(
+                    proposal, "Read file",
+                    f"Read this supported document (maximum 10 MB):\n{proposal.target}",
+                    explicitly_requested=explicitly_requested
+                )
+                if result is None:
+                    return False
+                self._append("Vice", f"Contents of {proposal.target}:\n\n{result[:12000]}")
+                return True
+
+            if step.operation == "summarize_file":
+                return self._summarize_file(step.target)
+
+            if step.operation in {"copy_file", "move_file"}:
+                operation = "copy_file" if step.operation == "copy_file" else "move_file"
+                proposal = self.broker.propose_file_operation(
+                    operation, step.target, step.destination, self.cfg["search_roots"]
+                )
+                label = "Copy file" if operation == "copy_file" else "Move file"
+                result = self._approve_and_execute(
+                    proposal, label,
+                    f"{label}:\nFROM: {proposal.parameters[0]}\nTO: {proposal.parameters[1]}\n\nVICE will not overwrite an existing destination."
+                )
+                if result is None:
+                    return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "create_folder":
+                # Windows may redirect Desktop into OneDrive or another known
+                # folder. Resolve the actual shell-known location rather than
+                # guessing Path.home() / "Desktop" or trusting a model path.
+                folder_target = resolve_desktop_folder_target(
+                    step.target, self.pending_user_request
+                )
+                folder_roots = list(self.cfg["search_roots"])
+                if "desktop" in self.pending_user_request.casefold():
+                    folder_roots.append(str(get_desktop_path()))
+                proposal = self.broker.propose_create_folder(folder_target, folder_roots)
+                result = self._approve_and_execute(proposal, "Create folder", f"Create this folder:\\n{proposal.target}")
+                if result is None: return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "rename_file":
+                proposal = self.broker.propose_rename_file(step.target, step.destination, self.cfg["search_roots"])
+                result = self._approve_and_execute(
+                    proposal, "Rename file",
+                    f"Rename file:\\nFROM: {proposal.parameters[0]}\\nTO: {proposal.parameters[1]}\\nNo overwrite."
+                )
+                if result is None: return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "recycle_file":
+                proposal = self.broker.propose_recycle_file(step.target, self.cfg["search_roots"])
+                result = self._approve_and_execute(
+                    proposal, "Move to Recycle Bin",
+                    f"Move this file to the Windows Recycle Bin (not permanent deletion):\\n{proposal.target}"
+                )
+                if result is None: return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "desktop_type_text":
+                proposal = self.broker.propose_desktop_type(step.target)
+                result = self._approve_and_execute(
+                    proposal, "Type into focused window",
+                    f"Type this exact text into the currently focused window ({active_window_title()}):\\n{step.target}\\nVICE will not press Enter. After approving, switch to this exact window within 15 seconds; VICE waits for it to regain focus."
+                )
+                if result is None: return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "desktop_hotkey":
+                proposal = self.broker.propose_desktop_hotkey(step.target.split("+"))
+                result = self._approve_and_execute(
+                    proposal, "Send approved Windows shortcut",
+                    f"Send {step.target} to the approved window ({active_window_title()}). After approval, switch back to that window within 15 seconds."
+                )
+                if result is None: return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "open_url":
+                proposal = self.broker.propose_browser_open(step.target)
+                result = self._approve_and_execute(
+                    proposal, "Open website",
+                    f"Open this URL in your default browser:\n{proposal.target}\n\nVICE will not interact with the page.",
+                    explicitly_requested=explicitly_requested
+                )
+                if result is None:
+                    return False
+                self._append("Vice", result)
+                return True
+
+            if step.operation == "read_public_webpage":
+                proposal = self.broker.propose_browser_read(step.target)
+                result = self._approve_and_execute(
+                    proposal, "Read public webpage",
+                    f"Fetch readable public text from:\n{proposal.target}\n\nNo scripts, cookies, clicks, forms, or browser-session access.",
+                    explicitly_requested=explicitly_requested
+                )
+                if result is None:
+                    return False
+                self._append("Vice", result[:12000])
+                return True
+
+            self._append("Vice", f"Unsupported planned operation: {step.operation}")
+            return False
+        except Exception as exc:
+            self._last_action_error = f"{type(exc).__name__}: {exc}"
+            self._append("Vice", f"Could not prepare {step.operation}: {exc}")
+            return False
+
+    def _route_mousewheel(self, event):
+        """Scroll the visible Applications or device drawer canvas under the pointer."""
+        widget = getattr(event, "widget", None)
+        for canvas_name in ("apps_canvas", "drawer_canvas"):
+            canvas = getattr(self, canvas_name, None)
+            if canvas is None:
+                continue
+            try:
+                if not canvas.winfo_exists():
+                    continue
+            except tk.TclError:
+                continue
+            current = widget
+            while current is not None:
+                if current is canvas:
+                    number = getattr(event, "num", None)
+                    if number == 4:
+                        units = -1
+                    elif number == 5:
+                        units = 1
+                    else:
+                        delta = int(getattr(event, "delta", 0) or 0)
+                        units = int(-delta / 120)
+                        if units == 0 and delta:
+                            units = -1 if delta > 0 else 1
+                    if units:
+                        canvas.yview_scroll(units, "units")
+                    return "break"
+                current = getattr(current, "master", None)
+        return None
+
+    def _open_applications(self, loading=False):
+        """Show the dedicated, scrollable Applications workspace."""
+        if getattr(self, "chat_view", None) and self.chat_view.winfo_exists():
+            self._close_chats()
+
+        view = getattr(self, "applications_view", None)
+        if view is None or not view.winfo_exists():
+            view = tk.Frame(self.main_workspace, bg=self.colors["app"])
+            self.applications_view = view
+
+            header = tk.Frame(view, bg="#0b120d", highlightthickness=1,
+                              highlightbackground="#174d35")
+            header.pack(fill="x", padx=16, pady=(14, 9))
+            heading = tk.Frame(header, bg="#0b120d")
+            heading.pack(side="left", padx=13, pady=9)
+            tk.Label(heading, text="APPLICATIONS", bg="#0b120d", fg="#00ff88",
+                     font=("JetBrains Mono", 11, "bold")).pack(anchor="w")
+            tk.Label(heading, text="DISCOVERED ON THIS PC · LOCAL ONLY",
+                     bg="#0b120d", fg="#71877a",
+                     font=("JetBrains Mono", 7)).pack(anchor="w", pady=(2, 0))
+            actions = tk.Frame(header, bg="#0b120d")
+            actions.pack(side="right", padx=9, pady=7)
+            self.apps_refresh_button = ttk.Button(
+                actions, text="↻  Refresh", style="Tool.TButton",
+                command=lambda: self._quick_command("/apps")
+            )
+            self.apps_refresh_button.pack(side="left", padx=3)
+            ttk.Button(
+                actions, text="←  VOICE CORE", style="Tool.TButton",
+                command=self._show_voice_core
+            ).pack(side="left", padx=3)
+
+            filter_row = tk.Frame(view, bg="#0b120d",
+                                  highlightthickness=1, highlightbackground="#174d35")
+            filter_row.pack(fill="x", padx=16, pady=(0, 8))
+            tk.Label(filter_row, text="FILTER", bg="#0b120d", fg="#71877a",
+                     font=("JetBrains Mono", 8, "bold")).pack(side="left", padx=(12, 7), pady=9)
+            self.apps_filter_var = tk.StringVar(value="")
+            self.apps_filter_entry = tk.Entry(
+                filter_row, textvariable=self.apps_filter_var,
+                bg="#0b120d", fg="#e5f2e9", insertbackground="#00ff88",
+                relief="flat", bd=0, font=("Segoe UI", 9)
+            )
+            self.apps_filter_entry.pack(side="left", fill="x", expand=True, padx=(0, 12), pady=9)
+            self.apps_filter_var.trace_add("write", self._render_applications)
+
+            self.apps_status_var = tk.StringVar(value="Waiting for application discovery.")
+            tk.Label(view, textvariable=self.apps_status_var, bg=self.colors["app"],
+                     fg="#91a69a", font=("JetBrains Mono", 8),
+                     anchor="w").pack(fill="x", padx=18, pady=(0, 7))
+
+            list_shell = tk.Frame(view, bg=self.colors["app"])
+            list_shell.pack(fill="both", expand=True, padx=16, pady=(0, 15))
+            self.apps_canvas = tk.Canvas(
+                list_shell, bg=self.colors["app"], highlightthickness=0,
+                borderwidth=0
+            )
+            apps_scrollbar = ttk.Scrollbar(
+                list_shell, orient="vertical", command=self.apps_canvas.yview
+            )
+            self.apps_canvas.configure(yscrollcommand=apps_scrollbar.set)
+            apps_scrollbar.pack(side="right", fill="y")
+            self.apps_canvas.pack(side="left", fill="both", expand=True)
+            self.apps_list_frame = tk.Frame(self.apps_canvas, bg=self.colors["app"])
+            self.apps_canvas_window = self.apps_canvas.create_window(
+                (0, 0), window=self.apps_list_frame, anchor="nw"
+            )
+            self.apps_list_frame.bind(
+                "<Configure>",
+                lambda _event: self.apps_canvas.configure(
+                    scrollregion=self.apps_canvas.bbox("all")
+                )
+            )
+            self.apps_canvas.bind(
+                "<Configure>",
+                lambda event: self.apps_canvas.itemconfigure(
+                    self.apps_canvas_window, width=event.width
+                )
+            )
+
+        view.place(relx=0, rely=0, relwidth=1, relheight=1)
+        view.lift()
+        self.chat_window = None
+        if loading:
+            self.apps_status_var.set("Scanning installed applications…")
+            if hasattr(self, "apps_refresh_button"):
+                self.apps_refresh_button.configure(state="disabled")
+        elif hasattr(self, "apps_refresh_button"):
+            self.apps_refresh_button.configure(state="normal")
+        self._render_applications()
+
+    def _render_applications(self, *_args):
+        """Render filtered discovered apps without exposing launch paths in the UI."""
+        frame = getattr(self, "apps_list_frame", None)
+        if frame is None or not frame.winfo_exists():
+            return
+        for child in frame.winfo_children():
+            child.destroy()
+
+        apps = getattr(self, "discovered_apps", {}) or {}
+        query = ""
+        if hasattr(self, "apps_filter_var"):
+            query = self.apps_filter_var.get().strip().casefold()
+        names = [
+            name for name in sorted(apps, key=str.casefold)
+            if not query or query in name.casefold()
+        ]
+        if not names:
+            message = (
+                "No applications match this filter."
+                if apps and query else
+                "No launchable applications were discovered on this PC."
+                if apps or not getattr(self, "_apps_discovery_running", False) else
+                "Discovering installed applications…"
+            )
+            tk.Label(
+                frame, text=message, bg=self.colors["app"], fg="#91a69a",
+                font=("Segoe UI", 10), anchor="w", justify="left"
+            ).pack(fill="x", padx=12, pady=18)
+        else:
+            for index, name in enumerate(names):
+                card = tk.Frame(
+                    frame, bg="#0b120d", highlightthickness=1,
+                    highlightbackground="#174d35"
+                )
+                card.pack(fill="x", padx=3, pady=4)
+                info = tk.Frame(card, bg="#0b120d")
+                info.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+                tk.Label(
+                    info, text=name, bg="#0b120d", fg="#e5f2e9",
+                    font=("Segoe UI", 10, "bold"), anchor="w"
+                ).pack(fill="x")
+                tk.Label(
+                    info, text="Launch requires your approval",
+                    bg="#0b120d", fg="#71877a",
+                    font=("Segoe UI", 8), anchor="w"
+                ).pack(fill="x", pady=(2, 0))
+                ttk.Button(
+                    card, text="OPEN", style="Tool.TButton",
+                    command=lambda app_name=name: self._launch_discovered_application(app_name)
+                ).pack(side="right", padx=10, pady=8)
+
+        if hasattr(self, "apps_status_var"):
+            count = len(apps)
+            suffix = "application" if count == 1 else "applications"
+            if getattr(self, "_apps_discovery_running", False):
+                self.apps_status_var.set("Scanning installed applications…")
+            else:
+                self.apps_status_var.set(
+                    f"{count} {suffix} found · launches use discovered apps and action policy"
+                )
+
+    def _launch_discovered_application(self, name):
+        if self.busy:
+            if hasattr(self, "apps_status_var"):
+                self.apps_status_var.set("VICE is busy. Wait for the current task to finish.")
+            return False
+        if name not in (getattr(self, "discovered_apps", {}) or {}):
+            if hasattr(self, "apps_status_var"):
+                self.apps_status_var.set("That application is no longer in the current discovery results. Refresh and try again.")
+            return False
+        return self._propose_open(name, explicitly_requested=True)
+
+    def _close_applications(self):
+        view = getattr(self, "applications_view", None)
+        if view is not None:
+            try:
+                if view.winfo_exists():
+                    view.place_forget()
+            except tk.TclError:
+                pass
+
+    def _finish_app_discovery(self, apps, error=None):
+        self._apps_discovery_running = False
+        self.busy = False
+        self._set_send_button_state("normal")
+        self.status.set(f"Model: {self.active_model} · Local")
+        if hasattr(self, "apps_refresh_button") and self.apps_refresh_button.winfo_exists():
+            self.apps_refresh_button.configure(state="normal")
+        if error:
+            self.discovered_apps = {}
+            if hasattr(self, "apps_status_var"):
+                self.apps_status_var.set(f"Application discovery failed: {error}")
+            self._render_applications()
+            return
+        self.discovered_apps = apps or {}
+        self._open_applications()
+
     def _command(self, message):
         parts = message.split(maxsplit=1)
         command = parts[0].lower()
