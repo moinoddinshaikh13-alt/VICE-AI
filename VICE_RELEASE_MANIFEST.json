@@ -268,7 +268,7 @@
     "vice/capabilities.py": "e28eb4d85a302e255e9b6d0cd11356227133e5a31e7ea8cb3626601c885e3620",
     "vice/chat_formatting.py": "f69521dfaacbc564dcc1e96581b0de65e077b44ba29c467569ef94456ae85254",
     "vice/config.py": "94d69558345991fd1a22473245a1b390ba1da7ec11df48315787a461dc24a72b",
-    "vice/conversation_context.py": "cf4c9e3621f1cefe17356b7e35063d41fd3b8c8591295d7704486ca4f4c811ba",
+    "vice/conversation_context.py": "402aed6471f15e194528f3702631f02d2ad94c4a62f0a17a50740213cf98caaf",
     "vice/core_audio.py": "9d9d76ae528f0c2f47e43345e02a83e25aa48356434e62a00a9c512641efa049",
     "vice/database.py": "28b2ca0efd4549d1b0d458726f34880796989f805cd0ebe06bdcc9c647bfb333",
     "vice/desktop_inspection.py": "37de10d3971a049e8f6877a35fd3cc1fbe82c91b04d3b1c351dc1cb970714805",
