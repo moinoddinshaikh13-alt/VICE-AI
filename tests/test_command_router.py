@@ -127,6 +127,14 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(result["kind"], "reply")
         self.assertIn("not available", result["reply"])
 
+    def test_permissions_command_reports_shared_policy_without_side_effects(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": False})()
+        reply, note = broker.process_request("/permissions", None, [], conversation_id="42")
+        self.assertIn("Emergency Stop overrides all action permissions", reply)
+        self.assertIn("copy_file", reply)
+        self.assertEqual(note, "Permission policy")
+
     def test_notifications_command_reads_setting_without_changing_it(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = type("Policy", (), {"emergency_stopped": False})()
