@@ -144,6 +144,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
             )
         save.assert_called_once_with("Timer finished", due["due_at"])
         self.assertIn("VICE must be running", reply)
+        self.assertIn("not a guaranteed audible system alarm", reply)
         self.assertEqual(note, "Timer saved")
 
     def test_reminder_creation_is_database_work_not_a_widget_callback(self):
