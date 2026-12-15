@@ -54,6 +54,23 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.assertEqual(result["state"], "MANUAL_LOGIN_ENABLED")
 
 
+    def test_manual_login_falls_back_to_official_auth_subdomain_when_home_has_no_login_link(self):
+        self.browser.status.return_value = {
+            "open": True, "url": "https://www.geeksforgeeks.org/", "persistent": True,
+        }
+        self.browser.inspect.side_effect = [
+            {"url": "https://www.geeksforgeeks.org/", "title": "Home", "text": "Courses", "elements": []},
+            {"url": "https://auth.geeksforgeeks.org/", "title": "Login", "text": "Sign In",
+             "elements": [{"id": "v1", "type": "password"}]},
+        ]
+        self.browser.enable_gfg_manual_auth.return_value = {
+            "host": "auth.geeksforgeeks.org", "path": "/", "credentials_read_by_vice": False,
+        }
+        result = self.adapter.enable_manual_login()
+        self.browser.navigate.assert_called_once_with("https://auth.geeksforgeeks.org/")
+        self.browser.enable_gfg_manual_auth.assert_called_once_with()
+        self.assertEqual(result["state"], "MANUAL_LOGIN_ENABLED")
+
     def test_inspection_redacts_query_strings_and_does_not_return_page_body(self):
         self.browser.status.return_value = {
             "open": True, "url": "https://www.geeksforgeeks.org/courses/?token=private",
