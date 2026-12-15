@@ -318,7 +318,7 @@
     "vice/supplied_ui/main.py": "830314fbabf7bb2eb9e44a6835009ff8ab88d80c9d2c472b258183b590f38e57",
     "vice/supplied_ui/main_window.py": "ac58ba54a8c4479af174eae0667c5d315277f975217433d9bdf336cab596544d",
     "vice/supplied_ui/neural_orb.py": "78ad15948bc16c85d37b3e9ce9955ae09a3a88c880e93c58f65378329f31e744",
-    "vice/supplied_ui/vice_backend.py": "771b6f95fb7ff05e2d57d03795133aefdeb3fcc48f8f218329d407b6ae9918cc",
+    "vice/supplied_ui/vice_backend.py": "99de9ea06bc617677fbb90afa43741e0f868d93b06535e22265ddbebad89fa73",
     "vice/supplied_ui/voice_engine.py": "3e0522f224f41f06809baf07f55244bb19a8cd3d609c5b1edfabf1fe2335dcad",
     "vice/system_controls.py": "ae61017503c620f93f9f2aeed8c5ddec604fbef6d66097b2293bbdecb0adadaf",
     "vice/system_intelligence.py": "0dc72efeb6b03c779b0072db4ec3f4d0b5db2e4226417b92da1875307e7f3cf5",
@@ -345,7 +345,7 @@
     "vice/action_feedback.py": "1dbb1c8ef4b6ecafb9ace3f8a7426baf7581c4af661953502eb4660e09eb9cf7",
     "docs/VICE_COMPLETE_RELIABILITY_CHECKLIST.md": "866b15c6fd01f63fa1991e33c6a58717b9565aaa9fcced3194a1eb7bcd456d23",
     "tests/test_action_feedback.py": "7b09648deabf486a10e26a395750fe094a53277e3974582b8c650e8bea44e996",
-    "tests/test_verified_action_results.py": "54a76f90c068bb1cbedd1c72f8429a5884d589d2940b817cbc36d1cd7d6b313b",
+    "tests/test_verified_action_results.py": "304ff51b118851b9a70a49ded3c2f249a0d13abf56b751d24e9498fea250efd4",
     "tests/test_supplied_ui_conversation_routing.py": "9247da9e4f721a5b4a0799f15b5fb10f9cab90bfb58d6361a977bd7b28476c61",
     "tests/test_system_controls.py": "a7ad3457d6c2f08c975103dc39cb1996a215dda62f04b2db9c827bf5d9aa37e7",
     "vice/runtime_context.py": "2376718efe0f988a54ce42fafec355ce17af5fbe67fc909d46f1c75fd5855826",
@@ -355,4 +355,3 @@
   "product": "VICE AI",
   "version": "VICE AI 0.85.0-dev"
 }
-
