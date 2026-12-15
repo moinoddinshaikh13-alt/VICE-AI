@@ -1,5 +1,6 @@
 import sqlite3
 import os
+import json
 import threading
 from pathlib import Path
 from contextlib import contextmanager
@@ -74,6 +75,11 @@ def initialize():
             covered_count INTEGER NOT NULL CHECK(covered_count BETWEEN 1 AND 1000000),
             prefix_digest TEXT NOT NULL CHECK(length(prefix_digest) = 64),
             user_edited INTEGER NOT NULL DEFAULT 0 CHECK(user_edited IN (0,1)),
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS conversation_action_state (
+            conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+            state_json TEXT NOT NULL CHECK(length(state_json) BETWEEN 2 AND 16000),
             updated_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS audit_events (
@@ -790,3 +796,65 @@ def delete_data(category):
             cursor = db.execute("DELETE FROM task_steps WHERE run_id NOT IN (SELECT id FROM task_runs)")
             deleted["orphan_task_steps"] = max(0, int(cursor.rowcount))
     return deleted
+
+
+
+_ACTION_STATE_KEYS = frozenset({
+    "last_app", "last_file", "last_search_results", "last_plan", "pending_question"
+})
+
+
+def save_conversation_action_state(conversation_id, state):
+    """Persist bounded, structured action references for one conversation.
+
+    Callers must supply data derived from verified local action results, never
+    arbitrary assistant prose. This record is context only and grants no authority.
+    """
+    if not isinstance(state, dict) or set(state) - _ACTION_STATE_KEYS:
+        raise ValueError("Conversation action state contains unsupported fields.")
+    encoded = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+    if len(encoded) > 16000:
+        raise ValueError("Conversation action state exceeds 16,000 characters.")
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        exists = db.execute(
+            "SELECT 1 FROM conversations WHERE id=?", (int(conversation_id),)
+        ).fetchone()
+        if exists is None:
+            raise ValueError("Conversation does not exist.")
+        db.execute(
+            """INSERT INTO conversation_action_state(conversation_id,state_json,updated_at)
+               VALUES(?,?,?)
+               ON CONFLICT(conversation_id) DO UPDATE SET
+                   state_json=excluded.state_json, updated_at=excluded.updated_at""",
+            (int(conversation_id), encoded, now),
+        )
+    return True
+
+
+def get_conversation_action_state(conversation_id):
+    """Return a bounded structured action-reference snapshot, if one exists."""
+    with _db() as db:
+        row = db.execute(
+            "SELECT state_json,updated_at FROM conversation_action_state WHERE conversation_id=?",
+            (int(conversation_id),),
+        ).fetchone()
+    if row is None:
+        return None
+    try:
+        state = json.loads(row[0])
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Stored conversation action state is invalid.") from exc
+    if not isinstance(state, dict) or set(state) - _ACTION_STATE_KEYS:
+        raise RuntimeError("Stored conversation action state has unsupported fields.")
+    return {"state": state, "updated_at": row[1]}
+
+
+def delete_conversation_action_state(conversation_id):
+    """Clear structured action references without deleting chat messages."""
+    with _db() as db:
+        cursor = db.execute(
+            "DELETE FROM conversation_action_state WHERE conversation_id=?",
+            (int(conversation_id),),
+        )
+        return cursor.rowcount == 1
