@@ -43,6 +43,7 @@ class BrowserAutomation:
         self._inventory = {}
         self._navigation_count = 0
         self._cancel = threading.Event()
+        self._shared_cancel_event = cancellation_event
         self._owner_thread = None
         self._current_url = ""
         self._typed_data_entered = False
@@ -85,8 +86,14 @@ class BrowserAutomation:
         elif self._owner_thread != current:
             raise BrowserAutomationError("Browser session was called from an unexpected thread.")
 
+    def set_cancellation_event(self, event):
+        """Bind the event for the current shared VICE cancellation generation."""
+        self._shared_cancel_event = event
+
     def _check_cancelled(self):
-        if self._cancel.is_set():
+        if self._cancel.is_set() or (
+            self._shared_cancel_event is not None and self._shared_cancel_event.is_set()
+        ):
             raise BrowserAutomationError("Browser action cancelled by VICE Emergency Stop.")
 
     def cancel(self):
