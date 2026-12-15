@@ -3394,6 +3394,8 @@ class ViceMainWindow(QMainWindow):
         )
 
     def _execute_voice_command(self, text: str):
+        if self._handle_task_control_request(text, "voice"):
+            return
         if self.broker.stopped:
             self._preserve_voice_request(text)
             self.statusBar().showMessage(
@@ -3798,9 +3800,79 @@ class ViceMainWindow(QMainWindow):
         self.chat_mic_btn.setToolTip("Dictate a message")
         self.chat_mic_btn.setEnabled(True)
 
+    def _handle_task_control_request(self, text: str, surface: str) -> bool:
+        """Handle narrow task follow-ups before busy-input guards."""
+        from vice.internal_commands import parse_task_control
+        command = parse_task_control(text)
+        if command is None:
+            return False
+        if command.action == "stop_current":
+            active = bool(self.active_inference and self.active_inference.isRunning())
+            if active:
+                self._stop_generation()
+                message = "Cancellation requested. VICE is stopping the current response safely."
+            else:
+                message = "No active response is currently running."
+            self.statusBar().showMessage(message, 7000)
+            self.voice_status_lbl.setText(message)
+            return True
+        if command.action == "dismiss_pending":
+            active = bool(self.active_inference and self.active_inference.isRunning())
+            if active:
+                self._stop_generation()
+            try:
+                rejected = self.broker.cancel_pending_actions()
+            except Exception as exc:
+                rejected = 0
+                self.statusBar().showMessage(
+                    f"Could not clear pending approvals: {type(exc).__name__}: {exc}", 8000
+                )
+                return True
+            message = (
+                f"Cancelled the active response and rejected {rejected} pending action approval(s). "
+                "No pending action was executed."
+                if active or rejected else "Nothing was running or awaiting approval."
+            )
+            self.statusBar().showMessage(message, 8000)
+            self.voice_status_lbl.setText(message)
+            return True
+        if command.action == "repeat_last":
+            chat_obj = next((item for item in self.chats if item["id"] == self.active_chat_id), None)
+            previous = next(
+                (str(item.get("content", "")).strip()
+                 for item in reversed((chat_obj or {}).get("messages", []))
+                 if item.get("role") == "user" and str(item.get("content", "")).strip()
+                 and parse_task_control(str(item.get("content", ""))) is None),
+                "",
+            )
+            if not previous:
+                self.statusBar().showMessage("There is no previous request to repeat.", 6000)
+                return True
+            self.statusBar().showMessage(
+                "Repeating the previous request. Any computer action will require fresh approval.", 7000
+            )
+            if surface == "voice":
+                self._execute_voice_command(previous)
+            else:
+                self.chat_input.setText(previous)
+                self._send_chat_message()
+            return True
+        if command.action == "undo":
+            message = (
+                "I won't guess what should be undone. Specify the exact app or file; "
+                "any supported undo shortcut will be shown for approval first."
+            )
+            self.statusBar().showMessage(message, 9000)
+            self.voice_status_lbl.setText(message)
+            return True
+        return False
+
     def _send_chat_message(self):
         text = self.chat_input.text().strip()
         if not text:
+            return
+        if self._handle_task_control_request(text, "chat"):
+            self.chat_input.clear()
             return
         if self.broker.stopped:
             self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
