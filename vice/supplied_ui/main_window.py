@@ -52,6 +52,7 @@ from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, W
 from .gfg_ui_service import GFGTaskWorker
 from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
+from .connectors_ui_service import ConnectorTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice.config import load_config
@@ -582,6 +583,13 @@ class ViceMainWindow(QMainWindow):
         self.document_worker.completed.connect(self._on_document_completed)
         self.document_worker.failed.connect(self._on_document_failed)
         self.document_worker.start()
+        self._connector_request_counter = 0
+        self._connector_requests = {}
+        self.connector_worker = ConnectorTaskWorker(self)
+        self.connector_worker.completed.connect(self._on_connector_completed)
+        self.connector_worker.failed.connect(self._on_connector_failed)
+        self.connector_worker.start()
+        self._submit_connector("status")
         self._apply_theme_to_window()
         self.mic_analyzer.levelsChanged.connect(self.orb.set_audio_levels)
         self.tts.amplitudeChanged.connect(self.orb.set_tts_amplitude)
@@ -1327,17 +1335,380 @@ class ViceMainWindow(QMainWindow):
         self._register_page("applications", page)
 
     def _build_connectors_page(self):
-        self._build_future_grid_page(
-            "connectors",
-            "Connectors",
-            "External service integrations reserved for future expansion.",
-            [
-                ("Google Workspace", "Calendar, Gmail & Drive bridge · For future use"),
-                ("GitHub", "Repository issues & PR notifications · For future use"),
-                ("Windows Shell Bridge", "Local desktop COM automation · For future use"),
-                ("Notion", "Personal notes & knowledge sync · For future use"),
-            ],
+        page = QScrollArea()
+        page.setWidgetResizable(True)
+        page.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        lay = QVBoxLayout(content)
+        lay.setContentsMargins(32, 24, 32, 24)
+        lay.setSpacing(14)
+
+        heading = QLabel("Connectors")
+        heading.setStyleSheet("font-size: 22px; font-weight: 600;")
+        subtitle = QLabel(
+            "Connect Gmail, Google Calendar and Google Drive through Google's official OAuth flow. "
+            "Tokens stay encrypted in VICE's local Windows profile; sensitive writes require one-use approval."
         )
+        subtitle.setWordWrap(True)
+        subtitle.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(heading)
+        lay.addWidget(subtitle)
+
+        setup_card = QFrame()
+        setup_card.setObjectName("Card")
+        setup_lay = QVBoxLayout(setup_card)
+        setup_lay.addWidget(QLabel("Google OAuth configuration"))
+        setup_row = QHBoxLayout()
+        self.connector_config_path = QLineEdit()
+        self.connector_config_path.setReadOnly(True)
+        self.connector_config_path.setPlaceholderText("Choose the OAuth client JSON downloaded from Google Cloud")
+        self.connector_config_btn = QPushButton("Import Desktop OAuth JSON")
+        self.connector_config_btn.clicked.connect(self._choose_google_oauth_client)
+        setup_row.addWidget(self.connector_config_path, 1)
+        setup_row.addWidget(self.connector_config_btn)
+        setup_lay.addLayout(setup_row)
+        self.connector_config_status = QLabel("Google OAuth is not configured.")
+        self.connector_config_status.setWordWrap(True)
+        setup_lay.addWidget(self.connector_config_status)
+        lay.addWidget(setup_card)
+
+        self.connector_provider_status = {}
+        self.connector_connect_buttons = {}
+        self.connector_disconnect_buttons = {}
+        providers = QGridLayout()
+        providers.setSpacing(12)
+
+        def add_provider(provider, title, description, actions, row, column):
+            card = QFrame()
+            card.setObjectName("Card")
+            card_lay = QVBoxLayout(card)
+            card_lay.setContentsMargins(16, 14, 16, 14)
+            card_lay.setSpacing(8)
+            name = QLabel(title)
+            name.setStyleSheet("font-size: 15px; font-weight: 600;")
+            card_lay.addWidget(name)
+            desc = QLabel(description)
+            desc.setWordWrap(True)
+            desc.setStyleSheet("color: #94A3B8; font-size: 11.5px;")
+            card_lay.addWidget(desc)
+            status = QLabel("Checking connection status…")
+            status.setWordWrap(True)
+            status.setStyleSheet("color: #94A3B8;")
+            card_lay.addWidget(status)
+            self.connector_provider_status[provider] = status
+            connect_row = QHBoxLayout()
+            connect = QPushButton("Connect")
+            connect.setObjectName("PrimaryBtn")
+            connect.clicked.connect(lambda _checked=False, p=provider: self._start_connector_auth(p))
+            disconnect = QPushButton("Disconnect")
+            disconnect.setEnabled(False)
+            disconnect.clicked.connect(lambda _checked=False, p=provider: self._disconnect_connector(p))
+            connect_row.addWidget(connect)
+            connect_row.addWidget(disconnect)
+            card_lay.addLayout(connect_row)
+            self.connector_connect_buttons[provider] = connect
+            self.connector_disconnect_buttons[provider] = disconnect
+            for label, callback in actions:
+                button = QPushButton(label)
+                button.clicked.connect(callback)
+                card_lay.addWidget(button)
+            providers.addWidget(card, row, column)
+
+        add_provider(
+            "gmail", "Gmail",
+            "Search unread messages and create drafts. VICE does not send email.",
+            [
+                ("Search unread mail", self._connector_gmail_unread),
+                ("Prepare email draft", self._connector_gmail_create_draft),
+            ], 0, 0,
+        )
+        add_provider(
+            "calendar", "Google Calendar",
+            "View upcoming events. Creating or updating events requires confirmation.",
+            [
+                ("View upcoming events", self._connector_calendar_events),
+                ("Create calendar event", self._connector_calendar_create_event),
+                ("Update calendar event", self._connector_calendar_update_event),
+            ], 0, 1,
+        )
+        add_provider(
+            "drive", "Google Drive",
+            "Search Drive files and read supported documents through VICE's existing document extraction service.",
+            [], 1, 0,
+        )
+        drive_item = providers.itemAtPosition(1, 0)
+        drive_card = drive_item.widget() if drive_item else None
+        drive_lay = drive_card.layout() if drive_card else None
+        self.connector_drive_query = QLineEdit()
+        self.connector_drive_query.setPlaceholderText("Search Drive filenames")
+        self.connector_drive_search_btn = QPushButton("Search Drive")
+        self.connector_drive_search_btn.clicked.connect(self._connector_drive_search)
+        drive_row = QHBoxLayout()
+        drive_row.addWidget(self.connector_drive_query, 1)
+        drive_row.addWidget(self.connector_drive_search_btn)
+        drive_lay.addLayout(drive_row)
+        self.connector_drive_list = QListWidget()
+        self.connector_drive_list.setMaximumHeight(150)
+        self.connector_drive_list.itemDoubleClicked.connect(lambda _item: self._connector_drive_read())
+        drive_lay.addWidget(self.connector_drive_list)
+        self.connector_drive_read_btn = QPushButton("Read Selected Document")
+        self.connector_drive_read_btn.clicked.connect(self._connector_drive_read)
+        drive_lay.addWidget(self.connector_drive_read_btn)
+        providers.addWidget(QWidget(), 1, 1)
+        lay.addLayout(providers)
+
+        self.connector_status_lbl = QLabel("No provider is connected until Google OAuth completes.")
+        self.connector_status_lbl.setWordWrap(True)
+        self.connector_status_lbl.setStyleSheet("color: #94A3B8;")
+        lay.addWidget(self.connector_status_lbl)
+        self.connector_result = QTextEdit()
+        self.connector_result.setReadOnly(True)
+        self.connector_result.setMinimumHeight(220)
+        self.connector_result.setPlaceholderText("Provider-backed results and action outcomes appear here.")
+        lay.addWidget(self.connector_result, 1)
+
+        privacy_note = QLabel(
+            "Security: Google OAuth uses a loopback callback and PKCE. VICE stores refresh tokens encrypted "
+            "with its DPAPI-protected master key. Disconnect requests Google token revocation. Draft creation "
+            "and Calendar writes are separately approved; sending email and deleting Drive files are not offered."
+        )
+        privacy_note.setWordWrap(True)
+        privacy_note.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        lay.addWidget(privacy_note)
+        page.setWidget(content)
+        self._register_page("connectors", page)
+
+    def _submit_connector(self, operation, **kwargs):
+        self._connector_request_counter += 1
+        request_id = f"connector-{self._connector_request_counter}"
+        self._connector_requests[request_id] = operation
+        try:
+            self.connector_worker.submit(request_id, operation, **kwargs)
+        except Exception as exc:
+            self._connector_requests.pop(request_id, None)
+            self.connector_status_lbl.setText(f"Connector request failed: {exc}")
+
+    def _choose_google_oauth_client(self):
+        path, _selected_filter = QFileDialog.getOpenFileName(
+            self, "Select Google Desktop OAuth client JSON", "",
+            "JSON files (*.json);;All files (*.*)",
+        )
+        if path:
+            self.connector_config_path.setText(path)
+            self.connector_status_lbl.setText("Importing OAuth client configuration into VICE's protected local connector folder…")
+            self._submit_connector("configure_client", path=path)
+
+    def _start_connector_auth(self, provider):
+        if not getattr(self, "_connector_configured", False):
+            QMessageBox.information(
+                self, "Google OAuth setup required",
+                "Import a Google Cloud OAuth client JSON with application type Desktop app before connecting a provider.",
+            )
+            return
+        self.connector_status_lbl.setText(f"Starting official Google sign-in for {provider}…")
+        self._submit_connector("begin_auth", provider=provider)
+
+    def _disconnect_connector(self, provider):
+        answer = QMessageBox.question(
+            self, "Disconnect Google provider",
+            f"Revoke VICE's stored Google authorization for {provider}?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._submit_connector("disconnect", provider=provider)
+
+    def _connector_gmail_unread(self):
+        self._submit_connector("gmail_unread", query="", limit=10)
+
+    def _connector_gmail_create_draft(self):
+        recipient, accepted = QInputDialog.getText(self, "Prepare Gmail draft", "Recipient email:")
+        if not accepted or not recipient.strip():
+            return
+        subject, accepted = QInputDialog.getText(self, "Prepare Gmail draft", "Subject:")
+        if not accepted or not subject.strip():
+            return
+        body, accepted = QInputDialog.getMultiLineText(self, "Prepare Gmail draft", "Email body:")
+        if not accepted:
+            return
+        self._submit_connector(
+            "propose_write", provider="gmail", action="create_draft",
+            payload={"to": recipient.strip(), "subject": subject.strip(), "body": body},
+        )
+
+    def _connector_calendar_events(self):
+        self._submit_connector("calendar_events", limit=20)
+
+    def _connector_calendar_create_event(self):
+        summary, accepted = QInputDialog.getText(self, "Create Calendar event", "Event title:")
+        if not accepted or not summary.strip():
+            return
+        start, accepted = QInputDialog.getText(
+            self, "Create Calendar event", "Start (ISO 8601 with timezone, e.g. 2026-12-16T10:00:00+05:30):"
+        )
+        if not accepted or not start.strip():
+            return
+        end, accepted = QInputDialog.getText(
+            self, "Create Calendar event", "End (ISO 8601 with timezone):"
+        )
+        if not accepted or not end.strip():
+            return
+        description, accepted = QInputDialog.getMultiLineText(
+            self, "Create Calendar event", "Description (optional):"
+        )
+        if not accepted:
+            return
+        self._submit_connector(
+            "propose_write", provider="calendar", action="create_event",
+            payload={
+                "summary": summary.strip(), "start": start.strip(),
+                "end": end.strip(), "description": description,
+            },
+        )
+
+    def _connector_calendar_update_event(self):
+        event_id, accepted = QInputDialog.getText(self, "Update Calendar event", "Exact Google Calendar event ID:")
+        if not accepted or not event_id.strip():
+            return
+        summary, accepted = QInputDialog.getText(self, "Update Calendar event", "New event title:")
+        if not accepted or not summary.strip():
+            return
+        self._submit_connector(
+            "propose_write", provider="calendar", action="update_event",
+            payload={"event_id": event_id.strip(), "changes": {"summary": summary.strip()}},
+        )
+
+    def _connector_drive_search(self):
+        query = self.connector_drive_query.text().strip()
+        if query:
+            self._submit_connector("drive_search", query=query, limit=30)
+
+    def _connector_drive_read(self):
+        item = self.connector_drive_list.currentItem()
+        details = item.data(Qt.ItemDataRole.UserRole) if item else None
+        if isinstance(details, dict) and details.get("id"):
+            self._submit_connector("drive_read", file_id=details["id"])
+
+    def _update_connector_status(self, result):
+        configuration = result.get("configuration") or {}
+        self._connector_configured = bool(configuration.get("configured"))
+        if self._connector_configured:
+            self.connector_config_status.setText(
+                f"OAuth client configured · {configuration.get('client_id_hint') or 'Desktop client'} · stored in VICE's local connector folder."
+            )
+        else:
+            self.connector_config_status.setText("Google OAuth is not configured. Import a Desktop app client JSON.")
+        providers = result.get("providers") or {}
+        for provider, label in self.connector_provider_status.items():
+            details = providers.get(provider) or {}
+            connected = bool(details.get("connected"))
+            account = str(details.get("account") or "")
+            scopes = details.get("scopes") or []
+            if connected:
+                label.setText(f"Connected · {account or 'Google account'}\\nGranted scopes: {', '.join(scopes)}")
+            else:
+                label.setText("Disconnected · No provider token is stored.")
+            self.connector_connect_buttons[provider].setEnabled(self._connector_configured and not connected)
+            self.connector_disconnect_buttons[provider].setEnabled(connected)
+
+    def _connector_write_confirmation(self, proposal):
+        params = proposal.get("parameters") or []
+        try:
+            payload = json.loads(params[2]) if len(params) > 2 else {}
+        except Exception:
+            payload = {}
+        action = str(params[1] if len(params) > 1 else "")
+        if action == "create_draft":
+            detail = (
+                f"Create a Gmail draft for: {payload.get('to', '')}\\n"
+                f"Subject: {payload.get('subject', '')}\\n\\n"
+                f"Body:\\n{str(payload.get('body', ''))[:3000]}"
+            )
+        elif action == "create_event":
+            detail = (
+                f"Create Calendar event: {payload.get('summary', '')}\\n"
+                f"Start: {payload.get('start', '')}\\nEnd: {payload.get('end', '')}\\n"
+                f"Description: {str(payload.get('description', ''))[:1000]}"
+            )
+        else:
+            changes = payload.get("changes") or {}
+            detail = f"Update Calendar event {payload.get('event_id', '')}\\nChanges: {json.dumps(changes, ensure_ascii=False)}"
+        answer = QMessageBox.question(
+            self, "Approve Google Workspace write",
+            f"VICE is proposing this exact provider change:\\n\\n{detail}\\n\\n"
+            "This is a one-use approval. VICE will not send email or delete Drive files.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._submit_connector(
+                "approve_write", action_id=proposal["action_id"],
+                fingerprint=proposal["fingerprint"],
+            )
+        else:
+            self._submit_connector("reject_write", action_id=proposal["action_id"])
+
+    def _on_connector_completed(self, request_id, result):
+        operation = self._connector_requests.pop(request_id, "")
+        if operation == "status":
+            self._update_connector_status(result or {})
+            return
+        if operation == "configure_client":
+            self.connector_status_lbl.setText("Google Desktop OAuth client imported. No provider is connected yet.")
+            self._submit_connector("status")
+            return
+        if operation == "begin_auth":
+            provider = str(result.get("provider") or "")
+            url = str(result.get("authorization_url") or "")
+            if not url or not QDesktopServices.openUrl(QUrl(url)):
+                self.connector_status_lbl.setText("Could not open Google's authorization page. Check the default browser.")
+                self._submit_connector("cancel_auth", provider=provider)
+                return
+            self.connector_status_lbl.setText(
+                f"Google sign-in opened for {provider}. Complete consent in the browser; VICE is waiting for the loopback callback…"
+            )
+            self._submit_connector("finish_auth", provider=provider)
+            return
+        if operation == "finish_auth":
+            self.connector_status_lbl.setText(
+                f"Connected {result.get('provider')} as {result.get('account') or 'Google account'}."
+            )
+            self._submit_connector("status")
+            return
+        if operation == "propose_write":
+            self._connector_write_confirmation(result)
+            return
+        if operation in {"gmail_unread", "calendar_events", "drive_search", "drive_read"}:
+            if operation == "drive_search":
+                self.connector_drive_list.clear()
+                for item in result.get("files") or []:
+                    row = QListWidgetItem(f"{item.get('name', 'Untitled')} · {item.get('mimeType', '')}")
+                    row.setData(Qt.ItemDataRole.UserRole, item)
+                    self.connector_drive_list.addItem(row)
+            self.connector_result.setPlainText(json.dumps(result, ensure_ascii=False, indent=2))
+            self.connector_status_lbl.setText(f"Completed {operation.replace('_', ' ')} using the connected Google provider.")
+            return
+        if operation == "disconnect":
+            self.connector_status_lbl.setText(f"Disconnected {result.get('provider')}; Google revocation was requested.")
+            self._submit_connector("status")
+            return
+        if operation == "approve_write":
+            self.connector_status_lbl.setText("Approved provider change completed.")
+            self.connector_result.setPlainText(json.dumps(result, ensure_ascii=False, indent=2))
+            return
+        if operation == "reject_write":
+            self.connector_status_lbl.setText(result.get("message", "Provider change rejected."))
+            return
+        if operation in {"emergency_stop", "resume", "cancel_auth"}:
+            self.connector_status_lbl.setText(str(result.get("message") or result))
+            return
+        self.connector_status_lbl.setText(str(result))
+
+    def _on_connector_failed(self, request_id, message):
+        operation = self._connector_requests.pop(request_id, "Connector operation")
+        self.connector_status_lbl.setText(f"{operation.replace('_', ' ').title()} failed safely: {message}")
+        if operation == "finish_auth":
+            self._submit_connector("status")
 
     def _build_skills_page(self):
         page = QScrollArea()
@@ -3936,7 +4307,7 @@ class ViceMainWindow(QMainWindow):
             self.statusBar().showMessage(str(stop_message), 15000)
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.emergency_stop()
-        for worker_name in ("document_worker", "gfg_worker"):
+        for worker_name in ("document_worker", "gfg_worker", "connector_worker"):
             worker = getattr(self, worker_name, None)
             if worker is not None:
                 try:
@@ -3986,7 +4357,7 @@ class ViceMainWindow(QMainWindow):
             self.statusBar().showMessage(str(resume_message), 12000)
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.resume_actions()
-        for worker_name in ("document_worker", "gfg_worker"):
+        for worker_name in ("document_worker", "gfg_worker", "connector_worker"):
             worker = getattr(self, worker_name, None)
             if worker is not None:
                 try:
@@ -4185,6 +4556,7 @@ class ViceMainWindow(QMainWindow):
             ("wake_worker", "wake-word listener"),
             ("browser_worker", "browser automation"),
             ("document_worker", "document processing"),
+            ("connector_worker", "Google connectors"),
             ("gfg_worker", "GeeksforGeeks class worker"),
         ):
             worker = getattr(self, attr, None)
