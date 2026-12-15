@@ -936,6 +936,7 @@ class WindowsActionBroker:
         recurring_command = None
         workflow_command = None
         security_command = False
+        workspace_command = None
         backup_inspect_command = None
         privacy_command = False
         notifications_command = False
@@ -951,6 +952,8 @@ class WindowsActionBroker:
                 workflow_command = slash_command
             elif kind == "security":
                 security_command = True
+            elif kind == "workspace":
+                workspace_command = slash_command
             elif kind == "backup_inspect":
                 backup_inspect_command = slash_command
             elif kind == "privacy":
@@ -1041,6 +1044,9 @@ class WindowsActionBroker:
                 size = int(stats.get("bytes", 0))
                 lines.append(f"- {category}: {exists}; {files} file(s), {directories} folder(s), {size} bytes")
             return "\n".join(lines), "Local privacy inventory"
+
+        if workspace_command:
+            return workspace_command["message"], f"{workspace_command['page']} workspace"
 
         if backup_inspect_command:
             filename = backup_inspect_command["filename"]
