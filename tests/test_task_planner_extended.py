@@ -92,6 +92,20 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertTrue(looks_like_action_request("Could you please find my resume PDF"))
         self.assertTrue(looks_like_action_request("I want to copy this file"))
 
+    def test_window_action_aliases_include_close_and_hinglish_forms(self):
+        from vice.task_planner import normalize_action_verb
+        for request, expected in (
+            ("close Notepad", "close Notepad"),
+            ("Notepad band karo", "close Notepad"),
+            ("Notepad chhota karo", "minimize Notepad"),
+            ("Notepad bada karo", "maximize Notepad"),
+            ("Notepad wapas lao", "restore Notepad"),
+            ("Notepad par jao", "activate Notepad"),
+        ):
+            with self.subTest(request=request):
+                self.assertEqual(normalize_action_verb(request), expected)
+                self.assertTrue(looks_like_action_request(request))
+
     def test_volume_brightness_and_window_actions_are_recognized(self):
         self.assertTrue(looks_like_action_request("set volume to 35 percent"))
         self.assertTrue(looks_like_action_request("set brightness to 70"))
