@@ -555,6 +555,8 @@ class ViceMainWindow(QMainWindow):
         self.speech_worker: Optional[SpeechCaptureWorker] = None
         self.chat_speech_worker: Optional[SpeechCaptureWorker] = None
         self.wake_worker: Optional[WakeWordWorker] = None
+        self._microphone_handoff_generation = 0
+        self._pending_microphone_target = None
         self.active_inference: Optional[InferenceWorker] = None
         self._request_generation = 0
         self._active_stream_label = None
@@ -3171,15 +3173,57 @@ class ViceMainWindow(QMainWindow):
         if idx >= 0:
             self.model_combo.setCurrentIndex(idx)
 
+    def _cancel_microphone_handoff(self):
+        self._microphone_handoff_generation += 1
+        self._pending_microphone_target = None
+
+    def _request_microphone_handoff(self, target):
+        """Serialize wake-word, Voice and Chat dictation capture ownership."""
+        self._microphone_handoff_generation += 1
+        generation = self._microphone_handoff_generation
+        self._pending_microphone_target = str(target)
+
+        def continue_handoff():
+            if generation != self._microphone_handoff_generation:
+                return
+            if self.broker.stopped:
+                self._pending_microphone_target = None
+                return
+            if target != "wake" and self.wake_worker is not None and self.wake_worker.isRunning():
+                self._request_wake_word_stop()
+                QTimer.singleShot(80, continue_handoff)
+                return
+            if target != "voice" and self.speech_worker is not None and self.speech_worker.isRunning():
+                self.speech_worker.stop()
+                QTimer.singleShot(80, continue_handoff)
+                return
+            if target != "chat" and self.chat_speech_worker is not None and self.chat_speech_worker.isRunning():
+                self.chat_speech_worker.stop()
+                QTimer.singleShot(80, continue_handoff)
+                return
+            self._pending_microphone_target = None
+            if target == "voice":
+                self._start_voice_capture_now()
+            elif target == "chat":
+                self._start_chat_dictation_now()
+            elif target == "wake":
+                self._start_wake_word_now()
+
+        QTimer.singleShot(0, continue_handoff)
+
     def _toggle_voice_mic(self):
         if self.broker.stopped:
             return
         if self.speech_worker and self.speech_worker.isRunning():
+            self._cancel_microphone_handoff()
             self.speech_worker.stop()
             self.mic_analyzer.stop()
             icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
             self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
             return
+        self._request_microphone_handoff("voice")
+
+    def _start_voice_capture_now(self):
         self.orb.set_orb_state("listening")
         self.voice_status_lbl.setText("Listening to microphone input…")
         self.voice_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
@@ -3570,12 +3614,16 @@ class ViceMainWindow(QMainWindow):
         """Dictate into the chat composer without sending before user review."""
         worker = self.chat_speech_worker
         if worker is not None and worker.isRunning():
+            self._cancel_microphone_handoff()
             worker.stop()
             self.chat_mic_btn.setToolTip("Stopping dictation…")
             self.chat_mic_btn.setEnabled(False)
             return
         if self.broker.stopped:
             return
+        self._request_microphone_handoff("chat")
+
+    def _start_chat_dictation_now(self):
         worker = SpeechCaptureWorker(parent=self)
         self.chat_speech_worker = worker
         self.chat_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
@@ -3847,10 +3895,14 @@ class ViceMainWindow(QMainWindow):
         # A listener can fail and exit while the button still says ON. Treat the
         # displayed state as authoritative so the user can always switch it OFF.
         if self.wake_btn.objectName() == "WakeOn" or (self.wake_worker and self.wake_worker.isRunning()):
+            self._cancel_microphone_handoff()
             self._request_wake_word_stop()
             return
         if self.broker.stopped:
             return
+        self._request_microphone_handoff("wake")
+
+    def _start_wake_word_now(self):
         worker = WakeWordWorker(self)
         self.wake_worker = worker
         worker.wake_detected.connect(self._on_wakeword_detected)
@@ -3919,6 +3971,7 @@ class ViceMainWindow(QMainWindow):
             return True
 
     def _emergency_stop(self):
+        self._cancel_microphone_handoff()
         self._stop_generation()
         self._request_generation += 1
         self._set_generation_controls(False)
@@ -4156,6 +4209,7 @@ class ViceMainWindow(QMainWindow):
             return False
 
     def closeEvent(self, event):
+        self._cancel_microphone_handoff()
         # Cancel model streaming first, then invalidate pending action proposals.
         # Never destroy this window while a QThread still references its signals.
         self._stop_generation()
