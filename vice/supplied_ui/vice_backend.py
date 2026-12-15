@@ -204,15 +204,15 @@ class OllamaManager:
         # Mandatory current policy is layered after legacy/custom saved text so
         # stale prompts cannot falsely deny capabilities or overstate readiness.
         prompt += (
-            "\\n\\nCURRENT VICE RESPONSE POLICY (authoritative):"
-            "\\n- Distinguish a supported capability from whether this specific request is currently ready, permitted, or available."
-            "\\n- Never say VICE lacks a capability when the runtime facts say it is supported; explain any current blocker precisely."
-            "\\n- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness."
-            "\\n- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim."
-            "\\n- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation."
+            "\n\nCURRENT VICE RESPONSE POLICY (authoritative):"
+            "\n- Distinguish a supported capability from whether this specific request is currently ready, permitted, or available."
+            "\n- Never say VICE lacks a capability when the runtime facts say it is supported; explain any current blocker precisely."
+            "\n- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness."
+            "\n- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim."
+            "\n- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation."
         )
         if runtime_facts:
-            prompt += "\\n\\n" + str(runtime_facts)[:6000]
+            prompt += "\n\n" + str(runtime_facts)[:6000]
         return prompt
 
     def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None, runtime_facts=None):
