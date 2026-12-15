@@ -194,6 +194,10 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
         "code": "visual studio code",
         "calc": "calculator",
         "cmd": "command prompt",
+        # EA SPORTS FC 26 is commonly referred to as "FC" or "FC26".
+        # Resolve both nicknames through the existing FC26 inventory matcher.
+        "fc": "fc26",
+        "fc26": "fc26",
         "files": "file explorer",
         "explorer": "file explorer",
     }
