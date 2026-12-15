@@ -16,13 +16,19 @@ def parse_system_control_command(request):
         text, re.I,
     )
     if volume:
-        return {"operation": "system_volume", "target": str(int(volume.group(1)))}
+        level = int(volume.group(1))
+        if level > 100:
+            return None
+        return {"operation": "system_volume", "target": str(level)}
     brightness = re.fullmatch(
         r"(?:set\s+)?(?:the\s+)?(?:(?:primary|screen|display)\s+)?brightness\s+(?:(?:to|at)\s+)?(\d{1,3})\s*(?:%|percent)?",
         text, re.I,
     )
     if brightness:
-        return {"operation": "system_brightness", "target": str(int(brightness.group(1)))}
+        level = int(brightness.group(1))
+        if level > 100:
+            return None
+        return {"operation": "system_brightness", "target": str(level)}
     return None
 
 
