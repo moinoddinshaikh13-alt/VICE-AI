@@ -13,6 +13,7 @@ class RuntimeContextIntegrationContractTests(unittest.TestCase):
         self.assertEqual(source.count("runtime_facts=runtime_facts"), 2)
         self.assertIn("self._runtime_worker_status(\"browser_worker\")", source)
         self.assertIn("self._runtime_worker_status(\"document_worker\")", source)
+        self.assertIn("self._runtime_worker_status(\"gfg_worker\")", source)
 
     def test_runtime_facts_are_optional_for_legacy_backend_callers(self):
         source = (ROOT / "vice/supplied_ui/vice_backend.py").read_text(encoding="utf-8")

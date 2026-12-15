@@ -28,6 +28,12 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 - Per-step approvals for multi-step plans, durable task-run/step history, bounded failure handling, and no continuation after a rejected, failed or unverified step.
 - Local document summarization with source-anchor validation; document contents are not copied into task-step summaries.
 - Deterministic capability answers from live microphone, wake-word, file-root and Emergency Stop state; capability questions fail closed if runtime facts cannot be read.
+- Natural-language GFG schedule requests with timezone-aware parsing and explicit confirmation before saving.
+- GFG Classes controls for WakeToRun, separate automatic-attendance and lecture-audio consent, VICE-only persistent sign-in preparation, manual sign-in verification, exact-class preparation and browser-profile release.
+- GFG browser actions run through a dedicated single-thread executor so the Playwright session stays thread-owned; shutdown closes the session and releases its profile.
+- GFG automation retains the existing engine's safeguards: denied camera/microphone/screen-capture permissions, exact class matching, one Join attempt, independent joined-state verification, separate audio/provider opt-in, timestamped notes/PDF, bounded recovery and cleanup.
+- Regression tests cover action routing, direct app launch policy, mutation approval, capability reporting, natural GFG scheduling and stopping after unverified actions.
+- A target-Windows GFG acceptance checklist is maintained in `docs/PYSIDE6_GFG_ACCEPTANCE.md`; mocked tests and CI do not replace real WakeToRun, browser, WASAPI, ASR and PDF validation.
 
 ## Current UI controls and safeguards
 
@@ -41,7 +47,7 @@ PySide6 is the desktop presentation layer for VICE. Electron is not part of this
 1. Extract an application/service runtime from the Tkinter-bound `ViceApp` lifecycle without changing backend semantics.
 2. Complete target-device acceptance for voice controls, wake-word state, TTS, dictation and Core Audio device selection; fix any hardware-specific failures found during that validation.
 3. Extend the current planner/PolicyBroker integration to remaining desktop controls and close the feature-parity gaps (including browser-session workflows and verified window controls).
-4. Complete interactive browser workflows, reminders and saved-workflow parity, including target-Windows acceptance.
+4. Finish the GFG end-to-end acceptance path on Windows: WakeToRun behavior, persistent-profile release/reopen, real GFG selectors, joined-state evidence, loopback device selection, ASR streaming, notes/PDF output and bounded recovery. Then complete interactive browser workflows, reminders and saved-workflow parity.
 5. Close remaining feature-parity gaps for diagnostics, privacy/security settings, backups, memory, notifications and Android pairing; retain the existing live system-monitor cards and Activity view.
 6. Add responsive layouts, keyboard accessibility, empty/loading/error states, polished rich-text rendering and persisted UI preferences.
 7. Add Windows CI smoke coverage, clean-install packaging, target HP Victus acceptance and feature-parity regression checks.

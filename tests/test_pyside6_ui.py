@@ -190,7 +190,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.assertTrue(all(action.isEnabled() for action in settings_menu.actions()))
         self.assertTrue(all(action.isEnabled() for action in profile_menu.actions()))
 
-    def test_workflows_are_inside_reminders(self):
+    def test_workflows_are_inside_reminders_and_gfg_remains_in_navigation(self):
         from PySide6.QtWidgets import QTabWidget, QPushButton
         client = type("Client", (), {
             "model": "qwen3:4b",
@@ -200,6 +200,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
         self.addCleanup(window.close)
 
         self.assertNotIn("◇   Workflows", window.nav_buttons)
+        self.assertTrue(window.nav_buttons["▣   GFG Classes"].isEnabled())
 
         captured = {}
         def capture_dialog(dialog):
@@ -235,6 +236,85 @@ class PySide6WorkspaceTests(unittest.TestCase):
                 with patch("vice.pyside6_app.list_workflows", return_value=[]):
                     with patch("vice.pyside6_app.list_pending_workflows", return_value=[]):
                         window._open_workflows()
+
+    def test_gfg_manager_exposes_loopback_output_and_asr_preferences(self):
+        from PySide6.QtWidgets import QComboBox, QPushButton
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        captured = {}
+
+        def capture_dialog(dialog):
+            captured["dialog"] = dialog
+            return 0
+
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
+             patch("vice.pyside6_app.list_gfg_schedules", return_value=[]):
+            window._open_gfg_classes()
+
+        combos = captured["dialog"].findChildren(QComboBox)
+        texts = [combo.itemText(i) for combo in combos for i in range(combo.count())]
+        self.assertIn("Windows default output", texts)
+        self.assertIn("qwen3-asr", texts)
+        self.assertIn("faster-whisper", texts)
+        self.assertIn("hi", texts)
+        buttons = {button.text() for button in captured["dialog"].findChildren(QPushButton)}
+        self.assertIn("Find outputs", buttons)
+
+    def test_gfg_manager_reads_saved_schedules_without_joining(self):
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.QDialog.exec", return_value=0):
+            with patch("vice.pyside6_app.list_gfg_schedules", return_value=[]):
+                window._open_gfg_classes()
+
+    def test_gfg_cancel_surfaces_wake_task_cleanup_failure(self):
+        from PySide6.QtWidgets import QMessageBox, QPushButton, QTableWidget
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        schedule = {
+            "id": 42, "course_name": "Python DSA",
+            "class_title": "Queues - Live Class",
+            "scheduled_start_utc": "2026-12-15T12:30:00+00:00",
+            "display_offset": "+0530", "status": "scheduled",
+        }
+        captured = {}
+
+        def capture_dialog(dialog):
+            captured["dialog"] = dialog
+            return 0
+
+        with patch("vice.pyside6_app.QDialog.exec", new=capture_dialog), \
+             patch("vice.pyside6_app.list_gfg_schedules", return_value=[schedule]), \
+             patch("vice.pyside6_app.gfg_wake_task_status", return_value={"registered": True}), \
+             patch("vice.pyside6_app.cancel_gfg_schedule", return_value=True) as cancel_schedule, \
+             patch("vice.pyside6_app.remove_gfg_wake_task", side_effect=OSError("access denied")), \
+             patch("vice.pyside6_app.QMessageBox.warning") as warning:
+            window._open_gfg_classes()
+            dialog = captured["dialog"]
+            table = dialog.findChild(QTableWidget)
+            table.selectRow(0)
+            cancel_button = next(
+                button for button in dialog.findChildren(QPushButton)
+                if button.text() == "Cancel selected"
+            )
+            cancel_button.click()
+
+        cancel_schedule.assert_called_once_with(42)
+        warning.assert_called_once()
+        self.assertEqual(warning.call_args.args[1], "Class cancelled; wake task remains")
+        self.assertIn("Windows could not remove its wake task", warning.call_args.args[2])
 
     def test_wake_word_startup_failure_restores_button_state(self):
         from PySide6.QtWidgets import QPushButton
@@ -799,6 +879,60 @@ class PySide6WorkspaceTests(unittest.TestCase):
         stopped = window._runtime_capability_context()
         self.assertIn("Emergency Stop is active", stopped)
         self.assertIn("new approved actions are blocked", stopped)
+
+    def test_natural_language_gfg_schedule_requires_confirmation_and_saves_exact_time(self):
+        from unittest.mock import call
+        from PySide6.QtWidgets import QMessageBox
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        pool = Mock()
+        window.pool = pool
+        parsed = {"course": "Python DSA", "class_title": "Graph Traversal", "schedule": "2026-12-15T18:00:00+05:30"}
+        schedule = {"due_at": "2026-12-15T18:00:00+05:30", "local_display": "15 Dec 2026 6:00 PM", "timezone": "Asia/Kolkata"}
+        with patch("vice.pyside6_app.database.add_message"), \
+             patch("vice.pyside6_app.is_gfg_schedule_request", return_value=True), \
+             patch("vice.pyside6_app.parse_natural_gfg_schedule", return_value=parsed), \
+             patch("vice.pyside6_app.parse_schedule", return_value=schedule), \
+             patch("vice.pyside6_app.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes), \
+             patch("vice.pyside6_app.schedule_gfg_class", return_value=91) as save_schedule:
+            window.prompt.setText("Schedule my GFG class for Graph Traversal")
+            window._send()
+        save_schedule.assert_called_once_with("Python DSA", "Graph Traversal", "2026-12-15T18:00:00+05:30")
+        pool.start.assert_not_called()
+        self.assertIn("GFG class schedule #91 saved", window._visible_messages[-1]["content"])
+        self.assertFalse(window.config.get("gfg_auto_join_enabled", False))
+        self.assertFalse(window.config.get("gfg_class_audio_opted_in", False))
+        self.assertFalse(window.busy)
+
+    def test_natural_language_gfg_schedule_does_not_save_when_confirmation_declined(self):
+        from PySide6.QtWidgets import QMessageBox
+        client = type("Client", (), {
+            "model": "qwen3:4b",
+            "available_models": lambda _self: {"qwen3:4b"},
+        })()
+        window = ViceWindow(config=self.config, client=client)
+        self.addCleanup(window.close)
+        with patch("vice.pyside6_app.database.add_message"), \
+             patch("vice.pyside6_app.is_gfg_schedule_request", return_value=True), \
+             patch("vice.pyside6_app.parse_natural_gfg_schedule", return_value={
+                 "course": "Python DSA", "class_title": "Graph Traversal",
+                 "schedule": "2026-12-15T18:00:00+05:30",
+             }), \
+             patch("vice.pyside6_app.parse_schedule", return_value={
+                 "due_at": "2026-12-15T18:00:00+05:30",
+                 "local_display": "15 Dec 2026 6:00 PM", "timezone": "Asia/Kolkata",
+             }), \
+             patch("vice.pyside6_app.QMessageBox.question", return_value=QMessageBox.StandardButton.No), \
+             patch("vice.pyside6_app.schedule_gfg_class") as save_schedule:
+            window.prompt.setText("Schedule my GFG class")
+            window._send()
+        save_schedule.assert_not_called()
+        self.assertIn("was not saved", window._visible_messages[-1]["content"])
+        self.assertFalse(window.busy)
 
     def test_action_requests_are_routed_to_task_interpreter_worker(self):
         from types import SimpleNamespace

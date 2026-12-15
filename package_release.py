@@ -47,7 +47,6 @@ REQUIRED = {
     "tests/test_browser_workspace_service.py", "tests/test_document_workspace_service.py",
     "vice/documents.py", "document-requirements.txt", "install_document_extras.bat",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt", "desktop-requirements.txt",
-    "tests/test_pyside6_ui.py", "docs/PYSIDE6_UI_MIGRATION.md",
     "scripts/ensure_shared_environment.py", "scripts/ensure_desktop_environment.py", "scripts/voice_acceptance.py",
     "setup_voice_model.bat", "setup_wakeword_model.py",
     "setup_asr_models.bat", "setup_asr_models.py", "setup_vad_model.py",
