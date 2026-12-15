@@ -684,3 +684,17 @@ A problem is complete only when all applicable evidence exists:
 - **Artifact:** `VICE-AI-v10-UI`, 1,003,046 bytes, SHA-256 `29ee8267459bbe32843b9fac4f8ba563fb96b0b1d6eb3808e2a5057a07724346`, artifact ID `16854499682`, expires 29 December 2026. [Download from run #491](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49488920823/artifacts/16854499682).
 - **Status:** P25–P29 are CI-validated. P30's deterministic checks are CI-validated, but real volume/brightness read-back and media behavior still require acceptance on the target Windows machine. Do not confuse automated validation with hardware acceptance.
 - `main` remains untouched; no merge, rebase or force-push performed.
+
+
+### P31–P35 implementation batch — 15 December 2026 (CI validation pending)
+
+- **Working branch:** `vice-v1-latest-ui-upload`; `main` remains untouched.
+- **P31 — local system reports:** extended deterministic local-intent routing for GPU/VRAM status and added a report using the existing `SystemMonitor`/NVIDIA telemetry path. Missing providers produce an explicit unavailable result; no GPU values are fabricated.
+- **P32 — user-controlled memory:** added explicit natural-language save/list/recall/update/delete commands through the existing SQLite memory service and shared Chat/Voice broker. Ordinary conversation is not silently extracted or saved. Edits and deletes require an explicit memory ID.
+- **P33 — safe file deletion:** retained the existing `recycle_file` PolicyBroker path (Recycle Bin only, regular files only, configured-root scoped and approval-gated) and added regression tests for directories, symlinks and out-of-root paths. Permanent deletion is not introduced.
+- **P34 — screenshot/OCR:** added `capture_screenshot` and `ocr_image` as explicit task-planner operations. Screenshot destinations must be new image files inside configured search roots; OCR inputs must be existing supported images inside those roots. Both operations are in `CONFIRMATION_REQUIRED`, have specific approval reasons, and execute only after the PolicyBroker approval path. OCR remains local; no image upload or recording feature was added.
+- **P35 — task follow-ups:** added bounded parser and Chat/Voice handling for stop/cancel current response, “never mind” (stop current inference and reject all pending proposals), repeat last request (fresh execution path and fresh approvals), and undo clarification. VICE does not guess what to undo or run a blind Ctrl+Z; it asks for an exact target and uses the existing approval path if a supported shortcut is later proposed.
+- **Regression coverage:** added/extended tests in `tests/test_memory_edit.py`, `tests/test_local_intents.py`, `tests/test_policy.py`, `tests/test_agent_verification.py`, `tests/test_internal_commands.py`, `tests/test_supplied_ui_conversation_routing.py`, `tests/test_permission_policy.py` and `tests/test_task_planner_extended.py`.
+- **Release integrity:** refreshed the SHA-256 entries in `VICE_RELEASE_MANIFEST.json`; declared package file count remains **370**.
+- **Validation status:** implementation is committed, but P31–P35 are **not yet marked complete**. The next Windows Python 3.12 CI run must pass compile, targeted contracts, full regression, release packaging and artifact upload. Hardware-dependent screenshot/OCR availability and actual Windows Recycle Bin behavior still require acceptance on the target Windows machine.
+- No merge, rebase or force-push was performed.
