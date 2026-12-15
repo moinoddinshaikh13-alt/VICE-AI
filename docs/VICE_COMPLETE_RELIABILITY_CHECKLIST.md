@@ -604,9 +604,9 @@ A problem is complete only when all applicable evidence exists:
 - **P21:** legacy chat entry points receive a conservative runtime snapshot; unknown device/worker state is explicitly marked unknown.
 - **Target-device boundary:** real Windows multi-app launches and Applications-page approval interactions still need manual acceptance.
 
-### Prompt reliability and capability questions — validation pending
+### Prompt reliability and capability questions — validated
 
-- **P22:** mandatory runtime-aware response policy is layered after saved prompts so stale prompt text cannot cause false capability refusals or unsupported success claims.
-- **P23:** expanded deterministic capability-question matching for common English paraphrases and Hinglish; shared request routing answers from runtime facts before Emergency Stop blocks action requests.
-- **P24:** additive prompt-schema version migration preserves the exact saved custom prompt, personalization and unknown extension keys; future schema versions are rejected without downgrade.
-- **Validation status:** focused regression tests and Windows CI are pending. Do not mark P22–P24 complete until the current branch run passes.
+- [x] **P22:** mandatory runtime-aware response policy is layered after saved prompts so stale prompt text cannot cause false capability refusals or unsupported success claims.
+- [x] **P23:** expanded deterministic capability-question matching for common English paraphrases and Hinglish; shared request routing answers from runtime facts before Emergency Stop blocks action requests.
+- [x] **P24:** additive prompt-schema version migration preserves the exact saved custom prompt, personalization and unknown extension keys; future schema versions are rejected without downgrade.
+- **Validation evidence:** Windows Python 3.12 CI run [#452](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49481320209) passed on commit `1d9790dd072d7ea4e5bee91daf2dc2c84e9b64d7`. Compile, import smoke tests, supplied navigation/PySide6 contracts, full repository regression suite, source ZIP packaging and artifact upload all succeeded.
