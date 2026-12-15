@@ -17,6 +17,7 @@ on:
       - "vice/connectors.py"
       - "vice/supplied_ui/connectors_ui_service.py"
       - "tests/test_connectors.py"
+      - "docs/GOOGLE_CONNECTORS_SETUP.md"
       - "vice/permission_policy.py"
       - "vice/agent.py"
       - "tests/test_permission_policy.py"
