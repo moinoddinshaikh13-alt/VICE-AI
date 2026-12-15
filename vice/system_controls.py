@@ -142,6 +142,49 @@ def list_visible_windows():
     return windows
 
 
+def snapshot_visible_windows():
+    """Capture a bounded set of live HWND/PID/title tuples before a launch."""
+    try:
+        return {
+            (int(item["hwnd"]), int(item["pid"]), str(item["title"]))
+            for item in list_visible_windows()
+        }
+    except Exception:
+        return set()
+
+
+def wait_for_new_application_window(before, app_name, timeout_seconds=6.0):
+    """Wait briefly for a newly created visible window whose title identifies the app."""
+    import re
+    expected = {
+        token for token in re.findall(r"[a-z0-9]+", str(app_name or "").casefold())
+        if len(token) >= 3 and token not in {"the", "app", "application"}
+    }
+    if not expected:
+        return None
+    deadline = time.monotonic() + max(0.0, min(float(timeout_seconds), 10.0))
+    while True:
+        try:
+            current = list_visible_windows()
+        except Exception:
+            return None
+        matches = []
+        for item in current:
+            identity = (int(item["hwnd"]), int(item["pid"]), str(item["title"]))
+            if identity in before:
+                continue
+            title_tokens = set(re.findall(r"[a-z0-9]+", identity[2].casefold()))
+            if expected.intersection(title_tokens):
+                matches.append(item)
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            return {"ambiguous": True, "matches": matches[:5]}
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.15)
+
+
 def resolve_visible_window(title):
     """Resolve an exact title to one live HWND/PID; refuse ambiguous matches."""
     value = str(title or "").strip()
