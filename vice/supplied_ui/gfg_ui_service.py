@@ -42,6 +42,7 @@ class GFGService:
         return {"message": "GFG actions paused. Re-verify the sign-in session before preparing another class."}
 
     def resume(self):
+        self.coordinator.resume()
         if self.browser is not None:
             self.browser.resume()
             self.browser.set_cancellation_event(self.coordinator.snapshot().event)
