@@ -9,20 +9,19 @@ Status: source-checked implementation inventory for the approved v10 replacement
 - Preserve all supplied pages, controls, theme options, interactions, and extra features, including features scheduled for later backend wiring.
 - Reuse VICE's existing services, persistence, policy checks, audio ownership, and task execution. Do not substitute the ZIP's demo backend, JSON chat store, microphone stream, or TTS engine.
 - Keep the existing rollback/legacy launch path available until the new launcher passes acceptance tests.
-- Do not change the database schema or remove backend capabilities as a shortcut.
+- Do not change the database schema or remove unrelated backend capabilities as a shortcut.
 
 ## Supplied UI inventory
 
 | Area | Supplied functionality to preserve | Integration target |
 |---|---|---|
 | Main shell | Standalone main window, collapsible navigation, central page stack, persistent right rail | New top-level Qt window; no old-window inheritance |
-| Navigation | Voice, Chats, Applications, Connectors, Skills, GFG Classes, Reminders, Profile; recent-chat submenu and profile menu | Route to the supplied pages and VICE persistence |
+| Navigation | Voice, Chats, Applications, Connectors, Skills, Reminders, Profile; recent-chat submenu and profile menu | Route to the supplied pages and VICE persistence |
 | Voice workspace | Neural orb, voice state, microphone controls, speech command flow, wake-word control, emergency stop and resume | Existing VICE voice manager, Core Audio endpoint resolver, ASR, wake word, speech/TTS, PolicyBroker |
 | Chats workspace | Chat bubbles, composer, recent chats, create/rename/delete/load chat, model selector, think toggle, streaming response | Existing SQLite conversation store, Ollama client/model router and current streaming task pipeline |
 | Applications | App discovery, selection and launch | Existing app discovery, approval/policy broker and verified launch executor |
 | Connectors | Connector presentation and actions | Preserve supplied page; connect only to supported VICE connector services |
 | Skills | Skills presentation and actions | Preserve supplied page; connect to existing capability/skill registry where available |
-| GFG Classes | Class schedule, lecture notes and PDF-related workspace | Existing GFG scheduler, browser companion, workflow store, notifications and document generation; no fake schedule data |
 | Reminders | Add/list/manage reminders | Existing reminder persistence and scheduler |
 | Profile | Profile form and save interaction | Existing profile/config persistence; remove sample identity |
 | Personalization | Theme presets, accent swatches, custom color picker, orb-theme synchronization and reset | Existing theme/config persistence |
@@ -36,7 +35,7 @@ Status: source-checked implementation inventory for the approved v10 replacement
 
 The supplied workspace is now the launched PySide6 application window. `launch_vice.py` enters `vice.supplied_ui.main`, which constructs `ViceMainWindow`; the supplied UI is not embedded in a legacy Tk window.
 
-- `vice_backend.py` is now the VICE production adapter, not the ZIP demo's JSON authority. It routes chat/voice requests through the shared broker and reuses the existing Ollama client, SQLite persistence, PolicyBroker, approved executor, reminder store, GFG services and runtime monitors. Remaining gaps are recorded in the reliability checklist (notably broader intent coverage, capability context and global cancellation).
+- `vice_backend.py` is now the VICE production adapter, not the ZIP demo's JSON authority. It routes chat/voice requests through the shared broker and reuses the existing Ollama client, SQLite persistence, PolicyBroker, approved executor, reminder store and runtime monitors. Remaining gaps are recorded in the reliability checklist (notably broader intent coverage, capability context and global cancellation).
 - `voice_engine.py` is the UI's speech-output adapter over VICE's existing `SpeechController` and `VoiceManager`; it does not own a second microphone or wake-word capture pipeline. The orb consumes the existing voice/audio signals.
 - `main.py` is the supplied Qt bootstrap used by the production launcher; it does not start the old demo JSON chat store.
 - `neural_orb.py` remains the supplied visual implementation, connected to VICE's voice state and audio-level signals.
@@ -51,7 +50,6 @@ The supplied workspace is now the launched PySide6 application window. `launch_v
 | Skills — Document Generator | Connected to `vice.documents`, approval-gated extraction, source-grounded analysis and PDF/Markdown export. | Complete remaining format, retention and Windows acceptance. |
 | Skills — Codebase Diagnostics / Clipboard Intelligence | Explicitly labelled as not yet connected; not represented as working controls. | Do not claim completion until real services and tests exist. |
 | Connectors | Presentation-only; provider OAuth and account actions are not implemented. | The requested Gmail/Calendar/Drive connector system remains outstanding. Build provider adapters, OAuth PKCE, encrypted token storage, least-privilege scopes and per-action read/write approval. Actual account connection requires configured provider client credentials and user consent. |
-| GFG Classes | Connected to the existing scheduler, browser companion, wake-task, loopback/ASR, notes and export services. | Real Task Scheduler registration, scheduled launch, sleep/wake, class join and audio acceptance still require the target Windows laptop. |
 | Reminders | Uses the shared reminder persistence and scheduling helpers. | Complete recurring reminder, delivery, restart and sleep/resume parity. |
 | Profile / Personalization / Settings | Profile/config and theme settings are persisted; settings surface exposes runtime/privacy/notification controls. | Complete the typed settings schema/migration and inventory every legacy setting. |
 | Tools / Workflows | Workflow CRUD, enable/disable, scheduling and activity history are wired to the local workflow service. | Task/session history and background execution/cancellation parity remain in the reliability checklist. |
@@ -69,7 +67,6 @@ The current VICE backend includes more than the obvious page-level features. The
 - PolicyBroker, explicit confirmation, approved-action execution, emergency stop and resume.
 - Application discovery, process-verified launch, Windows controls, active-window inspection and browser automation.
 - Natural-language task planning, interpreted multi-step requests, workflow definitions/runs/scheduling and task history.
-- GFG scheduling, wake tasks, browser companion, class workflow state, loopback capture, ASR, lecture notes and PDF generation.
 - Reminders, notification preferences, startup integration and background scheduler.
 - System monitoring, runtime capability/status reporting, diagnostics and configuration/privacy settings.
 - Document generation and citation validation.
@@ -84,7 +81,7 @@ The above list is the backend parity baseline, not permission to hide missing ca
 1. The production launcher opens the supplied standalone UI as the actual main window.
 2. No legacy VICE window is constructed as a hidden parent/controller or used as a widget container.
 3. Every supplied UI page and extra feature remains present.
-4. Chats, models, voice, policy, system metrics, applications, reminders, settings and GFG read/write through existing VICE services.
+4. Chats, models, voice, policy, system metrics, applications, reminders, settings read/write through existing VICE services.
 5. No duplicate microphone or TTS owner is started.
 6. Missing backend-to-UI placements are explicitly approved by the user.
 7. Existing regression tests pass, new UI contract tests pass, and Windows hardware acceptance is completed before declaring the replacement finished.

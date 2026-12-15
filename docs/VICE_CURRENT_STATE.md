@@ -13,7 +13,7 @@ Browser and Document workspaces are connected to their existing services and app
 
 System vitals, app inventory, model discovery/switching and diagnostics run off the GUI thread through background workers and Qt signals. Model operations are serialized, stale worker results are rejected, and window shutdown joins the workers. G21–G24 remain **partially addressed**: progress, cooperative cancellation, cache-age/latency telemetry and target-device acceptance remain incomplete.
 
-Still open: full global cancellation unification, microphone ownership, UI/backend feature parity, full worker-thread audit, browser SSRF/DNS review, prompt-injection acceptance, data-retention inventory, GFG target-Windows acceptance, and release/document archive reconciliation. Connectors remain deferred; Android APK work is out of scope.
+Still open: full global cancellation unification, microphone ownership, UI/backend feature parity, full worker-thread audit, browser SSRF/DNS review, prompt-injection acceptance, data-retention inventory, and release/document archive reconciliation. Connectors remain deferred; Android APK work is out of scope.
 
 
 # Current authoritative state — 15 December 2026
@@ -29,9 +29,9 @@ Still open: full global cancellation unification, microphone ownership, UI/backe
 
 The approved PySide6 VICE v10 supplied UI is the normal desktop interface. Browser and Document workspaces are connected to existing services and policy controls. The Browser workspace now supports approved navigation/history, safe inspection and interaction, opt-in persistent profile storage and explicit profile deletion. Document analysis supports bounded multi-segment analysis, source-anchor validation, cancellation and explicit extraction-limit warnings.
 
-The working branch also contains shared Chat/Voice preference routing and allowlisted Windows media controls. Their automated contracts pass, but real playback, local Ollama/TTS behavior, browser sessions, GFG scheduled attendance and sleep/wake behavior still require target-Windows acceptance.
+The working branch also contains shared Chat/Voice preference routing and allowlisted Windows media controls. Their automated contracts pass, but real playback, local Ollama/TTS behavior, browser sessions and sleep/wake behavior still require target-Windows acceptance.
 
-Open work remains: UI-thread performance (vitals/apps/models/diagnostics), full feature parity, a genuinely shared global cancellation boundary, browser SSRF/DNS review, GFG target-device acceptance, and release/documentation reconciliation. Connectors are explicitly deferred; Android APK work is excluded.
+Open work remains: UI-thread performance (vitals/apps/models/diagnostics), full feature parity, a genuinely shared global cancellation boundary, browser SSRF/DNS review and release/documentation reconciliation. Connectors are explicitly deferred; Android APK work is excluded.
  
 # VICE current development state
 

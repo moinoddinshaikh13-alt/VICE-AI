@@ -9,7 +9,7 @@
 
 ### Remaining acceptance
 
-G21–G24 remain partial pending cooperative cancellation/progress/cache-age/latency telemetry and target-device acceptance. Global stop unification, full worker-thread audit, browser SSRF/DNS review, GFG target-device acceptance, real Windows media playback, Ollama/TTS performance and UI/backend parity remain open.
+G21–G24 remain partial pending cooperative cancellation/progress/cache-age/latency telemetry and target-device acceptance. Global stop unification, full worker-thread audit, browser SSRF/DNS review, real Windows media playback, Ollama/TTS performance and UI/backend parity remain open.
 
 
 ---
@@ -28,7 +28,7 @@ G21–G24 remain partial pending cooperative cancellation/progress/cache-age/lat
 
 ### Remaining acceptance
 
-G21–G24 are partially addressed; app/diagnostics progress and cooperative cancellation, cache-age/latency telemetry, full global stop unification, browser SSRF/DNS review, GFG target-device acceptance, actual Windows media playback, Ollama/TTS performance and full feature parity remain open.
+G21–G24 are partially addressed; app/diagnostics progress and cooperative cancellation, cache-age/latency telemetry, full global stop unification, browser SSRF/DNS review, actual Windows media playback, Ollama/TTS performance and full feature parity remain open.
 
 ---
 
@@ -45,7 +45,7 @@ G21–G24 are partially addressed; app/diagnostics progress and cooperative canc
 
 ### Still open
 
-Real Windows browser/media/TTS/GFG acceptance, global stop unification, UI-thread performance, full UI/backend parity, browser SSRF/DNS review and release documentation reconciliation. Connectors and Android remain deferred.
+Real Windows browser/media/TTS acceptance, global stop unification, UI-thread performance, full UI/backend parity, browser SSRF/DNS review and release documentation reconciliation. Connectors and Android remain deferred.
 
 ---
 
