@@ -53,5 +53,6 @@
   "gfg_monitor_interval_seconds": 30,
   "gfg_max_session_minutes": 240,
   "gfg_login_wait_seconds": 300,
-  "config_schema_version": 1
+  "config_schema_version": 1,
+  "system_prompt_schema_version": 1
 }
