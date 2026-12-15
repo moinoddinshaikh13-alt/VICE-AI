@@ -89,7 +89,7 @@ class InstalledGameDiscoveryTests(unittest.TestCase):
             parsed = apps._parse_epic_manifest("example.item", {
                 "DisplayName": "Example Game",
                 "InstallLocation": str(root),
-                "LaunchExecutable": "Binaries/Win64/Example.exe",
+                "LaunchExecutable": "Binaries\\\\Win64\\\\Example.exe",
             })
             self.assertEqual(parsed, ("Example Game", [str(executable.resolve())]))
 
