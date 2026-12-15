@@ -37,8 +37,8 @@ class SlashCommandRouterTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(parse_slash_command(command)["request"], expected)
 
-    def test_unknown_legacy_command_is_not_forwarded_to_the_model(self):
-        result = parse_slash_command("/bluetooth")
+    def test_removed_gfg_command_remains_unknown(self):
+        result = parse_slash_command("/gfg")
         self.assertEqual(result["kind"], "unknown")
 
     def test_read_only_system_aliases_reject_unexpected_arguments(self):
@@ -122,10 +122,11 @@ class SlashCommandRouterTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(parse_slash_command(command)["kind"], "invalid")
 
-    def test_tile_command_is_explicitly_unavailable(self):
+    def test_tile_command_routes_to_explicit_system_workspace_guidance(self):
         result = parse_slash_command("/tile left")
-        self.assertEqual(result["kind"], "reply")
-        self.assertIn("not available", result["reply"])
+        self.assertEqual(result["kind"], "workspace")
+        self.assertEqual(result["page"], "System")
+        self.assertIn("No window was changed", result["message"])
 
     def test_permissions_command_reports_shared_policy_without_side_effects(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
