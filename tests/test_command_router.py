@@ -156,6 +156,16 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(note, "Local privacy inventory")
         inventory.assert_called_once_with()
 
+    def test_all_remaining_legacy_commands_are_recognized_and_safely_routed(self):
+        from vice.command_router import _WORKSPACE_COMMANDS
+        self.assertEqual(len(_WORKSPACE_COMMANDS), 29)
+        for name in _WORKSPACE_COMMANDS:
+            with self.subTest(command=name):
+                parsed = parse_slash_command("/" + ("delete-data" if name == "deletedata" else name))
+                self.assertEqual(parsed["kind"], "workspace")
+                self.assertTrue(parsed["page"])
+                self.assertTrue(parsed["message"])
+
     def test_backup_inspection_commands_accept_filenames_only(self):
         self.assertEqual(parse_slash_command("/inspectbackup backup.zip")["kind"], "backup_inspect")
         self.assertEqual(parse_slash_command("/inspectsecurebackup backup.vicebackup")["kind"], "backup_inspect")
