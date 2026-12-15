@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 _APP_CACHE = None
@@ -495,20 +496,185 @@ def _discover_epic_games():
     return found
 
 
+def _parse_microsoft_game_config(payload):
+    """Read a GDK title name and executable names from a bounded MicrosoftGame.config."""
+    text = str(payload or "")
+    if not text or len(text) > 256 * 1024:
+        return None
+    try:
+        root = ET.fromstring(text)
+    except (ET.ParseError, TypeError, ValueError):
+        return None
+    if root.tag.rsplit("}", 1)[-1].casefold() != "game":
+        return None
+
+    display_name = ""
+    executable_names = []
+    for element in root.iter():
+        tag = element.tag.rsplit("}", 1)[-1].casefold()
+        if tag == "shellvisuals":
+            display_name = (
+                element.attrib.get("DefaultDisplayName")
+                or element.attrib.get("OverrideDisplayName")
+                or display_name
+            )
+        elif tag == "executable":
+            override = element.attrib.get("OverrideDisplayName")
+            if not display_name and override:
+                display_name = override
+            raw_name = str(element.attrib.get("Name") or "").strip()
+            if (
+                raw_name
+                and len(raw_name) <= 260
+                and ntpath.basename(raw_name) == raw_name
+                and "/" not in raw_name
+                and chr(92) not in raw_name
+                and raw_name.casefold().endswith(".exe")
+                and not any(ord(char) < 32 for char in raw_name)
+            ):
+                executable_names.append(raw_name)
+
+    display_name = str(display_name or "").strip()
+    if not _is_safe_app_label(display_name) or not executable_names:
+        return None
+    return display_name, tuple(dict.fromkeys(executable_names))
+
+
+def _xbox_game_roots():
+    """Find only standard XboxGames folders on fixed/removable Windows drives."""
+    if sys.platform != "win32":
+        return []
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        drive_mask = int(kernel32.GetLogicalDrives())
+        roots = []
+        for index in range(26):
+            if not drive_mask & (1 << index):
+                continue
+            drive = f"{chr(65 + index)}:" + chr(92)
+            drive_type = int(kernel32.GetDriveTypeW(drive))
+            if drive_type not in {2, 3}:  # removable or fixed; never scan network drives
+                continue
+            candidate = Path(drive) / "XboxGames"
+            if candidate.is_dir() and not candidate.is_symlink():
+                roots.append(candidate)
+        return roots
+    except Exception:
+        return []
+
+
+def _discover_xbox_games_from_roots(roots, start_apps=None):
+    """Discover GDK/Xbox titles only when a manifest and safe launch target agree."""
+    from itertools import islice
+
+    start_apps = start_apps if isinstance(start_apps, dict) else {}
+    found = {}
+    try:
+        root_values = list(roots or [])[:26]
+    except TypeError:
+        return found
+
+    for root_value in root_values:
+        root = Path(root_value)
+        try:
+            if root.is_symlink() or not root.is_dir():
+                continue
+            resolved_root = root.resolve(strict=True)
+            game_directories = list(islice(root.iterdir(), 250))
+        except (OSError, RuntimeError, TypeError, ValueError):
+            continue
+
+        for game_dir in game_directories:
+            try:
+                if game_dir.is_symlink() or not game_dir.is_dir():
+                    continue
+                resolved_game = game_dir.resolve(strict=True)
+                if resolved_root not in resolved_game.parents:
+                    continue
+            except (OSError, RuntimeError, ValueError):
+                continue
+
+            for config_path in (
+                game_dir / "MicrosoftGame.config",
+                game_dir / "Content" / "MicrosoftGame.config",
+            ):
+                try:
+                    if config_path.is_symlink() or not config_path.is_file():
+                        continue
+                    if config_path.stat().st_size > 256 * 1024:
+                        continue
+                    resolved_config = config_path.resolve(strict=True)
+                    if resolved_game not in resolved_config.parents:
+                        continue
+                    parsed = _parse_microsoft_game_config(
+                        config_path.read_text(encoding="utf-8-sig")
+                    )
+                except (OSError, RuntimeError, UnicodeError, ValueError):
+                    continue
+                if not parsed:
+                    continue
+
+                display_name, executable_names = parsed
+                launch_command = None
+                for executable_name in executable_names:
+                    for base in (game_dir, game_dir / "Content"):
+                        candidate = base / executable_name
+                        try:
+                            if candidate.is_symlink() or not candidate.is_file():
+                                continue
+                            resolved_executable = candidate.resolve(strict=True)
+                            if resolved_game not in resolved_executable.parents:
+                                continue
+                            launch_command = [str(resolved_executable)]
+                            break
+                        except (OSError, RuntimeError, ValueError):
+                            continue
+                    if launch_command:
+                        break
+
+                if launch_command is None:
+                    registered = start_apps.get(display_name.casefold())
+                    if (
+                        isinstance(registered, (list, tuple))
+                        and len(registered) == 2
+                        and str(registered[0]).casefold() == "explorer.exe"
+                    ):
+                        target = str(registered[1])
+                        prefix = "shell:AppsFolder" + chr(92)
+                        app_id = target[len(prefix):] if target.casefold().startswith(prefix.casefold()) else ""
+                        if app_id and "!" in app_id and re.fullmatch(r"[A-Za-z0-9_.!+-]{1,256}", app_id):
+                            launch_command = [str(registered[0]), target]
+
+                if launch_command:
+                    found.setdefault(display_name.casefold(), launch_command)
+                    break
+
+    return found
+
+
+def _discover_xbox_games():
+    if sys.platform != "win32":
+        return {}
+    roots = _xbox_game_roots()
+    if not roots:
+        return {}
+    # Start Apps supplies a registered AUMID when the installed GDK executable is protected.
+    return _discover_xbox_games_from_roots(roots, _discover_packaged_apps())
+
+
 def discover_installed_games():
     """Return games discovered from supported launchers without scanning arbitrary disks."""
     if sys.platform != "win32":
         return {}
     found = {}
-    for scanner in (_discover_steam_apps, _discover_ea_games, _discover_epic_games):
+    for scanner in (_discover_steam_apps, _discover_ea_games, _discover_epic_games, _discover_xbox_games):
         try:
             for name, command in scanner().items():
                 found.setdefault(name.casefold(), list(command))
         except Exception:
             continue
-    # Xbox/Game Pass title discovery is intentionally not inferred from the
-    # Xbox launcher package: that would mislabel the launcher as an installed game.
-    # Add a title only after a dedicated, verified Gaming Services inventory exists.
     return found
 
 def _discover_ea_games():
