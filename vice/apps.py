@@ -508,6 +508,13 @@ def _parse_microsoft_game_config(payload):
     if root.tag.rsplit("}", 1)[-1].casefold() != "game":
         return None
 
+    identity = next(
+        (element for element in root.iter() if element.tag.rsplit("}", 1)[-1].casefold() == "identity"),
+        None,
+    )
+    if not identity or not identity.attrib.get("Name") or not identity.attrib.get("Publisher"):
+        return None
+
     display_name = ""
     executable_names = []
     for element in root.iter():
