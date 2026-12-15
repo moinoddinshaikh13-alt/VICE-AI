@@ -35,8 +35,8 @@ _RULES = (
         r"\b(?:running processes|process list|top processes|what(?:'s| is) using (?:the most )?(?:memory|cpu)|"
         r"which (?:apps|processes) are using (?:the most )?(?:memory|cpu))\b", re.I)),
     ("gpu", re.compile(
-        r"\\b(?:gpu|graphics card|graphics processor|vram|video memory)\\b.*\\b(?:status|usage|utilization|memory|specs|details|report|free|used)\\b"
-        r"|\\b(?:gpu|graphics card|graphics processor|vram|video memory)\\s*(?:status|usage|report|details)?\\b", re.I)),
+        r"\b(?:gpu|graphics card|graphics processor|vram|video memory)\b.*\b(?:status|usage|utilization|memory|specs|details|report|free|used)\b"
+        r"|\b(?:gpu|graphics card|graphics processor|vram|video memory)\s*(?:status|usage|report|details)?\b", re.I)),
     ("network", re.compile(
         r"\b(?:show|list|check)\b.*\b(?:network|adapters?|interfaces?)\b"
         r"|\b(?:network|adapters?|interfaces?)\b.*\b(?:status|show|list|check)\b", re.I)),
