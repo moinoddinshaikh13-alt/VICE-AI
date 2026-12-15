@@ -762,3 +762,15 @@ A problem is complete only when all applicable evidence exists:
 - The shared question-form guard correctly stopped conversational “remember when…” from being saved, but it also blocked the explicit recall question “what do you remember about SQLite?”.
 - Refined the guard so explicit recall questions reach the read-only recall handler, while conversational “remember when…” and other question-form text still cannot create a memory.
 - Refreshed the `vice/memory.py` SHA-256 entry in the release manifest. Final validation is required on this correction.
+
+
+### P36–P40 regression validation — CI #561 — 15 December 2026
+
+- **Validated branch:** `vice-v1-latest-ui-upload`.
+- **Validated commit:** `676fbc219336ff342fbefff6f0fbacc254e0509a`.
+- **CI:** [VICE v10 UI validation #561](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49522770516) — **success**.
+- Windows Python 3.12 dependency installation, compile, supplied workspace import smoke, targeted UI/backend contract suite (**420 tests**), full repository regression (**1,210 tests; 9 skipped**), source ZIP packaging and artifact upload all passed.
+- **Run #560 root cause:** one stale assertion expected a process-survival-only application launch to be logged as `executed`. The implementation correctly reports `unverified` when no matching new application window is detected. Updated only the test expectation in `tests/test_agent_verification.py`; production launch-verification behavior was not weakened.
+- Source-window verification and related tests now pass CI. P36–P40 retain their existing implementation/acceptance status: CI does not establish target-Windows GUI acceptance, and the remaining partial scope recorded above is not silently marked complete.
+- **Artifact:** `VICE-AI-v10-UI`, 1,015,799 bytes, SHA-256 `a8df195bf6e21814891b01f2994c62dceff43fd46797f427ad0689f11946d75a`, artifact ID `16870006716`, expires 29 December 2026. [Download tested source ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49522770516/artifacts/16870006716).
+- The workflow's full regression, packaging and upload steps all completed successfully. `main` was not modified; no merge, rebase or force-push was performed.
