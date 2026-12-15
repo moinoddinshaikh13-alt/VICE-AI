@@ -1,6 +1,6 @@
 import unittest
 
-from vice.internal_commands import parse_internal_command, resolve_settings_choice
+from vice.internal_commands import parse_internal_command, parse_task_control, resolve_settings_choice
 
 
 class InternalCommandTests(unittest.TestCase):
@@ -81,6 +81,34 @@ class InternalCommandTests(unittest.TestCase):
         ):
             with self.subTest(phrase=phrase):
                 self.assertIsNone(parse_internal_command(phrase))
+
+
+    def test_task_followups_are_explicit_and_bounded(self):
+        cases = {
+            "stop current task": "stop_current",
+            "cancel the current request": "stop_current",
+            "never mind": "dismiss_pending",
+            "cancel that": "dismiss_pending",
+            "repeat the last request": "repeat_last",
+            "run again last task": "repeat_last",
+            "undo that": "undo",
+        }
+        for phrase, expected in cases.items():
+            with self.subTest(phrase=phrase):
+                command = parse_task_control(phrase)
+                self.assertIsNotNone(command)
+                self.assertEqual(command.action, expected)
+
+    def test_task_followup_questions_and_ambiguous_phrases_are_not_actions(self):
+        for phrase in (
+            "How do I stop a task?",
+            "What does undo mean?",
+            "repeat after me",
+            "cancel my reminder",
+            "x" * 121,
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(parse_task_control(phrase))
 
 
 if __name__ == "__main__":
