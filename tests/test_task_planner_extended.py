@@ -504,5 +504,61 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Record my screen")
 
 
+    def test_action_reference_uses_verified_last_app_for_window_followups(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "last_app": {
+                "name": "Notepad", "title": "Untitled - Notepad",
+                "pid": 123, "hwnd": 456, "verified": True,
+            }
+        }
+        self.assertEqual(
+            resolve_action_reference("close it", [], action_state=state),
+            ("close Untitled - Notepad", True),
+        )
+        self.assertEqual(
+            resolve_action_reference("open it again", [], action_state=state),
+            ("open Notepad", True),
+        )
+
+    def test_action_reference_uses_verified_last_file_for_file_followups(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "last_file": {
+                "path": "C:/Users/Test/Documents/notes.txt",
+                "verified": True,
+            }
+        }
+        self.assertEqual(
+            resolve_action_reference("rename it", [], action_state=state),
+            ("rename C:/Users/Test/Documents/notes.txt", True),
+        )
+        self.assertEqual(
+            resolve_action_reference("copy that", [], action_state=state),
+            ("copy C:/Users/Test/Documents/notes.txt", True),
+        )
+
+    def test_action_reference_does_not_guess_between_multiple_search_results(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "last_search_results": [
+                {"path": "C:/safe/a.txt", "verified": True},
+                {"path": "C:/safe/b.txt", "verified": True},
+            ]
+        }
+        self.assertEqual(
+            resolve_action_reference("copy that", [], action_state=state),
+            ("copy that", False),
+        )
+
+    def test_action_reference_ignores_unverified_last_app(self):
+        from vice.task_planner import resolve_action_reference
+        state = {"last_app": {"name": "Notepad", "title": "Untitled - Notepad", "verified": False}}
+        self.assertEqual(
+            resolve_action_reference("close it", [], action_state=state),
+            ("close it", False),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
