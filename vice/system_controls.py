@@ -91,6 +91,10 @@ def _native_window_api():
     user32.GetWindowTextW.restype = ctypes.c_int
     user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
     user32.ShowWindow.restype = wintypes.BOOL
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostMessageW.restype = wintypes.BOOL
+    user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.IsWindow.restype = wintypes.BOOL
     user32.IsIconic.argtypes = [wintypes.HWND]
     user32.IsIconic.restype = wintypes.BOOL
     user32.IsZoomed.argtypes = [wintypes.HWND]
@@ -130,14 +134,22 @@ def _native_window_action(action, title, verification_timeout=2.0):
     if len(matches) != 1:
         raise RuntimeError("The exact approved visible window is not uniquely available.")
     hwnd = matches[0]
-    commands = {"minimize": 6, "maximize": 3, "restore": 1, "activate": 9}
-    user32.ShowWindow(hwnd, commands[action])
-    if action == "activate":
-        user32.SetForegroundWindow(hwnd)
+    if action == "close":
+        # WM_CLOSE asks the target application to close normally. It allows
+        # unsaved-document prompts and never terminates the owning process.
+        if not user32.PostMessageW(hwnd, 0x0010, 0, 0):
+            raise RuntimeError("Windows refused the normal close request.")
+    else:
+        commands = {"minimize": 6, "maximize": 3, "restore": 1, "activate": 9}
+        user32.ShowWindow(hwnd, commands[action])
+        if action == "activate":
+            user32.SetForegroundWindow(hwnd)
 
     deadline = time.monotonic() + max(0.0, min(float(verification_timeout), 5.0))
     while True:
-        if action == "minimize":
+        if action == "close":
+            verified = not bool(user32.IsWindow(hwnd))
+        elif action == "minimize":
             verified = bool(user32.IsIconic(hwnd))
         elif action == "maximize":
             verified = bool(user32.IsZoomed(hwnd))
@@ -146,6 +158,8 @@ def _native_window_action(action, title, verification_timeout=2.0):
         else:
             verified = user32.GetForegroundWindow() == hwnd
         if verified:
+            if action == "close":
+                return f"Window close verified for: {title}"
             return f"Window action '{action}' verified for: {title}"
         if time.monotonic() >= deadline:
             raise RuntimeError(
@@ -186,9 +200,9 @@ def _wait_for_window_action(window, action, pygetwindow, timeout_seconds=2.0):
 
 
 def window_action(action, title, verification_timeout=2.0):
-    allowed = {"minimize", "maximize", "restore", "activate"}
+    allowed = {"minimize", "maximize", "restore", "activate", "close"}
     if action not in allowed:
-        raise ValueError("Only minimize, maximize, restore and activate are supported.")
+        raise ValueError("Only close, minimize, maximize, restore and activate are supported.")
     if not isinstance(title, str) or not title.strip():
         raise ValueError("An exact non-empty window title is required.")
     if sys.platform == "win32":
@@ -203,7 +217,20 @@ def window_action(action, title, verification_timeout=2.0):
     if len(matches) != 1:
         raise RuntimeError("The exact approved window is not uniquely available.")
     window = matches[0]
-    if action == "minimize":
+    if action == "close":
+        window.close()
+        deadline = time.monotonic() + max(0.0, min(float(verification_timeout), 5.0))
+        while True:
+            remaining = [w for w in pygetwindow.getAllWindows() if getattr(w, "_hWnd", None) == getattr(window, "_hWnd", None)]
+            if not remaining:
+                return f"Window close verified for: {title}"
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    f"VICE sent a normal close request to '{title}', but the window remains open. "
+                    "The application may be waiting for a save/discard confirmation."
+                )
+            time.sleep(0.1)
+    elif action == "minimize":
         window.minimize()
     elif action == "maximize":
         window.maximize()
