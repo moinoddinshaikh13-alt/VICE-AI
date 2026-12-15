@@ -34,6 +34,7 @@ REQUIRED = {
     "vice/supplied_ui/gfg_ui_service.py", "vice/supplied_ui/browser_ui_service.py",
     "vice/supplied_ui/document_ui_service.py", "vice/cancellation.py",
     "tests/test_emergency_stop_coordinator.py", "tests/test_shared_policy_stop.py",
+    "tests/test_microphone_capture.py", "tests/test_microphone_handoff_contract.py",
     "tests/test_supplied_ui_navigation_contract.py", "tests/test_supplied_ui_skills_contract.py",
     "tests/test_browser_workspace_service.py", "tests/test_document_workspace_service.py",
     "vice/documents.py", "document-requirements.txt", "install_document_extras.bat",
