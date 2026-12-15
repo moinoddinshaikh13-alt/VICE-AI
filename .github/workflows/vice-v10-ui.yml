@@ -131,14 +131,17 @@ jobs:
           python -m pip install -r desktop-requirements.txt
           python -m pip install -r document-requirements.txt
       - name: Compile supplied workspace, legacy UI and launcher
+        run: python -m py_compile scripts/ensure_desktop_environment.py launch_vice.py vice/startup.py vice/supplied_ui/main.py vice/supplied_ui/main_window.py vice/supplied_ui/neural_orb.py vice/supplied_ui/vice_backend.py vice/supplied_ui/browser_ui_service.py vice/supplied_ui/document_ui_service.py vice/documents.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/cancellation.py vice/microphone_capture.py vice/voice.py vice/wakeword.py main.py
       - name: Smoke-test the installed supplied workspace imports
         env:
           QT_QPA_PLATFORM: offscreen
         run: >-
+          python -c "from PySide6.QtWidgets import QApplication; from vice.supplied_ui.main import main; from vice.supplied_ui.main_window import ViceMainWindow; from vice.supplied_ui.vice_backend import OllamaManager, WindowsActionBroker; print('Supplied workspace and backend adapters: PASS')"
       - name: Run supplied navigation and existing PySide6 backend contracts
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
+        run: python -X faulthandler -m unittest tests.test_ai_streaming tests.test_task_planner_extended tests.test_system_controls tests.test_windows_control tests.test_policy tests.test_emergency_stop_coordinator tests.test_shared_policy_stop tests.test_microphone_capture tests.test_microphone_handoff_contract tests.test_worker_thread_affinity_contract tests.test_stale_ui_callback_contract tests.test_supplied_ui_recurring_reminders_contract tests.test_runtime_context tests.test_runtime_context_integration tests.test_supplied_ui_navigation_contract tests.test_supplied_ui_skills_contract tests.test_supplied_ui_conversation_routing tests.test_supplied_ui_action_plan tests.test_local_intents tests.test_browser_workspace_service tests.test_document_workspace_service tests.test_startup tests.test_package_release tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
       - name: Run full repository regression suite
         env:
           QT_QPA_PLATFORM: offscreen
