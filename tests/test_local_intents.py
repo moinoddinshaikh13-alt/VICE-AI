@@ -59,6 +59,28 @@ class LocalIntentTests(unittest.TestCase):
         self.assertIn("- calculator", result)
         self.assertIn("launch requires approval", result)
 
+    def test_routes_running_apps_to_open_window_inventory(self):
+        with patch("vice.local_intents.list_windows", return_value="OPEN WINDOWS") as windows:
+            with patch("vice.local_intents.discover_applications") as installed:
+                for question in (
+                    "List running apps",
+                    "Show currently open applications",
+                    "What apps are running?",
+                    "Which programs are open?",
+                ):
+                    with self.subTest(question=question):
+                        self.assertEqual(resolve_local_query(question), "OPEN WINDOWS")
+                self.assertEqual(windows.call_count, 4)
+                installed.assert_not_called()
+
+    def test_installed_apps_request_still_uses_application_inventory(self):
+        with patch("vice.local_intents.discover_applications", return_value={"notepad": ["notepad.exe"]}):
+            with patch("vice.local_intents.list_windows") as windows:
+                result = resolve_local_query("List installed apps")
+        self.assertIn("- notepad", result)
+        self.assertIn("launch requires approval", result)
+        windows.assert_not_called()
+
     def test_routes_diagnostics_request(self):
         with patch("vice.local_intents.run_diagnostics", return_value=[{"status": "OK", "check": "Test", "detail": "Passed"}]):
             with patch("vice.local_intents.format_diagnostics", return_value="DIAGNOSTICS"):
