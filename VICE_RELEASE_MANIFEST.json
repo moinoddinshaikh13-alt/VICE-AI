@@ -295,7 +295,7 @@
     "vice/pairing.py": "934af75da4d14c4deb3c057b6734459f86ebf87680bc462bae5f712177737927",
     "vice/pairing_admin.py": "ee62b67f3eb21cc1ad71e6721754f70a784d6b5fe358815efc36c86bfca03aa1",
     "vice/pairing_server.py": "fef54461a5ca02b560b27a2c8026324bd3bec208793df912dfbd72ed49f9ad5c",
-    "vice/permission_policy.py": "35c93f709bdc7111ad81aa2c9fe8a785cc742ca75de708d2d53d23359b122b56",
+    "vice/permission_policy.py": "173211c18f07af070f3c93d71a73f3474a5862313c07d1d4428ef9e74662462d",
     "vice/pinned_proxy.py": "e3b30e647bc1c948fce3f5a303b27b6878dcf493be58b8f67a6537f7b5fd921a",
     "vice/plan_engine.py": "8edfc48e28c49eb133225c758c6784fd67dcfb2f86d442a76276586715e89f5a",
     "vice/planner.py": "56938639dd477b67ce8b204735d9661c738544901228a7efd6e6b1260942b9bd",
