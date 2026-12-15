@@ -216,5 +216,37 @@ class DocumentTests(unittest.TestCase):
             f.write_text("# Heading\\nbody", encoding="utf-8")
             self.assertIn("Heading", extract_document_text(str(f)))
 
+    def test_recycle_file_proposal_is_root_scoped_and_never_permanent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "keep.txt"
+            target.write_text("safe", encoding="utf-8")
+            proposal = self.broker.propose_recycle_file(str(target), [str(root)])
+            self.assertEqual(proposal.operation, "recycle_file")
+            self.assertEqual(proposal.target, str(target.resolve()))
+            self.assertEqual(proposal.parameters, (str(target.resolve()),))
+            self.assertIn("recycle_file", CONFIRMATION_REQUIRED)
+            with self.assertRaises(PermissionError):
+                self.broker.propose_recycle_file(str(target), [str(root.parent / "outside")])
+            self.assertTrue(target.exists(), "proposing must not delete or move the file")
+
+    def test_recycle_file_rejects_directories_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "folder"
+            folder.mkdir()
+            with self.assertRaisesRegex(ValueError, "regular files"):
+                self.broker.propose_recycle_file(str(folder), [str(root)])
+            target = root / "target.txt"
+            target.write_text("safe", encoding="utf-8")
+            link = root / "link.txt"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaisesRegex(PermissionError, "Symbolic-link"):
+                self.broker.propose_recycle_file(str(link), [str(root)])
+
+
 if __name__ == "__main__":
     unittest.main()
