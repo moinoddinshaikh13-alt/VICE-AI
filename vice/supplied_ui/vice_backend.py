@@ -550,22 +550,27 @@ class WindowsActionBroker:
             )
             if removed:
                 result += f"\nUnsupported source citations removed: {removed}."
-        if isinstance(result, (list, tuple)):
-            result = "\n".join(str(item) for item in result[:30])
-        elif isinstance(result, dict):
-            result = json.dumps(result, ensure_ascii=False, indent=2)
         if result is None:
             raise RuntimeError(
                 "The approved action returned no verifiable result; VICE cannot confirm completion."
             )
-        if isinstance(result, (list, tuple)) and not result:
-            text = "The approved search completed and found no matching items."
+        if isinstance(result, (list, tuple)):
+            if not result:
+                if operation != "search_files":
+                    raise RuntimeError(
+                        "The approved action returned an empty result; VICE cannot confirm completion."
+                    )
+                text = "The approved search completed and found no matching items."
+            else:
+                text = "\n".join(str(item) for item in result[:30])
+        elif isinstance(result, dict):
+            text = json.dumps(result, ensure_ascii=False, indent=2)
         else:
             text = str(result)
-            if not text.strip():
-                raise RuntimeError(
-                    "The approved action returned an empty result; VICE cannot confirm completion."
-                )
+        if not text.strip():
+            raise RuntimeError(
+                "The approved action returned an empty result; VICE cannot confirm completion."
+            )
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
     def execute_task_plan(self, action_ids, ollama=None):
