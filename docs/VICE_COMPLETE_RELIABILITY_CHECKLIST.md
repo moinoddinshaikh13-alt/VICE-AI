@@ -635,3 +635,7 @@ A problem is complete only when all applicable evidence exists:
 - **Key commits:** P28 routing `9340f05e`, P28 weather regex `c121364f`/`f902ecf4`/`fb2c3abf`; P29 parser `25a37fa2`, regex correction `7e612512`, backend routing `6eaad796`; P30 read-back `3095c353`; routing/system-control tests `f9a707ab`/`997ca1e3`.
 - **Validation:** no CI run has yet been triggered for the current working branch. P28–P30 remain [~] pending full regression and Windows acceptance.
 - **Scope:** no weather provider or new external network access was introduced; existing reminder storage/scheduler is reused; the approved VICE v10 UI and PolicyBroker approval boundary are preserved.
+
+
+- **Latest P28–P30 source/test commits:** `b8f56765` (weather intent boundaries), `8f10567c` (volume/brightness bounds), `42da62e9` (range tests), `6fada09b` (package test requirements).
+- **Release packaging:** `package_release.py` now requires `vice/action_feedback.py` and the new P25–P30 regression tests. `VICE_RELEASE_MANIFEST.json` has been refreshed with the changed source/test SHA-256 values and file count **369**; package creation still regenerates and verifies the embedded manifest from actual packaged bytes.
