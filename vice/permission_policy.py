@@ -12,7 +12,7 @@ DIRECT_USER_ACTIONS = frozenset({
 })
 
 CONFIRMATION_REQUIRED = frozenset({
-    "copy_file", "move_file", "rename_file", "recycle_file", "create_folder",
+    "copy_file", "move_file", "rename_file", "recycle_file", "create_folder", "capture_screenshot", "ocr_image",
     "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
     "media_key", "window_action", "browser_navigate", "browser_click", "browser_type",
     "browser_search", "browser_history", "browser_allow_domain",
@@ -115,6 +115,8 @@ def confirmation_reason(operation: str) -> str:
         "rename_file": "This changes an existing file name.",
         "recycle_file": "This moves a file to the Recycle Bin.",
         "create_folder": "This changes the filesystem.",
+        "capture_screenshot": "This captures the current desktop and writes a new local image file.",
+        "ocr_image": "This reads text from the selected local image using the local OCR engine.",
         "desktop_type_text": "This types into the currently focused application.",
         "desktop_hotkey": "This sends a keyboard shortcut to another application.",
         "browser_navigate": "This loads an external page in VICE's isolated browser session.",
