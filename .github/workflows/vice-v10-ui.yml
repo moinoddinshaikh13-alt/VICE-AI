@@ -6,6 +6,11 @@ on:
       - feature/vice-v10-ui-rebuild
       - vice-v1-latest-ui-upload
     paths:
+      # Keep CI attached to every source/test change; narrow allowlists previously
+      # let new regression tests and implementation files bypass validation.
+      - "vice/**"
+      - "tests/**"
+      - "VICE_RELEASE_MANIFEST.json"
       - ".github/workflows/vice-v10-ui.yml"
       - "vice/supplied_ui/**"
       - "vice/windows_control.py"
