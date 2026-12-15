@@ -4,14 +4,14 @@
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Latest validated HEAD: `16dcdad68aa5382097d59a2d0ab99f15c55d5edd`
+- Latest validated HEAD: `48a8af66bdac9f9fa42f87df8f003801515dba2c`
 - Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge)
-- CI [run #725](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842): successful on the exact HEAD above.
-- Windows Python 3.12 / PySide6 contract job: passed; 400 targeted tests passed; 1,135 full regression tests passed, with 8 skipped because optional `sqlcipher3` was not installed.
-- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842/artifacts/16910999408), 944,500 bytes; SHA-256 `fae8844bf1bb919298754be7542f906faa0299f535024463a82b4cb631b93cf1`.
+- CI [run #754](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49609658465): successful on the exact HEAD above.
+- Windows Python 3.12 / PySide6 contract job: passed; 400 targeted tests passed; 1,127 full regression tests passed, with 8 skipped because optional `sqlcipher3` was not installed.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49609658465/artifacts/16914016671), 939,636 bytes; SHA-256 `9f0fa6f196c184c790faf22992a6aeded8aacb5b2e094a50d5d953fea105a987`.
 - Release manifest: 352 declared files and 352 file entries at this validated commit.
 - Study Mode and Study Focus Timer are retained.
-- Command parity audit: 28 current shared-router entries versus 88 distinct legacy command-dispatch names in `main.py`; 60 names are not present in the shared-router table. This is a source-level name comparison, not proof that all 60 are missing user-facing functionality. Each command must be mapped to an implemented workspace/service or explicitly marked unavailable, with policy and regression coverage.
+- Command parity audit: 40 current shared-router entries versus 88 distinct legacy command-dispatch names in `main.py`; 38 names overlap, 50 legacy names remain outside the router, and `/gpu` plus `/time` are additional shared aliases. Some legacy functionality may be represented by workspace controls, but it still needs explicit mapping and regression coverage.
 - Not complete: full P1–P58 acceptance audit, command/workspace parity, stale historical documentation cleanup, and real Windows 11 / physical-device acceptance.
 - CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
 
