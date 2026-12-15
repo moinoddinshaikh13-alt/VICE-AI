@@ -117,5 +117,50 @@ class ConversationTitleTests(unittest.TestCase):
         self.assertNotIn("\r", conversation["display_title"])
 
 
+    def test_conversation_action_state_round_trips_and_is_bounded(self):
+        conversation_id = database.create_conversation()
+        state = {
+            "last_app": {"name": "Notepad", "title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678},
+            "last_file": {"path": "C:/Users/Test/Documents/notes.txt", "name": "notes.txt"},
+            "last_search_results": [{"path": "C:/Users/Test/Documents/resume.pdf", "name": "resume.pdf"}],
+            "last_plan": [{"operation": "search_files", "target": "resume", "status": "completed"}],
+            "pending_question": None,
+        }
+        self.assertTrue(database.save_conversation_action_state(conversation_id, state))
+        saved = database.get_conversation_action_state(conversation_id)
+        self.assertEqual(saved["state"], state)
+        self.assertTrue(saved["updated_at"])
+        with self.assertRaisesRegex(ValueError, "unsupported fields"):
+            database.save_conversation_action_state(conversation_id, {"untrusted_text": "open anything"})
+        with self.assertRaisesRegex(ValueError, "16,000"):
+            database.save_conversation_action_state(conversation_id, {"last_plan": "x" * 16000})
+
+    def test_action_state_is_isolated_per_conversation_and_cascades_on_delete(self):
+        first = database.create_conversation()
+        second = database.create_conversation()
+        database.save_conversation_action_state(first, {"last_app": {"name": "Notepad"}})
+        database.save_conversation_action_state(second, {"last_app": {"name": "Calculator"}})
+        self.assertEqual(database.get_conversation_action_state(first)["state"]["last_app"]["name"], "Notepad")
+        self.assertEqual(database.get_conversation_action_state(second)["state"]["last_app"]["name"], "Calculator")
+        self.assertTrue(database.delete_conversation(first))
+        self.assertIsNone(database.get_conversation_action_state(first))
+        self.assertEqual(database.get_conversation_action_state(second)["state"]["last_app"]["name"], "Calculator")
+
+    def test_action_state_can_be_cleared_without_deleting_messages(self):
+        conversation_id = database.create_conversation()
+        database.add_message("user", "Keep this message", conversation_id)
+        database.save_conversation_action_state(conversation_id, {"last_file": {"path": "C:/safe.txt"}})
+        self.assertTrue(database.delete_conversation_action_state(conversation_id))
+        self.assertFalse(database.delete_conversation_action_state(conversation_id))
+        self.assertIsNone(database.get_conversation_action_state(conversation_id))
+        self.assertEqual(database.recent_messages(10, conversation_id)[0]["content"], "Keep this message")
+
+    def test_action_state_requires_existing_conversation_and_object(self):
+        with self.assertRaisesRegex(ValueError, "object"):
+            database.save_conversation_action_state(1, [])
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            database.save_conversation_action_state(999999, {"last_app": {"name": "Notepad"}})
+
+
 if __name__ == "__main__":
     unittest.main()
