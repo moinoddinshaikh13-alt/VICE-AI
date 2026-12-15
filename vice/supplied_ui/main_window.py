@@ -2960,6 +2960,54 @@ class ViceMainWindow(QMainWindow):
     # =========================================================================
     # MODELS & SYSTEM VITALS
     # =========================================================================
+    def _register_inference_worker(self, worker, *, on_completed=None, on_failed=None):
+        """Route worker results through QObject slots so widget work runs on the GUI thread."""
+        worker._ui_completed_callback = on_completed
+        worker._ui_failed_callback = on_failed
+        worker.dispatch_completed.connect(self._dispatch_inference_completed)
+        worker.dispatch_failed.connect(self._dispatch_inference_failed)
+        worker.finished.connect(self._on_inference_worker_finished)
+        self._inference_workers.add(worker)
+        return worker
+
+    def _dispatch_inference_completed(self, worker, reply, action_note):
+        callback = getattr(worker, "_ui_completed_callback", None)
+        worker._ui_completed_callback = None
+        if callback is None:
+            return
+        try:
+            callback(reply, action_note)
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Could not update the completed inference result: {type(exc).__name__}: {exc}",
+                10000,
+            )
+
+    def _dispatch_inference_failed(self, worker, error):
+        callback = getattr(worker, "_ui_failed_callback", None)
+        worker._ui_failed_callback = None
+        if callback is None:
+            return
+        try:
+            callback(error)
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Could not update the inference error state: {type(exc).__name__}: {exc}",
+                10000,
+            )
+
+    def _on_inference_worker_finished(self):
+        worker = self.sender()
+        if worker is None:
+            return
+        self._inference_workers.discard(worker)
+        if self.active_inference is worker:
+            self.active_inference = None
+        try:
+            worker.deleteLater()
+        except RuntimeError:
+            pass
+
     def _start_background_job(self, job_id: str, callback) -> bool:
         key = str(job_id)
         existing = self._background_workers.get(key)
