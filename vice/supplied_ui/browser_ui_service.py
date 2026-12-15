@@ -21,13 +21,15 @@ _ALLOWED_BROWSER_OPERATIONS = frozenset({
 from vice import database
 from vice.browser_automation import BrowserAutomation
 from vice.policy import PolicyBroker
+from vice.cancellation import EmergencyStopCoordinator
 
 
 class BrowserWorkspaceService:
-    def __init__(self):
+    def __init__(self, coordinator=None):
         database.initialize()
+        self.coordinator = coordinator or EmergencyStopCoordinator()
         self.browser = None
-        self.policy = PolicyBroker()
+        self.policy = PolicyBroker(coordinator=self.coordinator)
         self._pending = {}
 
     def _ensure_browser(self):
@@ -166,8 +168,9 @@ class BrowserTaskWorker(QThread):
     completed = Signal(str, object)
     failed = Signal(str, str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, coordinator=None):
         super().__init__(parent)
+        self._coordinator = coordinator or EmergencyStopCoordinator()
         self._queue = queue.Queue()
         self._service = None
         self._stopping = threading.Event()
@@ -181,6 +184,8 @@ class BrowserTaskWorker(QThread):
         selected = str(operation)
         if selected not in _ALLOWED_BROWSER_OPERATIONS:
             raise ValueError("Unsupported browser worker operation.")
+        if selected not in {"emergency_stop", "resume"}:
+            self._coordinator.require_running()
         self._queue.put((str(request_id), selected, kwargs))
 
     def cancel_current(self):
@@ -195,6 +200,7 @@ class BrowserTaskWorker(QThread):
         return True
 
     def emergency_stop(self):
+        self._coordinator.stop()
         self._emergency_stop_requested.set()
         self.cancel_current()
         self.submit("browser-emergency-stop", "emergency_stop")
@@ -203,7 +209,7 @@ class BrowserTaskWorker(QThread):
         self.submit("browser-resume", "resume")
 
     def run(self):
-        self._service = BrowserWorkspaceService()
+        self._service = BrowserWorkspaceService(self._coordinator)
         try:
             while not self._stopping.is_set():
                 try:
@@ -215,8 +221,10 @@ class BrowserTaskWorker(QThread):
                 request_id, operation, kwargs = item
                 self._busy.set()
                 try:
-                    if self._emergency_stop_requested.is_set() and operation not in {"emergency_stop", "resume"}:
-                        raise PermissionError("Emergency stop is active.")
+                    if operation not in {"emergency_stop", "resume"}:
+                        self._coordinator.require_running()
+                        if self._emergency_stop_requested.is_set():
+                            raise PermissionError("Emergency stop is active.")
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported browser operation.")
