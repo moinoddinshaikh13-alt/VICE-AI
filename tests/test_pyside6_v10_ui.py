@@ -50,7 +50,7 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         window = self.make_window()
         self.assertEqual(
             set(window.nav_buttons),
-            {"Voice", "Chats", "Applications", "Connectors", "Skills", "GFG Classes", "Reminders"},
+            {"Voice", "Chats", "Applications", "Connectors", "Skills", "Reminders"},
         )
         self.assertIsNotNone(window.right_sidebar)
         self.assertEqual(window.sidebar.width(), 250)
@@ -173,14 +173,6 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         self.assertEqual(window.reminder_list.count(), 0)
         self.assertIsNotNone(window.reminder_save)
         self.assertIsNotNone(window.reminder_delete)
-
-    def test_gfg_classes_have_a_central_schedule_workspace(self):
-        window = self.make_window()
-        with patch("vice.pyside6_v10.list_gfg_schedules", return_value=[]):
-            window._open_gfg_classes()
-        self.assertIs(window.workspace_stack.currentWidget(), window._gfg_page)
-        self.assertIsNotNone(window.gfg_schedule_list)
-        self.assertIsNotNone(window.gfg_full_controls)
 
     def test_connectors_skills_profile_personalization_and_settings_have_pages(self):
         window = self.make_window()

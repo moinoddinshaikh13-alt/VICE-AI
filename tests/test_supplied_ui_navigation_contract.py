@@ -14,7 +14,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
     def test_every_workspace_is_registered_under_a_stable_key(self):
         expected = {
             "voice", "chats", "applications", "connectors", "skills",
-            "gfg", "reminders", "profile", "personalization", "settings", "tools",
+            "reminders", "profile", "personalization", "settings", "tools",
         }
         registered = set(re.findall(r'_register_page\("([a-z_]+)"', self.source))
         # Connectors and Skills share a page factory and are registered using page_key.
@@ -24,6 +24,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._register_page("skills", page)', self.source)
         self.assertIn('tabs.addTab(self._build_browser_workspace(), "Browser Automation")', self.source)
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
+        self.assertNotRegex(self.source, r"(?i)gfg|geeksforgeeks")
 
 
     def test_skills_workspaces_use_real_worker_services_and_approval_controls(self):
@@ -41,22 +42,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         nav = self.source.split('    def _navigate(self, key: str):', 1)[1].split('\n    def ', 1)[0]
         self.assertIn('index = self.page_indices.get(key)', nav)
         self.assertIn('self.stack.setCurrentIndex(index)', nav)
-        self.assertNotRegex(nav, r'"(?:voice|chats|applications|connectors|skills|gfg|reminders|profile|personalization|settings|tools)"\s*:\s*\d+')
-
-    def test_gfg_has_one_sidebar_entry_and_no_duplicate_voice_header_button(self):
-        self.assertIn('self._register_page("gfg", page)', self.source)
-        self.assertIn('("gfg", "GFG Classes")', self.source)
-        self.assertNotIn('self.gfg_quick_btn', self.source)
-        self.assertIn('if key == "gfg":', self.source)
-        self.assertIn('self._refresh_gfg_schedules()', self.source)
-
-    def test_date_time_pickers_and_gfg_delete_action_are_present(self):
-        self.assertIn('self.rem_due_input = QDateTimeEdit(', self.source)
-        self.assertIn('self.rem_due_input.setCalendarPopup(True)', self.source)
-        self.assertIn('self.gfg_start_input = QDateTimeEdit(', self.source)
-        self.assertIn('self.gfg_start_input.setCalendarPopup(True)', self.source)
-        self.assertIn('self.gfg_delete_btn.clicked.connect(self._delete_gfg_from_ui)', self.source)
-        self.assertIn('def _delete_gfg_from_ui(self):', self.source)
+        self.assertNotRegex(nav, r'"(?:voice|chats|applications|connectors|skills|reminders|profile|personalization|settings|tools)"\s*:\s*\d+')
 
     def test_sidebar_and_mode_controls_are_responsive_and_orb_status_wraps(self):
         self.assertIn('self.left_sidebar.setMinimumWidth(70)', self.source)
@@ -87,12 +73,6 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('nav_scroll.setWidgetResizable(True)', self.source)
         self.assertIn('nav_lay.addWidget(btn)', self.source)
 
-    def test_gfg_page_is_scrollable_and_uses_real_service_worker(self):
-        self.assertIn('def _build_gfg_page(self):', self.source)
-        self.assertIn('page = QScrollArea()', self.source)
-        self.assertIn('self.gfg_worker = GFGTaskWorker(self, coordinator=self._emergency_stop_coordinator)', self.source)
-        self.assertIn('self.gfg_worker.submit(request_id, operation, **kwargs)', self.source)
-
     def test_emergency_stop_cancels_voice_and_chat_dictation_workers(self):
         stop = self.source.split('    def _emergency_stop(self):', 1)[1].split('    def _resume_actions', 1)[0]
         self.assertIn('self._stop_capture_worker(self.speech_worker)', stop)
@@ -109,17 +89,9 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._stop_and_wait_for_worker(worker, "model inference", 10000)', close)
         self.assertIn('("speech_worker", "voice capture")', close)
         self.assertIn('("chat_speech_worker", "chat speech capture")', close)
-        self.assertIn('("gfg_worker", "GeeksforGeeks class worker")', close)
         self.assertIn('if not worker.wait(int(timeout_ms))', self.source)
         self.assertIn('event.ignore()', close)
         self.assertIn('self.tts.shutdown()', close)
-
-    def test_emergency_stop_updates_gfg_consent_controls(self):
-        source = self.source
-        self.assertIn("self.gfg_auto_join_enabled = False", source)
-        self.assertIn("self.gfg_audio_enabled = False", source)
-        self.assertIn("self.gfg_auto_join_chk.setChecked(False)", source)
-        self.assertIn("self.gfg_audio_chk.setChecked(False)", source)
 
     def test_chat_and_voice_use_live_streaming_and_stop_controls(self):
         self.assertIn("streamed = Signal(int, str)", self.source)
@@ -178,9 +150,9 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
                 self.assertIn(token, source)
         self.assertNotIn("browser_worker._service.status()", source)
 
-    def test_emergency_stop_covers_document_and_gfg_workers(self):
+    def test_emergency_stop_covers_document_worker(self):
         source = self.source
-        self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
+        self.assertIn('for worker_name in ("document_worker",):', source)
         self.assertIn("worker.emergency_stop()", source)
         self.assertIn("worker.resume_actions()", source)
         stop = source.split("    def _emergency_stop(self):", 1)[1].split("    def _resume_actions", 1)[0]
@@ -231,15 +203,6 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("def _copy_diagnostics_report(self):", self.source)
         self.assertIn("QApplication.clipboard().setText(report)", self.source)
         self.assertIn("No report was uploaded.", self.source)
-
-    def test_gfg_ui_exposes_runner_generated_markdown_and_pdf_exports(self):
-        self.assertIn('def _gfg_exports_directory():', self.source)
-        self.assertIn('return root / "GFG Notes"', self.source)
-        self.assertIn('folder.glob("*.md")', self.source)
-        self.assertIn('markdown.with_suffix(".pdf")', self.source)
-        self.assertIn('def _open_selected_gfg_export(self):', self.source)
-        self.assertIn('self._refresh_gfg_exports()', self.source)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,7 +31,7 @@ class FakeOllama:
 
 
 class SharedConversationRoutingTests(unittest.TestCase):
-    def test_desktop_shutdown_does_not_revoke_scheduled_gfg_consent(self):
+    def test_desktop_shutdown_stops_policy_and_cancels_pending_tasks(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
         broker._task_step_kinds = {}
@@ -42,7 +42,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertTrue(broker._cancel_event.is_set())
         save.assert_not_called()
 
-    def test_emergency_stop_revokes_unattended_gfg_and_audio_consent(self):
+    def test_emergency_stop_stops_actions_without_legacy_side_effects(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
         broker._task_step_kinds = {}
@@ -51,12 +51,8 @@ class SharedConversationRoutingTests(unittest.TestCase):
             message = broker.emergency_stop()
         self.assertTrue(broker.stopped)
         self.assertTrue(broker._cancel_event.is_set())
-        save.assert_called_once_with({
-            "gfg_auto_join_enabled": False,
-            "gfg_class_audio_permitted": False,
-            "gfg_class_audio_opted_in": False,
-        })
-        self.assertIn("GFG unattended attendance", message)
+        save.assert_not_called()
+        self.assertTrue(message)
         broker.resume()
         self.assertFalse(broker._cancel_event.is_set())
 
