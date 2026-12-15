@@ -3902,7 +3902,7 @@ class ViceMainWindow(QMainWindow):
             self.statusBar().showMessage(str(resume_message), 12000)
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.resume_actions()
-        for worker_name in ("document_worker", "gfg_worker"):
+        for worker_name in ("document_worker",):
             worker = getattr(self, worker_name, None)
             if worker is not None:
                 try:

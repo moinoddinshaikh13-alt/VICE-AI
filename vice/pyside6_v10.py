@@ -2,7 +2,7 @@
 
 This module composes the approved three-column experience over the existing
 VICEWindow service/controller implementation. Backend policy, persistence,
-model routing, GFG automation and voice services remain authoritative.
+model routing and voice services remain authoritative.
 """
 from __future__ import annotations
 
