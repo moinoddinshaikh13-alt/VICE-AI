@@ -26,6 +26,7 @@ class SlashCommandRouterTests(unittest.TestCase):
             "/volume 50": "set volume to 50",
             "/brightness 70": "set brightness to 70",
             "/readweb https://example.com": "read public webpage https://example.com",
+            "/web python tutorials": "open https://www.google.com/search?q=python+tutorials",
             "/plan open Notepad then Calculator": "open Notepad then Calculator",
             "/copy C:/safe/a.txt | C:/safe/b.txt": "copy C:/safe/a.txt to C:/safe/b.txt",
             "/move C:/safe/a.txt | C:/safe/b.txt": "move C:/safe/a.txt to C:/safe/b.txt",
