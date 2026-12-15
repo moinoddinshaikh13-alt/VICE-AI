@@ -176,7 +176,7 @@ def build_conversation_context(
     save_summary=None,
     delete_summary=None,
     enabled=True,
-)
+):
     """Build context with optional cached local summaries of older transcript messages.
 
     Summaries may be loaded from and saved to the local database through optional
