@@ -214,10 +214,13 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "window_action":
         from .system_controls import window_action
-        if len(proposal.parameters) != 2 or proposal.parameters[1] != proposal.target:
+        if len(proposal.parameters) != 4 or proposal.parameters[1] != proposal.target:
             raise PermissionError("Window-control proposal is invalid.")
+        action, title, expected_hwnd, expected_pid = proposal.parameters
         _check_cancelled(cancel_event)
-        result = window_action(proposal.parameters[0], proposal.parameters[1])
+        result = window_action(
+            action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid
+        )
         _check_cancelled(cancel_event)
         database.log_event(proposal.action_id, "executed", result)
         return result
