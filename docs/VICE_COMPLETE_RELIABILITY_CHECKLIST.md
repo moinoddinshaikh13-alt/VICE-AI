@@ -186,7 +186,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### H. Incorrect results and inert controls
 
-- [ ] **P47 — “Running apps” can return installed apps.** Fix: distinguish installed-application inventory from currently running top-level windows/processes and test both.
+- [x] **P47 — “Running apps” can return installed apps.** Completed on this branch: running/open-app phrases route to the live top-level window inventory (`list_windows`), while “list installed apps” remains on `discover_applications`. Regression tests cover both paths and assert the opposite service is not called. CI #404 passed on commit `6cf51700927339e36d8aa90b34401e984e8ef9b7`; real Windows window-inventory acceptance remains part of target-device validation.
 - [~] **P48 — Buttons appear functional while backend actions are placeholders.** Fix: inventory every button/toggle/menu item; connect it to a real service with state readback or clearly disable/label it. No silent no-op controls.
 - [ ] **P49 — Game discovery only reads manually saved config entries.** Fix: implement bounded scanners for supported Steam/Epic/EA/Xbox sources or clearly scope the feature; reject installers/uninstallers and ambiguous entries.
 - [~] **P50 — Each interface has different conversation history limits.** Fix: one context builder with token/character budget, chronology, summary digest validation, recent verbatim messages, truncation markers and explicit Ollama `num_ctx` configuration.
@@ -570,3 +570,8 @@ A problem is complete only when all applicable evidence exists:
 - **G09 runtime context:** implemented in `vice/runtime_context.py` and wired into supplied Chat and Voice request dispatch. Explicit timezone-aware test clocks retain their supplied offset; live snapshots use the machine local timezone. Automated contracts pass. G09 remains partial until planner/subrequest propagation and target-Windows service-readiness acceptance are audited.
 - **G20 recurring reminders:** implementation and UI/backend contracts were validated in CI #388/#389; offscreen UI interaction, Windows toast, restart and sleep/resume acceptance remain open.
 - **Evidence boundary:** CI does not prove physical Windows GUI behavior, actual worker operation success, GFG class attendance, Task Scheduler wake behavior or hardware-specific acceptance.
+
+
+### Checklist update — 15 December 2026 (CI #404)
+
+- [x] **P47 — Running versus installed application inventory.** `resolve_local_query` routes running/open applications to `list_windows`; installed-app enumeration remains `discover_applications`. Tests cover four running-app phrasings and assert installed inventory is not called, plus the reverse test for installed apps. CI [#404](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49466578616) passed all targeted and full regression steps, packaging and artifact upload. Commit: `6cf51700927339e36d8aa90b34401e984e8ef9b7`. Target Windows acceptance is still required before claiming hardware-level verification.
