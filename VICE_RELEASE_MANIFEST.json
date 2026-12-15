@@ -256,7 +256,7 @@
     "vice/agent.py": "ba09f25ad1eba9f63a5766a5196fdb9c455d7fa11bdb510efab02bde88de238f",
     "vice/ai.py": "b0b001f8ed474a53caa485fa1a8092003030a42d4810ef856154beb6e123ab90",
     "vice/app_monitor.py": "9f4688b39868599b94e776c2287ea9f1fd14f1e30f76554b076f1a22d16491d9",
-    "vice/apps.py": "4b80feac1827400fb3a62ec48a6dcb8245a5877508c3a90e60aefb4c97aad65b",
+    "vice/apps.py": "217503e1e63b04e6aa768441f549e7251a18dc26918e0d9172c0a80955e9b8c9",
     "vice/archive_manager.py": "9303d2b1713804d1259085d53d2cd5749c15e8990eeab09c1aaea30cd88c0599",
     "vice/asr.py": "e9e013c472f32e18d4366e40cf02f004fda3ad9583aecffa0de31c2e01230677",
     "vice/automation.py": "3e4cffad50f4ad4b64b5cfce0de481ddd4efea7a0f3d8b99172bd7a27886da10",
