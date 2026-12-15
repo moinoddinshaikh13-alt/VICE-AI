@@ -661,7 +661,7 @@ class GoogleConnectorService:
         if not identifier or len(identifier) > 512:
             raise ValueError("Choose a valid Drive file.")
         metadata = self._api(
-            "drive", "GET", "/files/" + requests.utils.quote(identifier, safe=""),
+            "drive", "GET", "/files/" + quote(identifier, safe=""),
             params={"fields": "id,name,mimeType,size"},
         ).json()
         name = str(metadata.get("name") or "drive-document")
@@ -671,13 +671,13 @@ class GoogleConnectorService:
         if mime == "application/vnd.google-apps.document":
             suffix, export_mime = ".txt", "text/plain"
             response = self._api(
-                "drive", "GET", "/files/" + requests.utils.quote(identifier, safe="") + "/export",
+                "drive", "GET", "/files/" + quote(identifier, safe="") + "/export",
                 params={"mimeType": export_mime}, stream=True,
             )
         elif mime == "application/vnd.google-apps.spreadsheet":
             suffix, export_mime = ".csv", "text/csv"
             response = self._api(
-                "drive", "GET", "/files/" + requests.utils.quote(identifier, safe="") + "/export",
+                "drive", "GET", "/files/" + quote(identifier, safe="") + "/export",
                 params={"mimeType": export_mime}, stream=True,
             )
         else:
@@ -685,7 +685,7 @@ class GoogleConnectorService:
             if suffix not in {".pdf", ".docx", ".xlsx", ".txt", ".md", ".csv", ".json", ".log", ".py", ".html", ".htm", ".xml", ".yaml", ".yml"}:
                 raise ValueError("VICE can read PDF, DOCX, XLSX and supported text documents from Drive.")
             response = self._api(
-                "drive", "GET", "/files/" + requests.utils.quote(identifier, safe=""),
+                "drive", "GET", "/files/" + quote(identifier, safe=""),
                 params={"alt": "media"}, stream=True,
             )
         chunks = []
