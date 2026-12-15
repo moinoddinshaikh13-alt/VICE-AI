@@ -96,7 +96,7 @@ def parse_slash_command(request: str):
         action, target = parts
         natural = f"{action} {target}"
     elif name in {"screenshot", "ocr"}:
-        natural = f"{'take screenshot' if name == 'screenshot' else 'extract text from image'} {argument}"
+        natural = f"{'take screenshot' if name == 'screenshot' else 'ocr image'} {argument}"
     else:
         return {"kind": "unknown", "name": name, "argument": argument}
     return {"kind": "rewrite", "request": natural}
