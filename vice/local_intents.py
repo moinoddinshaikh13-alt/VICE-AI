@@ -47,7 +47,7 @@ _RULES = (
     ("running_apps", re.compile(
         r"\b(?:list|show|find|tell me|what are|which are)\b.*\b(?:running|open|currently open)\b.*\b(?:apps|applications|programs)\b"
         r"|\b(?:running|open|currently open)\b.*\b(?:apps|applications|programs)\b"
-        r"|\bwhat (?:apps|applications|programs) are (?:running|open)\b", re.I)),
+        r"|\bwhat (?:apps|applications|programs) are (?:running|open)\b"\n        r"|\bwhich (?:apps|applications|programs) are (?:currently )?(?:running|open)\b", re.I)),
     ("apps", re.compile(
         r"\b(?:list|show|find|discover)\b.*\b(?:installed )?(?:apps|applications)\b"
         r"|\b(?:installed )?(?:apps|applications)\b.*\b(?:list|show)\b", re.I)),
