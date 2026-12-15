@@ -16,6 +16,8 @@ class SlashCommandRouterTests(unittest.TestCase):
         cases = {
             "/apps": "list installed applications",
             "/windows": "list open windows",
+            "/window": "list open windows",
+            "/wifi": "show network status",
             "/processes": "show running processes",
             "/gpu": "show GPU usage and VRAM status",
             "/time": "what time is it",
