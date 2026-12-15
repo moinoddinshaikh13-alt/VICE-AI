@@ -94,6 +94,26 @@ def _migrate_config(current):
         # policy is layered at runtime rather than replacing custom text.
         current["system_prompt_schema_version"] = PROMPT_SCHEMA_VERSION
         changed = True
+    # Consolidate legacy response preferences into one canonical settings object.
+    preferences = current.get("vice_ui_personalization")
+    if not isinstance(preferences, dict):
+        preferences = {}
+    preferences = dict(preferences)
+    migrated_preferences = False
+    for legacy_key, canonical_key in (
+        ("response_style", "style"),
+        ("custom_instructions", "instructions"),
+        ("auto_speak_responses", "auto_speak"),
+    ):
+        if legacy_key in current:
+            legacy_value = current.pop(legacy_key)
+            if canonical_key not in preferences:
+                preferences[canonical_key] = legacy_value
+            migrated_preferences = True
+    if migrated_preferences:
+        current["vice_ui_personalization"] = preferences
+        changed = True
+
     if version < 1:
         # Version 1 is deliberately additive: all existing user and extension
         # values remain untouched; only the schema marker is introduced.
