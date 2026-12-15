@@ -395,15 +395,15 @@ class WindowsActionBroker:
                 }
         elif operation == "search_files":
             items = []
-            for item in (list(result or [])[:30] if isinstance(result, (list, tuple)) else []):
+            for item in (list(result or [])[:10] if isinstance(result, (list, tuple)) else []):
                 if isinstance(item, dict):
                     path = str(item.get("path") or item.get("full_path") or "").strip()
                     name = str(item.get("name") or "").strip()
                 else:
                     path = str(item).strip()
                     name = ""
-                if path and len(path) <= 1000 and not any(ord(char) < 32 for char in path):
-                    items.append({"path": path, "name": name[:200], "verified": True})
+                if path and len(path) <= 500 and not any(ord(char) < 32 for char in path):
+                    items.append({"path": path, "name": name[:120], "verified": True})
             updates["last_search_results"] = items
             updates["last_file"] = items[0] if len(items) == 1 else None
         elif operation in {"read_file", "summarize_file", "copy_file", "move_file", "rename_file", "recycle_file"}:
