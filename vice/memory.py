@@ -105,7 +105,7 @@ def resolve_memory_request(request: str) -> tuple[bool, str]:
     if not text or len(text) > 2200:
         return False, ""
     # A question such as "remember when we..." is conversational, not a save command.
-    if text.endswith("?") or re.match(r"^remember when\\b", text, re.I):
+    if text.endswith("?") or re.match(r"^remember when\b", text, re.I):
         return False, ""
     match = re.fullmatch(
         r"(?:hey\s+)?(?:vice[, ]+)?remember\s+(?P<content>.+?)(?:\s+as\s+(?P<category>note|preference|project|goal))?[.!]?",
