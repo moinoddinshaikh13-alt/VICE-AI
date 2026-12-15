@@ -150,7 +150,11 @@ class GoogleConnectorService:
         token_uri = str(installed.get("token_uri") or "").strip()
         if not client_id.endswith(".apps.googleusercontent.com") or not client_secret:
             raise ValueError("The desktop OAuth client JSON is missing a valid client ID or client secret.")
-        if auth_uri != GOOGLE_AUTH_URL or token_uri != GOOGLE_TOKEN_URL:
+        official_auth_uris = {
+            GOOGLE_AUTH_URL,
+            "https://accounts.google.com/o/oauth2/auth",
+        }
+        if auth_uri not in official_auth_uris or token_uri != GOOGLE_TOKEN_URL:
             raise ValueError("OAuth endpoints must be Google's official authorization and token endpoints.")
         self._ensure_private_directory()
         safe_config = {
