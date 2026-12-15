@@ -90,13 +90,24 @@ class GFGService:
         self.companion = GFGBrowserCompanion(self.browser)
         self.companion.enable_persistent_session(confirmed=True)
         page = self.companion.open_dashboard()
+        browser_engine = self.browser.status().get("browser_engine") or "unknown"
+        engine_label = {
+            "chrome": "Google Chrome (VICE profile)",
+            "chromium-fallback": "Playwright Chromium fallback (VICE profile)",
+            "chromium": "Playwright Chromium (VICE profile)",
+        }.get(browser_engine, browser_engine)
         if page.get("state") == "AUTHENTICATION_REQUIRED":
             login = self.companion.enable_manual_login()
             return {
                 "state": "AUTHENTICATION_REQUIRED",
-                "message": login.get("message", "Sign in manually in the VICE browser."),
+                "browser_engine": browser_engine,
+                "message": f"{login.get('message', 'Sign in manually in the VICE browser.')} Browser: {engine_label}.",
             }
-        return {"state": page.get("state", "PAGE_INSPECTED"), "message": page.get("message", "GFG dashboard opened in the VICE-only profile.")}
+        return {
+            "state": page.get("state", "PAGE_INSPECTED"),
+            "browser_engine": browser_engine,
+            "message": f"{page.get('message', 'GFG dashboard opened in the VICE-only profile.')} Browser: {engine_label}.",
+        }
 
     def verify_signin(self):
         if self.companion is None:
