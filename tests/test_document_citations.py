@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from vice.documents import extract_document_text, validate_document_citations
+from vice.documents import extract_document_text, find_devanagari_font, validate_document_citations
 
 
 class DocumentCitationTests(unittest.TestCase):
@@ -13,6 +13,16 @@ class DocumentCitationTests(unittest.TestCase):
             extracted = extract_document_text(str(path), include_anchors=True)
         self.assertIn("[Line 1] first fact", extracted)
         self.assertIn("[Line 2] second fact", extracted)
+
+    def test_devanagari_font_discovery_uses_general_document_font_roots(self):
+        with tempfile.TemporaryDirectory() as directory:
+            font = Path(directory) / "NotoSansDevanagari-Regular.ttf"
+            font.write_bytes(b"font fixture")
+            self.assertEqual(find_devanagari_font([Path(directory)]), font)
+
+    def test_devanagari_font_discovery_returns_none_when_no_font_exists(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertIsNone(find_devanagari_font([Path(directory)]))
 
     def test_valid_source_citations_are_preserved(self):
         source = "[PDF page 1]\nFact A\n[PDF page 2]\nFact B"
