@@ -58,7 +58,7 @@ from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice.cancellation import EmergencyStopCoordinator
 from vice.runtime_context import build_runtime_capability_facts
-from vice.config import load_config
+from vice.config import load_config, save_config_updates
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.windows_notifications import show_windows_toast
 
@@ -525,15 +525,24 @@ class ViceMainWindow(QMainWindow):
             "name": "", "email": "", "role": "", "workspace": "Local"
         }
         self.profile_cfg.update(saved_settings.get("profile", {}) or {})
-        self.personalization_cfg: Dict = saved_settings.get(
-            "personalization",
-            {
-                "style": "balanced",
-                "rate": 1.0,
-                "auto_speak": True,
-                "instructions": "",
-            },
+        config_preferences = load_config().get("vice_ui_personalization", {}) or {}
+        self.personalization_cfg: Dict = dict(
+            config_preferences if isinstance(config_preferences, dict) else {}
         )
+        # One-time migration from the former UI-only LocalStore preference key.
+        legacy_preferences = saved_settings.get("personalization", {}) or {}
+        if isinstance(legacy_preferences, dict):
+            migrated = False
+            for key, value in legacy_preferences.items():
+                if key not in self.personalization_cfg:
+                    self.personalization_cfg[key] = value
+                    migrated = True
+            if migrated:
+                save_config_updates({"vice_ui_personalization": self.personalization_cfg})
+        self.personalization_cfg.setdefault("style", "balanced")
+        self.personalization_cfg.setdefault("rate", 1.0)
+        self.personalization_cfg.setdefault("auto_speak", True)
+        self.personalization_cfg.setdefault("instructions", "")
         self.setStyleSheet(build_qss_theme(self.theme_cfg))
 
         # Core Services
@@ -621,9 +630,15 @@ class ViceMainWindow(QMainWindow):
         payload = {
             **self.theme_cfg,
             "profile": self.profile_cfg,
-            "personalization": self.personalization_cfg,
         }
         LocalStore.save(SETTINGS_FILE, payload)
+        try:
+            save_config_updates({"vice_ui_personalization": dict(self.personalization_cfg)})
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Response preferences could not be saved: {type(exc).__name__}: {exc}",
+                8000,
+            )
 
     def _build_ui(self):
         root = QWidget()
