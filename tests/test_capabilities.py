@@ -85,6 +85,12 @@ class RuntimeCapabilityTests(unittest.TestCase):
             "Do you have access to any system files?",
             "Can you access system files?",
             "Are you listening?",
+            "What features do you have?",
+            "How can you help me?",
+            "Tum kya kar sakte ho?",
+            "Aap kya kar sakte ho?",
+            "Mic use kar rahe ho?",
+            "Mere files access kar sakte ho?",
         ):
             with self.subTest(question=question):
                 answer = resolve_capability_query(question, context)
