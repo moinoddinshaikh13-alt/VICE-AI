@@ -21,6 +21,25 @@ class GFGTaskWorkerShutdownTests(unittest.TestCase):
 
 
 class GFGServiceSessionVerificationTests(unittest.TestCase):
+
+    def test_signin_result_reports_isolated_browser_engine(self):
+        service = GFGService()
+        browser = Mock()
+        browser.status.return_value = {"browser_engine": "chrome"}
+        companion = Mock()
+        companion.open_dashboard.return_value = {
+            "state": "AUTHENTICATION_REQUIRED",
+            "message": "Sign in manually.",
+        }
+        companion.enable_persistent_session = Mock()
+        companion.enable_manual_login.return_value = {"message": "Sign in manually."}
+        with patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=browser), \\
+             patch("vice.supplied_ui.gfg_ui_service.GFGBrowserCompanion", return_value=companion):
+            result = service.prepare_signin()
+
+        self.assertEqual(result["browser_engine"], "chrome")
+        self.assertIn("Google Chrome (VICE profile)", result["message"])
+
     def test_new_service_starts_with_no_in_memory_session_authorization(self):
         self.assertFalse(GFGService().session_verified)
 
