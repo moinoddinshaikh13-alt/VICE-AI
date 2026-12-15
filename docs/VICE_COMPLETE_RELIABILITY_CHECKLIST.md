@@ -511,7 +511,7 @@ A problem is complete only when all applicable evidence exists:
 - Branch HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; [CI #280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed: 341 targeted tests, 1,092 full regression tests, Windows Python 3.12 compile/import and package upload.
 - Artifact `VICE-AI-v10-UI`, 963,067 bytes, SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`, ID `16824733709`, expires 28 December 2026.
 - G21–G24 implementation remains partial: background workers exist, but cooperative cancellation/progress, cache-age/latency telemetry and target-device acceptance remain.
-- G13/G14/G33 remain partial because Browser, Document, GFG and desktop policy services still have separate policy/cancellation state; the UI currently fans Emergency Stop out to each worker.
+- G12 is now partial: exclusive microphone ownership and v10 UI handoff are implemented and CI-tested; physical headset/default-endpoint recovery remains. G13/G14/G33 remain partial: the shared in-process cancellation generation now spans foreground, Browser, Document and GFG workers, but pending approval stores remain per service and scheduled GFG is a separate process.
 - G18 full callback/thread audit, G29 full offscreen instantiation, G30 display/accessibility, G34 adversarial prompt-injection, G35 end-to-end data retention, G37 SSRF/DNS, G38–G41 real GFG/WakeToRun acceptance and G44 release/document reconciliation remain open.
 - CI does not validate live Playwright sessions, actual GFG joining, Task Scheduler registration, laptop wake/sleep, real loopback/ASR, local Ollama/TTS latency or Windows media playback.
 
