@@ -544,3 +544,10 @@ A problem is complete only when all applicable evidence exists:
 - **Artifact:** `VICE-AI-v10-UI`, 973,419 bytes, SHA-256 `893697ec5e12b6da8d1db3c05439e1708323cf8d597d96c7e50c69f621868b89`, artifact ID `16829319801`, expires 29 December 2026.
 - **Implementation:** InferenceWorker now supports cancellation events and emits result/error dispatch signals routed through bound GUI-thread Qt slots. All inference workers are tracked in a registry; Emergency Stop signals all of them, and window shutdown stops/joins every tracked worker rather than relying on a single `active_inference` pointer. Worker completion clears the active pointer and schedules safe deletion. Speech-capture error and wake-word finished signals now use bound slots.
 - **Still partial:** G18 remains [~] because FunctionWorker callbacks cannot yet be interrupted cooperatively and the remaining worker classes still need a complete lifecycle/callback audit plus real Windows shutdown acceptance.
+
+
+### Recurrence UI implementation — validation pending
+
+- Recurring reminder UI, backend adapters, release manifest, package assertions and Windows workflow test selection are committed on `vice-v1-latest-ui-upload`.
+- The most recent completed CI run before these reminder changes was [run #379](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49433708618), which passed compile/import, targeted contracts, full regression, packaging and upload at source commit `9139aa6113ea6f9daacbebf80188ad909dda8259`. It does **not** include the recurring reminder UI commits.
+- The recurring reminder changes require a fresh CI run on the current branch HEAD before G20 can be promoted beyond partial.
