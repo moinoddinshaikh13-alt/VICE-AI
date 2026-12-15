@@ -125,6 +125,12 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         context = [{"role": "user", "content": "please open Notepad"}]
         self.assertEqual(resolve_action_reference("open it again", context), ("open Notepad", True))
         self.assertEqual(resolve_action_reference("close it", []), ("close it", False))
+        unresolved_context = [
+            {"role": "user", "content": "open the editor"},
+            {"role": "assistant", "content": "Which editor?"},
+        ]
+        self.assertEqual(resolve_action_reference("open it", unresolved_context), ("open it", False))
+        self.assertEqual(resolve_action_reference("open it again", []), ("open it again", False))
 
     def test_volume_brightness_and_window_actions_are_recognized(self):
         self.assertTrue(looks_like_action_request("set volume to 35 percent"))

@@ -34,6 +34,14 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         ]):
             self.assertIsNone(wait_for_new_application_window(set(), "Notepad", timeout_seconds=0))
 
+    def test_failed_window_snapshot_is_not_treated_as_an_empty_baseline(self):
+        from unittest.mock import patch
+        from vice.system_controls import snapshot_visible_windows, wait_for_new_application_window
+        with patch("vice.system_controls.list_visible_windows", side_effect=RuntimeError("desktop unavailable")):
+            baseline = snapshot_visible_windows()
+        self.assertIsNone(baseline)
+        self.assertIsNone(wait_for_new_application_window(baseline, "Notepad", timeout_seconds=0))
+
     def test_app_name_resolves_decorated_title_using_process_identity(self):
         from unittest.mock import patch
         from vice.system_controls import resolve_visible_window
@@ -63,7 +71,9 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         from unittest.mock import patch
         from vice.policy import PolicyBroker
         identity = {"title": "Untitled - Notepad", "hwnd": 10, "pid": 100}
-        with patch("vice.system_controls.resolve_visible_window", return_value=identity):
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch(
+            "vice.database.log_event"
+        ):
             proposal = PolicyBroker().propose_window_action("minimize", "Notepad")
         self.assertEqual(proposal.target, "Untitled - Notepad")
         self.assertEqual(proposal.parameters, ("minimize", "Untitled - Notepad", "10", "100"))

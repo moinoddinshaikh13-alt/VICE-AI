@@ -208,6 +208,25 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(note, "")
 
 
+    def test_unresolved_open_it_again_asks_for_target_before_planning(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        with patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.task_planner.resolve_action_reference", return_value=("open it again", False)), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner") as planner:
+            reply, note = broker.process_request(
+                "open it again", ollama, [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertIn("Which application or window", reply)
+        self.assertEqual(note, "Window target needs clarification")
+        planner.assert_not_called()
+        ollama._client.chat_json.assert_not_called()
+
     def test_action_planner_receives_bounded_conversation_context_and_pending_state(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()

@@ -187,7 +187,7 @@ def snapshot_visible_windows():
             for item in list_visible_windows()
         }
     except Exception:
-        return set()
+        return None
 
 
 def _normalized_window_query(value):
@@ -204,7 +204,6 @@ def _window_matches_query(item, query):
     query_tokens = set(normalized.split())
     return (
         normalized == title or normalized == process_name
-        or normalized in title or normalized in process_name
         or query_tokens.issubset(set(title.split()))
         or query_tokens.issubset(set(process_name.split()))
     )
@@ -235,6 +234,8 @@ def wait_for_new_application_window(
     before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None
 ):
     """Detect a new app window, or a verified existing-window handoff by executable identity."""
+    if before is None:
+        return None
     expected = {
         token for token in re.findall(r"[a-z0-9]+", str(app_name or "").casefold())
         if len(token) >= 3 and token not in {"the", "app", "application"}
@@ -263,11 +264,11 @@ def wait_for_new_application_window(
             return new_matches[0]
         if len(new_matches) > 1:
             return {"ambiguous": True, "matches": new_matches[:5]}
-        if len(existing_matches) == 1:
-            return {**existing_matches[0], "already_open": True}
-        if len(existing_matches) > 1:
-            return {"ambiguous": True, "existing": True, "matches": existing_matches[:5]}
         if time.monotonic() >= deadline:
+            if len(existing_matches) == 1:
+                return {**existing_matches[0], "already_open": True}
+            if len(existing_matches) > 1:
+                return {"ambiguous": True, "existing": True, "matches": existing_matches[:5]}
             return None
         time.sleep(0.15)
 

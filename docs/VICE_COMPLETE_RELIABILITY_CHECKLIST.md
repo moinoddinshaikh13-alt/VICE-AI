@@ -768,6 +768,14 @@ A problem is complete only when all applicable evidence exists:
 
 - Continued from successful CI #561 on `vice-v1-latest-ui-upload`; `main` remains untouched.
 - P37: deterministic hide/show/switch-to/bring-up aliases added.
+- P38: app-name/partial-title matching uses process metadata when available, reports ambiguity, and binds the resolved title/HWND/PID into approval. Query matching uses token boundaries to avoid accidental substring matches.
+- P39: “open it again” resolves only from a recent explicit app-launch utterance; generic unresolved targets such as “the editor” are not inferred. The shared UI asks for clarification if no safe referent exists. File/search references and durable conversation state remain open.
+- P40: launch postconditions receive executable path and spawned PID, distinguish new windows from verified existing-window handoffs, and do not treat generic Explorer hosting as packaged-app proof. Existing-window handoff is only reported after the bounded new-window wait; a failed baseline snapshot is never treated as an empty desktop.
+- CI #563: compile/import passed; targeted contracts ran 429 tests and exposed a test-only audit DB isolation error plus an unsafe generic-reference expectation. Both are corrected in this follow-up. Full regression and release packaging are pending; real Windows 11 GUI acceptance remains required.
+
+
+- Continued from successful CI #561 on `vice-v1-latest-ui-upload`; `main` remains untouched.
+- P37: deterministic hide/show/switch-to/bring-up aliases added.
 - P38: app-name/partial-title matching uses process metadata when available, reports ambiguity, and binds the resolved title/HWND/PID into approval.
 - P39: “open it again” resolves only from a recent explicit app-launch utterance; prior context never grants authorization. File/search references and durable conversation state remain open.
 - P40: launch postconditions receive executable path and spawned PID, distinguish new windows from verified existing-window handoffs, and do not treat generic Explorer hosting as packaged-app proof.

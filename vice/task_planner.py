@@ -414,7 +414,11 @@ def resolve_action_reference(request, context=None):
         )
         if match:
             target = match.group(1).strip().strip("\\\"' ")
-            if target and target.casefold() not in {"it", "that", "this", "wo", "ye", "isko", "usko", "the app", "the window"}:
+            if target and target.casefold() not in {
+                "it", "that", "this", "wo", "ye", "isko", "usko",
+                "app", "application", "program", "window", "editor", "browser",
+                "the app", "the window",
+            }:
                 return f"{action} {target}", True
     return text, False
 
