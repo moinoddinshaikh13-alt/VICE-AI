@@ -127,6 +127,15 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(result["kind"], "reply")
         self.assertIn("not available", result["reply"])
 
+    def test_notifications_command_reads_setting_without_changing_it(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": False})()
+        with patch("vice.config.load_config", return_value={"windows_notifications_enabled": False}) as load:
+            reply, note = broker.process_request("/notifications", None, [], conversation_id="42")
+        self.assertIn("notifications are disabled", reply)
+        self.assertEqual(note, "Notification settings")
+        load.assert_called_once_with()
+
     def test_privacy_command_reports_storage_counts_without_paths(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = type("Policy", (), {"emergency_stopped": False})()
