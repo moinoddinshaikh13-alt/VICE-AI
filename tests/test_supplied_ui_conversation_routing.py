@@ -296,7 +296,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
              patch("vice.system_controls.parse_system_control_command", return_value=None), \
              patch("vice.local_intents.resolve_local_query", return_value=None), \
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
-             patch("vice.task_planner.discover_applications", return_value={"Notepad": [], "Calculator": []}), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": [], "Calculator": []}), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
                 "open notepad and calculator", FakeOllama(), [],
