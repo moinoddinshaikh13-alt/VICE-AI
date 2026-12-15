@@ -252,3 +252,36 @@ def network_report():
         lines.append(f"{name}: {'up' if item.isup else 'down'}; speed={item.speed or 'unknown'} Mbps")
     lines.append("VICE reports adapter state only; it does not connect to networks or change settings.")
     return "\n".join(lines)
+
+
+def gpu_report():
+    """Return verified GPU/VRAM telemetry from the existing read-only monitor."""
+    try:
+        from .system_monitor import SystemMonitor
+        snapshot = SystemMonitor().snapshot()
+    except Exception as exc:
+        return f"GPU report unavailable: {type(exc).__name__}."
+    name = snapshot.get("gpu_name")
+    if not name:
+        return (
+            "GPU telemetry is unavailable. VICE could not obtain a supported GPU "
+            "provider reading; this does not prove that no GPU is installed."
+        )
+    lines = ["VICE GPU REPORT", "=" * 16, f"GPU: {name}"]
+    utilization = snapshot.get("gpu_percent")
+    used = snapshot.get("vram_used_mb")
+    total = snapshot.get("vram_total_mb")
+    if utilization is None:
+        lines.append("GPU utilization: unavailable")
+    else:
+        lines.append(f"GPU utilization: {float(utilization):.1f}%")
+    if used is None or total is None or float(total) <= 0:
+        lines.append("VRAM: unavailable")
+    else:
+        lines.append(
+            f"VRAM: {float(used) / 1024:.2f} GB used / "
+            f"{float(total) / 1024:.2f} GB total "
+            f"({float(snapshot.get('vram_percent') or 0):.1f}% used)"
+        )
+    lines.append("Source: local read-only hardware telemetry; unsupported values are not guessed.")
+    return "\\n".join(lines)
