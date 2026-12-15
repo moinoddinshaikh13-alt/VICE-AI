@@ -36,6 +36,8 @@ _COMMANDS = {
     "storage": ("/storage", "Show storage status."),
     "network": ("/network", "Show network status."),
     "system": ("/system", "Show PC system information."),
+    "inspectbackup": ("/inspectbackup <file>", "Inspect a local VICE ZIP backup by filename."),
+    "inspectsecurebackup": ("/inspectsecurebackup <file>", "Inspect a local encrypted VICE backup by filename."),
     "security": ("/security", "Show a read-only local security status report."),
     "audit": ("/audit", "Show a read-only local security status report."),
     "diagnostics": ("/diagnostics", "Run local VICE diagnostics."),
@@ -128,6 +130,12 @@ def parse_slash_command(request: str):
         if action == "background" and value.casefold() == "on":
             return {"kind": "reply", "reply": "Enabling the Windows background worker requires a separate Windows confirmation. Use Tools > Workflows to review that permission. Nothing was enabled.", "note": "Background worker needs confirmation"}
         return {"kind": "invalid", "name": name, "argument": argument}
+    if name in {"inspectbackup", "inspectsecurebackup"}:
+        filename = argument.strip().strip('"').strip("'")
+        expected_suffix = ".zip" if name == "inspectbackup" else ".vicebackup"
+        if not filename or any(separator in filename for separator in ("/", "\\")) or not filename.lower().endswith(expected_suffix):
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "backup_inspect", "encrypted": name == "inspectsecurebackup", "filename": filename}
     if name in {"security", "audit"}:
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
