@@ -377,7 +377,7 @@ class WindowsActionBroker:
         if operation == "open_app":
             import re
             match = re.search(
-                r"(?:Application window detected|Application is already open):\\s*(.*?)\\s*\\(PID\\s+(\\d+),\\s*HWND\\s+(\\d+)\\)",
+                r"(?:Application window detected|Application is already open):\s*(.*?)\s*\(PID\s+(\d+),\s*HWND\s+(\d+)\)",
                 str(result or ""),
             )
             if match:
@@ -409,14 +409,17 @@ class WindowsActionBroker:
                 updates["last_file"] = items[0]
         elif operation in {"read_file", "summarize_file", "copy_file", "move_file", "rename_file", "recycle_file"}:
             path = target
-            if operation in {"copy_file", "move_file", "rename_file"}:
+            if operation == "recycle_file":
+                updates["last_file"] = None
+                path = ""
+            elif operation in {"copy_file", "move_file", "rename_file"}:
                 params = getattr(proposal, "parameters", ())
                 if len(params) > 1:
                     path = str(params[1] or target)
             if path and len(path) <= 1000 and not any(ord(char) < 32 for char in path):
                 updates["last_file"] = {
                     "path": path,
-                    "name": path.replace("\\\\", "/").rsplit("/", 1)[-1][:200],
+                    "name": path.replace("\\", "/").rsplit("/", 1)[-1][:200],
                     "verified": True,
                 }
         self._save_action_state(conversation_id, updates)
@@ -918,7 +921,7 @@ class WindowsActionBroker:
                     request, history, action_state=action_state
                 )
                 if re.search(
-                    r"\b(?:open|launch|start|close|quit|minimi[sz]e|maximi[sz]e|restore|focus|activate|show|hide|switch\s+to|bring\s+up)"
+                    r"\b(?:open|launch|start|close|quit|minimi[sz]e|maximi[sz]e|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summari[sz]e|recycle)"
                     r"\s+(?:it|that|this|wo|ye|isko|usko)(?:\s+again)?\b",
                     request, re.I,
                 ) and not reference_resolved:
@@ -926,8 +929,8 @@ class WindowsActionBroker:
                         "pending_question": {"request": request[:300], "kind": "action_reference"}
                     })
                     return (
-                        "Which application or window do you mean? I couldn't identify a recent, unambiguous target.",
-                        "Window target needs clarification",
+                        "Which application, window or file do you mean? I couldn't identify a recent, unambiguous target.",
+                        "Action target needs clarification",
                     )
                 if reference_resolved:
                     self._save_action_state(conversation_id, {"pending_question": None})
