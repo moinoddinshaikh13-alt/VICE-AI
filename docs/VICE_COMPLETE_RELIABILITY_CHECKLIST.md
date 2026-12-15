@@ -13,7 +13,75 @@
 
 ---
 
-## 0. Scope lock and audit baseline
+## P1–P58 status tracker
+
+Legend: **[x]** automated/source checks support the fix; **[~]** partially addressed, with acceptance or parity still open; **[ ]** not re-audited after the current branch changes. A checked item is not a substitute for physical Windows acceptance.
+
+| ID | Problem | Status | Current evidence / remaining work |
+|---|---|---|---|
+| P1 | Three screens and four routers disagree | [~] | Default supplied chat/voice use the shared broker; legacy rollback screens still exist and parity/retirement is not complete. |
+| P2 | Default chat box bypasses actions | [x] | Default chat uses the shared request broker; routing contracts pass. |
+| P3 | Default voice box refuses actions | [x] | Voice transcripts use the shared request broker; no hard-coded action refusal remains in the default path. |
+| P4 | Launching only works from Applications | [~] | Chat/voice action routing reaches PolicyBroker; real Windows app/window acceptance remains. |
+| P5 | Installer smoke-tests the wrong screen | [x] | CI compiles and smoke-tests the supplied workspace used by the launcher. |
+| P6 | UI inventory and production code contradict | [~] | Inventory refreshed; historical documents and rollback paths still need reconciliation. |
+| P7 | Filler words before commands break recognition | [ ] | Re-audit sentence-cleaning cases from the source test plan. |
+| P8 | Trailing filler words break app matching | [ ] | Re-audit direct app resolution and sentence tests. |
+| P9 | Small command/app typos break matching | [ ] | Re-audit shared normalization and approval target consistency. |
+| P10 | Short app aliases are missing | [ ] | Re-audit the complete alias table and installed-app catalogue. |
+| P11 | Hindi/Hinglish commands are ignored | [ ] | Re-audit planner, policy and voice language parity. |
+| P12 | Ordinary chat is mistaken for an action | [ ] | Re-audit false-positive and chat-fallthrough golden sentences. |
+| P13 | Websites by name cannot be opened | [ ] | Re-audit known-site and typed-domain routing. |
+| P14 | Multi-app requests depend on the model | [ ] | Re-audit deterministic clause splitting and approval grouping. |
+| P15 | Planner is brittle and lacks short-term context | [ ] | Re-audit schema tolerance, retry and recent-turn context. |
+| P16 | Two different rules decide approvals | [ ] | Re-audit explicit-intent and PolicyBroker decisions together. |
+| P17 | Window actions always ask for approval | [ ] | Re-audit named-window action policy. |
+| P18 | A veto word cancels an entire mixed request | [ ] | Re-audit per-clause veto behavior. |
+| P19 | Multi-step plans ask inconsistently | [ ] | Re-audit grouped approval and per-step sensitive-action checks. |
+| P20 | Chat/voice approval flow is missing | [ ] | Re-audit all entry points against the same broker and Emergency Stop. |
+| P21 | Capability facts are missing from some chat paths | [ ] | Re-audit every model call and prompt context. |
+| P22 | System prompt encourages false refusals | [ ] | Re-audit prompt text against runtime capability facts. |
+| P23 | Capability questions use narrow phrase matching | [ ] | Re-audit English/Hinglish capability-question coverage. |
+| P24 | Old config keeps an obsolete system prompt | [ ] | Re-audit prompt-version migration with a real old config fixture. |
+| P25 | Refusal messages differ by screen | [ ] | Re-audit centralized failure-message construction. |
+| P26 | AI says it cannot act while actions run | [ ] | Re-audit that action outcomes, not model guesses, generate completion text. |
+| P27 | Date/time questions are unreliable | [ ] | Re-audit local clock/timezone responses. |
+| P28 | Weather/live facts have no source | [~] | No live weather source is connected; responses must remain explicit and non-fabricated. |
+| P29 | Timers and alarms are not understood | [~] | Reminder scheduling exists; verify timer/alarm sentence coverage and delivery behavior. |
+| P30 | Media and volume controls are unreachable | [~] | /volume remains available; disconnected media buttons are disabled/labeled. Brightness and media-key parity remain open. |
+| P31 | System questions need exact wording | [ ] | Re-audit local report patterns through the shared router. |
+| P32 | Sentence-form remember/recall is missing | [ ] | Re-audit sentence forms and save confirmation. |
+| P33 | Delete-file intent is not detected | [ ] | Re-audit recycle-bin-only behavior and approval wording. |
+| P34 | Screenshot/screen description is unreachable | [ ] | Re-audit approval-gated screenshot and vision routing. |
+| P35 | Undo/again/stop/cancel are not recognized | [ ] | Re-audit pending-plan control words and undo scope. |
+| P36 | Apps cannot be politely closed | [ ] | Re-audit WM_CLOSE and verified window disappearance. |
+| P37 | Minimize/maximize/restore sentence actions fail | [ ] | Re-audit deterministic and planner routes. |
+| P38 | Window matching requires an exact title | [ ] | Re-audit process/app matching, ambiguity prompts and title display. |
+| P39 | Follow-ups do not remember the last target | [ ] | Re-audit shared session state across chat and voice. |
+| P40 | Launches are not tracked | [ ] | Re-audit post-launch window polling and stored targets. |
+| P41 | Enter/click/scroll support is unclear | [ ] | Re-audit Enter approval; click/scroll remain out of scope unless separately approved. |
+| P42 | Legacy slash commands are absent from new screens | [~] | 49 shared commands overlap 47 of 88 legacy names; 41 legacy names remain unmapped. |
+| P43 | Plain sentences do not reach existing features | [~] | Some phrase routes are shared; complete phrase-to-command parity remains open. |
+| P44 | Natural-language reminders differ by screen | [~] | Recurring reminder creation/pause/resume are shared; edit and full Windows delivery acceptance remain. |
+| P45 | Battery/storage/process/network reports are Tk-only | [ ] | Re-audit local reports through the supplied UI broker. |
+| P46 | New screens do not explain available commands | [x] | Help is generated from the shared command table. |
+| P47 | Running-app list shows installed apps | [ ] | Re-audit running-window versus installed-app queries. |
+| P48 | Placeholder buttons look functional | [x] | Unconnected media buttons are disabled/labeled; split-screen remains disabled/labeled. |
+| P49 | Game discovery misses Xbox/Game Pass titles | [~] | Steam/Epic/EA/Xbox scanner and safe multi-argument launch path have automated tests; real installed-game acceptance remains. |
+| P50 | Screens use inconsistent conversation context | [x] | Shared context builder and summary enable/disable behavior have regression coverage. |
+| P51 | Response style is stored in two places | [ ] | Re-audit settings migration and all chat/voice consumers. |
+| P52 | Emergency Stop silently drops chat text | [x] | Default chat shows the stopped state and retains typed text. |
+| P53 | Busy voice requests disappear | [x] | Busy voice transcript is retained in the Voice input field with a visible status message. |
+| P54 | Voice and chat have separate histories | [x] | Default voice and chat submit through the same conversation object/history path. |
+| P55 | README promises unsupported behavior | [~] | README refreshed to latest evidence; full documentation parity still needs review. |
+| P56 | Version numbers disagree | [x] | vice.__version__ is 0.85.0-dev, matching the current development version. |
+| P57 | No current-screen source-of-truth document | [~] | VICE_CURRENT_STATE.md is maintained; archival and reconciliation of older documents remain. |
+| P58 | Tests do not cover real sentences through routes | [~] | 1,143 regression tests pass, including new routing contracts; full golden-sentence and real Windows acceptance matrix remains. |
+
+## 0. Scope lock and audit baseline (historical)
+
+> The baseline below predates the 15 December 2026 checkpoint above; use the latest verified checkpoint and P1–P58 tracker as the current status.
+
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Audit branch: `vice-v1-latest-ui-upload`
