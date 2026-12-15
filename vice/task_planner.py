@@ -146,9 +146,9 @@ _KNOWN_WEBSITE_ALIASES = {
 }
 
 _WEBSITE_REQUEST = re.compile(
-    r"^\\s*(?:please\\s+)?(?:open|visit|go\\s+to)\\s+"
+    r"^\s*(?:please\s+)?(?:open|visit|go\s+to)\s+"
     r"(?P<site>[a-z0-9][a-z0-9. -]{0,99}?)"
-    r"(?:\\s+(?:website|site|homepage))?[.!?]*\\s*$",
+    r"(?:\s+(?:website|site|homepage))?[.!?]*\s*$",
     re.I,
 )
 
@@ -165,7 +165,7 @@ def resolve_known_website_request(request: str) -> tuple[bool, str | None]:
     match = _WEBSITE_REQUEST.fullmatch(text)
     if not match:
         return False, None
-    site = re.sub(r"\\s+", " ", match.group("site").casefold()).strip()
+    site = re.sub(r"\s+", " ", match.group("site").casefold()).strip()
     return True, _KNOWN_WEBSITE_ALIASES.get(site)
 
 
