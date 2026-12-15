@@ -1003,9 +1003,9 @@ class WindowsActionBroker:
                         return "No matching encrypted VICE backup was found; nothing was opened.", "Backup not found"
                     info = inspect_encrypted_backup(str(target))
                     return (
-                        f"Encrypted VICE backup: {target.name}\\n"
-                        f"Size: {info.get('size_bytes', 0)} bytes\\n"
-                        f"Encryption: {info.get('encrypted', False)}\\n"
+                        f"Encrypted VICE backup: {target.name}\n"
+                        f"Size: {info.get('size_bytes', 0)} bytes\n"
+                        f"Encryption: {info.get('encrypted', False)}\n"
                         f"KDF: {info.get('kdf', 'not listed')}",
                         "Encrypted backup metadata",
                     )
@@ -1017,9 +1017,9 @@ class WindowsActionBroker:
                 info = inspect_backup(str(target))
                 files = info.get("files", [])
                 return (
-                    f"VICE backup: {target.name}\\n"
-                    f"Created: {info.get('created_at', 'unknown')}\\n"
-                    f"Files: {len(files)}\\n"
+                    f"VICE backup: {target.name}\n"
+                    f"Created: {info.get('created_at', 'unknown')}\n"
+                    f"Files: {len(files)}\n"
                     f"Security note: {info.get('security_note', 'none')}",
                     "Backup metadata",
                 )
