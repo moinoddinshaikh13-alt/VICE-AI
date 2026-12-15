@@ -136,6 +136,10 @@ def parse_slash_command(request: str):
         if not filename or any(separator in filename for separator in ("/", "\\")) or not filename.lower().endswith(expected_suffix):
             return {"kind": "invalid", "name": name, "argument": argument}
         return {"kind": "backup_inspect", "encrypted": name == "inspectsecurebackup", "filename": filename}
+    if name == "notifications":
+        if argument:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "notifications"}
     if name == "privacy":
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
