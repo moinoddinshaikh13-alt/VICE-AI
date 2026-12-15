@@ -434,7 +434,7 @@ def _parse_epic_manifest(manifest_path, payload):
         return None
     if install_text.startswith(("\\\\", "//")):
         return None
-    relative = Path(executable_text.replace("\\\\", "/"))
+    relative = Path(executable_text.replace("\\", "/"))
     if relative.is_absolute() or any(part in {"..", ""} for part in relative.parts):
         return None
     if relative.suffix.casefold() != ".exe":
