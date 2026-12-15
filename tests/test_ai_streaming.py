@@ -111,6 +111,14 @@ class StreamingChatTests(unittest.TestCase):
         manager.cancel_generation()
         response.close.assert_called_once_with()
 
+    def test_ollama_context_size_is_explicit_and_bounded(self):
+        default_client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        small_client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b", num_ctx=512)
+        large_client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b", num_ctx=999999)
+        self.assertEqual(default_client.num_ctx, 8192)
+        self.assertEqual(small_client.num_ctx, 1024)
+        self.assertEqual(large_client.num_ctx, 32768)
+
     def test_unload_model_requests_zero_keep_alive_and_verifies_absence(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         with patch.object(client.session, "post", return_value=_FakeJsonResponse({})) as post, \
@@ -158,6 +166,7 @@ class StreamingChatTests(unittest.TestCase):
         payload = post.call_args.kwargs["json"]
         self.assertFalse(payload["think"])
         self.assertEqual(payload["options"]["num_predict"], 512)
+        self.assertEqual(payload["options"]["num_ctx"], 8192)
 
     def test_continues_when_ollama_reports_output_length_limit(self):
         responses = [
