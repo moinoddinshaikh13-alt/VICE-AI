@@ -1,22 +1,23 @@
-# Latest authoritative checkpoint — 15 December 2026
+# Latest verified checkpoint — 15 December 2026
 
-> This section supersedes earlier current-state snapshots below. Historical notes are retained for traceability.
+> This is the current source-of-truth checkpoint. Older checkpoints and detailed historical notes below are retained for traceability and are superseded where their commit IDs, CI numbers, counts, or artifact details differ.
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Validated HEAD: `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`
+- Latest validated HEAD: `16dcdad68aa5382097d59a2d0ab99f15c55d5edd`
 - Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge)
-- CI run [#280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed: 341 targeted tests, 1,092 full repository tests, compile/import checks and source package upload.
-- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636/artifacts/16824733709), 963,067 bytes, SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`, expires 28 December 2026.
+- CI [run #725](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842): successful on the exact HEAD above.
+- Windows Python 3.12 / PySide6 contract job: passed; 400 targeted tests passed; 1,135 full regression tests passed, with 8 skipped because optional `sqlcipher3` was not installed.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842/artifacts/16910999408), 944,500 bytes; SHA-256 `fae8844bf1bb919298754be7542f906faa0299f535024463a82b4cb631b93cf1`.
+- Release manifest: 352 declared files and 352 file entries at this validated commit.
+- Product scope: GFG attendance/lecture-companion functionality is excluded; Study Mode and Study Focus Timer are retained.
+- Command parity audit: 28 current shared-router entries versus 88 distinct legacy command-dispatch names in `main.py`; 60 names are not present in the shared-router table. This is a source-level name comparison, not proof that all 60 are missing user-facing functionality. Each command must be mapped to an implemented workspace/service or explicitly marked unavailable, with policy and regression coverage.
+- Not complete: full P1–P58 acceptance audit, command/workspace parity, stale historical documentation cleanup, full GFG content audit, and real Windows 11 / physical-device acceptance.
+- CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
 
-Browser and Document workspaces are connected to their existing services and approval boundaries. Browser history, opt-in persistent session storage and explicit profile deletion are exposed. Document analysis handles bounded multi-segment sources, cancellation and extraction coverage warnings. Voice preferences and allowlisted media actions use the shared Chat/Voice route.
+## Historical checkpoints (superseded)
 
-System vitals, app inventory, model discovery/switching and diagnostics run off the GUI thread through background workers and Qt signals. Model operations are serialized, stale worker results are rejected, and window shutdown joins the workers. G21–G24 remain **partially addressed**: progress, cooperative cancellation, cache-age/latency telemetry and target-device acceptance remain incomplete.
-
-Still open: full global cancellation unification, microphone ownership, UI/backend feature parity, full worker-thread audit, browser SSRF/DNS review, prompt-injection acceptance, data-retention inventory, and release/document archive reconciliation. Connectors remain deferred; Android APK work is out of scope.
-
-
-# Current authoritative state — 15 December 2026
+# Historical checkpoint — 15 December 2026 (superseded)
 
 > This checkpoint supersedes older branch/version descriptions below. Historical notes are retained for traceability, but the active source of truth is the approved v10 UI branch listed here.
 
