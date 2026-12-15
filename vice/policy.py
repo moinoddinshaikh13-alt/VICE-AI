@@ -354,7 +354,12 @@ class PolicyBroker:
         value = str(title).strip()
         if not value or len(value) > 180:
             raise ValueError("A valid exact window title is required.")
-        return self._create("window_action", value, [action, value])
+        from .system_controls import resolve_visible_window
+        identity = resolve_visible_window(value)
+        return self._create(
+            "window_action", value,
+            [action, value, str(identity["hwnd"]), str(identity["pid"])]
+        )
 
     def pending_actions(self):
         """Return bounded, non-secret metadata for currently valid pending approvals."""
