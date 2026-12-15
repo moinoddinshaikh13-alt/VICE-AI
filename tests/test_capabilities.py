@@ -58,13 +58,6 @@ class RuntimeCapabilityTests(unittest.TestCase):
         self.assertIn("C:/Users/Test/Documents", context)
         self.assertIn("actual Windows Desktop known-folder", context)
 
-    def test_gfg_privacy_limits_are_explicit(self):
-        context = build_runtime_capability_context({})
-        self.assertIn("Automatic GFG attendance is DISABLED", context)
-        self.assertIn("Lecture audio capture is DISABLED", context)
-        self.assertIn("never answers polls or quizzes", context)
-        self.assertIn("camera, microphone and screen-capture permissions are denied", context)
-
     def test_reminder_background_limit_is_explicit(self):
         context = build_runtime_capability_context(
             {"workflow_scheduler_background_enabled": False},
@@ -73,7 +66,8 @@ class RuntimeCapabilityTests(unittest.TestCase):
             "ordinary reminders are checked while the foreground vice application is running",
             context.casefold(),
         )
-        self.assertIn("background workflow/GFG worker is disabled", context)
+        self.assertIn("background workflow worker is disabled", context)
+        self.assertNotIn("GFG", context)
 
     def test_capability_questions_are_answered_deterministically(self):
         context = build_runtime_capability_context({})
@@ -97,22 +91,10 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 self.assertIsNotNone(answer)
                 self.assertIn("RUNTIME CAPABILITY FACTS", answer)
 
-    def test_gfg_capabilities_reflect_explicit_attendance_and_audio_opt_ins(self):
-        context = build_runtime_capability_context({
-            "gfg_auto_join_enabled": True,
-            "gfg_wake_to_run_enabled": True,
-            "gfg_class_audio_permitted": True,
-            "gfg_class_audio_opted_in": True,
-        })
-        self.assertIn("Automatic GFG attendance is ENABLED", context)
-        self.assertIn("registered WakeToRun task", context)
-        self.assertIn("Lecture loopback audio processing is ENABLED", context)
-        self.assertIn("never microphone input", context)
-
     def test_pyside6_capability_context_does_not_claim_full_browser_workflow(self):
         context = build_runtime_capability_context({}, desktop_ui=True)
         self.assertIn("open validated URLs", context)
-        self.assertIn("dedicated, privacy-guarded GFG course/class workflow", context)
+        self.assertNotIn("GFG", context)
         self.assertIn("General-purpose interactive browsing", context)
         self.assertNotIn("isolated browser workflow", context)
 
@@ -128,3 +110,13 @@ class RuntimeCapabilityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_removed_gfg_settings_do_not_reintroduce_gfg_capabilities(self):
+        context = build_runtime_capability_context({
+            "gfg_auto_join_enabled": True,
+            "gfg_class_audio_permitted": True,
+            "gfg_class_audio_opted_in": True,
+            "workflow_scheduler_background_enabled": False,
+        })
+        self.assertNotIn("GFG", context)
+        self.assertNotIn("lecture", context.casefold())
