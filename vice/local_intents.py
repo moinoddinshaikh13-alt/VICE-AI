@@ -38,8 +38,8 @@ _RULES = (
         r"\b(?:gpu|graphics card|graphics processor|vram|video memory)\b.*\b(?:status|usage|utilization|memory|specs|details|report|free|used)\b"
         r"|\b(?:gpu|graphics card|graphics processor|vram|video memory)\s*(?:status|usage|report|details)?\b", re.I)),
     ("network", re.compile(
-        r"\\b(?:is|are)\\s+(?:my\\s+)?(?:wi-?fi|wifi)\\s+(?:connected|on|enabled)\\b"
-        r"|\\b(?:wi-?fi|wifi)\\s+(?:status|connection)\\b", re.I)),
+        r"\b(?:is|are)\s+(?:my\s+)?(?:wi-?fi|wifi)\s+(?:connected|on|enabled)\b"
+        r"|\b(?:wi-?fi|wifi)\s+(?:status|connection)\b", re.I)),
     ("network", re.compile(
         r"\b(?:show|list|check)\b.*\b(?:network|adapters?|interfaces?)\b"
         r"|\b(?:network|adapters?|interfaces?)\b.*\b(?:status|show|list|check)\b", re.I)),
