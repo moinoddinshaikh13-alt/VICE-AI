@@ -219,6 +219,19 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(reply, "Reminder #2 cancelled.")
         self.assertEqual(note, "Reminder cancelled")
 
+    def test_cancel_reminder_without_id_asks_instead_of_cancelling_everything(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.natural_reminders.parse_reminder_management_request", return_value={"kind": "cancel_needs_id"}), \
+             patch("vice.supplied_ui.vice_backend.cancel_reminder") as cancel:
+            reply, note = broker.process_request(
+                "cancel reminders", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        cancel.assert_not_called()
+        self.assertIn("Which reminder number", reply)
+        self.assertEqual(note, "Reminder cancellation needs an ID")
+
     def test_creative_request_that_starts_with_action_verb_remains_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
