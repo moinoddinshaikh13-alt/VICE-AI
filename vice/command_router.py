@@ -42,7 +42,7 @@ _COMMANDS = {
     "memories": ("/memories", "List explicitly saved local memories."),
     "recall": ("/recall <keywords>", "Search explicitly saved local memories."),
     "forget": ("/forget <memory-id>", "Delete one saved memory; clearing all requires the Memory workspace."),
-    "edit-memory": ("/edit-memory <id> | <new content> [| <category>]", "Edit one saved memory."),
+    "editmemory": ("/edit-memory <id> | <new content> [| <category>]", "Edit one saved memory."),
     "folder": ("/folder <path>", "Prepare an approval-gated folder creation."),
     "rename": ("/rename <full path> | <new filename>", "Prepare an approval-gated file rename."),
     "recycle": ("/recycle <full path>", "Move a file to the Windows Recycle Bin after approval."),
@@ -122,7 +122,7 @@ def parse_slash_command(request: str):
         if not re.fullmatch(r"#?\\d+", argument):
             return {"kind": "reply", "reply": "Use /forget <memory-id> for one memory. Clearing all saved memories is available only through the Memory workspace with its explicit confirmation; nothing was deleted.", "note": "Memory clear requires workspace"}
         natural = f"forget memory {argument.lstrip('#')}"
-    elif name == "edit-memory":
+    elif name == "editmemory":
         parts = [part.strip() for part in argument.split("|")]
         if len(parts) not in {2, 3} or not re.fullmatch(r"#?\\d+", parts[0]) or not parts[1]:
             return {"kind": "invalid", "name": name, "argument": argument}
