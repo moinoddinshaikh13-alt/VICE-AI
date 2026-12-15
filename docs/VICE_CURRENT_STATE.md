@@ -4,15 +4,15 @@
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Latest validated HEAD: `7bc48a91f1fac7c0656128971225456c90c1d41b`
+- Latest validated HEAD: `2bed2b67764d4f162dbc4fb0db8a3556879cef8e`
 - Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge)
-- CI [run #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081): successful on the exact HEAD above.
-- Windows Python 3.12 / PySide6 contract job: passed; 405 targeted tests passed; 1,143 full regression tests passed, with 8 skipped.
-- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081/artifacts/16918075734), 947,620 bytes; SHA-256 `82b4fbc66c7e3af027818d1f5ce59acf77814fef5143c55e9b70e0d4a9e3d4d8`.
+- CI [run #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098): successful on the exact HEAD above.
+- Windows Python 3.12 / PySide6 contract job: passed; 408 targeted tests passed; 1,152 full regression tests passed, with 8 skipped.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098/artifacts/16919515225), 954,087 bytes; SHA-256 `8c9e855afdf4f410a741c8da935615677c5d2cb6945aadff225b76bd1c24cfe6`.
 - Release manifest: 352 declared files and 352 file entries at this validated commit.
 - Study Mode and Study Focus Timer are retained; GFG/class-automation references were removed from the repository text scan.
-- Command parity audit: 49 shared-router entries versus 88 legacy names; 47 overlap and 41 legacy names remain outside the router. `/gpu` and `/time` are additional shared aliases.
-- Recent fixes: workflow/task commands, recurring reminders, summary toggle/context integration, disabled media placeholders, Xbox/Game Pass discovery, and multi-argument packaged-game launch through PolicyBroker.
+- Command parity audit: 61 shared-router entries versus 86 legacy names; 56 overlap and 30 legacy names remain outside the router. Five shared aliases are not named in the legacy table.
+- Recent fixes: workflow/task commands, recurring reminders, summary toggle/context integration, disabled media placeholders, Xbox/Game Pass discovery, multi-argument packaged-game launch through PolicyBroker, Wi-Fi/window aliases, browser search, backup inspection, security/audit, privacy, notifications and permission-policy reports.
 - Not complete: full P1–P58 acceptance audit, the remaining 41 legacy command mappings, historical documentation cleanup, and real Windows 11 / physical-device acceptance.
 - CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
 
