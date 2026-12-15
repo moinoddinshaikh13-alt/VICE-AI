@@ -4,11 +4,11 @@
 
 ## Latest verified checkpoint — 15 December 2026
 
-- Branch: `vice-v1-latest-ui-upload`; validated HEAD `7bc48a91f1fac7c0656128971225456c90c1d41b`.
-- CI run [#786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081) passed: 405 targeted tests, 1,143 full regression tests, 8 skipped; release ZIP uploaded (947,620 bytes).
+- Branch: `vice-v1-latest-ui-upload`; validated HEAD `2bed2b67764d4f162dbc4fb0db8a3556879cef8e`.
+- CI run [#786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098) passed: 408 targeted tests, 1,152 full regression tests, 8 skipped; release ZIP uploaded (954,087 bytes).
 - Release manifest: 352 files. `main` remains unchanged; no merge.
 - Verified follow-up closures: P48 placeholder controls are disabled/labeled; P49 scanner and multi-argument launch path have automated coverage; P50 summary toggle is honored; P52 Emergency Stop retains typed text; P53 busy voice input is retained; P54 chat/voice use the same conversation history path.
-- Partial/open: P1/P6 legacy-screen retirement and documentation parity; P42 (49 shared commands, 41 legacy names unmapped); P43/P44 broader phrase and reminder-edit parity; P55/P57 historical documentation cleanup; physical Windows 11, audio-device, game-launch and Android acceptance.
+- Partial/open: P1/P6 legacy-screen retirement and documentation parity; P42 (61 shared commands, 30 legacy names unmapped); P43/P44 broader phrase and reminder-edit parity; P55/P57 historical documentation cleanup; physical Windows 11, audio-device, game-launch and Android acceptance.
 - Do not mark the entire P1–P58 register complete from CI alone. Items not listed as verified above remain subject to source re-audit and the Windows acceptance matrix.
 
 ---
@@ -60,7 +60,7 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P39 | Follow-ups do not remember the last target | [ ] | Re-audit shared session state across chat and voice. |
 | P40 | Launches are not tracked | [ ] | Re-audit post-launch window polling and stored targets. |
 | P41 | Enter/click/scroll support is unclear | [ ] | Re-audit Enter approval; click/scroll remain out of scope unless separately approved. |
-| P42 | Legacy slash commands are absent from new screens | [~] | 49 shared commands overlap 47 of 88 legacy names; 41 legacy names remain unmapped. |
+| P42 | Legacy slash commands are absent from new screens | [~] | 61 shared commands overlap 56 of 86 legacy names; 30 legacy names remain unmapped. |
 | P43 | Plain sentences do not reach existing features | [~] | Some phrase routes are shared; complete phrase-to-command parity remains open. |
 | P44 | Natural-language reminders differ by screen | [~] | Recurring reminder creation/pause/resume are shared; edit and full Windows delivery acceptance remain. |
 | P45 | Battery/storage/process/network reports are Tk-only | [ ] | Re-audit local reports through the supplied UI broker. |
@@ -76,7 +76,7 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P55 | README promises unsupported behavior | [~] | README refreshed to latest evidence; full documentation parity still needs review. |
 | P56 | Version numbers disagree | [x] | vice.__version__ is 0.85.0-dev, matching the current development version. |
 | P57 | No current-screen source-of-truth document | [~] | VICE_CURRENT_STATE.md is maintained; archival and reconciliation of older documents remain. |
-| P58 | Tests do not cover real sentences through routes | [~] | 1,143 regression tests pass, including new routing contracts; full golden-sentence and real Windows acceptance matrix remains. |
+| P58 | Tests do not cover real sentences through routes | [~] | 1,152 regression tests pass, including new routing contracts; full golden-sentence and real Windows acceptance matrix remains. |
 
 ## 0. Scope lock and audit baseline (historical)
 
