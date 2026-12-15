@@ -961,11 +961,11 @@ class ViceMainWindow(QMainWindow):
             return
         self._active_stream_label.setText(self._active_stream_label.text() + str(chunk))
         if hasattr(self, "chat_scroll") and self.chat_scroll.isVisible():
-            QTimer.singleShot(0, lambda: self.chat_scroll.verticalScrollBar().setValue(
+            QTimer.singleShot(0, self, lambda: self.chat_scroll.verticalScrollBar().setValue(
                 self.chat_scroll.verticalScrollBar().maximum()
             ))
         if hasattr(self, "voice_scroll") and self.voice_scroll.isVisible():
-            QTimer.singleShot(0, lambda: self.voice_scroll.verticalScrollBar().setValue(
+            QTimer.singleShot(0, self, lambda: self.voice_scroll.verticalScrollBar().setValue(
                 self.voice_scroll.verticalScrollBar().maximum()
             ))
 
@@ -3256,15 +3256,15 @@ class ViceMainWindow(QMainWindow):
                 return
             if target != "wake" and self.wake_worker is not None and self.wake_worker.isRunning():
                 self._request_wake_word_stop()
-                QTimer.singleShot(80, continue_handoff)
+                QTimer.singleShot(80, self, continue_handoff)
                 return
             if target != "voice" and self.speech_worker is not None and self.speech_worker.isRunning():
                 self.speech_worker.stop()
-                QTimer.singleShot(80, continue_handoff)
+                QTimer.singleShot(80, self, continue_handoff)
                 return
             if target != "chat" and self.chat_speech_worker is not None and self.chat_speech_worker.isRunning():
                 self.chat_speech_worker.stop()
-                QTimer.singleShot(80, continue_handoff)
+                QTimer.singleShot(80, self, continue_handoff)
                 return
             self._pending_microphone_target = None
             if target == "voice":
@@ -3274,7 +3274,7 @@ class ViceMainWindow(QMainWindow):
             elif target == "wake":
                 self._start_wake_word_now()
 
-        QTimer.singleShot(0, continue_handoff)
+        QTimer.singleShot(0, self, continue_handoff)
 
     def _toggle_voice_mic(self):
         if self.broker.stopped:
@@ -3566,15 +3566,27 @@ class ViceMainWindow(QMainWindow):
         else:
             self._add_bubble(self.voice_stream_lay, "assistant", reply, "VICE")
         if chat_obj is not None:
-            append_chat_message(chat_obj["id"], "assistant", reply)
-            chat_obj["messages"].append({"role": "assistant", "content": reply})
+            if self._chat_still_exists(chat_obj):
+                try:
+                    append_chat_message(chat_obj["id"], "assistant", reply)
+                    chat_obj["messages"].append({"role": "assistant", "content": reply})
+                except Exception as exc:
+                    self.statusBar().showMessage(
+                        f"Could not save the voice response to its original chat: {type(exc).__name__}: {exc}",
+                        10000,
+                    )
+            else:
+                self.statusBar().showMessage(
+                    "The original chat no longer exists; the voice response was not saved.",
+                    8000,
+                )
         if action_note == "Reminder saved":
             self.reminders = get_reminders()
             self._render_reminders()
         meta = f"VICE · {getattr(self.ollama, 'last_response_model', self.ollama.active_model)}"
         if action_note:
             meta += f" · {action_note}"
-        QTimer.singleShot(40, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
+        QTimer.singleShot(40, self, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
             self.tts.speak(reply, float(self.personalization_cfg.get("rate", 1.0)))
@@ -3658,6 +3670,12 @@ class ViceMainWindow(QMainWindow):
             self._load_active_chat()
 
     def _delete_active_chat(self):
+        if self._inference_workers:
+            self.statusBar().showMessage(
+                "Wait for the active VICE response or stop it before deleting a chat.",
+                8000,
+            )
+            return
         delete_chat(self.active_chat_id)
         self.chats = load_chats()
         if not self.chats:
@@ -3678,7 +3696,7 @@ class ViceMainWindow(QMainWindow):
         for m in c["messages"]:
             who = "You" if m["role"] == "user" else "VICE"
             self._add_bubble(self.chat_stream_lay, m["role"], m["content"], who)
-        QTimer.singleShot(40, lambda: self.chat_scroll.verticalScrollBar().setValue(self.chat_scroll.verticalScrollBar().maximum()))
+        QTimer.singleShot(40, self, lambda: self.chat_scroll.verticalScrollBar().setValue(self.chat_scroll.verticalScrollBar().maximum()))
 
     def _toggle_chat_mic(self):
         """Dictate into the chat composer without sending before user review."""
@@ -3791,11 +3809,27 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = None
         self._on_voice_done(prompt, reply, action_note, chat_obj)
 
+    def _chat_still_exists(self, chat_obj):
+        chat_id = str((chat_obj or {}).get("id", ""))
+        return bool(chat_id) and any(str(item.get("id", "")) == chat_id for item in self.chats)
+
     def _on_chat_reply(self, chat_obj: Dict, reply: str, action_note: str = ""):
         self._apply_voice_command_note(action_note)
         self._active_stream_label = None
-        append_chat_message(chat_obj["id"], "assistant", reply)
-        chat_obj["messages"].append({"role": "assistant", "content": reply})
+        if self._chat_still_exists(chat_obj):
+            try:
+                append_chat_message(chat_obj["id"], "assistant", reply)
+                chat_obj["messages"].append({"role": "assistant", "content": reply})
+            except Exception as exc:
+                self.statusBar().showMessage(
+                    f"Could not save the response to its original chat: {type(exc).__name__}: {exc}",
+                    10000,
+                )
+        else:
+            self.statusBar().showMessage(
+                "The original chat no longer exists; the response was not saved.",
+                8000,
+            )
         if action_note == "Reminder saved":
             self.reminders = get_reminders()
             self._render_reminders()
@@ -4010,30 +4044,36 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText("Stopping wake-word listener and releasing the Windows microphone…")
         def finalize():
             if worker.isRunning():
-                QTimer.singleShot(80, finalize)
+                QTimer.singleShot(80, self, finalize)
                 return
             if self.wake_worker is worker:
                 self.wake_worker = None
-            self.wake_btn.setEnabled(True)
-            self._set_wake_button_state(False)
-        QTimer.singleShot(80, finalize)
+                self.wake_btn.setEnabled(True)
+                self._set_wake_button_state(False)
+        QTimer.singleShot(80, self, finalize)
 
     def _on_wakeword_detected(self, command):
         worker = self.wake_worker
         if worker is not None:
             worker.stop()
         self._navigate("voice")
+        handoff_generation = self._microphone_handoff_generation
+
         def after_release():
+            if handoff_generation != self._microphone_handoff_generation:
+                return
             if worker is not None and worker.isRunning():
-                QTimer.singleShot(80, after_release)
+                QTimer.singleShot(80, self, after_release)
                 return
             if self.wake_worker is worker:
                 self.wake_worker = None
+                self.wake_btn.setEnabled(True)
+                self._set_wake_button_state(False)
             if command:
                 self._execute_voice_command(command)
             else:
                 self._toggle_voice_mic()
-        QTimer.singleShot(100, after_release)
+        QTimer.singleShot(100, self, after_release)
 
     @staticmethod
     def _stop_capture_worker(worker, timeout_ms=4000):
