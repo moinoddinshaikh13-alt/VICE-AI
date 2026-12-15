@@ -750,44 +750,75 @@ class BrowserAutomation:
             raise BrowserAutomationError("The expected class title is no longer visible; Join was not clicked.")
 
         controls = self._page.locator("button, a, [role='button'], input[type='button'], input[type='submit']")
-        candidates = controls.evaluate_all("""elements => elements.map((el, index) => {
-          const rect = el.getBoundingClientRect();
-          const style = getComputedStyle(el);
-          const visible = rect.width > 0 && rect.height > 0 &&
-            style.visibility !== 'hidden' && style.display !== 'none';
-          const label = (el.getAttribute('aria-label') || el.innerText ||
-            el.textContent || el.value || el.getAttribute('title') || '')
-            .replace(/\\s+/g, ' ').trim().slice(0, 120);
-          const form = el.closest('form');
-          let action = null;
-          try { action = form ? new URL(form.getAttribute('action') || location.href, location.href).href : null; } catch (_) {}
-          return {
-            index, tag: el.tagName.toLowerCase(),
-            type: (el.getAttribute('type') || '').toLowerCase(),
-            label, href: el.tagName.toLowerCase() === 'a' ? (el.href || '') : '',
-            disabled: !!el.disabled, visible,
-            targetBlank: el.tagName.toLowerCase() === 'a' &&
-              (el.target === '_blank' || el.hasAttribute('download')),
-            formMethod: form ? (form.method || 'get').toLowerCase() : '',
-            formAction: action
-          };
-        })""")
         join_pattern = re.compile(
             r"^(join|join now|join class|join live class|join session|"
             r"enter class|enter classroom|start class)$", re.I
         )
-        matches = [
-            item for item in candidates
-            if join_pattern.fullmatch(item["label"])
-            and item["visible"] and not item["disabled"]
-            and not item["targetBlank"]
-        ]
-        if len(matches) != 1:
-            raise BrowserAutomationError(
-                f"Expected exactly one visible Join control for this class; found {len(matches)}. "
-                "No class action was taken."
-            )
-        selected = matches[0]
+        wait_seconds = 300
+        poll_seconds = 30
+        deadline = time.monotonic() + wait_seconds
+        selected = None
+        while True:
+            self._check_cancelled()
+            if self._page.url != self._current_url:
+                self._inventory.clear()
+                self._current_url = self._page.url
+                raise BrowserAutomationError("The GFG page changed while waiting for Join. Inspect it again; no class action was taken.")
+            candidates = controls.evaluate_all("""(elements, expectedTitle) => {
+              const norm = value => (value || '').replace(/\\s+/g, ' ').trim();
+              const isJoin = el => /^(join|join now|join class|join live class|join session|enter class|enter classroom|start class)$/i
+                .test(norm(el.getAttribute('aria-label') || el.innerText || el.textContent || el.value || el.getAttribute('title')));
+              const visible = el => {
+                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+              };
+              const found = [];
+              elements.forEach((el, index) => {
+                if (!visible(el) || el.disabled || (el.tagName.toLowerCase() === 'a' &&
+                    (el.target === '_blank' || el.hasAttribute('download')))) return;
+                if (!isJoin(el)) return;
+                let node = el;
+                for (let depth = 0; node && depth < 10; depth++, node = node.parentElement) {
+                  if (!norm(node.innerText || node.textContent).includes(expectedTitle)) continue;
+                  const scoped = Array.from(node.querySelectorAll(
+                    'button, a, [role="button"], input[type="button"], input[type="submit"]'
+                  )).filter(candidate => visible(candidate) && !candidate.disabled && isJoin(candidate));
+                  if (scoped.length === 1 && scoped[0] === el) {
+                    const form = el.closest('form');
+                    let action = null;
+                    try { action = form ? new URL(form.getAttribute('action') || location.href, location.href).href : null; } catch (_) {}
+                    found.push({
+                      index, depth, tag: el.tagName.toLowerCase(),
+                      label: norm(el.getAttribute('aria-label') || el.innerText || el.textContent || el.value || el.getAttribute('title')).slice(0,120),
+                      href: el.tagName.toLowerCase() === 'a' ? (el.href || '') : '',
+                      disabled: !!el.disabled, visible: true,
+                      targetBlank: el.tagName.toLowerCase() === 'a' && (el.target === '_blank' || el.hasAttribute('download')),
+                      formMethod: form ? (form.method || 'get').toLowerCase() : '',
+                      formAction: action
+                    });
+                    break;
+                  }
+                }
+              });
+              return found;
+            }""", title)
+            if len(candidates) > 1:
+                raise BrowserAutomationError(
+                    "More than one class-scoped Join control matches the exact lecture title. No class action was taken."
+                )
+            if len(candidates) == 1:
+                selected = candidates[0]
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise BrowserAutomationError(
+                    "The exact lecture is visible, but its class-scoped Join control did not appear within five minutes. No class action was taken."
+                )
+            self._page.wait_for_timeout(min(poll_seconds, max(1, int(remaining))) * 1000)
+            self._check_cancelled()
+        if selected is None:
+            raise BrowserAutomationError("No unique Join control was verified for the scheduled lecture.")
+
         if selected["tag"] == "a":
             destination = urlparse(selected["href"])
             if destination.scheme != "https" or not self._is_gfg_host(destination.hostname):
