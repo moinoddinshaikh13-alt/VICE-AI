@@ -143,6 +143,30 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", scheduled)
         self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
 
+    def test_schedule_date_matching_accepts_gfg_live_card_compact_date(self):
+        from datetime import datetime, timezone
+        self.browser.status.return_value = {
+            "open": True,
+            "url": "https://www.geeksforgeeks.org/batch/dsa-with-java-i2it-2026?tab=Live",
+            "persistent": True,
+        }
+        self.browser.unexpected_popups.return_value = []
+        self.browser.inspect.return_value = {
+            "url": "https://www.geeksforgeeks.org/batch/dsa-with-java-i2it-2026?tab=Live",
+            "title": "Placement Training Program",
+            "text": "I2IT_java_Lecture 25: Stack Fundamentals & Implementation "
+                    "10:00 AM | Dec 15,2026 (IST) Upcoming",
+            "elements": [],
+        }
+        result = self.adapter.inspect_scheduled_class(
+            "I2IT_java_Lecture 25: Stack Fundamentals & Implementation",
+            datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc),
+        )
+        self.assertTrue(result["title_match"])
+        self.assertTrue(result["date_matches"])
+        self.assertTrue(result["time_matches"])
+        self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
+
     def test_class_title_matching_rejects_partial_word_matches(self):
         from datetime import datetime, timezone
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
