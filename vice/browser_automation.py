@@ -214,6 +214,13 @@ class BrowserAutomation:
         try:
             if self._persistent:
                 self._profile_path.mkdir(parents=True, exist_ok=True)
+                # GFG uses the user's installed Google Chrome binary, but
+                # always with VICE's own profile and the same pinned proxy,
+                # route guard, permission denial and media-capture protections.
+                # Never attach to an already-running personal Chrome process.
+                launch_options = {}
+                if self._gfg_mode:
+                    launch_options["channel"] = "chrome"
                 self._context = chromium.launch_persistent_context(
                     str(self._profile_path),
                     headless=False,
@@ -223,6 +230,7 @@ class BrowserAutomation:
                     viewport={"width": 1280, "height": 850},
                     proxy=proxy,
                     args=browser_args,
+                    **launch_options,
                 )
                 self._browser = None
             else:
