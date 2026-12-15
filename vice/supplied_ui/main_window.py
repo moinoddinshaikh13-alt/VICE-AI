@@ -2522,7 +2522,7 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.warning(self, "Workspace unavailable", f"The {key} workspace has not been registered.")
             return
         self.stack.setCurrentIndex(index)
-        elif key == "tools":
+        if key == "tools":
             self._refresh_tools_data()
         for k, btn in self.nav_buttons.items():
             if not btn.property("full_label"):
