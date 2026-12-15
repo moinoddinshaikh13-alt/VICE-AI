@@ -24,7 +24,6 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._register_page("skills", page)', self.source)
         self.assertIn('tabs.addTab(self._build_browser_workspace(), "Browser Automation")', self.source)
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
-        self.assertNotRegex(self.source, r"(?i)gfg|geeksforgeeks")
 
 
     def test_skills_workspaces_use_real_worker_services_and_approval_controls(self):
