@@ -47,12 +47,11 @@ from .vice_backend import (
     create_recurring_reminder, get_recurring_reminders,
     pause_recurring_reminder_by_id, resume_recurring_reminder_by_id,
     update_recurring_reminder_by_id, cancel_recurring_reminder_by_id,
-    get_gfg_schedules, get_workflow_definitions, get_workflow_runs,
+    get_workflow_definitions, get_workflow_runs,
     get_activity_history, create_workflow, schedule_workflow,
     enable_workflow, remove_workflow,
 )
 from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, WakeWordWorker
-from .gfg_ui_service import GFGTaskWorker
 from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
@@ -560,15 +559,6 @@ class ViceMainWindow(QMainWindow):
 
         self.reminders: List[Dict] = get_reminders()
         self.recurring_reminders: List[Dict] = get_recurring_reminders()
-        self.gfg_notes_by_schedule: Dict = dict(saved_settings.get("gfg_notes", {}) or {})
-        self.gfg_wake_enabled = bool(saved_settings.get("gfg_wake_to_run_enabled", False))
-        self.gfg_auto_join_enabled = bool(saved_settings.get("gfg_auto_join_enabled", False))
-        self.gfg_audio_enabled = bool(saved_settings.get("gfg_class_audio_permitted", False) and saved_settings.get("gfg_class_audio_opted_in", False))
-        self.gfg_asr_engine_default = str(saved_settings.get("gfg_asr_engine", "auto"))
-        self.gfg_asr_language_default = str(saved_settings.get("gfg_asr_language", "auto"))
-        self.gfg_loopback_speaker_id = saved_settings.get("gfg_loopback_speaker_id")
-        self._gfg_request_counter = 0
-        self._gfg_pending = {}
         self._tools_selected_workflow = None
         self.speech_worker: Optional[SpeechCaptureWorker] = None
         self.chat_speech_worker: Optional[SpeechCaptureWorker] = None
@@ -587,10 +577,6 @@ class ViceMainWindow(QMainWindow):
         self._model_discovery_result_handled = False
 
         self._build_ui()
-        self.gfg_worker = GFGTaskWorker(self, coordinator=self._emergency_stop_coordinator)
-        self.gfg_worker.completed.connect(self._on_gfg_worker_completed)
-        self.gfg_worker.failed.connect(self._on_gfg_worker_failed)
-        self.gfg_worker.start()
         self._browser_request_counter = 0
         self._browser_requests = {}
         self._browser_proposal = None
@@ -636,7 +622,6 @@ class ViceMainWindow(QMainWindow):
             **self.theme_cfg,
             "profile": self.profile_cfg,
             "personalization": self.personalization_cfg,
-            "gfg_notes": self.gfg_notes_by_schedule,
         }
         LocalStore.save(SETTINGS_FILE, payload)
 
@@ -694,7 +679,6 @@ class ViceMainWindow(QMainWindow):
             ("applications", "Applications"),
             ("connectors", "Connectors"),
             ("skills", "Skills"),
-            ("gfg", "GFG Classes"),
             ("reminders", "Reminders"),
             ("tools", "Tools"),
         ]
@@ -771,7 +755,6 @@ class ViceMainWindow(QMainWindow):
         self._build_applications_page()
         self._build_connectors_page()
         self._build_skills_page()
-        self._build_gfg_page()
         self._build_reminders_page()
         self._build_profile_page()
         self._build_personalization_page()
@@ -1158,12 +1141,9 @@ class ViceMainWindow(QMainWindow):
         self.study_timer_lbl.setStyleSheet("font-family: Consolas; font-size: 18px; font-weight: 700;")
         self.study_toggle_btn = QPushButton("Pause Timer")
         self.study_toggle_btn.clicked.connect(self._toggle_study_timer)
-        study_gfg_btn = QPushButton("Open GFG Classes")
-        study_gfg_btn.clicked.connect(lambda: self._navigate("gfg"))
         sp_lay.addWidget(self.study_timer_lbl)
         sp_lay.addStretch()
         sp_lay.addWidget(self.study_toggle_btn)
-        sp_lay.addWidget(study_gfg_btn)
         md_lay.addWidget(self.study_panel)
 
         self.study_qtimer = QTimer(self)
@@ -1315,7 +1295,7 @@ class ViceMainWindow(QMainWindow):
         self._register_page("chats", page)
 
     # =========================================================================
-    # APPLICATIONS, CONNECTORS, SKILLS, GFG CLASSES, REMINDERS
+    # APPLICATIONS, CONNECTORS, SKILLS, REMINDERS
     # =========================================================================
     def _build_applications_page(self):
         page = QWidget()
@@ -1998,428 +1978,6 @@ class ViceMainWindow(QMainWindow):
         lay.addStretch()
         self._register_page(page_key, page)
 
-    def _build_gfg_page(self):
-        page = QScrollArea()
-        page.setWidgetResizable(True)
-        page.setFrameShape(QFrame.Shape.NoFrame)
-        content = QWidget()
-        lay = QVBoxLayout(content)
-        lay.setContentsMargins(32, 24, 32, 24)
-        lay.setSpacing(12)
-        heading = QLabel("GFG Classes")
-        heading.setStyleSheet("font-size: 22px; font-weight: 600;")
-        lay.addWidget(heading)
-        note = QLabel(
-            "Schedule exact GeeksforGeeks classes and prepare the VICE-only sign-in profile. "
-            "At the scheduled time the existing VICE GFG runner verifies the exact class, checks privacy, "
-            "and only joins when Automatic attendance is separately enabled. Camera and microphone stay off. "
-            "Lecture notes use output loopback only after separate provider-permission and user opt-in. "
-            "VICE never answers polls or quizzes."
-        )
-        note.setWordWrap(True)
-        note.setStyleSheet("color: #94A3B8;")
-        lay.addWidget(note)
-
-        self.gfg_wake_chk = QCheckBox("Windows WakeToRun")
-        self.gfg_auto_join_chk = QCheckBox("Automatic attendance")
-        self.gfg_audio_chk = QCheckBox("Lecture audio notes (separate opt-in)")
-        self.gfg_wake_chk.setChecked(bool(self.gfg_wake_enabled))
-        self.gfg_auto_join_chk.setChecked(bool(self.gfg_auto_join_enabled))
-        self.gfg_audio_chk.setChecked(bool(self.gfg_audio_enabled))
-        self.gfg_auto_join_chk.setEnabled(self.gfg_wake_enabled)
-        self.gfg_audio_chk.setEnabled(self.gfg_auto_join_enabled)
-        consent = QHBoxLayout()
-        consent.addWidget(self.gfg_wake_chk)
-        consent.addWidget(self.gfg_auto_join_chk)
-        consent.addWidget(self.gfg_audio_chk)
-        consent.addStretch()
-        lay.addLayout(consent)
-
-        audio_row = QHBoxLayout()
-        self.gfg_speaker_combo = QComboBox()
-        self.gfg_speaker_combo.addItem("Windows default output", "")
-        if self.gfg_loopback_speaker_id:
-            self.gfg_speaker_combo.addItem("Previously selected output (refresh to verify)", self.gfg_loopback_speaker_id)
-            self.gfg_speaker_combo.setCurrentIndex(1)
-        self.gfg_asr_engine = QComboBox()
-        self.gfg_asr_engine.addItems(["auto", "qwen3-asr", "faster-whisper", "parakeet"])
-        self.gfg_asr_engine.setCurrentText(self.gfg_asr_engine_default)
-        self.gfg_asr_language = QComboBox()
-        self.gfg_asr_language.addItems(["auto", "en", "hi", "mr", "ta", "te", "ml"])
-        self.gfg_asr_language.setCurrentText(self.gfg_asr_language_default)
-        self.gfg_speaker_refresh = QPushButton("Find outputs")
-        audio_row.addWidget(QLabel("Loopback output"))
-        audio_row.addWidget(self.gfg_speaker_combo, 2)
-        audio_row.addWidget(self.gfg_speaker_refresh)
-        audio_row.addWidget(QLabel("ASR"))
-        audio_row.addWidget(self.gfg_asr_engine)
-        audio_row.addWidget(QLabel("Language"))
-        audio_row.addWidget(self.gfg_asr_language)
-        lay.addLayout(audio_row)
-
-        session_row = QHBoxLayout()
-        self.gfg_prepare_signin = QPushButton("Prepare GFG sign-in")
-        self.gfg_verify_signin = QPushButton("Verify sign-in")
-        self.gfg_prepare_class = QPushButton("Prepare selected class")
-        self.gfg_close_browser = QPushButton("Close browser / release profile")
-        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser):
-            session_row.addWidget(button)
-        lay.addLayout(session_row)
-
-        form = QHBoxLayout()
-        self.gfg_course_input = QLineEdit()
-        self.gfg_course_input.setPlaceholderText("Exact course name")
-        self.gfg_title_input = QLineEdit()
-        self.gfg_title_input.setPlaceholderText("Exact class title")
-        self.gfg_start_input = QDateTimeEdit(QDateTime.currentDateTime().addSecs(3600))
-        self.gfg_start_input.setCalendarPopup(True)
-        self.gfg_start_input.setDisplayFormat("dd MMM yyyy  hh:mm AP")
-        self.gfg_start_input.setToolTip("Choose the scheduled class date and time")
-        self.gfg_start_input.setMinimumWidth(190)
-        form.addWidget(self.gfg_course_input, 2)
-        form.addWidget(self.gfg_title_input, 2)
-        form.addWidget(self.gfg_start_input, 2)
-        lay.addLayout(form)
-        actions = QHBoxLayout()
-        self.gfg_schedule_btn = QPushButton("Schedule class")
-        self.gfg_schedule_btn.setObjectName("PrimaryBtn")
-        self.gfg_refresh_btn = QPushButton("Refresh schedules")
-        self.gfg_cancel_btn = QPushButton("Cancel selected")
-        self.gfg_delete_btn = QPushButton("Delete selected")
-        actions.addWidget(self.gfg_schedule_btn)
-        actions.addWidget(self.gfg_refresh_btn)
-        actions.addWidget(self.gfg_cancel_btn)
-        actions.addWidget(self.gfg_delete_btn)
-        actions.addStretch()
-        lay.addLayout(actions)
-
-        self.gfg_schedule_list = QListWidget()
-        lay.addWidget(self.gfg_schedule_list, 1)
-        self.gfg_status_lbl = QLabel("GFG schedules are stored in VICE's SQLite database.")
-        self.gfg_status_lbl.setWordWrap(True)
-        self.gfg_status_lbl.setStyleSheet("color: #94A3B8;")
-        lay.addWidget(self.gfg_status_lbl)
-
-        self.gfg_notes = QTextEdit()
-        self.gfg_notes.setPlaceholderText("Manual class notes for the selected GFG schedule…")
-        self.gfg_notes.setMaximumHeight(120)
-        self.gfg_notes.textChanged.connect(self._save_gfg_notes)
-        lay.addWidget(self.gfg_notes)
-
-        # Automated lecture notes/PDFs are written by vice.gfg_runner to the
-        # same per-user folder whether VICE is open or running from WakeToRun.
-        export_header = QHBoxLayout()
-        export_header.addWidget(QLabel("Generated Lecture Notes"))
-        export_header.addStretch()
-        self.gfg_exports_refresh = QPushButton("Refresh")
-        self.gfg_exports_open_folder = QPushButton("Open notes folder")
-        self.gfg_exports_open_pdf = QPushButton("Open selected notes")
-        export_header.addWidget(self.gfg_exports_refresh)
-        export_header.addWidget(self.gfg_exports_open_folder)
-        export_header.addWidget(self.gfg_exports_open_pdf)
-        lay.addLayout(export_header)
-        self.gfg_exports_list = QListWidget()
-        self.gfg_exports_list.setMaximumHeight(170)
-        self.gfg_exports_list.itemDoubleClicked.connect(lambda _item: self._open_selected_gfg_export())
-        lay.addWidget(self.gfg_exports_list)
-
-        self.gfg_exports_refresh.clicked.connect(self._refresh_gfg_exports)
-        self.gfg_exports_open_folder.clicked.connect(self._open_gfg_exports_folder)
-        self.gfg_exports_open_pdf.clicked.connect(self._open_selected_gfg_export)
-        self.gfg_schedule_btn.clicked.connect(self._schedule_gfg_from_ui)
-        self.gfg_refresh_btn.clicked.connect(self._refresh_gfg_schedules)
-        self.gfg_cancel_btn.clicked.connect(self._cancel_gfg_from_ui)
-        self.gfg_delete_btn.clicked.connect(self._delete_gfg_from_ui)
-        self.gfg_prepare_signin.clicked.connect(self._prepare_gfg_signin)
-        self.gfg_verify_signin.clicked.connect(lambda: self._submit_gfg("verify_signin"))
-        self.gfg_prepare_class.clicked.connect(self._prepare_selected_gfg_class)
-        self.gfg_close_browser.clicked.connect(lambda: self._submit_gfg("close_browser"))
-        self.gfg_wake_chk.toggled.connect(self._set_gfg_wake_enabled)
-        self.gfg_auto_join_chk.toggled.connect(self._set_gfg_auto_join_enabled)
-        self.gfg_audio_chk.toggled.connect(self._set_gfg_audio_enabled)
-        self.gfg_speaker_refresh.clicked.connect(lambda: self._submit_gfg("speakers"))
-        self.gfg_schedule_list.currentItemChanged.connect(self._load_selected_gfg_notes)
-        page.setWidget(content)
-        self._register_page("gfg", page)
-        return page
-
-    @staticmethod
-    def _gfg_exports_directory():
-        local = os.environ.get("LOCALAPPDATA")
-        root = Path(local) / "ViceAI" if local else Path.home() / ".viceai"
-        return root / "GFG Notes"
-
-    def _refresh_gfg_exports(self):
-        if not hasattr(self, "gfg_exports_list"):
-            return
-        self.gfg_exports_list.clear()
-        folder = self._gfg_exports_directory()
-        try:
-            files = sorted(folder.glob("*.md"), key=lambda item: item.stat().st_mtime, reverse=True)
-        except OSError as exc:
-            self.gfg_status_lbl.setText(f"Could not inspect generated GFG notes: {exc}")
-            return
-        for markdown in files[:100]:
-            pdf = markdown.with_suffix(".pdf")
-            label = f"{markdown.stem} · {'PDF + Markdown' if pdf.is_file() else 'Markdown only'}"
-            row = QListWidgetItem(label)
-            row.setData(Qt.ItemDataRole.UserRole, {
-                "markdown": str(markdown), "pdf": str(pdf) if pdf.is_file() else "",
-            })
-            self.gfg_exports_list.addItem(row)
-        if not files:
-            self.gfg_exports_list.addItem("No generated lecture notes yet. Completed scheduled classes will appear here.")
-        self.gfg_exports_open_pdf.setEnabled(bool(files))
-
-    def _open_gfg_exports_folder(self):
-        folder = self._gfg_exports_directory()
-        if not folder.is_dir():
-            QMessageBox.information(
-                self, "GFG notes folder not created",
-                "No automated lecture notes have been generated yet. The folder is created after a class completes.",
-            )
-            return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
-            QMessageBox.warning(self, "Could not open folder", str(folder))
-
-    def _open_selected_gfg_export(self):
-        row = self.gfg_exports_list.currentItem() if hasattr(self, "gfg_exports_list") else None
-        if row is None:
-            QMessageBox.information(self, "Select lecture notes", "Choose a generated lecture note first.")
-            return
-        item = row.data(Qt.ItemDataRole.UserRole)
-        if not isinstance(item, dict):
-            return
-        target = Path(item.get("pdf") or item.get("markdown") or "")
-        if not target.is_file():
-            QMessageBox.warning(self, "Lecture notes unavailable", "The selected exported file no longer exists.")
-            self._refresh_gfg_exports()
-            return
-        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(target))):
-            QMessageBox.warning(self, "Could not open lecture notes", str(target))
-
-    def _save_gfg_notes(self):
-        row = self.gfg_schedule_list.currentItem() if hasattr(self, "gfg_schedule_list") else None
-        if row is None:
-            return
-        item = row.data(Qt.ItemDataRole.UserRole) or {}
-        schedule_id = str(item.get("id", ""))
-        if schedule_id:
-            self.gfg_notes_by_schedule[schedule_id] = self.gfg_notes.toPlainText()
-            self._save_settings()
-
-    def _load_selected_gfg_notes(self, current, _previous=None):
-        if current is None:
-            self.gfg_notes.blockSignals(True)
-            self.gfg_notes.clear()
-            self.gfg_notes.blockSignals(False)
-            return
-        item = current.data(Qt.ItemDataRole.UserRole) or {}
-        value = self.gfg_notes_by_schedule.get(str(item.get("id", "")), "")
-        self.gfg_notes.blockSignals(True)
-        self.gfg_notes.setPlainText(value)
-        self.gfg_notes.blockSignals(False)
-
-    def _refresh_gfg_schedules(self):
-        if not hasattr(self, "gfg_schedule_list"):
-            return
-        try:
-            from .vice_backend import get_gfg_schedules, get_gfg_task_status
-            schedules = get_gfg_schedules(1000)
-            self.gfg_schedule_list.clear()
-            for item in schedules:
-                if str(item.get("status", "")).lower() == "cancelled":
-                    continue
-                try:
-                    task = get_gfg_task_status(item["id"])
-                    task_label = "WAKE TASK REGISTERED" if task.get("registered") else "NO WAKE TASK"
-                except Exception:
-                    task_label = "WAKE TASK STATUS UNKNOWN"
-                row = QListWidgetItem(
-                    f"#{item['id']} · {item['course_name']} — {item['class_title']}\n"
-                    f"{item['scheduled_start_utc']} · {item['status'].upper()} · {task_label}"
-                )
-                row.setData(Qt.ItemDataRole.UserRole, item)
-                self.gfg_schedule_list.addItem(row)
-            self.gfg_status_lbl.setText(f"{len(schedules)} saved GFG schedule(s). Automatic attendance runs through VICE's Windows WakeToRun helper.")
-        except Exception as exc:
-            self.gfg_status_lbl.setText(f"Could not load GFG schedules: {exc}")
-
-    def _submit_gfg(self, operation, **kwargs):
-        if not hasattr(self, "gfg_worker"):
-            self.gfg_status_lbl.setText("GFG worker is not ready.")
-            return
-        self._gfg_request_counter += 1
-        request_id = str(self._gfg_request_counter)
-        self._gfg_pending[request_id] = operation
-        self.gfg_status_lbl.setText(f"GFG: {operation.replace('_', ' ').title()}…")
-        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
-            button.setEnabled(False)
-        try:
-            self.gfg_worker.submit(request_id, operation, **kwargs)
-        except Exception as exc:
-            self._gfg_pending.pop(request_id, None)
-            for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
-                button.setEnabled(True)
-            self.gfg_status_lbl.setText(f"GFG request blocked: {exc}")
-
-    def _on_gfg_worker_completed(self, request_id, result):
-        operation = self._gfg_pending.pop(str(request_id), "")
-        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
-            button.setEnabled(True)
-        if operation == "speakers":
-            self.gfg_speaker_combo.clear()
-            self.gfg_speaker_combo.addItem("Windows default output", "")
-            for speaker in result or []:
-                self.gfg_speaker_combo.addItem(str(speaker.get("name", "Output device")), speaker.get("id"))
-            saved_index = self.gfg_speaker_combo.findData(self.gfg_loopback_speaker_id)
-            if saved_index >= 0:
-                self.gfg_speaker_combo.setCurrentIndex(saved_index)
-            self.gfg_status_lbl.setText(f"Found {len(result or [])} Windows output device(s).")
-            return
-        if operation == "schedule":
-            self.gfg_course_input.clear(); self.gfg_title_input.clear(); self.gfg_start_input.setDateTime(QDateTime.currentDateTime().addSecs(3600))
-            self._refresh_gfg_schedules()
-        if operation in {"cancel", "set_wake_enabled"}:
-            self._refresh_gfg_schedules()
-        if operation == "set_wake_enabled":
-            self.gfg_wake_enabled = self.gfg_wake_chk.isChecked()
-            self.gfg_auto_join_chk.setEnabled(self.gfg_wake_enabled)
-            if not self.gfg_wake_enabled:
-                self.gfg_auto_join_chk.blockSignals(True)
-                self.gfg_auto_join_chk.setChecked(False)
-                self.gfg_auto_join_chk.blockSignals(False)
-                self.gfg_auto_join_enabled = False
-                self.gfg_audio_chk.blockSignals(True)
-                self.gfg_audio_chk.setChecked(False)
-                self.gfg_audio_chk.blockSignals(False)
-                self.gfg_audio_chk.setEnabled(False)
-                self.gfg_audio_enabled = False
-        elif operation == "set_auto_join_enabled":
-            self.gfg_auto_join_enabled = self.gfg_auto_join_chk.isChecked()
-            self.gfg_audio_chk.setEnabled(self.gfg_auto_join_enabled)
-            if not self.gfg_auto_join_enabled:
-                self.gfg_audio_chk.blockSignals(True)
-                self.gfg_audio_chk.setChecked(False)
-                self.gfg_audio_chk.blockSignals(False)
-                self.gfg_audio_enabled = False
-        elif operation == "set_audio_enabled":
-            self.gfg_audio_enabled = self.gfg_audio_chk.isChecked()
-            self.gfg_asr_engine_default = self.gfg_asr_engine.currentText()
-            self.gfg_asr_language_default = self.gfg_asr_language.currentText()
-            self.gfg_loopback_speaker_id = self.gfg_speaker_combo.currentData()
-        message = result.get("message", "") if isinstance(result, dict) else str(result)
-        state = result.get("state", "") if isinstance(result, dict) else ""
-        self.gfg_status_lbl.setText((f"{state}: " if state else "") + message)
-
-    def _on_gfg_worker_failed(self, request_id, message):
-        operation = self._gfg_pending.pop(str(request_id), "")
-        for button in (self.gfg_prepare_signin, self.gfg_verify_signin, self.gfg_prepare_class, self.gfg_close_browser, self.gfg_schedule_btn):
-            button.setEnabled(True)
-        self.gfg_status_lbl.setText(f"GFG {operation.replace('_', ' ')} failed: {message}")
-        if operation == "set_wake_enabled":
-            self.gfg_wake_chk.blockSignals(True); self.gfg_wake_chk.setChecked(not self.gfg_wake_chk.isChecked()); self.gfg_wake_chk.blockSignals(False)
-            self.gfg_auto_join_chk.setEnabled(self.gfg_wake_chk.isChecked())
-        elif operation == "set_auto_join_enabled":
-            self.gfg_auto_join_chk.blockSignals(True); self.gfg_auto_join_chk.setChecked(False); self.gfg_auto_join_chk.blockSignals(False)
-        elif operation == "set_audio_enabled":
-            self.gfg_audio_chk.blockSignals(True); self.gfg_audio_chk.setChecked(False); self.gfg_audio_chk.blockSignals(False)
-
-    def _schedule_gfg_from_ui(self):
-        course = self.gfg_course_input.text().strip()
-        title = self.gfg_title_input.text().strip()
-        if not course or not title:
-            QMessageBox.information(self, "GFG schedule details", "Enter the exact course and class title, then choose its date and time.")
-            return
-        start = self.gfg_start_input.dateTime().toPython().astimezone().isoformat(timespec="seconds")
-        self._submit_gfg("schedule", course=course, title=title, start_at=start)
-
-    def _selected_gfg_schedule_id(self):
-        row = self.gfg_schedule_list.currentItem()
-        if row is None:
-            return None
-        item = row.data(Qt.ItemDataRole.UserRole) or {}
-        return int(item.get("id", 0)) or None
-
-    def _cancel_gfg_from_ui(self):
-        schedule_id = self._selected_gfg_schedule_id()
-        if not schedule_id:
-            QMessageBox.information(self, "Select a class", "Choose a saved GFG class first.")
-            return
-        answer = QMessageBox.question(self, "Cancel GFG class", f"Cancel schedule #{schedule_id}?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-        if answer == QMessageBox.StandardButton.Yes:
-            self._submit_gfg("cancel", schedule_id=schedule_id)
-
-    def _delete_gfg_from_ui(self):
-        schedule_id = self._selected_gfg_schedule_id()
-        if not schedule_id:
-            QMessageBox.information(self, "Select a class", "Choose a saved GFG class first.")
-            return
-        answer = QMessageBox.question(
-            self, "Delete GFG class",
-            f"Remove schedule #{schedule_id} from active GFG schedules? VICE will cancel it and retain the audit record.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer == QMessageBox.StandardButton.Yes:
-            self._submit_gfg("cancel", schedule_id=schedule_id)
-
-    def _prepare_gfg_signin(self):
-        answer = QMessageBox.question(
-            self, "Prepare VICE-only GFG sign-in",
-            "Allow VICE to create its own persistent browser profile for GeeksforGeeks? You will sign in manually. VICE will not read or store your password.",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
-        if answer == QMessageBox.StandardButton.Yes:
-            self._submit_gfg("prepare_signin")
-
-    def _prepare_selected_gfg_class(self):
-        schedule_id = self._selected_gfg_schedule_id()
-        if not schedule_id:
-            QMessageBox.information(self, "Select a class", "Choose a saved GFG class first.")
-            return
-        self._submit_gfg("prepare_class", schedule_id=schedule_id)
-
-    def _set_gfg_wake_enabled(self, enabled):
-        if enabled:
-            answer = QMessageBox.question(self, "Enable Windows WakeToRun", "Register least-privilege per-user Windows wake tasks for saved future GFG classes? The laptop must support waking from sleep; it cannot power on from shutdown.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
-            if answer != QMessageBox.StandardButton.Yes:
-                self.gfg_wake_chk.blockSignals(True); self.gfg_wake_chk.setChecked(False); self.gfg_wake_chk.blockSignals(False)
-                return
-        self._submit_gfg("set_wake_enabled", enabled=bool(enabled))
-
-    def _set_gfg_auto_join_enabled(self, enabled):
-        if enabled:
-            answer = QMessageBox.question(
-                self, "Enable automatic GFG attendance",
-                "Confirm your course/platform permits automated attendance. VICE will open the exact saved class and use one scoped Join attempt only after verifying the class and privacy safeguards. Camera, microphone and screen capture remain blocked; VICE never answers polls or quizzes. Lecture audio remains separately disabled.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self.gfg_auto_join_chk.blockSignals(True); self.gfg_auto_join_chk.setChecked(False); self.gfg_auto_join_chk.blockSignals(False)
-                return
-        self._submit_gfg("set_auto_join_enabled", enabled=bool(enabled))
-
-    def _set_gfg_audio_enabled(self, enabled):
-        if enabled:
-            answer = QMessageBox.question(
-                self, "Enable GFG lecture audio notes",
-                "Confirm your course/provider permits capturing and processing lecture audio. VICE captures all audio from the selected Windows output device (not only the GFG tab), never uses the microphone, keeps bounded chunks in memory and does not retain a complete recording.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self.gfg_audio_chk.blockSignals(True); self.gfg_audio_chk.setChecked(False); self.gfg_audio_chk.blockSignals(False)
-                return
-        self._submit_gfg(
-            "set_audio_enabled", enabled=bool(enabled),
-            engine=self.gfg_asr_engine.currentText(),
-            language=self.gfg_asr_language.currentText(),
-            speaker_id=self.gfg_speaker_combo.currentData(),
-        )
-
     def _build_reminders_page(self):
         page = QWidget()
         lay = QVBoxLayout(page)
@@ -2929,7 +2487,7 @@ class ViceMainWindow(QMainWindow):
         self.profile_btn.setToolTip(f"{profile_name} · {profile_role}" if self.sidebar_collapsed else "")
         nav_icons = {
             "voice": "◉", "chats": "▤", "applications": "▦",
-            "connectors": "⌘", "skills": "✧", "gfg": "▣",
+            "connectors": "⌘", "skills": "✧",
             "reminders": "◷", "tools": "⚙",
         }
         for key, btn in self.nav_buttons.items():
@@ -2964,9 +2522,6 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.warning(self, "Workspace unavailable", f"The {key} workspace has not been registered.")
             return
         self.stack.setCurrentIndex(index)
-        if key == "gfg":
-            self._refresh_gfg_schedules()
-            self._refresh_gfg_exports()
         elif key == "tools":
             self._refresh_tools_data()
         for k, btn in self.nav_buttons.items():
@@ -3387,11 +2942,8 @@ class ViceMainWindow(QMainWindow):
             actions_paused=bool(self.broker.stopped),
             browser_status=self._runtime_worker_status("browser_worker"),
             document_status=self._runtime_worker_status("document_worker"),
-            gfg_status=self._runtime_worker_status("gfg_worker"),
             reminders_status=reminder_status,
             notifications_enabled=bool(getattr(self, "reminder_notifications_enabled", False)),
-            gfg_auto_join_enabled=bool(getattr(self, "gfg_auto_join_enabled", False)),
-            gfg_audio_enabled=bool(getattr(self, "gfg_audio_enabled", False)),
         )
 
     def _execute_voice_command(self, text: str):
@@ -4296,19 +3848,11 @@ class ViceMainWindow(QMainWindow):
                 worker.stop()
             except Exception:
                 pass
-        self.gfg_auto_join_enabled = False
-        self.gfg_audio_enabled = False
-        if hasattr(self, "gfg_auto_join_chk"):
-            self.gfg_auto_join_chk.setChecked(False)
-            self.gfg_auto_join_chk.setEnabled(bool(self.gfg_wake_enabled))
-        if hasattr(self, "gfg_audio_chk"):
-            self.gfg_audio_chk.setChecked(False)
-            self.gfg_audio_chk.setEnabled(False)
         if stop_message:
             self.statusBar().showMessage(str(stop_message), 15000)
         if getattr(self, "browser_worker", None) is not None:
             self.browser_worker.emergency_stop()
-        for worker_name in ("document_worker", "gfg_worker"):
+        for worker_name in ("document_worker",):
             worker = getattr(self, worker_name, None)
             if worker is not None:
                 try:
@@ -4679,10 +4223,9 @@ class ViceMainWindow(QMainWindow):
             ("wake_worker", "wake-word listener"),
             ("browser_worker", "browser automation"),
             ("document_worker", "document processing"),
-            ("gfg_worker", "GeeksforGeeks class worker"),
         ):
             worker = getattr(self, attr, None)
-            timeout = 10000 if attr == "gfg_worker" else 5000
+            timeout = 5000
             if not self._stop_and_wait_for_worker(worker, label, timeout):
                 event.ignore()
                 return

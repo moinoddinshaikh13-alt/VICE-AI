@@ -2,7 +2,7 @@
 
 No standalone Ollama client, JSON chat database, direct shell executor or
 independent microphone/TTS service is created here. Persistence, model routing,
-action policy, reminders, GFG scheduling and task history remain owned by VICE.
+action policy, reminders and task history remain owned by VICE.
 """
 from __future__ import annotations
 
@@ -25,8 +25,6 @@ from vice.automation import (
     add_recurring_reminder, list_recurring_reminders, cancel_recurring_reminder,
     pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder,
 )
-from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gfg_schedule
-from vice.gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
 from vice.conversation_context import build_conversation_context
 from vice.model_router import select_model_for_request, should_use_think
 from vice.action_feedback import build_action_failure
@@ -58,14 +56,6 @@ class LocalStore:
                 "profile": dict(cfg.get("vice_ui_profile", {}) or {}),
                 "personalization": dict(cfg.get("vice_ui_personalization", {}) or {}),
                 "games": list(cfg.get("vice_ui_games", []) or []),
-                "gfg_wake_to_run_enabled": bool(cfg.get("gfg_wake_to_run_enabled", False)),
-                "gfg_auto_join_enabled": bool(cfg.get("gfg_auto_join_enabled", False)),
-                "gfg_class_audio_permitted": bool(cfg.get("gfg_class_audio_permitted", False)),
-                "gfg_class_audio_opted_in": bool(cfg.get("gfg_class_audio_opted_in", False)),
-                "gfg_asr_engine": str(cfg.get("gfg_asr_engine", "auto")),
-                "gfg_asr_language": str(cfg.get("gfg_asr_language", "auto")),
-                "gfg_loopback_speaker_id": cfg.get("gfg_loopback_speaker_id"),
-                "gfg_notes": dict(cfg.get("vice_ui_gfg_notes", {}) or {}),
             }
         if path == CHATS_FILE:
             _ensure_db()
@@ -110,7 +100,6 @@ class LocalStore:
                 },
                 "vice_ui_profile": dict(data.get("profile") or {}),
                 "vice_ui_personalization": dict(data.get("personalization") or {}),
-                "vice_ui_gfg_notes": dict(data.get("gfg_notes") or {}),
             })
         elif path == GAMES_FILE:
             save_config_updates({"vice_ui_games": list(data or [])})
@@ -341,21 +330,6 @@ class WindowsActionBroker:
         self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
-        try:
-            # GFG attendance runs in a separate Windows scheduled process.
-            # Revoke its persisted consent so a scheduled runner cannot join
-            # after the desktop Emergency Stop has been activated.
-            save_config_updates({
-                "gfg_auto_join_enabled": False,
-                "gfg_class_audio_permitted": False,
-                "gfg_class_audio_opted_in": False,
-            })
-            return "Emergency Stop active. GFG unattended attendance and lecture-audio consent were disabled; re-enable them explicitly when ready."
-        except Exception as exc:
-            return (
-                "Emergency Stop active for foreground VICE actions, but the GFG "
-                f"scheduled-runner stop flag could not be persisted: {type(exc).__name__}."
-            )
 
     def resume(self):
         self._policy.resume()
@@ -363,10 +337,10 @@ class WindowsActionBroker:
             self._cancel_event = self._coordinator.snapshot().event
         else:
             self._cancel_event.clear()
-        return "VICE actions resumed. GFG unattended attendance and audio remain disabled until explicitly re-enabled."
+        return "VICE actions resumed."
 
     def shutdown(self):
-        """Stop foreground approvals on exit without revoking scheduled GFG consent."""
+        """Stop foreground approvals on exit."""
         self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
