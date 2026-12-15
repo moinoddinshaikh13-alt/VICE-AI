@@ -12,6 +12,11 @@ class LocalIntentTests(unittest.TestCase):
             "Tell me the time",
             "What is today's date?",
             "What day is it?",
+            "Abhi kitne baje hain?",
+            "Time kya hua hai?",
+            "Aaj ka date kya hai?",
+            "Aaj ki tareekh kya hai?",
+            "Aaj kaun sa din hai?",
         ):
             with self.subTest(question=question):
                 result = resolve_local_query(question)
@@ -21,6 +26,8 @@ class LocalIntentTests(unittest.TestCase):
     def test_does_not_route_unrelated_time_questions(self):
         self.assertIsNone(resolve_local_query("Explain time complexity"))
         self.assertIsNone(resolve_local_query("What is time dilation?"))
+        self.assertIsNone(resolve_local_query("Explain how time zones work"))
+        self.assertIsNone(resolve_local_query("What is time complexity?"))
 
     def test_routes_clear_system_status_question(self):
         with patch("vice.local_intents.system_report", return_value="SYSTEM") as report:
