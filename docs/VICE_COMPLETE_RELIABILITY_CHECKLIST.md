@@ -235,7 +235,7 @@ These are additional findings beyond the PDF. They are based on the current bran
 ### Reminders, system status and UI behavior
 
 - [~] **G19 — Supplied UI reminder page saves/lists/deletes but does not show a due-reminder polling/delivery loop.** The default UI now polls due one-time and recurring reminders with a foreground timer and sends Windows toast notifications. Restart, missed-delivery and sleep/resume reliability still need broader acceptance.
-- [~] **G20 — Recurring reminder lifecycle is now exposed in the supplied Reminders page.** The page now creates recurring reminders from an explicit first due time and interval, lists them separately from one-time reminders, and supports edit, pause, resume and cancel through the existing SQLite-backed service. The foreground reminder poll already claims and delivers recurring due items. New UI contract coverage is included in CI and the release ZIP. Remaining: latest Windows CI result, offscreen page interaction/visual acceptance, and restart/sleep-resume delivery acceptance.
+- [~] **G20 — Recurring reminder lifecycle is now exposed in the supplied Reminders page.** The page now creates recurring reminders from an explicit first due time and interval, lists them separately from one-time reminders, and supports edit, pause, resume and cancel through the existing SQLite-backed service. The foreground reminder poll already claims and delivers recurring due items. New UI contract coverage passed in Windows CI run #388 and is included in the release ZIP. Remaining: offscreen page interaction/visual acceptance, and restart/sleep-resume delivery acceptance.
 - [~] **G21 — System vitals sampling ran from a UI timer path.** Sampling now runs in a 2-second SystemVitalsWorker and publishes snapshots through a Qt signal. Worst-case provider latency, snapshot-age telemetry and broader device acceptance remain.
 - [~] **G22 — App inventory refresh ran synchronously from the UI callback.** Inventory now runs in FunctionWorker; UI results are signal-delivered and stale job results are ignored. Stage-level progress, cooperative cancellation and cache-age telemetry remain.
 - [~] **G23 — Model discovery was synchronous.** Discovery and switching now run in FunctionWorker; discovery uses a separate OllamaManager with a bounded 5-second request, model operations are serialized, and requests are preserved during switching. Cache-age and reconnect telemetry remain.
@@ -551,3 +551,12 @@ A problem is complete only when all applicable evidence exists:
 - Recurring reminder UI, backend adapters, release manifest, package assertions and Windows workflow test selection are committed on `vice-v1-latest-ui-upload`.
 - The most recent completed CI run before these reminder changes was [run #379](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49433708618), which passed compile/import, targeted contracts, full regression, packaging and upload at source commit `9139aa6113ea6f9daacbebf80188ad909dda8259`. It does **not** include the recurring reminder UI commits.
 - The recurring reminder changes require a fresh CI run on the current branch HEAD before G20 can be promoted beyond partial.
+
+
+### Recurring reminder UI — Windows CI #388
+
+- **Validated source commit:** `1861a0258f4131775eee40a9894a198390f5a9f3` (includes recurring reminder UI, backend adapters, package assertions and CI selection).
+- **CI:** [Run #388](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49434458332) — success. 360 targeted tests passed; full regression: 1,111 tests passed, 9 skipped. Compile/import, package and upload steps passed.
+- **Artifact:** `VICE-AI-v10-UI`, 977,020 bytes, SHA-256 `7f154b014fe64f58dd1e47431c48f501d7683acd469928fbdccbfba53e552113`, artifact ID `16831130172`, expires 29 December 2026.
+- **Scope:** recurring create/list/edit/pause/resume/cancel controls use the existing SQLite-backed recurring reminder service; no database schema changes.
+- **Still partial:** no real Windows toast delivery/restart/sleep-resume test or full offscreen UI interaction test has been run.
