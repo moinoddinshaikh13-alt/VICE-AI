@@ -58,5 +58,24 @@ class RuntimeCapabilityFactsTests(unittest.TestCase):
             )
 
 
+    def test_legacy_chat_gets_conservative_runtime_snapshot_when_ui_facts_missing(self):
+        from vice.runtime_context import build_fallback_chat_runtime_facts
+        facts = build_fallback_chat_runtime_facts(
+            {"model": "qwen3:4b", "search_roots": ["C:/Users/Test/Documents"]},
+            model="qwen3:4b",
+        )
+        self.assertIn("qwen3:4b", facts)
+        self.assertIn("C:/Users/Test/Documents", facts)
+        self.assertIn("Emergency Stop state were not supplied", facts)
+        self.assertIn("treat them as unknown", facts)
+        self.assertIn("must not be claimed as available", facts)
+
+    def test_fallback_runtime_snapshot_rejects_naive_test_clock(self):
+        from datetime import datetime
+        from vice.runtime_context import build_fallback_chat_runtime_facts
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            build_fallback_chat_runtime_facts({}, model="model", now=datetime(2026, 12, 15))
+
+
 if __name__ == "__main__":
     unittest.main()
