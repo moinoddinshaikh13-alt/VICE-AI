@@ -7,6 +7,7 @@ being sent to the language model as ordinary prose.
 from __future__ import annotations
 
 import re
+from urllib.parse import quote_plus
 
 
 _COMMANDS = {
@@ -20,6 +21,7 @@ _COMMANDS = {
     "read": ("/read <path>", "Read an allowed local document."),
     "summarize": ("/summarize <path>", "Summarize an allowed local document."),
     "readweb": ("/readweb <https-url>", "Read a supported public webpage."),
+    "web": ("/web <query>", "Open a Google search for the query in the approved browser."),
     "remind": ("/remind <time> to <task>", "Create a one-time reminder."),
     "reminders": ("/reminders", "List pending one-time and recurring reminders."),
     "cancelreminder": ("/cancelreminder <id>", "Cancel one pending reminder."),
@@ -205,6 +207,8 @@ def parse_slash_command(request: str):
         natural = f"summarize {argument}"
     elif name == "readweb":
         natural = f"read public webpage {argument}"
+    elif name == "web":
+        natural = f"open https://www.google.com/search?q={quote_plus(argument)}"
     elif name == "remind":
         natural = f"remind me {argument}"
     elif name == "remember":
