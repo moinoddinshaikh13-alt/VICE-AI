@@ -843,7 +843,7 @@ class WindowsActionBroker:
             # "create a poem" and "make me laugh" remain normal conversation.
             try:
                 resolved_request, reference_resolved = resolve_action_reference(request, history)
-                if re.search(r"\\b(?:close|quit|minimi[sz]e|maximi[sz]e|restore|focus|activate)\\s+(?:it|that|this)\\b", request, re.I) and not reference_resolved:
+                if re.search(r"\b(?:close|quit|minimi[sz]e|maximi[sz]e|restore|focus|activate)\s+(?:it|that|this)\b", request, re.I) and not reference_resolved:
                     return (
                         "Which application or window do you mean? I couldn't identify a recent, unambiguous target.",
                         "Window target needs clarification",
