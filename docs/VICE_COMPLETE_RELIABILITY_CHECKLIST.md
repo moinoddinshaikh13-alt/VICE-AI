@@ -148,7 +148,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### D. Capability truthfulness and prompts
 
-- [ ] **P21 — The model is not given current VICE capabilities in every chat path.** Fix: inject a compact, factual runtime capability snapshot and relevant live state into every normal chat call; do not infer readiness from source code alone.
+- [x] **P21 — The model is not given current VICE capabilities in every chat path.** Fix: inject a compact, factual runtime capability snapshot and relevant live state into every normal chat call; do not infer readiness from source code alone.
 - [ ] **P22 — Prompt wording can cause false refusals.** Fix: distinguish “VICE has this capability” from “this particular request is currently unavailable/blocked”; never claim a capability is absent when runtime facts say otherwise.
 - [ ] **P23 — Capability questions depend on a narrow phrase list.** Fix: recognize paraphrases and English/Hinglish questions and answer from the same runtime capability registry used by routing.
 - [ ] **P24 — Old saved prompts override new defaults.** Fix: add a prompt schema/version and explicit migration. Keep user custom instructions separate; do not silently overwrite user-authored preferences.
@@ -593,3 +593,20 @@ A problem is complete only when all applicable evidence exists:
 - **P17:** window actions remain confirmation-required and target the exact visible window title.
 - **P19:** one combined approval for eligible low-impact plans; per-step approvals remain for mutating, desktop-input, external and unknown operations.
 - **Device boundary:** local Ollama behavior and real Windows window focus still require target-machine acceptance.
+
+
+### Runtime prompt and capability routing — CI #440
+
+- **Validated source commit:** `7bca83b8b90a1d4b6d288ed08ea92c5a5e2af601`.
+- **CI:** [VICE v10 UI validation #440](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49479446991) passed Windows Python 3.12 compile/import, supplied UI/backend contracts, full repository regression, source ZIP packaging and artifact upload.
+- **P14:** ordered local multi-app resolution; ambiguous or unknown app targets fail closed.
+- **P20:** Chat, Voice and Applications share the same confirmation helper, PolicyBroker and Emergency Stop coordinator.
+- **P21:** legacy chat entry points receive a conservative runtime snapshot; unknown device/worker state is explicitly marked unknown.
+- **Target-device boundary:** real Windows multi-app launches and Applications-page approval interactions still need manual acceptance.
+
+### Prompt reliability and capability questions — validation pending
+
+- **P22:** mandatory runtime-aware response policy is layered after saved prompts so stale prompt text cannot cause false capability refusals or unsupported success claims.
+- **P23:** expanded deterministic capability-question matching for common English paraphrases and Hinglish; shared request routing answers from runtime facts before Emergency Stop blocks action requests.
+- **P24:** additive prompt-schema version migration preserves the exact saved custom prompt, personalization and unknown extension keys; future schema versions are rejected without downgrade.
+- **Validation status:** focused regression tests and Windows CI are pending. Do not mark P22–P24 complete until the current branch run passes.
