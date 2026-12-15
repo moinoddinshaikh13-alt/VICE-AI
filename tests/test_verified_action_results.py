@@ -40,6 +40,23 @@ class VerifiedActionResultTests(unittest.TestCase):
 
         self.assertIn("completed and found no matching items", result)
 
+    def test_empty_non_search_collection_is_not_reported_as_completed(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock()
+        broker._policy.emergency_stopped = False
+        broker._policy._pending = {
+            "action-open": SimpleNamespace(action_id="action-open", fingerprint="fingerprint")
+        }
+        broker._policy.approve.return_value = object()
+        broker._task_step_kinds = {"action-open": "open_app"}
+        broker._cancel_event = threading.Event()
+
+        with patch("vice.supplied_ui.vice_backend.execute_approved", return_value=[]):
+            with self.assertRaisesRegex(RuntimeError, "cannot confirm completion"):
+                broker.execute_task_proposal("action-open")
+
+        self.assertNotIn("action-open", broker._task_step_kinds)
+
     def test_executor_exception_is_propagated_for_failure_reporting(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock()
