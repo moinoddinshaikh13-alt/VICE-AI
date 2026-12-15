@@ -939,7 +939,7 @@ class WindowsActionBroker:
                         "pending_question": {"request": request[:300], "kind": "action_reference"}
                     })
                     return (
-                        "Which application, window or file do you mean? I couldn't identify a recent, unambiguous target.",
+                        "Which application or window (or file) do you mean? I couldn't identify a recent, unambiguous target.",
                         "Action target needs clarification",
                     )
                 if reference_resolved:
