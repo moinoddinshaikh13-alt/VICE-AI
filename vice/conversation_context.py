@@ -175,7 +175,8 @@ def build_conversation_context(
     load_summary=None,
     save_summary=None,
     delete_summary=None,
-):
+    enabled=True,
+)
     """Build context with optional cached local summaries of older transcript messages.
 
     Summaries may be loaded from and saved to the local database through optional
@@ -184,6 +185,8 @@ def build_conversation_context(
     remain verbatim until enough accumulate for an incremental local summary.
     """
     items = [dict(item) for item in (messages or []) if isinstance(item, dict)]
+    if not enabled:
+        return trim_conversation_history(items, max_chars=max_chars, max_messages=max_messages)
     count = _bounded_int(max_messages, 24, 2, 80)
     threshold = _bounded_int(summary_threshold, 12, 1, 100)
     refresh_threshold = _bounded_int(summary_refresh_messages, 8, 1, 100)
