@@ -4290,21 +4290,21 @@ class ViceMainWindow(QMainWindow):
 
     def _launch_selected_app(self):
         item = self.apps_list.currentItem()
-        if item:
-            app_id = item.data(Qt.ItemDataRole.UserRole)
-            answer = QMessageBox.question(
-                self, "Approve application launch",
-                f"Allow VICE to launch {item.text()}? This is a one-use approval.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
+        if not item:
+            return
+        chat_obj = next(
+            (entry for entry in self.chats if entry.get("id") == self.active_chat_id),
+            None,
+        )
+        if chat_obj is None:
+            QMessageBox.information(
+                self, "Application launch unavailable",
+                "Open or create a conversation before launching an application.",
             )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-            ok, msg = self.broker.launch_app(app_id, approved=True)
-            if not ok:
-                QMessageBox.warning(self, "Application Launch", msg)
-            else:
-                self.voice_status_lbl.setText(msg)
+            return
+        # Chat, Voice and the Applications page deliberately share this exact
+        # confirmation/result path and the same WindowsActionBroker instance.
+        self._confirm_app_launch(item.text(), chat_obj, "apps")
 
     def _add_reminder_text(self, title: str, due_at: str = ""):
         if not due_at:
