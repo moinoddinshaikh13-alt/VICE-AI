@@ -26,6 +26,8 @@ _COMMANDS = {
     "volume": ("/volume <0-100>", "Set Windows master volume after approval."),
     "brightness": ("/brightness <0-100>", "Set display brightness after approval."),
     "windows": ("/windows", "List visible windows."),
+    "window": ("/window", "List visible windows (alias for /windows)."),
+    "wifi": ("/wifi", "Show Wi-Fi/network connection status."),
     "battery": ("/battery", "Show battery status."),
     "storage": ("/storage", "Show storage status."),
     "network": ("/network", "Show network status."),
@@ -163,12 +165,14 @@ def parse_slash_command(request: str):
         return {"kind": "reply", "reply": "\n".join(lines), "note": "Command help"}
     if name == "tile":
         return {"kind": "reply", "reply": "Window tiling is not available in the supplied interface yet.", "note": "Command unavailable"}
-    if name in {"apps", "windows", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time", "repeatreminders", "memories"}:
+    if name in {"apps", "windows", "window", "wifi", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time", "repeatreminders", "memories"}:
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = {
             "apps": "list installed applications",
             "windows": "list open windows",
+            "window": "list open windows",
+            "wifi": "show network status",
             "battery": "what is my battery status",
             "storage": "show storage status",
             "network": "show network status",
