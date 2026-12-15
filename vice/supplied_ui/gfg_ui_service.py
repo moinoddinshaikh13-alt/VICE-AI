@@ -96,7 +96,10 @@ class GFGService:
             "chromium-fallback": "Playwright Chromium fallback (VICE profile)",
             "chromium": "Playwright Chromium (VICE profile)",
         }.get(browser_engine, browser_engine)
-        if page.get("state") == "AUTHENTICATION_REQUIRED":
+        if page.get("state") != "DASHBOARD_OR_COURSES":
+            # The current public homepage often renders without a login link.
+            # Explicitly open GFG's first-party auth page rather than leaving
+            # the user on an apparently idle homepage.
             login = self.companion.enable_manual_login()
             return {
                 "state": "AUTHENTICATION_REQUIRED",
