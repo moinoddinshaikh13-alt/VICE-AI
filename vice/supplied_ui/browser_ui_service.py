@@ -231,7 +231,10 @@ class BrowserTaskWorker(QThread):
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported browser operation.")
+                    operation_snapshot = self._coordinator.snapshot()
                     result = method(**kwargs)
+                    if operation not in {"emergency_stop", "resume"} and self._coordinator.is_cancelled(operation_snapshot):
+                        raise PermissionError("Browser result suppressed by VICE Emergency Stop.")
                     if operation == "resume":
                         self._emergency_stop_requested.clear()
                     self.completed.emit(request_id, result)
