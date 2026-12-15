@@ -1186,9 +1186,23 @@ class WindowsActionBroker:
     def launch_game(self, game_id, *, approved=False):
         if self.stopped or self._cancel_event.is_set():
             return False, "Emergency Stop is active. Resume VICE before launching a game."
-        game = next((g for g in self.discover_games() if str(g.get("id")) == str(game_id)), None)
+        games = self.discover_games()
+        requested = str(game_id or "").strip().casefold()
+        aliases = {"fc": "ea sports fc 26", "fc26": "ea sports fc 26"}
+        requested = aliases.get(requested, requested)
+        game = next((
+            g for g in games
+            if requested in {
+                str(g.get("id") or "").casefold(),
+                str(g.get("name") or "").casefold(),
+            }
+        ), None)
         if not game:
-            return False, "Game not found in the saved VICE game library."
+            from difflib import get_close_matches
+            names = [str(g.get("name") or g.get("id") or "") for g in games]
+            matches = get_close_matches(str(game_id or ""), names, n=3, cutoff=0.5)
+            suggestion = f" Close matches: {', '.join(matches)}." if matches else ""
+            return False, "Game not found in the VICE game library." + suggestion
         if not approved:
             return False, "Game launch requires explicit confirmation."
         if self.stopped:
