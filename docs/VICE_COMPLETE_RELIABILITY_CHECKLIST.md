@@ -169,8 +169,8 @@ The following preserves the 58 problems and their intended fixes from the suppli
 
 ### F. App/window management and follow-ups
 
-- [ ] **P36 — No polite close-app operation in the shared action path.** Fix: add close via the target window's normal close request (WM_CLOSE/UI Automation Window pattern); never use taskkill/force-kill. Verify the window disappears; report honestly if a save dialog keeps it open.
-- [ ] **P37 — Minimize/maximize/restore/activate are not available through natural language in the main UI.** Fix: route to existing Windows window-control adapters with English/Hinglish aliases.
+- [x] **P36 — Polite close-app operation added to the shared approved action path.** Uses WM_CLOSE on Windows and the platform window close adapter elsewhere; verifies the target window disappears and reports when a save prompt keeps it open. No force-kill or taskkill path added.
+- [~] **P37 — Natural-language window controls.** Existing minimize/maximize/restore/activate routing is retained; close is now included in the same planner and approved execution path. English/Hinglish aliases and live UI acceptance still require dedicated tests.
 - [ ] **P38 — Window matching requires exact titles.** Fix: resolve by app identity/process metadata and window title; list multiple matches and ask the user to choose. Revalidate HWND/PID/title immediately before action; never rely on stale handles.
 - [ ] **P39 — “it/that/this/again/wo” has no shared action memory.** Fix: create a bounded session state for last app/window, file, search results, task and pending clarification; resolve references deterministically and ask when no safe referent exists.
 - [ ] **P40 — Launches are not consistently tracked by resulting windows.** Fix: after launch, poll a bounded interval for new windows and record stable metadata (HWND while live, PID, executable, title, start time); packaged apps and Explorer handoffs must not depend only on a short-lived PID.
