@@ -17,6 +17,7 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         self.assertIn('self._request_microphone_handoff("voice")', window)
         self.assertIn('self._request_microphone_handoff("chat")', window)
         self.assertIn('self._request_microphone_handoff("wake")', window)
+        self.assertIn("self._cancel_microphone_handoff()", window)
         self.assertIn("threading.Lock()", coordinator)
         self.assertIn("cancel_event", coordinator)
         self.assertIn("release_microphone_capture", voice)
