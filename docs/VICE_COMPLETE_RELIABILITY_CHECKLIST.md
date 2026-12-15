@@ -638,4 +638,4 @@ A problem is complete only when all applicable evidence exists:
 
 
 - **Latest P28–P30 source/test commits:** `b8f56765` (weather intent boundaries), `8f10567c` (volume/brightness bounds), `42da62e9` (range tests), `6fada09b` (package test requirements).
-- **Release packaging:** `package_release.py` now requires `vice/action_feedback.py` and the new P25–P30 regression tests. `VICE_RELEASE_MANIFEST.json` has been refreshed with the changed source/test SHA-256 values and file count **369**; package creation still regenerates and verifies the embedded manifest from actual packaged bytes.
+- **Release packaging:** `package_release.py` now requires `vice/action_feedback.py` and the new P25–P30 regression tests. `VICE_RELEASE_MANIFEST.json` has been refreshed with the changed source/test SHA-256 values and file count **370**; package creation still regenerates and verifies the embedded manifest from actual packaged bytes.
