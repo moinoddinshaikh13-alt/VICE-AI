@@ -224,6 +224,38 @@ def is_simple_app_launch_request(request: str) -> bool:
     return _explicit_app_target(request) is not None
 
 
+
+def resolve_compound_app_launch(request: str, available_app_names):
+    """Resolve a simple ordered conjunction of explicit app launches locally.
+
+    Returns (False, None) when the request is not a compound app launch;
+    (True, tuple(names)) when every clause resolves uniquely; and
+    (True, None) when it is compound but at least one target is ambiguous.
+    """
+    text = normalize_action_verb(request)
+    clauses = re.split(r"\\s+(?:and\\s+then|and)\\s+", text, flags=re.I)
+    if len(clauses) < 2:
+        return False, None
+    if len(clauses) > 5:
+        return True, None
+    first = clauses[0].strip()
+    verb_match = re.match(r"^(open|launch|start)\\b", first, flags=re.I)
+    if not verb_match:
+        return False, None
+    verb = verb_match.group(1).lower()
+    resolved = []
+    for clause in clauses:
+        candidate = clause.strip()
+        if not re.match(r"^(?:open|launch|start)\\b", candidate, flags=re.I):
+            candidate = f"{verb} {candidate}"
+        if not is_simple_app_launch_request(candidate):
+            return False, None
+        name = resolve_explicit_app_launch(candidate, available_app_names)
+        if not name:
+            return True, None
+        resolved.append(name)
+    return True, tuple(resolved)
+
 def _compact_target(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
 
