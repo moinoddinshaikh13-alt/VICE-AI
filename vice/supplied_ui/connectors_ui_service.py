@@ -94,6 +94,10 @@ class ConnectorTaskWorker(QThread):
                         )
                     if self._cancel_current.is_set() and operation in {"gmail_summarize_unread", "drive_analyze"}:
                         raise InterruptedError("Connector document analysis was cancelled by VICE.")
+                    if self._emergency_stop_requested.is_set():
+                        if operation == "begin_auth":
+                            self._service.cancel_auth(kwargs.get("provider", ""))
+                        raise PermissionError("Connector result suppressed by VICE Emergency Stop.")
                     self.completed.emit(request_id, result)
                 except Exception as exc:
                     self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
