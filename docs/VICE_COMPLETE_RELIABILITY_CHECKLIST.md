@@ -772,6 +772,7 @@ A problem is complete only when all applicable evidence exists:
 - P39: “open it again” resolves only from a recent explicit app-launch utterance; generic unresolved targets such as “the editor” are not inferred. The shared UI asks for clarification if no safe referent exists. File/search references and durable conversation state remain open.
 - P40: launch postconditions receive executable path and spawned PID, distinguish new windows from verified existing-window handoffs, and do not treat generic Explorer hosting as packaged-app proof. Existing-window handoff is only reported after the bounded new-window wait; a failed baseline snapshot is never treated as an empty desktop.
 - CI #563: compile/import passed; targeted contracts ran 429 tests and exposed a test-only audit DB isolation error plus an unsafe generic-reference expectation. Both are corrected in this follow-up. Full regression and release packaging are pending; real Windows 11 GUI acceptance remains required.
+- CI #564: compile/import passed; the 431-test targeted suite isolated one stale assertion that expected unresolved `open it` to reach the planner. The behavior now correctly asks for clarification; the context-budget test was changed to use an explicit file-search command so it still tests planner context without contradicting P39.
 
 
 - Continued from successful CI #561 on `vice-v1-latest-ui-upload`; `main` remains untouched.

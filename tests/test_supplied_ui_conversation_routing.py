@@ -243,10 +243,10 @@ class SharedConversationRoutingTests(unittest.TestCase):
              patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
             broker.process_request(
-                "open it", ollama, history, conversation_id="42", mode="auto"
+                "find my resume PDF", ollama, history, conversation_id="42", mode="auto"
             )
         planner.interpret.assert_called_once_with(
-            "open it", context=history, pending_actions=True
+            "find my resume PDF", context=history, pending_actions=True
         )
 
 
