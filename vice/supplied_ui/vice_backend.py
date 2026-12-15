@@ -530,9 +530,11 @@ class WindowsActionBroker:
         self.reject_task_plan(action_ids)
         return len(action_ids)
 
-    def execute_task_proposal(self, action_id, ollama=None):
+    def execute_task_proposal(self, action_id, ollama=None, cancel_event=None):
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("The approved task was cancelled before execution.")
         proposal = self._policy._pending.get(str(action_id))
         if proposal is None:
             self._task_step_kinds.pop(str(action_id), None)
@@ -542,7 +544,14 @@ class WindowsActionBroker:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the approved action began.")
-            result = execute_approved(approved, cancel_event=self._cancel_event)
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("The approved task was cancelled before the action began.")
+            class _CombinedCancelEvent:
+                def is_set(inner_self):
+                    return bool(self._cancel_event.is_set() or (
+                        cancel_event is not None and cancel_event.is_set()
+                    ))
+            result = execute_approved(approved, cancel_event=_CombinedCancelEvent())
         finally:
             self._task_step_kinds.pop(str(action_id), None)
         if operation == "summarize_file" and ollama is not None:
@@ -586,7 +595,7 @@ class WindowsActionBroker:
             )
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
-    def execute_task_plan(self, action_ids, ollama=None):
+    def execute_task_plan(self, action_ids, ollama=None, cancel_event=None):
         """Execute approved proposals in order; stop and reject remaining steps on failure."""
         ids = [str(item) for item in (action_ids or [])]
         results = []
@@ -595,8 +604,14 @@ class WindowsActionBroker:
                 self.reject_task_plan(ids[index:])
                 results.append("Emergency Stop activated. Remaining steps were not executed.")
                 break
+            if cancel_event is not None and cancel_event.is_set():
+                self.reject_task_plan(ids[index:])
+                results.append("Task cancellation received. Remaining steps were rejected and not executed.")
+                break
             try:
-                value = self.execute_task_proposal(action_id, ollama=ollama)
+                value = self.execute_task_proposal(
+                    action_id, ollama=ollama, cancel_event=cancel_event
+                )
                 results.append(f"Step {index + 1}: {value}")
             except Exception as exc:
                 self.reject_task_plan(ids[index + 1:])
