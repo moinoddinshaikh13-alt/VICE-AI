@@ -456,6 +456,25 @@ class GFGNativeChromeLaunchTests(unittest.TestCase):
             "server": "http://127.0.0.1:43125", "bypass": "",
         })
 
+
+    def test_native_chrome_non_installation_error_does_not_silently_fallback(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = True
+        chromium = Mock()
+        chromium.launch_persistent_context.side_effect = RuntimeError("Proxy configuration rejected")
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type:
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43127"
+            with self.assertRaisesRegex(RuntimeError, "Proxy configuration rejected"):
+                browser._ensure_browser()
+
+        self.assertEqual(chromium.launch_persistent_context.call_count, 1)
+        self.assertEqual(chromium.launch_persistent_context.call_args.kwargs["channel"], "chrome")
+        self.assertIsNone(browser._context)
+        self.assertIsNone(browser._network_proxy)
+
     def test_non_gfg_persistent_profile_reports_chromium_engine(self):
         browser = BrowserAutomation()
         browser._persistent = True
