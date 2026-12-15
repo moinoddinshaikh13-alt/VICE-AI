@@ -274,6 +274,22 @@ class PolicyBroker:
             raise ValueError("Only regular files can be moved to the Recycle Bin in this release.")
         return self._create("recycle_file", str(target), [str(target)])
 
+    def propose_screenshot(self, path_text, roots):
+        target = _resolve_allowed(path_text, roots, must_exist=False)
+        if target.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
+            raise ValueError("Screenshot filename must end in .png, .jpg or .jpeg.")
+        if target.exists() or not target.parent.is_dir():
+            raise ValueError("Screenshot destination must be a new file in an existing approved folder.")
+        return self._create("capture_screenshot", str(target), [str(target)])
+
+    def propose_ocr_image(self, path_text, roots):
+        target = _resolve_allowed(path_text, roots, must_exist=True)
+        if not target.is_file() or target.suffix.lower() not in {".png", ".jpg", ".jpeg", ".bmp", ".tif", ".tiff"}:
+            raise ValueError("OCR requires an existing supported image file.")
+        if target.stat().st_size > 20 * 1024 * 1024:
+            raise ValueError("Image exceeds the 20 MB OCR limit.")
+        return self._create("ocr_image", str(target), [str(target)])
+
     def propose_desktop_type(self, text):
         value = str(text)
         if not value or len(value) > 500:
