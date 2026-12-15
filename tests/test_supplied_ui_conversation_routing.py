@@ -185,6 +185,40 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("submit lab", reply)
         self.assertEqual(len(history), 1)
 
+    def test_natural_reminder_list_returns_pending_and_recurring_items(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.natural_reminders.parse_reminder_management_request", return_value={"kind": "list"}), \
+             patch("vice.supplied_ui.vice_backend.list_reminders", return_value=[
+                 {"id": 2, "content": "study", "due_at": "2026-12-15T18:00:00+00:00", "status": "pending"},
+                 {"id": 3, "content": "old", "due_at": "2026-12-14T18:00:00+00:00", "status": "cancelled"},
+             ]), \
+             patch("vice.supplied_ui.vice_backend.list_recurring_reminders", return_value=[
+                 {"id": 7, "content": "exercise", "next_due_at": "2026-12-16T06:00:00+00:00", "status": "active", "paused": False},
+             ]):
+            reply, note = broker.process_request(
+                "what are my reminders", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertIn("#2: study", reply)
+        self.assertIn("Recurring #7: exercise", reply)
+        self.assertNotIn("#3: old", reply)
+        self.assertEqual(note, "Reminder list")
+
+    def test_natural_reminder_cancel_only_cancels_the_named_pending_id(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.natural_reminders.parse_reminder_management_request", return_value={
+            "kind": "cancel", "recurring": False, "reminder_id": 2,
+        }), patch("vice.supplied_ui.vice_backend.cancel_reminder", return_value=True) as cancel:
+            reply, note = broker.process_request(
+                "cancel reminder 2", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        cancel.assert_called_once_with(2)
+        self.assertEqual(reply, "Reminder #2 cancelled.")
+        self.assertEqual(note, "Reminder cancelled")
+
     def test_creative_request_that_starts_with_action_verb_remains_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
