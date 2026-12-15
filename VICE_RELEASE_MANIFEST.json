@@ -309,7 +309,7 @@
     "vice/key_store.py": "ee59e802acac70eeaeaee37b627a419784f4ec2160ab3d7ad4dcc21a6cf1f599",
     "vice/local_intents.py": "78053cd6d09ef04129b07b75c8e6613fca78e1ee55f1f9c766e77f147f01be99",
     "vice/local_vision.py": "ef30b0228d175521c75175bbefc9e3cb23924e04d435e805a2057d7f49988df9",
-    "vice/memory.py": "15284ed045b8c4fa76d5778af71c9f766dffceef77d1bf491731b7ab2613681c",
+    "vice/memory.py": "3927118095433edf3d8bd62955e5ede11e9eea7258dfed033bf8f4fcd9c659de",
     "vice/model_router.py": "20cf95f3ae9f96df715a8b56da9a67914aedd6d3cbca3576af69ec8857009e81",
     "vice/natural_reminders.py": "eea4d34f13fe1ddae7a07d163bd2bddba9055e0d49f7d048a9af0755b0484541",
     "vice/neural_orb_widget.py": "595f1448ad245bf36b5996c0039ab4e02001ffc74d3a21bb54f3c145d051f645",
