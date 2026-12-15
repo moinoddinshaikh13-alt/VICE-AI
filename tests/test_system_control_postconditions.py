@@ -3,7 +3,7 @@ import types
 import unittest
 from unittest.mock import patch
 
-from vice.system_controls import window_action, set_brightness
+from vice.system_controls import window_action, set_brightness, set_master_volume
 
 
 class FakeWindow:
@@ -64,6 +64,46 @@ class SystemControlPostconditionTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "not uniquely available"):
             window_action("minimize", "Test Window", verification_timeout=0)
         self.assertFalse(self.window.isMinimized)
+
+    def test_volume_is_reported_only_when_requested_level_reads_back(self):
+        endpoint = types.SimpleNamespace(
+            SetMasterVolumeLevelScalar=lambda value, _context: None,
+            GetMasterVolumeLevelScalar=lambda: 0.50,
+        )
+        audio_utilities = types.SimpleNamespace(
+            GetSpeakers=lambda: types.SimpleNamespace(EndpointVolume=endpoint)
+        )
+        pycaw = types.ModuleType("pycaw")
+        pycaw_submodule = types.ModuleType("pycaw.pycaw")
+        pycaw_submodule.AudioUtilities = audio_utilities
+        with patch.dict(sys.modules, {"pycaw": pycaw, "pycaw.pycaw": pycaw_submodule}):
+            result = set_master_volume(50)
+        self.assertIn("set to 50%", result)
+        self.assertIn("read back", result)
+
+    def test_volume_mismatch_is_not_reported_as_success(self):
+        endpoint = types.SimpleNamespace(
+            SetMasterVolumeLevelScalar=lambda value, _context: None,
+            GetMasterVolumeLevelScalar=lambda: 0.20,
+        )
+        audio_utilities = types.SimpleNamespace(
+            GetSpeakers=lambda: types.SimpleNamespace(EndpointVolume=endpoint)
+        )
+        pycaw = types.ModuleType("pycaw")
+        pycaw_submodule = types.ModuleType("pycaw.pycaw")
+        pycaw_submodule.AudioUtilities = audio_utilities
+        with patch.dict(sys.modules, {"pycaw": pycaw, "pycaw.pycaw": pycaw_submodule}):
+            with self.assertRaisesRegex(RuntimeError, "not the requested 50%"):
+                set_master_volume(50)
+
+    def test_brightness_mismatch_is_not_reported_as_success(self):
+        fake_sbc = types.SimpleNamespace(
+            set_brightness=lambda value, display=0: None,
+            get_brightness=lambda display=0: [25],
+        )
+        with patch.dict(sys.modules, {"screen_brightness_control": fake_sbc}):
+            with self.assertRaisesRegex(RuntimeError, "not the requested 50%"):
+                set_brightness(50)
 
     def test_brightness_without_readback_is_not_reported_as_success(self):
         fake_sbc = types.SimpleNamespace(
