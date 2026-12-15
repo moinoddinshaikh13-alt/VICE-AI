@@ -48,6 +48,7 @@ PROVIDER_SCOPES = {
         "openid",
         "email",
         "https://www.googleapis.com/auth/calendar.events",
+        "https://www.googleapis.com/auth/calendar.events.freebusy",
     ),
     "drive": (
         "openid",
