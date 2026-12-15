@@ -147,6 +147,25 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("not a guaranteed audible system alarm", reply)
         self.assertEqual(note, "Timer saved")
 
+    def test_alarm_command_is_saved_with_next_occurrence_and_notification_limits(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        due = {"due_at": "2026-12-16T01:30:00+00:00", "local_display": "7:00 AM"}
+        with patch("vice.natural_reminders.is_timer_alarm_request", return_value=True), \
+             patch("vice.natural_reminders.parse_timer_alarm", return_value={
+                 "kind": "alarm", "schedule": "tomorrow at 7am", "content": "Alarm: wake up"
+             }), \
+             patch("vice.schedule_parser.parse_schedule", return_value=due), \
+             patch("vice.supplied_ui.vice_backend.create_reminder", return_value=9) as save:
+            reply, note = broker.process_request(
+                "set an alarm for 7am", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        save.assert_called_once_with("Alarm: wake up", due["due_at"])
+        self.assertIn("Alarm saved for", reply)
+        self.assertIn("not a guaranteed audible system alarm", reply)
+        self.assertEqual(note, "Alarm saved")
+
     def test_reminder_creation_is_database_work_not_a_widget_callback(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
