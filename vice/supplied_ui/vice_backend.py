@@ -800,6 +800,8 @@ class WindowsActionBroker:
         return True
 
     def launch_game(self, game_id, *, approved=False):
+        if self.stopped or self._cancel_event.is_set():
+            return False, "Emergency Stop is active. Resume VICE before launching a game."
         game = next((g for g in self.discover_games() if str(g.get("id")) == str(game_id)), None)
         if not game:
             return False, "Game not found in the saved VICE game library."
@@ -813,7 +815,9 @@ class WindowsActionBroker:
                 return False, "The saved game has no launch target."
             proposal = self._policy.propose_open(str(game.get("name", "Game")), [command])
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            return True, str(execute_approved(consumed))
+            if self.stopped or self._cancel_event.is_set():
+                raise PermissionError("Emergency Stop was activated before the game launch began.")
+            return True, str(execute_approved(consumed, cancel_event=self._cancel_event))
         except Exception as exc:
             return False, f"VICE blocked the game launch: {type(exc).__name__}: {exc}"
 
