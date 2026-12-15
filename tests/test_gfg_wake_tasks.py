@@ -43,6 +43,7 @@ class GFGWakeTaskTests(unittest.TestCase):
         with patch("vice.gfg_wake_tasks._windows_only"), \
              patch("vice.gfg_wake_tasks.build_gfg_wake_task_xml", return_value="<Task />"), \
              patch("vice.gfg_wake_tasks.subprocess.run", return_value=SimpleNamespace(returncode=0)), \
+             patch("vice.gfg_wake_tasks._schtasks", return_value="schtasks.exe"), \
              patch("vice.gfg_wake_tasks.gfg_wake_task_status", return_value={"registered": False}):
             with self.assertRaisesRegex(RuntimeError, "could not verify"):
                 register_gfg_wake_task(7, "2099-01-01T10:00:00+00:00")
@@ -53,6 +54,7 @@ class GFGWakeTaskTests(unittest.TestCase):
         with patch("vice.gfg_wake_tasks._windows_only"), \
              patch("vice.gfg_wake_tasks.build_gfg_wake_task_xml", return_value="<Task />"), \
              patch("vice.gfg_wake_tasks.subprocess.run", return_value=SimpleNamespace(returncode=0)), \
+             patch("vice.gfg_wake_tasks._schtasks", return_value="schtasks.exe"), \
              patch("vice.gfg_wake_tasks.gfg_wake_task_status", return_value={"registered": True}) as status:
             result = register_gfg_wake_task(7, "2099-01-01T10:00:00+00:00")
         status.assert_called_once_with(7)

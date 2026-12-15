@@ -35,6 +35,7 @@ class BrowserAutomation:
         self._browser = None
         self._context = None
         self._page = None
+        self._browser_engine = None
         self._persistent = False
         self._profile_path = self._default_profile_path()
         self._settings_path = self._profile_path.parent / "browser_settings.json"
@@ -214,21 +215,55 @@ class BrowserAutomation:
         try:
             if self._persistent:
                 self._profile_path.mkdir(parents=True, exist_ok=True)
-                self._context = chromium.launch_persistent_context(
-                    str(self._profile_path),
-                    headless=False,
-                    accept_downloads=False,
-                    ignore_https_errors=False,
-                    service_workers="block",
-                    viewport={"width": 1280, "height": 850},
-                    proxy=proxy,
-                    args=browser_args,
-                )
+                # GFG uses the user's installed Google Chrome binary, but
+                # always with VICE's own profile and the same pinned proxy,
+                # route guard, permission denial and media-capture protections.
+                # Never attach to an already-running personal Chrome process.
+                launch_options = {}
+                if self._gfg_mode:
+                    launch_options["channel"] = "chrome"
+                launch_settings = {
+                    "headless": False,
+                    "accept_downloads": False,
+                    "ignore_https_errors": False,
+                    "service_workers": "block",
+                    "viewport": {"width": 1280, "height": 850},
+                    "proxy": proxy,
+                    "args": browser_args,
+                }
+                if launch_options:
+                    try:
+                        self._context = chromium.launch_persistent_context(
+                            str(self._profile_path), **launch_settings, **launch_options
+                        )
+                        self._browser_engine = "chrome"
+                    except Exception as chrome_error:
+                        detail = str(chrome_error).casefold()
+                        chrome_missing = any(marker in detail for marker in (
+                            "chromium distribution 'chrome' is not found",
+                            'executable doesn\'t exist',
+                            "chrome is not installed",
+                            "could not find chrome",
+                        ))
+                        if not chrome_missing:
+                            raise
+                        # Keep the pre-existing Playwright Chromium path as a
+                        # compatibility fallback when Google Chrome is absent.
+                        self._context = chromium.launch_persistent_context(
+                            str(self._profile_path), **launch_settings
+                        )
+                        self._browser_engine = "chromium-fallback"
+                else:
+                    self._context = chromium.launch_persistent_context(
+                        str(self._profile_path), **launch_settings
+                    )
+                    self._browser_engine = "chromium"
                 self._browser = None
             else:
                 self._browser = chromium.launch(
                     headless=False, proxy=proxy, args=browser_args
                 )
+                self._browser_engine = "chromium"
                 self._context = self._browser.new_context(
                     accept_downloads=False,
                     ignore_https_errors=False,
@@ -477,6 +512,7 @@ class BrowserAutomation:
             "navigations": self._navigation_count,
             "unexpected_popups": list(self._unexpected_popups),
             "gfg_mode": self._gfg_mode,
+            "browser_engine": self._browser_engine,
         }
 
     def navigate(self, url):
@@ -997,6 +1033,7 @@ class BrowserAutomation:
                 self._context = None
                 self._page = None
                 self._browser = None
+                self._browser_engine = None
                 proxy = self._network_proxy
                 self._network_proxy = None
                 if proxy is not None:
