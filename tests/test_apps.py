@@ -178,6 +178,11 @@ class XboxGameDiscoveryTests(unittest.TestCase):
         malformed = "<Game><ExecutableList>"
         self.assertIsNone(apps._parse_microsoft_game_config(traversal))
         self.assertIsNone(apps._parse_microsoft_game_config(malformed))
+        without_identity = self.MANIFEST.replace(
+            '<Identity Name="Publisher.ExampleGame" Publisher="CN=Publisher" Version="1.0.0.0" />',
+            '',
+        )
+        self.assertIsNone(apps._parse_microsoft_game_config(without_identity))
 
 
 class ExplorerLaunchTests(unittest.TestCase):
