@@ -265,6 +265,50 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("Reminder #2 updated", reply)
         self.assertEqual(note, "Reminder updated")
 
+    def test_summary_toggle_is_shared_and_controls_context_summarization(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        with patch("vice.supplied_ui.vice_backend.save_config_updates") as save:
+            reply, note = broker.process_request(
+                "/summary on", ollama, [], conversation_id="42", mode="auto"
+            )
+        save.assert_called_once_with({"conversation_summaries_enabled": True})
+        self.assertIn("enabled", reply)
+        self.assertEqual(note, "Conversation summaries enabled")
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={"conversation_summaries_enabled": False}):
+            reply, note = broker.process_request(
+                "/summary status", ollama, [], conversation_id="42", mode="auto"
+            )
+        self.assertIn("OFF", reply)
+        self.assertEqual(note, "Conversation summary status")
+
+    def test_recurring_reminder_slash_commands_use_existing_reminder_store(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.supplied_ui.vice_backend.add_recurring_reminder", return_value=17) as add:
+            reply, note = broker.process_request(
+                "/repeatremind 60 | 2026-12-16T10:00:00+05:30 | study",
+                FakeOllama(), [], conversation_id="42", mode="auto",
+            )
+        add.assert_called_once_with("study", "2026-12-16T10:00:00+05:30", 60)
+        self.assertIn("Recurring reminder #17 created", reply)
+        self.assertEqual(note, "Recurring reminder created")
+        with patch("vice.supplied_ui.vice_backend.pause_recurring_reminder", return_value=True) as pause:
+            reply, note = broker.process_request(
+                "/pauserepeat 17", FakeOllama(), [], conversation_id="42", mode="auto"
+            )
+        pause.assert_called_once_with(17)
+        self.assertIn("paused", reply)
+        self.assertEqual(note, "Recurring reminder paused")
+        with patch("vice.supplied_ui.vice_backend.resume_recurring_reminder", return_value=True) as resume:
+            reply, note = broker.process_request(
+                "/resumerepeat 17", FakeOllama(), [], conversation_id="42", mode="auto"
+            )
+        resume.assert_called_once_with(17)
+        self.assertIn("resumed", reply)
+        self.assertEqual(note, "Recurring reminder resumed")
+
     def test_creative_request_that_starts_with_action_verb_remains_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
