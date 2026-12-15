@@ -69,7 +69,7 @@ def parse_reminder_management_request(request: str) -> dict | None:
         }
     edit = re.fullmatch(
         r"(?:edit|update|change)\s+(?:(?P<recurring>recurring)\s+)?"
-        r"reminder\s+#?(?P<reminder_id>\\d+)\s+(?:to\s+)?(?P<details>.+)",
+        r"reminder\s+#?(?P<reminder_id>\d+)\s+(?:to\s+)?(?P<details>.+)",
         text, re.I,
     )
     if edit:
