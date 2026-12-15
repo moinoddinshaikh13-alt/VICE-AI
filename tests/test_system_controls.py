@@ -14,6 +14,26 @@ class SystemControlCommandParsingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "More than one"):
                 resolve_visible_window("Notepad")
 
+    def test_new_application_window_is_detected_by_new_hwnd_and_title(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        before = {(1, 10, "Desktop")}
+        current = [
+            {"hwnd": 1, "pid": 10, "title": "Desktop"},
+            {"hwnd": 2, "pid": 20, "title": "Untitled - Notepad"},
+        ]
+        with patch("vice.system_controls.list_visible_windows", return_value=current):
+            result = wait_for_new_application_window(before, "Notepad", timeout_seconds=0)
+        self.assertEqual(result, current[1])
+
+    def test_new_application_window_does_not_claim_unmatched_title(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        with patch("vice.system_controls.list_visible_windows", return_value=[
+            {"hwnd": 2, "pid": 20, "title": "Unrelated Window"},
+        ]):
+            self.assertIsNone(wait_for_new_application_window(set(), "Notepad", timeout_seconds=0))
+
     def test_window_close_is_supported_but_only_as_a_normal_close_request(self):
         import inspect
         from vice.system_controls import window_action
