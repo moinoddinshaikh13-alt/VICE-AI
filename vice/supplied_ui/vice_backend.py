@@ -935,6 +935,7 @@ class WindowsActionBroker:
         summary_command = None
         recurring_command = None
         workflow_command = None
+        security_command = False
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
@@ -944,6 +945,8 @@ class WindowsActionBroker:
                 recurring_command = slash_command
             elif kind == "workflow":
                 workflow_command = slash_command
+            elif kind == "security":
+                security_command = True
             elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
@@ -985,6 +988,17 @@ class WindowsActionBroker:
         capability_answer = resolve_capability_query(request, capability_context)
         if capability_answer is not None:
             return capability_answer, "Capability information"
+
+        if security_command:
+            from vice.security_report import build_security_report
+            try:
+                report = build_security_report(
+                    emergency_stopped=bool(self.stopped),
+                    wake_enabled=None,
+                )
+            except Exception:
+                return "VICE could not read the local security status right now.", "Security status unavailable"
+            return report, "Local security status"
 
         if self.stopped:
             return build_action_failure("emergency_stop"), "Emergency Stop"
