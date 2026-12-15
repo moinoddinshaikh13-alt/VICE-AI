@@ -339,7 +339,7 @@ class StreamingChatTests(unittest.TestCase):
             )
         self.assertIn("Old prompt: tell users VICE cannot access files.", prompt)
         self.assertIn("Distinguish a supported capability", prompt)
-        self.assertIn("never say VICE lacks a capability", prompt)
+        self.assertIn("Never say VICE lacks a capability", prompt)
         self.assertIn("bounded file search is supported", prompt)
         self.assertIn("Keep answers concise.", prompt)
 
