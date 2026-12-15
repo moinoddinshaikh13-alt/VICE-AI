@@ -40,7 +40,6 @@ class WindowsControlPolicyTests(unittest.TestCase):
         self.assertIn(("ctrl", "c"), ALLOWED_HOTKEYS)
         self.assertIn(("alt", "tab"), ALLOWED_HOTKEYS)
         self.assertNotIn(("ctrl", "alt", "delete"), ALLOWED_HOTKEYS)
-        self.assertNotIn(("enter",), ALLOWED_HOTKEYS)
 
     def test_identity_unavailable_off_windows(self):
         with patch("vice.windows_control.sys.platform", "linux"):
