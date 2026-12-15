@@ -698,3 +698,13 @@ A problem is complete only when all applicable evidence exists:
 - **Release integrity:** refreshed the SHA-256 entries in `VICE_RELEASE_MANIFEST.json`; declared package file count remains **370**.
 - **Validation status:** implementation is committed, but P31–P35 are **not yet marked complete**. The next Windows Python 3.12 CI run must pass compile, targeted contracts, full regression, release packaging and artifact upload. Hardware-dependent screenshot/OCR availability and actual Windows Recycle Bin behavior still require acceptance on the target Windows machine.
 - No merge, rebase or force-push was performed.
+
+
+### P31–P35 CI correction follow-up — 15 December 2026
+
+- CI #507 failed in the targeted suite: the newly added Recycle Bin/screenshot/OCR policy tests had been placed in `DocumentTests` without a `PolicyBroker` fixture. The GPU-intent failures in that run were from the first version of the regex and were corrected in subsequent commits.
+- CI #510 confirmed the GPU-intent correction but still reported the same four missing-fixture errors in `DocumentTests`.
+- Added an isolated temporary SQLite database and `PolicyBroker` setup to `DocumentTests`; this fixes the test fixture without changing production database behavior.
+- Follow-up hardening: concise `stop`/`cancel` commands are recognized; repeat is blocked while an inference is active; pending proposals are rejected rather than executed by “never mind”.
+- Updated source/test integrity hashes in `VICE_RELEASE_MANIFEST.json` after the corrections.
+- **Current status:** awaiting a fresh Windows Python 3.12 run on the corrected head. CI #507 and #510 are failed runs, and #512 was cancelled by workflow concurrency; none validates the final P31–P35 batch.
