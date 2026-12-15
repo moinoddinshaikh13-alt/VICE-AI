@@ -33,6 +33,8 @@ REQUIRED = {
     "vice/supplied_ui/vice_backend.py", "vice/supplied_ui/voice_engine.py",
     "vice/supplied_ui/gfg_ui_service.py", "vice/supplied_ui/browser_ui_service.py",
     "vice/supplied_ui/document_ui_service.py",
+    "vice/supplied_ui/connectors_ui_service.py", "vice/connectors.py",
+    "tests/test_connectors.py", "docs/GOOGLE_CONNECTORS_SETUP.md",
     "tests/test_supplied_ui_navigation_contract.py", "tests/test_supplied_ui_skills_contract.py",
     "tests/test_browser_workspace_service.py", "tests/test_document_workspace_service.py",
     "vice/documents.py", "document-requirements.txt", "install_document_extras.bat",
