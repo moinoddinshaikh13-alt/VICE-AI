@@ -113,6 +113,39 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(note, "Local report")
         self.assertEqual(ollama.calls, [])
 
+    def test_live_weather_without_source_never_uses_model_guessing(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        reply, note = broker.process_request(
+            "What's the weather in Pune today?",
+            ollama,
+            [{"role": "user", "content": "What's the weather in Pune today?"}],
+            conversation_id="42",
+            mode="auto",
+        )
+        self.assertIn("does not currently have a connected", reply)
+        self.assertEqual(note, "Live source unavailable")
+        self.assertEqual(ollama.calls, [])
+
+    def test_timer_command_is_saved_through_existing_reminder_service(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        due = {"due_at": "2026-12-15T06:40:00+00:00", "local_display": "12:10 PM"}
+        with patch("vice.natural_reminders.is_timer_alarm_request", return_value=True), \
+             patch("vice.natural_reminders.parse_timer_alarm", return_value={
+                 "kind": "timer", "schedule": "in 10 minutes", "content": "Timer finished"
+             }), \
+             patch("vice.schedule_parser.parse_schedule", return_value=due), \
+             patch("vice.supplied_ui.vice_backend.create_reminder", return_value=8) as save:
+            reply, note = broker.process_request(
+                "set a timer for 10 minutes", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        save.assert_called_once_with("Timer finished", due["due_at"])
+        self.assertIn("VICE must be running", reply)
+        self.assertEqual(note, "Timer saved")
+
     def test_reminder_creation_is_database_work_not_a_widget_callback(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
