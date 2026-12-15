@@ -159,6 +159,11 @@ class GFGBrowserCompanionTests(unittest.TestCase):
                     "10:00 AM | Dec 15,2026 (IST) Upcoming",
             "elements": [],
         }
+        self.browser.inspect_gfg_scheduled_class.return_value = {
+            "matched": True,
+            "date_matches": ["dec 15,2026"],
+            "time_matches": ["10:00 am"],
+        }
         result = self.adapter.inspect_scheduled_class(
             "I2IT_java_Lecture 25: Stack Fundamentals & Implementation",
             datetime(2026, 12, 15, 10, 0, tzinfo=timezone.utc),
@@ -187,6 +192,10 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
         self.browser.unexpected_popups.return_value = []
         self.browser.inspect.return_value = {"url": "https://www.geeksforgeeks.org/courses/python/", "title": "Python", "text": "Queues - Live Class on 15 Dec 2026 at 6:00 PM", "elements": []}
+        self.browser.inspect_gfg_scheduled_class.side_effect = [
+            {"matched": True, "date_matches": ["15 dec 2026"], "time_matches": ["06:00 pm"]},
+            {"matched": False, "date_matches": ["15 dec 2026"], "time_matches": []},
+        ]
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc))
         self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", "2026-12-15T18:01:00+00:00")
