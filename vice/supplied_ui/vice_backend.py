@@ -938,6 +938,7 @@ class WindowsActionBroker:
         security_command = False
         backup_inspect_command = None
         privacy_command = False
+        notifications_command = False
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
@@ -953,6 +954,8 @@ class WindowsActionBroker:
                 backup_inspect_command = slash_command
             elif kind == "privacy":
                 privacy_command = True
+            elif kind == "notifications":
+                notifications_command = True
             elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
@@ -994,6 +997,20 @@ class WindowsActionBroker:
         capability_answer = resolve_capability_query(request, capability_context)
         if capability_answer is not None:
             return capability_answer, "Capability information"
+
+        if notifications_command:
+            from vice.config import load_config
+            try:
+                setting = load_config().get("windows_notifications_enabled")
+            except Exception:
+                return "VICE could not read the Windows notification setting.", "Notification status unavailable"
+            if setting is True:
+                message = "Windows toast notifications are enabled in VICE."
+            elif setting is False:
+                message = "Windows toast notifications are disabled in VICE."
+            else:
+                message = "Windows toast notification preference is not explicitly configured; the application default applies."
+            return message, "Notification settings"
 
         if privacy_command:
             from vice.privacy_storage import storage_inventory
