@@ -77,7 +77,7 @@ def parse_internal_command(request: str):
 
 def parse_task_control(request: str):
     """Parse narrow follow-up controls; never infer a generic undo target."""
-    text = re.sub(r"\\s+", " ", str(request or "").strip())
+    text = re.sub(r"\s+", " ", str(request or "").strip())
     if not text or len(text) > 120:
         return None
     rules = (
