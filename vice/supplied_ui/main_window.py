@@ -1427,6 +1427,7 @@ class ViceMainWindow(QMainWindow):
             "View upcoming events. Creating or updating events requires confirmation.",
             [
                 ("View upcoming events", self._connector_calendar_events),
+                ("Check free/busy", self._connector_calendar_freebusy),
                 ("Create calendar event", self._connector_calendar_create_event),
                 ("Update calendar event", self._connector_calendar_update_event),
             ], 0, 1,
@@ -1538,6 +1539,19 @@ class ViceMainWindow(QMainWindow):
 
     def _connector_calendar_events(self):
         self._submit_connector("calendar_events", limit=20)
+
+    def _connector_calendar_freebusy(self):
+        start, accepted = QInputDialog.getText(
+            self, "Check Calendar availability", "Start (ISO 8601 with timezone):"
+        )
+        if not accepted or not start.strip():
+            return
+        end, accepted = QInputDialog.getText(
+            self, "Check Calendar availability", "End (ISO 8601 with timezone):"
+        )
+        if not accepted or not end.strip():
+            return
+        self._submit_connector("calendar_freebusy", time_min=start.strip(), time_max=end.strip())
 
     def _connector_calendar_create_event(self):
         summary, accepted = QInputDialog.getText(self, "Create Calendar event", "Event title:")
@@ -1678,7 +1692,7 @@ class ViceMainWindow(QMainWindow):
         if operation == "propose_write":
             self._connector_write_confirmation(result)
             return
-        if operation in {"gmail_unread", "calendar_events", "drive_search", "drive_read"}:
+        if operation in {"gmail_unread", "calendar_events", "calendar_freebusy", "drive_search", "drive_read"}:
             if operation == "drive_search":
                 self.connector_drive_list.clear()
                 for item in result.get("files") or []:
