@@ -936,6 +936,7 @@ class WindowsActionBroker:
         recurring_command = None
         workflow_command = None
         security_command = False
+        backup_inspect_command = None
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
@@ -947,6 +948,8 @@ class WindowsActionBroker:
                 workflow_command = slash_command
             elif kind == "security":
                 security_command = True
+            elif kind == "backup_inspect":
+                backup_inspect_command = slash_command
             elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
@@ -988,6 +991,40 @@ class WindowsActionBroker:
         capability_answer = resolve_capability_query(request, capability_context)
         if capability_answer is not None:
             return capability_answer, "Capability information"
+
+        if backup_inspect_command:
+            filename = backup_inspect_command["filename"]
+            try:
+                if backup_inspect_command["encrypted"]:
+                    from vice.encrypted_backup import inspect_encrypted_backup, list_encrypted_backups
+                    candidates = list_encrypted_backups()
+                    target = next((path for path in candidates if path.name.casefold() == filename.casefold()), None)
+                    if target is None:
+                        return "No matching encrypted VICE backup was found; nothing was opened.", "Backup not found"
+                    info = inspect_encrypted_backup(str(target))
+                    return (
+                        f"Encrypted VICE backup: {target.name}\\n"
+                        f"Size: {info.get('size_bytes', 0)} bytes\\n"
+                        f"Encryption: {info.get('encrypted', False)}\\n"
+                        f"KDF: {info.get('kdf', 'not listed')}",
+                        "Encrypted backup metadata",
+                    )
+                from vice.backup import inspect_backup, list_backups
+                candidates = list_backups()
+                target = next((path for path in candidates if path.name.casefold() == filename.casefold()), None)
+                if target is None:
+                    return "No matching VICE ZIP backup was found; nothing was opened.", "Backup not found"
+                info = inspect_backup(str(target))
+                files = info.get("files", [])
+                return (
+                    f"VICE backup: {target.name}\\n"
+                    f"Created: {info.get('created_at', 'unknown')}\\n"
+                    f"Files: {len(files)}\\n"
+                    f"Security note: {info.get('security_note', 'none')}",
+                    "Backup metadata",
+                )
+            except Exception:
+                return "VICE could not inspect that backup. No restore or write operation was performed.", "Backup inspection unavailable"
 
         if security_command:
             from vice.security_report import build_security_report
