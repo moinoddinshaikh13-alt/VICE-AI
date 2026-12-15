@@ -131,7 +131,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(self.proposal())
         self.assertIn("window-level launch remains unverified", result.lower())
         self.assertNotIn("window appeared", result.lower())
-        log_event.assert_called_once_with("launch-test", "executed", result)
+        log_event.assert_called_once_with("launch-test", "unverified", result)
 
     def test_early_launcher_exit_is_reported_as_unverified_handoff(self):
         with patch("vice.agent.launch_application", return_value=object()), patch(
