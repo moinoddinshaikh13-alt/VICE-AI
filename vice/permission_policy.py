@@ -8,7 +8,7 @@ import re
 
 DIRECT_USER_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file",
-    "browser_open_url", "browser_read_page",
+    "browser_open_url", "browser_read_page", "window_action",
 })
 
 CONFIRMATION_REQUIRED = frozenset({
@@ -50,6 +50,29 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     )
     operation_name = str(operation or "").strip().lower()
     clauses = _request_clauses(raw_text)
+
+    if operation_name == "window_action":
+        window_verbs = re.compile(
+            r"\\b(?:close|quit|exit|minimize|hide|maximize|restore|show|activate|switch to|focus|bring up)\\b",
+            re.I,
+        )
+        target_values = {value}
+        target_tokens = re.findall(r"[a-z0-9]+", value)
+        if target_tokens:
+            target_values.add(target_tokens[-1])
+            if len(target_tokens) >= 2:
+                target_values.add(" ".join(target_tokens[-2:]))
+        target_patterns = [
+            re.compile(r"(?<![a-z0-9])" + re.escape(candidate) + r"(?![a-z0-9])", re.I)
+            for candidate in target_values if candidate
+        ]
+        for clause in clauses:
+            if explanatory_or_negative.search(clause):
+                continue
+            text = " ".join(normalize_action_verb(clause).casefold().split())
+            if window_verbs.search(text) and any(pattern.search(text) for pattern in target_patterns):
+                return True
+        return False
 
     if operation_name in {"open_app", "open_application"}:
         try:
