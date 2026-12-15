@@ -350,7 +350,7 @@
     "tests/test_system_controls.py": "a7ad3457d6c2f08c975103dc39cb1996a215dda62f04b2db9c827bf5d9aa37e7",
     "vice/runtime_context.py": "2376718efe0f988a54ce42fafec355ce17af5fbe67fc909d46f1c75fd5855826",
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead",
-    "tests/test_supplied_ui_game_library.py": "3ab318c211366a366c0f8d94cf16263f1a1691d7ef020315e8154baffc1a2e8a",
+    "tests/test_supplied_ui_game_library.py": "3ac51a0fdb19607936479f98218d11f2909fd723e92da405c3261f9acd3d9dcf",
     "tests/test_supplied_ui_placeholders.py": "81d906d277c20d147bf3adaed67e7c516a93cfd127c175aa59d16fd7452faf2c",
     "vice/command_router.py": "d59e56d3a8fb3dd327397ff54565e17049b30ba096371ed4debf8863db35fe66",
     "tests/test_command_router.py": "3098f063d2dd624bb33f659e1ea529f8cf5e24bb85b4b8ab6456190b2c418a7c"
