@@ -375,6 +375,9 @@ class WindowsActionBroker:
         updates = {"pending_question": None}
         target = str(getattr(proposal, "target", "") or "").strip()
         if operation == "open_app":
+            # A process-only launch or missing window identity must invalidate the
+            # previous app reference; otherwise "close it" could target a stale app.
+            updates["last_app"] = None
             import re
             match = re.search(
                 r"(?:Application window detected|Application is already open):\s*(.*?)\s*\(PID\s+(\d+),\s*HWND\s+(\d+)\)",
