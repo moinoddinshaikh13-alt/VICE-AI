@@ -201,8 +201,18 @@ class OllamaManager:
         instructions = str(preferences.get("instructions", "")).strip()
         if instructions:
             prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
+        # Mandatory current policy is layered after legacy/custom saved text so
+        # stale prompts cannot falsely deny capabilities or overstate readiness.
+        prompt += (
+            "\\n\\nCURRENT VICE RESPONSE POLICY (authoritative):"
+            "\\n- Distinguish a supported capability from whether this specific request is currently ready, permitted, or available."
+            "\\n- Never say VICE lacks a capability when the runtime facts say it is supported; explain any current blocker precisely."
+            "\\n- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness."
+            "\\n- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim."
+            "\\n- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation."
+        )
         if runtime_facts:
-            prompt += "\n\n" + str(runtime_facts)[:6000]
+            prompt += "\\n\\n" + str(runtime_facts)[:6000]
         return prompt
 
     def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None, runtime_facts=None):
@@ -580,6 +590,29 @@ class WindowsActionBroker:
         request = str(text or "").strip()
         if not request:
             return "I didn't catch that. Please try again.", ""
+
+        # Capability questions are answered from the same live runtime facts
+        # used to ground normal chat, even while actions are Emergency-Stopped.
+        from vice.capabilities import (
+            build_runtime_capability_context,
+            resolve_capability_query,
+        )
+        capability_context = str(runtime_facts or "").strip()
+        if not capability_context:
+            try:
+                capability_context = build_runtime_capability_context(
+                    load_config(), emergency_stopped=bool(self.stopped),
+                    desktop_ui=True,
+                )
+            except Exception:
+                capability_context = (
+                    "RUNTIME CAPABILITY FACTS: live readiness is unknown. "
+                    "Do not infer device or worker state."
+                )
+        capability_answer = resolve_capability_query(request, capability_context)
+        if capability_answer is not None:
+            return capability_answer, "Capability information"
+
         if self.stopped:
             return "Emergency Stop is active. Resume actions before continuing.", ""
 
