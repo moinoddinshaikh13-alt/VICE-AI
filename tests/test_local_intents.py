@@ -150,5 +150,27 @@ class LocalIntentTests(unittest.TestCase):
             report.assert_called_once()
 
 
+    def test_routes_gpu_and_vram_status_requests(self):
+        with patch("vice.local_intents.gpu_report", return_value="GPU REPORT") as report:
+            for question in (
+                "Show GPU usage",
+                "How much VRAM is used?",
+                "Check my graphics card status",
+                "GPU report",
+            ):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "GPU REPORT")
+            self.assertEqual(report.call_count, 4)
+
+    def test_educational_gpu_questions_remain_normal_chat(self):
+        for question in (
+            "What is a GPU?",
+            "Explain how VRAM works",
+            "How do graphics processors render images?",
+        ):
+            with self.subTest(question=question):
+                self.assertIsNone(resolve_local_query(question))
+
+
 if __name__ == "__main__":
     unittest.main()
