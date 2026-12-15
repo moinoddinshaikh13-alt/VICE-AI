@@ -95,6 +95,15 @@ class PolicyTests(unittest.TestCase):
             ("ctrl", "s", "__WINDOW__", identity["title"], "__IDENTITY__", "100", "200"),
         )
 
+    def test_enter_key_proposal_is_bound_to_the_active_window(self):
+        with patch("vice.policy.active_window_identity", return_value={
+            "title": "Notepad", "hwnd": 123, "pid": 456,
+        }):
+            proposal = self.broker.propose_desktop_hotkey(("enter",))
+        self.assertEqual(proposal.operation, "desktop_hotkey")
+        self.assertEqual(proposal.parameters[:1], ("enter",))
+        self.assertEqual(proposal.parameters[-2:], ("123", "456"))
+
     def test_desktop_proposal_fails_closed_without_window_identity(self):
         with patch("vice.windows_control.active_window_identity", return_value=None):
             with self.assertRaisesRegex(PermissionError, "cannot securely identify"):
