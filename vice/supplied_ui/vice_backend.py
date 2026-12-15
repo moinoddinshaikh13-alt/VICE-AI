@@ -25,7 +25,7 @@ from vice.automation import (
     add_recurring_reminder, list_recurring_reminders, cancel_recurring_reminder,
     pause_recurring_reminder, resume_recurring_reminder, update_recurring_reminder,
 )
-from vice.conversation_context import build_conversation_context
+from vice.conversation_context import build_conversation_context, sanitize_conversation_summary
 from vice.model_router import select_model_for_request, should_use_think
 from vice.action_feedback import build_action_failure
 from vice.workflow_store import (
@@ -235,6 +235,7 @@ class OllamaManager:
                 user_edited=entry.get("user_edited", False),
             ),
             delete_summary=database.delete_conversation_summary,
+            enabled=bool(self.config.get("conversation_summaries_enabled", False)),
         )
         selected = select_model_for_request(
             str(request or ""), self.config, self._client, mode=mode
@@ -708,6 +709,94 @@ class WindowsActionBroker:
             })
         return "\n\n".join(results)
 
+    def _handle_summary_command(self, command, conversation_id, ollama):
+        mode = str(command.get("mode") or "status").casefold()
+        edit_text = str(command.get("text") or "")
+        if mode in {"on", "enable"}:
+            save_config_updates({"conversation_summaries_enabled": True})
+            return "Local conversation summaries enabled. Older chat history may be summarized by your installed Ollama model.", "Conversation summaries enabled"
+        if mode in {"off", "disable"}:
+            save_config_updates({"conversation_summaries_enabled": False})
+            cache = getattr(ollama, "_summary_cache", None)
+            if isinstance(cache, dict):
+                cache.clear()
+            return "Local conversation summaries disabled. Existing saved summaries and chat messages were not deleted.", "Conversation summaries disabled"
+        if mode == "status":
+            enabled = bool(load_config().get("conversation_summaries_enabled", False))
+            return f"Local conversation summaries are {'ON' if enabled else 'OFF'}. Use /summary on or /summary off to change this setting.", "Conversation summary status"
+        if conversation_id is None:
+            return "This command needs an open conversation. Nothing was changed.", "Conversation summary needs a chat"
+        try:
+            _ensure_db()
+            chat_id = int(conversation_id)
+            entry = database.get_conversation_summary(chat_id)
+            cache = getattr(ollama, "_summary_cache", None)
+            cache_key = str(chat_id)
+            if mode == "show":
+                if not entry or not entry.get("summary"):
+                    return "No summary is cached for this chat yet. Enable summaries and continue a longer conversation.", "No conversation summary"
+                return "Earlier conversation summary (local, fallible context):\n" + entry["summary"], "Conversation summary"
+            if mode == "clear":
+                deleted = database.delete_conversation_summary(chat_id)
+                if isinstance(cache, dict):
+                    cache.pop(cache_key, None)
+                message = "The saved summary for this chat was deleted. Original chat messages were not changed." if deleted else "There is no saved summary for this chat. Original chat messages were not changed."
+                return message, "Conversation summary cleared" if deleted else "No conversation summary"
+            if mode == "edit":
+                if not entry or not entry.get("summary"):
+                    return "There is no saved summary to edit yet. Enable summaries and continue a longer conversation first.", "No conversation summary"
+                if not edit_text.strip():
+                    return "Usage: /summary edit <your revised summary>", "Conversation summary edit needs text"
+                if len(edit_text.strip()) > 3500:
+                    return "A saved summary can contain at most 3500 characters.", "Conversation summary edit too long"
+                edited = sanitize_conversation_summary(edit_text)
+                if not edited:
+                    return "The revised summary is empty after safety filtering.", "Conversation summary edit rejected"
+                database.save_conversation_summary(
+                    chat_id, summary=edited,
+                    covered_count=entry["covered_count"],
+                    prefix_digest=entry["prefix_digest"],
+                    user_edited=True,
+                )
+                updated = dict(entry)
+                updated["summary"] = edited
+                updated["user_edited"] = True
+                if isinstance(cache, dict):
+                    cache[cache_key] = updated
+                return "Your revised summary was saved locally. VICE will preserve it instead of automatically rewriting it.", "Conversation summary updated"
+        except Exception as exc:
+            return build_action_failure("summary_failed", detail=f"{type(exc).__name__}: {exc}"), "Conversation summary failed"
+        return "Usage: /summary on | off | status | show | edit <text> | clear", "Invalid summary command"
+
+    def _handle_recurring_command(self, command):
+        action = str(command.get("action") or "")
+        try:
+            if action == "create":
+                reminder_id = add_recurring_reminder(
+                    str(command["text"]),
+                    str(command["first_due_at"]),
+                    int(command["interval_minutes"]),
+                )
+                return (
+                    f"Recurring reminder #{reminder_id} created: {command['text']} "
+                    f"every {int(command['interval_minutes'])} minute(s), starting {command['first_due_at']}.",
+                    "Recurring reminder created",
+                )
+            reminder_id = int(command["reminder_id"])
+            if action == "pause":
+                changed = pause_recurring_reminder(reminder_id)
+                label = "paused"
+            elif action == "resume":
+                changed = resume_recurring_reminder(reminder_id)
+                label = "resumed"
+            else:
+                return "Unsupported recurring reminder command. Nothing was changed.", "Invalid recurring reminder command"
+            if changed:
+                return f"Recurring reminder #{reminder_id} {label}.", f"Recurring reminder {label}"
+            return f"Recurring reminder #{reminder_id} was not found or could not be {label}. Nothing was changed.", "Recurring reminder not changed"
+        except Exception as exc:
+            return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Recurring reminder failed"
+
     def process_request(
         self, text, ollama, history, *, conversation_id=None, mode="auto",
         reminder_callback=None, on_mode_cb=None, on_chunk=None, cancel_event=None,
@@ -723,10 +812,16 @@ class WindowsActionBroker:
             return "I didn't catch that. Please try again.", ""
 
         from vice.command_router import parse_slash_command
+        summary_command = None
+        recurring_command = None
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
-            if kind == "reply":
+            if kind == "summary":
+                summary_command = slash_command
+            elif kind == "recurring":
+                recurring_command = slash_command
+            elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
                 return (
@@ -770,6 +865,11 @@ class WindowsActionBroker:
 
         if self.stopped:
             return build_action_failure("emergency_stop"), "Emergency Stop"
+
+        if summary_command is not None:
+            return self._handle_summary_command(summary_command, conversation_id, ollama)
+        if recurring_command is not None:
+            return self._handle_recurring_command(recurring_command)
 
         # Explicit voice settings are handled before generic action planning or
         # chat so the same command works identically from typed Chat and Voice.
