@@ -106,6 +106,7 @@ class GFGServiceEmergencyStopTests(unittest.TestCase):
         service.browser = None
         service.companion = None
         service.session_verified = False
+        service.coordinator = EmergencyStopCoordinator()
 
         result = service.emergency_stop()
 
