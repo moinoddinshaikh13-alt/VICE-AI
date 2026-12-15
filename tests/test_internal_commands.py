@@ -91,6 +91,7 @@ class InternalCommandTests(unittest.TestCase):
             "cancel the current request": "stop_current",
             "never mind": "dismiss_pending",
             "cancel that": "dismiss_pending",
+            "cancel pending actions": "dismiss_pending",
             "repeat the last request": "repeat_last",
             "run again last task": "repeat_last",
             "undo that": "undo",
