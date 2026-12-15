@@ -658,3 +658,16 @@ A problem is complete only when all applicable evidence exists:
 - **Correction commits:** clock handling `3e741ec9`; runtime-context assertion correction `7dc95019`.
 - **Validation:** corrections are committed; a fresh Windows workflow run is required before P25–P30 or the related clock/runtime items can be marked CI-verified. Target-device acceptance remains separate.
 - `main` remains untouched; no merge, rebase or force-push performed.
+
+
+
+### CI #489 full-regression failure analysis and correction — 15 December 2026
+
+- **Run:** [#489](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49488143575), source commit `10828ed9c68810d925117fffd7c54a166ccf3567`.
+- Dependency installation, Python compile, supplied workspace import smoke and the targeted navigation/PySide6 backend contract step all passed. The full repository suite ran **1,170 tests** and reported **1 error, 9 skipped**.
+- **Root cause:** `execute_task_proposal` converted list/tuple executor results into a newline-joined string before checking whether the collection was empty. Therefore a valid empty `search_files` result became `""` and hit the generic unverified-empty-result guard. The existing test correctly expected an empty search result to mean “completed and found no matching items.”
+- **Correction:** preserve the collection until its emptiness is checked. Only an empty list/tuple from the explicitly identified `search_files` operation is treated as a verified no-match result. `None`, whitespace-only strings and empty collections from other action types continue to fail closed. Added regression coverage proving empty non-search results are rejected.
+- **Correction commits:** backend fix `8152e3c45fe89757d42ed1611c07f33ef2899baa`; regression test `57450916b0089f55cb52152611b7944591c2fda1`; release manifest refresh `89c923d4fe179208ca17f8eca3dc3ac21808ecb6`.
+- **Validation:** correction is committed; a fresh Windows CI run must pass the targeted contracts, full regression, package and artifact steps before P25–P30 are marked CI-verified. No claim of passing validation is made yet.
+- The log also contains expected warning tracebacks from tests that deliberately simulate unavailable database/config persistence; these tests reported `ok` and were not the run's failing test.
+- `main` remains untouched; no merge, rebase or force-push performed.
