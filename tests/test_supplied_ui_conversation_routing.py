@@ -419,7 +419,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 request="hello", conversation_id=None, mode="auto",
             )
         fallback.assert_called_once_with(manager.config, model="base-model")
-        self.assertIn("FALLBACK RUNTIME FACTS", client.chat.call_args.args[1])
+        self.assertIn("FALLBACK RUNTIME FACTS", manager._client.chat.call_args.args[1])
 
 
 
