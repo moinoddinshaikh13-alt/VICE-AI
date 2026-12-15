@@ -906,11 +906,11 @@ class WindowsActionBroker:
                 save_config_updates({"workflow_scheduler_paused": False})
                 return "Scheduled workflows resumed. Due actions still require your approval.", "Workflows resumed"
             if action == "background_status":
-                from vice.scheduler_worker import scheduler_worker_status
+                from vice.startup import scheduler_worker_status
                 status = scheduler_worker_status()
                 return "Windows background worker status:\n" + json.dumps(status, ensure_ascii=False, default=str), "Background worker status"
             if action == "background_off":
-                from vice.scheduler_worker import disable_scheduler_worker
+                from vice.startup import disable_scheduler_worker
                 result = disable_scheduler_worker()
                 return "Windows background worker disabled. Scheduled workflows remain saved.", "Background worker disabled"
         except Exception as exc:
