@@ -81,8 +81,8 @@ def parse_task_control(request: str):
     if not text or len(text) > 120:
         return None
     rules = (
-        (r"^(?:please )?(?:stop|cancel) (?:the )?(?:current )?(?:task|request|action|operation|generation)$", "stop_current"),
-        (r"^(?:please )?(?:never mind|nevermind|forget it|cancel that)$", "dismiss_pending"),
+        (r"^(?:please )?(?:stop|cancel)(?: (?:the )?(?:current )?(?:task|request|action|operation|generation))?$", "stop_current"),
+        (r"^(?:please )?(?:never mind|nevermind|forget it|cancel that|cancel pending actions)$", "dismiss_pending"),
         (r"^(?:please )?(?:repeat|redo|run again) (?:the )?(?:last )?(?:request|task|command)$", "repeat_last"),
         (r"^(?:please )?undo(?: that| the last action)?$", "undo"),
     )
