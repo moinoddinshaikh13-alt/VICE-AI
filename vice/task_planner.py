@@ -380,44 +380,73 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
     return scored[0][1]
 
 
-def resolve_action_reference(request, context=None):
-    """Resolve only clear window pronouns from a recent explicit app/window action.
+def resolve_action_reference(request, context=None, action_state=None):
+    """Resolve clear follow-up pronouns from verified per-conversation action state.
 
-    Context is untrusted and can supply a referent only; the current utterance
-    remains the sole authorization for the requested operation.
+    Stored references are untrusted context only: the current utterance remains
+    the sole authorization for the requested operation. Ambiguous search results
+    and unverified launch attempts are never selected automatically.
     """
     text = str(request or "").strip()
     action_match = re.fullmatch(
-        r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up)"
-        r"\s+(?:it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)(?:\s+again)?[.!? ]*",
+        r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summarize|summarise|recycle)"
+        r"\s+(it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)(?:\s+again)?[.!? ]*",
         text, re.I,
     )
     if not action_match:
         return text, False
     action = action_match.group(1).casefold()
+    pronoun = action_match.group(2).casefold()
     action = {
         "quit": "close", "minimise": "minimize", "maximise": "maximize",
         "focus": "activate", "show": "activate", "switch to": "activate",
         "bring up": "activate", "hide": "minimize",
-        "launch": "open", "start": "open",
+        "launch": "open", "start": "open", "summarise": "summarize",
     }.get(action, action)
-    for entry in reversed(list(context or [])[-6:]):
-        if not isinstance(entry, dict) or entry.get("role") != "user":
-            continue
-        previous = str(entry.get("content") or "").strip()
-        match = re.fullmatch(
-            r"(?:hey\s+)?(?:vice[, ]+)?(?:please\s+)?(?:open|launch|start|focus|activate|minimize|minimise|maximize|maximise|restore)"
-            r"\s+(?:the\s+)?(.{1,100}?)(?:\s+(?:now|quickly|please|pls|fast))?[.!? ]*",
-            previous, re.I,
-        )
-        if match:
-            target = match.group(1).strip().strip("\\\"' ")
-            if target and target.casefold() not in {
-                "it", "that", "this", "wo", "ye", "isko", "usko",
-                "app", "application", "program", "window", "editor", "browser",
-                "the app", "the window",
-            }:
+
+    state = action_state if isinstance(action_state, dict) else {}
+    last_app = state.get("last_app")
+    last_file = state.get("last_file")
+    search_results = state.get("last_search_results")
+    if isinstance(last_app, dict) and last_app.get("verified") is True:
+        app_name = str(last_app.get("name") or "").strip()
+        window_title = str(last_app.get("title") or "").strip()
+        if action in {"open", "close", "minimize", "maximize", "restore", "activate"}:
+            target = app_name if action == "open" else (window_title or app_name)
+            if target and len(target) <= 180 and not any(ord(c) < 32 for c in target):
                 return f"{action} {target}", True
+
+    file_path = ""
+    if isinstance(last_file, dict) and last_file.get("verified") is True:
+        file_path = str(last_file.get("path") or "").strip()
+    if not file_path and isinstance(search_results, list) and len(search_results) == 1:
+        only = search_results[0]
+        if isinstance(only, dict) and only.get("verified") is True:
+            file_path = str(only.get("path") or "").strip()
+    if action in {"rename", "copy", "move", "read", "summarize", "recycle"}:
+        if file_path and len(file_path) <= 1000 and not any(ord(c) < 32 for c in file_path):
+            return f"{action} {file_path}", True
+
+    # Backward-compatible fallback for recent explicit user app requests. It
+    # never interprets an assistant response or an unanswered question as proof.
+    if action in {"open", "close", "minimize", "maximize", "restore", "activate"}:
+        for entry in reversed(list(context or [])[-6:]):
+            if not isinstance(entry, dict) or entry.get("role") != "user":
+                continue
+            previous = str(entry.get("content") or "").strip()
+            match = re.fullmatch(
+                r"(?:hey\s+)?(?:vice[, ]+)?(?:please\s+)?(?:open|launch|start|focus|activate|minimize|minimise|maximize|maximise|restore)"
+                r"\s+(?:the\s+)?(.{1,100}?)(?:\s+(?:now|quickly|please|pls|fast))?[.!? ]*",
+                previous, re.I,
+            )
+            if match:
+                target = match.group(1).strip().strip("\\\"' ")
+                if target and target.casefold() not in {
+                    "it", "that", "this", "wo", "ye", "isko", "usko",
+                    "app", "application", "program", "window", "editor", "browser",
+                    "the app", "the window",
+                }:
+                    return f"{action} {target}", True
     return text, False
 
 
