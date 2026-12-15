@@ -19,6 +19,8 @@ Validate the existing GFG scheduled-class runner through the PySide6 interface o
 3. Keep automatic attendance and lecture audio disabled during setup and sign-in preparation.
 4. Open **GFG Classes** in PySide6.
 5. Click **Prepare GFG sign-in** and explicitly approve the separate VICE-only persistent browser profile.
+   - VICE prefers the installed Google Chrome browser through Playwright, using only VICE's dedicated profile. If Chrome is unavailable, it falls back to the Playwright Chromium runtime installed by `setup_gfg.bat`; the sign-in result reports which engine was selected. Both paths use the VICE-only profile, pinned loopback proxy, request guard and camera/microphone/screen-capture denial controls. VICE does not attach to your normal Chrome process or import its cookies.
+   - The current sign-in policy permits the supported same-origin GFG login flow only. If GFG redirects to Google or another external identity provider, VICE deliberately blocks that redirect and reports that sign-in needs user action; do not bypass the guard or broaden the domain allowlist. External SSO needs a separately reviewed, narrowly scoped implementation.
 6. Sign in manually in the VICE browser. VICE must not read, import, store or log the password.
 7. Click **Verify sign-in**. Continue only when the state is reported as `DASHBOARD_OR_COURSES`.
 8. Save a test schedule with the exact course, class title and timezone-aware start time.

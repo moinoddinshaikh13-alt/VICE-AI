@@ -54,6 +54,23 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.assertEqual(result["state"], "MANUAL_LOGIN_ENABLED")
 
 
+    def test_manual_login_falls_back_to_official_auth_subdomain_when_home_has_no_login_link(self):
+        self.browser.status.return_value = {
+            "open": True, "url": "https://www.geeksforgeeks.org/", "persistent": True,
+        }
+        self.browser.inspect.side_effect = [
+            {"url": "https://www.geeksforgeeks.org/", "title": "Home", "text": "Courses", "elements": []},
+            {"url": "https://auth.geeksforgeeks.org/", "title": "Login", "text": "Sign In",
+             "elements": [{"id": "v1", "type": "password"}]},
+        ]
+        self.browser.enable_gfg_manual_auth.return_value = {
+            "host": "auth.geeksforgeeks.org", "path": "/", "credentials_read_by_vice": False,
+        }
+        result = self.adapter.enable_manual_login()
+        self.browser.navigate.assert_called_once_with("https://auth.geeksforgeeks.org/")
+        self.browser.enable_gfg_manual_auth.assert_called_once_with()
+        self.assertEqual(result["state"], "MANUAL_LOGIN_ENABLED")
+
     def test_inspection_redacts_query_strings_and_does_not_return_page_body(self):
         self.browser.status.return_value = {
             "open": True, "url": "https://www.geeksforgeeks.org/courses/?token=private",
@@ -122,8 +139,38 @@ class GFGBrowserCompanionTests(unittest.TestCase):
             "url": "https://www.geeksforgeeks.org/courses/python/", "title": "Python",
             "text": "Queues - Live Class on 15 Dec 2026 at 6:00 PM", "elements": [],
         }
+        self.browser.inspect_gfg_scheduled_class.return_value = {"matched": True, "date_matches": ["15 dec 2026"], "time_matches": ["06:00 pm"]}
         scheduled = datetime(2026, 12, 15, 18, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", scheduled)
+        self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
+
+    def test_schedule_date_matching_accepts_gfg_live_card_compact_date(self):
+        from datetime import datetime, timedelta, timezone
+        self.browser.status.return_value = {
+            "open": True,
+            "url": "https://www.geeksforgeeks.org/batch/dsa-with-java-i2it-2026?tab=Live",
+            "persistent": True,
+        }
+        self.browser.unexpected_popups.return_value = []
+        self.browser.inspect.return_value = {
+            "url": "https://www.geeksforgeeks.org/batch/dsa-with-java-i2it-2026?tab=Live",
+            "title": "Placement Training Program",
+            "text": "I2IT_java_Lecture 25: Stack Fundamentals & Implementation "
+                    "10:00 AM | Dec 15,2026 (IST) Upcoming",
+            "elements": [],
+        }
+        self.browser.inspect_gfg_scheduled_class.return_value = {
+            "matched": True,
+            "date_matches": ["dec 15,2026"],
+            "time_matches": ["10:00 am"],
+        }
+        result = self.adapter.inspect_scheduled_class(
+            "I2IT_java_Lecture 25: Stack Fundamentals & Implementation",
+            datetime(2026, 12, 15, 10, 0, tzinfo=timezone(timedelta(hours=5, minutes=30))),
+        )
+        self.assertTrue(result["title_match"])
+        self.assertTrue(result["date_matches"])
+        self.assertTrue(result["time_matches"])
         self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
 
     def test_class_title_matching_rejects_partial_word_matches(self):
@@ -145,6 +192,10 @@ class GFGBrowserCompanionTests(unittest.TestCase):
         self.browser.status.return_value = {"open": True, "url": "https://www.geeksforgeeks.org/courses/python/", "persistent": True}
         self.browser.unexpected_popups.return_value = []
         self.browser.inspect.return_value = {"url": "https://www.geeksforgeeks.org/courses/python/", "title": "Python", "text": "Queues - Live Class on 15 Dec 2026 at 6:00 PM", "elements": []}
+        self.browser.inspect_gfg_scheduled_class.side_effect = [
+            {"matched": True, "date_matches": ["15 dec 2026"], "time_matches": ["06:00 pm"]},
+            {"matched": False, "date_matches": ["15 dec 2026"], "time_matches": []},
+        ]
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", datetime(2026, 12, 15, 18, 0, tzinfo=timezone.utc))
         self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", "2026-12-15T18:01:00+00:00")

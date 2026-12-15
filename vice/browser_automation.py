@@ -35,6 +35,7 @@ class BrowserAutomation:
         self._browser = None
         self._context = None
         self._page = None
+        self._browser_engine = None
         self._persistent = False
         self._profile_path = self._default_profile_path()
         self._settings_path = self._profile_path.parent / "browser_settings.json"
@@ -214,21 +215,55 @@ class BrowserAutomation:
         try:
             if self._persistent:
                 self._profile_path.mkdir(parents=True, exist_ok=True)
-                self._context = chromium.launch_persistent_context(
-                    str(self._profile_path),
-                    headless=False,
-                    accept_downloads=False,
-                    ignore_https_errors=False,
-                    service_workers="block",
-                    viewport={"width": 1280, "height": 850},
-                    proxy=proxy,
-                    args=browser_args,
-                )
+                # GFG uses the user's installed Google Chrome binary, but
+                # always with VICE's own profile and the same pinned proxy,
+                # route guard, permission denial and media-capture protections.
+                # Never attach to an already-running personal Chrome process.
+                launch_options = {}
+                if self._gfg_mode:
+                    launch_options["channel"] = "chrome"
+                launch_settings = {
+                    "headless": False,
+                    "accept_downloads": False,
+                    "ignore_https_errors": False,
+                    "service_workers": "block",
+                    "viewport": {"width": 1280, "height": 850},
+                    "proxy": proxy,
+                    "args": browser_args,
+                }
+                if launch_options:
+                    try:
+                        self._context = chromium.launch_persistent_context(
+                            str(self._profile_path), **launch_settings, **launch_options
+                        )
+                        self._browser_engine = "chrome"
+                    except Exception as chrome_error:
+                        detail = str(chrome_error).casefold()
+                        chrome_missing = any(marker in detail for marker in (
+                            "chromium distribution 'chrome' is not found",
+                            'executable doesn\'t exist',
+                            "chrome is not installed",
+                            "could not find chrome",
+                        ))
+                        if not chrome_missing:
+                            raise
+                        # Keep the pre-existing Playwright Chromium path as a
+                        # compatibility fallback when Google Chrome is absent.
+                        self._context = chromium.launch_persistent_context(
+                            str(self._profile_path), **launch_settings
+                        )
+                        self._browser_engine = "chromium-fallback"
+                else:
+                    self._context = chromium.launch_persistent_context(
+                        str(self._profile_path), **launch_settings
+                    )
+                    self._browser_engine = "chromium"
                 self._browser = None
             else:
                 self._browser = chromium.launch(
                     headless=False, proxy=proxy, args=browser_args
                 )
+                self._browser_engine = "chromium"
                 self._context = self._browser.new_context(
                     accept_downloads=False,
                     ignore_https_errors=False,
@@ -346,8 +381,10 @@ class BrowserAutomation:
                 return False
             if request_url.netloc.lower() != current_url.netloc.lower():
                 return False
-            if not re.search(r"/(login|log-in|signin|sign-in|authenticate)(/|$)", request_url.path, re.I):
-                return False
+            # GFG's first-party auth service may POST to its root or a
+            # non-/login endpoint. The approval remains one-use, time-limited,
+            # same-origin, HTTPS, main-frame and tied to a trusted password-form
+            # submission; do not guess endpoint path names.
             approval = self._page.evaluate("""() => {
                 const value = window.__VICE_GFG_TRUSTED_SUBMIT;
                 window.__VICE_GFG_TRUSTED_SUBMIT = null;
@@ -446,11 +483,10 @@ class BrowserAutomation:
                 "A single same-origin password form using POST was not found. "
                 "VICE will not enable broad form submission."
             )
-        if not re.search(r"/(login|log-in|signin|sign-in|authenticate)(/|$)", form["action"], re.I):
-            raise BrowserAutomationError(
-                "The password form does not post to a recognized sign-in endpoint. "
-                "VICE will not enable submission for password changes or unrelated forms."
-            )
+        # The official GFG auth host uses a first-party password form whose
+        # endpoint is not guaranteed to contain the word "login". Safety is
+        # enforced by exact same-origin form action + trusted user click + one-use
+        # approval, rather than a brittle path-name guess.
         self._context.add_init_script("window.__VICE_GFG_MANUAL_AUTH = true;")
         self._page.evaluate("window.__VICE_GFG_MANUAL_AUTH = true;")
         self._gfg_manual_auth_enabled = True
@@ -477,6 +513,7 @@ class BrowserAutomation:
             "navigations": self._navigation_count,
             "unexpected_popups": list(self._unexpected_popups),
             "gfg_mode": self._gfg_mode,
+            "browser_engine": self._browser_engine,
         }
 
     def navigate(self, url):
@@ -713,44 +750,75 @@ class BrowserAutomation:
             raise BrowserAutomationError("The expected class title is no longer visible; Join was not clicked.")
 
         controls = self._page.locator("button, a, [role='button'], input[type='button'], input[type='submit']")
-        candidates = controls.evaluate_all("""elements => elements.map((el, index) => {
-          const rect = el.getBoundingClientRect();
-          const style = getComputedStyle(el);
-          const visible = rect.width > 0 && rect.height > 0 &&
-            style.visibility !== 'hidden' && style.display !== 'none';
-          const label = (el.getAttribute('aria-label') || el.innerText ||
-            el.textContent || el.value || el.getAttribute('title') || '')
-            .replace(/\\s+/g, ' ').trim().slice(0, 120);
-          const form = el.closest('form');
-          let action = null;
-          try { action = form ? new URL(form.getAttribute('action') || location.href, location.href).href : null; } catch (_) {}
-          return {
-            index, tag: el.tagName.toLowerCase(),
-            type: (el.getAttribute('type') || '').toLowerCase(),
-            label, href: el.tagName.toLowerCase() === 'a' ? (el.href || '') : '',
-            disabled: !!el.disabled, visible,
-            targetBlank: el.tagName.toLowerCase() === 'a' &&
-              (el.target === '_blank' || el.hasAttribute('download')),
-            formMethod: form ? (form.method || 'get').toLowerCase() : '',
-            formAction: action
-          };
-        })""")
         join_pattern = re.compile(
             r"^(join|join now|join class|join live class|join session|"
             r"enter class|enter classroom|start class)$", re.I
         )
-        matches = [
-            item for item in candidates
-            if join_pattern.fullmatch(item["label"])
-            and item["visible"] and not item["disabled"]
-            and not item["targetBlank"]
-        ]
-        if len(matches) != 1:
-            raise BrowserAutomationError(
-                f"Expected exactly one visible Join control for this class; found {len(matches)}. "
-                "No class action was taken."
-            )
-        selected = matches[0]
+        wait_seconds = 300
+        poll_seconds = 30
+        deadline = time.monotonic() + wait_seconds
+        selected = None
+        while True:
+            self._check_cancelled()
+            if self._page.url != self._current_url:
+                self._inventory.clear()
+                self._current_url = self._page.url
+                raise BrowserAutomationError("The GFG page changed while waiting for Join. Inspect it again; no class action was taken.")
+            candidates = controls.evaluate_all("""(elements, expectedTitle) => {
+              const norm = value => (value || '').replace(/\\s+/g, ' ').trim();
+              const isJoin = el => /^(join|join now|join class|join live class|join session|enter class|enter classroom|start class)$/i
+                .test(norm(el.getAttribute('aria-label') || el.innerText || el.textContent || el.value || el.getAttribute('title')));
+              const visible = el => {
+                const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+                return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+              };
+              const found = [];
+              elements.forEach((el, index) => {
+                if (!visible(el) || el.disabled || (el.tagName.toLowerCase() === 'a' &&
+                    (el.target === '_blank' || el.hasAttribute('download')))) return;
+                if (!isJoin(el)) return;
+                let node = el;
+                for (let depth = 0; node && depth < 10; depth++, node = node.parentElement) {
+                  if (!norm(node.innerText || node.textContent).includes(expectedTitle)) continue;
+                  const scoped = Array.from(node.querySelectorAll(
+                    'button, a, [role="button"], input[type="button"], input[type="submit"]'
+                  )).filter(candidate => visible(candidate) && !candidate.disabled && isJoin(candidate));
+                  if (scoped.length === 1 && scoped[0] === el) {
+                    const form = el.closest('form');
+                    let action = null;
+                    try { action = form ? new URL(form.getAttribute('action') || location.href, location.href).href : null; } catch (_) {}
+                    found.push({
+                      index, depth, tag: el.tagName.toLowerCase(),
+                      label: norm(el.getAttribute('aria-label') || el.innerText || el.textContent || el.value || el.getAttribute('title')).slice(0,120),
+                      href: el.tagName.toLowerCase() === 'a' ? (el.href || '') : '',
+                      disabled: !!el.disabled, visible: true,
+                      targetBlank: el.tagName.toLowerCase() === 'a' && (el.target === '_blank' || el.hasAttribute('download')),
+                      formMethod: form ? (form.method || 'get').toLowerCase() : '',
+                      formAction: action
+                    });
+                    break;
+                  }
+                }
+              });
+              return found;
+            }""", title)
+            if len(candidates) > 1:
+                raise BrowserAutomationError(
+                    "More than one class-scoped Join control matches the exact lecture title. No class action was taken."
+                )
+            if len(candidates) == 1:
+                selected = candidates[0]
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise BrowserAutomationError(
+                    "The exact lecture is visible, but its class-scoped Join control did not appear within five minutes. No class action was taken."
+                )
+            self._page.wait_for_timeout(min(poll_seconds, max(1, int(remaining))) * 1000)
+            self._check_cancelled()
+        if selected is None:
+            raise BrowserAutomationError("No unique Join control was verified for the scheduled lecture.")
+
         if selected["tag"] == "a":
             destination = urlparse(selected["href"])
             if destination.scheme != "https" or not self._is_gfg_host(destination.hostname):
@@ -794,6 +862,47 @@ class BrowserAutomation:
                     self._page.evaluate("window.__VICE_GFG_JOIN_APPROVAL = false;")
             except Exception:
                 pass
+
+    def inspect_gfg_scheduled_class(self, expected_title, date_tokens, time_tokens):
+        """Verify title, date and time inside one bounded class-card ancestor."""
+        self._assert_owner()
+        self._check_cancelled()
+        if not self._gfg_mode or self._page is None or self._page.is_closed():
+            raise BrowserAutomationError("A live GFG page is required for scheduled-class inspection.")
+        current = urlparse(self._page.url)
+        if current.scheme != "https" or not self._is_gfg_host(current.hostname):
+            raise BrowserAutomationError("Scheduled-class inspection is restricted to HTTPS GeeksforGeeks pages.")
+        title = str(expected_title or "").strip()
+        if not title or len(title) > 200:
+            raise ValueError("A verified class title is required.")
+        dates = [str(value).casefold() for value in date_tokens if str(value)]
+        times = [str(value).casefold() for value in time_tokens if str(value)]
+        if not dates or not times:
+            raise ValueError("Explicit date and time tokens are required.")
+        return self._page.evaluate("""({title, dates, times}) => {
+          const norm = value => (value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
+          const elements = Array.from(document.querySelectorAll('body *'));
+          const titleNodes = elements.filter(el => {
+            const value = norm(el.innerText || el.textContent);
+            if (!value.includes(norm(title))) return false;
+            return !Array.from(el.children).some(child =>
+              norm(child.innerText || child.textContent).includes(norm(title))
+            );
+          });
+          for (const leaf of titleNodes) {
+            let node = leaf;
+            for (let depth = 0; node && depth <= 6; depth++, node = node.parentElement) {
+              const value = norm(node.innerText || node.textContent);
+              if (!value.includes(norm(title))) continue;
+              const dateMatches = dates.filter(token => value.includes(token));
+              const timeMatches = times.filter(token => value.includes(token));
+              if (dateMatches.length && timeMatches.length) {
+                return {matched: true, date_matches: dateMatches, time_matches: timeMatches, ancestor_depth: depth};
+              }
+            }
+          }
+          return {matched: false, date_matches: [], time_matches: [], ancestor_depth: null};
+        }""", {"title": title, "dates": dates, "times": times})
 
     def inspect_gfg_privacy(self):
         """Verify that VICE's page-level camera, microphone and screen-capture deny guard is active."""
@@ -997,6 +1106,7 @@ class BrowserAutomation:
                 self._context = None
                 self._page = None
                 self._browser = None
+                self._browser_engine = None
                 proxy = self._network_proxy
                 self._network_proxy = None
                 if proxy is not None:

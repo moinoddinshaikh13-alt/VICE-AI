@@ -119,13 +119,11 @@ class GFGManualAuthenticationSafetyTests(unittest.TestCase):
         browser = BrowserAutomation()
         browser._gfg_mode = True
         browser._page = Mock()
-        browser._page.url = "https://www.geeksforgeeks.org/account/password/"
+        browser._page.url = "https://auth.geeksforgeeks.org/"
         browser._page.is_closed.return_value = False
-        browser._page.evaluate.return_value = {
-            "action": "/account/password/change", "host": "www.geeksforgeeks.org"
-        }
+        browser._page.evaluate.return_value = None
         browser._context = Mock()
-        with self.assertRaisesRegex(BrowserAutomationError, "recognized sign-in endpoint"):
+        with self.assertRaisesRegex(BrowserAutomationError, "single same-origin password form"):
             browser.enable_gfg_manual_auth()
         browser._context.add_init_script.assert_not_called()
 
@@ -158,7 +156,7 @@ class GFGManualAuthenticationSafetyTests(unittest.TestCase):
             request, "www.geeksforgeeks.org", True, "POST"
         ))
         request.url = "https://www.geeksforgeeks.org/account/password/change"
-        browser._page.evaluate.return_value = request.url
+        browser._page.evaluate.return_value = approved
         self.assertFalse(browser._consume_gfg_auth_approval(
             request, "www.geeksforgeeks.org", True, "POST"
         ))
@@ -221,7 +219,7 @@ class GFGJoinAutomationTests(unittest.TestCase):
         }
         browser, controls, control = self._browser(candidate)
         controls.evaluate_all.return_value = [candidate, dict(candidate, index=1)]
-        with self.assertRaisesRegex(BrowserAutomationError, "found 2"):
+        with self.assertRaisesRegex(BrowserAutomationError, "More than one class-scoped Join control"):
             browser.join_gfg_class("Queues - Live Class")
         control.click.assert_not_called()
 
@@ -355,6 +353,143 @@ class GFGJoinAutomationTests(unittest.TestCase):
         self.assertTrue(result["session_indicator"])
         self.assertTrue(result["player_active"])
         self.assertFalse(result["class_ended_message"])
+
+
+
+
+class GFGNativeChromeLaunchTests(unittest.TestCase):
+    def test_persistent_gfg_profile_launches_installed_chrome_through_pinned_proxy(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = True
+
+        page = Mock()
+        page.is_closed.return_value = False
+        context = Mock()
+        context.pages = []
+        context.new_page.return_value = page
+        chromium = Mock()
+        chromium.launch_persistent_context.return_value = context
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy = proxy_type.return_value
+            proxy.start.return_value = "http://127.0.0.1:43123"
+            browser._ensure_browser()
+
+        kwargs = chromium.launch_persistent_context.call_args.kwargs
+        self.assertEqual(kwargs["channel"], "chrome")
+        self.assertEqual(kwargs["proxy"], {
+            "server": "http://127.0.0.1:43123", "bypass": "",
+        })
+        self.assertEqual(
+            chromium.launch_persistent_context.call_args.args[0],
+            str(browser._profile_path),
+        )
+        self.assertIn("--disable-quic", kwargs["args"])
+        self.assertIn(
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+            kwargs["args"],
+        )
+        self.assertIn("--deny-permission-prompts", kwargs["args"])
+        context.route.assert_called_once_with("**/*", browser._guard_route)
+        self.assertIs(browser._context, context)
+        self.assertIsNone(browser._browser)
+
+    def test_non_gfg_persistent_profile_does_not_force_google_chrome_channel(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = False
+
+        page = Mock()
+        page.is_closed.return_value = False
+        context = Mock()
+        context.pages = []
+        context.new_page.return_value = page
+        chromium = Mock()
+        chromium.launch_persistent_context.return_value = context
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43124"
+            browser._ensure_browser()
+
+        self.assertNotIn(
+            "channel", chromium.launch_persistent_context.call_args.kwargs
+        )
+
+
+
+    def test_missing_google_chrome_falls_back_to_isolated_playwright_chromium(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = True
+
+        page = Mock()
+        page.is_closed.return_value = False
+        context = Mock()
+        context.pages = [page]
+        chromium = Mock()
+        chromium.launch_persistent_context.side_effect = [
+            RuntimeError("Chromium distribution 'chrome' is not found at C:/Chrome/chrome.exe"),
+            context,
+        ]
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43125"
+            browser._ensure_browser()
+
+        self.assertEqual(chromium.launch_persistent_context.call_count, 2)
+        first_kwargs = chromium.launch_persistent_context.call_args_list[0].kwargs
+        second_kwargs = chromium.launch_persistent_context.call_args_list[1].kwargs
+        self.assertEqual(first_kwargs["channel"], "chrome")
+        self.assertNotIn("channel", second_kwargs)
+        self.assertEqual(browser._browser_engine, "chromium-fallback")
+        self.assertEqual(browser.status()["browser_engine"], "chromium-fallback")
+        self.assertEqual(second_kwargs["proxy"], {
+            "server": "http://127.0.0.1:43125", "bypass": "",
+        })
+
+
+    def test_native_chrome_non_installation_error_does_not_silently_fallback(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = True
+        chromium = Mock()
+        chromium.launch_persistent_context.side_effect = RuntimeError("Proxy configuration rejected")
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type:
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43127"
+            with self.assertRaisesRegex(RuntimeError, "Proxy configuration rejected"):
+                browser._ensure_browser()
+
+        self.assertEqual(chromium.launch_persistent_context.call_count, 1)
+        self.assertEqual(chromium.launch_persistent_context.call_args.kwargs["channel"], "chrome")
+        self.assertIsNone(browser._context)
+        self.assertIsNone(browser._network_proxy)
+
+    def test_non_gfg_persistent_profile_reports_chromium_engine(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        context = Mock()
+        page = Mock()
+        page.is_closed.return_value = False
+        context.pages = [page]
+        chromium = Mock()
+        chromium.launch_persistent_context.return_value = context
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43126"
+            browser._ensure_browser()
+
+        self.assertEqual(browser.status()["browser_engine"], "chromium")
 
 
 if __name__ == "__main__":

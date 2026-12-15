@@ -60,15 +60,19 @@ class GFGBrowserCompanion:
                 and re.fullmatch(r"\s*(log ?in|sign ?in)\s*", item.get("label", ""), re.I)
                 and self._is_gfg_url(item["href"])
             ]
-            if len(candidates) != 1:
-                raise GFGBrowserError(
-                    "VICE could not identify exactly one same-site sign-in link. Open the sign-in page manually, then run /gfg login."
-                )
-            self.browser.navigate(candidates[0]["href"])
+            if len(candidates) == 1:
+                login_url = candidates[0]["href"]
+            else:
+                # Current GFG homepage no longer exposes a reliable same-site
+                # login link. Use GFG's dedicated first-party authentication
+                # subdomain instead of leaving the user on the public homepage.
+                login_url = "https://auth.geeksforgeeks.org/"
+            self.browser.navigate(login_url)
             snapshot = self.browser.inspect()
             if not any(item.get("type") == "password" for item in snapshot.get("elements", [])):
                 raise GFGBrowserError(
-                    "The sign-in page did not expose a standard password form. VICE will not enable a broader submission route."
+                    "The official GFG authentication page did not expose a password form. "
+                    "VICE stopped without enabling form submission."
                 )
         try:
             result = self.browser.enable_gfg_manual_auth()
@@ -209,7 +213,9 @@ class GFGBrowserCompanion:
         local = value
         dates = {local.strftime("%Y-%m-%d").casefold(), local.strftime("%d/%m/%Y").casefold(),
                  local.strftime("%d %b %Y").casefold(), local.strftime("%d %B %Y").casefold(),
-                 local.strftime("%b %d, %Y").casefold(), local.strftime("%B %d, %Y").casefold()}
+                 local.strftime("%b %d, %Y").casefold(), local.strftime("%B %d, %Y").casefold(),
+                 local.strftime("%b %d,%Y").casefold(), local.strftime("%B %d,%Y").casefold(),
+                 local.strftime("%d %b,%Y").casefold(), local.strftime("%d %B,%Y").casefold()}
         times = {local.strftime("%I:%M %p").lstrip("0").casefold(), local.strftime("%H:%M").casefold()}
         return dates, times
 
@@ -220,12 +226,13 @@ class GFGBrowserCompanion:
         page = self.inspect()
         if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
             return page
-        snapshot = self.browser.inspect()
-        body = re.sub(r"\s+", " ", snapshot.get("text", "")).casefold()
         dates, times = self._schedule_tokens(scheduled_start)
-        title_match = bool(re.search(r"(?<!\w)" + re.escape(title.casefold()) + r"(?!\w)", body))
-        date_matches = sorted(token for token in dates if token in body)
-        time_matches = sorted(token for token in times if token in body)
+        evidence = self.browser.inspect_gfg_scheduled_class(title, sorted(dates), sorted(times))
+        if not isinstance(evidence, dict):
+            evidence = {}
+        title_match = evidence.get("matched") is True
+        date_matches = sorted(str(token) for token in evidence.get("date_matches", []))
+        time_matches = sorted(str(token) for token in evidence.get("time_matches", []))
         matched = title_match and bool(date_matches) and bool(time_matches)
         return {"state": "CLASS_DETAILS_MATCHED" if matched else "NEEDS_USER_ACTION",
                 "title_match": title_match, "date_matches": date_matches, "time_matches": time_matches,
