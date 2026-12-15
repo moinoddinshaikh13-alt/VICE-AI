@@ -14,7 +14,6 @@
 
 - The supplied UI's slash-command table contains 28 entries.
 - A source scan of `main.py` found 88 distinct command-dispatch names (not 86); 60 are absent from the supplied UI command table. Some may be represented by workspace controls or natural-language actions, but each requires explicit mapping and tests before parity can be claimed.
-- GFG is excluded from the stated product scope. Study Mode and Study Focus Timer remain in scope.
 - Historical build numbers and old validation snapshots elsewhere in this README are not current evidence; the exact artifact-associated workflow run is authoritative.
 
 ## Current development snapshot — 0.85.0-dev
