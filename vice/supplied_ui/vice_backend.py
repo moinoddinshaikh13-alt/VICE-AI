@@ -643,6 +643,13 @@ class WindowsActionBroker:
         if voice_command is not None:
             return self._handle_voice_command(voice_command)
 
+        # Explicit memory operations share this entry point for Chat and Voice.
+        # Memory writes are never inferred from ordinary conversation.
+        from vice.memory import resolve_memory_request
+        memory_handled, memory_reply = resolve_memory_request(request)
+        if memory_handled:
+            return memory_reply, "Memory"
+
         from vice.windows_control import parse_media_command
         media_action = parse_media_command(request)
         if media_action:
