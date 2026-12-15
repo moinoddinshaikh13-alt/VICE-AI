@@ -98,6 +98,25 @@ class SlashCommandRouterTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(parse_slash_command(command)["kind"], "invalid")
 
+    def test_workflow_and_task_commands_are_parsed(self):
+        self.assertEqual(parse_slash_command("/tasks")["action"], "list_runs")
+        self.assertEqual(parse_slash_command("/task 12")["run_id"], 12)
+        self.assertEqual(parse_slash_command("/recover 12")["action"], "recover_run")
+        self.assertEqual(parse_slash_command("/workflow")["action"], "list_definitions")
+        self.assertEqual(parse_slash_command("/workflow show 7")["definition_id"], 7)
+        create = parse_slash_command('/workflow create Daily | Study | [{"operation":"open_app","target":"notepad"}]')
+        self.assertEqual(create["action"], "create_definition")
+        schedule = parse_slash_command("/workflow schedule 7 | interval | 60 | 2026-12-16T10:00:00+05:30")
+        self.assertEqual(schedule["interval_minutes"], 60)
+        self.assertEqual(parse_slash_command("/workflow enable 7")["action"], "enable_definition")
+        self.assertEqual(parse_slash_command("/workflow pause 7")["action"], "pause_definition")
+        self.assertEqual(parse_slash_command("/workflow run 7")["action"], "run_definition")
+        self.assertEqual(parse_slash_command("/workflow delete 7")["kind"], "reply")
+        self.assertEqual(parse_slash_command("/workflow background on")["kind"], "reply")
+        for command in ("/task", "/recover nope", "/workflow show nope", "/workflow schedule 7 | interval | 0 | due"):
+            with self.subTest(command=command):
+                self.assertEqual(parse_slash_command(command)["kind"], "invalid")
+
     def test_tile_command_is_explicitly_unavailable(self):
         result = parse_slash_command("/tile left")
         self.assertEqual(result["kind"], "reply")
