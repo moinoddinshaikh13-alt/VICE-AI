@@ -156,7 +156,7 @@ class ConversationTitleTests(unittest.TestCase):
         self.assertEqual(database.recent_messages(10, conversation_id)[0]["content"], "Keep this message")
 
     def test_action_state_requires_existing_conversation_and_object(self):
-        with self.assertRaisesRegex(ValueError, "object"):
+        with self.assertRaisesRegex(ValueError, "unsupported fields"):
             database.save_conversation_action_state(1, [])
         with self.assertRaisesRegex(ValueError, "does not exist"):
             database.save_conversation_action_state(999999, {"last_app": {"name": "Notepad"}})
