@@ -16,6 +16,9 @@ class SlashCommandRouterTests(unittest.TestCase):
         cases = {
             "/apps": "list installed applications",
             "/windows": "list open windows",
+            "/processes": "show running processes",
+            "/gpu": "show GPU usage and VRAM status",
+            "/time": "what time is it",
             "/reminders": "what are my reminders",
             "/cancelreminder 2": "cancel reminder 2",
             "/volume 50": "set volume to 50",
@@ -32,6 +35,11 @@ class SlashCommandRouterTests(unittest.TestCase):
     def test_unknown_legacy_command_is_not_forwarded_to_the_model(self):
         result = parse_slash_command("/bluetooth")
         self.assertEqual(result["kind"], "unknown")
+
+    def test_read_only_system_aliases_reject_unexpected_arguments(self):
+        for command in ("/processes extra", "/gpu extra", "/time extra"):
+            with self.subTest(command=command):
+                self.assertEqual(parse_slash_command(command)["kind"], "invalid")
 
     def test_tile_command_is_explicitly_unavailable(self):
         result = parse_slash_command("/tile left")
