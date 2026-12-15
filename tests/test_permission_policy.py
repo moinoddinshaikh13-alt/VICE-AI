@@ -1,7 +1,7 @@
 import unittest
 
 from vice.permission_policy import (
-    CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS,
+    CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS, confirmation_reason,
     is_explicitly_requested, requires_confirmation,
 )
 
