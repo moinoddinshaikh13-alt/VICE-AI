@@ -96,7 +96,7 @@ class PolicyTests(unittest.TestCase):
         )
 
     def test_enter_key_proposal_is_bound_to_the_active_window(self):
-        with patch("vice.policy.active_window_identity", return_value={
+        with patch("vice.windows_control.active_window_identity", return_value={
             "title": "Notepad", "hwnd": 123, "pid": 456,
         }):
             proposal = self.broker.propose_desktop_hotkey(("enter",))
