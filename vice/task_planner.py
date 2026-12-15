@@ -409,8 +409,8 @@ def resolve_action_reference(request, context=None, action_state=None):
     if isinstance(pending, dict) and pending.get("kind") == "action_reference":
         original = str(pending.get("request") or "").strip()
         pending_match = re.fullmatch(
-            r"(?:please\\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\\s+to|bring\\s+up|rename|copy|move|read|summarize|summarise|recycle)"
-            r"\\s+(?:it|that|this|wo|ye|isko|usko)(?:\\s+again)?[.!? ]*",
+            r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summarize|summarise|recycle)"
+            r"\s+(?:it|that|this|wo|ye|isko|usko)(?:\s+again)?[.!? ]*",
             original, re.I,
         )
         answer = text.strip().strip("\\"' ")
