@@ -754,3 +754,11 @@ A problem is complete only when all applicable evidence exists:
   - The new screenshot/OCR confirmation test used `confirmation_reason` without importing it. The test import has been corrected.
 - Refreshed the affected memory and permission-test hashes in the release manifest using a SHA-256 implementation verified against the standard `abc` known-answer digest.
 - **Current status:** a new full Windows Python 3.12 run must pass targeted tests, all 1,200+ regression tests and package verification before P31–P35 are marked complete.
+
+
+### P31–P35 memory recall regression correction — 15 December 2026
+
+- CI #527 passed the targeted suite (**412 tests**) and completed full regression (**1,200 tests**), with one failure in the new memory recall test.
+- The shared question-form guard correctly stopped conversational “remember when…” from being saved, but it also blocked the explicit recall question “what do you remember about SQLite?”.
+- Refined the guard so explicit recall questions reach the read-only recall handler, while conversational “remember when…” and other question-form text still cannot create a memory.
+- Refreshed the `vice/memory.py` SHA-256 entry in the release manifest. Final validation is required on this correction.
