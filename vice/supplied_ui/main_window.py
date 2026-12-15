@@ -4054,6 +4054,11 @@ class ViceMainWindow(QMainWindow):
             self._active_stream_label.setText("Generation cancelled by Emergency Stop.")
             self._active_stream_label = None
         stop_message = self.broker.emergency_stop()
+        for worker in tuple(self._inference_workers):
+            try:
+                worker.stop()
+            except Exception:
+                pass
         self.gfg_auto_join_enabled = False
         self.gfg_audio_enabled = False
         if hasattr(self, "gfg_auto_join_chk"):
@@ -4289,9 +4294,11 @@ class ViceMainWindow(QMainWindow):
         # Never destroy this window while a QThread still references its signals.
         self._stop_generation()
         self._request_generation += 1
-        if not self._stop_and_wait_for_worker(self.active_inference, "model inference", 10000):
-            event.ignore()
-            return
+        for worker in tuple(self._inference_workers):
+            if not self._stop_and_wait_for_worker(worker, "model inference", 10000):
+                event.ignore()
+                return
+            self._inference_workers.discard(worker)
         self.active_inference = None
         self._active_generation_cancel = None
         self._active_stream_label = None
