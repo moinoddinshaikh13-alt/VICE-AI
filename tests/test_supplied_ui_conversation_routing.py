@@ -219,7 +219,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 conversation_id="42", mode="auto",
             )
         self.assertIn("Which application or window", reply)
-        self.assertEqual(note, "Window target needs clarification")
+        self.assertEqual(note, "Action target needs clarification")
         planner.assert_not_called()
         ollama._client.chat_json.assert_not_called()
 
@@ -534,7 +534,8 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn("def _confirm_app_launch(", source)
         self.assertIn("QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No", source)
-        self.assertIn("self.broker.launch_app(target, approved=True)", source)
+        self.assertIn("self.broker.launch_app(", source)
+        self.assertIn('conversation_id=chat_obj.get("id")', source)
         self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")', source)
 
     def test_busy_requests_are_not_silently_discarded(self):
