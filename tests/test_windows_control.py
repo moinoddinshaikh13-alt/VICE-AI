@@ -31,6 +31,11 @@ class WindowsControlPolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(Exception, "only on Windows"):
                 send_media_key("play_pause")
 
+    def test_enter_is_the_only_new_single_key_shortcut(self):
+        from vice.windows_control import ALLOWED_HOTKEYS
+        self.assertIn(("enter",), ALLOWED_HOTKEYS)
+        self.assertNotIn(("delete",), ALLOWED_HOTKEYS)
+
     def test_shortcut_allowlist_is_bounded(self):
         self.assertIn(("ctrl", "c"), ALLOWED_HOTKEYS)
         self.assertIn(("alt", "tab"), ALLOWED_HOTKEYS)
