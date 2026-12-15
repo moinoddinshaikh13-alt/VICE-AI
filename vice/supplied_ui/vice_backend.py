@@ -523,6 +523,13 @@ class WindowsActionBroker:
             except Exception:
                 pass
 
+    def cancel_pending_actions(self):
+        """Reject all still-pending proposals without executing any operation."""
+        pending = self._policy.pending_actions()
+        action_ids = [item.get("action_id") for item in pending if item.get("action_id")]
+        self.reject_task_plan(action_ids)
+        return len(action_ids)
+
     def execute_task_proposal(self, action_id, ollama=None):
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
