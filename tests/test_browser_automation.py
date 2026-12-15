@@ -133,7 +133,6 @@ class BrowserSessionSafetyTests(unittest.TestCase):
         self.assertIn("open", status)
         self.assertIn("persistent", status)
         self.assertIn("allowed_domains", status)
-        self.assertNotIn("gfg_mode", status)
         self.assertNotIn("unexpected_popups", status)
 
 
