@@ -19,7 +19,7 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit, quote
 import hashlib
 import shutil
 
@@ -368,6 +368,8 @@ class GoogleConnectorService:
                     raise InterruptedError("Google sign-in was cancelled.")
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Google sign-in timed out. Start the connection again.")
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Google sign-in was cancelled.")
             if flow["error"]:
                 raise ConnectorError(flow["error"])
             if not flow["code"]:
@@ -405,6 +407,8 @@ class GoogleConnectorService:
             user = user_response.json()
             expires_in = max(60, int(token.get("expires_in") or 3600))
             scopes = str(token.get("scope") or " ".join(PROVIDER_SCOPES[provider])).split()
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Google sign-in was cancelled before credentials were stored.")
             existing[provider] = {
                 "access_token": str(token["access_token"]),
                 "refresh_token": refresh_token,
@@ -566,6 +570,27 @@ class GoogleConnectorService:
         ).json()
         return {"provider": "calendar", "events": result.get("items") or []}
 
+    def calendar_freebusy(self, time_min, time_max, calendar_ids=None):
+        start = self._iso_datetime(time_min, "Availability start")
+        end = self._iso_datetime(time_max, "Availability end")
+        if end <= start:
+            raise ValueError("Availability end time must be after start time.")
+        calendars = calendar_ids or ["primary"]
+        if not isinstance(calendars, (list, tuple)) or not calendars or len(calendars) > 10:
+            raise ValueError("Choose between one and ten calendar IDs.")
+        items = []
+        for calendar_id in calendars:
+            value = str(calendar_id).strip()
+            if not value or len(value) > 320:
+                raise ValueError("Calendar ID is invalid.")
+            items.append({"id": value})
+        result = self._api(
+            "calendar", "POST", "/freeBusy",
+            body={"timeMin": start.isoformat(), "timeMax": end.isoformat(), "items": items},
+        ).json()
+        return {"provider": "calendar", "time_min": start.isoformat(),
+                "time_max": end.isoformat(), "calendars": result.get("calendars") or {}}
+
     def calendar_create_event(self, summary, start, end, description=""):
         title = str(summary or "").strip()
         start_dt = self._iso_datetime(start, "Event start")
@@ -599,10 +624,13 @@ class GoogleConnectorService:
                     raise ValueError(f"Event {field} must contain a dateTime.")
                 clean[field] = {"dateTime": self._iso_datetime(clean[field]["dateTime"], field).isoformat()}
         result = self._api(
-            "calendar", "PATCH", "/calendars/primary/events/" + requests.utils.quote(identifier, safe=""),
+            "calendar", "PATCH", "/calendars/primary/events/" + quote(identifier, safe=""),
             body=clean,
         ).json()
         return {"provider": "calendar", "event_id": str(result.get("id") or identifier), "updated": True}
+
+    def calendar_freebusy(self, time_min, time_max, calendar_ids=None):
+        return self.google.calendar_freebusy(time_min, time_max, calendar_ids)
 
     def drive_search(self, query, limit=20):
         term = str(query or "").strip()
