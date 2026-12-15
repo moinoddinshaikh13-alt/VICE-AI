@@ -46,6 +46,32 @@ def parse_natural_reminder(request: str) -> dict | None:
 
 
 
+def parse_reminder_management_request(request: str) -> dict | None:
+    """Parse explicit reminder-list and cancellation sentences without guessing IDs."""
+    text = str(request or "").strip()
+    if not text or len(text) > 200:
+        return None
+    if re.fullmatch(
+        r"(?:what are|list|show|check)\s+(?:my\s+)?reminders?\s*[?.!]*",
+        text, re.I,
+    ):
+        return {"kind": "list"}
+    match = re.fullmatch(
+        r"(?:cancel|stop)\s+(?:(?P<recurring>recurring)\s+)?"
+        r"reminder\s+#?(?P<reminder_id>\d+)\s*[?.!]*",
+        text, re.I,
+    )
+    if match:
+        return {
+            "kind": "cancel",
+            "recurring": bool(match.group("recurring")),
+            "reminder_id": int(match.group("reminder_id")),
+        }
+    if re.fullmatch(r"(?:cancel|stop)\s+(?:my\s+)?reminders?\s*[?.!]*", text, re.I):
+        return {"kind": "cancel_needs_id"}
+    return None
+
+
 _TIMER_REQUEST = re.compile(
     r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?"
     r"(?:set|start|create)\s+(?:a\s+)?timer\s+(?:for|in)\s+"
