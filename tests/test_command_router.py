@@ -127,6 +127,18 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(result["kind"], "reply")
         self.assertIn("not available", result["reply"])
 
+    def test_security_and_audit_commands_return_local_report_even_when_stopped(self):
+        self.assertEqual(parse_slash_command("/security")["kind"], "security")
+        self.assertEqual(parse_slash_command("/audit")["kind"], "security")
+        self.assertEqual(parse_slash_command("/security extra")["kind"], "invalid")
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": True})()
+        with patch("vice.security_report.build_security_report", return_value="LOCAL SECURITY REPORT") as report:
+            reply, note = broker.process_request("/security", None, [], conversation_id="42")
+        self.assertEqual(reply, "LOCAL SECURITY REPORT")
+        self.assertEqual(note, "Local security status")
+        report.assert_called_once_with(emergency_stopped=True, wake_enabled=None)
+
     def test_backend_handles_help_without_calling_ollama(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = type("Policy", (), {"emergency_stopped": False})()
