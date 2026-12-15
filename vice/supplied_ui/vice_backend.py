@@ -645,7 +645,30 @@ class WindowsActionBroker:
             NaturalLanguageTaskPlanner,
             looks_like_action_request,
             resolve_explicit_app_launch,
+            resolve_known_website_request,
         )
+        website_request, website_url = resolve_known_website_request(request)
+        if website_request:
+            if not website_url:
+                return (
+                    "I don't have a verified destination for that website name. "
+                    "Please provide its exact HTTPS address; I won't guess a domain.",
+                    "Website destination needs clarification",
+                )
+            try:
+                from vice.task_planner import TaskStep
+                prepared = self.prepare_task_plan((
+                    TaskStep("open_url", website_url, reason="Curated website alias; destination verified locally"),
+                ))
+                return (
+                    "I found the verified website destination. Review and approve it before VICE opens the browser.",
+                    "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                )
+            except Exception as exc:
+                return (
+                    f"VICE could not prepare the website action: {type(exc).__name__}: {exc}",
+                    "Website action not executed",
+                )
         if looks_like_action_request(request):
             try:
                 app_name = resolve_explicit_app_launch(
