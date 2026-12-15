@@ -315,6 +315,7 @@ class WindowsActionBroker:
         return bool(self._policy.emergency_stopped)
 
     def emergency_stop(self):
+        self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
         try:
@@ -335,11 +336,15 @@ class WindowsActionBroker:
 
     def resume(self):
         self._policy.resume()
-        self._cancel_event = self._coordinator.snapshot().event
+        if hasattr(self, "_coordinator"):
+            self._cancel_event = self._coordinator.snapshot().event
+        else:
+            self._cancel_event.clear()
         return "VICE actions resumed. GFG unattended attendance and audio remain disabled until explicitly re-enabled."
 
     def shutdown(self):
         """Stop foreground approvals on exit without revoking scheduled GFG consent."""
+        self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
 
