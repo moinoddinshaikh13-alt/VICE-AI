@@ -374,7 +374,7 @@ class GFGNativeChromeLaunchTests(unittest.TestCase):
         chromium.launch_persistent_context.return_value = context
         browser._playwright = SimpleNamespace(chromium=chromium)
 
-        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
              patch.object(browser, "_apply_gfg_privacy_guards"):
             proxy = proxy_type.return_value
             proxy.start.return_value = "http://127.0.0.1:43123"
@@ -413,7 +413,7 @@ class GFGNativeChromeLaunchTests(unittest.TestCase):
         chromium.launch_persistent_context.return_value = context
         browser._playwright = SimpleNamespace(chromium=chromium)
 
-        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
              patch.object(browser, "_apply_gfg_privacy_guards"):
             proxy_type.return_value.start.return_value = "http://127.0.0.1:43124"
             browser._ensure_browser()
@@ -440,7 +440,7 @@ class GFGNativeChromeLaunchTests(unittest.TestCase):
         ]
         browser._playwright = SimpleNamespace(chromium=chromium)
 
-        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
              patch.object(browser, "_apply_gfg_privacy_guards"):
             proxy_type.return_value.start.return_value = "http://127.0.0.1:43125"
             browser._ensure_browser()
@@ -467,7 +467,7 @@ class GFGNativeChromeLaunchTests(unittest.TestCase):
         chromium.launch_persistent_context.return_value = context
         browser._playwright = SimpleNamespace(chromium=chromium)
 
-        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \
              patch.object(browser, "_apply_gfg_privacy_guards"):
             proxy_type.return_value.start.return_value = "http://127.0.0.1:43126"
             browser._ensure_browser()
