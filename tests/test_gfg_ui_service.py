@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from vice.supplied_ui.gfg_ui_service import GFGService, GFGTaskWorker
+from vice.cancellation import EmergencyStopCoordinator
 
 
 class GFGTaskWorkerShutdownTests(unittest.TestCase):
@@ -79,6 +80,7 @@ class GFGServiceEmergencyStopTests(unittest.TestCase):
         service.browser = Mock()
         service.companion = Mock()
         service.session_verified = True
+        service.coordinator = EmergencyStopCoordinator()
 
         result = service.emergency_stop()
 
@@ -90,6 +92,8 @@ class GFGServiceEmergencyStopTests(unittest.TestCase):
         service = GFGService.__new__(GFGService)
         service.browser = Mock()
         service.session_verified = True
+        service.coordinator = EmergencyStopCoordinator()
+        service.coordinator.stop()
 
         result = service.resume()
 
