@@ -52,7 +52,7 @@ class GoogleConnectorTests(unittest.TestCase):
             "installed": {
                 "client_id": "123456.apps.googleusercontent.com",
                 "client_secret": "desktop-client-value",
-                "auth_uri": GOOGLE_AUTH_URL,
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
                 "token_uri": GOOGLE_TOKEN_URL,
                 "project_id": "vice-test",
             }
