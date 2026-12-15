@@ -260,7 +260,7 @@
     "vice/archive_manager.py": "9303d2b1713804d1259085d53d2cd5749c15e8990eeab09c1aaea30cd88c0599",
     "vice/asr.py": "e9e013c472f32e18d4366e40cf02f004fda3ad9583aecffa0de31c2e01230677",
     "vice/automation.py": "3e4cffad50f4ad4b64b5cfce0de481ddd4efea7a0f3d8b99172bd7a27886da10",
-    "vice/backup.py": "95155eddca5118231831ec3035108924e703e4154d4bc6950d178c4f0db3ad9d",
+    "vice/backup.py": "f3df51248d85ba8a1fd1a03f0f8bcd654c386d253c15a9ea43b27f499d010784",
     "vice/batch_file_ops.py": "873abf0389d225d596a3acc0e6e5762c2000a810928013c5fe3992eaf726aa97",
     "vice/browser.py": "eab0adc827bb1ecf7a0aa5363d6873ff3c511cee81338b0923c2e16a0cab11d7",
     "vice/browser_automation.py": "8632045f746ee957da5801af12f6bd2f9360a734af94a0c692e14fd1d62fb5f0",
