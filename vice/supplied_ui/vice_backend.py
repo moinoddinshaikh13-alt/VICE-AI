@@ -158,6 +158,7 @@ class OllamaManager:
         return OllamaClient(
             self.config["ollama_base_url"], self.active_model,
             self.config.get("request_timeout_seconds", 180),
+            num_ctx=self.config.get("num_ctx", 8192),
         )
 
     def discover_models(self):
@@ -240,6 +241,7 @@ class OllamaManager:
                 self.config["ollama_base_url"],
                 selected,
                 self.config.get("request_timeout_seconds", 180),
+                num_ctx=self.config.get("num_ctx", 8192),
             )
         self.last_response_model = selected
         if not runtime_facts:
