@@ -422,6 +422,29 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("FALLBACK RUNTIME FACTS", manager._client.chat.call_args.args[1])
 
 
+    def test_capability_questions_use_runtime_facts_even_when_actions_are_stopped(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        broker._policy.emergency_stopped = True
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={
+            "search_roots": ["C:/Users/Test/Documents"],
+            "model": "qwen3:4b",
+        }):
+            answer, note = broker.process_request(
+                "Tum kya kar sakte ho?", None, [], runtime_facts=""
+            )
+        self.assertEqual(note, "Capability information")
+        self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+        self.assertNotIn("Emergency Stop is active. Resume actions", answer)
+
+    def test_action_request_is_not_intercepted_as_capability_question(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        self.assertIsNone(
+            __import__("vice.capabilities", fromlist=["resolve_capability_query"])
+            .resolve_capability_query("Create a folder on my Desktop", "facts")
+        )
+
 
 class ApprovedUIRoutingContractTests(unittest.TestCase):
     def test_chat_and_voice_use_the_same_request_entry_point(self):
