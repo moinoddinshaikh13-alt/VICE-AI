@@ -350,7 +350,7 @@
     "tests/test_system_controls.py": "a7ad3457d6c2f08c975103dc39cb1996a215dda62f04b2db9c827bf5d9aa37e7",
     "vice/runtime_context.py": "2376718efe0f988a54ce42fafec355ce17af5fbe67fc909d46f1c75fd5855826",
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead",
-    "tests/test_supplied_ui_game_library.py": "933e2b86fae99e5b0afaa23650158b6a3d3e99b888adf880c331320c8b5db82a",
+    "tests/test_supplied_ui_game_library.py": "5b4ba82a9732bd2691383a4b9b303beaf1199f1bc2dd84942e4060696cb92129",
     "tests/test_supplied_ui_placeholders.py": "81d906d277c20d147bf3adaed67e7c516a93cfd127c175aa59d16fd7452faf2c"
   },
   "package_type": "development-source",
