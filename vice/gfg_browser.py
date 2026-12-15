@@ -226,12 +226,13 @@ class GFGBrowserCompanion:
         page = self.inspect()
         if page["state"] in {"AUTHENTICATION_REQUIRED", "NEEDS_USER_ACTION", "BROWSER_CLOSED"}:
             return page
-        snapshot = self.browser.inspect()
-        body = re.sub(r"\s+", " ", snapshot.get("text", "")).casefold()
         dates, times = self._schedule_tokens(scheduled_start)
-        title_match = bool(re.search(r"(?<!\w)" + re.escape(title.casefold()) + r"(?!\w)", body))
-        date_matches = sorted(token for token in dates if token in body)
-        time_matches = sorted(token for token in times if token in body)
+        evidence = self.browser.inspect_gfg_scheduled_class(title, sorted(dates), sorted(times))
+        if not isinstance(evidence, dict):
+            evidence = {}
+        title_match = evidence.get("matched") is True
+        date_matches = sorted(str(token) for token in evidence.get("date_matches", []))
+        time_matches = sorted(str(token) for token in evidence.get("time_matches", []))
         matched = title_match and bool(date_matches) and bool(time_matches)
         return {"state": "CLASS_DETAILS_MATCHED" if matched else "NEEDS_USER_ACTION",
                 "title_match": title_match, "date_matches": date_matches, "time_matches": time_matches,
