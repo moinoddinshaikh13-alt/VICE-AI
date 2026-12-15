@@ -79,6 +79,29 @@ class PolicyBroker:
         database.log_event(proposal.action_id, "proposed", f"{operation}: {target}")
         return proposal
 
+    def propose_connector_action(self, provider, action, payload):
+        """Create a one-use approval for a narrowly allowlisted connector write."""
+        import json
+
+        allowed = {
+            "gmail": {"create_draft"},
+            "calendar": {"create_event", "update_event"},
+        }
+        provider_name = str(provider or "").strip().lower()
+        action_name = str(action or "").strip().lower()
+        if action_name not in allowed.get(provider_name, set()):
+            raise ValueError("This connector write operation is not supported.")
+        if not isinstance(payload, dict):
+            raise ValueError("Connector action details must be an object.")
+        encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        if not encoded or len(encoded) > 12000:
+            raise ValueError("Connector action details exceed the safety limit.")
+        return self._create(
+            "connector_write",
+            f"{provider_name}:{action_name}",
+            [provider_name, action_name, encoded],
+        )
+
     def propose_open(self, app_name, app_command):
         if not app_name.strip() or not app_command:
             raise ValueError("Application name and launch command are required.")
