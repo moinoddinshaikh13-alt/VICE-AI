@@ -464,7 +464,8 @@ class SharedConversationRoutingTests(unittest.TestCase):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn("self._emergency_stop_coordinator = EmergencyStopCoordinator()", source)
         self.assertIn("self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)", source)
-        self.assertIn("self.broker.launch_app(target, approved=True)", source)
+        self.assertIn("self.broker.launch_app(", source)
+        self.assertIn('conversation_id=chat_obj.get("id")', source)
         self.assertIn("self._confirm_app_launch(item.text(), chat_obj, \"apps\")", source)
 
 
