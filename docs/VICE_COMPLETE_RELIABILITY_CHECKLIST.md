@@ -730,3 +730,11 @@ A problem is complete only when all applicable evidence exists:
 - P35 was further hardened with a dedicated per-task cancellation event passed through approved task execution. Stop/“never mind” now cancels the current plan at safe checkpoints, rejects remaining steps, and does not toggle global Emergency Stop or revoke GFG consent. Side effects already completed are not automatically undone.
 - Updated all affected SHA-256 entries in `VICE_RELEASE_MANIFEST.json`.
 - **Status:** final Windows Python 3.12 validation is still required for the corrected head.
+
+
+### P31–P35 UI contract test alignment — 15 December 2026
+
+- CI #521 ran the targeted suite and all new feature tests passed; one existing static UI contract test failed because it asserted the old one-line `execute_task_plan(...)` call.
+- P35 intentionally changed this call to pass the new per-task `cancel_event`, so the assertion was updated to verify the new call and scoped cancellation argument rather than the obsolete source spelling.
+- The production task-cancellation behavior is unchanged by this test-only correction.
+- CI #522 was already running against the previous test assertion; final validation must use a run on the updated test head.
