@@ -265,6 +265,7 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(proposal.operation, "capture_screenshot")
             self.assertEqual(proposal.target, str(destination.resolve()))
             self.assertIn("capture_screenshot", CONFIRMATION_REQUIRED)
+            destination.write_bytes(b"existing screenshot")
             with self.assertRaisesRegex(ValueError, "new file"):
                 self.broker.propose_screenshot(str(destination), [str(root)])
             with self.assertRaises(PermissionError):
@@ -278,7 +279,7 @@ class DocumentTests(unittest.TestCase):
             proposal = self.broker.propose_ocr_image(str(image), [str(root)])
             self.assertEqual(proposal.operation, "ocr_image")
             self.assertEqual(proposal.target, str(image.resolve()))
-            with self.assertRaises(FileNotFoundError):
+            with self.assertRaisesRegex(ValueError, "Path cannot be resolved"):
                 self.broker.propose_ocr_image(str(root / "missing.png"), [str(root)])
             with self.assertRaises(PermissionError):
                 self.broker.propose_ocr_image(str(image), [str(root.parent / "outside")])
