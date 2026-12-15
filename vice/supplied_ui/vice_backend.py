@@ -805,7 +805,54 @@ class WindowsActionBroker:
         from vice.natural_reminders import (
             is_reminder_request, parse_natural_reminder,
             is_timer_alarm_request, parse_timer_alarm,
+            parse_reminder_management_request,
         )
+        reminder_management = parse_reminder_management_request(request)
+        if reminder_management is not None:
+            kind = reminder_management["kind"]
+            if kind == "list":
+                try:
+                    one_time = [
+                        item for item in list_reminders()
+                        if str(item.get("status", "")).casefold() == "pending"
+                    ]
+                    recurring = [
+                        item for item in list_recurring_reminders()
+                        if str(item.get("status", "")).casefold() == "active"
+                    ]
+                    lines = ["Your pending reminders:"]
+                    for item in one_time[:20]:
+                        lines.append(
+                            f"- #{int(item['id'])}: {str(item.get('content') or '')[:300]} "
+                            f"(due {str(item.get('due_at') or 'time unavailable')})"
+                        )
+                    for item in recurring[:20]:
+                        state = "paused" if item.get("paused") else "active"
+                        lines.append(
+                            f"- Recurring #{int(item['id'])}: {str(item.get('content') or '')[:300]} "
+                            f"(next {str(item.get('next_due_at') or 'time unavailable')}; {state})"
+                        )
+                    if len(lines) == 1:
+                        return "You have no pending one-time or active recurring reminders.", "Reminder list"
+                    return "\n".join(lines), "Reminder list"
+                except Exception as exc:
+                    return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder list failed"
+            if kind == "cancel_needs_id":
+                return "Which reminder number should I cancel? Say 'cancel reminder 2'. Nothing was changed.", "Reminder cancellation needs an ID"
+            try:
+                reminder_id = int(reminder_management["reminder_id"])
+                if reminder_management.get("recurring"):
+                    cancelled = cancel_recurring_reminder(reminder_id)
+                    label = "Recurring reminder"
+                else:
+                    cancelled = cancel_reminder(reminder_id)
+                    label = "Reminder"
+                if cancelled:
+                    return f"{label} #{reminder_id} cancelled.", "Reminder cancelled"
+                return f"{label} #{reminder_id} was not found or is no longer pending. Nothing was changed.", "Reminder not cancelled"
+            except Exception as exc:
+                return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder cancellation failed"
+
         if is_timer_alarm_request(request):
             parsed_timer = parse_timer_alarm(request)
             if parsed_timer is None:
