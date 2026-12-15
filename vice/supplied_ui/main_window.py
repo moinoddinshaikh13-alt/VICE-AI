@@ -471,23 +471,38 @@ class InferenceWorker(QThread):
     failed = Signal(str)
     mode_changed = Signal(str)
     streamed = Signal(int, str)
+    dispatch_completed = Signal(object, str, str)
+    dispatch_failed = Signal(object, str)
 
-    def __init__(self, fn, parent=None, generation=None):
+    def __init__(self, fn, parent=None, generation=None, cancel_event=None):
         super().__init__(parent)
         self.fn = fn
         self.generation = generation
+        self.cancel_event = cancel_event or threading.Event()
+        self._ui_completed_callback = None
+        self._ui_failed_callback = None
+
+    def stop(self):
+        self.cancel_event.set()
 
     def run(self):
         try:
+            if self.cancel_event.is_set():
+                raise InterruptedError("Inference cancelled before it started.")
             if self.generation is None:
                 reply, action_note = self.fn()
             else:
                 reply, action_note = self.fn(
                     lambda chunk: self.streamed.emit(self.generation, str(chunk))
                 )
+            if self.cancel_event.is_set():
+                raise InterruptedError("Inference cancelled before its result could be delivered.")
             self.completed.emit(reply, action_note or "")
+            self.dispatch_completed.emit(self, str(reply or ""), str(action_note or ""))
         except Exception as exc:
-            self.failed.emit(str(exc))
+            message = str(exc)
+            self.failed.emit(message)
+            self.dispatch_failed.emit(self, message)
 
 
 class ViceMainWindow(QMainWindow):
@@ -558,6 +573,7 @@ class ViceMainWindow(QMainWindow):
         self._microphone_handoff_generation = 0
         self._pending_microphone_target = None
         self.active_inference: Optional[InferenceWorker] = None
+        self._inference_workers = set()
         self._request_generation = 0
         self._active_stream_label = None
         self._active_generation_cancel = None
