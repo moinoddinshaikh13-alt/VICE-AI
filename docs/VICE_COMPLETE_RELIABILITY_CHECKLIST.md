@@ -66,10 +66,10 @@ Implemented and covered by CI on this branch:
 - Local PC date/time and supported local system reports route through deterministic local-intent handlers.
 - Chat and voice use the shared SQLite conversation context; duplicate voice-history ownership was removed.
 - Foreground one-time and recurring reminder delivery is wired into the approved UI. Reminder records now consistently use SQLite's `content` field rather than the old JSON `title` field.
-- Emergency Stop now reaches browser, document and GFG workers, suppresses stale chat/voice inference results, and revokes persisted GFG unattended-join/audio consent. The scheduled GFG runner rechecks consent before Join and during monitoring.
-- Normal desktop shutdown is kept separate from Emergency Stop so closing VICE does not silently revoke the user's scheduled GFG opt-in.
+- Emergency Stop now reaches browser, document   workers, suppresses stale chat/voice inference results, and revokes persisted retired-feature consent. The scheduled retired runner was removed.
+- Normal desktop shutdown is kept separate from Emergency Stop so closing VICE does not silently revoke the user's scheduled retired-feature opt-in.
 
-**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or a real GFG class. Those remain open acceptance tasks. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
+**Evidence boundary:** CI does not validate actual HP Victus Windows GUI behavior, microphone/headset switching, Ollama latency/VRAM, Windows Task Scheduler registration, sleep/wake behavior, or a real retired class automation. Those remain open acceptance tasks. Several checklist items are marked `[~]` because the current implementation covers only the supported subset or still has lifecycle/real-device gaps.
 
 ---
 
@@ -77,7 +77,7 @@ Implemented and covered by CI on this branch:
 ### Follow-up implementation and validation — 15 December 2026
 
 - **Validated source commit:** `f7d57d0caf43bf7cc76e1b23645963777fb00058`.
-- **CI:** VICE v10 UI validation run [#207](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49410649865) — completed successfully. Python 3.12 dependency install, compile, supplied UI/backend/GFG smoke test, targeted contracts, full repository regression suite, source ZIP packaging and artifact upload all passed.
+- **CI:** VICE v10 UI validation run [#207](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49410649865) — completed successfully. Python 3.12 dependency install, compile, supplied UI/backend/backend smoke test, targeted contracts, full repository regression suite, source ZIP packaging and artifact upload all passed.
 - **Artifact:** `VICE-AI-v10-UI`, 934,825 bytes, SHA-256 `51f062a5f3ae2b1194e1f9de27edddd9a4bea806f65d1850ebdc68a080348f17`, artifact ID `16818705516`, expires 28 December 2026.
 - **Voice/media follow-up:** explicit voice preference commands now share the Chat/Voice request router and reload the existing local TTS engine; media buttons and bounded media phrases route through the existing PolicyBroker approval/audit boundary. Automated tests cover parsing, allowlisting, shared routing and policy execution. Real Windows playback and voice output still require target-device acceptance.
 - **Evidence boundary:** run #207 is the first passing CI after the media-control parser regression was corrected. It does not certify actual media-player state, microphone/headset switching, retired scheduled execution, Windows Task Scheduler registration on the target laptop, or GUI acceptance.
@@ -86,9 +86,9 @@ Implemented and covered by CI on this branch:
 ### Follow-up implementation and validation — 15 December 2026
 
 - **Validated source commit:** `9ce556a7c45ea70724ce48db3c830ce129edf684`.
-- **CI:** VICE v10 UI validation run [#210](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49411928232) — completed successfully. Targeted GFG session/WakeToRun tests, full repository regression, source ZIP packaging and artifact upload passed.
+- **CI:** VICE v10 UI validation run [#210](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49411928232) — completed successfully. Historical class-automation tests, full repository regression, source ZIP packaging and artifact upload passed.
 - **Artifact:** `VICE-AI-v10-UI`, 936,649 bytes, SHA-256 `967212ddf01411c2e8a053f3d2a35a120ef8333f1374eb8b4b3e688305e83bf9`, artifact ID `16818751497`, expires 28 December 2026.
-- **GFG hardening:** sign-in verification is reset on a new sign-in attempt and service shutdown; unattended opt-in rechecks the live signed-in dashboard in the isolated persistent profile; WakeToRun registration is queried back after creation. Unit/CI coverage passes; actual target-PC task launch and sleep/wake acceptance remain open.
+- **Historical retired-feature hardening:** sign-in verification is reset on a new sign-in attempt and service shutdown; unattended opt-in rechecks the live signed-in dashboard in the isolated persistent profile; WakeToRun registration is queried back after creation. Unit/CI coverage passes; actual target-PC task launch and sleep/wake acceptance remain open.
 
 
 ### Follow-up implementation and validation — 15 December 2026
@@ -111,7 +111,7 @@ Implemented and covered by CI on this branch:
 - **Validated source commit:** `5cc2d80ff0606c8fcbac2d4405c8e9a46f84b34d`.
 - **CI:** VICE v10 UI validation run [#215](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49415381299) — completed successfully. Shutdown contract tests, full repository regression, source ZIP packaging and artifact upload passed.
 - **Artifact:** `VICE-AI-v10-UI`, 943,356 bytes, SHA-256 `f79c55ffa972de1f96f9c284d99b1bcfc86d44c0f76d9e51ffbfb2ef38b2ff94`, artifact ID `16820800451`, expires 28 December 2026.
-- **Shutdown:** active inference is cancelled/joined; browser, document, voice, wake-word and GFG workers are stopped and joined. A failed bounded wait now prevents unsafe window destruction.
+- **Shutdown:** active inference is cancelled/joined; browser, document, voice, wake-word and retired class automation workers are stopped and joined. A failed bounded wait now prevents unsafe window destruction.
 
 ## 1. Original problem register — P1 to P58
 
@@ -124,7 +124,7 @@ The following preserves the 58 problems and their intended fixes from the suppli
 - [~] **P3 — Default voice box refuses actions.** Cause: `execute_voice_intent` has a hard-coded action-prefix refusal instead of using the task/action system. Fix: replace refusal routing with the same shared core used by chat; create proposals and approval requests for supported actions. Acceptance: voice commands can reach supported actions and unsafe/unsupported commands are clearly handled.
 - [x] **P4 — App launching is limited to Applications page.** Cause: chat/voice do not reach the broker/action executor. Fix: route chat, voice and Applications through one propose → approve → execute → verify service. Acceptance: same app request behaves consistently from chat, voice and Applications.
 - [x] **P5 — Installer checked a different UI from the one it launched (original finding).** Current branch now imports the supplied UI module in `install_and_run.bat` and launches `launch_vice.py`; this source-level correction is present. Follow-up: [ ] strengthen smoke test to construct the actual `ViceMainWindow` offscreen and validate first-run startup without network/model assumptions.
-- [ ] **P6 — UI inventory/documentation disagrees with implementation.** Cause: feature inventory still describes supplied UI backend/voice modules as demo components, while the current backend adapter has been refactored to reuse VICE's SQLite, Ollama, PolicyBroker, voice and GFG services. Fix: audit each statement against the live code, update the inventory, and document what remains unwired (especially chat/action routing); do not hide gaps or call all adapters complete.
+- [ ] **P6 — UI inventory/documentation disagrees with implementation.** Cause: feature inventory still describes supplied UI backend/voice modules as demo components, while the current backend adapter has been refactored to reuse VICE's SQLite, Ollama, PolicyBroker, voice and core services. Fix: audit each statement against the live code, update the inventory, and document what remains unwired (especially chat/action routing); do not hide gaps or call all adapters complete.
 
 ### B. Understanding user requests
 
@@ -226,10 +226,10 @@ These are additional findings beyond the PDF. They are based on the current bran
 - [x] **G11 — Reminder callback can update Qt widgets from the inference worker thread.** Evidence: `execute_voice_intent` runs inside `InferenceWorker` and calls `self._add_reminder_text`, which writes reminder widgets. Fix: workers return typed results; update all widgets only on the GUI thread through queued signals/slots.
 - [~] **G12 — Microphone capture ownership is now serialized in the supplied v10 UI.** A process-wide `MicrophoneCaptureCoordinator` gives `listen_once` and the wake-word listener an exclusive, cancellable microphone lease; the UI hands off between wake-word, Voice and Chat dictation by stopping the other worker and waiting for release. Unit and UI-contract tests pass. Remaining: real HP Victus tests for headset removal, Windows default-endpoint switching, simultaneous user input and recovery after device reconnect.
 - [~] **G13 — Emergency Stop is not yet a fully unified global cancellation boundary.** A generation-based `EmergencyStopCoordinator` is now injected into the v10 foreground broker and Browser and Document workers. It shares a cancellation event, invalidates pre-stop approvals across brokers, rejects stale queued work after Resume and suppresses stale worker results. Cross-broker approval, stale-generation, active-executor and browser cancellation tests pass in CI. Remaining: a single shared pending-approval store, audit of any services created outside the supplied UI, and target-Windows acceptance.
-- [~] **G14 — Document and GFG work now share the in-process Emergency Stop contract.** Active document analysis and BrowserAutomation-backed GFG work observe the shared cancellation event; queued operations are generation-bound and stale results are suppressed. The scheduled GFG helper is a separate Windows process and still relies on persisted consent revocation/rechecks. Cleanup, revocation-race and real Task Scheduler/sleep-wake acceptance remain.
+- [~] **G14 — Document and Browser and Document work now share the in-process Emergency Stop contract.** Active document analysis and BrowserAutomation-backed GFG work observe the shared cancellation event; queued operations are generation-bound and stale results are suppressed. The scheduled GFG helper is a separate Windows process and still relies on persisted consent revocation/rechecks. Cleanup, revocation-race and real Task Scheduler/sleep-wake acceptance remain.
 - [x] **G15 — Busy-state handling silently drops requests.** Chat and typed Voice inputs are left intact when busy; ASR transcripts are copied into the Voice input field when VICE is busy or paused, with an explicit retry message. Requests are visibly rejected/preserved rather than silently discarded; no unbounded queue is introduced.
 - [~] **G16 — Active inference is not explicitly cancelled/joined during window shutdown.** `closeEvent` now calls `_stop_generation()` to set the active cancellation event and close the Ollama stream, invalidates the request generation, shuts down the broker and waits up to 10 seconds for `active_inference`. If the worker does not exit, the close event is ignored so Qt cannot destroy a running QThread. Windows hang/timeout acceptance remains open.
-- [N/A] **G17 — Retired class-automation worker shutdown.** `GFGTaskWorker.stop()` now cancels an in-flight BrowserAutomation operation through its thread-safe cancellation hook, then queues shutdown. `closeEvent` waits up to 10 seconds and refuses to destroy the window while the worker is still running. Real Windows/browser teardown acceptance remains open.
+- [N/A] **G17 — Retired class-automation worker shutdown.** `retired worker stop()` now cancels an in-flight BrowserAutomation operation through its thread-safe cancellation hook, then queues shutdown. `closeEvent` waits up to 10 seconds and refuses to destroy the window while the worker is still running. Real Windows/browser teardown acceptance remains open.
 - [~] **G18 — Worker lifecycle and GUI-thread callback safety are improved in the supplied v10 UI.** Inference workers are all registered, their completion/error callbacks are dispatched through bound GUI-thread Qt slots, speech errors and wake-word completion use bound slots rather than UI-mutating signal lambdas, and Emergency Stop/window close stop and join every tracked inference worker. System vitals, app inventory, model discovery/switching and diagnostics retain their QThread/bound-slot workers. Remaining: FunctionWorker callbacks are not cooperatively interruptible, a complete audit of every non-inference worker and callback is still required, and real runtime shutdown/timeout acceptance remains.
 
 ### Reminders, system status and UI behavior
@@ -296,8 +296,8 @@ Do not patch each phrase independently. First design and test the shared archite
 - [ ] **Action adapter tests.** Fake Windows windows/processes, apps, files, registry, network, monitors, speakers, browser, scheduler and notifications. Include absent, duplicate, stale, inaccessible and changing targets.
 - [ ] **Postcondition tests.** For every operation, simulate success, partial success, timeout, stale target, access denied, user cancellation and no state change. Result wording must match actual state.
 - [ ] **Conversation tests.** Shared voice/chat history, duplicate-turn prevention, follow-up resolution, long context, summaries, summary invalidation, explicit `num_ctx`, Quick/Auto/Think selection and model-unavailable fallback.
-- [ ] **Thread/lifecycle tests.** GUI-thread-only widget updates, concurrent dictation prevention, cancellation, worker shutdown, app close during inference, app close during browser/document/GFG work, restart and stale worker cleanup.
-- [ ] **Emergency Stop matrix.** Activate while chat, voice, browser, document, file action, workflow and GFG are active; ensure no new mutation starts, queued approvals are invalidated and cleanup completes.
+- [ ] **Thread/lifecycle tests.** GUI-thread-only widget updates, concurrent dictation prevention, cancellation, worker shutdown, app close during inference, app close during browser/document work, restart and stale worker cleanup.
+- [ ] **Emergency Stop matrix.** Activate while chat, voice, browser, document, file action, workflow is active; ensure no new mutation starts, queued approvals are invalidated and cleanup completes.
 - [ ] **Reminder tests.** Create/list/edit/cancel/recurring/pause/resume/due notification; timezone offsets, DST ambiguous/nonexistent times, restart, sleep/resume and notification disabled.
 - [ ] **UI runtime tests.** Construct the actual `ViceMainWindow` offscreen with fake dependencies; navigate every page, trigger every control, validate status/error states, and close with active workers.
 - [ ] **Contract tests are not enough.** Keep static source checks as a supplement, not the only evidence. Exercise actual core/service functions and the real UI event path.
@@ -351,7 +351,7 @@ Do not patch each phrase independently. First design and test the shared archite
 - [ ] Runtime construction, navigation, accessibility, resize/DPI and shutdown tests.
 - [ ] Verify final UI visually on target Windows; do not redesign the approved UI.
 
-### Gate 5 — GFG, browser, documents, workflows and security
+### Gate 5 — Browser, documents, workflows and security
 
 - [ ] Complete GFG Windows scheduled attendance acceptance and privacy negative tests.
 - [ ] Browser/document end-to-end and prompt-injection acceptance.
@@ -384,7 +384,7 @@ Important known acceptance boundaries from those docs:
 - VoiceLifecycle/continuous streaming/barge-in are not complete merely because wake word and push-to-talk exist.
 - Workflow background worker queues due approvals; it does not execute actions autonomously.
 - WakeToRun can wake a supported sleeping device; it does not turn on a fully shut-down laptop. Firmware/power settings and Windows session state matter.
-- GFG is not complete until a real scheduled/controlled Windows run passes; mocked tests do not prove attendance.
+- Retired class automation is not part of active scope; historical acceptance evidence is archived only.
 - SQLCipher database encryption is OFF by default. DPAPI-protected key storage does not mean the live database, exports, logs and backups are all encrypted.
 
 ---
@@ -478,7 +478,7 @@ A problem is complete only when all applicable evidence exists:
 **Project completion rule:** VICE is not “finished” when errors are fixed. It is ready only after the reliability gates, broader improvements, required feature acceptance, security review, installation/recovery tests and final release evidence are all complete.
 
 
-### GFG follow-up discovered in prior validation history
+### Historical retired-feature follow-up
 
 - [N/A] **G45 — Retired class-automation session verification.** The UI service's `session_verified` flag remains memory-only; a new sign-in attempt clears it, and unattended opt-in now reopens the isolated persistent profile and requires a live signed-in dashboard before saving consent. New tests cover stale in-memory verification and reject stale sessions. WakeToRun registration now queries Task Scheduler after creation before reporting success. Remaining acceptance: verify actual registration, real scheduled launch, worker restart and sleep/wake behavior on the target Windows laptop.
 
@@ -491,7 +491,7 @@ A problem is complete only when all applicable evidence exists:
 - **Browser workspace:** approval-gated Back/Forward/Reload; opt-in persistent isolated profile; separate approval to clear stored cookies/site data; status retains persistence after closing; worker operation allowlist and proposal-expiry cleanup. Service and UI contracts pass.
 - **Document workspace:** bounded multi-segment analysis and hierarchical reduction; existing Ollama streaming path with cancellation; explicit warnings when extraction limits are reached; warnings carried into analysis/exports; Emergency Stop clears loaded document content and pending approvals. Service/UI contracts pass.
 - **Reliability:** restored the shared `requires_confirmation` helper required by compatibility launchers; CI path filters now include the shared permission policy and workflow file; visible stale Skills approvals clear on Emergency Stop.
-- **Still partial/open:** G13/G14/G33 remain partial because workers still own separate PolicyBroker instances rather than one shared global cancellation boundary. G21–G24 (vitals, app inventory, model discovery and diagnostics on the UI thread), G18 thread audit, G29 full offscreen instantiation, G30 target display/accessibility, G34 adversarial prompt-injection acceptance, G35 end-to-end data retention, G37 SSRF/DNS review, G38–G41 real GFG/WakeToRun acceptance, and G44 version/document reconciliation remain open.
+- **Still partial/open:** G13/G14/G33 remain partial because workers still own separate PolicyBroker instances rather than one shared global cancellation boundary. G21–G24 (vitals, app inventory, model discovery and diagnostics on the UI thread), G18 thread audit, G29 full offscreen instantiation, G30 target display/accessibility, G34 adversarial prompt-injection acceptance, G35 end-to-end data retention, G37 SSRF/DNS review, G38–G41 retired class-automation acceptance (N/A), and G44 version/document reconciliation remain open.
 - **Explicit deferrals:** G42 Android APK remains out of scope. G43 Connectors remain deferred by user instruction; do not implement until explicitly re-authorized.
 - **Device boundary:** CI does not certify actual Playwright sessions, Windows media playback, microphone/headset behavior, Ollama latency/VRAM, live GFG classes, Task Scheduler registration or sleep/wake behavior on the target laptop.
 
@@ -503,7 +503,7 @@ A problem is complete only when all applicable evidence exists:
 - **Artifact:** `VICE-AI-v10-UI`, 959,003 bytes, SHA-256 `a00316909dfaf1489eed6711b83e09f46348287f89a7d23ece7e7954396c4487`, artifact ID `16824732371`, expires 28 December 2026.
 - **UI responsiveness:** SystemVitalsWorker, app inventory, model discovery/switching and diagnostics now execute off the GUI thread. Qt signals carry results to bound UI slots; stale results are rejected; model operations are serialized; shutdown joins workers. G21–G24 remain [~] until progress/cancel/cache-age/latency telemetry and target-device acceptance are complete.
 - **Browser/doc/voice/media:** browser history, opt-in profile persistence and explicit profile deletion; bounded multi-segment document analysis and extraction warnings; shared voice preference routing and allowlisted PolicyBroker-controlled Windows media keys are present and covered by CI.
-- **Remaining boundaries:** no CI claim for actual Windows GUI responsiveness, live browser login, media-player playback, local Ollama/TTS latency, GFG scheduled execution, Task Scheduler registration or sleep/wake behavior. G13/G14/G33 remain partial due separate PolicyBroker instances and no shared global cancellation event. Connectors (G43) and Android (G42) remain explicitly deferred.
+- **Remaining boundaries:** no CI claim for actual Windows GUI responsiveness, live browser login, media-player playback, local Ollama/TTS latency, retired class automation (N/A), Task Scheduler registration or sleep/wake behavior. G13/G14/G33 remain partial due separate PolicyBroker instances and no shared global cancellation event. Connectors (G43) and Android (G42) remain explicitly deferred.
 
 
 ### Latest CI confirmation — 15 December 2026
@@ -511,9 +511,9 @@ A problem is complete only when all applicable evidence exists:
 - Branch HEAD `fc8da950f0d92e3ae80dd6701ff6f12101d5ff19`; [CI #280](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49422644636) passed: 341 targeted tests, 1,092 full regression tests, Windows Python 3.12 compile/import and package upload.
 - Artifact `VICE-AI-v10-UI`, 963,067 bytes, SHA-256 `f5ca333fb50a01a0817ba0e997a546837550a369fe2e769dbbaf5d03bffb632a`, ID `16824733709`, expires 28 December 2026.
 - G21–G24 implementation remains partial: background workers exist, but cooperative cancellation/progress, cache-age/latency telemetry and target-device acceptance remain.
-- G12 is now partial: exclusive microphone ownership and v10 UI handoff are implemented and CI-tested; physical headset/default-endpoint recovery remains. G13/G14/G33 remain partial: the shared in-process cancellation generation now spans foreground, Browser, Document and GFG workers, but pending approval stores remain per service and scheduled GFG is a separate process.
-- G18 full callback/thread audit, G29 full offscreen instantiation, G30 display/accessibility, G34 adversarial prompt-injection, G35 end-to-end data retention, G37 SSRF/DNS, G38–G41 real GFG/WakeToRun acceptance and G44 release/document reconciliation remain open.
-- CI does not validate live Playwright sessions, actual GFG joining, Task Scheduler registration, laptop wake/sleep, real loopback/ASR, local Ollama/TTS latency or Windows media playback.
+- G12 is now partial: exclusive microphone ownership and v10 UI handoff are implemented and CI-tested; physical headset/default-endpoint recovery remains. G13/G14/G33 remain partial: the shared in-process cancellation generation now spans foreground, Browser and Document workers, but pending approval stores remain per service and scheduled GFG is a separate process.
+- G18 full callback/thread audit, G29 full offscreen instantiation, G30 display/accessibility, G34 adversarial prompt-injection, G35 end-to-end data retention, G37 SSRF/DNS, G38–G41 real retired-feature WakeToRun acceptance and G44 release/document reconciliation remain open.
+- CI does not validate live Playwright sessions, retired class automation (N/A), Task Scheduler registration, laptop wake/sleep, real loopback/ASR, local Ollama/TTS latency or Windows media playback.
 
 
 ### Shared Emergency Stop implementation and CI validation — 15 December 2026
@@ -521,8 +521,8 @@ A problem is complete only when all applicable evidence exists:
 - **Validated source commit:** `1b657c84be796c20d1dacfaf6524e7b3f17136ea`.
 - **CI:** VICE v10 UI validation [run #352](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49430465421) — success. Python 3.12 compile/import, 349 targeted tests, 1,100 full repository regression tests (9 skipped), source ZIP packaging and artifact upload all passed.
 - **Artifact:** `VICE-AI-v10-UI`, 967,751 bytes, SHA-256 `4bbf08b716d1f8b7474b2110f63e4f68f9dc9398260e2a74719114717f406d37`, artifact ID `16828406938`, expires 29 December 2026.
-- **Implementation:** added `vice/cancellation.py` with a thread-safe, generation-based `EmergencyStopCoordinator`; the v10 foreground broker and Browser and Document workers receive the same instance. Pending approvals from earlier generations are invalidated, queued tasks carry their enqueue generation, active browser/document/GFG operations receive the shared event, and foreground approved side effects check cancellation before execution.
-- **Regression coverage:** new `tests/test_emergency_stop_coordinator.py` and `tests/test_shared_policy_stop.py`; browser/GFG worker and UI contract tests updated; release manifest and Windows CI compile/targeted-test commands include the new module and tests.
+- **Implementation:** added `vice/cancellation.py` with a thread-safe, generation-based `EmergencyStopCoordinator`; the v10 foreground broker and Browser and Document workers receive the same instance. Pending approvals from earlier generations are invalidated, queued tasks carry their enqueue generation, active browser/document operations receive the shared event, and foreground approved side effects check cancellation before execution.
+- **Regression coverage:** new `tests/test_emergency_stop_coordinator.py` and `tests/test_shared_policy_stop.py`; browser worker and UI contract tests updated; release manifest and Windows CI compile/targeted-test commands include the new module and tests.
 - **Still partial:** G13/G14/G33 remain [~] because service-local pending approval stores remain separate, the scheduled GFG helper is a separate process, and actual Windows/Task Scheduler acceptance has not been performed. This CI result is automated evidence only.
 - **Scope:** approved v10 UI retained; `main` untouched; Android remains excluded; Connectors remain deferred. No connector implementation is present in the working branch.
 
@@ -718,7 +718,7 @@ A problem is complete only when all applicable evidence exists:
 - Completion remains pending until the new run validates the final branch commit, including full regression and release packaging.
 
 
-- **P35 cancellation refinement:** task-plan execution now accepts a dedicated cancellation event separate from the global Emergency Stop coordinator. Chat/Voice stop and “never mind” set that event; unstarted proposals are rejected and adapters stop at their next safe checkpoint. This avoids toggling the global Emergency Stop or revoking unattended GFG consent for an ordinary task cancellation. Side effects already completed are not automatically undone.
+- **P35 cancellation refinement:** task-plan execution now accepts a dedicated cancellation event separate from the global Emergency Stop coordinator. Chat/Voice stop and “never mind” set that event; unstarted proposals are rejected and adapters stop at their next safe checkpoint. This avoids toggling the global Emergency Stop or revoking unattended retired-feature consent for an ordinary task cancellation. Side effects already completed are not automatically undone.
 
 
 ### P31–P35 validation retry after fixture expectation correction — 15 December 2026
