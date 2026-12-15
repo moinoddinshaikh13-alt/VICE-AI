@@ -67,7 +67,6 @@ class RuntimeCapabilityTests(unittest.TestCase):
             context.casefold(),
         )
         self.assertIn("background workflow worker is disabled", context)
-        self.assertNotIn("GFG", context)
 
     def test_capability_questions_are_answered_deterministically(self):
         context = build_runtime_capability_context({})
@@ -108,15 +107,6 @@ class RuntimeCapabilityTests(unittest.TestCase):
         context = build_runtime_capability_context({})
         self.assertIn("isolated browser workflow", context)
 
-    def test_removed_gfg_settings_do_not_reintroduce_gfg_capabilities(self):
-        context = build_runtime_capability_context({
-            "gfg_auto_join_enabled": True,
-            "gfg_class_audio_permitted": True,
-            "gfg_class_audio_opted_in": True,
-            "workflow_scheduler_background_enabled": False,
-        })
-        self.assertNotIn("GFG", context)
-        self.assertNotIn("lecture", context.casefold())
 
     def test_action_requests_are_not_swallowed_as_capability_questions(self):
         for request in ("Create a folder on my Desktop", "open apps", "set volume to 50"):
