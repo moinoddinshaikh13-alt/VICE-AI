@@ -5,7 +5,7 @@ import time
 ALLOWED_HOTKEYS = {
     ("ctrl", "c"), ("ctrl", "v"), ("ctrl", "x"), ("ctrl", "a"),
     ("ctrl", "f"), ("ctrl", "s"), ("ctrl", "z"), ("ctrl", "y"),
-    ("alt", "tab"), ("win", "d"), ("esc",), ("tab",), ("shift", "tab"),
+    ("alt", "tab"), ("win", "d"), ("esc",), ("tab",), ("enter",), ("shift", "tab"),
 }
 
 
