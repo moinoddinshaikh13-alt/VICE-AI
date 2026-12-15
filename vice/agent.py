@@ -160,6 +160,30 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         database.log_event(proposal.action_id, "executed", f"moved to Recycle Bin: {target}")
         return f"Moved to the Windows Recycle Bin: {target}"
 
+    if proposal.operation == "capture_screenshot":
+        target = Path(proposal.parameters[0])
+        if str(target) != proposal.target or target.exists() or not target.parent.is_dir():
+            raise PermissionError("Screenshot destination changed or is no longer available.")
+        _check_cancelled(cancel_event)
+        from .desktop_inspection import capture_screenshot
+        saved, dimensions = capture_screenshot(str(target))
+        _check_cancelled(cancel_event)
+        if not saved.is_file() or saved.stat().st_size <= 0:
+            raise IOError("Screenshot capture could not be verified.")
+        database.log_event(proposal.action_id, "executed", f"screenshot captured: {saved.name}")
+        return f"Screenshot captured and verified: {saved} ({dimensions[0]}×{dimensions[1]})."
+
+    if proposal.operation == "ocr_image":
+        target = Path(proposal.parameters[0])
+        if str(target) != proposal.target or not target.is_file() or target.is_symlink():
+            raise PermissionError("OCR image changed or is no longer a regular file.")
+        _check_cancelled(cancel_event)
+        from .desktop_inspection import ocr_image
+        result = ocr_image(str(target))
+        _check_cancelled(cancel_event)
+        database.log_event(proposal.action_id, "executed", f"OCR completed for approved image: {target.name}")
+        return str(result)
+
     if proposal.operation == "media_key":
         from .windows_control import send_media_key
         if (len(proposal.parameters) != 1
