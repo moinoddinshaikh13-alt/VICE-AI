@@ -1,0 +1,36 @@
+import unittest
+
+from vice.action_feedback import build_action_failure
+
+
+class ActionFeedbackTests(unittest.TestCase):
+    def test_reason_codes_produce_consistent_actionable_messages(self):
+        cases = {
+            "emergency_stop": "Press Resume",
+            "target_not_found": "exact displayed name",
+            "policy_blocked": "safety policy",
+            "execution_failed": "Completion has not been confirmed",
+            "unsupported": "not currently supported",
+        }
+        for code, expected in cases.items():
+            with self.subTest(code=code):
+                message = build_action_failure(code)
+                self.assertIn(expected, message)
+
+    def test_failure_message_includes_bounded_detail_and_custom_suggestion(self):
+        message = build_action_failure(
+            "preparation_failed",
+            detail="ValueError: ambiguous application",
+            suggestion="Name the exact application.",
+        )
+        self.assertIn("ValueError: ambiguous application", message)
+        self.assertTrue(message.endswith("Name the exact application."))
+
+    def test_unknown_reason_code_falls_back_to_non_success_message(self):
+        message = build_action_failure("unknown-code")
+        self.assertIn("could not complete", message.casefold())
+        self.assertNotIn("completed successfully", message.casefold())
+
+
+if __name__ == "__main__":
+    unittest.main()
