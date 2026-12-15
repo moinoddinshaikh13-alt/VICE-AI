@@ -131,6 +131,20 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
 
+class WindowCloseApprovalTests(unittest.TestCase):
+    def test_close_window_action_uses_normal_window_adapter_and_logs_result(self):
+        proposal = ActionProposal(
+            action_id="window-close", operation="window_action",
+            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad"),
+            fingerprint="window-close-fingerprint", expires_at=0,
+        )
+        with patch("vice.system_controls.window_action", return_value="Window close verified for: Untitled - Notepad") as close, patch("vice.database.log_event") as log:
+            result = execute_approved(proposal)
+        close.assert_called_once_with("close", "Untitled - Notepad")
+        self.assertIn("Window close verified", result)
+        log.assert_called_once_with("window-close", "executed", result)
+
+
 class DesktopApprovalIdentityTests(unittest.TestCase):
     def test_legacy_typing_proposal_without_window_identity_is_rejected(self):
         proposal = ActionProposal(
