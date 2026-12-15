@@ -72,3 +72,21 @@ def parse_internal_command(request: str):
         if re.match(pattern, text, re.I):
             return InternalCommand(action)
     return None
+
+
+
+def parse_task_control(request: str):
+    """Parse narrow follow-up controls; never infer a generic undo target."""
+    text = re.sub(r"\\s+", " ", str(request or "").strip())
+    if not text or len(text) > 120:
+        return None
+    rules = (
+        (r"^(?:please )?(?:stop|cancel) (?:the )?(?:current )?(?:task|request|action|operation|generation)$", "stop_current"),
+        (r"^(?:please )?(?:never mind|nevermind|forget it|cancel that)$", "dismiss_pending"),
+        (r"^(?:please )?(?:repeat|redo|run again) (?:the )?(?:last )?(?:request|task|command)$", "repeat_last"),
+        (r"^(?:please )?undo(?: that| the last action)?$", "undo"),
+    )
+    for pattern, action in rules:
+        if re.fullmatch(pattern, text, re.I):
+            return InternalCommand(action)
+    return None
