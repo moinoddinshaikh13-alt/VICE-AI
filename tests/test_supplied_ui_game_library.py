@@ -17,6 +17,18 @@ class SuppliedGameLibraryTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("EA Sports FC 26", message)
 
+    def test_fc_alias_resolves_to_installed_ea_game_before_confirmation(self):
+        import threading
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker.stopped = False
+        broker._cancel_event = threading.Event()
+        with patch.object(broker, "discover_games", return_value=[
+            {"id": "ea sports fc 26", "name": "EA Sports FC 26", "command": "C:/Games/FC26.exe"}
+        ]):
+            ok, message = broker.launch_game("fc", approved=False)
+        self.assertFalse(ok)
+        self.assertIn("explicit confirmation", message)
+
     def test_discover_games_merges_saved_entries_with_verified_installed_games(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         with patch("vice.supplied_ui.vice_backend.load_config", return_value={
