@@ -105,7 +105,63 @@ def _native_window_api():
     return ctypes, wintypes, user32
 
 
-def _native_window_action(action, title, verification_timeout=2.0):
+def _native_window_identity(hwnd, user32):
+    """Return the live title and owning PID for a top-level window handle."""
+    import ctypes
+    from ctypes import wintypes
+    if not user32.IsWindow(hwnd) or not user32.IsWindowVisible(hwnd):
+        return None
+    length = min(max(0, user32.GetWindowTextLengthW(hwnd)), 1024)
+    if not length:
+        return None
+    buffer = ctypes.create_unicode_buffer(length + 1)
+    user32.GetWindowTextW(hwnd, buffer, len(buffer))
+    process_id = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
+    if not buffer.value or not int(process_id.value):
+        return None
+    return {"title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value)}
+
+
+def list_visible_windows():
+    """Return bounded visible top-level window identities for explicit disambiguation."""
+    if sys.platform != "win32":
+        raise RuntimeError("Visible-window discovery is available only on Windows.")
+    ctypes, wintypes, user32 = _native_window_api()
+    windows = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def collect(hwnd, _):
+        item = _native_window_identity(hwnd, user32)
+        if item:
+            windows.append(item)
+        return len(windows) < 500
+
+    if not user32.EnumWindows(collect, 0):
+        raise RuntimeError("Windows could not enumerate visible top-level windows.")
+    return windows
+
+
+def resolve_visible_window(title):
+    """Resolve an exact title to one live HWND/PID; refuse ambiguous matches."""
+    value = str(title or "").strip()
+    if not value:
+        raise ValueError("A visible window title is required.")
+    matches = [item for item in list_visible_windows() if item["title"] == value]
+    if not matches:
+        raise RuntimeError(f"No visible window currently matches '{value}'.")
+    if len(matches) > 1:
+        choices = "; ".join(
+            f"{item['title']} (PID {item['pid']}, HWND {item['hwnd']})"
+            for item in matches[:5]
+        )
+        raise RuntimeError(
+            f"More than one visible window matches '{value}'. Ask the user to choose: {choices}"
+        )
+    return matches[0]
+
+
+def _native_window_action(action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None):
     """Control a uniquely titled visible window using native Win32 APIs.
 
     This avoids making a third-party pygetwindow installation a hard
@@ -134,6 +190,19 @@ def _native_window_action(action, title, verification_timeout=2.0):
     if len(matches) != 1:
         raise RuntimeError("The exact approved visible window is not uniquely available.")
     hwnd = matches[0]
+    live_identity = _native_window_identity(hwnd, user32)
+    if expected_hwnd is not None or expected_pid is not None:
+        try:
+            expected_hwnd = int(expected_hwnd)
+            expected_pid = int(expected_pid)
+        except (TypeError, ValueError) as exc:
+            raise PermissionError("Approved window identity is invalid.") from exc
+        if (live_identity is None or int(hwnd) != expected_hwnd
+                or live_identity["pid"] != expected_pid
+                or live_identity["title"] != title):
+            raise PermissionError(
+                "The approved window identity changed or became stale. No window action was sent."
+            )
     if action == "close":
         # WM_CLOSE asks the target application to close normally. It allows
         # unsaved-document prompts and never terminates the owning process.
@@ -199,14 +268,17 @@ def _wait_for_window_action(window, action, pygetwindow, timeout_seconds=2.0):
         time.sleep(0.1)
 
 
-def window_action(action, title, verification_timeout=2.0):
+def window_action(action, title, verification_timeout=2.0, expected_hwnd=None, expected_pid=None):
     allowed = {"minimize", "maximize", "restore", "activate", "close"}
     if action not in allowed:
         raise ValueError("Only close, minimize, maximize, restore and activate are supported.")
     if not isinstance(title, str) or not title.strip():
         raise ValueError("An exact non-empty window title is required.")
     if sys.platform == "win32":
-        return _native_window_action(action, title, verification_timeout)
+        return _native_window_action(
+            action, title, verification_timeout,
+            expected_hwnd=expected_hwnd, expected_pid=expected_pid,
+        )
 
     # Keep the adapter for non-Windows development and existing test doubles.
     try:
