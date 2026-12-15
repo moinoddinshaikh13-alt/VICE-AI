@@ -119,9 +119,9 @@ class RuntimeCapabilityTests(unittest.TestCase):
         self.assertNotIn("lecture", context.casefold())
 
     def test_action_requests_are_not_swallowed_as_capability_questions(self):
-        self.assertIsNone(
-            resolve_capability_query("Create a folder on my Desktop", "facts")
-        )
+        for request in ("Create a folder on my Desktop", "open apps", "set volume to 50"):
+            with self.subTest(request=request):
+                self.assertIsNone(resolve_capability_query(request, "facts"))
 
 
 if __name__ == "__main__":
