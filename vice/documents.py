@@ -1,8 +1,39 @@
 from pathlib import Path
+import os
 import re
 from .policy import MAX_READ_BYTES, MAX_TEXT_CHARS, READABLE_EXTENSIONS
 
 SOURCE_TRUNCATION_MARKER = "[VICE: SOURCE EXTRACTION TRUNCATED"
+
+def find_devanagari_font(font_roots=None):
+    """Find a locally installed Devanagari TrueType font for PDF text shaping."""
+    roots = list(font_roots) if font_roots is not None else [
+        Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts",
+        Path.home() / "AppData/Local/Microsoft/Windows/Fonts",
+        Path("/usr/share/fonts/truetype/noto"),
+        Path("/usr/local/share/fonts"),
+        Path.home() / ".local/share/fonts",
+        Path.home() / ".fonts",
+    ]
+    preferred = (
+        "Nirmala.ttf", "mangal.ttf", "Aparajita.ttf",
+        "NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari.ttf",
+    )
+    patterns = ("*Devanagari*.ttf", "*Mangal*.ttf", "*Nirmala*.ttf")
+    for root in roots:
+        root = Path(root).expanduser()
+        if not root.is_dir():
+            continue
+        for filename in preferred:
+            candidate = root / filename
+            if candidate.is_file():
+                return candidate
+        for pattern in patterns:
+            for candidate in sorted(root.glob(pattern)):
+                if candidate.is_file():
+                    return candidate
+    return None
+
 
 def extract_document_text(path_text, *, include_anchors=False):
     path = Path(path_text)
@@ -182,10 +213,9 @@ def export_document_pdf(content, destination, *, title="VICE Document Analysis")
     shaping = False
     if any("\u0900" <= char <= "\u097f" for char in body + str(title)):
         try:
-            from vice.gfg_lecture import _find_devanagari_font
             from reportlab.pdfbase import pdfmetrics
             from reportlab.pdfbase.ttfonts import TTFont
-            font_path = _find_devanagari_font()
+            font_path = find_devanagari_font()
             if font_path is None:
                 raise RuntimeError(
                     "Hindi/Devanagari PDF text needs a supported Windows or Noto Sans Devanagari font."
