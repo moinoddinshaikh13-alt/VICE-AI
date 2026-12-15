@@ -67,6 +67,18 @@ def parse_reminder_management_request(request: str) -> dict | None:
             "recurring": bool(match.group("recurring")),
             "reminder_id": int(match.group("reminder_id")),
         }
+    edit = re.fullmatch(
+        r"(?:edit|update|change)\\s+(?:(?P<recurring>recurring)\\s+)?"
+        r"reminder\\s+#?(?P<reminder_id>\\d+)\\s+(?:to\\s+)?(?P<details>.+)",
+        text, re.I,
+    )
+    if edit:
+        return {
+            "kind": "edit",
+            "recurring": bool(edit.group("recurring")),
+            "reminder_id": int(edit.group("reminder_id")),
+            "details": str(edit.group("details") or "").strip(),
+        }
     if re.fullmatch(r"(?:cancel|stop)\s+(?:my\s+)?reminders?\s*[?.!]*", text, re.I):
         return {"kind": "cancel_needs_id"}
     return None
