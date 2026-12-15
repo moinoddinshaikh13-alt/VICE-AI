@@ -308,15 +308,15 @@ class DocumentTaskWorker(QThread):
             raise PermissionError("Document actions are paused by VICE Emergency Stop.")
         if selected not in {"emergency_stop", "resume"}:
             self._coordinator.require_running()
-        self._queue.put((str(request_id), selected, kwargs))
+        self._queue.put((str(request_id), selected, kwargs, self._coordinator.generation))
 
     def emergency_stop(self):
         self._coordinator.stop()
         self._emergency_stop_requested.set()
-        self._queue.put(("document-emergency-stop", "emergency_stop", {}))
+        self._queue.put(("document-emergency-stop", "emergency_stop", {}, self._coordinator.generation))
 
     def resume_actions(self):
-        self._queue.put(("document-resume", "resume", {}))
+        self._queue.put(("document-resume", "resume", {}, self._coordinator.generation))
 
     def run(self):
         self._service = DocumentWorkspaceService(self._coordinator)
@@ -328,7 +328,7 @@ class DocumentTaskWorker(QThread):
                     continue
                 if item is None:
                     break
-                request_id, operation, kwargs = item
+                request_id, operation, kwargs, queued_generation = item
                 try:
                     if operation == "emergency_stop":
                         result = self._service.emergency_stop()
@@ -339,6 +339,8 @@ class DocumentTaskWorker(QThread):
                         self._emergency_stop_requested.clear()
                         self.completed.emit(request_id, result)
                         continue
+                    if queued_generation != self._coordinator.generation:
+                        raise PermissionError("Document request was invalidated by VICE Emergency Stop.")
                     self._coordinator.require_running()
                     if self._emergency_stop_requested.is_set():
                         raise PermissionError("Document action cancelled or blocked by VICE Emergency Stop.")
