@@ -42,7 +42,7 @@ class OllamaError(RuntimeError):
     pass
 
 class OllamaClient:
-    def __init__(self, base_url, model, timeout=180):
+    def __init__(self, base_url, model, timeout=180, num_ctx=8192):
         if not isinstance(base_url, str) or len(base_url) > 512:
             raise ValueError("Ollama URL must be a short loopback HTTP URL.")
         try:
@@ -64,6 +64,11 @@ class OllamaClient:
         self.base_url = f"http://{parsed.netloc}".rstrip("/")
         self.model = str(model)
         self.timeout = max(1, min(int(timeout), 300))
+        try:
+            context_size = int(num_ctx)
+        except (TypeError, ValueError):
+            context_size = 8192
+        self.num_ctx = max(1024, min(context_size, 32768))
         self.session = requests.Session()
         # Do not let HTTP_PROXY/HTTPS_PROXY environment variables route private
         # prompts through a third-party proxy instead of the loopback Ollama service.
@@ -75,7 +80,7 @@ class OllamaClient:
             self.session.post(
                 self.base_url + "/api/generate",
                 json={"model": self.model, "prompt": "", "stream": False,
-                      "keep_alive": "10m", "options": {"num_predict": 1}},
+                      "keep_alive": "10m", "options": {"num_ctx": self.num_ctx, "num_predict": 1}},
                 timeout=self.timeout,
             ).raise_for_status()
             return True
@@ -122,7 +127,8 @@ class OllamaClient:
             "stream": False,
             "keep_alive": "10m",
             "think": bool(think),
-            "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages
+            "messages": [{"role": "system", "content": conversation_system_prompt(system_prompt)}] + messages,
+            "options": {"num_ctx": self.num_ctx, "num_predict": 1024 if think else 512},
         }
         try:
             response = self.session.post(
@@ -147,7 +153,7 @@ class OllamaClient:
         complete answer. If some text was already delivered, preserve it and
         append a visible incomplete-response notice.
         """
-        options = {"num_predict": 1024 if think else 512}
+        options = {"num_ctx": self.num_ctx, "num_predict": 1024 if think else 512}
         request_messages = [dict(message) for message in messages]
         parts = []
         continuations = 0
