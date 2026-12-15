@@ -852,7 +852,7 @@ class WindowsActionBroker:
                 interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
                     resolved_request, context=history, pending_actions=pending_actions
                 )
-            except Exception:
+            except Exception as exc:
                 return (
                     build_action_failure("not_understood", detail=f"{type(exc).__name__}: {exc}"),
                     "Action not executed",
