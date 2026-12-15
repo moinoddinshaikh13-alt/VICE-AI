@@ -6,7 +6,7 @@ Ambiguous requests fall through to the normal local assistant/task planner.
 from __future__ import annotations
 from datetime import datetime
 import re
-from .system_intelligence import system_report, storage_report, battery_report, process_report, network_report
+from .system_intelligence import system_report, storage_report, battery_report, process_report, network_report, gpu_report
 from .desktop_inspection import list_windows
 from .diagnostics import run_diagnostics, format_diagnostics
 from .apps import discover_applications
@@ -34,6 +34,9 @@ _RULES = (
     ("processes", re.compile(
         r"\b(?:running processes|process list|top processes|what(?:'s| is) using (?:the most )?(?:memory|cpu)|"
         r"which (?:apps|processes) are using (?:the most )?(?:memory|cpu))\b", re.I)),
+    ("gpu", re.compile(
+        r"\\b(?:gpu|graphics card|graphics processor|vram|video memory)\\b.*\\b(?:status|usage|utilization|memory|specs|details|report|free|used)\\b"
+        r"|\\b(?:gpu|graphics card|graphics processor|vram|video memory)\\s*(?:status|usage|report|details)?\\b", re.I)),
     ("network", re.compile(
         r"\b(?:show|list|check)\b.*\b(?:network|adapters?|interfaces?)\b"
         r"|\b(?:network|adapters?|interfaces?)\b.*\b(?:status|show|list|check)\b", re.I)),
@@ -123,6 +126,8 @@ def resolve_local_query(request: str) -> str | None:
                 return process_report()
             if intent == "network":
                 return network_report()
+            if intent == "gpu":
+                return gpu_report()
             if intent in {"windows", "running_apps"}:
                 return list_windows()
             if intent == "apps":
