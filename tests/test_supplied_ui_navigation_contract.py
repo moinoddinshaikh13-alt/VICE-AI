@@ -90,7 +90,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
     def test_gfg_page_is_scrollable_and_uses_real_service_worker(self):
         self.assertIn('def _build_gfg_page(self):', self.source)
         self.assertIn('page = QScrollArea()', self.source)
-        self.assertIn('self.gfg_worker = GFGTaskWorker(self)', self.source)
+        self.assertIn('self.gfg_worker = GFGTaskWorker(self, coordinator=self._emergency_stop_coordinator)', self.source)
         self.assertIn('self.gfg_worker.submit(request_id, operation, **kwargs)', self.source)
 
     def test_emergency_stop_cancels_voice_and_chat_dictation_workers(self):
