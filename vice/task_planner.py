@@ -556,7 +556,7 @@ class NaturalLanguageTaskPlanner:
             "read_file and summarize_file target is the exact path stated by the user. "
             "copy_file, move_file and rename_file target is the source path and destination is the destination/name. "
             "create_folder and recycle_file target is the exact path. desktop_type_text target is the exact text to type. "
-            "desktop_hotkey target is one allowlisted shortcut: ctrl+c, ctrl+v, ctrl+x, ctrl+a, ctrl+f, ctrl+s, ctrl+z, ctrl+y, alt+tab, win+d, esc, tab, shift+tab. "
+            "desktop_hotkey target is one allowlisted shortcut: ctrl+c, ctrl+v, ctrl+x, ctrl+a, ctrl+f, ctrl+s, ctrl+z, ctrl+y, alt+tab, win+d, esc, tab, enter, shift+tab. "
             "open_url and read_public_webpage target is a complete HTTP or HTTPS URL. "
             "Do not invent paths, URLs, filenames, dates, or application names. If a required "
             "detail is missing, choose unsupported and explain what is missing. "
@@ -685,7 +685,7 @@ class NaturalLanguageTaskPlanner:
                     raise ValueError(f"{operation} target must be an integer percentage from 0 to 100.")
             if operation == "desktop_type_text" and (len(target) > 500 or not target.isascii()):
                 raise ValueError("Desktop text entry is limited to 500 ASCII characters.")
-            if operation == "desktop_hotkey" and target.lower() not in {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+f", "ctrl+s", "ctrl+z", "ctrl+y", "alt+tab", "win+d", "esc", "tab", "shift+tab"}:
+            if operation == "desktop_hotkey" and target.lower() not in {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+f", "ctrl+s", "ctrl+z", "ctrl+y", "alt+tab", "win+d", "esc", "tab", "shift+tab", "enter"}:
                 raise ValueError("Desktop shortcut is not in the supported allowlist.")
             if operation in {"open_url", "read_public_webpage"}:
                 parsed = urlparse(target)
