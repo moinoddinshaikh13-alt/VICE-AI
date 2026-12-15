@@ -37,7 +37,7 @@ REQUIRED = {
     "tests/test_action_feedback.py", "tests/test_verified_action_results.py",
     "tests/test_local_intents.py", "tests/test_natural_reminders.py",
     "tests/test_supplied_ui_conversation_routing.py",
-    "tests/test_system_control_postconditions.py",
+    "tests/test_system_control_postconditions.py", "tests/test_system_controls.py",
     "tests/test_emergency_stop_coordinator.py", "tests/test_shared_policy_stop.py",
     "tests/test_microphone_capture.py", "tests/test_microphone_handoff_contract.py",
     "tests/test_worker_thread_affinity_contract.py", "tests/test_stale_ui_callback_contract.py",
