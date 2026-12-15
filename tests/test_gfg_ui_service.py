@@ -40,6 +40,22 @@ class GFGServiceSessionVerificationTests(unittest.TestCase):
         self.assertEqual(result["browser_engine"], "chrome")
         self.assertIn("Google Chrome (VICE profile)", result["message"])
 
+    def test_prepare_signin_opens_auth_when_homepage_is_not_verified_dashboard(self):
+        service = GFGService()
+        browser = Mock()
+        browser.status.return_value = {"browser_engine": "chrome"}
+        companion = Mock()
+        companion.open_dashboard.return_value = {"state": "PAGE_INSPECTED"}
+        companion.enable_manual_login.return_value = {
+            "state": "MANUAL_LOGIN_ENABLED", "message": "Sign in manually."
+        }
+        with patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=browser), \
+             patch("vice.supplied_ui.gfg_ui_service.GFGBrowserCompanion", return_value=companion):
+            result = service.prepare_signin()
+        companion.enable_manual_login.assert_called_once_with()
+        self.assertEqual(result["state"], "AUTHENTICATION_REQUIRED")
+        self.assertIn("Sign in manually.", result["message"])
+
     def test_new_service_starts_with_no_in_memory_session_authorization(self):
         self.assertFalse(GFGService().session_verified)
 
