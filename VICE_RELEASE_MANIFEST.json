@@ -318,7 +318,7 @@
     "vice/supplied_ui/main.py": "830314fbabf7bb2eb9e44a6835009ff8ab88d80c9d2c472b258183b590f38e57",
     "vice/supplied_ui/main_window.py": "f43e93a959c47615a9a8da36381d732a87f12b7d91593c7f46f87be365e4189f",
     "vice/supplied_ui/neural_orb.py": "78ad15948bc16c85d37b3e9ce9955ae09a3a88c880e93c58f65378329f31e744",
-    "vice/supplied_ui/vice_backend.py": "2e58f47c3d33224055adc5dd1c4e344e8a31c89dcea15f1fde3c6d7e4ed66764",
+    "vice/supplied_ui/vice_backend.py": "406e5ec192023f33dba16e9abcda682f2f734dd091bc18bb1ab33dbbbb17af18",
     "vice/supplied_ui/voice_engine.py": "3e0522f224f41f06809baf07f55244bb19a8cd3d609c5b1edfabf1fe2335dcad",
     "vice/system_controls.py": "ae61017503c620f93f9f2aeed8c5ddec604fbef6d66097b2293bbdecb0adadaf",
     "vice/system_intelligence.py": "0dc72efeb6b03c779b0072db4ec3f4d0b5db2e4226417b92da1875307e7f3cf5",
@@ -352,8 +352,8 @@
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead",
     "tests/test_supplied_ui_game_library.py": "f7fab66e391dbba57f1c302cc025ba55caaa40e25b1c5cd7debde140c07cdd8a",
     "tests/test_supplied_ui_placeholders.py": "81d906d277c20d147bf3adaed67e7c516a93cfd127c175aa59d16fd7452faf2c",
-    "vice/command_router.py": "8d446102738debc43d1be46c7a1abe0ae7f7b14174f40de78c450df1930e3cbe",
-    "tests/test_command_router.py": "32386b17f0e659d0e53492aa6d8cc1958451462d7757e47aedd010896de2bc1c"
+    "vice/command_router.py": "06216fd947441adc5b436e47521ec598cde428f0de372ef3cf23241dabaa1b50",
+    "tests/test_command_router.py": "c6fa8f07020a56f7a27b48945960af967562adc8c7299ac0025c940c6020d58b"
   },
   "package_type": "development-source",
   "product": "VICE AI",
