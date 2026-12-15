@@ -33,7 +33,7 @@ class GFGServiceSessionVerificationTests(unittest.TestCase):
         }
         companion.enable_persistent_session = Mock()
         companion.enable_manual_login.return_value = {"message": "Sign in manually."}
-        with patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=browser), \\
+        with patch("vice.supplied_ui.gfg_ui_service.BrowserAutomation", return_value=browser), \
              patch("vice.supplied_ui.gfg_ui_service.GFGBrowserCompanion", return_value=companion):
             result = service.prepare_signin()
 
