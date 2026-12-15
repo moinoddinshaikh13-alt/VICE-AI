@@ -154,6 +154,30 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(reply, "shared response")
         self.assertEqual(note, "")
 
+
+    def test_action_planner_receives_bounded_conversation_context_and_pending_state(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        broker._policy._pending = {"action-1": object()}
+        ollama = FakeOllama()
+        planner = Mock()
+        planner.interpret.return_value = Mock(kind="chat")
+        history = [
+            {"role": "user", "content": "open the editor"},
+            {"role": "assistant", "content": "Which editor?"},
+        ]
+        with patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
+            broker.process_request(
+                "open it", ollama, history, conversation_id="42", mode="auto"
+            )
+        planner.interpret.assert_called_once_with(
+            "open it", context=history, pending_actions=True
+        )
+
+
     def test_explicit_app_action_returns_for_gui_approval_instead_of_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
