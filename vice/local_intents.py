@@ -69,7 +69,9 @@ _LIVE_WEATHER_QUESTION = re.compile(
     re.I,
 )
 _EDUCATIONAL_LIVE_FACT = re.compile(
-    r"\b(?:define|definition of|explain|how does|how is|what is the meaning of)\b",
+    r"\b(?:define(?: the term)?|definition of|what is weather|"
+    r"how does weather work|how is (?:weather|rain) formed|"
+    r"what is the meaning of weather|explain how weather works)\b",
     re.I,
 )
 
