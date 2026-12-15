@@ -495,8 +495,6 @@ class InferenceWorker(QThread):
                 reply, action_note = self.fn(
                     lambda chunk: self.streamed.emit(self.generation, str(chunk))
                 )
-            if self.cancel_event.is_set():
-                raise InterruptedError("Inference cancelled before its result could be delivered.")
             self.completed.emit(reply, action_note or "")
             self.dispatch_completed.emit(self, str(reply or ""), str(action_note or ""))
         except Exception as exc:
