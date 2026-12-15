@@ -28,6 +28,30 @@ class ConfigMigrationTests(unittest.TestCase):
         for key, value in original.items():
             self.assertEqual(stored[key], value)
 
+    def test_legacy_response_preferences_migrate_into_one_canonical_key(self):
+        original = {
+            "response_style": "detailed",
+            "custom_instructions": "Use worked examples",
+            "auto_speak_responses": False,
+            "voice_rate": 190,
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path):
+                loaded = config.load_config()
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        expected = {
+            "style": "detailed",
+            "instructions": "Use worked examples",
+            "auto_speak": False,
+        }
+        self.assertEqual(loaded["vice_ui_personalization"], expected)
+        self.assertEqual(stored["vice_ui_personalization"], expected)
+        for legacy in ("response_style", "custom_instructions", "auto_speak_responses"):
+            self.assertNotIn(legacy, stored)
+        self.assertEqual(stored["voice_rate"], 190)
+
     def test_future_schema_is_rejected_without_modification(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "config.json"
