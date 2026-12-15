@@ -15,12 +15,12 @@
 - Document workspace: bounded multi-segment analysis, hierarchical reduction, cancellation, extraction-coverage warnings and Emergency Stop clearing of loaded source data.
 - Voice/media: explicit voice preference requests share Chat/Voice routing; TTS settings reload; allowlisted Windows media keys pass through PolicyBroker.
 - UI responsiveness: system vitals, app inventory, model discovery/switching and diagnostics run in background workers; Qt signals carry results to UI slots; stale job signals are ignored; workers are joined before window destruction.
-- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions and GFG scheduled-class acceptance remain unverified.
+- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions remain unverified.
 - Connectors and Android APK remain deferred/out of scope. Do not merge or modify `main` without explicit approval.
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, GFG scheduled-class workflows, reminders, an optional Android companion and local data/security foundations. The supplied replacement UI is the default interface on `vice-v1-latest-ui-upload`; the legacy interfaces remain available for diagnostics. The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, reminders, an optional Android companion and local data/security foundations. The supplied replacement UI is the default interface on `vice-v1-latest-ui-upload`; the legacy interfaces remain available for diagnostics. The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
@@ -72,27 +72,11 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Audit events for proposed, approved, rejected, completed and failed actions.
 - Unit tests for policy/approval primitives.
 
-## GeeksforGeeks scheduled classes, attendance and lecture notes
-
-Run `setup_gfg.bat` once from the VICE folder. It installs the pinned GFG browser, notification, loopback and PDF dependencies and VICE's isolated Chromium runtime. For lecture notes, separately install/download a supported local ASR model with `setup_asr_models.bat`; model weights are not included in the source package.
-
-In the PySide6 workspace, open **GFG Classes** and:
-
-1. Save the exact course, class title and timezone-aware start time.
-2. Enable **Windows WakeToRun** only if your device's sleep/hibernate settings support wake timers.
-3. Use **Prepare GFG sign-in**, sign in manually in VICE's separate browser profile, then select **Verify sign-in**. Close the browser to release the profile before unattended attendance.
-4. Enable **Automatic attendance** only after confirming that automated attendance is permitted by your course/platform terms. VICE rechecks the exact course, class title, date and time, verifies privacy protections, performs one Join attempt and requires independent joined-state evidence. An uncertain Join is never blindly repeated.
-5. Enable **Lecture audio notes** separately only when provider permission is confirmed and the selected local ASR model is ready. This captures the selected Windows output device through loopback, not the microphone; other audio playing on that output may also be captured. Chunks are bounded in memory and a complete recording is not retained.
-
-The GFG workflow blocks camera, microphone and screen-capture APIs, checks these protections before and after joining, monitors the session every 30–60 seconds, and stops for user attention when verification or bounded recovery fails. It does not answer polls or quizzes. If audio notes are not enabled, VICE can still produce a session report, but it cannot create a lecture transcript.
-
-WakeToRun uses the current Windows user's interactive token at least privilege. It cannot power on a fully shut-down PC; Windows wake timers, firmware, Modern Standby/S3 support, power policy and the signed-in user session affect whether a sleeping/hibernating PC can wake. The screen may remain off after Windows wakes. VICE does not silently change system-wide power settings. Automatic attendance and audio notes remain separate opt-ins.
-
 ## Important limitations
 - VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
 - The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
-- The supplied PySide6 workspace is the default desktop interface. Earlier desktop interfaces remain in the repository for diagnostics and rollback; feature parity and physical Windows acceptance are still being validated. GFG attendance is a separately consented scheduled workflow, not a general-purpose background action runner.
+- The supplied PySide6 workspace is the default desktop interface. Earlier desktop interfaces remain in the repository for diagnostics and rollback; feature parity and physical Windows acceptance are still being validated.
 - Opening applications depends on the local Windows installation.
 - No feature is described as tested on your physical devices. Run the test suite and follow `docs/TESTING.md`.
 

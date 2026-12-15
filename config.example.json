@@ -42,17 +42,6 @@
   "workflow_scheduler_enabled": false,
   "workflow_scheduler_paused": false,
   "workflow_scheduler_background_enabled": false,
-  "gfg_class_scheduler_enabled": false,
-  "gfg_wake_to_run_enabled": false,
-  "gfg_auto_join_enabled": false,
-  "gfg_class_audio_permitted": false,
-  "gfg_class_audio_opted_in": false,
-  "gfg_asr_engine": "auto",
-  "gfg_asr_language": "auto",
-  "gfg_loopback_speaker_id": "",
-  "gfg_monitor_interval_seconds": 30,
-  "gfg_max_session_minutes": 240,
-  "gfg_login_wait_seconds": 300,
   "config_schema_version": 1,
   "system_prompt_schema_version": 1
 }
