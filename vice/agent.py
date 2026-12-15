@@ -50,7 +50,15 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         before_windows = snapshot_visible_windows()
         process = launch_application(list(proposal.parameters))
         _check_cancelled(cancel_event)
-        window = wait_for_new_application_window(before_windows, proposal.target, timeout_seconds=6.0)
+        try:
+            launched_pid = int(process.pid) if process is not None else None
+        except (AttributeError, TypeError, ValueError):
+            launched_pid = None
+        executable_path = str(proposal.parameters[0]) if proposal.parameters else None
+        window = wait_for_new_application_window(
+            before_windows, proposal.target, timeout_seconds=6.0,
+            executable_path=executable_path, process_id=launched_pid,
+        )
         if isinstance(window, dict) and window.get("ambiguous"):
             labels = "; ".join(str(item.get("title", "")) for item in window.get("matches", []))
             message = (
@@ -58,6 +66,13 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 "VICE cannot safely identify which one belongs to this request."
             )
             event = "unverified"
+        elif window and window.get("already_open"):
+            message = (
+                f"Application is already open: {window['title']} "
+                f"(PID {window['pid']}, HWND {window['hwnd']}). "
+                "VICE matched the existing window to the requested executable."
+            )
+            event = "executed"
         elif window:
             message = (
                 f"Application window detected: {window['title']} "

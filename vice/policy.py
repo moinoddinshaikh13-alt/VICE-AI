@@ -351,14 +351,15 @@ class PolicyBroker:
     def propose_window_action(self, action, title):
         if action not in {"close", "minimize", "maximize", "restore", "activate"}:
             raise ValueError("Unsupported window action.")
-        value = str(title).strip()
-        if not value or len(value) > 180:
-            raise ValueError("A valid exact window title is required.")
+        query = str(title).strip()
+        if not query or len(query) > 180:
+            raise ValueError("A valid application name or window title is required.")
         from .system_controls import resolve_visible_window
-        identity = resolve_visible_window(value)
+        identity = resolve_visible_window(query)
+        resolved_title = str(identity["title"])
         return self._create(
-            "window_action", value,
-            [action, value, str(identity["hwnd"]), str(identity["pid"])]
+            "window_action", resolved_title,
+            [action, resolved_title, str(identity["hwnd"]), str(identity["pid"])]
         )
 
     def pending_actions(self):

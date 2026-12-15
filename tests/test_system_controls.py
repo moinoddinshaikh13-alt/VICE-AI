@@ -34,6 +34,80 @@ class SystemControlCommandParsingTests(unittest.TestCase):
         ]):
             self.assertIsNone(wait_for_new_application_window(set(), "Notepad", timeout_seconds=0))
 
+    def test_app_name_resolves_decorated_title_using_process_identity(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        expected = {"title": "Untitled - Notepad", "hwnd": 10, "pid": 100, "process_name": "notepad.exe"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[expected]):
+            self.assertEqual(resolve_visible_window("Notepad"), expected)
+
+    def test_partial_app_name_resolves_case_insensitively_from_title(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        expected = {"title": "Google Chrome - Profile 1", "hwnd": 20, "pid": 200}
+        with patch("vice.system_controls.list_visible_windows", return_value=[expected]):
+            self.assertEqual(resolve_visible_window("google chrome"), expected)
+
+    def test_multiple_app_windows_require_user_disambiguation(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        windows = [
+            {"title": "Document 1 - Notepad", "hwnd": 10, "pid": 100, "process_name": "notepad.exe"},
+            {"title": "Document 2 - Notepad", "hwnd": 11, "pid": 100, "process_name": "notepad.exe"},
+        ]
+        with patch("vice.system_controls.list_visible_windows", return_value=windows):
+            with self.assertRaisesRegex(RuntimeError, "More than one"):
+                resolve_visible_window("Notepad")
+
+    def test_policy_approval_binds_resolved_title_and_window_identity(self):
+        from unittest.mock import patch
+        from vice.policy import PolicyBroker
+        identity = {"title": "Untitled - Notepad", "hwnd": 10, "pid": 100}
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity):
+            proposal = PolicyBroker().propose_window_action("minimize", "Notepad")
+        self.assertEqual(proposal.target, "Untitled - Notepad")
+        self.assertEqual(proposal.parameters, ("minimize", "Untitled - Notepad", "10", "100"))
+
+    def test_new_window_can_match_executable_even_when_title_does_not(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        before = {(1, 10, "Desktop")}
+        launched = {"hwnd": 2, "pid": 20, "title": "Untitled", "process_name": "notes.exe",
+                    "process_path": r"C:\\Apps\\Notes\\notes.exe"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[
+            {"hwnd": 1, "pid": 10, "title": "Desktop"}, launched,
+        ]):
+            result = wait_for_new_application_window(
+                before, "Example Notes", timeout_seconds=0,
+                executable_path=r"C:\\Apps\\Notes\\notes.exe", process_id=20,
+            )
+        self.assertEqual(result, launched)
+
+    def test_existing_app_window_handoff_is_marked_already_open(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        existing = {"hwnd": 2, "pid": 20, "title": "Existing Notes", "process_name": "notes.exe",
+                    "process_path": r"C:\\Apps\\Notes\\notes.exe"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
+            result = wait_for_new_application_window(
+                {(2, 20, "Existing Notes")}, "Example Notes", timeout_seconds=0,
+                executable_path=r"C:\\Apps\\Notes\\notes.exe",
+            )
+        self.assertTrue(result["already_open"])
+        self.assertEqual(result["hwnd"], 2)
+
+    def test_explorer_shell_host_does_not_verify_packaged_app_handoff(self):
+        from unittest.mock import patch
+        from vice.system_controls import wait_for_new_application_window
+        existing = {"hwnd": 2, "pid": 20, "title": "File Explorer", "process_name": "explorer.exe",
+                    "process_path": r"C:\\Windows\\explorer.exe"}
+        with patch("vice.system_controls.list_visible_windows", return_value=[existing]):
+            result = wait_for_new_application_window(
+                {(2, 20, "File Explorer")}, "Packaged App", timeout_seconds=0,
+                executable_path=r"C:\\Windows\\explorer.exe",
+            )
+        self.assertIsNone(result)
+
     def test_window_close_is_supported_but_only_as_a_normal_close_request(self):
         import inspect
         from vice.system_controls import window_action

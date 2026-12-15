@@ -170,10 +170,10 @@ The following preserves the 58 problems and their intended fixes from the suppli
 ### F. App/window management and follow-ups
 
 - [x] **P36 — Polite close-app operation added to the shared approved action path.** Uses WM_CLOSE on Windows and the platform window close adapter elsewhere; verifies the target window disappears and reports when a save prompt keeps it open. No force-kill or taskkill path added.
-- [~] **P37 — Natural-language window controls.** Existing minimize/maximize/restore/activate routing is retained; close is now included in the same planner and approved execution path. English/Hinglish aliases and live UI acceptance still require dedicated tests.
-- [~] **P38 — Window identity hardening.** Exact-title resolution now enumerates visible HWND/PID pairs, rejects duplicate titles with disambiguation details, binds identity into the one-use approval, and revalidates HWND/PID/title immediately before execution. Executable-path metadata and broader app-identity matching remain pending.
-- [~] **P39 — Bounded action-reference resolution.** The shared planner resolves simple window pronouns only from a recent explicit user-issued app/window action and asks for clarification when no safe target exists. Full per-conversation state for files, search results, completed tasks, and pending clarifications is not yet implemented.
-- [~] **P40 — Window-level launch postconditions.** Before launch, VICE snapshots visible HWND/PID/title tuples; after launch it polls for up to six seconds for a newly created window whose title matches the requested application. It reports that window when uniquely detected and otherwise keeps the launch explicitly unverified. Executable metadata, existing-window handoff detection, and durable launch history remain pending.
+- [~] **P37 — Natural-language window controls.** Added deterministic English aliases for hide/show/switch-to/bring-up alongside existing minimize/maximize/restore/activate and Hinglish forms. CI validation and real Windows UI acceptance are pending.
+- [~] **P38 — Window identity hardening.** Resolution accepts app names or partial titles, prefers exact title matches, uses process executable metadata when available, rejects ambiguous matches with candidate details, and binds the resolved title/HWND/PID into approval. Real Windows process-image access and GUI acceptance remain pending.
+- [~] **P39 — Bounded action-reference resolution.** Added safe “open it again” resolution from a recent explicit app-launch utterance; prior context supplies a target, never authorization. File/search-result references and durable conversation state remain pending.
+- [~] **P40 — Window-level launch postconditions.** Launch verification receives executable path and spawned PID, detects windows by executable identity, and can report a uniquely matched existing app window as already open. Durable launch history and real Windows acceptance remain pending.
 - [ ] **P41 — Enter/click/scroll are incomplete or inconsistently exposed.** Fix: define a safe allowlist and target-window binding for Enter/hotkeys; click/scroll stay disabled unless a separate explicit design and safety review approves them.
 
 ### G. Existing feature parity
@@ -762,6 +762,16 @@ A problem is complete only when all applicable evidence exists:
 - The shared question-form guard correctly stopped conversational “remember when…” from being saved, but it also blocked the explicit recall question “what do you remember about SQLite?”.
 - Refined the guard so explicit recall questions reach the read-only recall handler, while conversational “remember when…” and other question-form text still cannot create a memory.
 - Refreshed the `vice/memory.py` SHA-256 entry in the release manifest. Final validation is required on this correction.
+
+
+### P37–P40 continuation — implementation submitted for CI validation — 15 December 2026
+
+- Continued from successful CI #561 on `vice-v1-latest-ui-upload`; `main` remains untouched.
+- P37: deterministic hide/show/switch-to/bring-up aliases added.
+- P38: app-name/partial-title matching uses process metadata when available, reports ambiguity, and binds the resolved title/HWND/PID into approval.
+- P39: “open it again” resolves only from a recent explicit app-launch utterance; prior context never grants authorization. File/search references and durable conversation state remain open.
+- P40: launch postconditions receive executable path and spawned PID, distinguish new windows from verified existing-window handoffs, and do not treat generic Explorer hosting as packaged-app proof.
+- Full regression and release packaging are pending; real Windows 11 GUI acceptance remains required.
 
 
 ### P36–P40 regression validation — CI #561 — 15 December 2026

@@ -123,6 +123,24 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         self.assertNotIn("launch verified", result.lower())
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
+    def test_existing_window_handoff_is_reported_as_already_open(self):
+        proposal = self.proposal("Notepad")
+        existing = {"title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678, "already_open": True}
+        before = {(5678, 1234, "Untitled - Notepad")}
+        with patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.system_controls.snapshot_visible_windows", return_value=before
+        ), patch("vice.system_controls.wait_for_new_application_window", return_value=existing) as wait_window, patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertIn("Application is already open", result)
+        self.assertIn("matched the existing window", result)
+        wait_window.assert_called_once_with(
+            before, "Notepad", timeout_seconds=6.0,
+            executable_path="C:\\Apps\\Example.exe", process_id=None,
+        )
+        log_event.assert_called_once_with("launch-test", "executed", result)
+
     def test_spawned_process_survival_is_reported_as_process_level_only(self):
         process = object()
         with patch("vice.agent.launch_application", return_value=process), patch(

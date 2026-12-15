@@ -1,5 +1,6 @@
 """Narrow, optional Windows controls. Every mutation is invoked only after policy approval."""
 
+import ntpath
 import re
 import sys
 import time
@@ -107,8 +108,37 @@ def _native_window_api():
     return ctypes, wintypes, user32
 
 
+def _process_image_path(process_id):
+    """Read a process image path with query-only rights; never open it for mutation."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+        ]
+        kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+        handle = kernel32.OpenProcess(0x1000, False, int(process_id))
+        if not handle:
+            return None
+        try:
+            buffer = ctypes.create_unicode_buffer(32768)
+            size = wintypes.DWORD(len(buffer))
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, buffer, ctypes.byref(size)):
+                return None
+            return str(buffer.value) or None
+        finally:
+            kernel32.CloseHandle(handle)
+    except Exception:
+        return None
+
+
 def _native_window_identity(hwnd, user32):
-    """Return the live title and owning PID for a top-level window handle."""
+    """Return live title, HWND/PID and best-effort executable identity for a top-level window."""
     import ctypes
     from ctypes import wintypes
     if not user32.IsWindow(hwnd) or not user32.IsWindowVisible(hwnd):
@@ -122,7 +152,12 @@ def _native_window_identity(hwnd, user32):
     user32.GetWindowThreadProcessId(hwnd, ctypes.byref(process_id))
     if not buffer.value or not int(process_id.value):
         return None
-    return {"title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value)}
+    image_path = _process_image_path(int(process_id.value))
+    return {
+        "title": str(buffer.value), "hwnd": int(hwnd), "pid": int(process_id.value),
+        "process_path": image_path,
+        "process_name": ntpath.basename(image_path) if image_path else None,
+    }
 
 
 def list_visible_windows():
@@ -155,46 +190,98 @@ def snapshot_visible_windows():
         return set()
 
 
-def wait_for_new_application_window(before, app_name, timeout_seconds=6.0):
-    """Wait briefly for a newly created visible window whose title identifies the app."""
-    import re
+def _normalized_window_query(value):
+    return " ".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+
+
+def _window_matches_query(item, query):
+    normalized = _normalized_window_query(query)
+    if not normalized:
+        return False
+    title = _normalized_window_query(item.get("title"))
+    process_value = item.get("process_name") or item.get("process_path") or ""
+    process_name = _normalized_window_query(ntpath.splitext(ntpath.basename(str(process_value)))[0])
+    query_tokens = set(normalized.split())
+    return (
+        normalized == title or normalized == process_name
+        or normalized in title or normalized in process_name
+        or query_tokens.issubset(set(title.split()))
+        or query_tokens.issubset(set(process_name.split()))
+    )
+
+
+def _application_executable_match(item, executable_path=None, process_id=None):
+    if process_id is not None:
+        try:
+            if int(item.get("pid", -1)) == int(process_id):
+                return True
+        except (TypeError, ValueError):
+            pass
+    expected_path = str(executable_path or "").strip()
+    if not expected_path or ntpath.splitext(expected_path)[1].casefold() != ".exe":
+        return False
+    expected_name = ntpath.basename(expected_path).casefold()
+    # Explorer is a generic shell host; it cannot identify which packaged app was opened.
+    if expected_name == "explorer.exe":
+        return False
+    actual_path = str(item.get("process_path") or "").strip()
+    if actual_path and ntpath.normcase(ntpath.normpath(actual_path)) == ntpath.normcase(ntpath.normpath(expected_path)):
+        return True
+    actual_name = str(item.get("process_name") or ntpath.basename(actual_path)).casefold()
+    return bool(actual_name and actual_name == expected_name)
+
+
+def wait_for_new_application_window(
+    before, app_name, timeout_seconds=6.0, *, executable_path=None, process_id=None
+):
+    """Detect a new app window, or a verified existing-window handoff by executable identity."""
     expected = {
         token for token in re.findall(r"[a-z0-9]+", str(app_name or "").casefold())
         if len(token) >= 3 and token not in {"the", "app", "application"}
     }
-    if not expected:
-        return None
     deadline = time.monotonic() + max(0.0, min(float(timeout_seconds), 10.0))
     while True:
         try:
             current = list_visible_windows()
         except Exception:
             return None
-        matches = []
+        new_matches, existing_matches = [], []
         for item in current:
             identity = (int(item["hwnd"]), int(item["pid"]), str(item["title"]))
-            if identity in before:
-                continue
+            executable_match = _application_executable_match(
+                item, executable_path=executable_path, process_id=process_id
+            )
             title_tokens = set(re.findall(r"[a-z0-9]+", identity[2].casefold()))
-            if expected.intersection(title_tokens):
-                matches.append(item)
-        if len(matches) == 1:
-            return matches[0]
-        if len(matches) > 1:
-            return {"ambiguous": True, "matches": matches[:5]}
+            title_match = bool(expected and expected.intersection(title_tokens))
+            if identity in before:
+                if executable_match:
+                    existing_matches.append(item)
+                continue
+            if executable_match or title_match:
+                new_matches.append(item)
+        if len(new_matches) == 1:
+            return new_matches[0]
+        if len(new_matches) > 1:
+            return {"ambiguous": True, "matches": new_matches[:5]}
+        if len(existing_matches) == 1:
+            return {**existing_matches[0], "already_open": True}
+        if len(existing_matches) > 1:
+            return {"ambiguous": True, "existing": True, "matches": existing_matches[:5]}
         if time.monotonic() >= deadline:
             return None
         time.sleep(0.15)
 
 
-def resolve_visible_window(title):
-    """Resolve an exact title to one live HWND/PID; refuse ambiguous matches."""
-    value = str(title or "").strip()
+def resolve_visible_window(query):
+    """Resolve an app name or partial title to one live HWND/PID; refuse ambiguity."""
+    value = str(query or "").strip()
     if not value:
-        raise ValueError("A visible window title is required.")
-    matches = [item for item in list_visible_windows() if item["title"] == value]
+        raise ValueError("A visible application name or window title is required.")
+    windows = list_visible_windows()
+    exact = [item for item in windows if str(item.get("title") or "").casefold() == value.casefold()]
+    matches = exact if exact else [item for item in windows if _window_matches_query(item, value)]
     if not matches:
-        raise RuntimeError(f"No visible window currently matches '{value}'.")
+        raise RuntimeError(f"No visible window currently matches app or title '{value}'.")
     if len(matches) > 1:
         choices = "; ".join(
             f"{item['title']} (PID {item['pid']}, HWND {item['hwnd']})"

@@ -85,6 +85,9 @@ def normalize_action_verb(request: str) -> str:
             text = f"{verb} {match.group('target').strip()}"
             break
 
+    # Normalize common English window-control synonyms into the existing safe operations.
+    text = re.sub(r"^hide\s+(?:the\s+)?", "minimize ", text, flags=re.I)
+    text = re.sub(r"^(?:show|switch\s+to|bring\s+up)\s+(?:the\s+)?", "activate ", text, flags=re.I)
     text = re.sub(r"^minimise\b", "minimize", text, flags=re.I)
     text = re.sub(r"^maximise\b", "maximize", text, flags=re.I)
     if _ACTION_LEAD.match(text):
@@ -387,21 +390,26 @@ def resolve_action_reference(request, context=None):
     """
     text = str(request or "").strip()
     action_match = re.fullmatch(
-        r"(?:please\s+)?(close|quit|minimize|minimise|maximize|maximise|restore|focus|activate)"
-        r"\s+(?:it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)[.!? ]*",
+        r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up)"
+        r"\s+(?:it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)(?:\s+again)?[.!? ]*",
         text, re.I,
     )
     if not action_match:
         return text, False
     action = action_match.group(1).casefold()
-    action = {"quit": "close", "minimise": "minimize", "maximise": "maximize", "focus": "activate"}.get(action, action)
+    action = {
+        "quit": "close", "minimise": "minimize", "maximise": "maximize",
+        "focus": "activate", "show": "activate", "switch to": "activate",
+        "bring up": "activate", "hide": "minimize",
+        "launch": "open", "start": "open",
+    }.get(action, action)
     for entry in reversed(list(context or [])[-6:]):
         if not isinstance(entry, dict) or entry.get("role") != "user":
             continue
         previous = str(entry.get("content") or "").strip()
         match = re.fullmatch(
             r"(?:hey\s+)?(?:vice[, ]+)?(?:please\s+)?(?:open|launch|start|focus|activate|minimize|minimise|maximize|maximise|restore)"
-            r"\s+(?:the\s+)?(.{1,100}?)[.!? ]*",
+            r"\s+(?:the\s+)?(.{1,100}?)(?:\s+(?:now|quickly|please|pls|fast))?[.!? ]*",
             previous, re.I,
         )
         if match:

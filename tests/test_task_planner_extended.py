@@ -107,6 +107,25 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
                 self.assertEqual(normalize_action_verb(request), expected)
                 self.assertTrue(looks_like_action_request(request))
 
+    def test_english_window_synonyms_normalize_to_supported_operations(self):
+        from vice.task_planner import normalize_action_verb
+        cases = (
+            ("hide notepad", "minimize notepad"),
+            ("show notepad", "activate notepad"),
+            ("switch to chrome", "activate chrome"),
+            ("bring up calculator", "activate calculator"),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                self.assertEqual(normalize_action_verb(request), expected)
+                self.assertTrue(looks_like_action_request(request))
+
+    def test_open_it_again_resolves_from_recent_explicit_app_request(self):
+        from vice.task_planner import resolve_action_reference
+        context = [{"role": "user", "content": "please open Notepad"}]
+        self.assertEqual(resolve_action_reference("open it again", context), ("open Notepad", True))
+        self.assertEqual(resolve_action_reference("close it", []), ("close it", False))
+
     def test_volume_brightness_and_window_actions_are_recognized(self):
         self.assertTrue(looks_like_action_request("set volume to 35 percent"))
         self.assertTrue(looks_like_action_request("set brightness to 70"))
