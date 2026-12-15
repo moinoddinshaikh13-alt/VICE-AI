@@ -504,6 +504,28 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Record my screen")
 
 
+    def test_action_reference_repeats_only_a_fully_completed_app_plan(self):
+        from vice.task_planner import resolve_action_reference
+        state = {"last_plan": [
+            {"operation": "open_app", "target": "Notepad", "status": "completed"},
+            {"operation": "open_app", "target": "Calculator", "status": "completed"},
+        ]}
+        self.assertEqual(
+            resolve_action_reference("do that again", [], action_state=state),
+            ("open Notepad and open Calculator", True),
+        )
+        state["last_plan"][1]["status"] = "failed"
+        self.assertEqual(
+            resolve_action_reference("repeat the last plan", [], action_state=state),
+            ("repeat the last plan", False),
+        )
+        state["last_plan"][1]["operation"] = "recycle_file"
+        state["last_plan"][1]["status"] = "completed"
+        self.assertEqual(
+            resolve_action_reference("again", [], action_state=state),
+            ("again", False),
+        )
+
     def test_action_reference_uses_verified_last_app_for_window_followups(self):
         from vice.task_planner import resolve_action_reference
         state = {
