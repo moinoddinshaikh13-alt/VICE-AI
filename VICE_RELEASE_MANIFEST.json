@@ -1,6 +1,6 @@
 {
   "excluded_runtime_data": true,
-  "file_count": 369,
+  "file_count": 370,
   "files": {
     ".github/workflows/validation.yml": "310ddc3f8d9d77264c6367c433af4ad912399b832b58666c246998ca16e0c407",
     ".github/workflows/vice-v10-ui.yml": "1e6a30371f98095664bf7e5b86fbb4c7420c3b03cfa5da51ebcb617c164132c3",
@@ -120,7 +120,7 @@
     "lock_dependencies.bat": "dc00bb76b6929d778845933471ae485bcd1b2bcc5a2f8aa0c91fa3ff2b98546a",
     "main.py": "9c2d69c3f8b5d8bb1ee3c01e6108e1897240de7748df15301fdfaa77f41d9701",
     "notification-requirements.txt": "b8fe018fe161425b364f3261415a40f67ed1b0f3ce90cef0003c4e41774e2a90",
-    "package_release.py": "e4cea6dee519f4998e29b9686ef126558aba516fd7d683ddf3524cb77edb3bcd",
+    "package_release.py": "e2c54e516f191714ecdb612fc5d4c2789a9bbc1fe74f11fcb2df9b8275d9cba0",
     "piper-requirements.txt": "c3d0cdac56940871bc35992bbb61b412bf6df5c72213cf8bfa9f0c4f306dc9d0",
     "pyproject.toml": "fabc8d7209fd309da9ca90dee8d8313388218c4292011dbc78dbd7509636957a",
     "qwen-asr-requirements.txt": "4796a6f9051f2e718c59a5e37964d1bf9b8a7684902e969f79756ced454bd2d8",
@@ -199,7 +199,7 @@
     "tests/test_key_recovery.py": "e0221e4ac8ccf234b2d992f3c56623b31652f0c640b055155958d6619b60627b",
     "tests/test_key_rotation.py": "e2a6a1b47355975060234ad7b016a0921fab3a067b034edbce4f89c9c78d7b68",
     "tests/test_key_store.py": "0d3240d1dd4edccb751e289b3ba8528a14206bc82c04e9f1bd9809565675e4f0",
-    "tests/test_local_intents.py": "1c9f3fca8ded3830fe0c55077b4aa9268ba7e7faa61a0d4e0e3dcd653ead0767",
+    "tests/test_local_intents.py": "fc4aa9db6c9599c5eb0a4af18ba72a752b43bdeb0a7556a408aa15f2dd5cece5",
     "tests/test_local_vision.py": "d2033a53526ae019df558a7cfa4c1c9d69651f422db1ba895a1b43bc5f781c65",
     "tests/test_memory_edit.py": "a8c10d754e7bb0b005ac3e0529b443ddcb18c2e62d79b1d48759ea2335ec8233",
     "tests/test_model_router.py": "13a461484ed68ea214cf9bd3cfa82d39405e8c01c940e865b64fc3a64772a81f",
@@ -343,7 +343,7 @@
     "vice/supplied_ui/neural_orb.py": "78ad15948bc16c85d37b3e9ce9955ae09a3a88c880e93c58f65378329f31e744",
     "vice/supplied_ui/vice_backend.py": "3f46727dbf54bd08054de07468304674b1296478fc7939b14aa460356e1c60bb",
     "vice/supplied_ui/voice_engine.py": "3e0522f224f41f06809baf07f55244bb19a8cd3d609c5b1edfabf1fe2335dcad",
-    "vice/system_controls.py": "74c250e502f90af928b4fc5f826006fd6295f79347a136a88b5f17382ef25dce",
+    "vice/system_controls.py": "7ba276a5e3a5b3206a67423f5e86b34b7166614d538bf400edd16da8d7241410",
     "vice/system_intelligence.py": "cbe7bd30859cdbef506147151696fb345ac1c2400c0f276127ede70dcf9e37a4",
     "vice/system_monitor.py": "2c8595127775c654e544a174494ba72e9d18f1c4e03a1dd271916faca2475259",
     "vice/task_planner.py": "d78ffa02bf929a469f336486c671d873d7fef13c547cae2ac06c09856368f333",
@@ -366,10 +366,11 @@
     "voice-optional-requirements.txt": "1625ae82301337abd257500a201570c48441c10319a830359ecaf648f7f27b2a",
     "voice-requirements.txt": "bf29915ce99228d8cfad343092833c31eabc265464bcdceb086812ec8f59a546",
     "vice/action_feedback.py": "1dbb1c8ef4b6ecafb9ace3f8a7426baf7581c4af661953502eb4660e09eb9cf7",
-    "docs/VICE_COMPLETE_RELIABILITY_CHECKLIST.md": "c9d272e1ccfa493fc8e51421aa387bd9af1fc2f2e6f301b7c30dcef7d616e67a",
+    "docs/VICE_COMPLETE_RELIABILITY_CHECKLIST.md": "e0f5057e2c7aaec2e6202b322a8422b54bddd94f056e02a23099d0302562094b",
     "tests/test_action_feedback.py": "7b09648deabf486a10e26a395750fe094a53277e3974582b8c650e8bea44e996",
     "tests/test_verified_action_results.py": "93c3a2678ce5b5390dd4ebced834071a658f58779b142a68abfda4ff74f4036a",
-    "tests/test_supplied_ui_conversation_routing.py": "fb6b2dca38f9da86d4fd43d526ed54b014adcf4b12903b294ade2ce524ef7e52"
+    "tests/test_supplied_ui_conversation_routing.py": "fb6b2dca38f9da86d4fd43d526ed54b014adcf4b12903b294ade2ce524ef7e52",
+    "tests/test_system_controls.py": "521e26e6c7cad8dcb7c863a8da1308d6b947ca8544da9876d09359f2063f7c15"
   },
   "package_type": "development-source",
   "product": "VICE AI",
