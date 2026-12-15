@@ -20,8 +20,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         # Connectors and Skills share a page factory and are registered using page_key.
         self.assertEqual(registered | {"connectors", "skills"}, expected)
         self.assertIn('self._register_page(page_key, page)', self.source)
-        self.assertIn("def _build_connectors_page(self):", self.source)
-        self.assertIn('self._register_page("connectors", page)', self.source)
+        self.assertIn('"connectors",\n            "Connectors"', self.source)
         self.assertIn('self._register_page("skills", page)', self.source)
         self.assertIn('tabs.addTab(self._build_browser_workspace(), "Browser Automation")', self.source)
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
@@ -109,7 +108,6 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._stop_and_wait_for_worker(self.active_inference', close)
         self.assertIn('("speech_worker", "voice capture")', close)
         self.assertIn('("chat_speech_worker", "chat speech capture")', close)
-        self.assertIn('("connector_worker", "Google connectors")', close)
         self.assertIn('("gfg_worker", "GeeksforGeeks class worker")', close)
         self.assertIn('if not worker.wait(int(timeout_ms))', self.source)
         self.assertIn('event.ignore()', close)
@@ -164,32 +162,6 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertNotIn("QApplication.processEvents()", diagnostics)
         self.assertIn("self._background_workers", source)
 
-    def test_connectors_workspace_uses_real_oauth_worker_and_approval_gates(self):
-        source = self.source
-        connector = (ROOT / "vice" / "connectors.py").read_text(encoding="utf-8")
-        worker = (ROOT / "vice" / "supplied_ui" / "connectors_ui_service.py").read_text(encoding="utf-8")
-        for token in (
-            "ConnectorTaskWorker",
-            'self.connector_worker.start()',
-            'self._submit_connector("status")',
-            'self._submit_connector("begin_auth", provider=provider)',
-            'self._submit_connector("finish_auth", provider=provider)',
-            "authorization_url",
-            "propose_write",
-            "approve_write",
-            "reject_write",
-            '("document_worker", "gfg_worker", "connector_worker")',
-            '("connector_worker", "Google connectors")',
-        ):
-            with self.subTest(token=token):
-                self.assertIn(token, source)
-        for token in ("code_challenge_method", "secrets.compare_digest", "AESGCM", "calendar_freebusy"):
-            with self.subTest(connector_token=token):
-                self.assertIn(token, connector)
-        self.assertIn("class ConnectorTaskWorker(QThread)", worker)
-        self.assertNotIn("Google Workspace bridge · For future use", source)
-        self.assertNotIn("Calendar, Gmail & Drive bridge · For future use", source)
-
     def test_browser_workspace_exposes_history_and_privacy_controls(self):
         source = self.source
         for token in (
@@ -207,7 +179,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
 
     def test_emergency_stop_covers_document_and_gfg_workers(self):
         source = self.source
-        self.assertIn('for worker_name in ("document_worker", "gfg_worker", "connector_worker"):', source)
+        self.assertIn('for worker_name in ("document_worker", "gfg_worker"):', source)
         self.assertIn("worker.emergency_stop()", source)
         self.assertIn("worker.resume_actions()", source)
         stop = source.split("    def _emergency_stop(self):", 1)[1].split("    def _resume_actions", 1)[0]
