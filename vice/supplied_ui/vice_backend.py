@@ -671,7 +671,10 @@ class WindowsActionBroker:
             except Exception as exc:
                 return build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
 
-        from vice.local_intents import resolve_local_query
+        from vice.local_intents import resolve_local_query, resolve_unavailable_live_fact
+        live_fact_result = resolve_unavailable_live_fact(request)
+        if live_fact_result is not None:
+            return live_fact_result, "Live source unavailable"
         try:
             local_result = resolve_local_query(request)
         except Exception as exc:
