@@ -107,6 +107,68 @@ def normalize_action_verb(request: str) -> str:
     return text
 
 
+_KNOWN_WEBSITE_ALIASES = {
+    "google": "https://www.google.com/",
+    "google.com": "https://www.google.com/",
+    "youtube": "https://www.youtube.com/",
+    "youtube.com": "https://www.youtube.com/",
+    "gmail": "https://mail.google.com/",
+    "gmail.com": "https://mail.google.com/",
+    "github": "https://github.com/",
+    "github.com": "https://github.com/",
+    "chatgpt": "https://chatgpt.com/",
+    "chatgpt.com": "https://chatgpt.com/",
+    "openai": "https://openai.com/",
+    "openai.com": "https://openai.com/",
+    "claude": "https://claude.ai/",
+    "claude.ai": "https://claude.ai/",
+    "wikipedia": "https://www.wikipedia.org/",
+    "wikipedia.org": "https://www.wikipedia.org/",
+    "reddit": "https://www.reddit.com/",
+    "reddit.com": "https://www.reddit.com/",
+    "stackoverflow": "https://stackoverflow.com/",
+    "stack overflow": "https://stackoverflow.com/",
+    "stackoverflow.com": "https://stackoverflow.com/",
+    "geeksforgeeks": "https://www.geeksforgeeks.org/",
+    "geeksforgeeks.org": "https://www.geeksforgeeks.org/",
+    "linkedin": "https://www.linkedin.com/",
+    "linkedin.com": "https://www.linkedin.com/",
+    "instagram": "https://www.instagram.com/",
+    "instagram.com": "https://www.instagram.com/",
+    "facebook": "https://www.facebook.com/",
+    "facebook.com": "https://www.facebook.com/",
+    "x": "https://x.com/",
+    "x.com": "https://x.com/",
+    "amazon": "https://www.amazon.com/",
+    "amazon.com": "https://www.amazon.com/",
+    "netflix": "https://www.netflix.com/",
+    "netflix.com": "https://www.netflix.com/",
+}
+
+_WEBSITE_REQUEST = re.compile(
+    r"^\\s*(?:please\\s+)?(?:open|visit|go\\s+to)\\s+"
+    r"(?P<site>[a-z0-9][a-z0-9. -]{0,99}?)"
+    r"(?:\\s+(?:website|site|homepage))?[.!?]*\\s*$",
+    re.I,
+)
+
+
+def resolve_known_website_request(request: str) -> tuple[bool, str | None]:
+    """Resolve only curated website names; never infer or synthesize a domain.
+
+    Returns (False, None) for non-website requests, (True, URL) for a known
+    alias, and (True, None) for an explicit but unknown website name.
+    """
+    text = str(request or "").strip()
+    if not text or len(text) > 160:
+        return False, None
+    match = _WEBSITE_REQUEST.fullmatch(text)
+    if not match:
+        return False, None
+    site = re.sub(r"\\s+", " ", match.group("site").casefold()).strip()
+    return True, _KNOWN_WEBSITE_ALIASES.get(site)
+
+
 def looks_like_action_request(request: str) -> bool:
     """Conservatively identify likely computer-action requests before calling the planner.
 
