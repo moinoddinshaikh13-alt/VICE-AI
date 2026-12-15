@@ -303,18 +303,18 @@ class SystemVitalsMonitor:
 class WindowsActionBroker:
     """Approval-gated bridge to VICE PolicyBroker; no direct shell execution."""
     def __init__(self, coordinator=None):
-        self._policy = PolicyBroker(coordinator=coordinator or EmergencyStopCoordinator())
+        self._coordinator = coordinator or EmergencyStopCoordinator()
+        self._policy = PolicyBroker(coordinator=self._coordinator)
         self.active_mode = str(load_config().get("vice_ui_mode", "standard"))
         self.power_profile = "VICE managed"
         self._task_step_kinds = {}
-        self._cancel_event = threading.Event()
+        self._cancel_event = self._coordinator.snapshot().event
 
     @property
     def stopped(self):
         return bool(self._policy.emergency_stopped)
 
     def emergency_stop(self):
-        self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
         try:
@@ -335,12 +335,11 @@ class WindowsActionBroker:
 
     def resume(self):
         self._policy.resume()
-        self._cancel_event.clear()
+        self._cancel_event = self._coordinator.snapshot().event
         return "VICE actions resumed. GFG unattended attendance and audio remain disabled until explicitly re-enabled."
 
     def shutdown(self):
         """Stop foreground approvals on exit without revoking scheduled GFG consent."""
-        self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
 
