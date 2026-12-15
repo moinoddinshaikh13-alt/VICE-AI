@@ -387,8 +387,8 @@ def resolve_action_reference(request, context=None):
     """
     text = str(request or "").strip()
     action_match = re.fullmatch(
-        r"(?:please\\s+)?(close|quit|minimize|minimise|maximize|maximise|restore|focus|activate)"
-        r"\\s+(?:it|that|this|that\\s+window|this\\s+window|the\\s+last\\s+one)[.!? ]*",
+        r"(?:please\s+)?(close|quit|minimize|minimise|maximize|maximise|restore|focus|activate)"
+        r"\s+(?:it|that|this|that\s+window|this\s+window|the\s+last\s+one)[.!? ]*",
         text, re.I,
     )
     if not action_match:
@@ -400,8 +400,8 @@ def resolve_action_reference(request, context=None):
             continue
         previous = str(entry.get("content") or "").strip()
         match = re.fullmatch(
-            r"(?:hey\\s+)?(?:vice[, ]+)?(?:please\\s+)?(?:open|launch|start|focus|activate|minimize|minimise|maximize|maximise|restore)"
-            r"\\s+(?:the\\s+)?(.{1,100}?)[.!? ]*",
+            r"(?:hey\s+)?(?:vice[, ]+)?(?:please\s+)?(?:open|launch|start|focus|activate|minimize|minimise|maximize|maximise|restore)"
+            r"\s+(?:the\s+)?(.{1,100}?)[.!? ]*",
             previous, re.I,
         )
         if match:
