@@ -352,7 +352,7 @@
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead",
     "tests/test_supplied_ui_game_library.py": "f7fab66e391dbba57f1c302cc025ba55caaa40e25b1c5cd7debde140c07cdd8a",
     "tests/test_supplied_ui_placeholders.py": "81d906d277c20d147bf3adaed67e7c516a93cfd127c175aa59d16fd7452faf2c",
-    "vice/command_router.py": "9733ec01f2d184ed6ac75f6cf243ef807297e9672db313831da0dc03bd8adcbf",
+    "vice/command_router.py": "cecd1b5062a9adca965a354cce81401b436684ccd7a7c0948900c381c2dffc4e",
     "tests/test_command_router.py": "c6fa8f07020a56f7a27b48945960af967562adc8c7299ac0025c940c6020d58b"
   },
   "package_type": "development-source",
