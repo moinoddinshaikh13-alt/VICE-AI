@@ -613,7 +613,7 @@ A problem is complete only when all applicable evidence exists:
 
 
 
-### P25–P27 implementation follow-up — 15 December 2026 (validation pending)
+### P25–P27 implementation follow-up — 15 December 2026 (validated by CI #491)
 
 - **Working branch:** `vice-v1-latest-ui-upload`; `main` was not modified.
 - **P25:** added `vice/action_feedback.py` and `tests/test_action_feedback.py`; the supplied UI backend now uses shared reason-coded feedback for the main action-failure paths.
@@ -621,19 +621,19 @@ A problem is complete only when all applicable evidence exists:
 - **P27:** fixed the clock-intent declaration/regex regression and added a fixed-offset IST clock test.
 - **Commits:** P27 source `be50a171`; P27 test `516e07a5`; shared feedback `5e745e28`; backend integration `e9cb3a6d`; verified-empty-result handling `f60d42fb`; feedback tests `71dc7816`; action-result tests `54e95106`.
 - **Latest code commit:** `54e951066a329abb919552f563bc2dbfd45a879f`.
-- **CI status:** no workflow run is associated with this commit for push, pull_request or workflow_dispatch. The validation workflow is triggered by pull requests targeting `main` or `feature/vice-reliability-release-candidate`, or by manual workflow dispatch. This working branch has no associated PR; no PR was created because it is 2 commits behind and 2,135 commits ahead of `main`. P25–P27 remain [~] pending validation.
+- **CI status:** superseded by successful full validation in CI [#491](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49488920823), commit `d3617ca15b4e8a1e218c2660875c64aa867ebd03`. See the validation record below.
 - **Device boundary:** no target-Windows acceptance is claimed.
 
 
 
-### P28–P30 implementation follow-up — 15 December 2026 (validation pending)
+### P28–P30 implementation follow-up — 15 December 2026 (validated by CI #491)
 
 - **P28:** added deterministic handling for live weather/forecast questions when no verified source is connected. The supplied UI backend returns an honest limitation before normal model chat, preventing a guessed forecast. Educational weather questions remain ordinary chat.
 - **P29:** added bounded timer/alarm parsing in `vice/natural_reminders.py`; explicit timers and alarms route through the existing timezone-aware `parse_schedule` and SQLite reminder service. Alarms without an explicit day resolve to the next future local occurrence. Incomplete/ambiguous requests ask for clarification. Replies explain that VICE must be running with reminder delivery enabled.
 - **P30:** strengthened volume and brightness postconditions. The requested value must match the device read-back within one percentage point; mismatch or unavailable read-back is not reported as success. Media-key responses explicitly state that playback state is not independently verifiable.
 - **Regression coverage:** updated `tests/test_local_intents.py`, `tests/test_natural_reminders.py`, `tests/test_supplied_ui_conversation_routing.py` and `tests/test_system_control_postconditions.py`.
 - **Key commits:** P28 routing `9340f05e`, P28 weather regex `c121364f`/`f902ecf4`/`fb2c3abf`; P29 parser `25a37fa2`, regex correction `7e612512`, backend routing `6eaad796`; P30 read-back `3095c353`; routing/system-control tests `f9a707ab`/`997ca1e3`.
-- **Validation:** push workflow runs #479 (`42da62e9`) and #483 (`6f94e68a`) were both cancelled before any job started (GitHub returned no jobs/steps); neither is a passing or failing test result. P25–P30 remain [~] pending full regression and Windows acceptance. The workflow exposes manual dispatch, but no workflow-dispatch action is available in the connected repository controls.
+- **Validation:** the earlier push workflow runs #479 and #483 were cancelled before jobs started. They are superseded by successful full validation in CI [#491](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49488920823). Real Windows device acceptance remains separate.
 - **Scope:** no weather provider or new external network access was introduced; existing reminder storage/scheduler is reused; the approved VICE v10 UI and PolicyBroker approval boundary are preserved.
 
 
@@ -670,4 +670,17 @@ A problem is complete only when all applicable evidence exists:
 - **Correction commits:** backend fix `8152e3c45fe89757d42ed1611c07f33ef2899baa`; regression test `57450916b0089f55cb52152611b7944591c2fda1`; release manifest refresh `89c923d4fe179208ca17f8eca3dc3ac21808ecb6`.
 - **Validation:** correction is committed; a fresh Windows CI run must pass the targeted contracts, full regression, package and artifact steps before P25–P30 are marked CI-verified. No claim of passing validation is made yet.
 - The log also contains expected warning tracebacks from tests that deliberately simulate unavailable database/config persistence; these tests reported `ok` and were not the run's failing test.
+- `main` remains untouched; no merge, rebase or force-push performed.
+
+
+
+### P25–P30 and full regression validation — CI #491 — 15 December 2026
+
+- **Validated branch:** `vice-v1-latest-ui-upload`.
+- **Validated commit:** `d3617ca15b4e8a1e218c2660875c64aa867ebd03`.
+- **CI:** [VICE v10 UI validation #491](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49488920823) — **success**.
+- Windows Python 3.12 dependency installation, compile, supplied workspace import smoke, targeted UI/backend contract suite (**399 tests**), full repository regression (**1,171 tests; 9 skipped**), source ZIP packaging and artifact upload all passed.
+- This run includes the P25–P30 changes, the CI #486 timezone/newline corrections, and the CI #489 empty-search-result correction plus its negative non-search regression test. The CI #489 issue is resolved: empty `search_files` results produce a verified no-match response; empty results from other action kinds remain unverified and fail closed.
+- **Artifact:** `VICE-AI-v10-UI`, 1,003,046 bytes, SHA-256 `29ee8267459bbe32843b9fac4f8ba563fb96b0b1d6eb3808e2a5057a07724346`, artifact ID `16854499682`, expires 29 December 2026. [Download from run #491](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49488920823/artifacts/16854499682).
+- **Status:** P25–P29 are CI-validated. P30's deterministic checks are CI-validated, but real volume/brightness read-back and media behavior still require acceptance on the target Windows machine. Do not confuse automated validation with hardware acceptance.
 - `main` remains untouched; no merge, rebase or force-push performed.
