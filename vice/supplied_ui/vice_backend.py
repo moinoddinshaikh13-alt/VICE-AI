@@ -30,7 +30,7 @@ from vice.model_router import select_model_for_request, should_use_think
 from vice.action_feedback import build_action_failure
 from vice.workflow_store import (
     list_workflows, get_workflow, list_workflow_definitions,
-    create_workflow_definition, set_workflow_schedule,
+    create_workflow_definition, get_workflow_definition, set_workflow_schedule,
     set_workflow_enabled, delete_workflow_definition,
 )
 
@@ -797,6 +797,126 @@ class WindowsActionBroker:
         except Exception as exc:
             return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Recurring reminder failed"
 
+    def _handle_workflow_command(self, command):
+        action = str(command.get("action") or "")
+        try:
+            _ensure_db()
+            if action == "list_runs":
+                items = list_workflows()
+                if not items:
+                    return "There are no saved task runs yet.", "No task runs"
+                lines = ["Recent task runs:"]
+                for item in items[:30]:
+                    lines.append(
+                        f"#{item.get('id')} [{item.get('status', 'unknown')}] "
+                        f"{item.get('description') or item.get('name') or 'Task'}"
+                    )
+                return "\n".join(lines), "Task history"
+            if action in {"show_run", "recover_run"}:
+                run_id = int(command["run_id"])
+                item = get_workflow(run_id)
+                if not item:
+                    return f"Task run #{run_id} was not found.", "Task run not found"
+                if action == "recover_run":
+                    from vice.workflow_recovery import assess_workflow_recovery
+                    assessment = assess_workflow_recovery(item)
+                    lines = [
+                        f"Recovery assessment for task #{run_id}:",
+                        f"Status: {item.get('status', 'unknown')}",
+                        f"Recoverable: {'yes' if assessment.get('recoverable') else 'no'}",
+                        f"Reason: {assessment.get('reason') or 'No safe automatic recovery path was found.'}",
+                        "No retry or action was executed.",
+                    ]
+                    return "\n".join(lines), "Task recovery assessment"
+                lines = [
+                    f"Task run #{run_id}",
+                    f"Status: {item.get('status', 'unknown')}",
+                    f"Description: {item.get('description') or '—'}",
+                ]
+                for index, step in enumerate(item.get("steps") or [], start=1):
+                    lines.append(
+                        f"{index}. {step.get('operation', 'step')} — {step.get('target', '')} "
+                        f"[{step.get('status', 'unknown')}]"
+                    )
+                return "\n".join(lines), "Task run details"
+            if action == "list_definitions":
+                items = list_workflow_definitions()
+                if not items:
+                    return "There are no saved workflow definitions yet.", "No workflows"
+                lines = ["Saved workflows:"]
+                for item in items[:50]:
+                    state = "enabled" if item.get("enabled") else "disabled"
+                    lines.append(f"#{item.get('id')} [{state}] {item.get('name')}: {item.get('description') or ''}")
+                return "\n".join(lines), "Workflow definitions"
+            if action == "show_definition":
+                definition_id = int(command["definition_id"])
+                item = get_workflow_definition(definition_id)
+                if not item:
+                    return f"Workflow #{definition_id} was not found.", "Workflow not found"
+                lines = [
+                    f"Workflow #{definition_id}: {item.get('name')}",
+                    f"Description: {item.get('description') or '—'}",
+                    f"Enabled: {'yes' if item.get('enabled') else 'no'}",
+                    f"Schedule: {item.get('schedule_type') or 'not scheduled'}",
+                ]
+                for index, step in enumerate(item.get("steps") or [], start=1):
+                    lines.append(f"{index}. {step.get('operation')} — {step.get('target', '')}")
+                return "\n".join(lines), "Workflow details"
+            if action == "create_definition":
+                definition_id = create_workflow_definition(
+                    command["name"], command["description"], command["steps_json"]
+                )
+                return f"Workflow draft #{definition_id} created and left disabled. Review it in Tools > Workflows before enabling it.", "Workflow draft created"
+            if action == "schedule_definition":
+                ok = set_workflow_schedule(
+                    int(command["definition_id"]),
+                    command["schedule_type"],
+                    command.get("next_run_at"),
+                    command.get("interval_minutes"),
+                )
+                if ok:
+                    return f"Schedule saved for workflow #{command['definition_id']} and left disabled. Use /workflow enable {command['definition_id']} when ready.", "Workflow schedule saved"
+                return f"Workflow #{command['definition_id']} was not found. No schedule was changed.", "Workflow not found"
+            if action in {"enable_definition", "pause_definition"}:
+                enabled = action == "enable_definition"
+                ok = set_workflow_enabled(int(command["definition_id"]), enabled)
+                if ok:
+                    state = "enabled" if enabled else "paused"
+                    extra = " It will queue for your approval when due; its actions are not auto-approved." if enabled else ""
+                    return f"Workflow #{command['definition_id']} {state}.{extra}", f"Workflow {state}"
+                return f"Workflow #{command['definition_id']} was not found. No change was made.", "Workflow not found"
+            if action == "run_definition":
+                definition_id = int(command["definition_id"])
+                item = get_workflow_definition(definition_id)
+                if not item:
+                    return f"Workflow #{definition_id} was not found.", "Workflow not found"
+                from vice.task_planner import TaskStep
+                steps = tuple(TaskStep(**step) for step in (item.get("steps") or []))
+                if not steps:
+                    return "This workflow has no steps. Nothing was run.", "Empty workflow"
+                return self.prepare_task_plan(steps)
+            if action == "scheduler_toggle":
+                enabled = bool(command.get("enabled"))
+                save_config_updates({"workflow_scheduler_enabled": enabled})
+                return f"Workflow scheduler {'enabled' if enabled else 'disabled'}. Scheduled steps still require your approval.", "Workflow scheduler updated"
+            if action == "pause_all":
+                save_config_updates({"workflow_scheduler_paused": True})
+                return "All scheduled workflows are paused. Existing task history was not changed.", "Workflows paused"
+            if action == "resume_all":
+                save_config_updates({"workflow_scheduler_paused": False})
+                return "Scheduled workflows resumed. Due actions still require your approval.", "Workflows resumed"
+            if action == "background_status":
+                from vice.scheduler_worker import scheduler_worker_status
+                status = scheduler_worker_status()
+                return "Windows background worker status:\n" + json.dumps(status, ensure_ascii=False, default=str), "Background worker status"
+            if action == "background_off":
+                from vice.scheduler_worker import disable_scheduler_worker
+                result = disable_scheduler_worker()
+                return "Windows background worker disabled. Scheduled workflows remain saved.", "Background worker disabled"
+        except Exception as exc:
+            return build_action_failure("workflow_failed", detail=f"{type(exc).__name__}: {exc}"), "Workflow command failed"
+        return "Unsupported workflow command. Nothing was changed.", "Unsupported workflow command"
+
     def process_request(
         self, text, ollama, history, *, conversation_id=None, mode="auto",
         reminder_callback=None, on_mode_cb=None, on_chunk=None, cancel_event=None,
@@ -814,6 +934,7 @@ class WindowsActionBroker:
         from vice.command_router import parse_slash_command
         summary_command = None
         recurring_command = None
+        workflow_command = None
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
@@ -821,6 +942,8 @@ class WindowsActionBroker:
                 summary_command = slash_command
             elif kind == "recurring":
                 recurring_command = slash_command
+            elif kind == "workflow":
+                workflow_command = slash_command
             elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
@@ -870,6 +993,8 @@ class WindowsActionBroker:
             return self._handle_summary_command(summary_command, conversation_id, ollama)
         if recurring_command is not None:
             return self._handle_recurring_command(recurring_command)
+        if workflow_command is not None:
+            return self._handle_workflow_command(workflow_command)
 
         # Explicit voice settings are handled before generic action planning or
         # chat so the same command works identically from typed Chat and Voice.
