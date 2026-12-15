@@ -263,6 +263,7 @@ class BrowserAutomation:
                 self._browser = chromium.launch(
                     headless=False, proxy=proxy, args=browser_args
                 )
+                self._browser_engine = "chromium"
                 self._context = self._browser.new_context(
                     accept_downloads=False,
                     ignore_https_errors=False,
