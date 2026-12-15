@@ -86,8 +86,12 @@ class ConnectorTaskWorker(QThread):
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported connector operation.")
                     result = method(**kwargs)
-                    if self._cancel_current.is_set() and operation in {"finish_auth", "approve_write"}:
-                        raise InterruptedError("Connector operation was cancelled by VICE.")
+                    if self._cancel_current.is_set() and operation == "finish_auth":
+                        raise InterruptedError("Google sign-in was cancelled by VICE.")
+                    if self._cancel_current.is_set() and operation == "approve_write":
+                        raise InterruptedError(
+                            "Emergency Stop arrived during the provider request. Check the provider before retrying; the change may have completed."
+                        )
                     self.completed.emit(request_id, result)
                 except Exception as exc:
                     self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
