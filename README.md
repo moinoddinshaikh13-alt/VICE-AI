@@ -3,16 +3,16 @@
 ## Latest verified desktop build — 15 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`
-- Validated source commit: `2bed2b67764d4f162dbc4fb0db8a3556879cef8e`
-- CI: [VICE v10 UI validation #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098) — successful on the exact commit above.
-- Evidence: Windows Python 3.12 / PySide6 contract job passed; 408 targeted tests passed; 1,152 full regression tests passed with 8 skipped.
-- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098/artifacts/16919515225), 954,087 bytes; SHA-256 `8c9e855afdf4f410a741c8da935615677c5d2cb6945aadff225b76bd1c24cfe6`.
+- Validated source commit: `7130922554bf682105d2f0a9a8e9b36b3198a914`
+- CI: [VICE v10 UI validation #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847) — successful on the exact commit above.
+- Evidence: Windows Python 3.12 / PySide6 contract job passed; 409 targeted tests passed; 1,154 full regression tests passed with 8 skipped.
+- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847/artifacts/16919277627), 955,716 bytes; SHA-256 `14b8e1e366990d5448958993bbf562093a468c6229da01bbcd21172f82401bfd`.
 - `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
 - CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 
 ### Current audit findings
 
-- The supplied UI's shared slash-command table contains 61 entries. A source scan of `main.py` found 86 distinct legacy command-dispatch names; 56 overlap, while 30 legacy names remain outside the shared router. Five shared aliases are not named in the legacy table. Command/workspace parity is still incomplete.
+- The shared slash-command table contains 90 entries and recognizes all 86 legacy command names after normalizing hyphenated aliases. Thirty commands are explicitly routed to their dedicated workspaces rather than executed from chat; 60 have direct chat handlers, plus four additional aliases. Full chat-execution parity remains open.
 - A repository-wide text scan covered 371 text files across source, tests, docs and root configuration; no retired GFG/class-automation references remain. Study Mode and Study Focus Timer remain in scope.
 - Follow-up fixes include shared workflow/task commands, recurring-reminder controls, a summary toggle honored by the conversation context builder, disabled/labeled media placeholders, Xbox/Game Pass title discovery with full packaged-app launch arguments preserved, Wi-Fi/window aliases, browser search, backup inspection, security/audit, privacy, notifications and permission-policy reports. Real Windows hardware acceptance remains separate from CI.
 
