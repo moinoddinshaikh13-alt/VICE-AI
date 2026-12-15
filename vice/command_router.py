@@ -50,6 +50,11 @@ _COMMANDS = {
     "hotkey": ("/hotkey <allowlisted shortcut>", "Prepare an allowlisted keyboard shortcut after approval."),
     "repeatreminders": ("/repeatreminders", "List pending one-time and active recurring reminders."),
     "cancelrepeat": ("/cancelrepeat <id>", "Cancel one recurring reminder."),
+    "repeatremind": ("/repeatremind <minutes> | <first_due_iso> | <text>", "Create a recurring reminder with a timezone-aware first due time."),
+    "pauserepeat": ("/pauserepeat <id>", "Pause one recurring reminder."),
+    "resumerepeat": ("/resumerepeat <id>", "Resume one recurring reminder."),
+    "editrepeat": ("/editrepeat <id> | <minutes> | <next_due_iso> | <text>", "Review recurring reminder edits in the Reminders workspace."),
+    "summary": ("/summary [on|off|status|show|edit <text>|clear]", "Manage the local conversation summary for this chat."),
 }
 
 def parse_slash_command(request: str):
@@ -64,6 +69,42 @@ def parse_slash_command(request: str):
     argument = str(match.group(2) or "").strip()
     if name not in _COMMANDS:
         return {"kind": "unknown", "name": name, "argument": argument}
+    if name == "summary":
+        parts = argument.split(maxsplit=1)
+        mode = parts[0].casefold() if parts else "status"
+        edit_text = parts[1] if len(parts) > 1 else ""
+        if mode not in {"on", "enable", "off", "disable", "status", "show", "edit", "clear"}:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        if mode == "edit" and not edit_text.strip():
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "summary", "mode": mode, "text": edit_text}
+    if name == "repeatremind":
+        parts = [part.strip() for part in argument.split("|", 2)]
+        if len(parts) != 3 or not parts[0].isdigit() or not parts[1] or not parts[2]:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        interval = int(parts[0])
+        if not 1 <= interval <= 525600 or len(parts[2]) > 500:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {
+            "kind": "recurring", "action": "create", "interval_minutes": interval,
+            "first_due_at": parts[1], "text": parts[2],
+        }
+    if name in {"pauserepeat", "resumerepeat"}:
+        if not re.fullmatch(r"#?\d+", argument):
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {
+            "kind": "recurring", "action": "pause" if name == "pauserepeat" else "resume",
+            "reminder_id": int(argument.lstrip("#")),
+        }
+    if name == "editrepeat":
+        parts = [part.strip() for part in argument.split("|", 3)]
+        if len(parts) != 4 or not parts[0].isdigit() or not parts[1].isdigit() or not parts[2] or not parts[3]:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {
+            "kind": "reply",
+            "reply": "Recurring reminder edits are handled in the Reminders workspace so you can review the next due time and repeat interval before saving. Nothing was changed.",
+            "note": "Recurring reminder edit needs review",
+        }
     if name == "help":
         lines = ["Commands available in this VICE interface:"]
         lines.extend(f"- {usage} — {description}" for usage, description in _COMMANDS.values())
