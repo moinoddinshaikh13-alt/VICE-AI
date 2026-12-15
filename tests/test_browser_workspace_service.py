@@ -6,7 +6,8 @@ from vice.supplied_ui.browser_ui_service import BrowserWorkspaceService
 
 
 class FakeBrowser:
-    def __init__(self):
+    def __init__(self, *, cancellation_event=None):
+        self.cancellation_event = cancellation_event
         self.current_url = ""
         self.allowed = set()
         self.closed = False
@@ -59,6 +60,9 @@ class FakeBrowser:
 
     def resume(self):
         self.cancelled = False
+
+    def set_cancellation_event(self, event):
+        self.cancellation_event = event
 
     def shutdown(self):
         self.closed = True
