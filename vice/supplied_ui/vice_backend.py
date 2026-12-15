@@ -1079,30 +1079,3 @@ def get_activity_history(limit=100):
     return database.list_audit_events(limit)
 
 
-# GFG service functions; browser ownership is kept in the GFG worker thread.
-def get_gfg_schedules(limit=1000):
-    return list_gfg_schedules(limit)
-
-
-def get_gfg_task_status(schedule_id):
-    return gfg_wake_task_status(int(schedule_id))
-
-
-def create_gfg_schedule(course, title, start_at):
-    return schedule_gfg_class(course, title, start_at)
-
-
-def cancel_gfg_schedule_by_id(schedule_id):
-    return cancel_gfg_schedule(schedule_id)
-
-
-def register_gfg_task(schedule_id, start_utc):
-    return register_gfg_wake_task(schedule_id, start_utc)
-
-
-def remove_gfg_task(schedule_id):
-    return remove_gfg_wake_task(schedule_id)
-
-
-def get_gfg_task_status(schedule_id):
-    return gfg_wake_task_status(schedule_id)

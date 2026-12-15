@@ -530,19 +530,6 @@ class _VoiceCaptureTask(QRunnable):
             self.signals.failed.emit(str(exc))
 
 
-class _GFGSpeakerTask(QRunnable):
-    """Enumerate Windows output speakers for explicit GFG loopback selection."""
-    def __init__(self):
-        super().__init__()
-        self.signals = _Signals()
-
-    @Slot()
-    def run(self):
-        try:
-            self.signals.result.emit(list_loopback_speakers())
-        except Exception as exc:
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}")
-
 
 class _SystemMetricsTask(QRunnable):
     """Collect read-only hardware metrics away from the Qt event thread."""
