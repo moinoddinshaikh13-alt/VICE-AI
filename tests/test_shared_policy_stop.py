@@ -6,6 +6,7 @@ from unittest.mock import patch
 from vice.cancellation import EmergencyStopCoordinator
 from vice.policy import PolicyBroker
 from vice.database import initialize
+from vice.agent import execute_approved
 
 
 class SharedPolicyStopTests(unittest.TestCase):
@@ -33,6 +34,16 @@ class SharedPolicyStopTests(unittest.TestCase):
         self.assertEqual(self.browser.pending_actions(), [])
         with self.assertRaisesRegex(PermissionError, "missing"):
             self.browser.approve(proposal.action_id, proposal.fingerprint)
+
+    def test_active_approved_executor_checks_shared_stop_event_before_side_effect(self):
+        proposal = self.browser.propose_open("Notepad", ["notepad.exe"])
+        approved = self.browser.approve(proposal.action_id, proposal.fingerprint)
+        cancel_event = self.coordinator.snapshot().event
+        self.foreground.stop()
+        with patch("vice.agent.launch_application") as launch:
+            with self.assertRaisesRegex(InterruptedError, "Emergency Stop"):
+                execute_approved(approved, cancel_event=cancel_event)
+        launch.assert_not_called()
 
     def test_all_brokers_block_new_proposals_while_globally_stopped(self):
         self.foreground.stop()
