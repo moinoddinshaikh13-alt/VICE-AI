@@ -78,5 +78,50 @@ class VerifiedActionResultTests(unittest.TestCase):
         self.assertNotIn("action-2", broker._task_step_kinds)
 
 
+    def test_verified_launch_window_is_persisted_as_conversation_reference(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state = Mock(return_value={})
+        broker._save_action_state = Mock(return_value=True)
+        proposal = SimpleNamespace(
+            target="Notepad",
+            parameters=["C:/Windows/notepad.exe"],
+        )
+        broker._persist_verified_action_result(
+            42, "open_app", proposal,
+            "Application window detected: Untitled - Notepad (PID 1234, HWND 5678).",
+        )
+        updates = broker._save_action_state.call_args.args[1]
+        self.assertEqual(updates["last_app"]["name"], "Notepad")
+        self.assertEqual(updates["last_app"]["title"], "Untitled - Notepad")
+        self.assertEqual(updates["last_app"]["pid"], 1234)
+        self.assertEqual(updates["last_app"]["hwnd"], 5678)
+        self.assertTrue(updates["last_app"]["verified"])
+
+    def test_unverified_launch_is_not_persisted_as_last_app(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state = Mock(return_value={})
+        broker._save_action_state = Mock(return_value=True)
+        proposal = SimpleNamespace(target="Notepad", parameters=["notepad.exe"])
+        broker._persist_verified_action_result(
+            42, "open_app", proposal,
+            "Application process is running for Notepad, but VICE did not detect a matching new window.",
+        )
+        updates = broker._save_action_state.call_args.args[1]
+        self.assertNotIn("last_app", updates)
+
+    def test_search_result_paths_are_saved_without_document_contents(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state = Mock(return_value={})
+        broker._save_action_state = Mock(return_value=True)
+        proposal = SimpleNamespace(target="resume", parameters=["resume"])
+        broker._persist_verified_action_result(
+            42, "search_files", proposal,
+            [{"path": "C:/safe/resume.pdf", "name": "resume.pdf", "content": "must not persist"}],
+        )
+        updates = broker._save_action_state.call_args.args[1]
+        self.assertEqual(updates["last_search_results"][0]["path"], "C:/safe/resume.pdf")
+        self.assertNotIn("content", updates["last_search_results"][0])
+
+
 if __name__ == "__main__":
     unittest.main()
