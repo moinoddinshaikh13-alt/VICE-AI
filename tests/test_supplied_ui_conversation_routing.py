@@ -246,6 +246,25 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("not found or is no longer pending", reply)
         self.assertEqual(note, "Reminder not cancelled")
 
+    def test_natural_reminder_edit_updates_only_the_named_pending_reminder(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        parsed = {"schedule": "tomorrow at 9am", "content": "study"}
+        due = {"due_at": "2026-12-16T03:30:00+00:00", "local_display": "9:00 AM"}
+        with patch("vice.natural_reminders.parse_reminder_management_request", return_value={
+            "kind": "edit", "recurring": False, "reminder_id": 2,
+            "details": "study tomorrow at 9am",
+        }), patch("vice.natural_reminders.parse_natural_reminder", return_value=parsed), \
+             patch("vice.schedule_parser.parse_schedule", return_value=due), \
+             patch("vice.supplied_ui.vice_backend.update_reminder", return_value=True) as update:
+            reply, note = broker.process_request(
+                "edit reminder 2 to study tomorrow at 9am", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        update.assert_called_once_with(2, "study", due["due_at"])
+        self.assertIn("Reminder #2 updated", reply)
+        self.assertEqual(note, "Reminder updated")
+
     def test_creative_request_that_starts_with_action_verb_remains_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
