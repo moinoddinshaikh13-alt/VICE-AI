@@ -318,7 +318,7 @@
     "vice/supplied_ui/main.py": "830314fbabf7bb2eb9e44a6835009ff8ab88d80c9d2c472b258183b590f38e57",
     "vice/supplied_ui/main_window.py": "ac58ba54a8c4479af174eae0667c5d315277f975217433d9bdf336cab596544d",
     "vice/supplied_ui/neural_orb.py": "78ad15948bc16c85d37b3e9ce9955ae09a3a88c880e93c58f65378329f31e744",
-    "vice/supplied_ui/vice_backend.py": "26dc3a227f9756ed62af8ca8da3b9d399ec6a76bcefc91478827e2021006fd65",
+    "vice/supplied_ui/vice_backend.py": "65d0b8a02bf6053bca899b6388a9ebfe3bf8abb45c1d8cf01edcedf5326595a6",
     "vice/supplied_ui/voice_engine.py": "3e0522f224f41f06809baf07f55244bb19a8cd3d609c5b1edfabf1fe2335dcad",
     "vice/system_controls.py": "ae61017503c620f93f9f2aeed8c5ddec604fbef6d66097b2293bbdecb0adadaf",
     "vice/system_intelligence.py": "0dc72efeb6b03c779b0072db4ec3f4d0b5db2e4226417b92da1875307e7f3cf5",
@@ -346,7 +346,7 @@
     "docs/VICE_COMPLETE_RELIABILITY_CHECKLIST.md": "866b15c6fd01f63fa1991e33c6a58717b9565aaa9fcced3194a1eb7bcd456d23",
     "tests/test_action_feedback.py": "7b09648deabf486a10e26a395750fe094a53277e3974582b8c650e8bea44e996",
     "tests/test_verified_action_results.py": "54a76f90c068bb1cbedd1c72f8429a5884d589d2940b817cbc36d1cd7d6b313b",
-    "tests/test_supplied_ui_conversation_routing.py": "5d17507be65e01c8245e4da2a50c50ceacc1a09126e783b03b78cdbb5cd34dcd",
+    "tests/test_supplied_ui_conversation_routing.py": "44b37968a5ff24a2e0657f8a2ebc8cf4fb2575a585d1eee81f0009b4aadf449a",
     "tests/test_system_controls.py": "a7ad3457d6c2f08c975103dc39cb1996a215dda62f04b2db9c827bf5d9aa37e7",
     "vice/runtime_context.py": "2376718efe0f988a54ce42fafec355ce17af5fbe67fc909d46f1c75fd5855826",
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead"
