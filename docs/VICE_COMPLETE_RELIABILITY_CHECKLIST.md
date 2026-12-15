@@ -10,7 +10,7 @@
 - Baseline CI: VICE v10 UI validation, run **#116**, completed successfully on this commit.
 
 ## Scope change — retired class-automation feature (15 December 2026)
-- The user has retired the retired class-automation feature from active VICE scope. Do not restore its UI, routes, website aliases, scheduler, WakeToRun tasks, lecture capture, ASR workflow, notes/PDF workflow, settings, dedicated dependencies or tests.
+- The user has retired the GeeksforGeeks class-automation feature from active VICE scope. Do not restore its UI, routes, website aliases, scheduler, WakeToRun tasks, lecture capture, ASR workflow, notes/PDF workflow, settings, dedicated dependencies or tests.
 - Study Mode and the Study Focus Timer remain supported. Only the retired class-automation entry and implementation were removed.
 - G38, G39, G40 and G45 are not pending implementation; they are not applicable because the feature was retired. Older implementation notes below are historical audit records, not active requirements.
 - The legacy class-schedule table name is accepted only by backup compatibility validation for old user backups. New databases do not create it, and VICE does not use or mutate its records.
@@ -486,7 +486,7 @@ A problem is complete only when all applicable evidence exists:
 
 ### Historical retired-feature follow-up
 
-- [N/A] **G45 — Retired class-automation session verification.** The UI service's `session_verified` flag remains memory-only; a new sign-in attempt clears it, and unattended opt-in now reopens the isolated persistent profile and requires a live signed-in dashboard before saving consent. New tests cover stale in-memory verification and reject stale sessions. WakeToRun registration now queries Task Scheduler after creation before reporting success. Remaining acceptance: verify actual registration, real scheduled launch, worker restart and sleep/wake behavior on the target Windows laptop.
+- [N/A] **G45 — Retired class-automation session verification.** Not applicable after the user's decision to remove the feature.
 
 
 ### Latest implementation and validation — 15 December 2026
