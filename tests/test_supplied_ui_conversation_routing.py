@@ -550,5 +550,22 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn("Any computer action will require fresh approval.", source)
 
 
+    def test_explicit_memory_commands_use_shared_chat_voice_broker_without_model_call(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        with patch("vice.memory.resolve_memory_request", return_value=(True, "Saved memory #1")) as memory:
+            reply, note = broker.process_request(
+                "remember VICE uses Ollama",
+                ollama,
+                [{"role": "user", "content": "remember VICE uses Ollama"}],
+                conversation_id="42",
+                mode="auto",
+            )
+        self.assertEqual((reply, note), ("Saved memory #1", "Memory"))
+        memory.assert_called_once_with("remember VICE uses Ollama")
+        self.assertEqual(ollama.calls, [])
+
+
 if __name__ == "__main__":
     unittest.main()
