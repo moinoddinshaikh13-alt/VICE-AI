@@ -937,6 +937,7 @@ class WindowsActionBroker:
         workflow_command = None
         security_command = False
         backup_inspect_command = None
+        privacy_command = False
         slash_command = parse_slash_command(request)
         if slash_command is not None:
             kind = slash_command.get("kind")
@@ -950,6 +951,8 @@ class WindowsActionBroker:
                 security_command = True
             elif kind == "backup_inspect":
                 backup_inspect_command = slash_command
+            elif kind == "privacy":
+                privacy_command = True
             elif kind == "reply":
                 return slash_command["reply"], slash_command.get("note", "Command")
             if kind == "unknown":
@@ -991,6 +994,21 @@ class WindowsActionBroker:
         capability_answer = resolve_capability_query(request, capability_context)
         if capability_answer is not None:
             return capability_answer, "Capability information"
+
+        if privacy_command:
+            from vice.privacy_storage import storage_inventory
+            try:
+                inventory = storage_inventory()
+            except Exception:
+                return "VICE could not read its local storage inventory right now.", "Privacy inventory unavailable"
+            lines = ["VICE-managed local storage summary (paths are hidden):"]
+            for category, stats in inventory.items():
+                exists = "present" if stats.get("exists") else "not present"
+                files = int(stats.get("files", 0))
+                directories = int(stats.get("directories", 0))
+                size = int(stats.get("bytes", 0))
+                lines.append(f"- {category}: {exists}; {files} file(s), {directories} folder(s), {size} bytes")
+            return "\n".join(lines), "Local privacy inventory"
 
         if backup_inspect_command:
             filename = backup_inspect_command["filename"]
