@@ -1,6 +1,7 @@
 import unittest
 
 from vice.cancellation import EmergencyStopCoordinator
+from vice.browser_automation import BrowserAutomation, BrowserAutomationError
 
 
 class EmergencyStopCoordinatorTests(unittest.TestCase):
