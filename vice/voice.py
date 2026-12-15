@@ -865,7 +865,20 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
             "Offline speech input is optional. Install sounddevice in VICE's Python environment."
         ) from exc
 
+    capture_acquired = False
     try:
+        from .microphone_capture import acquire_microphone_capture, release_microphone_capture
+        capture_acquired = acquire_microphone_capture(
+            "speech-capture", cancel_event=cancel_event,
+            timeout_seconds=max(2.0, min(float(start_timeout_seconds), 15.0)),
+        )
+        if not capture_acquired:
+            if cancel_event is not None and cancel_event.is_set():
+                return ""
+            raise VoiceUnavailable(
+                "The VICE microphone is already owned by another capture session. "
+                "Stop the other listener and try again."
+            )
         max_seconds = max(3, min(float(seconds), 60))
         frame_samples = int(16000 * 30 / 1000)
         device_changed = threading.Event()
@@ -953,6 +966,9 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                     monitor.close()
                 except Exception:
                     pass
+            if capture_acquired:
+                release_microphone_capture("speech-capture")
+                capture_acquired = False
 
         if not audio:
             return ""
@@ -976,6 +992,9 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
         raise
     except Exception as exc:
         raise VoiceUnavailable(f"Microphone or speech recognition error: {exc}") from exc
+    finally:
+        if capture_acquired:
+            release_microphone_capture("speech-capture")
 
 def speak_local(text: str):
     """Speak using offline Windows/local TTS through pyttsx3."""
