@@ -745,3 +745,12 @@ A problem is complete only when all applicable evidence exists:
 - Recomputed SHA-256 values for all 18 modified source/test files using a self-tested SHA-256 implementation (`abc` known-answer check).
 - Replaced the earlier incorrect manifest values with the verified SHA-256 digests in `VICE_RELEASE_MANIFEST.json`; the declared package count remains 370.
 - A final validation run is required on the new manifest commit so release packaging verifies the corrected hashes.
+
+
+### P31–P35 full-regression corrections — 15 December 2026
+
+- CI #524 passed the targeted suite (**412 tests**) but full regression (**1,200 tests**) found two issues:
+  - A conversational question, “remember when we studied DBMS?”, was incorrectly treated as a memory-save command. The memory router now excludes question-form requests and “remember when…” phrasing; only explicit save commands create memories.
+  - The new screenshot/OCR confirmation test used `confirmation_reason` without importing it. The test import has been corrected.
+- Refreshed the affected memory and permission-test hashes in the release manifest using a SHA-256 implementation verified against the standard `abc` known-answer digest.
+- **Current status:** a new full Windows Python 3.12 run must pass targeted tests, all 1,200+ regression tests and package verification before P31–P35 are marked complete.
