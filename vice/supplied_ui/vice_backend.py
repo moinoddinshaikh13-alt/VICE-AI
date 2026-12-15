@@ -405,8 +405,7 @@ class WindowsActionBroker:
                 if path and len(path) <= 1000 and not any(ord(char) < 32 for char in path):
                     items.append({"path": path, "name": name[:200], "verified": True})
             updates["last_search_results"] = items
-            if len(items) == 1:
-                updates["last_file"] = items[0]
+            updates["last_file"] = items[0] if len(items) == 1 else None
         elif operation in {"read_file", "summarize_file", "copy_file", "move_file", "rename_file", "recycle_file"}:
             path = target
             if operation == "recycle_file":
