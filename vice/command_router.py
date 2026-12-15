@@ -13,6 +13,8 @@ from urllib.parse import quote_plus
 _COMMANDS = {
     "help": ("/help", "Show commands available in the supplied VICE interface."),
     "apps": ("/apps", "List installed applications."),
+    "backups": ("/backups", "List local VICE backups."),
+    "startup": ("/startup", "Show Windows sign-in startup status."),
     "open": ("/open <app>", "Prepare an installed application launch for approval."),
     "plan": ("/plan <steps>", "Prepare a multi-step task plan for approval."),
     "copy": ("/copy <source> | <destination>", "Prepare a file copy within configured roots."),
@@ -167,11 +169,13 @@ def parse_slash_command(request: str):
         return {"kind": "reply", "reply": "\n".join(lines), "note": "Command help"}
     if name == "tile":
         return {"kind": "reply", "reply": "Window tiling is not available in the supplied interface yet.", "note": "Command unavailable"}
-    if name in {"apps", "windows", "window", "wifi", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time", "repeatreminders", "memories"}:
+    if name in {"apps", "backups", "startup", "windows", "window", "wifi", "battery", "storage", "network", "system", "diagnostics", "reminders", "processes", "gpu", "time", "repeatreminders", "memories"}:
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = {
             "apps": "list installed applications",
+            "backups": "list VICE backups",
+            "startup": "show Windows startup status",
             "windows": "list open windows",
             "window": "list open windows",
             "wifi": "show network status",
