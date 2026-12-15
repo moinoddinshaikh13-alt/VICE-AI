@@ -30,6 +30,16 @@ class SystemControlCommandParsingTests(unittest.TestCase):
                     {"operation": "system_brightness", "target": expected},
                 )
 
+    def test_out_of_range_percentages_are_not_mutation_requests(self):
+        for request in (
+            "set volume to 101",
+            "set volume to 200 percent",
+            "set brightness to 101",
+            "set screen brightness to 150%",
+        ):
+            with self.subTest(request=request):
+                self.assertIsNone(parse_system_control_command(request))
+
     def test_questions_and_non_commands_are_not_system_mutations(self):
         for request in (
             "what is volume",
