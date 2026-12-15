@@ -4,11 +4,11 @@
 
 ## Latest verified checkpoint — 15 December 2026
 
-- Branch: `vice-v1-latest-ui-upload`; validated HEAD `2bed2b67764d4f162dbc4fb0db8a3556879cef8e`.
-- CI run [#786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098) passed: 408 targeted tests, 1,152 full regression tests, 8 skipped; release ZIP uploaded (954,087 bytes).
+- Branch: `vice-v1-latest-ui-upload`; validated HEAD `7130922554bf682105d2f0a9a8e9b36b3198a914`.
+- CI run [#786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847) passed: 409 targeted tests, 1,154 full regression tests, 8 skipped; release ZIP uploaded (955,716 bytes).
 - Release manifest: 352 files. `main` remains unchanged; no merge.
 - Verified follow-up closures: P48 placeholder controls are disabled/labeled; P49 scanner and multi-argument launch path have automated coverage; P50 summary toggle is honored; P52 Emergency Stop retains typed text; P53 busy voice input is retained; P54 chat/voice use the same conversation history path.
-- Partial/open: P1/P6 legacy-screen retirement and documentation parity; P42 (61 shared commands, 30 legacy names unmapped); P43/P44 broader phrase and reminder-edit parity; P55/P57 historical documentation cleanup; physical Windows 11, audio-device, game-launch and Android acceptance.
+- Partial/open: P1/P6 legacy-screen retirement and documentation parity; P15 unfinished-action context; P42 (all 86 legacy names recognized, 30 workspace-routed rather than chat-executed); P43/P44 broader phrase and reminder-edit parity; P55/P57 historical documentation cleanup; physical Windows 11, audio-device, game-launch and Android acceptance.
 - Do not mark the entire P1–P58 register complete from CI alone. Items not listed as verified above remain subject to source re-audit and the Windows acceptance matrix.
 
 ---
@@ -25,15 +25,15 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P4 | Launching only works from Applications | [~] | Chat/voice action routing reaches PolicyBroker; real Windows app/window acceptance remains. |
 | P5 | Installer smoke-tests the wrong screen | [x] | CI compiles and smoke-tests the supplied workspace used by the launcher. |
 | P6 | UI inventory and production code contradict | [~] | Inventory refreshed; historical documents and rollback paths still need reconciliation. |
-| P7 | Filler words before commands break recognition | [ ] | Re-audit sentence-cleaning cases from the source test plan. |
-| P8 | Trailing filler words break app matching | [ ] | Re-audit direct app resolution and sentence tests. |
-| P9 | Small command/app typos break matching | [ ] | Re-audit shared normalization and approval target consistency. |
-| P10 | Short app aliases are missing | [ ] | Re-audit the complete alias table and installed-app catalogue. |
-| P11 | Hindi/Hinglish commands are ignored | [ ] | Re-audit planner, policy and voice language parity. |
-| P12 | Ordinary chat is mistaken for an action | [ ] | Re-audit false-positive and chat-fallthrough golden sentences. |
-| P13 | Websites by name cannot be opened | [ ] | Re-audit known-site and typed-domain routing. |
-| P14 | Multi-app requests depend on the model | [ ] | Re-audit deterministic clause splitting and approval grouping. |
-| P15 | Planner is brittle and lacks short-term context | [ ] | Re-audit schema tolerance, retry and recent-turn context. |
+| P7 | Filler words before commands break recognition | [x] | Filler-word normalization and golden sentence tests cover leading casual words. |
+| P8 | Trailing filler words break app matching | [x] | Trailing filler normalization is covered by direct-resolution tests. |
+| P9 | Small command/app typos break matching | [x] | Command-verb typo normalization and app-match tests are present. |
+| P10 | Short app aliases are missing | [x] | Common app aliases are covered by the shared normalizer tests. |
+| P11 | Hindi/Hinglish commands are ignored | [x] | Hinglish open/close/window verbs are covered by normalization tests; real speech recognition acceptance remains separate. |
+| P12 | Ordinary chat is mistaken for an action | [x] | Explanatory questions and ordinary chat examples are tested as non-actions. |
+| P13 | Websites by name cannot be opened | [x] | Curated HTTPS site aliases and unknown-site non-guessing have tests; /web opens an encoded Google search. |
+| P14 | Multi-app requests depend on the model | [x] | Deterministic compound app launch resolution is covered by planner tests. |
+| P15 | Planner is brittle and lacks short-term context | [~] | Missing explanation is optional, extra metadata is ignored, malformed/incomplete JSON retries once, think tags are stripped and up to six context turns are bounded; supplying the actual last unfinished action still needs review. |
 | P16 | Two different rules decide approvals | [ ] | Re-audit explicit-intent and PolicyBroker decisions together. |
 | P17 | Window actions always ask for approval | [ ] | Re-audit named-window action policy. |
 | P18 | A veto word cancels an entire mixed request | [ ] | Re-audit per-clause veto behavior. |
@@ -60,7 +60,7 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P39 | Follow-ups do not remember the last target | [ ] | Re-audit shared session state across chat and voice. |
 | P40 | Launches are not tracked | [ ] | Re-audit post-launch window polling and stored targets. |
 | P41 | Enter/click/scroll support is unclear | [ ] | Re-audit Enter approval; click/scroll remain out of scope unless separately approved. |
-| P42 | Legacy slash commands are absent from new screens | [~] | 61 shared commands overlap 56 of 86 legacy names; 30 legacy names remain unmapped. |
+| P42 | Legacy slash commands are absent from new screens | [~] | 90 shared entries recognize all 86 legacy names after hyphen normalization. Thirty commands are explicit workspace-only safety/connector routes; full direct chat execution parity remains open. |
 | P43 | Plain sentences do not reach existing features | [~] | Some phrase routes are shared; complete phrase-to-command parity remains open. |
 | P44 | Natural-language reminders differ by screen | [~] | Recurring reminder creation/pause/resume are shared; edit and full Windows delivery acceptance remain. |
 | P45 | Battery/storage/process/network reports are Tk-only | [ ] | Re-audit local reports through the supplied UI broker. |
@@ -76,7 +76,7 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P55 | README promises unsupported behavior | [~] | README refreshed to latest evidence; full documentation parity still needs review. |
 | P56 | Version numbers disagree | [x] | vice.__version__ is 0.85.0-dev, matching the current development version. |
 | P57 | No current-screen source-of-truth document | [~] | VICE_CURRENT_STATE.md is maintained; archival and reconciliation of older documents remain. |
-| P58 | Tests do not cover real sentences through routes | [~] | 1,152 regression tests pass, including new routing contracts; full golden-sentence and real Windows acceptance matrix remains. |
+| P58 | Tests do not cover real sentences through routes | [~] | 1,154 regression tests pass, including planner, command-table and routing contracts; full golden-sentence and real Windows acceptance matrix remains. |
 
 ## 0. Scope lock and audit baseline (historical)
 
