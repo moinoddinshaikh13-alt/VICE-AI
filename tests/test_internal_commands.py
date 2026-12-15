@@ -85,6 +85,8 @@ class InternalCommandTests(unittest.TestCase):
 
     def test_task_followups_are_explicit_and_bounded(self):
         cases = {
+            "stop": "stop_current",
+            "cancel": "stop_current",
             "stop current task": "stop_current",
             "cancel the current request": "stop_current",
             "never mind": "dismiss_pending",
