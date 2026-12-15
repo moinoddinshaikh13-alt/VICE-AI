@@ -85,6 +85,12 @@ class RuntimeCapabilityTests(unittest.TestCase):
             "Aap kya kar sakte ho?",
             "Mic use kar rahe ho?",
             "Mere files access kar sakte ho?",
+            "Can you open apps?",
+            "Can you set a reminder?",
+            "Can you see my screen?",
+            "Do you listen to me?",
+            "Are you able to control volume?",
+            "Kya tum files open kar sakte ho?",
         ):
             with self.subTest(question=question):
                 answer = resolve_capability_query(question, context)
@@ -102,15 +108,6 @@ class RuntimeCapabilityTests(unittest.TestCase):
         context = build_runtime_capability_context({})
         self.assertIn("isolated browser workflow", context)
 
-    def test_action_requests_are_not_swallowed_as_capability_questions(self):
-        self.assertIsNone(
-            resolve_capability_query("Create a folder on my Desktop", "facts")
-        )
-
-
-if __name__ == "__main__":
-    unittest.main()
-
     def test_removed_gfg_settings_do_not_reintroduce_gfg_capabilities(self):
         context = build_runtime_capability_context({
             "gfg_auto_join_enabled": True,
@@ -120,3 +117,12 @@ if __name__ == "__main__":
         })
         self.assertNotIn("GFG", context)
         self.assertNotIn("lecture", context.casefold())
+
+    def test_action_requests_are_not_swallowed_as_capability_questions(self):
+        self.assertIsNone(
+            resolve_capability_query("Create a folder on my Desktop", "facts")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
