@@ -3,18 +3,18 @@
 ## Latest verified desktop build — 15 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`
-- Validated source commit: `7bc48a91f1fac7c0656128971225456c90c1d41b`
-- CI: [VICE v10 UI validation #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081) — successful on the exact commit above.
-- Evidence: Windows Python 3.12 / PySide6 contract job passed; 405 targeted tests passed; 1,143 full regression tests passed with 8 skipped.
-- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49616670081/artifacts/16918075734), 947,620 bytes; SHA-256 `82b4fbc66c7e3af027818d1f5ce59acf77814fef5143c55e9b70e0d4a9e3d4d8`.
+- Validated source commit: `2bed2b67764d4f162dbc4fb0db8a3556879cef8e`
+- CI: [VICE v10 UI validation #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098) — successful on the exact commit above.
+- Evidence: Windows Python 3.12 / PySide6 contract job passed; 408 targeted tests passed; 1,152 full regression tests passed with 8 skipped.
+- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49621198098/artifacts/16919515225), 954,087 bytes; SHA-256 `8c9e855afdf4f410a741c8da935615677c5d2cb6945aadff225b76bd1c24cfe6`.
 - `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
 - CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 
 ### Current audit findings
 
-- The supplied UI's shared slash-command table contains 49 entries. A source scan of `main.py` found 88 distinct legacy command-dispatch names; 47 overlap, while 41 legacy names remain outside the shared router. `/gpu` and `/time` are additional shared aliases. Command/workspace parity is still incomplete.
+- The supplied UI's shared slash-command table contains 61 entries. A source scan of `main.py` found 86 distinct legacy command-dispatch names; 56 overlap, while 30 legacy names remain outside the shared router. Five shared aliases are not named in the legacy table. Command/workspace parity is still incomplete.
 - A repository-wide text scan covered 371 text files across source, tests, docs and root configuration; no retired GFG/class-automation references remain. Study Mode and Study Focus Timer remain in scope.
-- Follow-up fixes include shared workflow/task commands, recurring-reminder controls, a summary toggle honored by the conversation context builder, disabled/labeled media placeholders, and Xbox/Game Pass title discovery with full packaged-app launch arguments preserved. Real Windows hardware acceptance remains separate from CI.
+- Follow-up fixes include shared workflow/task commands, recurring-reminder controls, a summary toggle honored by the conversation context builder, disabled/labeled media placeholders, Xbox/Game Pass title discovery with full packaged-app launch arguments preserved, Wi-Fi/window aliases, browser search, backup inspection, security/audit, privacy, notifications and permission-policy reports. Real Windows hardware acceptance remains separate from CI.
 
 ## Current development snapshot — 0.85.0-dev
 
