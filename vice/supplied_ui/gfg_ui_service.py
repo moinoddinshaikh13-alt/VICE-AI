@@ -297,8 +297,9 @@ class GFGTaskWorker(QThread):
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
                         raise ValueError("Unsupported GFG operation.")
+                    operation_snapshot = self._coordinator.snapshot()
                     result = method(**kwargs)
-                    if self._emergency_stop_requested.is_set():
+                    if self._coordinator.is_cancelled(operation_snapshot) or self._emergency_stop_requested.is_set():
                         raise PermissionError("GFG result suppressed by VICE Emergency Stop.")
                     self.completed.emit(request_id, result)
                 except Exception as exc:
