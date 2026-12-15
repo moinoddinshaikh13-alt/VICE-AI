@@ -5,6 +5,37 @@ from datetime import datetime
 import platform
 
 
+def build_fallback_chat_runtime_facts(config, *, model: str, now: datetime | None = None) -> str:
+    """Safe baseline snapshot for legacy chat callers without live UI telemetry.
+
+    Only configuration and process facts are asserted. Device/worker readiness
+    and Emergency Stop state are explicitly marked unknown rather than guessed.
+    """
+    cfg = config if isinstance(config, dict) else {}
+    moment = now or datetime.now().astimezone()
+    if moment.tzinfo is None or moment.utcoffset() is None:
+        raise ValueError("Fallback runtime snapshot must be timezone-aware.")
+    roots_value = cfg.get("search_roots", [])
+    roots = [
+        str(item).strip() for item in roots_value
+        if isinstance(item, (str, bytes)) and str(item).strip()
+    ] if isinstance(roots_value, (list, tuple)) else []
+    lines = [
+        "RUNTIME CAPABILITY FACTS (fallback snapshot; conservative, configuration-backed):",
+        f"- Local date/time: {moment.isoformat(timespec='seconds')}.",
+        f"- Operating system: {platform.system()} {platform.release()}.",
+        f"- Configured local Ollama model: {str(model or cfg.get('model') or 'unknown')[:160]}.",
+        f"- Configured file search roots: {', '.join(roots) if roots else 'none configured'}.",
+        "- Supported app/file/system actions remain subject to the VICE PolicyBroker and explicit approval rules.",
+        f"- GFG unattended attendance setting: {'enabled' if cfg.get('gfg_auto_join_enabled') is True else 'disabled'}.",
+        f"- GFG lecture-audio opt-in: {'enabled' if cfg.get('gfg_class_audio_opted_in') is True and cfg.get('gfg_class_audio_permitted') is True else 'disabled'}.",
+        "- Live microphone/wake-word state, browser/document/GFG worker readiness, notification delivery and Emergency Stop state were not supplied by this legacy chat entry point; treat them as unknown.",
+        "- A configured feature or running worker does not prove that a specific action succeeded. Never claim completion without a verified result.",
+        "- Connectors and Android companion remain deferred and must not be claimed as available.",
+    ]
+    return "\\n".join(lines)
+
+
 def build_runtime_capability_facts(
     *,
     model: str,
