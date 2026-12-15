@@ -1150,8 +1150,27 @@ class WindowsActionBroker:
         return False, "Window tiling is not currently exposed by VICE's approved action broker."
 
     def discover_games(self):
-        games = load_config().get("vice_ui_games", []) or []
-        return [dict(item) for item in games if isinstance(item, dict)]
+        saved = load_config().get("vice_ui_games", []) or []
+        games = [dict(item) for item in saved if isinstance(item, dict)]
+        known = {str(item.get("name") or "").casefold() for item in games}
+        try:
+            from vice.apps import discover_installed_games
+            for name, command in discover_installed_games().items():
+                if name in known or not command:
+                    continue
+                display_name = name.title()
+                games.append({
+                    "id": name,
+                    "name": display_name,
+                    "command": str(command[0]),
+                    "source": "Installed game scanner",
+                })
+                known.add(name)
+        except Exception:
+            # Discovery is optional; retain the user's saved library if a
+            # launcher registry or manifest is temporarily unavailable.
+            pass
+        return games
 
     def add_custom_game(self, name, command):
         title, target = str(name or "").strip(), str(command or "").strip()
