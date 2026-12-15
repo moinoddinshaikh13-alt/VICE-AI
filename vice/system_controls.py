@@ -135,9 +135,9 @@ def list_visible_windows():
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
     def collect(hwnd, _):
         item = _native_window_identity(hwnd, user32)
-        if item:
+        if item and len(windows) < 500:
             windows.append(item)
-        return len(windows) < 500
+        return True
 
     if not user32.EnumWindows(collect, 0):
         raise RuntimeError("Windows could not enumerate visible top-level windows.")
