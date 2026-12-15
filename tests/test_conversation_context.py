@@ -252,6 +252,26 @@ class ConversationContextTests(unittest.TestCase):
         self.assertEqual(len(client.calls), 2)
         self.assertTrue(stored)
 
+    def test_disabled_summaries_do_not_load_or_generate_context_summaries(self):
+        history = [{"role": "user", "content": f"message-{index}"} for index in range(30)]
+        calls = {"load": 0, "save": 0}
+        def load(_conversation_id):
+            calls["load"] += 1
+            raise AssertionError("disabled summaries must not load")
+        def save(_conversation_id, _entry):
+            calls["save"] += 1
+            raise AssertionError("disabled summaries must not save")
+        client = FakeSummaryClient()
+        cache = {}
+        result = build_conversation_context(
+            history, client=client, cache=cache, conversation_id="disabled",
+            max_messages=5, enabled=False, load_summary=load, save_summary=save,
+        )
+        self.assertEqual(cache, {})
+        self.assertEqual(client.calls, [])
+        self.assertEqual(calls, {"load": 0, "save": 0})
+        self.assertEqual(result, trim_conversation_history(history, max_messages=5))
+
     def test_user_edited_summary_is_preserved_during_incremental_growth(self):
         history = [{"role": "user", "content": f"message-{index}"} for index in range(30)]
         client = FakeSummaryClient()
