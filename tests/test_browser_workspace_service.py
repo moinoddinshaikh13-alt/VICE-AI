@@ -37,7 +37,6 @@ class FakeBrowser:
             "allowed_domains": sorted(self.allowed),
             "navigations": 1 if self.current_url else 0,
             "unexpected_popups": [],
-            "gfg_mode": False,
         }
 
     def history(self, operation):
