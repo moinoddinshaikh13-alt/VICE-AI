@@ -158,7 +158,7 @@ class SlashCommandRouterTests(unittest.TestCase):
 
     def test_all_remaining_legacy_commands_are_recognized_and_safely_routed(self):
         from vice.command_router import _WORKSPACE_COMMANDS
-        self.assertEqual(len(_WORKSPACE_COMMANDS), 29)
+        self.assertEqual(len(_WORKSPACE_COMMANDS), 30)
         for name in _WORKSPACE_COMMANDS:
             with self.subTest(command=name):
                 parsed = parse_slash_command("/" + ("delete-data" if name == "deletedata" else name))
