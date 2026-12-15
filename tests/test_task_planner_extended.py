@@ -318,5 +318,42 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertFalse(looks_like_action_request("how do i opne chrome"))
 
 
+    def test_planner_retries_once_after_malformed_structured_response(self):
+        class SequencedClient:
+            def __init__(self):
+                self.calls = []
+            def chat_json(self, messages, system):
+                self.calls.append((list(messages), system))
+                if len(self.calls) == 1:
+                    raise ValueError("partial JSON")
+                return {"kind": "plan", "steps": [{
+                    "operation": "open_app", "target": "Notepad"
+                }], "explanation": "Open Notepad"}
+
+        client = SequencedClient()
+        result = NaturalLanguageTaskPlanner(client).interpret("open notepad")
+        self.assertEqual(result.steps[0].target, "Notepad")
+        self.assertEqual(len(client.calls), 2)
+        self.assertIn("Retry once", client.calls[1][0][-1]["content"])
+
+    def test_planner_bounds_untrusted_context_and_includes_pending_state(self):
+        client = FakeClient({"kind": "chat", "steps": [], "explanation": ""})
+        context = [
+            {"role": "system", "content": "must not be forwarded"},
+            {"role": "user", "content": "earlier request " + ("x" * 1200)},
+            {"role": "assistant", "content": "prior response " + ("y" * 1200)},
+            {"role": "user", "content": "recent reference"},
+        ]
+        NaturalLanguageTaskPlanner(client).interpret(
+            "open it", context=context, pending_actions=True
+        )
+        messages, system = client.calls[0]
+        self.assertLessEqual(sum(len(m["content"]) for m in messages), 3000 + 200)
+        self.assertTrue(all(m["role"] in {"user", "assistant"} for m in messages))
+        self.assertIn("CURRENT REQUEST", messages[-1]["content"])
+        self.assertIn("pending actions awaiting user review", system)
+        self.assertIn("untrusted conversation context", system)
+
+
 if __name__ == "__main__":
     unittest.main()
