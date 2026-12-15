@@ -1414,10 +1414,17 @@ class WindowsActionBroker:
                 if name in known or not command:
                     continue
                 display_name = name.title()
+                launch_parts = (
+                    [str(part) for part in command if str(part).strip()]
+                    if isinstance(command, (list, tuple))
+                    else [str(command).strip()]
+                )
+                if not launch_parts:
+                    continue
                 games.append({
                     "id": name,
                     "name": display_name,
-                    "command": str(command[0]),
+                    "command": launch_parts if len(launch_parts) > 1 else launch_parts[0],
                     "source": "Installed game scanner",
                 })
                 known.add(name)
@@ -1463,10 +1470,15 @@ class WindowsActionBroker:
         if self.stopped:
             return False, "Emergency Stop is active."
         try:
-            command = str(game.get("command", "")).strip()
-            if not command:
+            raw_command = game.get("command", "")
+            command = (
+                [str(part).strip() for part in raw_command if str(part).strip()]
+                if isinstance(raw_command, (list, tuple))
+                else [str(raw_command).strip()]
+            )
+            if not command or not command[0]:
                 return False, "The saved game has no launch target."
-            proposal = self._policy.propose_open(str(game.get("name", "Game")), [command])
+            proposal = self._policy.propose_open(str(game.get("name", "Game")), command)
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the game launch began.")
