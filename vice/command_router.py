@@ -13,6 +13,9 @@ _COMMANDS = {
     "help": ("/help", "Show commands available in the supplied VICE interface."),
     "apps": ("/apps", "List installed applications."),
     "open": ("/open <app>", "Prepare an installed application launch for approval."),
+    "plan": ("/plan <steps>", "Prepare a multi-step task plan for approval."),
+    "copy": ("/copy <source> | <destination>", "Prepare a file copy within configured roots."),
+    "move": ("/move <source> | <destination>", "Prepare a file move within configured roots."),
     "find": ("/find <filename>", "Search configured folders."),
     "read": ("/read <path>", "Read an allowed local document."),
     "summarize": ("/summarize <path>", "Summarize an allowed local document."),
@@ -71,6 +74,13 @@ def parse_slash_command(request: str):
         return {"kind": "invalid", "name": name, "argument": ""}
     if name == "open":
         natural = f"open {argument}"
+    elif name == "plan":
+        natural = argument
+    elif name in {"copy", "move"}:
+        parts = [part.strip() for part in argument.split("|", 1)]
+        if len(parts) != 2 or not all(parts):
+            return {"kind": "invalid", "name": name, "argument": argument}
+        natural = f"{name} {parts[0]} to {parts[1]}"
     elif name == "find":
         natural = f"find {argument}"
     elif name == "read":
