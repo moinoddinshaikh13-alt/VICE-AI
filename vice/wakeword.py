@@ -259,10 +259,12 @@ class WakeWordListener:
 
         def worker():
             monitor = None
+            capture_acquired = False
             try:
                 import numpy as np
                 import sounddevice as sd
                 from .voice import _read_audio_frames, _select_capture_sample_rate, resolve_input_device
+                from .microphone_capture import acquire_microphone_capture, release_microphone_capture
 
                 spotter = _create_sherpa_keyword_spotter(model_path)
                 keyword_stream = spotter.create_stream()
@@ -272,6 +274,17 @@ class WakeWordListener:
                     monitor = register_capture_device_notifications(self._device_changed.set)
                 except Exception as exc:
                     logger.info("Core Audio device notifications unavailable: %s", type(exc).__name__)
+
+                capture_acquired = acquire_microphone_capture(
+                    "wake-word", cancel_event=self._stop, timeout_seconds=10.0
+                )
+                if not capture_acquired:
+                    if self._stop.is_set():
+                        return
+                    raise WakeWordUnavailable(
+                        "The microphone is already owned by another VICE capture session. "
+                        "Stop dictation or voice capture before enabling wake word."
+                    )
 
                 retry_count = 0
                 stream_opened_at = None
@@ -467,6 +480,9 @@ class WakeWordListener:
                         monitor.close()
                     except Exception:
                         logger.debug("Could not close Core Audio notification monitor.", exc_info=True)
+                if capture_acquired:
+                    release_microphone_capture("wake-word")
+                    capture_acquired = False
                 if self._triggered.is_set():
                     final_state = "TRIGGERED"
                 else:
