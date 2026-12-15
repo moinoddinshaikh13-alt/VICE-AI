@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from vice.local_intents import resolve_local_query
@@ -22,6 +23,14 @@ class LocalIntentTests(unittest.TestCase):
                 result = resolve_local_query(question)
                 self.assertIn("PC's local date and time:", result)
                 self.assertIn("UTC offset", result)
+
+    def test_clock_answer_uses_aware_local_datetime_and_offset(self):
+        fixed_local = datetime(2026, 12, 15, 12, 30, 45, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        with patch("vice.local_intents.datetime") as clock:
+            clock.now.return_value = fixed_local
+            result = resolve_local_query("What time is it?")
+        self.assertIn("Tuesday, 15 December 2026 at 12:30:45 PM", result)
+        self.assertIn("UTC offset +0530", result)
 
     def test_does_not_route_unrelated_time_questions(self):
         self.assertIsNone(resolve_local_query("Explain time complexity"))
