@@ -3387,24 +3387,25 @@ class ViceMainWindow(QMainWindow):
                 cancel_event=cancel_event,
             )
 
-        self.active_inference = InferenceWorker(_work, self, generation=request_generation)
-        self.active_inference.streamed.connect(self._on_stream_chunk)
-        self.active_inference.mode_changed.connect(self._sync_mode_ui)
-        self.active_inference.completed.connect(
-            lambda r, a: (
-                self._finish_voice_request(text, r, a, chat_obj)
+        worker = InferenceWorker(
+            _work, self, generation=request_generation, cancel_event=cancel_event
+        )
+        worker.streamed.connect(self._on_stream_chunk)
+        worker.mode_changed.connect(self._sync_mode_ui)
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda reply, note: (
+                self._finish_voice_request(text, reply, note, chat_obj)
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     chat_obj, "voice", "This request was cancelled by Emergency Stop. No action was taken."
                 )
-            )
-        )
-        self.active_inference.failed.connect(
-            lambda error: self._handle_request_worker_failure(
+            ),
+            on_failed=lambda error: self._handle_request_worker_failure(
                 chat_obj, "voice", request_generation, error
-            )
+            ),
         )
-        self.active_inference.start()
+        worker.start()
 
     def _activate_desktop_mode(self, mode_id: str):
         if self.broker.stopped:
@@ -3751,23 +3752,24 @@ class ViceMainWindow(QMainWindow):
                 cancel_event=cancel_event,
             )
 
-        self.active_inference = InferenceWorker(_work, self, generation=request_generation)
-        self.active_inference.streamed.connect(self._on_stream_chunk)
-        self.active_inference.completed.connect(
-            lambda r, note: (
-                self._finish_chat_request(c, r, note)
+        worker = InferenceWorker(
+            _work, self, generation=request_generation, cancel_event=cancel_event
+        )
+        worker.streamed.connect(self._on_stream_chunk)
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda reply, note: (
+                self._finish_chat_request(c, reply, note)
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     c, "chat", "This request was cancelled by Emergency Stop. No action was taken."
                 )
-            )
-        )
-        self.active_inference.failed.connect(
-            lambda error: self._handle_request_worker_failure(
+            ),
+            on_failed=lambda error: self._handle_request_worker_failure(
                 c, "chat", request_generation, error
-            )
+            ),
         )
-        self.active_inference.start()
+        worker.start()
 
     def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = ""):
         self._set_generation_controls(False)
@@ -3873,18 +3875,19 @@ class ViceMainWindow(QMainWindow):
         def _work():
             return self.broker.execute_task_plan(action_ids, ollama=self.ollama), "Task plan execution finished"
 
-        worker = InferenceWorker(_work, self)
-        worker.completed.connect(
-            lambda result, note: self._record_request_action_result(
+        cancel_event = self._emergency_stop_coordinator.snapshot().event
+        worker = InferenceWorker(_work, self, cancel_event=cancel_event)
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda result, note: self._record_request_action_result(
                 chat_obj, surface, result
-            )
+            ),
+            on_failed=lambda error: self._record_request_action_result(
+                chat_obj, surface,
+                "Task plan cancelled by VICE Emergency Stop."
+                if self.broker.stopped else f"Task plan stopped with an error: {error}"
+            ),
         )
-        worker.failed.connect(
-            lambda error: self._record_request_action_result(
-                chat_obj, surface, f"Task plan stopped with an error: {error}"
-            )
-        )
-        self.active_inference = worker
         worker.start()
 
     def _confirm_app_launch(self, app_name: str, chat_obj: Dict, surface: str):
@@ -3918,18 +3921,19 @@ class ViceMainWindow(QMainWindow):
             ok, message = self.broker.launch_app(target, approved=True)
             return str(message), ("Launch request accepted" if ok else "Launch blocked")
 
-        worker = InferenceWorker(_work, self)
-        worker.completed.connect(
-            lambda result, note: self._record_request_action_result(
+        cancel_event = self._emergency_stop_coordinator.snapshot().event
+        worker = InferenceWorker(_work, self, cancel_event=cancel_event)
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=lambda result, note: self._record_request_action_result(
                 chat_obj, surface, result
-            )
+            ),
+            on_failed=lambda error: self._record_request_action_result(
+                chat_obj, surface,
+                "Application launch cancelled by VICE Emergency Stop."
+                if self.broker.stopped else f"VICE could not complete the launch request: {error}"
+            ),
         )
-        worker.failed.connect(
-            lambda error: self._record_request_action_result(
-                chat_obj, surface, f"VICE could not complete the launch request: {error}"
-            )
-        )
-        self.active_inference = worker
         worker.start()
 
     def _record_request_action_result(self, chat_obj: Dict, surface: str, result: str):
