@@ -9,15 +9,9 @@
 - Baseline commit: `d35d35650e9bb97a7e134dbce78411759758feac`
 - Baseline CI: VICE v10 UI validation, run **#116**, completed successfully on this commit.
 
-## Scope change — retired class-automation feature (15 December 2026)
-- The user has retired the GeeksforGeeks class-automation feature from active VICE scope. Do not restore its UI, routes, website aliases, scheduler, WakeToRun tasks, lecture capture, ASR workflow, notes/PDF workflow, settings, dedicated dependencies or tests.
-- Study Mode and the Study Focus Timer remain supported. Only the retired class-automation entry and implementation were removed.
-- G38, G39, G40 and G45 are not pending implementation; they are not applicable because the feature was retired. Older implementation notes below are historical audit records, not active requirements.
-- The legacy class-schedule table name is accepted only by backup compatibility validation for old user backups. New databases do not create it, and VICE does not use or mutate its records.
-- Primary interface: `vice/supplied_ui` — the approved VICE v10 standalone sidebar UI.
-- Legacy Tk and previous PySide6 windows are rollback/troubleshooting references only. They are not alternative final products.
-- The initial checklist commit was documentation-only. Subsequent implementation commits and their CI evidence are recorded in the implementation progress log.
-- CI success is not proof of successful interaction with the user's actual Windows desktop, microphones, speakers, installed apps, Ollama models, sleep/wake hardware or Android phone.
+## Scope lock — retained study features
+
+- Study Mode and Study Focus Timer remain supported.
 
 ### Non-negotiable project rules
 
