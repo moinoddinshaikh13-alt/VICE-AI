@@ -326,6 +326,45 @@ class SharedConversationRoutingTests(unittest.TestCase):
         )
 
 
+    def test_compound_app_launch_is_split_locally_and_preserves_order(self):
+        from vice.task_planner import resolve_compound_app_launch
+        with patch("vice.task_planner.discover_applications", create=True):
+            matched, names = resolve_compound_app_launch(
+                "open notepad and calculator",
+                ["Notepad", "Calculator", "Chrome"],
+            )
+        self.assertTrue(matched)
+        self.assertEqual(names, ("Notepad", "Calculator"))
+
+    def test_compound_app_launch_fails_closed_if_any_name_is_ambiguous(self):
+        from vice.task_planner import resolve_compound_app_launch
+        matched, names = resolve_compound_app_launch(
+            "launch notepad and note",
+            ["Notepad", "Notepad++", "Calculator"],
+        )
+        self.assertTrue(matched)
+        self.assertIsNone(names)
+
+    def test_chat_voice_and_apps_use_one_shared_confirmation_entry_point(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")', source)
+        self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")', source)
+        apps_start = source.index("    def _launch_selected_app(self):")
+        apps_end = source.index("    def _add_reminder_text", apps_start)
+        apps_method = source[apps_start:apps_end]
+        self.assertIn('self._confirm_app_launch(item.text(), chat_obj, "apps")', apps_method)
+        self.assertNotIn("QMessageBox.question", apps_method)
+        self.assertNotIn("self.broker.launch_app", apps_method)
+        self.assertGreaterEqual(source.count("self.broker.process_request("), 2)
+
+    def test_all_desktop_entry_points_share_the_same_broker_and_stop_coordinator(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("self._emergency_stop_coordinator = EmergencyStopCoordinator()", source)
+        self.assertIn("self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)", source)
+        self.assertIn("self.broker.launch_app(target, approved=True)", source)
+        self.assertIn("self._confirm_app_launch(item.text(), chat_obj, \"apps\")", source)
+
+
 class ApprovedUIRoutingContractTests(unittest.TestCase):
     def test_chat_and_voice_use_the_same_request_entry_point(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
