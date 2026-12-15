@@ -112,12 +112,72 @@ class InstalledGameDiscoveryTests(unittest.TestCase):
              patch("vice.apps._discover_steam_apps", return_value={"steam game": ["steam://rungameid/123"]}), \
              patch("vice.apps._discover_ea_games", return_value={"ea sports fc 26": ["C:/Games/FC26.exe"]}), \
              patch("vice.apps._discover_epic_games", return_value={"epic game": ["C:/Epic/Game.exe"]}), \
-             patch("vice.apps._discover_packaged_apps", return_value={"xbox": ["explorer.exe", "shell:AppsFolder\\Xbox!App"]}):
+             patch("vice.apps._discover_xbox_games", return_value={"xbox game": ["C:/XboxGames/Xbox Game/Game.exe"]}):
             games = apps.discover_installed_games()
         self.assertIn("steam game", games)
         self.assertIn("ea sports fc 26", games)
         self.assertIn("epic game", games)
+        self.assertIn("xbox game", games)
         self.assertNotIn("xbox", games, "The launcher itself is not an installed game title")
+
+
+class XboxGameDiscoveryTests(unittest.TestCase):
+    MANIFEST = """<Game configVersion="1">
+      <Identity Name="Publisher.ExampleGame" Publisher="CN=Publisher" Version="1.0.0.0" />
+      <ExecutableList><Executable Name="ExampleGame.exe" Id="Game" /></ExecutableList>
+      <ShellVisuals DefaultDisplayName="Example Game" />
+    </Game>"""
+
+    def _create_game(self, root, manifest=None, executable=True):
+        game_dir = Path(root) / "Example Game"
+        game_dir.mkdir(parents=True)
+        (game_dir / "MicrosoftGame.config").write_text(
+            manifest or self.MANIFEST, encoding="utf-8"
+        )
+        executable_path = game_dir / "ExampleGame.exe"
+        if executable:
+            executable_path.write_text("test executable placeholder", encoding="utf-8")
+        return game_dir, executable_path
+
+    def test_parses_title_and_executable_from_microsoft_game_config(self):
+        self.assertEqual(
+            apps._parse_microsoft_game_config(self.MANIFEST),
+            ("Example Game", ("ExampleGame.exe",)),
+        )
+
+    def test_discovers_xbox_game_from_contained_manifest_and_executable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "XboxGames"
+            root.mkdir()
+            game_dir, executable = self._create_game(root)
+            found = apps._discover_xbox_games_from_roots([root], {})
+        self.assertEqual(found, {"example game": [str(executable.resolve())]})
+
+    def test_uses_exact_registered_start_app_when_executable_is_protected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "XboxGames"
+            root.mkdir()
+            self._create_game(root, executable=False)
+            registered = ["explorer.exe", "shell:AppsFolder" + chr(92) + "Publisher.Example!Game"]
+            found = apps._discover_xbox_games_from_roots(
+                [root], {"example game": registered}
+            )
+        self.assertEqual(found, {"example game": registered})
+
+    def test_does_not_infer_a_launch_target_for_protected_unregistered_title(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "XboxGames"
+            root.mkdir()
+            self._create_game(root, executable=False)
+            self.assertEqual(apps._discover_xbox_games_from_roots([root], {}), {})
+
+    def test_rejects_traversal_and_malformed_manifests(self):
+        traversal = self.MANIFEST.replace(
+            'Name="ExampleGame.exe"', 'Name="../outside.exe"'
+        )
+        malformed = "<Game><ExecutableList>"
+        self.assertIsNone(apps._parse_microsoft_game_config(traversal))
+        self.assertIsNone(apps._parse_microsoft_game_config(malformed))
 
 
 class ExplorerLaunchTests(unittest.TestCase):
