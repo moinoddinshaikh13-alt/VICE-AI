@@ -68,9 +68,9 @@ def build_runtime_capability_context(
 
     root_text = ", ".join(roots) if roots else "No configured search roots are currently available."
     reminder_background = (
-        "The optional background worker is enabled for saved workflows and GFG schedules."
-        if cfg.get("workflow_scheduler_background_enabled") or cfg.get("gfg_class_scheduler_enabled")
-        else "The optional background workflow/GFG worker is disabled."
+        "The optional background workflow worker is enabled for saved workflows."
+        if cfg.get("workflow_scheduler_background_enabled")
+        else "The optional background workflow worker is disabled."
     )
     notifications = (
         "Windows toast notifications are enabled."
@@ -78,26 +78,6 @@ def build_runtime_capability_context(
         else "Windows toast notifications are disabled; in-app reminders can still appear while VICE is open."
     )
     emergency = "ACTIVE; new approved actions are blocked." if emergency_stopped else "not active."
-    if cfg.get("gfg_auto_join_enabled") is True:
-        gfg_attendance = (
-            "Automatic GFG attendance is ENABLED by explicit setting. Each scheduled run still requires "
-            "a registered WakeToRun task, a usable VICE-only signed-in profile, Windows notifications, "
-            "exact class verification and successful privacy checks; this setting alone does not prove a class was joined.\n"
-        )
-    else:
-        gfg_attendance = (
-            "Automatic GFG attendance is DISABLED; scheduled GFG classes can only produce reminders or manual preparation.\n"
-        )
-    if (
-        cfg.get("gfg_class_audio_permitted") is True
-        and cfg.get("gfg_class_audio_opted_in") is True
-    ):
-        gfg_audio = (
-            "Lecture loopback audio processing is ENABLED by separate provider-permission and user-opt-in settings. "
-            "It captures output-device audio, never microphone input, and does not retain a complete recording.\n"
-        )
-    else:
-        gfg_audio = "Lecture audio capture is DISABLED; no lecture loopback audio should be processed.\n"
     voice_ui_fact = (
         "- Voice controls: wake-word listener state is reported from the backend, but wake-word "
         "start/stop controls are not yet migrated to this interface.\n"
@@ -105,9 +85,8 @@ def build_runtime_capability_context(
     )
 
     browser_facts = (
-        "- Browser: PySide6 can open validated URLs and read supported public-page text. It also supports "
-        "the dedicated, privacy-guarded GFG course/class workflow and its single verified Join action when "
-        "separately enabled. General-purpose interactive browsing, arbitrary page clicking and form submission "
+        "- Browser: PySide6 can open validated URLs and read supported public-page text. "
+        "General-purpose interactive browsing, arbitrary page clicking and form submission "
         "are not available in this interface.\n"
         if desktop_ui else
         "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
@@ -134,10 +113,6 @@ def build_runtime_capability_context(
         f"{reminder_background} {notifications}\n"
         f"{browser_facts}"
         f"{voice_ui_fact}"
-        f"- GFG attendance: {gfg_attendance}"
-        f"- GFG lecture audio: {gfg_audio}"
-        "- GFG privacy: camera, microphone and screen-capture permissions are denied during GFG automation; "
-        "VICE never answers polls or quizzes.\n"
         f"- Emergency Stop: {emergency}\n"
         "- Never invent access, device state, completed actions, or unsupported abilities. If state is not "
         "confirmed, say it is not confirmed and ask the user to check VICE's live status."
