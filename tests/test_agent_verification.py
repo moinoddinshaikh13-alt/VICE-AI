@@ -129,7 +129,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             "vice.agent.verify_process_launch", return_value=True
         ), patch("vice.database.log_event") as log_event:
             result = execute_approved(self.proposal())
-        self.assertIn("window-level launch remains unverified", result)
+        self.assertIn("window-level launch remains unverified", result.lower())
         self.assertNotIn("window appeared", result.lower())
         log_event.assert_called_once_with("launch-test", "executed", result)
 
@@ -148,12 +148,12 @@ class WindowCloseApprovalTests(unittest.TestCase):
     def test_close_window_action_uses_normal_window_adapter_and_logs_result(self):
         proposal = ActionProposal(
             action_id="window-close", operation="window_action",
-            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad"),
+            target="Untitled - Notepad", parameters=("close", "Untitled - Notepad", "5678", "1234"),
             fingerprint="window-close-fingerprint", expires_at=0,
         )
         with patch("vice.system_controls.window_action", return_value="Window close verified for: Untitled - Notepad") as close, patch("vice.database.log_event") as log:
             result = execute_approved(proposal)
-        close.assert_called_once_with("close", "Untitled - Notepad")
+        close.assert_called_once_with("close", "Untitled - Notepad", expected_hwnd="5678", expected_pid="1234")
         self.assertIn("Window close verified", result)
         log.assert_called_once_with("window-close", "executed", result)
 
