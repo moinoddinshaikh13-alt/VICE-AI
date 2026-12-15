@@ -39,7 +39,7 @@ def parse_slash_command(request: str):
     text = str(request or "").strip()
     if not text.startswith("/"):
         return None
-    match = re.fullmatch(r"/([a-z][a-z0-9_-]{0,39})(?:\\s+(.*))?", text, re.I | re.S)
+    match = re.fullmatch(r"/([a-z][a-z0-9_-]{0,39})(?:\s+(.*))?", text, re.I | re.S)
     if not match:
         return {"kind": "unknown", "name": "", "argument": ""}
     name = match.group(1).casefold().replace("_", "").replace("-", "")
@@ -50,7 +50,7 @@ def parse_slash_command(request: str):
         lines = ["Commands available in this VICE interface:"]
         lines.extend(f"- {usage} — {description}" for usage, description in _COMMANDS.values())
         lines.append("Legacy commands not listed here are not migrated to this interface yet.")
-        return {"kind": "reply", "reply": "\\n".join(lines), "note": "Command help"}
+        return {"kind": "reply", "reply": "\n".join(lines), "note": "Command help"}
     if name == "tile":
         return {"kind": "reply", "reply": "Window tiling is not available in the supplied interface yet.", "note": "Command unavailable"}
     if name in {"apps", "windows", "battery", "storage", "network", "system", "diagnostics", "reminders"}:
@@ -74,7 +74,7 @@ def parse_slash_command(request: str):
     elif name == "find":
         natural = f"find {argument}"
     elif name == "read":
-        natural = f"read {argument}"
+        natural = f"read public webpage {argument}"
     elif name == "summarize":
         natural = f"summarize {argument}"
     elif name == "readweb":
@@ -82,7 +82,7 @@ def parse_slash_command(request: str):
     elif name == "remind":
         natural = f"remind me {argument}"
     elif name == "cancelreminder":
-        if not re.fullmatch(r"#?\\d+", argument):
+        if not re.fullmatch(r"#?\d+", argument):
             return {"kind": "invalid", "name": name, "argument": argument}
         natural = f"cancel reminder {argument.lstrip('#')}"
     elif name == "volume":
