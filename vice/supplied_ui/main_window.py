@@ -58,6 +58,7 @@ from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice.cancellation import EmergencyStopCoordinator
+from vice.runtime_context import build_runtime_capability_facts
 from vice.config import load_config
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.windows_notifications import show_windows_toast
@@ -3363,6 +3364,35 @@ class ViceMainWindow(QMainWindow):
             )
             self.voice_input.setFocus()
 
+    def _runtime_worker_status(self, attribute):
+        worker = getattr(self, attribute, None)
+        if worker is None:
+            return "not initialized"
+        try:
+            return "running" if worker.isRunning() else "stopped"
+        except RuntimeError:
+            return "unavailable"
+
+    def _runtime_capability_facts(self):
+        """Snapshot non-secret readiness facts on the UI thread before inference."""
+        try:
+            reminder_status = "available (local SQLite)"
+            get_reminders()
+            get_recurring_reminders()
+        except Exception:
+            reminder_status = "unavailable"
+        return build_runtime_capability_facts(
+            model=str(getattr(self.ollama, "active_model", "unknown")),
+            actions_paused=bool(self.broker.stopped),
+            browser_status=self._runtime_worker_status("browser_worker"),
+            document_status=self._runtime_worker_status("document_worker"),
+            gfg_status=self._runtime_worker_status("gfg_worker"),
+            reminders_status=reminder_status,
+            notifications_enabled=bool(getattr(self, "reminder_notifications_enabled", False)),
+            gfg_auto_join_enabled=bool(getattr(self, "gfg_auto_join_enabled", False)),
+            gfg_audio_enabled=bool(getattr(self, "gfg_audio_enabled", False)),
+        )
+
     def _execute_voice_command(self, text: str):
         if self.broker.stopped:
             self._preserve_voice_request(text)
@@ -3408,6 +3438,7 @@ class ViceMainWindow(QMainWindow):
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
         self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Responding…")
+        runtime_facts = self._runtime_capability_facts()
 
         def _work(on_chunk):
             return self.broker.process_request(
@@ -3418,6 +3449,7 @@ class ViceMainWindow(QMainWindow):
                 mode=self.response_mode,
                 on_chunk=on_chunk,
                 cancel_event=cancel_event,
+                runtime_facts=runtime_facts,
             )
 
         worker = InferenceWorker(
@@ -3795,6 +3827,7 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
+        runtime_facts = self._runtime_capability_facts()
 
         def _work(on_chunk):
             return self.broker.process_request(
@@ -3805,6 +3838,7 @@ class ViceMainWindow(QMainWindow):
                 mode=self.response_mode,
                 on_chunk=on_chunk,
                 cancel_event=cancel_event,
+                runtime_facts=runtime_facts,
             )
 
         worker = InferenceWorker(
