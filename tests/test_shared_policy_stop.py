@@ -30,7 +30,8 @@ class SharedPolicyStopTests(unittest.TestCase):
         proposal = self.browser.propose_open("Notepad", ["notepad.exe"])
         self.foreground.stop()
         self.foreground.resume()
-        with self.assertRaisesRegex(PermissionError, "invalidated"):
+        self.assertEqual(self.browser.pending_actions(), [])
+        with self.assertRaisesRegex(PermissionError, "missing"):
             self.browser.approve(proposal.action_id, proposal.fingerprint)
 
     def test_all_brokers_block_new_proposals_while_globally_stopped(self):
