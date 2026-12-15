@@ -29,7 +29,7 @@ _ACTION_VERBS = (
     "open", "launch", "start", "close", "quit", "find", "search", "locate",
     "read", "summarize", "summarise", "copy", "move", "rename", "create",
     "make", "recycle", "type", "press", "click", "visit", "go", "set",
-    "minimize", "maximize", "restore", "focus", "activate",
+    "close", "minimize", "maximize", "restore", "focus", "activate",
 )
 _ACTION_PREFIX = re.compile(
     r"^\s*(?:(?:please|can\s+(?:you|u)|could\s+(?:you|u)|would\s+(?:you|u)|"
@@ -417,7 +417,8 @@ class NaturalLanguageTaskPlanner:
             "volume_mute, volume_down or volume_up. media_key, system_volume and system_brightness "
             "always require explicit user approval. "
             "window_action target is the exact currently visible window title and destination is one of "
-            "minimize, maximize, restore, activate. Never guess a window title. "
+            "close, minimize, maximize, restore, activate. Never guess a window title. "
+            "close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
             "open_app target must be a short installed application display name "
             "(for example Google Chrome, Zoom, Notepad or Calculator), never a path or executable command. "
             "VICE resolves it against its locally discovered application inventory and never executes "
@@ -543,8 +544,8 @@ class NaturalLanguageTaskPlanner:
                 if target not in {"play_pause", "next_track", "previous_track", "stop_media", "volume_mute", "volume_down", "volume_up"}:
                     raise ValueError("Media action is not in the supported Windows media-key allowlist.")
             if operation == "window_action":
-                if destination not in {"minimize", "maximize", "restore", "activate"}:
-                    raise ValueError("Window action must be minimize, maximize, restore or activate.")
+                if destination not in {"close", "minimize", "maximize", "restore", "activate"}:
+                    raise ValueError("Window action must be close, minimize, maximize, restore or activate.")
                 if len(target) > 180 or any(ord(char) < 32 for char in target):
                     raise ValueError("Window action requires an exact visible window title.")
             elif operation not in {"copy_file", "move_file", "rename_file"} and destination:
