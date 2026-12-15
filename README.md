@@ -2,21 +2,20 @@
 
 ## Latest verified desktop build — 15 December 2026
 
-- Branch: `vice-v1-latest-ui-upload`
-- Validated commit: `40909bf717d464a497b3aab7d02a7dbf1b032f78`
-- CI: [VICE v10 UI validation #277](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047) — passed.
-- Evidence: Python 3.12 compile/import checks, 341 targeted tests, 1,092 full repository tests, source package build and upload.
-- Artifact: [VICE-AI-v10-UI ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49421605047/artifacts/16824732371), 959,003 bytes, SHA-256 `a00316909dfaf1489eed6711b83e09f46348287f89a7d23ece7e7954396c4487`, expires 28 December 2026.
-- Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; branch comparison is 1,912 ahead and 2 behind.
+- Active development branch: `vice-v1-latest-ui-upload`
+- Validated source commit: `16dcdad68aa5382097d59a2d0ab99f15c55d5edd`
+- CI: [VICE v10 UI validation #725](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842) — successful on the exact commit above.
+- Evidence: Windows Python 3.12 / PySide6 contract job passed; 400 targeted tests passed; 1,135 full regression tests passed with 8 skipped because optional `sqlcipher3` was not installed.
+- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842/artifacts/16910999408), 944,500 bytes; SHA-256 `fae8844bf1bb919298754be7542f906faa0299f535024463a82b4cb631b93cf1`.
+- `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
+- CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 
-### Latest implementation
+### Current audit findings
 
-- Browser workspace: approval-gated Back/Forward/Reload; opt-in persistent isolated profile; separate approval for permanently clearing stored cookies/site data; session persistence remains visible after browser close.
-- Document workspace: bounded multi-segment analysis, hierarchical reduction, cancellation, extraction-coverage warnings and Emergency Stop clearing of loaded source data.
-- Voice/media: explicit voice preference requests share Chat/Voice routing; TTS settings reload; allowlisted Windows media keys pass through PolicyBroker.
-- UI responsiveness: system vitals, app inventory, model discovery/switching and diagnostics run in background workers; Qt signals carry results to UI slots; stale job signals are ignored; workers are joined before window destruction.
-- Remaining limits: app inventory and diagnostics workers do not yet provide stage-level progress/cooperative cancellation/cache-age telemetry; G21–G24 remain partial. Real Windows GUI, media playback, local Ollama/TTS, live browser sessions remain unverified.
-- Connectors and Android APK remain deferred/out of scope. Do not merge or modify `main` without explicit approval.
+- The supplied UI's slash-command table contains 28 entries.
+- A source scan of `main.py` found 88 distinct command-dispatch names (not 86); 60 are absent from the supplied UI command table. Some may be represented by workspace controls or natural-language actions, but each requires explicit mapping and tests before parity can be claimed.
+- GFG is excluded from the stated product scope. Study Mode and Study Focus Timer remain in scope.
+- Historical build numbers and old validation snapshots elsewhere in this README are not current evidence; the exact artifact-associated workflow run is authoritative.
 
 ## Current development snapshot — 0.85.0-dev
 
