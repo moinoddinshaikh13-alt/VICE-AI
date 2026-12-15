@@ -71,8 +71,70 @@ _COMMANDS = {
     "tasks": ("/tasks", "List recent task runs."),
     "task": ("/task <id>", "Show one task run."),
     "recover": ("/recover <id>", "Assess whether a failed task can be safely resumed; does not retry it."),
+    "browser": ("/browser", "Workspace route: Browser."),
+    "voice": ("/voice", "Workspace route: Voice."),
+    "dbsecurity": ("/dbsecurity", "Workspace route: Security."),
+    "exportkey": ("/exportkey", "Workspace route: Security."),
+    "importkey": ("/importkey", "Workspace route: Security."),
+    "encryptdb": ("/encryptdb", "Workspace route: Security."),
+    "rotatekey": ("/rotatekey", "Workspace route: Security."),
+    "backup": ("/backup", "Workspace route: Data Protection."),
+    "securebackup": ("/securebackup", "Workspace route: Data Protection."),
+    "securebackups": ("/securebackups", "Workspace route: Data Protection."),
+    "restoresafebackup": ("/restoresafebackup", "Workspace route: Data Protection."),
+    "restorebackup": ("/restorebackup", "Workspace route: Data Protection."),
+    "exportdata": ("/exportdata", "Workspace route: Data Management."),
+    "importdata": ("/importdata", "Workspace route: Data Management."),
+    "data": ("/data", "Workspace route: Data Management."),
+    "deletedata": ("/delete-data", "Workspace route: Files."),
+    "bluetooth": ("/bluetooth", "Workspace route: System."),
+    "preview": ("/preview", "Workspace route: Documents."),
+    "batchcopy": ("/batchcopy", "Workspace route: Files."),
+    "download": ("/download", "Workspace route: Browser."),
+    "batchmove": ("/batchmove", "Workspace route: Files."),
+    "archive": ("/archive", "Workspace route: Files."),
+    "appwatch": ("/appwatch", "Workspace route: Applications."),
+    "inventory": ("/inventory", "Workspace route: Applications."),
+    "duplicates": ("/duplicates", "Workspace route: Files."),
+    "vision": ("/vision", "Workspace route: Documents."),
+    "monitors": ("/monitors", "Workspace route: System."),
+    "calendar": ("/calendar", "Workspace route: Connectors."),
+    "emaildraft": ("/emaildraft", "Workspace route: Connectors."),
     "workflow": ("/workflow [list|show|create|schedule|enable|pause|run|delete] ...", "Manage saved workflows and schedules."),
 }
+
+_WORKSPACE_COMMANDS = {
+    "browser": ("Browser", "Use the Browser workspace for tabs and browser automation; /web <query> opens a Google search."),
+    "voice": ("Voice", "Use the Voice workspace to inspect microphone, wake-word, speech recognition and speech output status. No device state was changed."),
+    "dbsecurity": ("Security", "Use the Security workspace for database protection and encryption status."),
+    "exportkey": ("Security", "Key export is sensitive; use the Security workspace and its explicit confirmation flow."),
+    "importkey": ("Security", "Key import is sensitive; use the Security workspace and its explicit confirmation flow."),
+    "encryptdb": ("Security", "Database encryption is a sensitive migration; use the Security workspace and its explicit confirmation flow."),
+    "rotatekey": ("Security", "Key rotation is sensitive; use the Security workspace and its explicit confirmation flow."),
+    "backup": ("Data Protection", "Backup creation is available in Data Protection and requires its confirmation flow."),
+    "securebackup": ("Data Protection", "Encrypted backup creation requires a passphrase; use Data Protection."),
+    "securebackups": ("Data Protection", "Use Data Protection to list and manage encrypted backups; no files were changed."),
+    "restoresafebackup": ("Data Protection", "Restore is destructive and must be started from Data Protection with its confirmation flow."),
+    "restorebackup": ("Data Protection", "Restore is destructive and must be started from Data Protection with its confirmation flow."),
+    "exportdata": ("Data Management", "Data export is available in Data Management and requires destination review."),
+    "importdata": ("Data Management", "Data import is available in Data Management and requires a preview and confirmation."),
+    "data": ("Data Management", "Use Data Management to inspect, export or import VICE data."),
+    "deletedata": ("Files", "Permanent deletion is not supported. Use /recycle <path> to move an item to the Recycle Bin; nothing was deleted."),
+    "bluetooth": ("System", "Bluetooth status/control is not exposed through chat yet; use the System workspace."),
+    "preview": ("Documents", "Use Documents to preview the selected file; this chat command did not open or read a file."),
+    "batchcopy": ("Files", "Batch copy changes files; use Files to review the source and destination and approve the operation."),
+    "download": ("Browser", "Downloads require a reviewed destination; use Browser or Downloads. No download was started."),
+    "batchmove": ("Files", "Batch move changes files; use Files to review the source and destination and approve the operation."),
+    "archive": ("Files", "Archive creation changes files; use Files to review the selected items and destination."),
+    "appwatch": ("Applications", "Use Applications to configure and inspect app monitoring."),
+    "inventory": ("Applications", "Use Applications to inspect the installed-app inventory."),
+    "duplicates": ("Files", "Use Files to scan a selected allowed folder for duplicates; no files were changed."),
+    "vision": ("Documents", "Use Documents for image/screen analysis; this chat command did not capture the screen."),
+    "monitors": ("System", "Physical monitor inventory is not exposed through chat yet; use the System workspace."),
+    "calendar": ("Connectors", "Connect a calendar provider in Connectors before using calendar actions."),
+    "emaildraft": ("Connectors", "Connect an email provider in Connectors before creating an email draft."),
+}
+
 
 def parse_slash_command(request: str):
     """Return None for ordinary prose, otherwise a normalized command result."""
@@ -133,6 +195,9 @@ def parse_slash_command(request: str):
         if action == "background" and value.casefold() == "on":
             return {"kind": "reply", "reply": "Enabling the Windows background worker requires a separate Windows confirmation. Use Tools > Workflows to review that permission. Nothing was enabled.", "note": "Background worker needs confirmation"}
         return {"kind": "invalid", "name": name, "argument": argument}
+    if name in _WORKSPACE_COMMANDS:
+        page, message = _WORKSPACE_COMMANDS[name]
+        return {"kind": "workspace", "name": name, "page": page, "message": message}
     if name in {"inspectbackup", "inspectsecurebackup"}:
         filename = argument.strip().strip('"').strip("'")
         expected_suffix = ".zip" if name == "inspectbackup" else ".vicebackup"
