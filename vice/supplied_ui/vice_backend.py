@@ -346,6 +346,81 @@ class WindowsActionBroker:
         self._task_step_kinds.clear()
 
 
+    def _load_action_state(self, conversation_id):
+        if conversation_id is None:
+            return {}
+        try:
+            record = database.get_conversation_action_state(int(conversation_id))
+            state = record.get("state", {}) if isinstance(record, dict) else {}
+            return state if isinstance(state, dict) else {}
+        except Exception:
+            # Follow-up memory is optional; a storage problem must not bypass
+            # policy or prevent ordinary chat from working.
+            return {}
+
+    def _save_action_state(self, conversation_id, updates):
+        if conversation_id is None or not isinstance(updates, dict):
+            return False
+        try:
+            state = self._load_action_state(conversation_id)
+            state.update(updates)
+            return database.save_conversation_action_state(int(conversation_id), state)
+        except Exception:
+            return False
+
+    def _persist_verified_action_result(self, conversation_id, operation, proposal, result):
+        """Persist only structured references from a successfully verified local result."""
+        if conversation_id is None:
+            return
+        updates = {"pending_question": None}
+        target = str(getattr(proposal, "target", "") or "").strip()
+        if operation == "open_app":
+            import re
+            match = re.search(
+                r"(?:Application window detected|Application is already open):\\s*(.*?)\\s*\\(PID\\s+(\\d+),\\s*HWND\\s+(\\d+)\\)",
+                str(result or ""),
+            )
+            if match:
+                executable = ""
+                parameters = getattr(proposal, "parameters", ())
+                if parameters:
+                    executable = str(parameters[0])[:500]
+                updates["last_app"] = {
+                    "name": target[:100],
+                    "title": match.group(1)[:300],
+                    "pid": int(match.group(2)),
+                    "hwnd": int(match.group(3)),
+                    "executable": executable,
+                    "verified": True,
+                }
+        elif operation == "search_files":
+            items = []
+            for item in list(result or [])[:30] if isinstance(result, (list, tuple)) else []:
+                if isinstance(item, dict):
+                    path = str(item.get("path") or item.get("full_path") or "").strip()
+                    name = str(item.get("name") or "").strip()
+                else:
+                    path = str(item).strip()
+                    name = ""
+                if path and len(path) <= 1000 and not any(ord(char) < 32 for char in path):
+                    items.append({"path": path, "name": name[:200], "verified": True})
+            updates["last_search_results"] = items
+            if len(items) == 1:
+                updates["last_file"] = items[0]
+        elif operation in {"read_file", "summarize_file", "copy_file", "move_file", "rename_file", "recycle_file"}:
+            path = target
+            if operation in {"copy_file", "move_file", "rename_file"}:
+                params = getattr(proposal, "parameters", ())
+                if len(params) > 1:
+                    path = str(params[1] or target)
+            if path and len(path) <= 1000 and not any(ord(char) < 32 for char in path):
+                updates["last_file"] = {
+                    "path": path,
+                    "name": path.replace("\\\\", "/").rsplit("/", 1)[-1][:200],
+                    "verified": True,
+                }
+        self._save_action_state(conversation_id, updates)
+
     def discover_apps(self):
         inventory = discover_applications()
         result = []
@@ -353,7 +428,7 @@ class WindowsActionBroker:
             result.append({"id": str(name), "name": str(name), "category": "Installed application", "installed": True, "cmd": command})
         return result
 
-    def launch_app(self, name_or_id: str, *, approved: bool = False):
+    def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None):
         if self.stopped:
             return False, "Emergency Stop is active. Resume actions before launching applications."
         inventory = discover_applications()
@@ -368,7 +443,9 @@ class WindowsActionBroker:
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the application launch began.")
-            return True, str(execute_approved(consumed, cancel_event=self._cancel_event))
+            result = str(execute_approved(consumed, cancel_event=self._cancel_event))
+            self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
+            return True, result
         except Exception as exc:
             return False, f"VICE blocked the application launch: {type(exc).__name__}: {exc}"
 
@@ -505,7 +582,7 @@ class WindowsActionBroker:
         self.reject_task_plan(action_ids)
         return len(action_ids)
 
-    def execute_task_proposal(self, action_id, ollama=None, cancel_event=None):
+    def execute_task_proposal(self, action_id, ollama=None, cancel_event=None, conversation_id=None):
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
         if cancel_event is not None and cancel_event.is_set():
@@ -568,12 +645,22 @@ class WindowsActionBroker:
             raise RuntimeError(
                 "The approved action returned an empty result; VICE cannot confirm completion."
             )
+        self._persist_verified_action_result(conversation_id, operation, proposal, result)
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
-    def execute_task_plan(self, action_ids, ollama=None, cancel_event=None):
+    def execute_task_plan(self, action_ids, ollama=None, cancel_event=None, conversation_id=None):
         """Execute approved proposals in order; stop and reject remaining steps on failure."""
         ids = [str(item) for item in (action_ids or [])]
         results = []
+        plan_state = []
+        for action_id in ids:
+            proposal = self._policy._pending.get(action_id)
+            if proposal is not None:
+                plan_state.append({
+                    "operation": str(self._task_step_kinds.get(action_id, ""))[:60],
+                    "target": str(proposal.target)[:500],
+                    "status": "proposed",
+                })
         for index, action_id in enumerate(ids):
             if self.stopped:
                 self.reject_task_plan(ids[index:])
@@ -585,10 +672,15 @@ class WindowsActionBroker:
                 break
             try:
                 value = self.execute_task_proposal(
-                    action_id, ollama=ollama, cancel_event=cancel_event
+                    action_id, ollama=ollama, cancel_event=cancel_event,
+                    conversation_id=conversation_id,
                 )
+                if index < len(plan_state):
+                    plan_state[index]["status"] = "completed"
                 results.append(f"Step {index + 1}: {value}")
             except Exception as exc:
+                if index < len(plan_state):
+                    plan_state[index]["status"] = "failed"
                 self.reject_task_plan(ids[index + 1:])
                 results.append(
                     build_action_failure(
@@ -598,6 +690,11 @@ class WindowsActionBroker:
                     )
                 )
                 break
+        if plan_state:
+            self._save_action_state(conversation_id, {
+                "last_plan": plan_state[:5],
+                "pending_question": None,
+            })
         return "\n\n".join(results)
 
     def process_request(
@@ -816,16 +913,24 @@ class WindowsActionBroker:
             # Verb-led language is not automatically a computer action:
             # "create a poem" and "make me laugh" remain normal conversation.
             try:
-                resolved_request, reference_resolved = resolve_action_reference(request, history)
+                action_state = self._load_action_state(conversation_id)
+                resolved_request, reference_resolved = resolve_action_reference(
+                    request, history, action_state=action_state
+                )
                 if re.search(
                     r"\b(?:open|launch|start|close|quit|minimi[sz]e|maximi[sz]e|restore|focus|activate|show|hide|switch\s+to|bring\s+up)"
                     r"\s+(?:it|that|this|wo|ye|isko|usko)(?:\s+again)?\b",
                     request, re.I,
                 ) and not reference_resolved:
+                    self._save_action_state(conversation_id, {
+                        "pending_question": {"request": request[:300], "kind": "action_reference"}
+                    })
                     return (
                         "Which application or window do you mean? I couldn't identify a recent, unambiguous target.",
                         "Window target needs clarification",
                     )
+                if reference_resolved:
+                    self._save_action_state(conversation_id, {"pending_question": None})
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
                 interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
                     resolved_request, context=history, pending_actions=pending_actions
