@@ -645,6 +645,7 @@ class WindowsActionBroker:
             NaturalLanguageTaskPlanner,
             looks_like_action_request,
             resolve_explicit_app_launch,
+            resolve_compound_app_launch,
             resolve_known_website_request,
         )
         website_request, website_url = resolve_known_website_request(request)
@@ -670,6 +671,37 @@ class WindowsActionBroker:
                     "Website action not executed",
                 )
         if looks_like_action_request(request):
+            try:
+                compound, app_names = resolve_compound_app_launch(
+                    request, discover_applications().keys()
+                )
+            except Exception:
+                compound, app_names = False, None
+            if compound:
+                if not app_names:
+                    return (
+                        "I recognized a request to open multiple applications, but at least one "
+                        "name is ambiguous or unavailable. Please specify each exact installed "
+                        "application name. Nothing was opened.",
+                        "Application names need clarification",
+                    )
+                try:
+                    from vice.task_planner import TaskStep
+                    prepared = self.prepare_task_plan(tuple(
+                        TaskStep("open_app", name, reason="Ordered explicit multi-app request")
+                        for name in app_names
+                    ))
+                    return (
+                        f"I matched {len(app_names)} applications in your installed-app inventory. "
+                        "Review the ordered plan and approve it before VICE opens anything.",
+                        "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                    )
+                except Exception as exc:
+                    return (
+                        f"VICE could not prepare the application plan: {type(exc).__name__}: {exc}. "
+                        "No application was opened.",
+                        "Application plan not executed",
+                    )
             try:
                 app_name = resolve_explicit_app_launch(
                     request, discover_applications().keys()
