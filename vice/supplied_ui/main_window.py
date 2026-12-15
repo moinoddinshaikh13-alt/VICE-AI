@@ -3962,7 +3962,7 @@ class ViceMainWindow(QMainWindow):
             answer = QMessageBox.question(
                 self,
                 "Approve task plan",
-                "Review the complete read-only task plan below. Nothing will execute "
+                "Review the complete low-impact task plan below. Nothing will execute "
                 "unless you approve the entire plan:\n\n" + "\n".join(previews),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
