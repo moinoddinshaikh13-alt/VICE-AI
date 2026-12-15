@@ -1,5 +1,6 @@
 import requests
 import ipaddress
+import re
 from urllib.parse import urlsplit
 
 _CONVERSATIONAL_GUIDANCE = """\
@@ -315,6 +316,13 @@ class OllamaClient:
             response.raise_for_status()
             data = response.json()
             content = data["message"]["content"]
+            if not isinstance(content, str):
+                raise ValueError("Structured response content must be text.")
+            # Some reasoning models wrap the final JSON in think tags or markdown.
+            content = re.sub(r"<think>.*?</think>", "", content, flags=re.I | re.S).strip()
+            fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, flags=re.I | re.S)
+            if fenced:
+                content = fenced.group(1).strip()
             import json
             parsed = json.loads(content)
             if not isinstance(parsed, dict):
