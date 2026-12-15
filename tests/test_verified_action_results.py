@@ -107,7 +107,8 @@ class VerifiedActionResultTests(unittest.TestCase):
             "Application process is running for Notepad, but VICE did not detect a matching new window.",
         )
         updates = broker._save_action_state.call_args.args[1]
-        self.assertNotIn("last_app", updates)
+        self.assertIn("last_app", updates)
+        self.assertIsNone(updates["last_app"])
 
     def test_search_result_paths_are_saved_without_document_contents(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
