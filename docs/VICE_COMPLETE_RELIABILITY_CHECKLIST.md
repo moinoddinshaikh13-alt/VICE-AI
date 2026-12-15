@@ -149,15 +149,15 @@ The following preserves the 58 problems and their intended fixes from the suppli
 ### D. Capability truthfulness and prompts
 
 - [x] **P21 — The model is not given current VICE capabilities in every chat path.** Fix: inject a compact, factual runtime capability snapshot and relevant live state into every normal chat call; do not infer readiness from source code alone.
-- [ ] **P22 — Prompt wording can cause false refusals.** Fix: distinguish “VICE has this capability” from “this particular request is currently unavailable/blocked”; never claim a capability is absent when runtime facts say otherwise.
-- [ ] **P23 — Capability questions depend on a narrow phrase list.** Fix: recognize paraphrases and English/Hinglish questions and answer from the same runtime capability registry used by routing.
-- [ ] **P24 — Old saved prompts override new defaults.** Fix: add a prompt schema/version and explicit migration. Keep user custom instructions separate; do not silently overwrite user-authored preferences.
-- [ ] **P25 — Different screens report failures in different/confusing wording.** Fix: one response builder with reason codes: not understood, ambiguous target, unsupported, blocked by policy, approval declined/expired, Emergency Stop, dependency unavailable, execution failed, or postcondition unverified.
-- [ ] **P26 — Chat text can contradict an action running elsewhere.** Fix: action-result text must come from the core/executor after postcondition verification; the LLM must not independently claim that an action happened.
+- [x] **P22 — Prompt wording can cause false refusals.** Mandatory runtime-aware policy is layered after saved prompts; it distinguishes supported capability from current readiness and prohibits unsupported action-success claims. Validated by Windows Python 3.12 CI #452 on `1d9790dd072d7ea4e5bee91daf2dc2c84e9b64d7`; full regression and packaging passed.
+- [x] **P23 — Capability questions depend on a narrow phrase list.** Expanded English paraphrases and Hinglish capability questions route through runtime facts before action/chat fallback. Validated by Windows Python 3.12 CI #452 on `1d9790dd072d7ea4e5bee91daf2dc2c84e9b64d7`.
+- [x] **P24 — Old saved prompts override new defaults.** Additive prompt-schema migration preserves the exact saved custom prompt, personalization and extension keys; future schema versions are rejected without downgrade. Validated by Windows Python 3.12 CI #452 on `1d9790dd072d7ea4e5bee91daf2dc2c84e9b64d7`.
+- [~] **P25 — Different screens report failures in different/confusing wording.** Added `vice/action_feedback.py` with reason-coded, actionable failure messages and wired the shared builder into the supplied UI backend's Emergency Stop, local-report, reminder, website, media/system-control, planner and task-execution failure paths. Added `tests/test_action_feedback.py`. **CI pending**; the current work is not yet proven across every legacy/rollback screen or every approval-expiry/dependency path.
+- [~] **P26 — Chat text can contradict an action running elsewhere.** Supplied UI action responses remain deterministic core/executor text; empty executor results now fail closed instead of being rendered as an action result, while an empty file-search list is preserved as a verified “no matches” outcome. Task-plan failures use the shared reason-coded builder. Added `tests/test_verified_action_results.py`. **CI pending**; per-operation postcondition coverage and all screen paths still require validation.
 
 ### E. Basic assistant functions
 
-- [~] **P27 — Current date/time/timezone are missing from default chat.** Fix: answer local date/time directly from the PC clock and inject offset-aware current time/timezone into normal chat; include English and Hinglish phrasing tests.
+- [~] **P27 — Current date/time/timezone are missing from default chat.** Fixed a malformed clock-intent declaration and over-escaped word boundaries in `vice/local_intents.py`; retained local timezone-aware PC clock output and added deterministic IST (`UTC+05:30`) regression coverage in `tests/test_local_intents.py`. **CI pending**. Still require confirmation that every normal chat/planner subrequest receives current date/time/timezone facts and Windows clock acceptance.
 - [ ] **P28 — Weather/live facts have no reliable source.** Fix: either integrate a user-enabled, validated live source or clearly state that the source is unavailable. Never fabricate live conditions.
 - [~] **P29 — Timers and alarms are not consistently routed.** Fix: reuse the existing timezone-aware scheduler/parser, support create/list/cancel, confirm parsed due time and state exactly when the background worker must be running.
 - [~] **P30 — Volume, brightness and media controls are not reachable from the default interface's natural-language path.** Explicit Chat/Voice media phrases now create one-use `media_key` task proposals and require the existing UI approval step; set-volume and set-brightness percentage commands create the corresponding PolicyBroker plans. Relax-mode buttons still use the approved Windows adapter directly on user click. Remaining acceptance: real Windows volume/brightness read-back, media-player behavior, device-specific limitations and UI verification.
@@ -610,3 +610,16 @@ A problem is complete only when all applicable evidence exists:
 - [x] **P23:** expanded deterministic capability-question matching for common English paraphrases and Hinglish; shared request routing answers from runtime facts before Emergency Stop blocks action requests.
 - [x] **P24:** additive prompt-schema version migration preserves the exact saved custom prompt, personalization and unknown extension keys; future schema versions are rejected without downgrade.
 - **Validation evidence:** Windows Python 3.12 CI run [#452](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49481320209) passed on commit `1d9790dd072d7ea4e5bee91daf2dc2c84e9b64d7`. Compile, import smoke tests, supplied navigation/PySide6 contracts, full repository regression suite, source ZIP packaging and artifact upload all succeeded.
+
+
+
+### P25–P27 implementation follow-up — 15 December 2026 (validation pending)
+
+- **Working branch:** `vice-v1-latest-ui-upload`; `main` was not modified.
+- **P25:** added `vice/action_feedback.py` and `tests/test_action_feedback.py`; the supplied UI backend now uses shared reason-coded feedback for the main action-failure paths.
+- **P26:** `execute_task_proposal` now rejects a missing/empty executor result rather than presenting it as a completed action. A verified empty search result remains a successful “no matches” response. Task-plan execution failures use the shared failure builder. Added `tests/test_verified_action_results.py`.
+- **P27:** fixed the clock-intent declaration/regex regression and added a fixed-offset IST clock test.
+- **Commits:** P27 source `be50a171`; P27 test `516e07a5`; shared feedback `5e745e28`; backend integration `e9cb3a6d`; verified-empty-result handling `f60d42fb`; feedback tests `71dc7816`; action-result tests `54e95106`.
+- **Latest code commit:** `54e951066a329abb919552f563bc2dbfd45a879f`.
+- **CI status:** no workflow run is associated with this commit for push, pull_request or workflow_dispatch. The validation workflow is triggered by pull requests targeting `main` or `feature/vice-reliability-release-candidate`, or by manual workflow dispatch. This working branch has no associated PR; no PR was created because it is 2 commits behind and 2,135 commits ahead of `main`. P25–P27 remain [~] pending validation.
+- **Device boundary:** no target-Windows acceptance is claimed.
