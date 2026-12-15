@@ -116,6 +116,66 @@ class GoogleConnectorTests(unittest.TestCase):
         with self.assertRaisesRegex(ConnectorError, "encrypted"):
             self.service._read_token_store()
 
+    def test_calendar_freebusy_uses_its_specific_least_privilege_scope(self):
+        from vice.connectors import PROVIDER_SCOPES
+
+        class API:
+            def request(inner, method, url, **kwargs):
+                inner.method = method
+                inner.url = url
+                inner.body = kwargs.get("json")
+                return FakeResponse(200, {"calendars": {"primary": {"busy": []}}})
+
+        api = API()
+        service = GoogleConnectorService(
+            self.root / "calendar", key_loader=lambda: self.key, http=api
+        )
+        service._write_token_store({
+            "calendar": {
+                "access_token": "valid-access",
+                "refresh_token": "valid-refresh",
+                "expires_at": time.time() + 3600,
+            }
+        })
+        result = service.calendar_freebusy(
+            "2026-12-15T10:00:00+05:30", "2026-12-15T11:00:00+05:30"
+        )
+        self.assertIn(
+            "https://www.googleapis.com/auth/calendar.events.freebusy",
+            PROVIDER_SCOPES["calendar"],
+        )
+        self.assertEqual(api.method, "POST")
+        self.assertTrue(api.url.endswith("/freeBusy"))
+        self.assertEqual(result["calendars"]["primary"]["busy"], [])
+
+    def test_gmail_draft_uses_drafts_endpoint_and_never_sends(self):
+        class API:
+            def request(inner, method, url, **kwargs):
+                inner.method = method
+                inner.url = url
+                inner.body = kwargs.get("json")
+                return FakeResponse(200, {"id": "draft-1"})
+
+        api = API()
+        service = GoogleConnectorService(
+            self.root / "gmail-draft", key_loader=lambda: self.key, http=api
+        )
+        service._write_token_store({
+            "gmail": {
+                "access_token": "valid-access",
+                "refresh_token": "valid-refresh",
+                "expires_at": time.time() + 3600,
+            }
+        })
+        result = service.gmail_create_draft(
+            "user@example.com", "Draft subject", "Draft body"
+        )
+        self.assertTrue(result["created"])
+        self.assertEqual(api.method, "POST")
+        self.assertTrue(api.url.endswith("/users/me/drafts"))
+        self.assertIn("raw", api.body["message"])
+        self.assertNotIn("/send", api.url)
+
     def test_calendar_rejects_missing_timezone_and_invalid_range(self):
         with self.assertRaisesRegex(ValueError, "timezone"):
             self.service.calendar_events(
