@@ -24,6 +24,22 @@ class VerifiedActionResultTests(unittest.TestCase):
 
         self.assertNotIn("action-1", broker._task_step_kinds)
 
+    def test_empty_search_result_is_a_verified_no_matches_result(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock()
+        broker._policy.emergency_stopped = False
+        broker._policy._pending = {
+            "action-search": SimpleNamespace(action_id="action-search", fingerprint="fingerprint")
+        }
+        broker._policy.approve.return_value = object()
+        broker._task_step_kinds = {"action-search": "search_files"}
+        broker._cancel_event = threading.Event()
+
+        with patch("vice.supplied_ui.vice_backend.execute_approved", return_value=[]):
+            result = broker.execute_task_proposal("action-search")
+
+        self.assertIn("completed and found no matching items", result)
+
     def test_executor_exception_is_propagated_for_failure_reporting(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock()
