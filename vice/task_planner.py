@@ -379,6 +379,38 @@ def resolve_explicit_app_launch(request: str, available_app_names) -> str | None
     return scored[0][1]
 
 
+def resolve_action_reference(request, context=None):
+    """Resolve only clear window pronouns from a recent explicit app/window action.
+
+    Context is untrusted and can supply a referent only; the current utterance
+    remains the sole authorization for the requested operation.
+    """
+    text = str(request or "").strip()
+    action_match = re.fullmatch(
+        r"(?:please\\s+)?(close|quit|minimize|minimise|maximize|maximise|restore|focus|activate)"
+        r"\\s+(?:it|that|this|that\\s+window|this\\s+window|the\\s+last\\s+one)[.!? ]*",
+        text, re.I,
+    )
+    if not action_match:
+        return text, False
+    action = action_match.group(1).casefold()
+    action = {"quit": "close", "minimise": "minimize", "maximise": "maximize", "focus": "activate"}.get(action, action)
+    for entry in reversed(list(context or [])[-6:]):
+        if not isinstance(entry, dict) or entry.get("role") != "user":
+            continue
+        previous = str(entry.get("content") or "").strip()
+        match = re.fullmatch(
+            r"(?:hey\\s+)?(?:vice[, ]+)?(?:please\\s+)?(?:open|launch|start|focus|activate|minimize|minimise|maximize|maximise|restore)"
+            r"\\s+(?:the\\s+)?(.{1,100}?)[.!? ]*",
+            previous, re.I,
+        )
+        if match:
+            target = match.group(1).strip().strip("\\\"' ")
+            if target and target.casefold() not in {"it", "that", "this", "the app", "the window"}:
+                return f"{action} {target}", True
+    return text, False
+
+
 @dataclass(frozen=True)
 class TaskStep:
     operation: str
