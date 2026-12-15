@@ -4,6 +4,16 @@ from vice.system_controls import parse_system_control_command
 
 
 class SystemControlCommandParsingTests(unittest.TestCase):
+    def test_visible_window_resolution_rejects_ambiguous_titles(self):
+        from unittest.mock import patch
+        from vice.system_controls import resolve_visible_window
+        with patch("vice.system_controls.list_visible_windows", return_value=[
+            {"title": "Notepad", "hwnd": 10, "pid": 100},
+            {"title": "Notepad", "hwnd": 11, "pid": 101},
+        ]):
+            with self.assertRaisesRegex(RuntimeError, "More than one"):
+                resolve_visible_window("Notepad")
+
     def test_window_close_is_supported_but_only_as_a_normal_close_request(self):
         import inspect
         from vice.system_controls import window_action
