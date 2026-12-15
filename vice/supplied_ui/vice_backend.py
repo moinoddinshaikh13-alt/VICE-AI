@@ -685,7 +685,10 @@ class WindowsActionBroker:
             # Verb-led language is not automatically a computer action:
             # "create a poem" and "make me laugh" remain normal conversation.
             try:
-                interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(request)
+                pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
+                interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
+                    request, context=history, pending_actions=pending_actions
+                )
             except Exception:
                 return (
                     "I recognized a possible computer-action request, but I could not "
