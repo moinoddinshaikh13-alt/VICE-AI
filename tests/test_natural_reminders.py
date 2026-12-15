@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from vice.natural_reminders import (
     is_reminder_request, parse_natural_reminder,
-    is_timer_alarm_request, parse_timer_alarm,
+    is_timer_alarm_request, parse_timer_alarm, parse_reminder_management_request,
 )
 
 
@@ -66,6 +66,25 @@ class NaturalReminderParsingTests(unittest.TestCase):
         self.assertTrue(is_timer_alarm_request("set a timer"))
         self.assertIsNone(parse_timer_alarm("set a timer"))
         self.assertIsNone(parse_timer_alarm("set an alarm for 7"))
+
+    def test_parses_reminder_list_and_cancel_commands(self):
+        self.assertEqual(
+            parse_reminder_management_request("what are my reminders"),
+            {"kind": "list"},
+        )
+        self.assertEqual(
+            parse_reminder_management_request("cancel reminder 2"),
+            {"kind": "cancel", "recurring": False, "reminder_id": 2},
+        )
+        self.assertEqual(
+            parse_reminder_management_request("cancel recurring reminder #7"),
+            {"kind": "cancel", "recurring": True, "reminder_id": 7},
+        )
+        self.assertEqual(
+            parse_reminder_management_request("cancel reminder"),
+            {"kind": "cancel_needs_id"},
+        )
+        self.assertIsNone(parse_reminder_management_request("what is a reminder"))
 
     def test_rejects_vague_repeating_and_incomplete_requests(self):
         for request in (
