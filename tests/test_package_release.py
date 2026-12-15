@@ -72,6 +72,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("vice/connectors.py", names)
                 self.assertIn("vice/supplied_ui/connectors_ui_service.py", names)
                 self.assertIn("tests/test_connectors.py", names)
+                self.assertIn("docs/GOOGLE_CONNECTORS_SETUP.md", names)
                 self.assertIn("vice/documents.py", names)
                 self.assertIn("document-requirements.txt", names)
                 self.assertIn("install_document_extras.bat", names)
