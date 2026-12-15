@@ -39,6 +39,7 @@ _COMMANDS = {
     "inspectbackup": ("/inspectbackup <file>", "Inspect a local VICE ZIP backup by filename."),
     "inspectsecurebackup": ("/inspectsecurebackup <file>", "Inspect a local encrypted VICE backup by filename."),
     "privacy": ("/privacy", "Summarize VICE-managed local storage without revealing paths."),
+    "permissions": ("/permissions", "Explain VICE action approval rules."),
     "notifications": ("/notifications", "Show the Windows notification opt-in setting."),
     "security": ("/security", "Show a read-only local security status report."),
     "audit": ("/audit", "Show a read-only local security status report."),
@@ -138,6 +139,10 @@ def parse_slash_command(request: str):
         if not filename or any(separator in filename for separator in ("/", "\\")) or not filename.lower().endswith(expected_suffix):
             return {"kind": "invalid", "name": name, "argument": argument}
         return {"kind": "backup_inspect", "encrypted": name == "inspectsecurebackup", "filename": filename}
+    if name == "permissions":
+        if argument:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "permissions"}
     if name == "notifications":
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
