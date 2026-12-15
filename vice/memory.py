@@ -105,7 +105,7 @@ def resolve_memory_request(request: str) -> tuple[bool, str]:
     if not text or len(text) > 2200:
         return False, ""
     match = re.fullmatch(
-        r"(?:hey\\s+)?(?:vice[, ]+)?remember\\s+(?P<content>.+?)(?:\\s+as\\s+(?P<category>note|preference|project|goal))?[.!]?",
+        r"(?:hey\s+)?(?:vice[, ]+)?remember\s+(?P<content>.+?)(?:\s+as\s+(?P<category>note|preference|project|goal))?[.!]?",
         text, re.I,
     )
     if match:
@@ -121,23 +121,23 @@ def resolve_memory_request(request: str) -> tuple[bool, str]:
         if not items:
             return True, "You don't have any saved VICE memories yet."
         lines = [f"#{int(item['id'])} [{item['category']}] {item['content']}" for item in items[:50]]
-        return True, "Your saved memories:\\n" + "\\n".join(lines)
+        return True, "Your saved memories:\n" + "\n".join(lines)
     match = re.fullmatch(r"(?:what do you remember about|do you remember) (?P<query>.+?)[?]?", text, re.I)
     if match:
         items = search_memories(match.group("query"), limit=5)
         if not items:
             return True, f"I couldn't find a saved memory about {match.group('query').strip()}."
-        return True, "Relevant saved memories:\\n" + "\\n".join(
+        return True, "Relevant saved memories:\n" + "\n".join(
             f"#{int(item['id'])} [{item['category']}] {item['content']}" for item in items
         )
-    match = re.fullmatch(r"(?:forget|delete) (?:memory )?#?(?P<id>\\d+)[.!]?", text, re.I)
+    match = re.fullmatch(r"(?:forget|delete) (?:memory )?#?(?P<id>\d+)[.!]?", text, re.I)
     if match:
         memory_id = int(match.group("id"))
         if forget(memory_id):
             return True, f"Deleted saved memory #{memory_id}."
         return True, f"I couldn't find saved memory #{memory_id}; nothing was deleted."
     match = re.fullmatch(
-        r"(?:update|edit) memory #?(?P<id>\\d+) to (?P<content>.+?)(?:\\s+as\\s+(?P<category>note|preference|project|goal))?[.!]?",
+        r"(?:update|edit) memory #?(?P<id>\d+) to (?P<content>.+?)(?:\s+as\s+(?P<category>note|preference|project|goal))?[.!]?",
         text, re.I,
     )
     if match:
