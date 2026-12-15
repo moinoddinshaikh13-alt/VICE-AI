@@ -210,6 +210,15 @@ class AppDiscoveryTests(unittest.TestCase):
         self.assertIsInstance(result, dict)
 
 class DocumentTests(unittest.TestCase):
+    def setUp(self):
+        self.db_temp = tempfile.TemporaryDirectory()
+        self.db_patch = patch("vice.database.database_path", return_value=Path(self.db_temp.name) / "test.db")
+        self.db_patch.start()
+        self.addCleanup(self.db_patch.stop)
+        self.addCleanup(self.db_temp.cleanup)
+        initialize()
+        self.broker = PolicyBroker(approval_ttl_seconds=60)
+
     def test_text_document_extraction(self):
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "a.md"
