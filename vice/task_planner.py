@@ -132,8 +132,6 @@ _KNOWN_WEBSITE_ALIASES = {
     "stackoverflow": "https://stackoverflow.com/",
     "stack overflow": "https://stackoverflow.com/",
     "stackoverflow.com": "https://stackoverflow.com/",
-    "geeksforgeeks": "https://www.geeksforgeeks.org/",
-    "geeksforgeeks.org": "https://www.geeksforgeeks.org/",
     "linkedin": "https://www.linkedin.com/",
     "linkedin.com": "https://www.linkedin.com/",
     "instagram": "https://www.instagram.com/",
