@@ -357,5 +357,71 @@ class GFGJoinAutomationTests(unittest.TestCase):
         self.assertFalse(result["class_ended_message"])
 
 
+
+
+class GFGNativeChromeLaunchTests(unittest.TestCase):
+    def test_persistent_gfg_profile_launches_installed_chrome_through_pinned_proxy(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = True
+
+        page = Mock()
+        page.is_closed.return_value = False
+        context = Mock()
+        context.pages = []
+        context.new_page.return_value = page
+        chromium = Mock()
+        chromium.launch_persistent_context.return_value = context
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy = proxy_type.return_value
+            proxy.start.return_value = "http://127.0.0.1:43123"
+            browser._ensure_browser()
+
+        kwargs = chromium.launch_persistent_context.call_args.kwargs
+        self.assertEqual(kwargs["channel"], "chrome")
+        self.assertEqual(kwargs["proxy"], {
+            "server": "http://127.0.0.1:43123", "bypass": "",
+        })
+        self.assertEqual(
+            chromium.launch_persistent_context.call_args.args[0],
+            str(browser._profile_path),
+        )
+        self.assertIn("--disable-quic", kwargs["args"])
+        self.assertIn(
+            "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+            kwargs["args"],
+        )
+        self.assertIn("--deny-permission-prompts", kwargs["args"])
+        context.route.assert_called_once_with("**/*", browser._guard_route)
+        self.assertIs(browser._context, context)
+        self.assertIsNone(browser._browser)
+
+    def test_non_gfg_persistent_profile_does_not_force_google_chrome_channel(self):
+        browser = BrowserAutomation()
+        browser._persistent = True
+        browser._gfg_mode = False
+
+        page = Mock()
+        page.is_closed.return_value = False
+        context = Mock()
+        context.pages = []
+        context.new_page.return_value = page
+        chromium = Mock()
+        chromium.launch_persistent_context.return_value = context
+        browser._playwright = SimpleNamespace(chromium=chromium)
+
+        with patch("vice.browser_automation.PinnedHTTPProxy") as proxy_type, \\
+             patch.object(browser, "_apply_gfg_privacy_guards"):
+            proxy_type.return_value.start.return_value = "http://127.0.0.1:43124"
+            browser._ensure_browser()
+
+        self.assertNotIn(
+            "channel", chromium.launch_persistent_context.call_args.kwargs
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
