@@ -78,6 +78,26 @@ class SlashCommandRouterTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertEqual(parse_slash_command(command)["kind"], "invalid")
 
+    def test_summary_commands_have_explicit_modes(self):
+        self.assertEqual(parse_slash_command("/summary")["mode"], "status")
+        self.assertEqual(parse_slash_command("/summary on")["mode"], "on")
+        self.assertEqual(parse_slash_command("/summary off")["mode"], "off")
+        self.assertEqual(parse_slash_command("/summary edit revised notes")["text"], "revised notes")
+        self.assertEqual(parse_slash_command("/summary unknown")["kind"], "invalid")
+
+    def test_recurring_reminder_commands_validate_and_route(self):
+        create = parse_slash_command("/repeatremind 60 | 2026-12-16T10:00:00+05:30 | study")
+        self.assertEqual(create["kind"], "recurring")
+        self.assertEqual(create["action"], "create")
+        self.assertEqual(create["interval_minutes"], 60)
+        self.assertEqual(create["text"], "study")
+        self.assertEqual(parse_slash_command("/pauserepeat 7")["action"], "pause")
+        self.assertEqual(parse_slash_command("/resumerepeat 7")["action"], "resume")
+        self.assertEqual(parse_slash_command("/editrepeat 7 | 60 | 2026-12-16T10:00:00+05:30 | study")["kind"], "reply")
+        for command in ("/repeatremind x | due | study", "/pauserepeat x", "/resumerepeat", "/summary edit"):
+            with self.subTest(command=command):
+                self.assertEqual(parse_slash_command(command)["kind"], "invalid")
+
     def test_tile_command_is_explicitly_unavailable(self):
         result = parse_slash_command("/tile left")
         self.assertEqual(result["kind"], "reply")
