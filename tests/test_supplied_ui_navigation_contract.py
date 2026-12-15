@@ -105,7 +105,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('self._stop_generation()', close)
         self.assertIn('self._request_generation += 1', close)
         self.assertIn('self.broker.shutdown()', close)
-        self.assertIn('self._stop_and_wait_for_worker(self.active_inference', close)
+        self.assertIn("for worker in tuple(self._inference_workers):", close)
+        self.assertIn('self._stop_and_wait_for_worker(worker, "model inference", 10000)', close)
         self.assertIn('("speech_worker", "voice capture")', close)
         self.assertIn('("chat_speech_worker", "chat speech capture")', close)
         self.assertIn('("gfg_worker", "GeeksforGeeks class worker")', close)
@@ -122,7 +123,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
 
     def test_chat_and_voice_use_live_streaming_and_stop_controls(self):
         self.assertIn("streamed = Signal(int, str)", self.source)
-        self.assertIn("self.active_inference.streamed.connect(self._on_stream_chunk)", self.source)
+        self.assertIn("worker.streamed.connect(self._on_stream_chunk)", self.source)
         self.assertIn("self._active_stream_label = self._add_bubble(self.chat_stream_lay, \"assistant\", \"\", \"VICE\")", self.source)
         self.assertIn("self._active_stream_label = self._add_bubble(self.voice_stream_lay, \"assistant\", \"\", \"VICE\")", self.source)
         self.assertIn('self.chat_stop_btn.clicked.connect(self._stop_generation)', self.source)
