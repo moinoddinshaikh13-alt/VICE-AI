@@ -241,6 +241,11 @@ class OllamaManager:
                 self.config.get("request_timeout_seconds", 180),
             )
         self.last_response_model = selected
+        if not runtime_facts:
+            from vice.runtime_context import build_fallback_chat_runtime_facts
+            runtime_facts = build_fallback_chat_runtime_facts(
+                self.config, model=selected
+            )
         system_prompt = self._system_prompt(runtime_facts=runtime_facts)
         think = should_use_think(str(request or ""), mode)
         if on_chunk is not None:
