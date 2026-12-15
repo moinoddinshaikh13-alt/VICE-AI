@@ -238,6 +238,17 @@ class StreamingChatTests(unittest.TestCase):
                     with self.assertRaisesRegex(OllamaError, "invalid structured JSON"):
                         client.chat_json([{"role": "user", "content": "Plan"}], "Return JSON.")
 
+
+    def test_chat_json_strips_reasoning_tags_and_json_fence(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        payload = {"message": {"content": "<think>reasoning text</think>\\n```json\\n{\\"kind\\":\\"chat\\",\\"steps\\":[],\\"explanation\\":\\"\\"}\\n```"}}
+        with patch.object(client.session, "post", return_value=_FakeJsonResponse(payload)):
+            self.assertEqual(
+                client.chat_json([{"role": "user", "content": "hello"}], "Return JSON."),
+                {"kind": "chat", "steps": [], "explanation": ""},
+            )
+
+
     def test_stream_ignores_malformed_intermediate_line_but_keeps_valid_chunks(self):
         lines = [
             "{malformed",
