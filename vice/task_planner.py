@@ -166,7 +166,14 @@ def resolve_known_website_request(request: str) -> tuple[bool, str | None]:
     if not match:
         return False, None
     site = re.sub(r"\s+", " ", match.group("site").casefold()).strip()
-    return True, _KNOWN_WEBSITE_ALIASES.get(site)
+    known = _KNOWN_WEBSITE_ALIASES.get(site)
+    if known:
+        return True, known
+    # Do not treat ordinary app names (for example "notepad") as websites.
+    explicitly_website = bool(re.search(r"\b(?:website|site|homepage)\s*[.!?]*$", text, re.I))
+    if "." not in site and not explicitly_website:
+        return False, None
+    return True, None
 
 
 def looks_like_action_request(request: str) -> bool:
