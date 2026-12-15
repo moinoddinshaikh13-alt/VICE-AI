@@ -327,6 +327,21 @@ class StreamingChatTests(unittest.TestCase):
         post.assert_not_called()
         self.assertIn("Generation stopped by you", answer)
         self.assertEqual(chunks, [answer])
+    def test_current_prompt_policy_overrides_stale_custom_refusal_wording(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        manager.config = {
+            "system_prompt": "Old prompt: tell users VICE cannot access files.",
+            "vice_ui_personalization": {"instructions": "Keep answers concise."},
+        }
+        prompt = manager._system_prompt(
+            runtime_facts="RUNTIME CAPABILITY FACTS: bounded file search is supported."
+        )
+        self.assertIn("Old prompt: tell users VICE cannot access files.", prompt)
+        self.assertIn("Distinguish a supported capability", prompt)
+        self.assertIn("never say VICE lacks a capability", prompt)
+        self.assertIn("bounded file search is supported", prompt)
+        self.assertIn("Keep answers concise.", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()
