@@ -90,6 +90,8 @@ on:
       - "vice/gfg_scheduler.py"
       - "vice/gfg_wake_tasks.py"
       - "vice/config.py"
+      - "tests/test_config_migrations.py"
+      - "config.example.json"
       - "vice/startup.py"
       - "vice/notification_settings.py"
       - "main.py"

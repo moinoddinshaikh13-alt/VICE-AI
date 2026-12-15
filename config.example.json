@@ -17,7 +17,7 @@
   "voice_silence_seconds": 0.85,
   "voice_start_timeout_seconds": 8,
   "voice_rate": 175,
-  "voice_volume": 1.0,
+  "voice_volume": 1,
   "voice_id": "",
   "voice_engine": "auto",
   "voice_style": "natural",
@@ -52,5 +52,6 @@
   "gfg_loopback_speaker_id": "",
   "gfg_monitor_interval_seconds": 30,
   "gfg_max_session_minutes": 240,
-  "gfg_login_wait_seconds": 300
+  "gfg_login_wait_seconds": 300,
+  "config_schema_version": 1
 }
