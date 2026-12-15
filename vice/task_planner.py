@@ -611,6 +611,8 @@ class NaturalLanguageTaskPlanner:
                 raw = self.client.chat_json(messages, planner_system)
                 if not isinstance(raw, dict):
                     raise ValueError("The local model returned a malformed task-intent response.")
+                if not {"kind", "steps"}.issubset(raw):
+                    raise ValueError("The local model omitted required task-intent fields.")
                 break
             except Exception as exc:
                 last_error = exc
@@ -624,13 +626,13 @@ class NaturalLanguageTaskPlanner:
                         ),
                     })
                     continue
-        if not isinstance(raw, dict):
+        if not isinstance(raw, dict) or not {"kind", "steps"}.issubset(raw):
             raise ValueError(
-                "The local model returned a malformed task-intent response after one bounded retry."
+                "The local model returned an incomplete or malformed task-intent response after one bounded retry."
             ) from last_error
         # Ignore harmless model metadata rather than rejecting an otherwise valid
         # plan. Only the three validated fields below can influence execution.
-        required_fields = {"kind", "steps", "explanation"}
+        required_fields = {"kind", "steps"}
         if not required_fields.issubset(raw):
             raise ValueError("The local model omitted required task-intent fields.")
         kind = raw.get("kind")
