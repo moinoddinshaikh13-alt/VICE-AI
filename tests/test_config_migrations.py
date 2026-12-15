@@ -52,6 +52,38 @@ class ConfigMigrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "managed by VICE"):
             config.save_config_updates({"config_schema_version": 0})
 
+    def test_prompt_schema_migration_preserves_custom_prompt_and_preferences(self):
+        original = {
+            "system_prompt": "My exact custom prompt with special wording.",
+            "vice_ui_personalization": {"instructions": "Always explain with examples"},
+            "extension_data": {"preserve": [1, 2, 3]},
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path):
+                loaded = config.load_config()
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(loaded["system_prompt"], original["system_prompt"])
+        self.assertEqual(stored["system_prompt"], original["system_prompt"])
+        self.assertEqual(stored["vice_ui_personalization"], original["vice_ui_personalization"])
+        self.assertEqual(stored["extension_data"], original["extension_data"])
+        self.assertEqual(stored["system_prompt_schema_version"], config.PROMPT_SCHEMA_VERSION)
+
+    def test_future_prompt_schema_is_rejected_without_modification(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            original = {
+                "config_schema_version": config.CONFIG_SCHEMA_VERSION,
+                "system_prompt_schema_version": config.PROMPT_SCHEMA_VERSION + 1,
+                "system_prompt": "keep me",
+            }
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path):
+                with self.assertRaisesRegex(ValueError, "System prompt schema"):
+                    config.load_config()
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), original)
+
 
 if __name__ == "__main__":
     unittest.main()
