@@ -352,8 +352,8 @@
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead",
     "tests/test_supplied_ui_game_library.py": "f7fab66e391dbba57f1c302cc025ba55caaa40e25b1c5cd7debde140c07cdd8a",
     "tests/test_supplied_ui_placeholders.py": "81d906d277c20d147bf3adaed67e7c516a93cfd127c175aa59d16fd7452faf2c",
-    "vice/command_router.py": "2483d271c16d2bcf3b12f8fcd24c12f5b30d472ec52414d9f1ec4b07ab8b7b13",
-    "tests/test_command_router.py": "aa7a6d7b2441d40069f74ea0ed1885e30dd1bc0af5f9de33b44b79b06e1330ec"
+    "vice/command_router.py": "63ab27047c1eef0b6daaf78daa3e310a3125eb2c583f9a65a77305ec2ed1c4a0",
+    "tests/test_command_router.py": "3175fb7d7e8808ceecd50169b4a89af3e87f1dba620e9bdf53606c5cf1626a9a"
   },
   "package_type": "development-source",
   "product": "VICE AI",
