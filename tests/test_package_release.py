@@ -75,6 +75,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("tests/test_shared_policy_stop.py", names)
                 self.assertIn("tests/test_microphone_capture.py", names)
                 self.assertIn("tests/test_microphone_handoff_contract.py", names)
+                self.assertIn("tests/test_worker_thread_affinity_contract.py", names)
                 self.assertIn("vice/documents.py", names)
                 self.assertIn("document-requirements.txt", names)
                 self.assertIn("install_document_extras.bat", names)
