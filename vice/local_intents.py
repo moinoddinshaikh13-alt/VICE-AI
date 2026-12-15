@@ -99,7 +99,12 @@ def resolve_local_query(request: str) -> str | None:
         return None
     clock_question = _CLOCK_QUESTION.search(text)
     if clock_question:
-        now = datetime.now().astimezone()
+        now = datetime.now()
+        # Preserve an explicitly aware clock value (including deterministic
+        # injected/test clocks); naive datetime.now() is the machine-local
+        # wall clock and must be made offset-aware before formatting.
+        if now.tzinfo is None or now.utcoffset() is None:
+            now = now.astimezone()
         return (
             f"Your PC's local date and time: {now.strftime('%A, %d %B %Y at %I:%M:%S %p %Z')} "
             f"(UTC offset {now.strftime('%z')})."
