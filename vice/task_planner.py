@@ -412,6 +412,19 @@ def resolve_action_reference(request, context=None, action_state=None):
                 "bring up": "activate", "hide": "minimize",
                 "launch": "open", "start": "open", "summarise": "summarize",
             }.get(pending_action, pending_action)
+            if pending_action in {"rename", "copy", "move", "read", "summarize", "recycle"}:
+                matches = []
+                for item in state.get("last_search_results", []) if isinstance(state.get("last_search_results"), list) else []:
+                    if not isinstance(item, dict) or item.get("verified") is not True:
+                        continue
+                    path = str(item.get("path") or "").strip()
+                    name = str(item.get("name") or path.replace("\\", "/").rsplit("/", 1)[-1]).strip()
+                    if path and answer.casefold() in {name.casefold(), path.casefold()}:
+                        matches.append(path)
+                if len(matches) == 1:
+                    answer = matches[0]
+                elif len(matches) > 1:
+                    return text, False
             return f"{pending_action} {answer}", True
 
     action_match = re.fullmatch(
