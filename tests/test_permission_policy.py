@@ -108,5 +108,35 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
 
 
+    def test_window_actions_always_require_exact_target_confirmation(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        cases = (
+            ("minimize Chrome", "Chrome"),
+            ("maximize the browser window", "browser window"),
+            ("how do I minimize Chrome?", "Chrome"),
+            ("minimize Chrome and Calculator", "Chrome"),
+        )
+        for request, target in cases:
+            with self.subTest(request=request, target=target):
+                self.assertTrue(requires_confirmation_for_request(
+                    request, "window_action", target
+                ))
+
+    def test_task_plan_confirmation_groups_only_read_only_low_risk_steps(self):
+        from vice.permission_policy import task_plan_requires_per_step_approval
+        self.assertFalse(task_plan_requires_per_step_approval(
+            ["open_app", "search_files", "read_file", "open_url"]
+        ))
+        for operations in (
+            ["read_file", "move_file"],
+            ["open_app", "desktop_type_text"],
+            ["read_file", "submit_form"],
+            ["unknown_operation"],
+            [],
+        ):
+            with self.subTest(operations=operations):
+                self.assertTrue(task_plan_requires_per_step_approval(operations))
+
+
 if __name__ == "__main__":
     unittest.main()
