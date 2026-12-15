@@ -3653,7 +3653,8 @@ class ViceMainWindow(QMainWindow):
 
         def _work():
             return self.broker.execute_task_plan(
-                action_ids, ollama=self.ollama, cancel_event=task_cancel_event
+                action_ids, ollama=self.ollama, cancel_event=task_cancel_event,
+                conversation_id=chat_obj.get("id"),
             ), "Task plan execution finished"
 
         emergency_cancel_event = self._emergency_stop_coordinator.snapshot().event
@@ -3706,7 +3707,9 @@ class ViceMainWindow(QMainWindow):
                 return
 
         def _work():
-            ok, message = self.broker.launch_app(target, approved=True)
+            ok, message = self.broker.launch_app(
+                target, approved=True, conversation_id=chat_obj.get("id")
+            )
             return str(message), ("Launch request accepted" if ok else "Launch blocked")
 
         cancel_event = self._emergency_stop_coordinator.snapshot().event
