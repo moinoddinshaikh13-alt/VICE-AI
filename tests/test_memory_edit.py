@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice import database
-from vice.memory import remember, list_memories, update_memory, forget
+from vice.memory import remember, list_memories, update_memory, forget, resolve_memory_request
 
 
 class MemoryEditTests(unittest.TestCase):
@@ -52,3 +52,47 @@ class MemoryEditTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MemoryNaturalLanguageTests(MemoryEditTests):
+    def test_explicit_remember_saves_only_requested_content(self):
+        handled, reply = resolve_memory_request("remember my VICE project uses Ollama as project")
+        self.assertTrue(handled)
+        self.assertIn("Saved as memory #", reply)
+        self.assertEqual(len(list_memories()), 1)
+        self.assertEqual(list_memories()[0]["content"], "my VICE project uses Ollama")
+
+    def test_memory_list_and_recall_are_read_only(self):
+        remember("VICE uses a local SQLite database", "project")
+        handled, reply = resolve_memory_request("show saved memories")
+        self.assertTrue(handled)
+        self.assertIn("VICE uses a local SQLite database", reply)
+        handled, reply = resolve_memory_request("what do you remember about SQLite?")
+        self.assertTrue(handled)
+        self.assertIn("SQLite database", reply)
+        self.assertEqual(len(list_memories()), 1)
+
+    def test_forget_requires_an_explicit_memory_id(self):
+        memory_id = remember("Keep this memory")
+        handled, reply = resolve_memory_request(f"forget memory #{memory_id}")
+        self.assertTrue(handled)
+        self.assertIn("Deleted saved memory", reply)
+        self.assertEqual(list_memories(), [])
+
+    def test_update_requires_an_explicit_id_and_reports_missing_records(self):
+        memory_id = remember("Old note")
+        handled, reply = resolve_memory_request(f"update memory #{memory_id} to New note as preference")
+        self.assertTrue(handled)
+        self.assertIn("Updated saved memory", reply)
+        self.assertEqual(list_memories()[0]["content"], "New note")
+        self.assertEqual(list_memories()[0]["category"], "preference")
+        handled, reply = resolve_memory_request("update memory #999 to Not saved")
+        self.assertTrue(handled)
+        self.assertIn("nothing was changed", reply)
+
+    def test_ordinary_conversation_does_not_create_memory(self):
+        for request in ("I like Python", "remember when we studied DBMS?", "tell me about memory management"):
+            with self.subTest(request=request):
+                handled, _ = resolve_memory_request(request)
+                self.assertFalse(handled)
+        self.assertEqual(list_memories(), [])
