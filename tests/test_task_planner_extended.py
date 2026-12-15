@@ -140,7 +140,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         for operation, target, destination in (
             ("system_volume", "101", ""),
             ("system_brightness", "-1", ""),
-            ("window_action", "Notepad", "close"),
+            ("window_action", "Notepad", "close_all"),
         ):
             payload = {
                 "kind": "plan",
