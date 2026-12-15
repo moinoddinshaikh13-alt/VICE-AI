@@ -320,6 +320,8 @@ def window_action(action, title, verification_timeout=2.0, expected_hwnd=None, e
     if not isinstance(title, str) or not title.strip():
         raise ValueError("An exact non-empty window title is required.")
     if sys.platform == "win32":
+        if expected_hwnd is None and expected_pid is None:
+            return _native_window_action(action, title, verification_timeout)
         return _native_window_action(
             action, title, verification_timeout,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid,
