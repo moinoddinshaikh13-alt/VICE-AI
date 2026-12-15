@@ -63,6 +63,33 @@ _RULES = (
 )
 
 
+_LIVE_WEATHER_QUESTION = re.compile(
+    r"\\b(?:weather|forecast|temperature outside|temperature today|"
+    r"is it raining|will it rain|rain today|humidity outside|wind speed today)\\b",
+    re.I,
+)
+_EDUCATIONAL_LIVE_FACT = re.compile(
+    r"\\b(?:define|definition of|explain|how does|how is|what is the meaning of)\\b",
+    re.I,
+)
+
+
+def resolve_unavailable_live_fact(request: str) -> str | None:
+    """Refuse to guess current weather when no verified live source is configured."""
+    text = str(request or "").strip()
+    if not text or len(text) > 500:
+        return None
+    if not _LIVE_WEATHER_QUESTION.search(text):
+        return None
+    if _EDUCATIONAL_LIVE_FACT.search(text):
+        return None
+    return (
+        "VICE does not currently have a connected, verified live weather source, "
+        "so I can't confirm current conditions or a forecast. I won't guess. "
+        "Check a trusted weather service for the latest local conditions."
+    )
+
+
 def resolve_local_query(request: str) -> str | None:
     """Return a local report for a clearly matched read-only request, else None."""
     text = str(request).strip()
