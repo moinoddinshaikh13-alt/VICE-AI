@@ -18,6 +18,15 @@ class LocalIntentTests(unittest.TestCase):
                     self.assertEqual(resolve_local_query(question), "NETWORK")
             self.assertEqual(report.call_count, 4)
 
+    def test_routes_backup_inventory_read_only(self):
+        with patch("vice.local_intents.list_backups", return_value=[]) as backups:
+            self.assertEqual(resolve_local_query("List VICE backups"), "No local VICE backups were found.")
+            backups.assert_called_once()
+
+    def test_routes_startup_status_read_only(self):
+        with patch("vice.local_intents.startup_status", return_value={"enabled": True, "command": "pythonw.exe"}):
+            self.assertEqual(resolve_local_query("Show Windows startup status"), "VICE sign-in startup is enabled.")
+
     def test_routes_local_date_and_time_questions(self):
         for question in (
             "What time is it?",
