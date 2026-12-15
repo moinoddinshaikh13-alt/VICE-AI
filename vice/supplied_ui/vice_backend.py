@@ -28,6 +28,7 @@ from vice.gfg_scheduler import schedule_gfg_class, list_gfg_schedules, cancel_gf
 from vice.gfg_wake_tasks import register_gfg_wake_task, remove_gfg_wake_task, gfg_wake_task_status
 from vice.conversation_context import build_conversation_context
 from vice.model_router import select_model_for_request, should_use_think
+from vice.action_feedback import build_action_failure
 from vice.workflow_store import (
     list_workflows, get_workflow, list_workflow_definitions,
     create_workflow_definition, set_workflow_schedule,
@@ -553,7 +554,11 @@ class WindowsActionBroker:
             result = "\n".join(str(item) for item in result[:30])
         elif isinstance(result, dict):
             result = json.dumps(result, ensure_ascii=False, indent=2)
-        text = str(result if result is not None else "The approved action returned no additional details.")
+        if result is None or not str(result).strip():
+            raise RuntimeError(
+                "The approved action returned no verifiable result; VICE cannot confirm completion."
+            )
+        text = str(result)
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
     def execute_task_plan(self, action_ids, ollama=None):
@@ -571,8 +576,11 @@ class WindowsActionBroker:
             except Exception as exc:
                 self.reject_task_plan(ids[index + 1:])
                 results.append(
-                    f"Step {index + 1} failed ({type(exc).__name__}: {exc}). "
-                    "Remaining steps were rejected and not executed."
+                    build_action_failure(
+                        "execution_failed",
+                        detail=f"Step {index + 1}: {type(exc).__name__}: {exc}",
+                        suggestion="Remaining steps were rejected and not executed.",
+                    )
                 )
                 break
         return "\n\n".join(results)
@@ -614,7 +622,7 @@ class WindowsActionBroker:
             return capability_answer, "Capability information"
 
         if self.stopped:
-            return "Emergency Stop is active. Resume actions before continuing.", ""
+            return build_action_failure("emergency_stop"), "Emergency Stop"
 
         # Explicit voice settings are handled before generic action planning or
         # chat so the same command works identically from typed Chat and Voice.
@@ -636,7 +644,7 @@ class WindowsActionBroker:
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             except Exception as exc:
-                return f"VICE could not prepare that media action: {type(exc).__name__}: {exc}", "Media control unavailable"
+                return build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
 
         from vice.system_controls import parse_system_control_command
         system_control = parse_system_control_command(request)
@@ -654,14 +662,14 @@ class WindowsActionBroker:
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             except Exception as exc:
-                return f"VICE could not prepare that Windows control: {type(exc).__name__}: {exc}", "System control unavailable"
+                return build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
 
         from vice.local_intents import resolve_local_query
         try:
             local_result = resolve_local_query(request)
         except Exception as exc:
             return (
-                f"I couldn't retrieve that local system information: {type(exc).__name__}: {exc}",
+                build_action_failure("local_report_failed", detail=f"{type(exc).__name__}: {exc}"),
                 "Local report failed",
             )
         if local_result is not None:
@@ -671,14 +679,14 @@ class WindowsActionBroker:
         if is_reminder_request(request):
             parsed = parse_natural_reminder(request)
             if parsed is None:
-                return "I can create that reminder, but I couldn't safely understand its time. Try 'remind me in 20 minutes to …' or 'remind me tomorrow at 9am to …'.", "Reminder time needs clarification"
+                return build_action_failure("reminder_failed", detail="The requested time could not be parsed safely.", suggestion="Try 'remind me in 20 minutes to …' or 'remind me tomorrow at 9am to …'."), "Reminder time needs clarification"
             from vice.schedule_parser import parse_schedule
             try:
                 due = parse_schedule(parsed["schedule"])
                 create_reminder(parsed["content"], due["due_at"])
                 return f"I've saved a reminder for {due['local_display']}: {parsed['content']}", "Reminder saved"
             except Exception as exc:
-                return f"I couldn't save that reminder: {exc}", "Reminder not saved"
+                return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder not saved"
         from vice.task_planner import (
             NaturalLanguageTaskPlanner,
             looks_like_action_request,
@@ -690,8 +698,7 @@ class WindowsActionBroker:
         if website_request:
             if not website_url:
                 return (
-                    "I don't have a verified destination for that website name. "
-                    "Please provide its exact HTTPS address; I won't guess a domain.",
+                    build_action_failure("target_not_found", detail="No curated destination matched that website name.", suggestion="Provide the exact HTTPS address; VICE will not guess a domain."),
                     "Website destination needs clarification",
                 )
             try:
@@ -705,7 +712,7 @@ class WindowsActionBroker:
                 )
             except Exception as exc:
                 return (
-                    f"VICE could not prepare the website action: {type(exc).__name__}: {exc}",
+                    build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"),
                     "Website action not executed",
                 )
         if looks_like_action_request(request):
@@ -718,9 +725,7 @@ class WindowsActionBroker:
             if compound:
                 if not app_names:
                     return (
-                        "I recognized a request to open multiple applications, but at least one "
-                        "name is ambiguous or unavailable. Please specify each exact installed "
-                        "application name. Nothing was opened.",
+                        build_action_failure("target_not_found", detail="At least one application name is ambiguous or unavailable.", suggestion="Specify each exact installed application name. Nothing was opened."),
                         "Application names need clarification",
                     )
                 try:
@@ -761,9 +766,7 @@ class WindowsActionBroker:
                 )
             except Exception:
                 return (
-                    "I recognized a possible computer-action request, but I could not "
-                    "validate a safe plan. No action was taken. Please restate the exact "
-                    "target and operation.",
+                    build_action_failure("not_understood", detail=f"{type(exc).__name__}: {exc}"),
                     "Action not executed",
                 )
             if interpreted.kind == "plan":
@@ -771,8 +774,7 @@ class WindowsActionBroker:
                     prepared = self.prepare_task_plan(interpreted.steps)
                 except Exception as exc:
                     return (
-                        "I understood the computer task, but VICE could not prepare a safe, "
-                        f"policy-checked plan ({type(exc).__name__}: {exc}). No action was taken.",
+                        build_action_failure("policy_blocked" if isinstance(exc, PermissionError) else "preparation_failed", detail=f"{type(exc).__name__}: {exc}"),
                         "Action not executed",
                     )
                 return (
@@ -782,8 +784,7 @@ class WindowsActionBroker:
                 )
             if interpreted.kind == "unsupported":
                 return (
-                    "I couldn't validate this as a supported VICE action. No action was taken. "
-                    "Please clarify what you want VICE to do.",
+                    build_action_failure("unsupported"),
                     "Action not executed",
                 )
         if hasattr(ollama, "respond"):
