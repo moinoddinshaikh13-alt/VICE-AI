@@ -30,7 +30,7 @@ class BrowserAutomationError(RuntimeError):
 class BrowserAutomation:
     """One serialized worker-thread-owned Playwright browser session."""
 
-    def __init__(self):
+    def __init__(self, *, cancellation_event=None):
         self._playwright = None
         self._browser = None
         self._context = None
