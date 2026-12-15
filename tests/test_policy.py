@@ -248,5 +248,32 @@ class DocumentTests(unittest.TestCase):
                 self.broker.propose_recycle_file(str(link), [str(root)])
 
 
+    def test_screenshot_proposal_is_new_file_scoped_and_requires_confirmation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            destination = root / "screen.png"
+            proposal = self.broker.propose_screenshot(str(destination), [str(root)])
+            self.assertEqual(proposal.operation, "capture_screenshot")
+            self.assertEqual(proposal.target, str(destination.resolve()))
+            self.assertIn("capture_screenshot", CONFIRMATION_REQUIRED)
+            with self.assertRaises(FileExistsError):
+                self.broker.propose_screenshot(str(destination), [str(root)])
+            with self.assertRaises(PermissionError):
+                self.broker.propose_screenshot(str(root.parent / "outside.png"), [str(root)])
+
+    def test_ocr_proposal_requires_existing_scoped_image(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            image = root / "screen.png"
+            image.write_bytes(b"image")
+            proposal = self.broker.propose_ocr_image(str(image), [str(root)])
+            self.assertEqual(proposal.operation, "ocr_image")
+            self.assertEqual(proposal.target, str(image.resolve()))
+            with self.assertRaises(FileNotFoundError):
+                self.broker.propose_ocr_image(str(root / "missing.png"), [str(root)])
+            with self.assertRaises(PermissionError):
+                self.broker.propose_ocr_image(str(image), [str(root.parent / "outside")])
+
+
 if __name__ == "__main__":
     unittest.main()
