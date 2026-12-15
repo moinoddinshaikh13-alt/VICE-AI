@@ -50,6 +50,10 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     )
     operation_name = str(operation or "").strip().lower()
     clauses = _request_clauses(raw_text)
+    try:
+        from .task_planner import normalize_action_verb
+    except Exception:
+        normalize_action_verb = lambda value: str(value or "")
 
     if operation_name == "window_action":
         window_verbs = re.compile(
@@ -100,11 +104,6 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
     }.get(operation_name)
     if not verbs:
         return False
-
-    try:
-        from .task_planner import normalize_action_verb
-    except Exception:
-        normalize_action_verb = lambda value: str(value or "")
 
     target_pattern = re.compile(
         r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])",
