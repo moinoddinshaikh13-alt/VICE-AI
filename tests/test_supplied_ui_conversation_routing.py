@@ -166,6 +166,32 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("Notepad", reply)
         self.assertEqual(note, "APP_LAUNCH:Notepad")
 
+    def test_known_website_request_creates_approval_plan_without_calling_model(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        prepared = [{"action_id": "website-once", "operation": "open_url",
+                     "target": "https://www.youtube.com/", "preview": "Open YouTube",
+                     "expires_in_seconds": 60}]
+        with patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
+            reply, note = broker.process_request(
+                "open youtube", FakeOllama(), [], conversation_id="42", mode="auto"
+            )
+        step = prepare.call_args.args[0][0]
+        self.assertEqual((step.operation, step.target), ("open_url", "https://www.youtube.com/"))
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        self.assertIn("approve", reply.lower())
+
+    def test_unknown_website_name_is_not_sent_to_model_for_domain_guessing(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        reply, note = broker.process_request(
+            "open example-unknown-site", ollama, [], conversation_id="42", mode="auto"
+        )
+        self.assertIn("exact HTTPS address", reply)
+        self.assertEqual(note, "Website destination needs clarification")
+        self.assertEqual(ollama.calls, [])
+
     def test_voice_settings_are_handled_by_the_shared_chat_voice_router(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
