@@ -119,13 +119,11 @@ class GFGManualAuthenticationSafetyTests(unittest.TestCase):
         browser = BrowserAutomation()
         browser._gfg_mode = True
         browser._page = Mock()
-        browser._page.url = "https://www.geeksforgeeks.org/account/password/"
+        browser._page.url = "https://auth.geeksforgeeks.org/"
         browser._page.is_closed.return_value = False
-        browser._page.evaluate.return_value = {
-            "action": "/account/password/change", "host": "www.geeksforgeeks.org"
-        }
+        browser._page.evaluate.return_value = None
         browser._context = Mock()
-        with self.assertRaisesRegex(BrowserAutomationError, "recognized sign-in endpoint"):
+        with self.assertRaisesRegex(BrowserAutomationError, "single same-origin password form"):
             browser.enable_gfg_manual_auth()
         browser._context.add_init_script.assert_not_called()
 
@@ -158,7 +156,7 @@ class GFGManualAuthenticationSafetyTests(unittest.TestCase):
             request, "www.geeksforgeeks.org", True, "POST"
         ))
         request.url = "https://www.geeksforgeeks.org/account/password/change"
-        browser._page.evaluate.return_value = request.url
+        browser._page.evaluate.return_value = approved
         self.assertFalse(browser._consume_gfg_auth_approval(
             request, "www.geeksforgeeks.org", True, "POST"
         ))
