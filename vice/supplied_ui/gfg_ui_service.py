@@ -28,7 +28,8 @@ from vice.cancellation import EmergencyStopCoordinator
 
 
 class GFGService:
-    def __init__(self):
+    def __init__(self, coordinator=None):
+        self.coordinator = coordinator or EmergencyStopCoordinator()
         self.browser = None
         self.companion = None
         self.session_verified = False
@@ -43,6 +44,7 @@ class GFGService:
     def resume(self):
         if self.browser is not None:
             self.browser.resume()
+            self.browser.set_cancellation_event(self.coordinator.snapshot().event)
         # A stopped session is deliberately not trusted after resume.
         self.session_verified = False
         return {"message": "GFG worker resumed. Sign-in verification is required again."}
@@ -82,7 +84,7 @@ class GFGService:
         # A newly opened sign-in attempt must never inherit an earlier in-memory
         # verification result from a different browser session.
         self.session_verified = False
-        self.browser = BrowserAutomation()
+        self.browser = BrowserAutomation(cancellation_event=self.coordinator.snapshot().event)
         self.companion = GFGBrowserCompanion(self.browser)
         self.companion.enable_persistent_session(confirmed=True)
         page = self.companion.open_dashboard()
@@ -96,7 +98,7 @@ class GFGService:
 
     def verify_signin(self):
         if self.companion is None:
-            self.browser = BrowserAutomation()
+            self.browser = BrowserAutomation(cancellation_event=self.coordinator.snapshot().event)
             self.companion = GFGBrowserCompanion(self.browser)
             if not self.browser._persistent:
                 try:
@@ -169,7 +171,7 @@ class GFGService:
         # session_verified is deliberately memory-only and is not sufficient on
         # its own: re-open the isolated persistent profile and re-check the live
         # dashboard immediately before enabling unattended attendance.
-        probe = BrowserAutomation()
+        probe = BrowserAutomation(cancellation_event=self.coordinator.snapshot().event)
         try:
             if not probe._persistent:
                 raise RuntimeError("The VICE-only persistent GFG profile is not enabled.")
@@ -267,7 +269,7 @@ class GFGTaskWorker(QThread):
         self._queue.put(("gfg-resume", "resume", {}, self._coordinator.generation))
 
     def run(self):
-        self._service = GFGService()
+        self._service = GFGService(self._coordinator)
         try:
             while not self._stopping.is_set():
                 try:
