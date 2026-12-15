@@ -560,5 +560,23 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         )
 
 
+    def test_action_reference_uses_pending_clarification_answer(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "pending_question": {
+                "kind": "action_reference",
+                "request": "close it",
+            }
+        }
+        self.assertEqual(
+            resolve_action_reference("Notepad", [], action_state=state),
+            ("close Notepad", True),
+        )
+        self.assertEqual(
+            resolve_action_reference("cancel", [], action_state=state),
+            ("cancel", False),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
