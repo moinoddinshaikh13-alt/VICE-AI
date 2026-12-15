@@ -218,7 +218,7 @@ These are additional findings beyond the PDF. They are based on the current bran
 - [x] **G06 — Default chat uses non-streaming chat while the UI inventory promises streaming.** `OllamaManager.respond` uses `OllamaClient.chat_stream` when an `on_chunk` callback is supplied, passes the active cancellation event, and the UI displays partial Chat/Voice output with Stop controls. Streaming/cancellation contract tests pass.
 - [x] **G07 — Voice turn history can be duplicated.** Evidence: `execute_voice_intent` appends user/assistant messages to `voice_history`, and `_on_voice_done` appends the same pair again. Fix: assign history ownership to one layer and add exact turn-count tests.
 - [x] **G08 — Chat and voice have separate active-context stores.** The supplied UI has no separate `voice_history` store; both sources use the active SQLite conversation ID and the shared context builder. New-chat/reset behavior remains tied to the selected conversation.
-- [ ] **G09 — Capability facts, current clock/timezone and live service readiness are not consistently injected into supplied chat.** Fix: construct one factual runtime context per request; include only relevant, current state and never expose secrets.
+- [~] **G09 — Runtime capability facts are injected into supplied Chat and Voice requests.** `vice/runtime_context.py` builds a timezone-aware, non-secret snapshot of OS, model, broker state, worker status, reminders, notifications, GFG consent and privacy boundaries; the main UI snapshots it before dispatch and the shared backend appends it to the system prompt. CI run #397 passed. Remaining: audit planner/subrequest paths, validate stale/failed worker status semantics, and perform Windows runtime acceptance; facts are context only and never grant permission.
 - [ ] **G10 — Prompt/config migration needs a versioned schema.** Evidence: prompt version mismatch is documented and `config.py` must be checked for migration. Fix: version and migrate system prompt, response style, custom instructions, voice language and model settings without losing user customizations.
 
 ### Threading, task lifecycle and Emergency Stop
@@ -560,3 +560,13 @@ A problem is complete only when all applicable evidence exists:
 - **Artifact:** `VICE-AI-v10-UI`, 977,020 bytes, SHA-256 `7f154b014fe64f58dd1e47431c48f501d7683acd469928fbdccbfba53e552113`, artifact ID `16831130172`, expires 29 December 2026.
 - **Scope:** recurring create/list/edit/pause/resume/cancel controls use the existing SQLite-backed recurring reminder service; no database schema changes.
 - **Still partial:** no real Windows toast delivery/restart/sleep-resume test or full offscreen UI interaction test has been run.
+
+
+### Latest implementation and validation — 15 December 2026 (CI run #397)
+
+- **Validated source commit:** `30132afcf11b72eb6a11e5e2c9ee6fe3bc00d1ee` on `vice-v1-latest-ui-upload`.
+- **CI:** [VICE v10 UI validation #397](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49435582601) completed successfully. Python compile, supplied UI import smoke, targeted UI/backend contracts (**366 tests**), full repository regression (**1,117 tests; 9 skipped**), source ZIP packaging and upload all passed.
+- **Artifact:** `VICE-AI-v10-UI`, 980,769 bytes, SHA-256 `30d6b258513a1da3d559e995c2dbacf8a621179f1a93c28150f0c2f0ae0d1409`, artifact ID `16831787004`.
+- **G09 runtime context:** implemented in `vice/runtime_context.py` and wired into supplied Chat and Voice request dispatch. Explicit timezone-aware test clocks retain their supplied offset; live snapshots use the machine local timezone. Automated contracts pass. G09 remains partial until planner/subrequest propagation and target-Windows service-readiness acceptance are audited.
+- **G20 recurring reminders:** implementation and UI/backend contracts were validated in CI #388/#389; offscreen UI interaction, Windows toast, restart and sleep/resume acceptance remain open.
+- **Evidence boundary:** CI does not prove physical Windows GUI behavior, actual worker operation success, GFG class attendance, Task Scheduler wake behavior or hardware-specific acceptance.
