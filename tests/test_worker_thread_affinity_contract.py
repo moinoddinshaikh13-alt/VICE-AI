@@ -12,7 +12,7 @@ class WorkerThreadAffinityContractTests(unittest.TestCase):
         self.assertIn("worker.dispatch_completed.connect(self._dispatch_inference_completed)", source)
         self.assertIn("worker.dispatch_failed.connect(self._dispatch_inference_failed)", source)
         self.assertIn("worker.finished.connect(self._on_inference_worker_finished)", source)
-        self.assertIn("worker.error.connect(self._on_speech_capture_error)", source)
+        self.assertIn("self.speech_worker.error.connect(self._on_speech_capture_error)", source)
         self.assertIn("worker.error.connect(self._on_chat_dictation_error)", source)
         self.assertIn("worker.finished.connect(self._on_wakeword_worker_finished)", source)
         self.assertNotRegex(
