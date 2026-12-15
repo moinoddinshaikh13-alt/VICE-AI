@@ -84,6 +84,21 @@ class SharedConversationRoutingTests(unittest.TestCase):
             "cancel_event": None,
         })
 
+    def test_runtime_capability_facts_are_forwarded_without_becoming_authorization(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        facts = "RUNTIME CAPABILITY FACTS: browser worker stopped"
+        broker.process_request(
+            "explain recursion",
+            ollama,
+            [{"role": "user", "content": "explain recursion"}],
+            conversation_id="42",
+            mode="auto",
+            runtime_facts=facts,
+        )
+        self.assertEqual(ollama.calls[0][1]["runtime_facts"], facts)
+
     def test_local_reports_bypass_the_chat_model_for_both_entry_points(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
