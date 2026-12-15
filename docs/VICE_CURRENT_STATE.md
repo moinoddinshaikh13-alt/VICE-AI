@@ -10,9 +10,9 @@
 - Windows Python 3.12 / PySide6 contract job: passed; 400 targeted tests passed; 1,135 full regression tests passed, with 8 skipped because optional `sqlcipher3` was not installed.
 - Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49604493842/artifacts/16910999408), 944,500 bytes; SHA-256 `fae8844bf1bb919298754be7542f906faa0299f535024463a82b4cb631b93cf1`.
 - Release manifest: 352 declared files and 352 file entries at this validated commit.
-- Product scope: GFG attendance/lecture-companion functionality is excluded; Study Mode and Study Focus Timer are retained.
+- Study Mode and Study Focus Timer are retained.
 - Command parity audit: 28 current shared-router entries versus 88 distinct legacy command-dispatch names in `main.py`; 60 names are not present in the shared-router table. This is a source-level name comparison, not proof that all 60 are missing user-facing functionality. Each command must be mapped to an implemented workspace/service or explicitly marked unavailable, with policy and regression coverage.
-- Not complete: full P1–P58 acceptance audit, command/workspace parity, stale historical documentation cleanup, full GFG content audit, and real Windows 11 / physical-device acceptance.
+- Not complete: full P1–P58 acceptance audit, command/workspace parity, stale historical documentation cleanup, and real Windows 11 / physical-device acceptance.
 - CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
 
 ## Historical checkpoints (superseded)
