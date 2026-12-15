@@ -139,7 +139,7 @@ class GFGBrowserCompanionTests(unittest.TestCase):
             "url": "https://www.geeksforgeeks.org/courses/python/", "title": "Python",
             "text": "Queues - Live Class on 15 Dec 2026 at 6:00 PM", "elements": [],
         }
-        scheduled = datetime(2026, 12, 15, 18, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        self.browser.inspect_gfg_scheduled_class.return_value = {"matched": True, "date_matches": ["15 dec 2026"], "time_matches": ["06:00 pm"]}\n        scheduled = datetime(2026, 12, 15, 18, 0, tzinfo=timezone(timedelta(hours=5, minutes=30)))
         result = self.adapter.inspect_scheduled_class("Queues - Live Class", scheduled)
         self.assertEqual(result["state"], "CLASS_DETAILS_MATCHED")
 
