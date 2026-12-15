@@ -24,6 +24,7 @@ from vice.gfg_wake_tasks import (
 from vice.gfg_audio import list_loopback_speakers
 from vice.asr import get_asr_status
 from vice.notification_settings import set_notifications_enabled
+from vice.cancellation import EmergencyStopCoordinator
 
 
 class GFGService:
@@ -235,8 +236,9 @@ class GFGTaskWorker(QThread):
     completed = Signal(str, object)
     failed = Signal(str, str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, coordinator=None):
         super().__init__(parent)
+        self._coordinator = coordinator or EmergencyStopCoordinator()
         self._queue = queue.Queue()
         self._service = None
         self._stopping = threading.Event()
@@ -247,9 +249,12 @@ class GFGTaskWorker(QThread):
             raise RuntimeError("GFG worker is stopping.")
         if self._emergency_stop_requested.is_set():
             raise PermissionError("GFG actions are paused by VICE Emergency Stop.")
+        if str(operation) not in {"emergency_stop", "resume"}:
+            self._coordinator.require_running()
         self._queue.put((str(request_id), str(operation), kwargs))
 
     def emergency_stop(self):
+        self._coordinator.stop()
         self._emergency_stop_requested.set()
         service = self._service
         # BrowserAutomation.cancel() is explicitly thread-safe and is the
@@ -282,6 +287,7 @@ class GFGTaskWorker(QThread):
                         self._emergency_stop_requested.clear()
                         self.completed.emit(request_id, result)
                         continue
+                    self._coordinator.require_running()
                     if self._emergency_stop_requested.is_set():
                         raise PermissionError("GFG action cancelled or blocked by VICE Emergency Stop.")
                     method = getattr(self._service, operation, None)
