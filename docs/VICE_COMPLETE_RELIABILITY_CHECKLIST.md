@@ -719,3 +719,14 @@ A problem is complete only when all applicable evidence exists:
 
 
 - **P35 cancellation refinement:** task-plan execution now accepts a dedicated cancellation event separate from the global Emergency Stop coordinator. Chat/Voice stop and “never mind” set that event; unstarted proposals are rejected and adapters stop at their next safe checkpoint. This avoids toggling the global Emergency Stop or revoking unattended GFG consent for an ordinary task cancellation. Side effects already completed are not automatically undone.
+
+
+### P31–P35 validation retry after fixture expectation correction — 15 December 2026
+
+- CI #514 ran 410 targeted tests and found two test-expectation errors, not production failures:
+  - OCR missing-path resolution is intentionally normalized by `_resolve_allowed` to `ValueError("Path cannot be resolved")`; the test incorrectly expected raw `FileNotFoundError`.
+  - Screenshot proposal creation does not create the image file, so proposing the same still-nonexistent destination twice is valid. The collision test now creates an existing destination before asserting the proposal is rejected.
+- Corrected both assertions in `tests/test_policy.py`; no production behavior was weakened.
+- P35 was further hardened with a dedicated per-task cancellation event passed through approved task execution. Stop/“never mind” now cancels the current plan at safe checkpoints, rejects remaining steps, and does not toggle global Emergency Stop or revoke GFG consent. Side effects already completed are not automatically undone.
+- Updated all affected SHA-256 entries in `VICE_RELEASE_MANIFEST.json`.
+- **Status:** final Windows Python 3.12 validation is still required for the corrected head.
