@@ -5,13 +5,18 @@ import re
 
 
 _CAPABILITY_QUESTION = re.compile(
-    r"\b(?:what can you do|what are your capabilities|what can vice do|"
-    r"what can i ask you to do|do you use (?:the )?(?:microphone|mic)|"
+    r"\\b(?:what can you do|what are your capabilities|what can vice do|"
+    r"what can i ask you to do|what features do you have|what functions are available|"
+    r"how can you help me|what are you able to do|"
+    r"do you use (?:the )?(?:microphone|mic)|"
     r"are you using (?:(?:the|my) )?(?:microphone|mic)|are you listening|"
     r"is (?:the )?wake word (?:on|active)|"
     r"do you have access to (?:(?:my|any|the) )?(?:system )?(?:files|desktop|computer)|"
     r"can you access (?:(?:my|any|the) )?(?:system )?(?:files|desktop|computer)|"
-    r"what files can you access|where can you access files)\b",
+    r"what files can you access|where can you access files|"
+    r"tum kya kar sakte ho|aap kya kar sakte ho|kya kya kar sakte ho|"
+    r"mere (?:files|computer|desktop) access kar sakte ho|"
+    r"mic use kar rahe ho|microphone use kar rahe ho|sun rahe ho)\\b",
     re.I,
 )
 
