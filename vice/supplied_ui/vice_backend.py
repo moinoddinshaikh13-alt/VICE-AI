@@ -837,6 +837,30 @@ class WindowsActionBroker:
                     return "\n".join(lines), "Reminder list"
                 except Exception as exc:
                     return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder list failed"
+            if kind == "edit":
+                if reminder_management.get("recurring"):
+                    return "Recurring reminder editing is available in the Reminders workspace; nothing was changed.", "Recurring reminder edit needs workspace"
+                try:
+                    details = str(reminder_management.get("details") or "").strip()
+                    reminder_text = (
+                        "remind me " + details
+                        if re.match(r"^(?:in\\s+\\d|today\\s+at|tomorrow\\s+at|\\d{4}-\\d{2}-\\d{2}T)", details, re.I)
+                        else "remind me to " + details
+                    )
+                    parsed_edit = parse_natural_reminder(reminder_text)
+                    if parsed_edit is None:
+                        return "I couldn't safely parse the new reminder text and time. Try 'edit reminder 2 to study tomorrow at 9am'. Nothing was changed.", "Reminder edit needs clarification"
+                    from vice.schedule_parser import parse_schedule
+                    due = parse_schedule(parsed_edit["schedule"])
+                    updated = update_reminder(
+                        int(reminder_management["reminder_id"]),
+                        parsed_edit["content"], due["due_at"],
+                    )
+                    if updated:
+                        return f"Reminder #{int(reminder_management['reminder_id'])} updated for {due['local_display']}: {parsed_edit['content']}.", "Reminder updated"
+                    return "That reminder was not found or is no longer pending. Nothing was changed.", "Reminder not updated"
+                except Exception as exc:
+                    return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder edit failed"
             if kind == "cancel_needs_id":
                 return "Which reminder number should I cancel? Say 'cancel reminder 2'. Nothing was changed.", "Reminder cancellation needs an ID"
             try:
