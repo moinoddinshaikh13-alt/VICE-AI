@@ -528,5 +528,27 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn("if self.active_inference and self.active_inference.isRunning():", source)
 
 
+    def test_never_mind_rejects_every_pending_action_without_execution(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock()
+        broker._policy.pending_actions.return_value = [
+            {"action_id": "one"}, {"action_id": "two"}
+        ]
+        broker._task_step_kinds = {"one": "move_file", "two": "desktop_type_text"}
+        rejected = broker.cancel_pending_actions()
+        self.assertEqual(rejected, 2)
+        self.assertEqual(broker._task_step_kinds, {})
+        self.assertEqual(broker._policy.reject.call_count, 2)
+        broker._policy.approve.assert_not_called()
+
+    def test_chat_and_voice_ui_route_task_followups_before_busy_guards(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("def _handle_task_control_request(self, text: str, surface: str)", source)
+        self.assertIn('self._handle_task_control_request(text, "chat")', source)
+        self.assertIn('self._handle_task_control_request(text, "voice")', source)
+        self.assertIn("self.broker.cancel_pending_actions()", source)
+        self.assertIn("Any computer action will require fresh approval.", source)
+
+
 if __name__ == "__main__":
     unittest.main()
