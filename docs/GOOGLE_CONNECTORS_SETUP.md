@@ -22,7 +22,7 @@ VICE requests scopes only for the provider you connect:
 | Provider | Requested access | Current actions |
 |---|---|---|
 | Gmail | OpenID/email identity, Gmail read-only, Gmail compose | Search unread messages; create a draft after explicit approval |
-| Google Calendar | OpenID/email identity, Calendar events | View upcoming events; inspect free/busy; create or update an event after explicit approval |
+| Google Calendar | OpenID/email identity, Calendar events and Calendar events free/busy | View upcoming events; inspect free/busy; create or update an event after explicit approval |
 | Google Drive | OpenID/email identity, Drive read-only | Search filenames; read supported PDF, DOCX, XLSX and text documents |
 
 Google's Gmail compose permission can grant API-level capabilities beyond draft creation. VICE's current UI does not expose a send-email action. It also does not expose Drive deletion or file modification.
