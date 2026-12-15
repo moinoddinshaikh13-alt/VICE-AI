@@ -11,7 +11,7 @@ from vice.connectors import ConnectorWorkspaceService
 
 _ALLOWED_CONNECTOR_OPERATIONS = frozenset({
     "status", "configure_client", "begin_auth", "finish_auth", "cancel_auth",
-    "disconnect", "gmail_unread", "calendar_events", "calendar_freebusy", "drive_search",
+    "disconnect", "gmail_unread", "gmail_summarize_unread", "calendar_events", "calendar_freebusy", "drive_search", "drive_analyze",
     "drive_read", "propose_write", "approve_write", "reject_write",
     "emergency_stop", "resume",
 })
@@ -80,7 +80,7 @@ class ConnectorTaskWorker(QThread):
                         continue
                     if self._emergency_stop_requested.is_set():
                         raise PermissionError("Connector operations are paused by VICE Emergency Stop.")
-                    if operation in {"finish_auth", "approve_write"}:
+                    if operation in {"finish_auth", "approve_write", "gmail_summarize_unread", "drive_analyze"}:
                         kwargs.setdefault("cancel_event", self._cancel_current)
                     method = getattr(self._service, operation, None)
                     if method is None or operation.startswith("_"):
@@ -92,12 +92,14 @@ class ConnectorTaskWorker(QThread):
                         raise InterruptedError(
                             "Emergency Stop arrived during the provider request. Check the provider before retrying; the change may have completed."
                         )
+                    if self._cancel_current.is_set() and operation in {"gmail_summarize_unread", "drive_analyze"}:
+                        raise InterruptedError("Connector document analysis was cancelled by VICE.")
                     self.completed.emit(request_id, result)
                 except Exception as exc:
                     self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
                 finally:
                     self._busy.clear()
-                    if operation in {"finish_auth", "approve_write"}:
+                    if operation in {"finish_auth", "approve_write", "gmail_summarize_unread", "drive_analyze"}:
                         self._cancel_current.clear()
         finally:
             if self._service is not None:
