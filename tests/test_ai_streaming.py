@@ -119,6 +119,14 @@ class StreamingChatTests(unittest.TestCase):
         self.assertEqual(small_client.num_ctx, 1024)
         self.assertEqual(large_client.num_ctx, 32768)
 
+    def test_non_streaming_chat_also_sets_num_ctx_explicitly(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b", num_ctx=6144)
+        response = _FakeJsonResponse({"message": {"content": "ok"}})
+        with patch.object(client.session, "post", return_value=response) as post:
+            self.assertEqual(client.chat([{"role": "user", "content": "hi"}], "prompt"), "ok")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["options"]["num_ctx"], 6144)
+
     def test_unload_model_requests_zero_keep_alive_and_verifies_absence(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         with patch.object(client.session, "post", return_value=_FakeJsonResponse({})) as post, \
