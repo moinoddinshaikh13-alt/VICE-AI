@@ -35,7 +35,7 @@ Status: source-checked implementation inventory for the approved v10 replacement
 
 The supplied workspace is now the launched PySide6 application window. `launch_vice.py` enters `vice.supplied_ui.main`, which constructs `ViceMainWindow`; the supplied UI is not embedded in a legacy Tk window.
 
-- `vice_backend.py` is now the VICE production adapter, not the ZIP demo's JSON authority. It routes chat/voice requests through the shared broker and reuses the existing Ollama client, SQLite persistence, PolicyBroker, approved executor, reminder store and runtime monitors. Remaining gaps are recorded in the reliability checklist (notably broader intent coverage, capability context and global cancellation).
+- `vice_backend.py` is now the VICE production adapter, not the ZIP demo's JSON authority. It routes chat/voice requests through the shared broker and reuses the existing Ollama client, SQLite persistence, PolicyBroker, approved executor, reminder store and runtime monitors. Remaining gaps are recorded in the reliability checklist (notably broader legacy command parity and real Windows/device acceptance).
 - `voice_engine.py` is the UI's speech-output adapter over VICE's existing `SpeechController` and `VoiceManager`; it does not own a second microphone or wake-word capture pipeline. The orb consumes the existing voice/audio signals.
 - `main.py` is the supplied Qt bootstrap used by the production launcher; it does not start the old demo JSON chat store.
 - `neural_orb.py` remains the supplied visual implementation, connected to VICE's voice state and audio-level signals.
@@ -45,18 +45,18 @@ The supplied workspace is now the launched PySide6 application window. `launch_v
 | Page / feature | Current source-checked status | Remaining work / boundary |
 |---|---|---|
 | Voice and Chats | Both use the shared `WindowsActionBroker.process_request` path, SQLite conversation history, response-mode routing and existing voice/TTS services. | Complete the remaining intent, streaming/cancellation and physical Windows voice acceptance items in the reliability checklist. |
-| Applications | Uses discovered local app inventory and PolicyBroker-gated launch. | Broaden aliases/window matching and verify launch postconditions; game discovery is still saved-config/manual entry only. |
+| Applications | Uses discovered local app inventory and PolicyBroker-gated launch. | Broader legacy aliases and real Windows launch postconditions still need acceptance. |
 | Skills — Browser Automation | Connected to the isolated `BrowserAutomation` and browser workspace service with per-action approvals. | Complete adversarial/SSRF and real Windows browser acceptance. |
 | Skills — Document Generator | Connected to `vice.documents`, approval-gated extraction, source-grounded analysis and PDF/Markdown export. | Complete remaining format, retention and Windows acceptance. |
 | Skills — Codebase Diagnostics / Clipboard Intelligence | Explicitly labelled as not yet connected; not represented as working controls. | Do not claim completion until real services and tests exist. |
 | Connectors | Presentation-only; provider OAuth and account actions are not implemented. | The requested Gmail/Calendar/Drive connector system remains outstanding. Build provider adapters, OAuth PKCE, encrypted token storage, least-privilege scopes and per-action read/write approval. Actual account connection requires configured provider client credentials and user consent. |
-| Reminders | Uses the shared reminder persistence and scheduling helpers. | Complete recurring reminder, delivery, restart and sleep/resume parity. |
+| Reminders | Shared chat/voice router supports recurring reminder creation, pause and resume; summary and reminder settings persist locally. | Editing remains in the Reminders workspace; verify delivery, restart and sleep/resume behavior on Windows. |
 | Profile / Personalization / Settings | Profile/config and theme settings are persisted; settings surface exposes runtime/privacy/notification controls. | Complete the typed settings schema/migration and inventory every legacy setting. |
-| Tools / Workflows | Workflow CRUD, enable/disable, scheduling and activity history are wired to the local workflow service. | Task/session history and background execution/cancellation parity remain in the reliability checklist. |
-| Right rail / Diagnostics | Model, vitals, network, wake-word and emergency-stop status are connected to local services. | Some hardware sampling and diagnostics still need worker-thread and physical-device acceptance. |
-| Games / Work split-screen | Custom game entry/launch and saved game records exist. | Discovery is not a Steam/Epic/EA scanner; work split-screen remains a clearly reported unsupported broker action. |
+| Tools / Workflows | Shared router supports `/tasks`, `/task`, `/recover` and `/workflow` list/show/create/schedule/enable/pause/run; workflow actions still pass through approval. | Full legacy command parity and Windows background-worker acceptance remain open; deletion/background enable require separate review. |
+| Right rail / Diagnostics | Model, vitals, network, wake-word and emergency-stop status are connected to local services. Unconnected media buttons are disabled and labelled; `/volume` remains available. | Some hardware sampling and diagnostics still need worker-thread and physical-device acceptance. |
+| Games / Work split-screen | Game discovery includes Steam, Epic manifests, EA app and Xbox/Game Pass `XboxGames` manifests. Xbox titles use a contained executable or an exact registered AppsFolder AUMID; multi-argument launch commands are preserved through PolicyBroker. | Real Windows game-install/launch acceptance remains pending. Work split-screen remains disabled and labelled unavailable. |
 
-The ZIP demo modules are not independent production authorities. Any remaining placeholder must stay visibly labelled or disabled; do not describe it as functional merely because its UI control exists.
+The ZIP demo modules are not independent production authorities. Any remaining placeholder must stay visibly labelled or disabled; do not describe it as functional merely because its UI control exists. The current shared slash-command table has 49 entries; 41 legacy dispatch names remain unmapped and must not be reported as parity-complete.
 
 ## Existing VICE backend capability-parity audit
 
