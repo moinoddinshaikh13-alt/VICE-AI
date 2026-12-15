@@ -152,5 +152,48 @@ class DesktopApprovalIdentityTests(unittest.TestCase):
             execute_approved(proposal)
 
 
+class ApprovedDesktopInspectionTests(unittest.TestCase):
+    def proposal(self, operation, target):
+        return ActionProposal(
+            action_id="inspection-test",
+            operation=operation,
+            target=str(target),
+            parameters=(str(target),),
+            fingerprint="inspection-fingerprint",
+            expires_at=0,
+        )
+
+    def test_screenshot_runs_only_through_approved_operation_and_verifies_output(self):
+        with tempfile.TemporaryDirectory() as directory, patch("vice.database.log_event") as log_event:
+            target = Path(directory) / "screen.png"
+            def capture(path):
+                Path(path).write_bytes(b"png-bytes")
+                return Path(path), (1920, 1080)
+            with patch("vice.desktop_inspection.capture_screenshot", side_effect=capture) as screenshot:
+                result = execute_approved(self.proposal("capture_screenshot", target))
+            screenshot.assert_called_once_with(str(target))
+            self.assertIn("Screenshot captured and verified", result)
+            self.assertIn("1920×1080", result)
+            log_event.assert_called_once()
+
+    def test_screenshot_rejects_existing_destination_before_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "screen.png"
+            target.write_bytes(b"keep")
+            with patch("vice.desktop_inspection.capture_screenshot") as screenshot:
+                with self.assertRaisesRegex(PermissionError, "destination changed"):
+                    execute_approved(self.proposal("capture_screenshot", target))
+            screenshot.assert_not_called()
+
+    def test_ocr_uses_local_inspection_and_returns_extracted_text(self):
+        with tempfile.TemporaryDirectory() as directory, patch("vice.database.log_event"):
+            target = Path(directory) / "screen.png"
+            target.write_bytes(b"image")
+            with patch("vice.desktop_inspection.ocr_image", return_value="Recognized text") as ocr:
+                result = execute_approved(self.proposal("ocr_image", target))
+            ocr.assert_called_once_with(str(target))
+            self.assertEqual(result, "Recognized text")
+
+
 if __name__ == "__main__":
     unittest.main()
