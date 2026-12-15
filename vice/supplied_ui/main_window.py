@@ -3294,9 +3294,12 @@ class ViceMainWindow(QMainWindow):
         self.mic_analyzer.start()
         self.speech_worker = SpeechCaptureWorker()
         self.speech_worker.transcribed.connect(self._execute_voice_command)
-        self.speech_worker.error.connect(lambda e: self.voice_status_lbl.setText(e))
+        self.speech_worker.error.connect(self._on_speech_capture_error)
         self.speech_worker.finished_listening.connect(self._on_speech_capture_done)
         self.speech_worker.start()
+
+    def _on_speech_capture_error(self, message):
+        self.voice_status_lbl.setText(str(message))
 
     def _on_speech_capture_done(self):
         self.mic_analyzer.stop()
@@ -3694,7 +3697,7 @@ class ViceMainWindow(QMainWindow):
         self.chat_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
         self.chat_mic_btn.setToolTip("Listening… click to stop")
         worker.transcribed.connect(self._on_chat_dictation)
-        worker.error.connect(lambda message: self.statusBar().showMessage(f"Dictation: {message}", 8000))
+        worker.error.connect(self._on_chat_dictation_error)
         worker.finished_listening.connect(self._on_chat_dictation_done)
         worker.start()
 
@@ -3704,6 +3707,9 @@ class ViceMainWindow(QMainWindow):
             current = self.chat_input.text().strip()
             self.chat_input.setText((current + " " + value).strip())
             self.chat_input.setFocus()
+
+    def _on_chat_dictation_error(self, message):
+        self.statusBar().showMessage(f"Dictation: {message}", 8000)
 
     def _on_chat_dictation_done(self):
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
@@ -3975,14 +3981,15 @@ class ViceMainWindow(QMainWindow):
         self.wake_worker = worker
         worker.wake_detected.connect(self._on_wakeword_detected)
         worker.status_error.connect(self._on_wakeword_status)
-        worker.finished.connect(lambda w=worker: self._on_wakeword_worker_finished(w))
+        worker.finished.connect(self._on_wakeword_worker_finished)
         self._set_wake_button_state(True)
         worker.start()
 
     def _on_wakeword_status(self, message):
         self.voice_status_lbl.setText(str(message))
 
-    def _on_wakeword_worker_finished(self, worker):
+    def _on_wakeword_worker_finished(self, worker=None):
+        worker = worker or self.sender()
         if self.wake_worker is worker and self.wake_btn.objectName() == "WakeOn":
             self.wake_worker = None
             self._set_wake_button_state(False)
