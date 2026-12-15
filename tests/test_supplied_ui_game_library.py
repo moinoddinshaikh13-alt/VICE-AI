@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from vice.supplied_ui.vice_backend import WindowsActionBroker
@@ -8,7 +9,7 @@ class SuppliedGameLibraryTests(unittest.TestCase):
     def test_unknown_game_returns_close_matches_instead_of_silent_empty_library(self):
         import threading
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        broker.stopped = False
+        broker._policy = SimpleNamespace(emergency_stopped=False)
         broker._cancel_event = threading.Event()
         with patch.object(broker, "discover_games", return_value=[
             {"id": "ea sports fc 26", "name": "EA Sports FC 26", "command": "C:/Games/FC26.exe"}
