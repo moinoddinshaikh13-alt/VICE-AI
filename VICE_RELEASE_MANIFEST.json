@@ -186,7 +186,7 @@
     "tests/test_key_recovery.py": "e0221e4ac8ccf234b2d992f3c56623b31652f0c640b055155958d6619b60627b",
     "tests/test_key_rotation.py": "e2a6a1b47355975060234ad7b016a0921fab3a067b034edbce4f89c9c78d7b68",
     "tests/test_key_store.py": "0d3240d1dd4edccb751e289b3ba8528a14206bc82c04e9f1bd9809565675e4f0",
-    "tests/test_local_intents.py": "3ae7ba1df58f584827aba0a9f832c5c23aed58ce5042613dffd9357e7e1431c7",
+    "tests/test_local_intents.py": "95a8115a718ff7547e96938406ad1841110dd9aac2925fe656d76e06175f19fb",
     "tests/test_local_vision.py": "d2033a53526ae019df558a7cfa4c1c9d69651f422db1ba895a1b43bc5f781c65",
     "tests/test_memory_edit.py": "c181fd3d9c61ab0c55e94b6a7a0a7d93aabd5b1f90f7f4d75c520581b2d02e39",
     "tests/test_model_router.py": "13a461484ed68ea214cf9bd3cfa82d39405e8c01c940e865b64fc3a64772a81f",
@@ -285,7 +285,7 @@
     "vice/key_recovery.py": "9ee8c7717f4819d9ed3a46141ca1343a36d61fbb4c6788f664bb99bced3b270f",
     "vice/key_rotation.py": "e208a9ccee2bcfcde82fbadf9a042b2e13504a265af7f24877e142e0d0d1d295",
     "vice/key_store.py": "ee59e802acac70eeaeaee37b627a419784f4ec2160ab3d7ad4dcc21a6cf1f599",
-    "vice/local_intents.py": "201a51774c7c194d7c5a1066e102274878c196ccb3645cd5b7720321142a3cc6",
+    "vice/local_intents.py": "ab5a96ccc51ef5a77c1b2f1e2041917ac6e79321efe5ef1b961ad414de70966e",
     "vice/local_vision.py": "ef30b0228d175521c75175bbefc9e3cb23924e04d435e805a2057d7f49988df9",
     "vice/memory.py": "3927118095433edf3d8bd62955e5ede11e9eea7258dfed033bf8f4fcd9c659de",
     "vice/model_router.py": "20cf95f3ae9f96df715a8b56da9a67914aedd6d3cbca3576af69ec8857009e81",
@@ -352,8 +352,8 @@
     "tests/test_runtime_context.py": "eb77611c72a244ca3d5868de378a7aea0683ed8be3e0200b6af3ce170db17ead",
     "tests/test_supplied_ui_game_library.py": "f7fab66e391dbba57f1c302cc025ba55caaa40e25b1c5cd7debde140c07cdd8a",
     "tests/test_supplied_ui_placeholders.py": "81d906d277c20d147bf3adaed67e7c516a93cfd127c175aa59d16fd7452faf2c",
-    "vice/command_router.py": "63ab27047c1eef0b6daaf78daa3e310a3125eb2c583f9a65a77305ec2ed1c4a0",
-    "tests/test_command_router.py": "3175fb7d7e8808ceecd50169b4a89af3e87f1dba620e9bdf53606c5cf1626a9a"
+    "vice/command_router.py": "254a85f24f3a48c6516eeea5898783f10f9c2e858103ff33f498cccfbd7aa2d5",
+    "tests/test_command_router.py": "56c8d11e7f13d185fb59d068d85d50cac7c3fa69923158fd1304709df68ef9da"
   },
   "package_type": "development-source",
   "product": "VICE AI",
