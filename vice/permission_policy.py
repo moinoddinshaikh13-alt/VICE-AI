@@ -53,7 +53,7 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
 
     if operation_name == "window_action":
         window_verbs = re.compile(
-            r"\\b(?:close|quit|exit|minimize|hide|maximize|restore|show|activate|switch to|focus|bring up)\\b",
+            r"\b(?:close|quit|exit|minimize|hide|maximize|restore|show|activate|switch to|focus|bring up)\b",
             re.I,
         )
         target_values = {value}
