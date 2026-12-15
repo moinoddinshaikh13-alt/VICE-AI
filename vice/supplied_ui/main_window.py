@@ -4287,6 +4287,7 @@ class ViceMainWindow(QMainWindow):
             )
             item.setData(Qt.ItemDataRole.UserRole, r.get("id"))
             self.rem_list.addItem(item)
+        self._render_recurring_reminders()
 
     def _refresh_reminder_lists(self):
         self.reminders = get_reminders()
