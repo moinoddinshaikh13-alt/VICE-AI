@@ -388,7 +388,7 @@ def resolve_action_reference(request, context=None):
     text = str(request or "").strip()
     action_match = re.fullmatch(
         r"(?:please\s+)?(close|quit|minimize|minimise|maximize|maximise|restore|focus|activate)"
-        r"\s+(?:it|that|this|that\s+window|this\s+window|the\s+last\s+one)[.!? ]*",
+        r"\s+(?:it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)[.!? ]*",
         text, re.I,
     )
     if not action_match:
@@ -406,7 +406,7 @@ def resolve_action_reference(request, context=None):
         )
         if match:
             target = match.group(1).strip().strip("\\\"' ")
-            if target and target.casefold() not in {"it", "that", "this", "the app", "the window"}:
+            if target and target.casefold() not in {"it", "that", "this", "wo", "ye", "isko", "usko", "the app", "the window"}:
                 return f"{action} {target}", True
     return text, False
 
