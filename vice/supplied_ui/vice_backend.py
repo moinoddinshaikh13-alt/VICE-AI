@@ -685,7 +685,36 @@ class WindowsActionBroker:
         if local_result is not None:
             return str(local_result), "Local report"
 
-        from vice.natural_reminders import is_reminder_request, parse_natural_reminder
+        from vice.natural_reminders import (
+            is_reminder_request, parse_natural_reminder,
+            is_timer_alarm_request, parse_timer_alarm,
+        )
+        if is_timer_alarm_request(request):
+            parsed_timer = parse_timer_alarm(request)
+            if parsed_timer is None:
+                return (
+                    build_action_failure(
+                        "reminder_failed",
+                        detail="The timer/alarm time could not be parsed unambiguously.",
+                        suggestion="For example, say 'set a timer for 10 minutes' or 'set an alarm for 7am'.",
+                    ),
+                    "Timer/alarm needs clarification",
+                )
+            try:
+                from vice.schedule_parser import parse_schedule
+                due = parse_schedule(parsed_timer["schedule"])
+                create_reminder(parsed_timer["content"], due["due_at"])
+                kind = parsed_timer["kind"].title()
+                return (
+                    f"{kind} saved for {due['local_display']}: {parsed_timer['content']}. "
+                    "VICE must be running with reminder delivery enabled for the notification to fire.",
+                    f"{kind} saved",
+                )
+            except Exception as exc:
+                return (
+                    build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"),
+                    "Timer/alarm not saved",
+                )
         if is_reminder_request(request):
             parsed = parse_natural_reminder(request)
             if parsed is None:
