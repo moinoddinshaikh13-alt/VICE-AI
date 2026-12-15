@@ -101,6 +101,19 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             expires_at=0,
         )
 
+    def test_new_matching_window_is_stronger_than_launcher_process_status(self):
+        proposal = self.proposal("Notepad")
+        window = {"title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678}
+        with patch("vice.system_controls.snapshot_visible_windows", return_value=set()), patch(
+            "vice.system_controls.wait_for_new_application_window", return_value=window
+        ), patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertIn("Application window detected", result)
+        self.assertIn("Untitled - Notepad", result)
+        log_event.assert_called_once_with("launch-test", "executed", result)
+
     def test_shell_execute_without_process_handle_is_not_reported_as_verified(self):
         with patch("vice.agent.launch_application", return_value=None), patch(
             "vice.agent.verify_process_launch", return_value=None
@@ -116,7 +129,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             "vice.agent.verify_process_launch", return_value=True
         ), patch("vice.database.log_event") as log_event:
             result = execute_approved(self.proposal())
-        self.assertIn("verified at process level", result)
+        self.assertIn("window-level launch remains unverified", result)
         self.assertNotIn("window appeared", result.lower())
         log_event.assert_called_once_with("launch-test", "executed", result)
 
@@ -125,7 +138,7 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             "vice.agent.verify_process_launch", return_value=False
         ), patch("vice.database.log_event") as log_event:
             result = execute_approved(self.proposal())
-        self.assertIn("exited before VICE could verify", result)
+        self.assertIn("exited before VICE detected a matching window", result)
         self.assertIn("may have handed the request", result)
         self.assertIn("cannot confirm whether the application window appeared", result)
         log_event.assert_called_once_with("launch-test", "unverified", result)
