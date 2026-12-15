@@ -708,3 +708,11 @@ A problem is complete only when all applicable evidence exists:
 - Follow-up hardening: concise `stop`/`cancel` commands are recognized; repeat is blocked while an inference is active; pending proposals are rejected rather than executed by “never mind”.
 - Updated source/test integrity hashes in `VICE_RELEASE_MANIFEST.json` after the corrections.
 - **Current status:** awaiting a fresh Windows Python 3.12 run on the corrected head. CI #507 and #510 are failed runs, and #512 was cancelled by workflow concurrency; none validates the final P31–P35 batch.
+
+
+### P31–P35 final validation trigger — 15 December 2026
+
+- Re-trigger validation from the final implementation/test head after the policy-test fixture and task-follow-up parser corrections.
+- The final source and test hashes are synchronized in `VICE_RELEASE_MANIFEST.json`.
+- CI #514 was queued against the preceding checklist commit while the final task-control test/manifest refresh was still being applied. It must not be used as proof for the final head.
+- Completion remains pending until the new run validates the final branch commit, including full regression and release packaging.
