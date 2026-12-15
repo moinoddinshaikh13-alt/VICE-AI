@@ -419,6 +419,104 @@ def _resolve_ea_game_executable(display_name, install_dir):
     return None
 
 
+
+
+def _parse_epic_manifest(manifest_path, payload):
+    """Resolve an Epic game only from a bounded, registered manifest and contained executable."""
+    if not isinstance(payload, dict):
+        return None
+    name = str(payload.get("DisplayName") or "").strip()
+    install_text = str(payload.get("InstallLocation") or "").strip()
+    executable_text = str(payload.get("LaunchExecutable") or "").strip()
+    if not _is_safe_app_label(name) or not install_text or not executable_text:
+        return None
+    if len(install_text) > 1024 or len(executable_text) > 500:
+        return None
+    if install_text.startswith(("\\\\", "//")):
+        return None
+    relative = Path(executable_text.replace("\\\\", "/"))
+    if relative.is_absolute() or any(part in {"..", ""} for part in relative.parts):
+        return None
+    if relative.suffix.casefold() != ".exe":
+        return None
+    root = Path(os.path.expandvars(install_text)).expanduser()
+    try:
+        if root.is_symlink() or not root.is_dir():
+            return None
+        resolved_root = root.resolve(strict=True)
+        candidate = root / relative
+        if candidate.is_symlink() or not candidate.is_file():
+            return None
+        resolved_executable = candidate.resolve(strict=True)
+        if resolved_root not in resolved_executable.parents:
+            return None
+    except (OSError, RuntimeError):
+        return None
+    return name, [str(resolved_executable)]
+
+
+def _discover_epic_games():
+    """Discover Epic games from their installed .item manifests; never guess executables."""
+    if sys.platform != "win32":
+        return {}
+    roots = []
+    for base in (os.environ.get("PROGRAMDATA"), os.environ.get("LOCALAPPDATA")):
+        if not base:
+            continue
+        roots.append(
+            Path(base) / (
+                "Epic/EpicGamesLauncher/Data/Manifests"
+                if "PROGRAMDATA" in base.upper()
+                else "EpicGamesLauncher/Saved/Manifests"
+            )
+        )
+    found = {}
+    visited = 0
+    for root in roots:
+        try:
+            if root.is_symlink() or not root.is_dir():
+                continue
+            for manifest in root.glob("*.item"):
+                visited += 1
+                if visited > 1000:
+                    return found
+                try:
+                    if manifest.is_symlink() or manifest.stat().st_size > 256 * 1024:
+                        continue
+                    payload = json.loads(manifest.read_text(encoding="utf-8", errors="replace"))
+                    parsed = _parse_epic_manifest(manifest, payload)
+                    if parsed:
+                        name, command = parsed
+                        found.setdefault(name.casefold(), command)
+                except (OSError, ValueError, TypeError, RuntimeError):
+                    continue
+        except OSError:
+            continue
+    return found
+
+
+def discover_installed_games():
+    """Return games discovered from supported launchers without scanning arbitrary disks."""
+    if sys.platform != "win32":
+        return {}
+    found = {}
+    for scanner in (_discover_steam_apps, _discover_ea_games, _discover_epic_games):
+        try:
+            for name, command in scanner().items():
+                found.setdefault(name.casefold(), list(command))
+        except Exception:
+            continue
+    # Packaged Xbox/Game Pass launchers are exposed as registered Start Apps.
+    # Individual Game Pass titles are only included when Windows registers a
+    # matching game entry; the launcher itself is not misreported as a game.
+    try:
+        for name, command in _discover_packaged_apps().items():
+            if any(token in name.casefold() for token in ("xbox", "game pass")):
+                found.setdefault(name.casefold(), list(command))
+    except Exception:
+        pass
+    return found
+
 def _discover_ea_games():
     """Discover explicitly supported EA games from EA's registered Install Dir."""
     if sys.platform != "win32":
