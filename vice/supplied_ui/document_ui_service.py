@@ -52,13 +52,15 @@ from vice.documents import (
     SOURCE_TRUNCATION_MARKER, validate_document_citations, export_document_pdf,
 )
 from vice.policy import PolicyBroker
+from vice.cancellation import EmergencyStopCoordinator
 from vice.supplied_ui.vice_backend import OllamaManager
 
 
 class DocumentWorkspaceService:
-    def __init__(self):
+    def __init__(self, coordinator=None):
         database.initialize()
-        self.policy = PolicyBroker()
+        self.coordinator = coordinator or EmergencyStopCoordinator()
+        self.policy = PolicyBroker(coordinator=self.coordinator)
         self._pending = {}
         self.source_path = None
         self.source_text = ""
@@ -288,8 +290,9 @@ class DocumentTaskWorker(QThread):
     completed = Signal(str, object)
     failed = Signal(str, str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, coordinator=None):
         super().__init__(parent)
+        self._coordinator = coordinator or EmergencyStopCoordinator()
         self._queue = queue.Queue()
         self._service = None
         self._stopping = False
@@ -303,9 +306,12 @@ class DocumentTaskWorker(QThread):
             raise ValueError("Unsupported document worker operation.")
         if self._emergency_stop_requested.is_set():
             raise PermissionError("Document actions are paused by VICE Emergency Stop.")
+        if selected not in {"emergency_stop", "resume"}:
+            self._coordinator.require_running()
         self._queue.put((str(request_id), selected, kwargs))
 
     def emergency_stop(self):
+        self._coordinator.stop()
         self._emergency_stop_requested.set()
         self._queue.put(("document-emergency-stop", "emergency_stop", {}))
 
@@ -313,7 +319,7 @@ class DocumentTaskWorker(QThread):
         self._queue.put(("document-resume", "resume", {}))
 
     def run(self):
-        self._service = DocumentWorkspaceService()
+        self._service = DocumentWorkspaceService(self._coordinator)
         try:
             while not self._stopping:
                 try:
@@ -333,6 +339,7 @@ class DocumentTaskWorker(QThread):
                         self._emergency_stop_requested.clear()
                         self.completed.emit(request_id, result)
                         continue
+                    self._coordinator.require_running()
                     if self._emergency_stop_requested.is_set():
                         raise PermissionError("Document action cancelled or blocked by VICE Emergency Stop.")
                     method = getattr(self._service, operation, None)
