@@ -256,7 +256,7 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(proposal.operation, "capture_screenshot")
             self.assertEqual(proposal.target, str(destination.resolve()))
             self.assertIn("capture_screenshot", CONFIRMATION_REQUIRED)
-            with self.assertRaises(FileExistsError):
+            with self.assertRaisesRegex(ValueError, "new file"):
                 self.broker.propose_screenshot(str(destination), [str(root)])
             with self.assertRaises(PermissionError):
                 self.broker.propose_screenshot(str(root.parent / "outside.png"), [str(root)])
