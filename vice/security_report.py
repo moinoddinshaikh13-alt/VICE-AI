@@ -5,7 +5,7 @@ from .config import ROOT
 from .startup import startup_status
 
 
-def build_security_report(emergency_stopped=False, wake_enabled=False):
+def build_security_report(emergency_stopped=False, wake_enabled=None):
     devices = database.list_paired_devices()
     active = [item for item in devices if not item.get("revoked_at")]
     revoked = [item for item in devices if item.get("revoked_at")]
@@ -22,7 +22,8 @@ def build_security_report(emergency_stopped=False, wake_enabled=False):
 
     lines = ["VICE LOCAL SECURITY STATUS", "=" * 27]
     lines.append(f"Desktop emergency stop: {'ACTIVE' if emergency_stopped else 'not active'}")
-    lines.append(f"Wake-word microphone: {'ON (user enabled)' if wake_enabled else 'OFF'}")
+    wake_text = "ON (user enabled)" if wake_enabled is True else "OFF" if wake_enabled is False else "status not supplied by this interface"
+    lines.append(f"Wake-word microphone: {wake_text}")
     try:
         startup = startup_status()
         startup_text = "enabled" if startup["enabled"] else "disabled"
