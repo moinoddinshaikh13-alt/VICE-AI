@@ -33,8 +33,17 @@ def set_master_volume(percent):
         device = AudioUtilities.GetSpeakers()
         volume = device.EndpointVolume
         volume.SetMasterVolumeLevelScalar(value / 100.0, None)
-        actual = round(volume.GetMasterVolumeLevelScalar() * 100)
-        return f"Windows master volume set to {actual}% and read back."
+        actual = volume.GetMasterVolumeLevelScalar()
+        if not isinstance(actual, (int, float)) or not 0 <= actual <= 1:
+            raise RuntimeError(
+                "Windows accepted the volume request, but VICE could not read back a valid volume value."
+            )
+        actual_percent = round(actual * 100)
+        if abs(actual_percent - value) > 1:
+            raise RuntimeError(
+                f"Windows volume read-back was {actual_percent}%, not the requested {value}%; VICE cannot confirm the requested level."
+            )
+        return f"Windows master volume set to {actual_percent}% and read back."
     except ImportError as exc:
         raise RuntimeError("Install optional system extras (system-requirements.txt) for volume control.") from exc
 
@@ -51,7 +60,11 @@ def set_brightness(percent):
             raise RuntimeError(
                 "Windows accepted the brightness request, but VICE could not read back a valid brightness value."
             )
-        return f"Primary display brightness request {value}%; device read-back is {actual}%."
+        if abs(float(actual) - value) > 1:
+            raise RuntimeError(
+                f"Primary display brightness read-back was {actual}%, not the requested {value}%; VICE cannot confirm the requested level."
+            )
+        return f"Primary display brightness set to {actual}% and read back."
     except ImportError as exc:
         raise RuntimeError("Install optional system extras (system-requirements.txt) for brightness control.") from exc
 
