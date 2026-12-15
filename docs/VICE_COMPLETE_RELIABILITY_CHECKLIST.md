@@ -639,3 +639,11 @@ A problem is complete only when all applicable evidence exists:
 
 - **Latest P28–P30 source/test commits:** `b8f56765` (weather intent boundaries), `8f10567c` (volume/brightness bounds), `42da62e9` (range tests), `6fada09b` (package test requirements).
 - **Release packaging:** `package_release.py` now requires `vice/action_feedback.py` and the new P25–P30 regression tests. `VICE_RELEASE_MANIFEST.json` has been refreshed with the changed source/test SHA-256 values and file count **370**; package creation still regenerates and verifies the embedded manifest from actual packaged bytes.
+
+
+### P25–P30 validation re-trigger — 15 December 2026
+
+- The previous push attempts (#479 and #483) were cancelled before jobs started; they provide no test evidence.
+- Re-triggering the existing `VICE v10 UI validation` workflow by updating this tracked checklist on `vice-v1-latest-ui-upload`. The workflow's push path filter explicitly includes this checklist.
+- Source HEAD before this trigger: `1b673bf39f9b0dd660f529c2b4017594e9a99a69`. The P25–P30 source and regression-test changes remain pending validation; do not mark them complete until a run on the resulting commit passes.
+- `main` remains untouched; no merge, rebase or force-push performed.
