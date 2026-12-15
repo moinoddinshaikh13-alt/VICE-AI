@@ -567,5 +567,27 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertEqual(ollama.calls, [])
 
 
+    def test_task_plan_cancellation_rejects_all_unstarted_steps(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        broker._policy._pending = {}
+        broker._task_step_kinds = {}
+        broker.reject_task_plan = Mock()
+        broker.execute_task_proposal = Mock(side_effect=AssertionError("cancelled plan must not execute"))
+        cancel_event = threading.Event()
+        cancel_event.set()
+        result = broker.execute_task_plan(["one", "two"], cancel_event=cancel_event)
+        self.assertIn("Task cancellation received", result)
+        broker.reject_task_plan.assert_called_once_with(["one", "two"])
+        broker.execute_task_proposal.assert_not_called()
+
+    def test_active_task_cancellation_signal_is_connected_to_ui_followups(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("self._active_task_cancel_event = task_cancel_event", source)
+        self.assertIn("cancel_event=task_cancel_event", source)
+        self.assertIn("task_cancel.set()", source)
+        self.assertIn("completed side effects are not automatically undone", source)
+
+
 if __name__ == "__main__":
     unittest.main()
