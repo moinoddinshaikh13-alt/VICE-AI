@@ -75,12 +75,13 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 message = (
                     f"The launcher process exited before VICE detected a matching window for {proposal.target}. "
                     "It may have handed the request to an existing application process; "
-                    "VICE cannot confirm whether the requested window appeared."
+                    "VICE cannot confirm whether the application window appeared."
                 )
             else:
                 message = (
                     f"Windows accepted the launch request for {proposal.target}, but VICE did not detect "
-                    "a matching new window. Window-level launch remains unverified."
+                    "a matching new window; VICE cannot independently confirm that the application window appeared. "
+                    "Window-level launch remains unverified."
                 )
             event = "unverified"
         database.log_event(proposal.action_id, event, message)
