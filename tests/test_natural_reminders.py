@@ -84,6 +84,10 @@ class NaturalReminderParsingTests(unittest.TestCase):
             parse_reminder_management_request("cancel reminder"),
             {"kind": "cancel_needs_id"},
         )
+        self.assertEqual(
+            parse_reminder_management_request("edit reminder 2 to study tomorrow at 9am"),
+            {"kind": "edit", "recurring": False, "reminder_id": 2, "details": "study tomorrow at 9am"},
+        )
         self.assertIsNone(parse_reminder_management_request("what is a reminder"))
 
     def test_rejects_vague_repeating_and_incomplete_requests(self):
