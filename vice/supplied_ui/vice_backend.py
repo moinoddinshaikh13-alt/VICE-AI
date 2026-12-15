@@ -938,6 +938,7 @@ class WindowsActionBroker:
                     self._save_action_state(conversation_id, {
                         "pending_question": {"request": request[:300], "kind": "action_reference"}
                     })
+                    # Keep unresolved app/window/file references on the same clarification path.
                     return (
                         "Which application or window (or file) do you mean? I couldn't identify a recent, unambiguous target.",
                         "Action target needs clarification",
