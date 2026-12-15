@@ -4086,21 +4086,33 @@ class ViceMainWindow(QMainWindow):
             )
             return
 
-        def _work():
-            return self.broker.execute_task_plan(action_ids, ollama=self.ollama), "Task plan execution finished"
+        task_cancel_event = threading.Event()
+        self._active_task_cancel_event = task_cancel_event
 
-        cancel_event = self._emergency_stop_coordinator.snapshot().event
-        worker = InferenceWorker(_work, self, cancel_event=cancel_event)
-        self.active_inference = self._register_inference_worker(
-            worker,
-            on_completed=lambda result, note: self._record_request_action_result(
-                chat_obj, surface, result
-            ),
-            on_failed=lambda error: self._record_request_action_result(
+        def _work():
+            return self.broker.execute_task_plan(
+                action_ids, ollama=self.ollama, cancel_event=task_cancel_event
+            ), "Task plan execution finished"
+
+        emergency_cancel_event = self._emergency_stop_coordinator.snapshot().event
+        worker = InferenceWorker(_work, self, cancel_event=emergency_cancel_event)
+
+        def _task_completed(result, note):
+            self._active_task_cancel_event = None
+            self._record_request_action_result(chat_obj, surface, result)
+
+        def _task_failed(error):
+            self._active_task_cancel_event = None
+            self._record_request_action_result(
                 chat_obj, surface,
                 "Task plan cancelled by VICE Emergency Stop."
                 if self.broker.stopped else f"Task plan stopped with an error: {error}"
-            ),
+            )
+
+        self.active_inference = self._register_inference_worker(
+            worker,
+            on_completed=_task_completed,
+            on_failed=_task_failed,
         )
         worker.start()
 
