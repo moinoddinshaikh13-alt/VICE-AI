@@ -151,3 +151,17 @@ def confirmation_reason(operation: str) -> str:
     }
     return reasons.get(str(operation or "").strip().lower(),
                        "This action needs an additional safety check.")
+
+
+# Read-only, low-impact steps can be approved together as one coherent plan.
+# Any mutation, desktop input, external submission, or unknown operation stays
+# on the per-step confirmation path.
+LOW_RISK_PLAN_OPERATIONS = frozenset({
+    "open_app", "search_files", "read_file", "summarize_file",
+    "open_url", "read_public_webpage",
+})
+
+
+def task_plan_requires_per_step_approval(operations) -> bool:
+    values = [str(item or "").strip().lower() for item in (operations or ())]
+    return not values or any(item not in LOW_RISK_PLAN_OPERATIONS for item in values)
