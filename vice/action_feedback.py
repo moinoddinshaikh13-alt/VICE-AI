@@ -5,6 +5,10 @@ _FAILURES = {
         "Emergency Stop is active.",
         "Press Resume in VICE before requesting another action.",
     ),
+    "confirmation_required": (
+        "VICE needs your explicit confirmation before this action can run.",
+        "Review the exact target and approve the action in VICE.",
+    ),
     "not_understood": (
         "VICE could not understand the requested computer action.",
         "Restate the operation and name the exact target.",
