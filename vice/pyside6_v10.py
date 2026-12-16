@@ -12,7 +12,7 @@ import logging
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QSize, QRectF
+from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QSize, QRect, QRectF
 from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIcon
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
@@ -34,6 +34,7 @@ from .notification_settings import set_notifications_enabled
 from .startup import startup_status, enable_startup, disable_startup
 from .v10_theme_studio import install_theme_studio
 from .permission_policy import requires_confirmation
+from .floating_orb import FloatingViceOrb
 
 logger = logging.getLogger(__name__)
 
@@ -154,6 +155,9 @@ class ViceV10Window(ViceWindow):
 
     def __init__(self, *, config=None, client=None):
         super().__init__(config=config, client=client)
+        self._floating_orb = None
+        self._floating_orb_animation = None
+        self._floating_orb_transitioning = False
         self.setWindowTitle("VICE — Personal AI")
         self.setMinimumSize(1180, 760)
         self.resize(1600, 980)
@@ -835,11 +839,139 @@ class ViceV10Window(ViceWindow):
         startup_row.addWidget(self.startup_toggle)
         startup_row.addStretch(1)
         layout.addLayout(startup_row)
+        floating_title = QLabel("FLOATING VICE ORB")
+        floating_title.setObjectName("V10Section")
+        layout.addWidget(floating_title)
+        self.floating_orb_toggle = QCheckBox("Keep a movable VICE orb above other applications")
+        self.floating_orb_toggle.setChecked(bool(self.config.get("floating_orb_enabled", True)))
+        self.floating_orb_toggle.toggled.connect(self._set_floating_orb_enabled)
+        layout.addWidget(self.floating_orb_toggle)
+        floating_size_row = QHBoxLayout()
+        floating_size_row.addWidget(QLabel("ORB SIZE"))
+        self.floating_orb_size = QSlider(Qt.Orientation.Horizontal)
+        self.floating_orb_size.setRange(44, 104)
+        self.floating_orb_size.setSingleStep(2)
+        self.floating_orb_size.setValue(max(44, min(104, int(self.config.get("floating_orb_size", 64)))))
+        self.floating_orb_size_label = QLabel(f"{self.floating_orb_size.value()} px")
+        floating_size_row.addWidget(self.floating_orb_size, 1)
+        floating_size_row.addWidget(self.floating_orb_size_label)
+        layout.addLayout(floating_size_row)
+        self.floating_orb_size.valueChanged.connect(self._preview_floating_orb_size)
+        self._update_floating_orb_settings_enabled()
         self.settings_status = QLabel("Settings are applied only when their corresponding control is saved.")
         self.settings_status.setObjectName("V10Muted")
         layout.addWidget(self.settings_status)
         layout.addStretch(1)
         return page
+
+    def _update_floating_orb_settings_enabled(self):
+        enabled = self.floating_orb_toggle.isChecked()
+        self.floating_orb_size.setEnabled(enabled)
+        self.floating_orb_size_label.setEnabled(enabled)
+
+    def _set_floating_orb_enabled(self, enabled):
+        enabled = bool(enabled)
+        try:
+            self.config.update(save_config_updates({"floating_orb_enabled": enabled}))
+            if not enabled and self._floating_orb is not None:
+                self._floating_orb.close()
+                self._floating_orb = None
+            self._update_floating_orb_settings_enabled()
+            self.settings_status.setText(
+                "Floating orb enabled. It appears after a successful app launch." if enabled
+                else "Floating orb disabled. Restore VICE from its taskbar icon after minimizing."
+            )
+        except Exception as exc:
+            self.floating_orb_toggle.blockSignals(True)
+            self.floating_orb_toggle.setChecked(not enabled)
+            self.floating_orb_toggle.blockSignals(False)
+            self._update_floating_orb_settings_enabled()
+            self.settings_status.setText(f"Floating orb setting was not saved: {exc}")
+
+    def _preview_floating_orb_size(self, value):
+        value = max(44, min(104, int(value)))
+        self.floating_orb_size_label.setText(f"{value} px")
+        if self._floating_orb is not None:
+            self._floating_orb.set_orb_size(value)
+            self._clamp_floating_orb_position()
+        try:
+            self.config.update(save_config_updates({"floating_orb_size": value}))
+        except Exception as exc:
+            self.settings_status.setText(f"Orb size previewed but could not be saved: {exc}")
+
+    def _floating_orb_target_rect(self):
+        from PySide6.QtWidgets import QApplication
+        size = max(44, min(104, int(self.config.get("floating_orb_size", 64))))
+        screen = self.screen() or QApplication.primaryScreen()
+        if screen is None:
+            return QRect(24, 24, size, size)
+        area = screen.availableGeometry()
+        saved = self.config.get("floating_orb_position")
+        if isinstance(saved, (list, tuple)) and len(saved) == 2:
+            try:
+                x, y = int(saved[0]), int(saved[1])
+            except (TypeError, ValueError):
+                x, y = area.right() - size - 24, area.bottom() - size - 24
+        else:
+            x, y = area.right() - size - 24, area.bottom() - size - 24
+        x = max(area.left(), min(x, area.right() - size + 1))
+        y = max(area.top(), min(y, area.bottom() - size + 1))
+        return QRect(x, y, size, size)
+
+    def _clamp_floating_orb_position(self):
+        if self._floating_orb is None:
+            return
+        target = self._floating_orb_target_rect()
+        self._floating_orb.setGeometry(target)
+        self._save_floating_orb_position(target.x(), target.y())
+
+    def _save_floating_orb_position(self, x, y):
+        try:
+            self.config.update(save_config_updates({"floating_orb_position": [int(x), int(y)]}))
+        except Exception:
+            logger.exception("Could not persist the floating VICE orb position")
+
+    def _restore_from_floating_orb(self):
+        if self._floating_orb is not None:
+            self._floating_orb.hide()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def _begin_app_launch_transition(self):
+        if self._floating_orb_transitioning or self.isVisible() is False:
+            return
+        self._floating_orb_transitioning = True
+        if not bool(self.config.get("floating_orb_enabled", True)):
+            QTimer.singleShot(220, self.showMinimized)
+            self._floating_orb_transitioning = False
+            return
+        size = max(44, min(104, int(self.config.get("floating_orb_size", 64))))
+        if self._floating_orb is None:
+            self._floating_orb = FloatingViceOrb(size)
+            self._floating_orb.restoreRequested.connect(self._restore_from_floating_orb)
+            self._floating_orb.positionChanged.connect(self._save_floating_orb_position)
+        else:
+            self._floating_orb.set_orb_size(size)
+        source = self.orb.mapToGlobal(self.orb.rect().center())
+        start = QRect(source.x() - size // 2, source.y() - size // 2, size, size)
+        target = self._floating_orb_target_rect()
+        self._floating_orb.setGeometry(start)
+        self._floating_orb.show()
+        self._floating_orb.raise_()
+        animation = QPropertyAnimation(self._floating_orb, b"geometry", self)
+        animation.setDuration(480)
+        animation.setStartValue(start)
+        animation.setEndValue(target)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._floating_orb_animation = animation
+        def finish_transition():
+            self._floating_orb_transitioning = False
+            if self._floating_orb is not None and self._floating_orb.isVisible():
+                self._save_floating_orb_position(self._floating_orb.x(), self._floating_orb.y())
+                self.showMinimized()
+        animation.finished.connect(finish_transition)
+        animation.start()
 
     def _set_v10_notifications(self, enabled):
         try:
@@ -1263,6 +1395,10 @@ class ViceV10Window(ViceWindow):
                 self.apps_status.setText(str(result))
                 self.apps_launch.setEnabled(True)
                 self._finish_request()
+                result_text = str(result or "")
+                if result_text.startswith(("Application launch verified at process level:",
+                                           "Windows accepted the launch request for ")):
+                    self._begin_app_launch_transition()
 
             def failed(message):
                 if self._active_action_cancel is cancel_event:
@@ -1739,7 +1875,16 @@ class ViceV10Window(ViceWindow):
             "No remote account session is active. VICE continues to run as a local desktop application.",
         )
 
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == __import__("PySide6.QtCore", fromlist=["QEvent"]).QEvent.Type.WindowStateChange:
+            if not self.isMinimized() and self._floating_orb is not None:
+                self._floating_orb.hide()
+
     def closeEvent(self, event):
+        if self._floating_orb is not None:
+            self._floating_orb.close()
+            self._floating_orb = None
         if self.wake_listener is not None and self.wake_listener.is_alive:
             try:
                 self.wake_listener.stop()
