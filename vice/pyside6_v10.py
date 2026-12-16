@@ -159,11 +159,33 @@ class ViceV10Window(ViceWindow):
         self._floating_orb = None
         self._floating_orb_animation = None
         self._floating_orb_transitioning = False
+        self._connected_screens = set()
         self.setWindowTitle("VICE — Personal AI")
         self.setMinimumSize(1180, 760)
         self.resize(1600, 980)
         self.setStyleSheet(V10_QSS)
         self.setWindowIcon(_vice_icon())
+        self._bind_display_change_signals()
+
+    def _bind_display_change_signals(self):
+        app = QGuiApplication.instance()
+        if app is None:
+            return
+        app.screenAdded.connect(self._on_display_topology_changed)
+        app.screenRemoved.connect(self._on_display_topology_changed)
+        for screen in app.screens():
+            identity = id(screen)
+            if identity in self._connected_screens:
+                continue
+            self._connected_screens.add(identity)
+            screen.availableGeometryChanged.connect(self._on_display_geometry_changed)
+
+    def _on_display_topology_changed(self, *_args):
+        self._bind_display_change_signals()
+        self._clamp_floating_orb_position()
+
+    def _on_display_geometry_changed(self, *_args):
+        self._clamp_floating_orb_position()
 
     def _build(self):
         super()._build()
