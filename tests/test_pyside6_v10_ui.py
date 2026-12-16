@@ -303,14 +303,18 @@ class ViceV10WorkspaceTests(unittest.TestCase):
             {"id": index + 1, "display_title": f"Saved conversation {index + 1}"}
             for index in range(60)
         ]
+        # Keep the 60-row fixture active through _open_chats_panel(): opening
+        # the panel refreshes history again via the inherited lifecycle method.
+        # Ending the patch before that refresh silently replaced the 60 rows
+        # with setUp's one-row default and made the scrollbar assertion invalid.
         with patch("vice.pyside6_app.database.list_conversations", return_value=conversations):
-            window._refresh_conversations()
-        window.show()
-        window._open_chats_panel()
-        self.qt_app.processEvents()
-        self.assertGreater(window.conversation_list.verticalScrollBar().maximum(), 0)
-        self.assertTrue(window.nav_buttons["Applications"].isVisible())
-        self.assertTrue(window.nav_buttons["Reminders"].isVisible())
+            window.show()
+            window._open_chats_panel()
+            self.qt_app.processEvents()
+            self.assertEqual(window.conversation_list.count(), 60)
+            self.assertGreater(window.conversation_list.verticalScrollBar().maximum(), 0)
+            self.assertTrue(window.nav_buttons["Applications"].isVisible())
+            self.assertTrue(window.nav_buttons["Reminders"].isVisible())
 
 
 if __name__ == "__main__":
