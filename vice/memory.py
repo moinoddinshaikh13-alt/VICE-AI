@@ -111,28 +111,40 @@ def resolve_memory_request(request: str) -> tuple[bool, str]:
     ):
         return False, ""
     match = re.fullmatch(
-        r"(?:hey\s+)?(?:vice[, ]+)?remember\s+(?P<content>.+?)(?:\s+as\s+(?P<category>note|preference|project|goal))?[.!]?",
+        r"(?:hey\s+)?(?:vice[, ]+)?(?:remember|yaad\s+rakh(?:na)?)\s+"
+        r"(?P<content>.+?)(?:\s+as\s+(?P<category>note|preference|project|goal))?[.!]?",
         text, re.I,
     )
     if match:
-        content = match.group("content").strip()
+        content = re.sub(r"^ki\s+", "", match.group("content").strip(), flags=re.I)
         category = (match.group("category") or "note").lower()
         try:
             memory_id = remember(content, category)
         except (ValueError, RuntimeError) as exc:
             return True, f"I couldn't save that memory: {exc}"
         return True, f"Saved as memory #{memory_id} ({category}). I only save memories when you explicitly ask."
-    if re.fullmatch(r"(?:show|list|view) (?:my )?(?:saved )?memories[.!]?", text, re.I):
+    if re.fullmatch(
+        r"(?:show|list|view) (?:my )?(?:saved )?memories[.!]?"
+        r"|(?:meri )?(?:saved )?memories (?:dikhao|dikhाओ)[.!]?"
+        r"|meri yaadein dikhao[.!]?",
+        text, re.I,
+    ):
         items = list_memories()
         if not items:
             return True, "You don't have any saved VICE memories yet."
         lines = [f"#{int(item['id'])} [{item['category']}] {item['content']}" for item in items[:50]]
         return True, "Your saved memories:\n" + "\n".join(lines)
-    match = re.fullmatch(r"(?:what do you remember about|do you remember) (?P<query>.+?)[?]?", text, re.I)
+    match = re.fullmatch(
+        r"(?:what do you remember about|do you remember) (?P<query>.+?)[?]?"
+        r"|(?:tumhe|tumko) (?P<query_hi>.+?) ke baare mein kya yaad hai[?]?"
+        r"|(?P<query_hi2>.+?) ke baare mein kya yaad hai[?]?",
+        text, re.I,
+    )
     if match:
-        items = search_memories(match.group("query"), limit=5)
+        query = (match.group("query") or match.group("query_hi") or match.group("query_hi2") or "").strip()
+        items = search_memories(query, limit=5)
         if not items:
-            return True, f"I couldn't find a saved memory about {match.group('query').strip()}."
+            return True, f"I couldn't find a saved memory about {query}."
         return True, "Relevant saved memories:\n" + "\n".join(
             f"#{int(item['id'])} [{item['category']}] {item['content']}" for item in items
         )
