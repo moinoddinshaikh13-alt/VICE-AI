@@ -822,3 +822,11 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Windows workflow run #963 / 49906830409 was created for exact head 4dc97eac8fedc25e7a97148803be8c19845dd34a; it was still pending at the latest check. No test pass is claimed for this head until the run completes and its logs are inspected.
 - Task 1 code implementation is now in place across the PySide6 v10 path and the legacy Tk rollback path. Task status is Implemented — PC acceptance pending, not Completed: physical PC checks are deferred until after the next two priority-list items. Required real-Windows checks remain: uniquely titled window close, duplicate-title rejection, app unsaved-work prompt preservation, and timeout reporting. Physical checks cannot be inferred from mocks or CI.
 - No database schema change, merge, branch deletion, PR closure, or main modification was performed.
+
+
+### Task 1 CI recheck — 2026-12-17
+
+- Windows workflow run #963 / 49906830409 completed with failure on the full repository suite: 996 tests ran, 9 skipped, and 3 errors were all in the newly added `tests/test_system_controls_close.py` fake buffer. The fixture returned a `SimpleNamespace` without `__len__`, while the native adapter correctly passes the buffer length to `GetWindowTextW`.
+- Fixed the test fixture by introducing a fake Unicode buffer with `__len__`; commit `0b34ab9231bf567063b87e1ad88092a06606eb6e`.
+- Windows workflow run #964 / 49908477140 is running against exact commit `0b34ab9231bf567063b87e1ad88092a06606eb6e`. Latest check: setup stage in progress; no pass is claimed yet.
+- Task 1 remains Implemented — PC acceptance pending; automated validation is pending the result of run #964.
