@@ -39,7 +39,7 @@ For every task:
 |---:|---:|---|---|
 | 1 | 1 | Centralized risk-based approval system | **Implemented — PC acceptance pending** |
 | 2 | 9 | Sidebar layout and recent-chat search | **Automated implementation and CI passed — visual acceptance pending** |
-| 3 | 10 | Floating VICE Orb and app-launch transition | Pending |
+| 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — CI validation pending; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | Pending |
 | 5 | 7 | Gaming Mode redesign and game management | Pending |
 | 6 | 8 | Application launcher visual grid | Pending |
@@ -211,7 +211,7 @@ For every task:
 # Task 10 — Floating VICE Orb and app-launch transition
 
 **Execution position:** 3  
-**Status:** Pending  
+**Status:** Implemented — CI validation pending; physical acceptance pending  
 **Approved design:** **Concept B**, confirmed by the user. The floating orb is **user-movable**.
 
 ## Required experience
@@ -247,16 +247,16 @@ When the user asks VICE to open an application:
 
 ## Checklist
 
-- [ ] Inspect current orb widget, window lifecycle, launcher, app-launch verification and settings persistence.
-- [ ] Implement a single-owner floating orb window/widget using the approved Concept B appearance.
-- [ ] Implement smooth central-to-floating transition and minimize sequencing.
-- [ ] Launch requested app and request maximize/fullscreen where supported.
-- [ ] Implement drag/move and persist last position.
-- [ ] Clamp/recover saved position when monitor topology/resolution changes.
-- [ ] Add enable/disable setting.
-- [ ] Add conditional size slider with live preview and persisted size.
-- [ ] Implement restore-to-main-window interaction.
-- [ ] Implement disabled-mode restore path without persistent orb.
+- [x] Inspect current orb widget, window lifecycle, launcher, app-launch verification and settings persistence.
+- [x] Implement a single-owner floating orb window/widget using the approved Concept B appearance.
+- [x] Implement smooth central-to-floating transition and minimize sequencing.
+- [x] Launch requested app and request maximize/fullscreen where supported.
+- [x] Implement drag/move and persist last position.
+- [x] Clamp/recover saved position when monitor topology/resolution changes.
+- [x] Add enable/disable setting.
+- [x] Add conditional size slider with live preview and persisted size.
+- [x] Implement restore-to-main-window interaction.
+- [x] Implement disabled-mode restore path without persistent orb.
 - [ ] Test repeated launches, repeated minimize/restore, app failures, shutdown/restart and multi-monitor changes.
 - [ ] Verify no duplicate windows/processes and no focus/activation regressions.
 
@@ -288,8 +288,9 @@ When the user asks VICE to open an application:
 - Saved positions are clamped to the available screen geometry and restored on a monitor containing the saved point when possible; otherwise the position falls back to the main window's screen and is clamped. This is a safe recovery strategy for changed display layouts, not yet physical multi-monitor acceptance.
 - Windows spawned GUI launches now request `SW_SHOWMAXIMIZED` through STARTUPINFO. ShellExecute targets such as shortcuts, Explorer, shell folders and settings URIs remain subject to Windows/target-app behaviour; exclusive fullscreen is not claimed.
 - Added regression tests for floating-orb sizing/click/drag, Settings persistence and toggle behaviour, live preview, saved-position clamping, transition sequencing, disabled-mode transient behaviour, and Windows maximized-startup requests.
+- Follow-up display-topology handling subscribes to Qt screen-added, screen-removed and available-geometry changes, and reclamps a visible orb when monitor configuration changes. Commit: `4d8f64b80ae907ce95efe406614e7ba8b31b1d8c`.
 - Implementation commits: `9a91d558f90cecb5e50c9f0c84348e901d8f5b1d` (floating widget), `c987545c204d990147536c113074233f1fa15e3f` (v10 settings and transition), `c02ab2387c450fd1e40dcbac4e0578da5db57c72` (floating-orb tests), `4e771d8c4c8d611d948b33e35d49e928cd13b87f` (CI trigger), `0ec1f1923fada782282b831d1b734d7489c6625e` (chat/voice action integration and multi-monitor position selection), `febb2a1e6121af3c8502923fc5bdab23d37161ee` (maximized startup request), `6a4255d1b5869a169bceec80ad850415717bf072` (maximized startup test), `5992c15d43600343f7eefe1f62532d78cac6d6a0` (CI coverage), `d09a462b1d6cf91b50025d519019a31c7d10fa60` (transient transition when persistence is off), and `917777b8fb8c44b373129029485aa9d432600c74` (disabled-mode test).
-- Windows validation workflow run #980 / 49917710805 is pending for exact head `917777b8fb8c44b373129029485aa9d432600c74`. No test pass is claimed until its logs and full-suite result are inspected.
+- Windows validation workflow run #980 / 49917710805 was cancelled when the follow-up display-topology commit arrived; it is not validation evidence. Run #981 / 49917872849 is pending for exact code head `4d8f64b80ae907ce95efe406614e7ba8b31b1d8c`. No test pass is claimed until its logs and full-suite result are inspected.
 - Remaining acceptance: physical HP Victus review of orb appearance, click/drag, taskbar restore, multi-monitor topology changes, repeated app launch/minimize/restore, and target-app maximization. Also verify that apps launched via ShellExecute behave acceptably on the actual Windows desktop.
 
 ---
