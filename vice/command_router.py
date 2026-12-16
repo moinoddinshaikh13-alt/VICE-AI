@@ -252,15 +252,12 @@ def parse_slash_command(request: str):
         parts = [part.strip() for part in argument.split("|", 3)]
         if len(parts) != 4 or not parts[0].isdigit() or not parts[1].isdigit() or not parts[2] or not parts[3]:
             return {"kind": "invalid", "name": name, "argument": argument}
-        return {
-            "kind": "reply",
-            "reply": "Recurring reminder edits are handled in the Reminders workspace so you can review the next due time and repeat interval before saving. Nothing was changed.",
-            "note": "Recurring reminder edit needs review",
-        }
+        return {"kind": "recurring", "action": "edit", "reminder_id": int(parts[0]),
+                "interval_minutes": int(parts[1]), "next_due_at": parts[2], "text": parts[3]}
     if name == "help":
         lines = ["Commands available in this VICE interface:"]
         lines.extend(f"- {usage} — {description}" for usage, description in _COMMANDS.values())
-        lines.append("Legacy commands not listed here are not migrated to this interface yet.")
+        lines.append("Commands marked 'Workspace route' open the relevant VICE workspace; approval-gated commands require review before changes.")
         return {"kind": "reply", "reply": "\n".join(lines), "note": "Command help"}
     if name == "tile":
         return {"kind": "reply", "reply": "Window tiling is not available in the supplied interface yet.", "note": "Command unavailable"}

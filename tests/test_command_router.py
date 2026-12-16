@@ -10,7 +10,9 @@ class SlashCommandRouterTests(unittest.TestCase):
         result = parse_slash_command("/help")
         self.assertEqual(result["kind"], "reply")
         self.assertIn("/reminders", result["reply"])
-        self.assertIn("Legacy commands not listed here are not migrated", result["reply"])
+        self.assertIn("Workspace route", result["reply"])
+        self.assertNotIn("Legacy commands not listed here are not migrated", result["reply"])
+        self.assertNotIn("/gfg", result["reply"])
 
     def test_slash_commands_rewrite_to_shared_natural_language_router(self):
         cases = {
@@ -98,7 +100,12 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertEqual(create["text"], "study")
         self.assertEqual(parse_slash_command("/pauserepeat 7")["action"], "pause")
         self.assertEqual(parse_slash_command("/resumerepeat 7")["action"], "resume")
-        self.assertEqual(parse_slash_command("/editrepeat 7 | 60 | 2026-12-16T10:00:00+05:30 | study")["kind"], "reply")
+        edited = parse_slash_command("/editrepeat 7 | 60 | 2026-12-16T10:00:00+05:30 | study")
+        self.assertEqual(edited["kind"], "recurring")
+        self.assertEqual(edited["action"], "edit")
+        self.assertEqual(edited["reminder_id"], 7)
+        self.assertEqual(edited["interval_minutes"], 60)
+        self.assertEqual(edited["text"], "study")
         for command in ("/repeatremind x | due | study", "/pauserepeat x", "/resumerepeat", "/summary edit"):
             with self.subTest(command=command):
                 self.assertEqual(parse_slash_command(command)["kind"], "invalid")

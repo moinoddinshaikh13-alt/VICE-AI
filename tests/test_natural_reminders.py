@@ -33,6 +33,15 @@ class NaturalReminderParsingTests(unittest.TestCase):
             {"schedule": "2026-12-13T09:30+05:30", "content": "submit the form"},
         )
 
+    def test_parses_hinglish_reminder_creation_and_management(self):
+        phrase = "Mujhe 20 minutes mein assignment submit karne ki yaad dilao"
+        self.assertTrue(is_reminder_request(phrase))
+        self.assertEqual(parse_natural_reminder(phrase),
+                         {"schedule": "in 20 minutes", "content": "assignment submit karne"})
+        self.assertEqual(parse_reminder_management_request("Meri reminders dikhao"), {"kind": "list"})
+        self.assertEqual(parse_reminder_management_request("Reminder #3 hatao"),
+                         {"kind": "cancel", "recurring": False, "reminder_id": 3})
+
     def test_recognizes_reminder_requests_that_need_clarification(self):
         self.assertTrue(is_reminder_request("Remind me to study"))
         self.assertTrue(is_reminder_request("Hey VICE, remind me tomorrow"))

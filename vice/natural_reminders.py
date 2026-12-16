@@ -22,16 +22,30 @@ _SUFFIX = re.compile(
 )
 
 
+def _normalize_hinglish_reminder(text: str) -> str:
+    """Normalize a small set of unambiguous Hinglish reminder phrases."""
+    value = str(text or "").strip()
+    value = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", value, flags=re.I).strip()
+    if re.fullmatch(r"(?:meri\s+)?reminders?\s+(?:dikhao|batao|list\s+karo)\s*[?.!]*", value, re.I):
+        return "show my reminders"
+    cancel = re.fullmatch(r"reminder\s+#?(\d+)\s+(?:cancel\s+karo|band\s+karo|hatao)\s*[?.!]*", value, re.I)
+    if cancel:
+        return f"cancel reminder {cancel.group(1)}"
+    create = re.fullmatch(r"(?:mujhe\s+)?(\d{1,5})\s+(minutes?|mins?|hours?|hrs?)\s+(?:mein|baad)\s+(.+?)\s+(?:ki\s+)?yaad\s+dilao\s*[?.!]*", value, re.I)
+    if create:
+        unit = "minutes" if create.group(2).lower() in {"minute", "minutes", "min", "mins"} else "hours"
+        return f"remind me in {create.group(1)} {unit} to {create.group(3).strip()}"
+    return value
+
+
 def is_reminder_request(request: str) -> bool:
-    return bool(re.match(
-        r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?remind\s+me\b",
-        str(request or ""), re.I
-    ))
+    value = _normalize_hinglish_reminder(request)
+    return bool(re.match(r"^\s*(?:hey\s+vice[, :]\s*)?(?:please\s+)?remind\s+me\b", value, re.I))
 
 
 def parse_natural_reminder(request: str) -> dict | None:
     """Return {schedule, content} only for an explicit one-time reminder request."""
-    text = str(request or "").strip()
+    text = _normalize_hinglish_reminder(request)
     if not text or len(text) > 700:
         return None
     match = _PREFIX.fullmatch(text) or _SUFFIX.fullmatch(text)
@@ -48,7 +62,7 @@ def parse_natural_reminder(request: str) -> dict | None:
 
 def parse_reminder_management_request(request: str) -> dict | None:
     """Parse explicit reminder-list and cancellation sentences without guessing IDs."""
-    text = str(request or "").strip()
+    text = _normalize_hinglish_reminder(request)
     if not text or len(text) > 200:
         return None
     if re.fullmatch(

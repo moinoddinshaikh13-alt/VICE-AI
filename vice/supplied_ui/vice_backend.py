@@ -794,6 +794,15 @@ class WindowsActionBroker:
                     "Recurring reminder created",
                 )
             reminder_id = int(command["reminder_id"])
+            if action == "edit":
+                changed = update_recurring_reminder(reminder_id, str(command["text"]),
+                    str(command["next_due_at"]), int(command["interval_minutes"]))
+                if changed:
+                    return (f"Recurring reminder #{reminder_id} updated: {command['text']} "
+                            f"every {int(command['interval_minutes'])} minute(s), "
+                            f"next due {command['next_due_at']}.", "Recurring reminder updated")
+                return (f"Recurring reminder #{reminder_id} was not found or is no longer active. Nothing was changed.",
+                        "Recurring reminder not updated")
             if action == "pause":
                 changed = pause_recurring_reminder(reminder_id)
                 label = "paused"
