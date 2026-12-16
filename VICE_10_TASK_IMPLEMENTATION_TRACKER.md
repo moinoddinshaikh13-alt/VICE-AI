@@ -37,7 +37,7 @@ For every task:
 
 | Execution position | Task ID | Name | Status |
 |---:|---:|---|---|
-| 1 | 1 | Centralized risk-based approval system | **In progress** |
+| 1 | 1 | Centralized risk-based approval system | **Implemented — PC acceptance pending** |
 | 2 | 9 | Sidebar layout and recent-chat search | Pending |
 | 3 | 10 | Floating VICE Orb and app-launch transition | Pending |
 | 4 | 3 | Notification system redesign | Pending |
@@ -811,3 +811,14 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - The static audit confirms the PySide6 chat and voice-transcription paths share policy, but the legacy Tk UI is a separate route. The legacy app has its own policy helper; full parity for every legacy natural-language action is not established by the current CI suite.
 - The current native close implementation has policy/executor mock coverage, but the fetched test inventory does not show a direct native Win32 WM_CLOSE integration test. Do not interpret the successful suite as proof of native Win32 behaviour.
 - Task 1 therefore remains **In progress**. Task 9 must not start until the physical Windows acceptance and any required legacy-route parity work are completed.
+
+
+### Task 1 implementation completion update — 2026-12-17
+
+- Added graceful close_window execution to the legacy Tk rollback UI's natural-language task route. It creates the same exact-title PolicyBroker proposal and uses the existing _approve_and_execute helper, including direct-user-intent gating, one-use approval, and the shared execute_approved adapter. This closes the legacy-route parity gap found in the caller audit.
+- Added tests/test_system_controls_close.py with direct adapter-level tests for: a single exact-title WM_CLOSE, duplicate exact-title rejection before any close message, and bounded timeout/unverified reporting when a window remains open (including the unsaved-work case). No force-kill path is introduced.
+- Updated .github/workflows/vice-v10-ui.yml so changes to the new native-close tests trigger the Windows validation workflow.
+- Commits: legacy parity 6d6617795d999b0ded76fca63ff795cf5a281877; adapter tests bac786334aa225c45d903f072bfde3fea0a9006b; CI trigger 4dc97eac8fedc25e7a97148803be8c19845dd34a.
+- Windows workflow run #963 / 49906830409 was created for exact head 4dc97eac8fedc25e7a97148803be8c19845dd34a; it was still pending at the latest check. No test pass is claimed for this head until the run completes and its logs are inspected.
+- Task 1 code implementation is now in place across the PySide6 v10 path and the legacy Tk rollback path. Task status is Implemented — PC acceptance pending, not Completed: physical PC checks are deferred until after the next two priority-list items. Required real-Windows checks remain: uniquely titled window close, duplicate-title rejection, app unsaved-work prompt preservation, and timeout reporting. Physical checks cannot be inferred from mocks or CI.
+- No database schema change, merge, branch deletion, PR closure, or main modification was performed.
