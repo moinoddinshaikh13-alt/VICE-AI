@@ -15,6 +15,20 @@ from vice.config import load_config
 from vice.voice import listen_once, SpeechController
 from vice.wakeword import WakeWordListener
 from vice.voice_manager import VoiceManager
+from vice.voice_lifecycle import VoiceLifecycle
+
+
+# One shared state object reflects the single audio pipeline owned by VICE.
+VOICE_LIFECYCLE = VoiceLifecycle("READY")
+
+
+def get_voice_lifecycle():
+    return VOICE_LIFECYCLE
+
+
+def _lifecycle_transition(target):
+    """Best-effort state publication; never let diagnostics break audio cleanup."""
+    return VOICE_LIFECYCLE.transition(target)
 
 _ANALYZERS = set()
 _ANALYZERS_LOCK = threading.RLock()
@@ -67,11 +81,13 @@ class SpeechCaptureWorker(QThread):
         self._cancel.set()
 
     def run(self):
+        _lifecycle_transition("STARTING")
         try:
             cfg = load_config()
             model_path = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
             if not model_path.is_absolute():
                 model_path = Path(__file__).resolve().parents[2] / model_path
+            _lifecycle_transition("LISTENING")
             text = listen_once(
                 str(model_path),
                 seconds=max(3, min(int(cfg.get("voice_max_capture_seconds", 30)), 60)),
@@ -90,9 +106,11 @@ class SpeechCaptureWorker(QThread):
             if not self._cancel.is_set() and text:
                 self.transcribed.emit(str(text))
         except Exception as exc:
+            _lifecycle_transition("ERROR")
             if not self._cancel.is_set():
                 self.error.emit(str(exc))
         finally:
+            _lifecycle_transition("READY")
             self.finished_listening.emit()
 
 
@@ -111,6 +129,7 @@ class WakeWordWorker(QThread):
             self._listener.stop(wait=False)
 
     def run(self):
+        _lifecycle_transition("STARTING")
         try:
             cfg = load_config()
             root = Path(__file__).resolve().parents[2]
@@ -130,18 +149,21 @@ class WakeWordWorker(QThread):
             )
             self._listener.start(
                 lambda: (self.wake_detected.emit(""), self._stop_event.set()),
-                on_error=lambda message: self.status_error.emit(str(message)),
-                on_ready=lambda: self.status_error.emit("Wake-word listener ready · say VICE"),
+                on_error=lambda message: ( _lifecycle_transition("ERROR"), self.status_error.emit(str(message)) ),
+                on_ready=lambda: (_lifecycle_transition("READY"), self.status_error.emit("Wake-word listener ready · say VICE")),
                 on_reconnecting=lambda message: self.status_error.emit(str(message)),
             )
             while not self._stop_event.wait(0.1):
                 if not self._listener.is_alive:
                     break
         except Exception as exc:
+            _lifecycle_transition("ERROR")
             self.status_error.emit(str(exc))
         finally:
+            _lifecycle_transition("STOPPING")
             if self._listener is not None:
                 self._listener.stop(wait=True, timeout=4)
+            _lifecycle_transition("OFF")
 
 
 class TTSSpeaker(QObject):
@@ -181,6 +203,7 @@ class TTSSpeaker(QObject):
             if target_rate != self._controller.rate:
                 self._controller.update_settings(rate=target_rate)
             self._speaking = True
+            _lifecycle_transition("SPEAKING")
             self.speaking_started.emit()
             self.amplitudeChanged.emit(0.22)
             self._controller._on_finished = self._on_finished
@@ -211,6 +234,7 @@ class TTSSpeaker(QObject):
         with self._lock:
             if self._speaking:
                 self._speaking = False
+                _lifecycle_transition("READY")
                 self.amplitudeChanged.emit(0.0)
                 self.speaking_finished.emit()
 
