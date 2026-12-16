@@ -15,6 +15,12 @@ class VoiceLifecycleTests(unittest.TestCase):
         self.assertTrue(state.transition("READY"))
         self.assertEqual(state.state, "READY")
 
+    def test_speech_output_can_start_when_wake_listener_is_off(self):
+        state = VoiceLifecycle("OFF")
+        self.assertTrue(state.transition("SPEAKING"))
+        self.assertTrue(state.transition("READY"))
+        self.assertEqual(state.state, "READY")
+
     def test_starting_capture_can_become_listening_after_stream_ready(self):
         state = VoiceLifecycle("STARTING")
         self.assertTrue(state.transition("LISTENING"))
