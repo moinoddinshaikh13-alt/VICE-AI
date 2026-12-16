@@ -133,7 +133,8 @@ For every task:
 - [x] Centralized low/high action-risk tiers with fail-safe handling for unknown operations
 - [ ] Complete route audit for close/minimize/restore and all action entry points
 - [ ] Implementation complete
-- [x] Focused policy tests added; execution is pending the Windows validation run.
+- [x] Focused policy tests added.
+- [ ] Focused policy tests passed on the latest commit.
 - [ ] Regression tests passed
 - [ ] Windows physical acceptance passed
 - [x] Commit SHAs recorded in the change log
@@ -742,7 +743,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 | Date (UTC) | Task | Change | Evidence / commit |
 |---|---|---|---|
 | 2026-12-17 | Tracker | Created this detailed source-of-truth tracker on `feature/vice-v10-ui-rebuild`. All ten task scopes and the exact user-approved order recorded. | `e318620c79b3b454b54ddf0b09a175f070ab86fe` |
-| 2026-12-17 | Task 1 | Removed unconditional duplicate app-launch confirmation from both PySide6 Applications launch entry points while retaining PolicyBroker authorization and verified execution. Added explicit reversible window-action intent matching, centralized low/high risk tiers, a fail-safe unknown-action default, and regression coverage including the v10 app-tile launch path. | Commits `147cc6d677309a08de6a1e88ac4a44066336d864`, `9e5a9649a3ca913ca19cddffa34ea80f7c43d7bd`, `1b8e5173d9fecc01b8c5c16a8484bfb60a25a708`, `8c31cc27570273bcc7d11b23783766f42c5f0731`, `fd24f95d50da2c24eda2530647789986f821be49`, `41144d7f49f3fbd17ec633c7b087a193807d19a5`, `ced257708fb8795029b8cd6234415fd84fe1563a`, `b9f01a85a7d0955aa6395f1fb1b3d5c4e3eae0a1`, `2bde6b5911e1ce323c36adfc542405a27cd5e615`, `88050993419741a61d487f748133b18299dc457f`. Focused UI contract passed on Windows run #941 at commit `147cc6d...`; full repository suite is still in progress. Run #946 is queued for the updated v10 app-tile test and policy implementation. |
+| 2026-12-17 | Task 1 | Removed unconditional duplicate app-launch confirmation from both PySide6 Applications launch entry points while retaining PolicyBroker authorization and verified execution. Added explicit reversible window-action intent matching, centralized low/high risk tiers, a fail-safe unknown-action default, and regression coverage including the v10 app-tile launch path. | Commits `147cc6d677309a08de6a1e88ac4a44066336d864`, `9e5a9649a3ca913ca19cddffa34ea80f7c43d7bd`, `1b8e5173d9fecc01b8c5c16a8484bfb60a25a708`, `8c31cc27570273bcc7d11b23783766f42c5f0731`, `fd24f95d50da2c24eda2530647789986f821be49`, `41144d7f49f3fbd17ec633c7b087a193807d19a5`, `ced257708fb8795029b8cd6234415fd84fe1563a`, `b9f01a85a7d0955aa6395f1fb1b3d5c4e3eae0a1`, `2bde6b5911e1ce323c36adfc542405a27cd5e615`, `88050993419741a61d487f748133b18299dc457f`. Windows run #941 passed the pre-change focused UI contract and full repository regression suite, but it predates the later Task 1 changes and is not proof for the current code. Windows run #948 failed before executing tests because the newly added test had an invalid Python line continuation in its multi-context-manager statement. Corrected that syntax in commit `195d9f17f3121affd0d3f1397562fb31680839e3`. A fresh CI run for that latest commit has not yet appeared; latest commit remains unverified. |
 
 ## Handover instructions for future sessions
 
