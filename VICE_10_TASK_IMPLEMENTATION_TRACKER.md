@@ -43,6 +43,16 @@ Initial target/source file comparison found different blob contents and sizes fo
 
 **No implementation code from the source branch has been merged or copied yet.** The next step is a call-path and behavior diff for Task 1, followed by target-UI-specific implementation for Tasks 9 and 10. Re-run focused and full CI on the active branch after each coherent integration batch. Keep `main` untouched and keep GFG removed.
 
+### Active-branch Task 1 work started — 2026-12-17
+
+- Selected working branch: `vice-v1-latest-ui-upload`. This is the single active implementation branch for all ten tasks; do not split implementation across branches.
+- Task 1 remains first in the fixed order. The active branch's existing larger policy, executor and Windows-control modules are authoritative and must be extended in place.
+- Added `window_action` to the direct-action set, but the bypass still requires `is_explicitly_requested` to match a supported window verb and target against the current user request. The PolicyBroker proposal, exact HWND/PID/title binding, one-use fingerprint approval, Emergency Stop and native WM_CLOSE behavior remain mandatory.
+- Added regression cases: explicitly requested exact-target close/minimize/maximize/restore/focus may skip only the redundant second dialog; explanatory, negative, mismatched-target and cross-clause requests still require confirmation.
+- Commits: policy change `e7a7f33913069e52e596a9b788973c93de86c83c`; regression test `2072a39817bec251f63c688923b2b0aa00214b44`.
+- Windows CI runs #984 / 49930625564 and #985 / 49930631305 were created for these commits. At this update #984 was installing dependencies and #985 was pending. No test pass is claimed yet.
+- Remaining Task 1 work: audit all active-branch UI/chat/voice/automation call sites; verify workflow-scoped routine authorization and high-risk pause boundaries; ensure unsaved-work close prompts remain safe; add route-level regression tests; run focused and full regression CI. Keep Task 1 In progress until evidence and physical Windows acceptance are recorded.
+
 ## Global definition of done
 
 For every task:
@@ -61,7 +71,7 @@ For every task:
 
 | Execution position | Task ID | Name | Status |
 |---:|---:|---|---|
-| 1 | 1 | Centralized risk-based approval system | **Implemented — PC acceptance pending** |
+| 1 | 1 | Centralized risk-based approval system | **In progress — target-branch integration and CI pending** |
 | 2 | 9 | Sidebar layout and recent-chat search | **Automated implementation and CI passed — visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — CI validation pending; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | Pending |
