@@ -94,8 +94,8 @@ For every task:
 
 ## Investigation / implementation checklist
 
-- [ ] Map all action sources: UI buttons, chat planner, voice commands, direct commands, workflow executor, browser automation, app launcher, window manager, background tasks.
-- [ ] Identify every approval dialog / confirmation decision and determine which code path bypasses or duplicates it.
+- [x] Map the active PySide6 v10 UI, inherited `ViceWindow` task flow, chat planner, push-to-talk transcription path, PolicyBroker, approved executor, app launcher, and legacy Tkinter entry points. See the 2026-12-17 caller-audit record below.
+- [x] Identify approval decisions in the inspected paths: v10 and legacy app-launch tiles retain PolicyBroker but omit the redundant second dialog; chat actions use the shared planner/confirmation/execution path; voice transcription is submitted through the same chat composer path.
 - [ ] Audit existing `vice/permission_policy.py`, `vice/policy.py`, PolicyBroker and every caller before changing them.
 - [ ] Define a centralized risk classification model with explicit policy rationale and safe default for unknown/high-impact actions.
 - [ ] Add provenance/context to action requests so direct user intent is distinguished from model-generated suggestions, webpage content, or inferred plans.
@@ -131,11 +131,11 @@ For every task:
 - [x] Root cause confirmed for redundant app-launch prompt
 - [x] Initial implementation for app-launch prompt and explicit reversible window-intent policy
 - [x] Centralized low/high action-risk tiers with fail-safe handling for unknown operations
-- [ ] Complete route audit for close/minimize/restore and all action entry points
+- [x] Static caller audit completed for the current PySide6 v10/legacy UI, chat, voice-transcription, PolicyBroker and executor routes; remaining coverage limitations are explicitly recorded below.
 - [ ] Implementation complete
 - [x] Focused policy tests added.
-- [ ] Focused policy tests passed on the latest commit.
-- [ ] Regression tests passed
+- [x] Focused policy tests passed in CI on code commit `60ea1bd8cb4f20848becf5d4e5aece049ae76af2`.
+- [x] Full repository regression suite passed in Run #961 (993 tests executed, 9 skipped, no failures).
 - [ ] Windows physical acceptance passed
 - [x] Commit SHAs recorded in the change log
 
@@ -778,4 +778,36 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Added regression assertions for the two risk tiers and for the direct-intent/no-intent distinction.
 - Commits: `cd411dc1b5b453debfc38c6ef0d3a3e783c84c55` (policy), `c4a2f85e51d2bf3e5c488276152d2162670f4513` (tests).
 - Validation: no new GitHub Actions run is currently associated with the latest commit. No test pass is claimed.
-- Important remaining gap: the actual user-facing planner currently has no supported operation for closing an arbitrary application window. The internal `close_applications` command only closes VICE's Applications panel, not a Windows application. A graceful, exact-window close route (WM_CLOSE, preserving app-level unsaved-work prompts), plus its policy and tests, remains to be implemented before Task 1 can be marked complete. The planner/UI routes also need a complete caller audit and fresh Windows regression validation.
+- Superseded finding: the `close_window` operation is now present in `vice/task_planner.py`, `vice/policy.py`, `vice/agent.py`, and the shared `ViceWindow` task executor in `vice/pyside6_app.py`; the earlier statement that no user-facing close operation existed is stale. The v10 shell subclasses `ViceWindow` and inherits this shared path. `main.py` legacy UI has its own PolicyBroker-based `_approve_and_execute` path and `/windowaction` command, but the inspected legacy planner does not expose the new `close_window` natural-language operation.
+
+
+### Task 1 caller audit and validation update — 2026-12-17
+
+**Live branch:** `feature/vice-v10-ui-rebuild`  
+**PR:** #24, open/draft, base `feature/pyside6-desktop-ui`.  
+**Code under validation:** `60ea1bd8cb4f20848becf5d4e5aece049ae76af2`.
+
+#### Caller audit findings
+
+- **V10 shell:** `ViceV10Window` subclasses `ViceWindow` from `vice/pyside6_app.py`; it imports/reuses `_ApprovedActionTask` and inherits the task request, proposal, approval and execution pipeline. V10's application tile launch path separately creates a PolicyBroker proposal, skips only the duplicate confirmation for the explicit tile+Launch click, then consumes the one-use proposal.
+- **Chat:** natural-language action requests enter `ViceWindow`'s action-request classifier and `_TaskInterpretationTask`; validated plans are processed by `_on_task_interpreted` and `_execute_next_task_step`. Each step is proposed by `_prepare_task_proposal`, direct intent is checked against the original request, confirmation is decided centrally by `requires_confirmation`, and every proposal is consumed through `PolicyBroker.approve(action_id, fingerprint)` before `_ApprovedActionTask` calls `execute_approved`.
+- **Voice in the PySide6 UI:** push-to-talk transcription is placed into the shared composer; the user presses Send, so the recognized request enters the same chat action pipeline. This is not a separate voice-side executor. V10 overrides the listening/composer methods but delegates to the parent implementation.
+- **Legacy Tk UI:** `main.py` has a separate PolicyBroker instance and shared `_approve_and_execute` helper. The legacy voice command entry delegates to `_send`; its direct window-control command uses `propose_window_action` and the shared approval helper. Legacy natural-language actions therefore remain a separate route from the PySide6 planner and need continued parity testing if the legacy UI remains a supported launch mode.
+- **Close-window operation:** the current PySide6 planner allows `close_window` only with an exact title; PolicyBroker binds `("wm_close", exact_title)`; `execute_approved` rejects altered parameters; `system_controls.close_window` enumerates visible top-level windows and rejects zero or multiple exact-title matches, posts `WM_CLOSE`, then waits a bounded period for the HWND to disappear. It never force-terminates a process. If the window remains, the action reports that it is unverified and may be waiting for the application's unsaved-work prompt.
+- **Automation/background workflows:** the inspected `vice/automation.py` is reminder/scheduling support and does not expose an alternate close-window execution route. The current close-window planner operation is a user-request task, not a background scheduler capability. Browser actions continue through their separate PolicyBroker proposals and `execute_approved` path.
+
+#### CI evidence
+
+- GitHub Actions run **#961 / 49903124163**, event `push`, exact code head `60ea1bd8cb4f20848becf5d4e5aece049ae76af2`: **success**.
+- Steps passed: dependency installation, V10 UI/launcher compilation, V10 and existing PySide6 UI contracts, full repository regression suite, source ZIP packaging and artifact upload.
+- Full regression output ended `OK (skipped=9)`; no test failures. The 9 skips are environment-dependent tests (including optional SQLCipher/font checks); this run does not prove those skipped integrations.
+- Artifact: `VICE-AI-v10-UI.zip`, artifact ID `17048810571`, attached to run #961.
+- The subsequent tracker-only commit does not alter code; run #961 validates the code commit above.
+
+#### Remaining acceptance gates / limitations
+
+- **Physical Windows acceptance is not performed by GitHub CI.** The current environment cannot interact with the user's live Windows desktop, so the real Notepad/Explorer/other-app close path has not been exercised on the HP Victus.
+- Required manual Windows checks remain: close one uniquely titled visible window; reject two simultaneously visible windows with the same exact title without sending WM_CLOSE; preserve an application's unsaved-work prompt; and report timeout/unverified if the original HWND remains open. Do not mark Task 1 complete until these checks are run on Windows.
+- The static audit confirms the PySide6 chat and voice-transcription paths share policy, but the legacy Tk UI is a separate route. The legacy app has its own policy helper; full parity for every legacy natural-language action is not established by the current CI suite.
+- The current native close implementation has policy/executor mock coverage, but the fetched test inventory does not show a direct native Win32 WM_CLOSE integration test. Do not interpret the successful suite as proof of native Win32 behaviour.
+- Task 1 therefore remains **In progress**. Task 9 must not start until the physical Windows acceptance and any required legacy-route parity work are completed.
