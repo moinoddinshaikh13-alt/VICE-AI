@@ -96,3 +96,21 @@ class MemoryNaturalLanguageTests(MemoryEditTests):
                 handled, _ = resolve_memory_request(request)
                 self.assertFalse(handled)
         self.assertEqual(list_memories(), [])
+
+
+    def test_hinglish_explicit_memory_save_and_recall(self):
+        handled, reply = resolve_memory_request("VICE yaad rakhna ki mera project Python use karta hai")
+        self.assertTrue(handled)
+        self.assertIn("Saved as memory #", reply)
+        handled, reply = resolve_memory_request("tumhe mera project ke baare mein kya yaad hai?")
+        self.assertTrue(handled)
+        self.assertIn("Python use karta hai", reply)
+
+    def test_hinglish_memory_list_and_non_command_are_safe(self):
+        remember("VICE project uses Python", "project")
+        handled, reply = resolve_memory_request("meri yaadein dikhao")
+        self.assertTrue(handled)
+        self.assertIn("VICE project uses Python", reply)
+        handled, _ = resolve_memory_request("yaad hai jab humne Python padha tha?")
+        self.assertFalse(handled)
+        self.assertEqual(len(list_memories()), 1)
