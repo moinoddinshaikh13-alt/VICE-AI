@@ -1396,7 +1396,10 @@ class WindowsActionBroker:
                     self._save_action_state(conversation_id, {"pending_question": None})
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
                 interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
-                    resolved_request, context=history, pending_actions=pending_actions
+                    resolved_request,
+                    context=history,
+                    pending_actions=pending_actions,
+                    last_plan=action_state.get("last_plan"),
                 )
             except Exception as exc:
                 return (
