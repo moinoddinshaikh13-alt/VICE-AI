@@ -114,6 +114,18 @@ class LocalIntentTests(unittest.TestCase):
         with patch("vice.local_intents.process_report", return_value="PROCESSES"):
             self.assertEqual(resolve_local_query("What is using the most memory?"), "PROCESSES")
 
+    def test_status_questions_with_what_is_or_what_are_are_not_blocked_as_educational(self):
+        cases = (
+            ("What is my GPU usage?", "vice.local_intents.gpu_report", "GPU"),
+            ("What is my storage status?", "vice.local_intents.storage_report", "STORAGE"),
+            ("What is my network status?", "vice.local_intents.network_report", "NETWORK"),
+            ("What are the running processes?", "vice.local_intents.process_report", "PROCESSES"),
+        )
+        for question, target, expected in cases:
+            with self.subTest(question=question):
+                with patch(target, return_value=expected):
+                    self.assertEqual(resolve_local_query(question), expected)
+
     def test_routes_installed_apps_request(self):
         with patch("vice.local_intents.discover_applications", return_value={"notepad": ["notepad.exe"], "calculator": ["calc.exe"]}):
             result = resolve_local_query("List installed apps")
