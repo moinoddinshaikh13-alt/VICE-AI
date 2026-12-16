@@ -128,6 +128,28 @@ class WakeWordWorker(QThread):
         if self._listener is not None:
             self._listener.stop(wait=False)
 
+    @property
+    def listener_status(self):
+        """Return a safe snapshot of the actual wake-word capture service."""
+        listener = self._listener
+        if listener is None:
+            return {
+                "state": "STARTING" if self.isRunning() else "STOPPED",
+                "listening": False,
+                "worker_alive": self.isRunning(),
+                "last_error": None,
+            }
+        try:
+            status = listener.status
+            return dict(status) if isinstance(status, dict) else {}
+        except Exception as exc:
+            return {
+                "state": "UNKNOWN",
+                "listening": False,
+                "worker_alive": self.isRunning(),
+                "last_error": f"{type(exc).__name__}: {exc}",
+            }
+
     def run(self):
         _lifecycle_transition("STARTING")
         try:
