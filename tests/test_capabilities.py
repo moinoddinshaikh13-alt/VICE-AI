@@ -131,5 +131,34 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 self.assertIsNone(resolve_capability_query(request, "facts"))
 
 
+    def test_capability_question_phrasing_covers_common_english_and_hinglish_variants(self):
+        context = build_runtime_capability_context({})
+        for question in (
+            "Can you manage my folders?",
+            "Can you read my documents?",
+            "Can you search the web?",
+            "Can you open websites?",
+            "Can you adjust brightness?",
+            "Could you launch Windows applications?",
+            "Kya tum mere apps open kar sakte ho?",
+            "Kya aap meri files manage kar sakte ho?",
+        ):
+            with self.subTest(question=question):
+                answer = resolve_capability_query(question, context)
+                self.assertIsNotNone(answer)
+                self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+
+    def test_general_questions_are_not_misclassified_as_capability_questions(self):
+        for question in (
+            "Can you tell me a story?",
+            "Could you explain recursion?",
+            "Can you help me with my homework?",
+            "Can you recommend a good movie?",
+            "Can you solve this equation?",
+        ):
+            with self.subTest(question=question):
+                self.assertIsNone(resolve_capability_query(question, "facts"))
+
+
 if __name__ == "__main__":
     unittest.main()
