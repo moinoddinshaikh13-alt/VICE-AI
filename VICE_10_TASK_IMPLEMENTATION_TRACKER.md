@@ -28,6 +28,21 @@
 - Existing draft PRs and branches may contain overlapping or incomplete work. Inspect current live branch contents and commit history before making decisions.
 - This tracker is now maintained on `vice-v1-latest-ui-upload`; `main` remains untouched.
 
+
+## Active-branch compatibility audit — 2026-12-17
+
+Target branch: `vice-v1-latest-ui-upload`. The task implementation source branch is `feature/vice-v10-ui-rebuild`. GitHub compare reports the branches diverged (78 commits ahead on the source branch and 1,016 commits behind relative to the selected comparison base); do not merge or cherry-pick the branch wholesale.
+
+| Task | Source-branch evidence | Active-branch disposition |
+|---|---|---|
+| 1 — Risk-based approvals | Run #964 passed 996 tests, 9 skipped. Implementation includes PolicyBroker risk tiers and graceful exact-title WM_CLOSE path. | Target already has distinct, larger versions of `permission_policy.py`, `policy.py`, `system_controls.py`, `task_planner.py` and `agent.py`. Audit and selectively port missing behavior; do not replace these modules. Physical acceptance remains pending. |
+| 9 — Sidebar/search | Run #974 passed 1,000 tests, 9 skipped; tests and implementation target `ViceV10Window` and inherited `ViceWindow`. | Not directly portable as UI code. Reimplement required sidebar/search behavior in `vice/supplied_ui/main_window.py` only after checking whether equivalent functionality already exists. Keep the target branch's existing conversation persistence and lifecycle. Visual acceptance remains pending. |
+| 10 — Floating orb | Run #983 passed 1,007 tests, 9 skipped; code targets `vice/pyside6_v10.py` and `vice/floating_orb.py`. | Not directly portable as window code. Assess a single overlay adapted to the supplied `ViceMainWindow` and its existing orb/audio ownership. Do not add a second main window, alternate launcher, parallel audio engine, or duplicate orb ownership. Physical acceptance remains pending. |
+
+Initial target/source file comparison found different blob contents and sizes for the shared backend modules. The target branch contains the standalone UI files `vice/supplied_ui/main_window.py`, `vice/supplied_ui/vice_backend.py`, `vice/supplied_ui/main.py`, and `launch_vice.py`; the source branch does not contain the supplied UI directory. This confirms that the source branch's v10 UI changes cannot be copied wholesale.
+
+**No implementation code from the source branch has been merged or copied yet.** The next step is a call-path and behavior diff for Task 1, followed by target-UI-specific implementation for Tasks 9 and 10. Re-run focused and full CI on the active branch after each coherent integration batch. Keep `main` untouched and keep GFG removed.
+
 ## Global definition of done
 
 For every task:
