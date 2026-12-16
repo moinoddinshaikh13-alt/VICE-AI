@@ -125,7 +125,7 @@ def resolve_memory_request(request: str) -> tuple[bool, str]:
         return True, f"Saved as memory #{memory_id} ({category}). I only save memories when you explicitly ask."
     if re.fullmatch(
         r"(?:show|list|view) (?:my )?(?:saved )?memories[.!]?"
-        r"|(?:meri )?(?:saved )?memories (?:dikhao|dikhाओ)[.!]?"
+        r"|(?:meri )?(?:saved )?memories dikhao[.!]?"
         r"|meri yaadein dikhao[.!]?",
         text, re.I,
     ):
