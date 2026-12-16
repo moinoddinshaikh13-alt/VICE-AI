@@ -6,6 +6,8 @@ on:
       - feature/vice-v10-ui-rebuild
     paths:
       - "vice/pyside6_v10.py"
+      - "vice/floating_orb.py"
+      - "tests/test_v10_floating_orb.py"
       - "vice/v10_theme_studio.py"
       - "tests/test_v10_theme_studio.py"
       - "vice/neural_orb_widget.py"
@@ -70,12 +72,12 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
           python -m pip install -r desktop-requirements.txt
       - name: Compile v10 UI and launcher
-        run: python -m py_compile scripts/ensure_desktop_environment.py vice/pyside6_v10.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
+        run: python -m py_compile scripts/ensure_desktop_environment.py vice/pyside6_v10.py vice/floating_orb.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
       - name: Run v10 and existing PySide6 UI contracts
         env:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
-        run: python -X faulthandler -m unittest tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
+        run: python -X faulthandler -m unittest tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_v10_floating_orb tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
       - name: Run full repository regression suite
         env:
           QT_QPA_PLATFORM: offscreen
