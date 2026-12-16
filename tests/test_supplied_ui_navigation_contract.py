@@ -209,5 +209,22 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("QApplication.clipboard().setText(report)", self.source)
         self.assertIn("No report was uploaded.", self.source)
 
+    def test_production_launcher_uses_the_standalone_supplied_window(self):
+        launcher = (ROOT / "launch_vice.py").read_text(encoding="utf-8")
+        bootstrap = (ROOT / "vice" / "supplied_ui" / "main.py").read_text(encoding="utf-8")
+        self.assertIn("from vice.supplied_ui.main import main", launcher)
+        self.assertIn("from .main_window import ViceMainWindow", bootstrap)
+        self.assertIn("window = ViceMainWindow()", bootstrap)
+        self.assertNotIn("from main import", launcher)
+        self.assertNotIn("ViceMainWindow(", launcher)
+
+    def test_feature_inventory_references_the_real_production_ui_source(self):
+        inventory = (ROOT / "docs" / "NEW_UI_REPLACEMENT_FEATURE_INVENTORY.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("launch_vice.py", inventory)
+        self.assertIn("vice/supplied_ui/main_window.py", inventory)
+        self.assertNotIn("vice_ai_desktop/main_window.py", inventory)
+
 if __name__ == "__main__":
     unittest.main()

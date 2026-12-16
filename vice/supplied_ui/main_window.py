@@ -3598,6 +3598,16 @@ class ViceMainWindow(QMainWindow):
             return
         self._confirm_task_plan(plan, chat_obj, surface)
 
+    def _ask_for_action_approval(self, title: str, message: str):
+        """Use one fail-closed confirmation dialog for direct and planned actions."""
+        return QMessageBox.question(
+            self,
+            str(title),
+            str(message),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
     def _confirm_task_plan(self, plan: List[Dict], chat_obj: Dict, surface: str):
         action_ids = [str(item.get("action_id", "")) for item in plan]
         if any(not item for item in action_ids):
@@ -3621,13 +3631,10 @@ class ViceMainWindow(QMainWindow):
                 remaining = item.get("expires_in_seconds")
                 expiry = f" (expires in about {int(remaining)}s)" if remaining else ""
                 previews.append(f"{index}. {preview}{expiry}")
-            answer = QMessageBox.question(
-                self,
+            answer = self._ask_for_action_approval(
                 "Approve task plan",
                 "Review the complete low-impact task plan below. Nothing will execute "
-                "unless you approve the entire plan:\n\n" + "\n".join(previews),
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
+                "unless you approve the entire plan:\n\n" + "\n".join(previews)
             )
             if answer != QMessageBox.StandardButton.Yes:
                 self.broker.reject_task_plan(action_ids)
@@ -3646,15 +3653,12 @@ class ViceMainWindow(QMainWindow):
                 preview = str(item.get("preview") or item.get("target") or item.get("operation") or "Requested action")
                 remaining = item.get("expires_in_seconds")
                 expiry = f"\n\nThis proposal expires in about {int(remaining)} seconds." if remaining else ""
-                answer = QMessageBox.question(
-                    self,
-                    f"Approve task step {index + 1} of {len(plan)}",
-                    f"{preview}\n\nApprove this exact one-use action as part of the plan? "
-                    "Nothing will execute until every step has been approved."
-                    + expiry,
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
+                answer = self._ask_for_action_approval(
+                f"Approve task step {index + 1} of {len(plan)}",
+                f"{preview}\n\nApprove this exact one-use action as part of the plan? "
+                "Nothing will execute until every step has been approved."
+                + expiry
+            )
                 if answer != QMessageBox.StandardButton.Yes:
                     self.broker.reject_task_plan(action_ids)
                     self._record_request_action_result(
@@ -3714,13 +3718,10 @@ class ViceMainWindow(QMainWindow):
                     break
         from vice.permission_policy import requires_confirmation_for_request
         if requires_confirmation_for_request(latest_user_request, "open_app", target):
-            answer = QMessageBox.question(
-                self,
+            answer = self._ask_for_action_approval(
                 "Approve application launch",
                 f"VICE matched '{target}' to an installed application.\n\n"
-                "Allow this one-use launch request?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
+                "Allow this one-use launch request?"
             )
             if answer != QMessageBox.StandardButton.Yes:
                 self._record_request_action_result(

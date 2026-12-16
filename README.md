@@ -3,10 +3,10 @@
 ## Latest verified desktop build — 16 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`
-- Validated source commit: `001fab59c5fdddb31e1da8e7448a8d809b8ae8a0`.
-- CI: [VICE v10 UI validation #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445) — successful on the exact commit above.
-- Evidence: Windows Python 3.12 / PySide6 compile and import smoke, navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload passed.
-- Package: see the artifact attached to [CI #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445); this documentation checkpoint does not claim physical-device acceptance.
+- Validated branch tip: `f4ae59ee4f7d17ce7d21c27bbad4e757c0a02edf`.
+- CI: [VICE v10 UI validation #924](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49771741298) — successful on the exact branch tip above.
+- Evidence: Windows Python 3.12 / PySide6 compile and import smoke, navigation/backend contracts, 1,167 full repository regression tests (8 skipped), release ZIP packaging and artifact upload passed.
+- Package: [VICE-AI-v10-UI artifact from CI #924](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49771741298/artifacts/16984154086), 962,454 bytes, SHA-256 `54a6ff6dbed6d1e5d7a393d4d88be25dc54ac0a66a0437927bc05a62c328a001`. This does not claim physical-device acceptance.
 - `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
 - CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 
@@ -66,7 +66,7 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Approved copy and move operations inside configured roots; destination must exist and overwrite is refused.
 - Emergency stop blocks new actions until manually resumed.
 - Short-lived (60-second), single-use approvals bound to exact action parameters.
-- Conservative `/plan` command for sequential allowlisted application launches; every step requires separate approval.
+- Conservative `/plan` command for allowlisted sequential actions; low-risk read-only plans use one review of the complete plan, while mutations, desktop input, external actions and unknown operations require per-step approval. Nothing executes until the required approval(s) are given.
 - Audit events for proposed, approved, rejected, completed and failed actions.
 - Unit tests for policy/approval primitives.
 

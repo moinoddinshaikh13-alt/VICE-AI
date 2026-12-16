@@ -4,7 +4,7 @@ Status: source-checked implementation inventory for the approved v10 replacement
 
 ## Non-negotiable replacement boundary
 
-- The uploaded `vice_ai_desktop/main_window.py` is the visual and interaction source of truth.
+- The production visual and interaction source of truth is `vice/supplied_ui/main_window.py`, launched through `launch_vice.py` and `vice/supplied_ui/main.py`.
 - The supplied `ViceMainWindow` is to become the actual application window. Do not subclass, embed, instantiate behind, or visually extend the existing VICE window.
 - Preserve all supplied pages, controls, theme options, interactions, and extra features, including features scheduled for later backend wiring.
 - Reuse VICE's existing services, persistence, policy checks, audio ownership, and task execution. Do not substitute the ZIP's demo backend, JSON chat store, microphone stream, or TTS engine.
@@ -31,7 +31,7 @@ Status: source-checked implementation inventory for the approved v10 replacement
 | Study timer | Start/stop and elapsed timer | Preserve local timer behavior; persist only if the existing product behavior requires it |
 | Orb | Idle/listening/thinking/speaking shader states and audio animation | Supplied orb widget driven by existing VICE audio and speech signals; never open a second capture stream |
 
-## Supplied UI module integration status — source checked 15 December 2026
+## Supplied UI module integration status — source checked 16 December 2026
 
 The supplied workspace is now the launched PySide6 application window. `launch_vice.py` enters `vice.supplied_ui.main`, which constructs `ViceMainWindow`; the supplied UI is not embedded in a legacy Tk window.
 

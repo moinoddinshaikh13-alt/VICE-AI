@@ -172,5 +172,57 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("cancel_event=task_cancel_event", source)
 
 
+    def test_direct_app_launch_is_blocked_without_explicit_ui_approval(self):
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "Notepad": ["notepad.exe"],
+        }), patch("vice.supplied_ui.vice_backend.execute_approved") as execute:
+            ok, message = self.broker.launch_app("notepad", approved=False)
+
+        self.assertFalse(ok)
+        self.assertIn("confirmation", message.lower())
+        execute.assert_not_called()
+        self.assertEqual(self.broker._policy.pending_actions(), [])
+
+    def test_approved_direct_app_launch_consumes_policy_proposal_and_records_verified_result(self):
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "Notepad": ["notepad.exe"],
+        }), patch(
+            "vice.supplied_ui.vice_backend.execute_approved",
+            return_value="Notepad launch verified",
+        ) as execute, patch.object(
+            self.broker, "_persist_verified_action_result"
+        ) as persist:
+            ok, message = self.broker.launch_app(
+                "notepad", approved=True, conversation_id="test-chat"
+            )
+
+        self.assertTrue(ok)
+        self.assertEqual(message, "Notepad launch verified")
+        execute.assert_called_once()
+        persist.assert_called_once()
+        self.assertEqual(self.broker._policy.pending_actions(), [])
+
+    def test_direct_and_planned_approvals_share_one_fail_closed_dialog_helper(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "main_window.py"
+        ).read_text(encoding="utf-8")
+        helper = source.split("    def _ask_for_action_approval(", 1)[1].split(
+            "    def _confirm_task_plan(", 1
+        )[0]
+        plan = source.split("    def _confirm_task_plan(", 1)[1].split(
+            "    def _confirm_app_launch(", 1
+        )[0]
+        launch = source.split("    def _confirm_app_launch(", 1)[1].split(
+            "    def _record_request_action_result(", 1
+        )[0]
+        self.assertIn("QMessageBox.StandardButton.No", helper)
+        self.assertIn("QMessageBox.StandardButton.Yes", helper)
+        self.assertIn("self._ask_for_action_approval(", plan)
+        self.assertIn("self._ask_for_action_approval(", launch)
+        self.assertNotIn("QMessageBox.question(", plan)
+        self.assertNotIn("QMessageBox.question(", launch)
+
+
 if __name__ == "__main__":
     unittest.main()
