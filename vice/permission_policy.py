@@ -12,11 +12,13 @@ import re
 LOW_RISK_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file",
     "browser_open_url", "browser_read_page", "window_action",
+    # Reversible local controls; direct target-bound intent is still required.
+    "system_volume", "system_brightness",
 })
 
 HIGH_RISK_ACTIONS = frozenset({
     "copy_file", "move_file", "rename_file", "recycle_file", "create_folder",
-    "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
+    "desktop_type_text", "desktop_hotkey",
     "browser_navigate", "browser_click", "browser_type",
     "browser_search", "browser_history", "browser_allow_domain",
     "browser_session_persistence", "browser_close",
