@@ -179,10 +179,12 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         proposal = SimpleNamespace(
             operation="open_application", action_id="proposal-1", fingerprint="fingerprint-1"
         )
-        with patch.object(window.policy, "propose_open", return_value=proposal) as propose, \\
-             patch.object(window.policy, "approve", return_value=proposal) as approve, \\
-             patch.object(window.policy, "reject") as reject, \\
-             patch("vice.pyside6_v10.QMessageBox.question") as confirm:
+        with (
+            patch.object(window.policy, "propose_open", return_value=proposal) as propose,
+            patch.object(window.policy, "approve", return_value=proposal) as approve,
+            patch.object(window.policy, "reject") as reject,
+            patch("vice.pyside6_v10.QMessageBox.question") as confirm,
+        ):
             window._launch_v10_app()
         propose.assert_called_once_with("Notepad", ["notepad.exe"])
         approve.assert_called_once_with("proposal-1", "fingerprint-1")
