@@ -34,11 +34,11 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P13 | Websites by name cannot be opened | [x] | Curated HTTPS site aliases and unknown-site non-guessing have tests; /web opens an encoded Google search. |
 | P14 | Multi-app requests depend on the model | [x] | Deterministic compound app launch resolution is covered by planner tests. |
 | P15 | Planner is brittle and lacks short-term context | [~] | Missing explanation is optional, extra metadata is ignored, malformed/incomplete JSON retries once, think tags are stripped and up to six context turns are bounded; supplying the actual last unfinished action still needs review. |
-| P16 | Two different rules decide approvals | [ ] | Re-audit explicit-intent and PolicyBroker decisions together. |
-| P17 | Window actions always ask for approval | [ ] | Re-audit named-window action policy. |
-| P18 | A veto word cancels an entire mixed request | [ ] | Re-audit per-clause veto behavior. |
-| P19 | Multi-step plans ask inconsistently | [ ] | Re-audit grouped approval and per-step sensitive-action checks. |
-| P20 | Chat/voice approval flow is missing | [ ] | Re-audit all entry points against the same broker and Emergency Stop. |
+| P16 | Two different rules decide approvals | [~] | Re-audited shared PolicyBroker proposal/consume path and the single `permission_policy` decision helper. Direct actions and plan actions still have separate UI presentation paths; regression validation is pending for the latest correction. |
+| P17 | Window actions always ask for approval | [~] | Found a stale `window_action` exemption in `DIRECT_USER_ACTIONS`, inconsistent with the plan UI's per-step approval path and `CONFIRMATION_REQUIRED`. Removed the exemption and changed the regression test to require confirmation for named windows; CI validation pending. |
+| P18 | A veto word cancels an entire mixed request | [~] | Re-audited clause splitting and per-clause explicit-intent matching; existing tests cover mixed positive/negative clauses and explanatory clauses. Latest branch validation pending. |
+| P19 | Multi-step plans ask inconsistently | [~] | Re-audited plan classification: only allowlisted low-risk read-only operations are grouped; mutations, desktop input, window actions and unknown operations use per-step approval. Existing tests cover the classifier; latest branch validation pending. |
+| P20 | Chat/voice approval flow is missing | [~] | Re-audited Chat and Voice routing to the same `process_request`, `WindowsActionBroker`, app-launch confirmation helper and PolicyBroker. Latest branch validation pending. |
 | P21 | Capability facts are missing from some chat paths | [ ] | Re-audit every model call and prompt context. |
 | P22 | System prompt encourages false refusals | [ ] | Re-audit prompt text against runtime capability facts. |
 | P23 | Capability questions use narrow phrase matching | [ ] | Re-audit English/Hinglish capability-question coverage. |
@@ -872,3 +872,11 @@ A problem is complete only when all applicable evidence exists:
 - Source-window verification and related tests now pass CI. P36–P40 retain their existing implementation/acceptance status: CI does not establish target-Windows GUI acceptance, and the remaining partial scope recorded above is not silently marked complete.
 - **Artifact:** `VICE-AI-v10-UI`, 1,015,799 bytes, SHA-256 `a8df195bf6e21814891b01f2994c62dceff43fd46797f427ad0689f11946d75a`, artifact ID `16870006716`, expires 29 December 2026. [Download tested source ZIP](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49522770516/artifacts/16870006716).
 - The workflow's full regression, packaging and upload steps all completed successfully. `main` was not modified; no merge, rebase or force-push was performed.
+
+
+### Approval-policy re-audit — 16 December 2026
+
+- Re-audited P16–P20 against the current `vice-v1-latest-ui-upload` source, including `vice/permission_policy.py`, `vice/policy.py`, `vice/supplied_ui/vice_backend.py`, `vice/supplied_ui/main_window.py`, and `tests/test_permission_policy.py`.
+- Corrected a stale `window_action` exemption from `DIRECT_USER_ACTIONS`. The supplied UI routes window actions through task plans, where they require per-step approval; the old helper/test claimed explicitly named window actions could skip the second confirmation. The helper and test now agree with the actual UI safety boundary.
+- Source commit: `a007d7f98b40ea501ca10f60c22d51b6869bc5ed`; regression-test commit: `4faee8967187ef8b1bfebdd36d4532c87b9370fa`.
+- Validation: the changed regression test has **not yet been run** in this environment. Keep P16–P20 partial until the branch CI run validates the current HEAD. No Windows physical acceptance is claimed.
