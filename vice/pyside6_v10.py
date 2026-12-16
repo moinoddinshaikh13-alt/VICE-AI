@@ -1246,9 +1246,10 @@ class ViceV10Window(ViceWindow):
             "friendly": "Use a warm, friendly and encouraging conversational tone.",
             "professional": "Use a clear, polished and professional tone.",
         }
-        style = str(self.config.get("response_style", "natural")).lower()
+        preferences = self.config.get("vice_ui_personalization", {}) or {}
+        style = str(preferences.get("style", "natural")).lower()
         instruction = styles.get(style, styles["natural"])
-        custom = str(self.config.get("custom_instructions", "")).strip()
+        custom = str(preferences.get("instructions", "")).strip()
         additions = f"User response-style preference: {instruction}"
         if custom:
             additions += f"\n\nUser custom instructions (follow when compatible with safety and system requirements):\n{custom}"

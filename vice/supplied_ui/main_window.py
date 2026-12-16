@@ -3491,7 +3491,10 @@ class ViceMainWindow(QMainWindow):
             self.chat_input.clear()
             return
         if self.broker.stopped:
-            self.statusBar().showMessage("Actions are paused. Resume VICE before sending a request.", 6000)
+            self.statusBar().showMessage(
+                "Emergency Stop is on. Press Resume to continue. Your message has been kept.",
+                8000,
+            )
             return
         if self._model_switch_pending:
             self.statusBar().showMessage("VICE is finishing a local model switch. Your chat message has been kept.", 6000)

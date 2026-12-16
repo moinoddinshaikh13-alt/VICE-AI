@@ -118,6 +118,20 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("self._preserve_voice_request(text)", execute)
         self.assertIn("recognized voice request has been preserved", execute)
 
+    def test_emergency_stop_chat_message_is_visible_and_input_is_preserved(self):
+        send = self.source.split("def _send_chat_message(self):", 1)[1].split("\n    def ", 1)[0]
+        stopped = send.split("if self.broker.stopped:", 1)[1].split("if self._model_switch_pending:", 1)[0]
+        self.assertIn("Emergency Stop is on. Press Resume to continue.", stopped)
+        self.assertIn("Your message has been kept.", stopped)
+        self.assertNotIn("self.chat_input.clear()", stopped)
+
+    def test_legacy_pyside6_chat_uses_shared_bounded_context_and_configured_num_ctx(self):
+        source = (ROOT / "vice" / "pyside6_app.py").read_text(encoding="utf-8")
+        self.assertIn("build_conversation_context(", source)
+        self.assertIn("max_messages=24", source)
+        self.assertIn("num_ctx=self.config.get(\"num_ctx\", 8192)", source)
+        self.assertIn("context_token_budget", source)
+
     def test_blocking_utility_tasks_are_dispatched_to_background_workers(self):
         source = self.source
         self.assertIn("SystemVitalsWorker(self.vitals_monitor", source)

@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from . import database
 from .ai import OllamaClient
+from .conversation_context import build_conversation_context
 from .config import load_config
 from .model_router import select_model_for_request, should_use_think
 from .automation import add_reminder, list_reminders, cancel_reminder
@@ -604,6 +605,7 @@ class ViceWindow(QMainWindow):
         self.client = client or OllamaClient(
             self.config["ollama_base_url"], self.config["model"],
             self.config.get("request_timeout_seconds", 180),
+            num_ctx=self.config.get("num_ctx", 8192),
         )
         self.pool = QThreadPool.globalInstance()
         self.policy = PolicyBroker()
@@ -622,6 +624,7 @@ class ViceWindow(QMainWindow):
         self._task_workflow_id = None
         self._task_plan_cancelled = False
         self._visible_messages: list[dict[str, str]] = []
+        self._summary_cache = {}
         self.voice_manager = VoiceManager(self.config.get("piper_models_dir"))
         self.speech = SpeechController(
             rate=self.config.get("voice_rate", 175),
@@ -1516,8 +1519,34 @@ class ViceWindow(QMainWindow):
     def _start_chat_generation(self, text=None):
         """Start ordinary conversational streaming after deterministic routing."""
         try:
-            history = database.recent_messages(30, self.conversation_id)
             request = str(text if text is not None else self._task_request)
+            num_ctx = max(1024, min(int(self.config.get("num_ctx", 8192)), 32768))
+            # Reserve room for the system prompt and generated answer. The
+            # conservative character estimate bounds history before Ollama's
+            # exact num_ctx limit is applied by the client.
+            context_token_budget = max(512, num_ctx - max(1024, num_ctx // 4))
+            max_chars = min(
+                int(self.config.get("conversation_context_chars", 24000)),
+                context_token_budget * 3,
+            )
+            history = build_conversation_context(
+                database.recent_messages(500, self.conversation_id),
+                client=self.client,
+                cache=self._summary_cache,
+                conversation_id=self.conversation_id,
+                max_chars=max_chars,
+                max_messages=24,
+                load_summary=database.get_conversation_summary,
+                save_summary=lambda chat_id, entry: database.save_conversation_summary(
+                    chat_id,
+                    summary=entry["summary"],
+                    covered_count=entry["covered_count"],
+                    prefix_digest=entry["prefix_digest"],
+                    user_edited=entry.get("user_edited", False),
+                ),
+                delete_summary=database.delete_conversation_summary,
+                enabled=bool(self.config.get("conversation_summaries_enabled", False)),
+            )
             mode = self.mode_box.currentText().lower()
             think = should_use_think(request, mode)
             selected = select_model_for_request(request, self.config, self.client, mode=mode)
