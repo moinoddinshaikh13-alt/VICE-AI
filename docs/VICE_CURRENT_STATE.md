@@ -4,13 +4,14 @@
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Branch tip before this current-state documentation refresh: `baf0c9e4f30e49d74b11a3fba70ebbc91457a07c` (checklist evidence refresh; documentation-only).
-- Latest fully validated source HEAD: `14b7f4872c6585d54a920df0ae4213916e5f7103` (source tested by CI #899; later commits are documentation-only).
+- Branch tip before this current-state documentation refresh: `e17b643369bd4bf792dc8a4886b09c974b82b5f7` (validated source HEAD).
+- Latest fully validated source HEAD: `e17b643369bd4bf792dc8a4886b09c974b82b5f7` (CI #912).
 - Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge).
-- CI [run #899](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49738556787): successful on the exact validated source HEAD above.
-- Windows Python 3.12 / PySide6 contract: compile, supplied-workspace import smoke, 411 targeted UI/backend tests, 1,163 full repository regression tests (8 skipped), release ZIP packaging and artifact upload all passed.
-- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49738556787/artifacts/16971448115), 961,277 bytes; SHA-256 `c51c117774c8c6f9fd83a7408d3352e11fc26d9b38ddb2fcbf0ddd4249f5e46d`.
-- P15: bounded prior task-plan state is supplied to the planner as untrusted follow-up context only; regression tests and CI #899 passed. It does not grant approval or authorize replay.
+- CI [run #912](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49747083183): successful on the exact validated source HEAD above.
+- Windows Python 3.12 / PySide6 contract: compile, supplied-workspace import smoke, targeted navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload all passed.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49747083183/artifacts/16974603230), 962,458 bytes; SHA-256 `89a076d5c9a122ff68d554e2e5de66ce50c5dbe0bf0406d66e9737870d89883a`.
+- P31: explicit “What is/are … status/usage?” system report questions now bypass the educational-question guard; regression tests and CI #912 passed. Physical Windows/provider acceptance remains.
+- P32: bounded prior task-plan state is supplied to the planner as untrusted follow-up context only; regression tests and CI #899 passed. It does not grant approval or authorize replay.
 - P17: named-window actions remain confirmation-required; correction and regression tests passed CI #899. Physical Windows approval-flow acceptance remains open.
 - P25: supplied-backend reason codes are aligned with the central failure catalogue and passed CI #899. Legacy/rollback UI parity and deliberate operation-specific refusals remain open.
 - Study Mode and Study Focus Timer remain in scope; GFG/class-automation functionality is not being reintroduced.
