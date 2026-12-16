@@ -69,7 +69,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_approved_close_window_uses_graceful_close_adapter(self):
         proposal = self.broker.propose_close_window("Untitled - Notepad")
-        approved = self.approve(proposal)
+        approved = self.broker.approve(proposal.action_id, proposal.fingerprint)
         with patch("vice.system_controls.close_window", return_value="Application window closed and verified: Untitled - Notepad") as close:
             result = execute_approved(approved)
         close.assert_called_once_with("Untitled - Notepad")
