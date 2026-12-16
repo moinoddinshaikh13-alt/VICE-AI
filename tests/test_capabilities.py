@@ -89,7 +89,13 @@ class RuntimeCapabilityTests(unittest.TestCase):
             "Can you see my screen?",
             "Do you listen to me?",
             "Are you able to control volume?",
+            "Can you control my PC?",
+            "Can you manage my files?",
+            "Can you take a screenshot?",
+            "Can you read PDF documents?",
+            "Can you browse the internet?",
             "Kya tum files open kar sakte ho?",
+            "Kya aap mera computer control kar sakte ho?",
         ):
             with self.subTest(question=question):
                 answer = resolve_capability_query(question, context)
@@ -106,6 +112,18 @@ class RuntimeCapabilityTests(unittest.TestCase):
         context = build_runtime_capability_context({})
         self.assertIn("isolated browser workflow", context)
 
+
+    def test_unsupplied_microphone_state_is_reported_as_unknown(self):
+        context = build_runtime_capability_context({}, desktop_ui=True)
+        self.assertIn("wake-word state is UNKNOWN", context)
+        self.assertIn("Microphone capture state was not supplied", context)
+        self.assertNotIn("wake-word state is OFF", context)
+        self.assertNotIn("microphone is used only while the user activates push-to-talk", context)
+
+    def test_explicitly_disabled_wake_word_does_not_claim_microphone_is_never_used(self):
+        context = build_runtime_capability_context({}, wake_enabled=False)
+        self.assertIn("wake-word state is OFF", context)
+        self.assertIn("may still occur when the user activates push-to-talk", context)
 
     def test_action_requests_are_not_swallowed_as_capability_questions(self):
         for request in ("Create a folder on my Desktop", "open apps", "set volume to 50"):
