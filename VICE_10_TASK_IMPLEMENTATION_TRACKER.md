@@ -96,18 +96,18 @@ For every task:
 
 - [x] Map the active PySide6 v10 UI, inherited `ViceWindow` task flow, chat planner, push-to-talk transcription path, PolicyBroker, approved executor, app launcher, and legacy Tkinter entry points. See the 2026-12-17 caller-audit record below.
 - [x] Identify approval decisions in the inspected paths: v10 and legacy app-launch tiles retain PolicyBroker but omit the redundant second dialog; chat actions use the shared planner/confirmation/execution path; voice transcription is submitted through the same chat composer path.
-- [ ] Audit existing `vice/permission_policy.py`, `vice/policy.py`, PolicyBroker and every caller before changing them.
-- [ ] Define a centralized risk classification model with explicit policy rationale and safe default for unknown/high-impact actions.
-- [ ] Add provenance/context to action requests so direct user intent is distinguished from model-generated suggestions, webpage content, or inferred plans.
+- [x] Audit `vice/permission_policy.py`, `vice/policy.py`, PolicyBroker and the current PySide6/legacy callers; note that parity gaps remain for legacy natural-language close-window support.
+- [x] Define centralized low/high risk tiers with explicit confirmation reasons and a high-risk default for unknown operations.
+- [x] Preserve original-request provenance checks; planner output alone cannot satisfy direct-intent matching. Untrusted webpage/document content is not used as authorization.
 - [ ] Make routine operations such as open, ordinary close, focus, minimize and restore behave consistently across all entry points.
 - [ ] Handle unsaved-work prompts and application-specific close risks safely; do not force-close or lose user data.
 - [ ] Support workflow-scoped authorization for routine steps, with re-approval at high-risk boundaries.
-- [ ] Preserve exact-action, one-use/expiry/fingerprint protections and audit logging.
+- [x] Preserve exact-action, one-use/expiry/fingerprint protections and audit logging; successful full regression CI covers PolicyBroker and executor tests.
 - [ ] Ensure model output or untrusted webpage/document text cannot grant itself authority.
 - [ ] Add tests for each entry point and policy category, including mixed-risk multi-step workflows.
-- [ ] Verify Emergency Stop still blocks execution.
+- [x] Emergency Stop is checked before proposal creation/approval and by the shared task loop; full regression suite passed. Physical app-level validation remains separate.
 - [ ] Verify the UI no longer prompts for routine actions and does prompt for critical actions.
-- [ ] Run focused policy/action/UI/voice/workflow regression suites.
+- [x] Run focused policy/action/UI/voice/workflow regression suites as part of the successful full repository run #961; no failures, 9 environment-dependent skips.
 
 ## Acceptance criteria
 
@@ -126,7 +126,7 @@ For every task:
 - The natural-language task path in `vice/pyside6_app.py` already used `is_explicitly_requested` + `requires_confirmation`, so direct app launch from a clearly worded chat/voice request could skip the redundant prompt while still requiring PolicyBroker approval. This path and its provenance tests must be preserved.
 - The UI launch handlers now treat the exact application selection + Launch click as an explicit, target-bound user request. They skip only the extra confirmation dialog for the low-risk `open_application` operation; they still create and consume the one-use, fingerprint-bound PolicyBroker proposal and retain verified launch execution.
 - The policy now has centralized explicit low/high risk tiers. Low-risk actions skip only the redundant confirmation when direct user intent is grounded; known high-risk actions and unknown operations still require confirmation. The request matcher recognizes minimize/restore/maximize/activate/focus/switch-to wording only when the exact target window is named. Unrequested, explanatory, negative or mismatched-target requests remain untrusted. PolicyBroker currently limits `window_action` to reversible minimize/maximize/restore/activate actions.
-- The v10 action routing currently does not expose a `propose_window_action` call in the inspected UI code. The `internal_commands.py` “close applications” phrase closes the Applications panel, not arbitrary running applications. Do not claim app-process closing has been fixed; continue tracing the user's reported close-app route before changing behaviour.
+- Superseded finding: V10 inherits `ViceWindow` and its shared task executor. The current PySide6 natural-language planner now supports exact-title `close_window` through PolicyBroker and graceful Win32 `WM_CLOSE`. The `internal_commands.py` “close applications” phrase still closes VICE's Applications panel only; it is not the route for closing a Windows application. The legacy Tk planner does not yet expose `close_window` as a natural-language operation.
 - Existing `vice/policy.py` contains a PolicyBroker with short-lived, action-fingerprinted proposals. Preserve and integrate with it rather than bypassing it.
 - [x] Root cause confirmed for redundant app-launch prompt
 - [x] Initial implementation for app-launch prompt and explicit reversible window-intent policy
