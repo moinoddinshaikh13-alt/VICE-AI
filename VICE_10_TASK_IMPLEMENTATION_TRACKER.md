@@ -1,0 +1,746 @@
+# VICE — 10-Task Implementation Tracker
+
+> **Purpose:** This is the durable source of truth for the ten user-approved improvements. A future ChatGPT session or developer must read this file before continuing. It records the user's full intent, not merely task titles.
+>
+> **Implementation order is fixed:** **1 → 9 → 10 → 3 → 7 → 8 → 4 → 5 → 2 → 6**.
+>
+> **Status rule:** A task may be marked `Completed` only after its implementation, focused tests, relevant regression tests, and required acceptance checks have passed. Code being present or a partial test pass is not completion. Record unverified physical-device checks separately.
+>
+> **Safety / preservation rules:** Do not break existing functionality. Read complete current files before editing. Treat the checked-out/current branch file as authoritative; do not copy old versions. Avoid unnecessary rewrites. Do not remove existing capabilities. Do not change database tables/columns unless necessary and explicitly justified. Preserve `main`; do not merge any PR or modify `main` without the user's explicit authorization. Do not claim success before verification.
+
+## Project and execution baseline
+
+- Repository: https://github.com/moinoddinshaikh13-alt/VICE-AI
+- Default branch: `main` (must remain untouched by this work unless separately authorized).
+- Current implementation workstream: `feature/vice-v10-ui-rebuild`, associated with open draft PR #24.
+- Baseline observed at tracker creation: PR #24 head `64c43d5c6dca9a28ef0f405e19e8c2ab49183f86`; PR #24 is based on `feature/pyside6-desktop-ui`. This is a snapshot, not a promise that the branch head will remain unchanged.
+- Existing related work includes a risk/permission-policy module and an extensive reliability/UI migration. Reuse and audit it; do not assume it fully satisfies the requirements.
+- The v10 UI PR documents that the PySide6 UI is a presentation layer over existing VICE services. Preserve existing backend authorities, SQLite persistence, PolicyBroker, model routing, audio ownership and rollback/legacy path. Do not introduce a competing microphone/TTS engine or demo backend.
+- Existing draft PRs and branches may contain overlapping or incomplete work. Inspect current live branch contents and commit history before making decisions.
+- Tracker created on the implementation branch, not on `main`.
+
+## Global definition of done
+
+For every task:
+1. Inspect the complete relevant implementation, callers, UI wiring, persistence/configuration, and existing tests before changing anything.
+2. Write down the actual root cause(s), including every call path that creates the observed behaviour.
+3. Implement the generalized solution in the correct shared layer rather than adding narrow special cases.
+4. Preserve current functionality and backward compatibility unless the requirement explicitly changes it.
+5. Add focused regression tests for the original failure and adjacent edge cases.
+6. Run focused tests, then the relevant wider test groups and full available suite when practical.
+7. Inspect test failures rather than dismissing, skipping, or weakening tests.
+8. Record exact commands, pass/fail/skip counts, commit SHA, and any environment limitations below.
+9. Separate automated test evidence from physical Windows/HP Victus acceptance. Never claim physical acceptance based on mocks.
+10. Only then mark the task `Completed`. If any acceptance gate remains, use `Implemented — acceptance pending` or `In progress`, not Completed.
+
+## Status dashboard
+
+| Execution position | Task ID | Name | Status |
+|---:|---:|---|---|
+| 1 | 1 | Centralized risk-based approval system | **In progress** |
+| 2 | 9 | Sidebar layout and recent-chat search | Pending |
+| 3 | 10 | Floating VICE Orb and app-launch transition | Pending |
+| 4 | 3 | Notification system redesign | Pending |
+| 5 | 7 | Gaming Mode redesign and game management | Pending |
+| 6 | 8 | Application launcher visual grid | Pending |
+| 7 | 4 | Intelligent, concise chat communication | Pending |
+| 8 | 5 | Intelligent, concise voice communication | Pending |
+| 9 | 2 | Wake Word and microphone reliability | Pending |
+| 10 | 6 | Intelligent system-wide application recognition | Pending |
+
+---
+
+# Task 1 — Centralized risk-based approval system
+
+**Execution position:** 1  
+**Status:** In progress  
+**User's intent:** Routine, reversible actions should not repeatedly interrupt the user for approval. Approval should be reserved for genuinely critical, destructive, irreversible, privacy-sensitive, security-sensitive, or high-impact actions. The policy must be consistent regardless of whether the action was initiated from a UI button, voice, chat, or an automated/long-running workflow.
+
+## Observed problems
+
+- Clicking applications in the VICE UI asks for approval before opening them.
+- Closing applications through the UI asks for approval.
+- Direct voice/chat commands such as “Open Notepad” do not ask for approval, creating inconsistent behaviour between entry points.
+- Minimizing and restoring VICE also ask for approval.
+- Long-running workflows should not be forced to ask for routine approvals repeatedly.
+
+## Required behaviour
+
+- Implement one centralized, risk-based approval policy and route every action entry point through it.
+- Routine, low-impact, reversible operations should proceed without a confirmation dialog when the user's intent is clear. Examples include:
+  - Open/launch an application explicitly requested by the user.
+  - Routine close of an application, subject to an app-specific check for unsaved work or an OS prompt.
+  - Switch windows, activate/focus windows, minimize/restore VICE.
+  - Move/resize windows and other ordinary reversible desktop operations.
+  - Routine navigation and non-destructive actions that are clearly within the user's request.
+- Require approval for destructive, irreversible, privacy-sensitive, security-sensitive, credential-related, externally consequential, or high-impact operations. Examples include:
+  - Permanently deleting important files or data.
+  - Irreversible or broad modification of important data.
+  - Sending messages/emails, making payments, submitting consequential forms.
+  - Enabling camera/microphone, sharing screen, uploading private files, granting new access or changing security controls.
+  - Installing software or changing system/security configuration where the impact is material.
+- Do not classify actions by action name alone. Consider:
+  - Actual consequence and impact.
+  - Reversibility and recovery options.
+  - Scope (single item vs bulk/system-wide).
+  - Whether the user explicitly authorized this exact action and target.
+  - Whether the action crosses privacy/security/trust boundaries.
+  - Whether the action is part of an already-authorized workflow.
+- Long-running authorized workflows must be able to continue through routine steps without repeated dialogs. If a genuinely high-risk step is reached, pause at that step, explain the consequence clearly, and request approval only for that step.
+- Approval must remain bound to the exact action/target/parameters and expire appropriately. Do not allow an approval for one action to authorize a different action.
+- Preserve Emergency Stop and existing audit/security controls.
+- Keep UI, chat, voice and automation behaviour consistent. Do not fix only app closing or minimize/restore with isolated exceptions.
+- Do not weaken safeguards for destructive or externally consequential operations merely to reduce prompts.
+
+## Investigation / implementation checklist
+
+- [ ] Map all action sources: UI buttons, chat planner, voice commands, direct commands, workflow executor, browser automation, app launcher, window manager, background tasks.
+- [ ] Identify every approval dialog / confirmation decision and determine which code path bypasses or duplicates it.
+- [ ] Audit existing `vice/permission_policy.py`, `vice/policy.py`, PolicyBroker and every caller before changing them.
+- [ ] Define a centralized risk classification model with explicit policy rationale and safe default for unknown/high-impact actions.
+- [ ] Add provenance/context to action requests so direct user intent is distinguished from model-generated suggestions, webpage content, or inferred plans.
+- [ ] Make routine operations such as open, ordinary close, focus, minimize and restore behave consistently across all entry points.
+- [ ] Handle unsaved-work prompts and application-specific close risks safely; do not force-close or lose user data.
+- [ ] Support workflow-scoped authorization for routine steps, with re-approval at high-risk boundaries.
+- [ ] Preserve exact-action, one-use/expiry/fingerprint protections and audit logging.
+- [ ] Ensure model output or untrusted webpage/document text cannot grant itself authority.
+- [ ] Add tests for each entry point and policy category, including mixed-risk multi-step workflows.
+- [ ] Verify Emergency Stop still blocks execution.
+- [ ] Verify the UI no longer prompts for routine actions and does prompt for critical actions.
+- [ ] Run focused policy/action/UI/voice/workflow regression suites.
+
+## Acceptance criteria
+
+- The same routine action receives the same decision from UI, chat, voice and automation.
+- Explicit “Open Notepad” launches without an unnecessary approval dialog.
+- Routine close/minimize/restore/focus operations do not trigger unnecessary approval; unsaved data protection remains intact.
+- Deleting important data or taking privacy/security/external-impact actions still requires approval.
+- A long-running workflow does not repeatedly interrupt for routine steps but pauses at a genuinely high-risk step.
+- Unknown or ambiguous actions fail safely.
+- Emergency Stop, action binding, expiry, provenance checks and audit logging remain effective.
+
+## Findings and evidence
+
+- Initial branch inspection found `vice/permission_policy.py` already exists on the v10 branch. Its current direct-action allowlist includes app open, file search/read and browser open/read. It still treats several routine operations as confirmation-required, and its `requires_confirmation` interface needs full caller audit. This is preliminary evidence only; the complete file and all callers must be reviewed before conclusions or edits.
+- Existing `vice/policy.py` contains a PolicyBroker with short-lived, action-fingerprinted proposals. Preserve and integrate with it rather than bypassing it.
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Windows physical acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 9 — Sidebar layout and recent-chat search
+
+**Execution position:** 2  
+**Status:** Pending
+
+## Observed problem
+
+- In the left sidebar, Chats/New Chat/recent chat entries have larger backgrounds, padding, heights and spacing than other sidebar options such as Applications, Connectors, Skills and Reminders.
+- The Recent section is not visually separated clearly.
+- A long list of recent chats can extend down the sidebar and interfere with other navigation.
+- There is no convenient search control for locating a previous chat.
+
+## Required behaviour and design
+
+- Normalize Chats/New Chat/recent chat row heights, padding, typography, spacing and background treatment with the other sidebar navigation options.
+- Place the Recent heading and its chat entries inside a distinct rounded-border container, visually separated from the primary navigation.
+- Make only the recent-chat list independently scrollable. Keep the other sidebar navigation stationary and accessible.
+- Add a chat search field/control to the **right of the Recent heading**, inside the recent section container.
+- Search chat names/titles as the user types and filter the recent-chat list immediately.
+- Include a clear/reset affordance and a clear no-results state.
+- Preserve current chat selection, navigation, loading, scrolling and existing conversation lifecycle behaviour.
+- Do not change stored conversation titles or database schema just to support display/search.
+- Match the approved VICE dark/glass visual language and existing sidebar styling.
+
+## Checklist
+
+- [ ] Inspect current PySide6 v10 sidebar and any legacy sidebar implementation.
+- [ ] Identify shared navigation-row styles and eliminate inconsistent one-off sizing.
+- [ ] Implement a bounded recent-chat container with independent scrolling.
+- [ ] Add search control aligned right of Recent heading.
+- [ ] Implement case-insensitive title filtering and clear/no-results states.
+- [ ] Ensure active chat remains selected when the filter changes where possible.
+- [ ] Ensure selecting a result loads the correct chat and scroll position.
+- [ ] Add responsive/narrow-window tests and long-chat-list tests.
+- [ ] Run sidebar, conversation lifecycle and UI regression suites.
+
+## Acceptance criteria
+
+- Sidebar navigation items have consistent dimensions and spacing.
+- Recent chats are visually grouped in a rounded container.
+- Long recent-chat lists scroll inside that container without moving the main navigation.
+- Search is visibly placed to the right of Recent, filters titles as the user types, and supports clearing/no-results.
+- Existing chat selection, creation, deletion and loading still work.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Visual Windows acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 10 — Floating VICE Orb and app-launch transition
+
+**Execution position:** 3  
+**Status:** Pending  
+**Approved design:** **Concept B**, confirmed by the user. The floating orb is **user-movable**.
+
+## Required experience
+
+When the user asks VICE to open an application:
+1. Launch the target application in full-screen/maximized mode where the target app and Windows allow it.
+2. Animate the central VICE orb smoothly from its normal central position toward the bottom-right as the transition begins.
+3. Minimize the main VICE window.
+4. Leave a small floating VICE orb visible above other applications when the persistent floating-orb setting is enabled.
+5. The user can interact with the floating orb to bring VICE back.
+6. The orb's initial/default destination is bottom-right, but the user can drag it to any usable screen position.
+7. Remember the user's last selected position and restore it after restart where the display configuration permits.
+
+## Settings behaviour
+
+- Add a Settings toggle to enable/disable the persistent floating orb.
+- When enabled, show an orb-size slider.
+- Slider changes must preview the orb size immediately.
+- Persist the chosen size across restarts.
+- Hide or disable the size slider when the floating-orb setting is off.
+- Use sensible minimum/maximum sizes so the orb remains usable and unobtrusive.
+- If persistent orb is disabled, the orb must not remain visible after VICE minimizes; provide a clear way to restore the main VICE window (e.g. taskbar/tray/normal app activation path).
+- Handle multi-monitor/display-resolution changes and off-screen saved positions safely.
+
+## Technical/safety expectations
+
+- Do not create competing VICE windows or a second independent assistant instance.
+- Keep the existing main window and orb state synchronized.
+- Do not leave an unresponsive always-on-top window.
+- Dragging must not interfere with orb interaction or app controls.
+- Respect Windows window-manager limitations; if a target application cannot truly enter exclusive fullscreen, use the best supported maximized presentation without claiming exclusive fullscreen.
+- Ensure the floating orb remains accessible over other applications when enabled.
+
+## Checklist
+
+- [ ] Inspect current orb widget, window lifecycle, launcher, app-launch verification and settings persistence.
+- [ ] Implement a single-owner floating orb window/widget using the approved Concept B appearance.
+- [ ] Implement smooth central-to-floating transition and minimize sequencing.
+- [ ] Launch requested app and request maximize/fullscreen where supported.
+- [ ] Implement drag/move and persist last position.
+- [ ] Clamp/recover saved position when monitor topology/resolution changes.
+- [ ] Add enable/disable setting.
+- [ ] Add conditional size slider with live preview and persisted size.
+- [ ] Implement restore-to-main-window interaction.
+- [ ] Implement disabled-mode restore path without persistent orb.
+- [ ] Test repeated launches, repeated minimize/restore, app failures, shutdown/restart and multi-monitor changes.
+- [ ] Verify no duplicate windows/processes and no focus/activation regressions.
+
+## Acceptance criteria
+
+- Concept B is implemented, with user-movable orb.
+- App launch produces the requested transition and maximizes the target app where supported.
+- Floating orb stays on top and can restore VICE.
+- Position and size persist; slider previews immediately.
+- Toggle-off removes persistent orb and leaves an obvious restore path.
+- Repeated transitions do not create duplicate windows or orphaned UI.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Windows multi-monitor/physical acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 3 — Notification system redesign
+
+**Execution position:** 4  
+**Status:** Pending
+
+## Observed problem
+
+- Notifications appear at the extreme bottom-left, are too small and easy to miss.
+- There is no proper notification panel/history/management experience.
+
+## Required visual behaviour
+
+- Build a clearly visible glassmorphism notification panel consistent with VICE's dark obsidian/glass theme.
+- Notifications must be noticeable without obstructing important work.
+- Each on-screen toast defaults to **5 seconds**.
+- Each toast has a visible cross (×) dismiss control.
+- Multiple notifications must stack/queue cleanly without overlap.
+- Support severity categories:
+  - Success
+  - Warning
+  - Error
+  - Info
+- Use suitable visual indicators for each category without making the UI noisy.
+
+## Required placement and management
+
+- Add a **Notifications** button directly underneath the existing **Resume Action** button.
+- Clicking it opens a notification panel/history view containing current and previous notifications.
+- Support dismissing individual notifications and clearing notifications.
+- Show unread count where appropriate.
+- Auto-dismiss of a toast must not erase the notification from history.
+- Toast dismissal and history deletion/clearing are distinct operations.
+- Use a centralized notification architecture shared by all VICE modules; do not create separate incompatible notification systems per feature.
+- Preserve important errors/warnings in history until the user dismisses/clears them according to the chosen retention policy.
+
+## Checklist
+
+- [ ] Audit current notification emitters, UI toast, notification settings and persistence.
+- [ ] Define one notification model with severity, message, timestamp, source, read/unread and dismissal/history state.
+- [ ] Centralize notification dispatch and subscription.
+- [ ] Implement visible stacked toasts with 5-second default timeout and × dismissal.
+- [ ] Implement severity-specific visual treatment.
+- [ ] Add Notifications button directly under Resume Action.
+- [ ] Implement panel/history with unread count, individual dismiss and clear.
+- [ ] Ensure toast timeout never deletes history.
+- [ ] Route existing system, voice, workflow, reminder, GFG (if retained in current product), app and error notifications through the central service.
+- [ ] Preserve user notification preferences and startup/background behaviour.
+- [ ] Add tests for stacking, timeout, dismissal, history retention, unread state and multiple sources.
+
+## Acceptance criteria
+
+- Toasts are readable, appropriately placed and visible for five seconds by default.
+- Each toast can be dismissed manually.
+- Multiple notifications do not overlap.
+- Notifications button is immediately below Resume Action.
+- Panel shows current and previous notifications and supports individual/clear actions.
+- Toast timeout does not remove history.
+- All VICE subsystems use the same notification architecture.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Visual Windows acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 7 — Gaming Mode redesign and game management
+
+**Execution position:** 5  
+**Status:** Pending
+
+## Observed problem
+
+- Gaming Mode currently shows only a small set of predefined games.
+- The list may be hardcoded.
+- The user wants to add games manually and see a visual library with actual game icons, similar to a Windows desktop icon grid.
+- Games should launch by clicking their tiles or using voice/chat commands.
+
+## Required game-library behaviour
+
+- Discover installed games dynamically; do not maintain a hardcoded list of a few games.
+- Allow the user to add games manually and remove user-added entries.
+- Display games in an icon-tile/grid layout with the actual game icon and name.
+- Avoid duplicate game entries when the same game is discovered through multiple sources.
+- Exclude redistributables, helper components, installers, launchers' supporting tools and unrelated runtime components from the normal game list.
+- Gracefully display a fallback icon if a real icon cannot be extracted.
+- Clicking a tile launches the selected game through the existing safe, verified launch mechanism.
+- Voice/chat launch must use the shared application/game resolver (Task 6) once implemented.
+- Keep game discovery and game presentation separate from the normal Application Launcher while sharing the underlying app catalog where appropriate.
+
+## Gaming Mode activation sequence
+
+When Gaming Mode is activated, VICE should prepare the computer for gaming in a safe, ordered way:
+
+1. Safely stop or pause active work/automation.
+2. Save current state, including conversations, task progress, checkpoints and unsaved app data where the application exposes a safe save mechanism.
+3. Unload Ollama/other AI models and release VRAM/GPU resources.
+4. Release VICE-owned audio streams, background workers and other resources.
+5. Gracefully close VICE itself after state saving and safety checks.
+6. Leave the system ready for the user to play.
+
+## Safety and recovery
+
+- Do not abruptly kill processes or corrupt the database/files.
+- Do not silently discard unsaved user work.
+- If an active task cannot be safely stopped or checkpointed, explain the blocker and do not pretend Gaming Mode has fully completed.
+- Do not force-close unrelated user applications.
+- Use graceful model unload/shutdown and resource release.
+- Provide recoverable checkpoints and restore normal VICE operation after relaunch.
+- Do not silently close VICE while a critical workflow is mid-commit or performing an irreversible operation.
+- The game library must still be available and correct after VICE restarts.
+
+## Checklist
+
+- [ ] Audit existing Gaming Mode, game discovery, app catalog, launch verification and Ollama lifecycle.
+- [ ] Identify current hardcoded game lists and replace with inventory-backed discovery.
+- [ ] Add manual game registration/removal and persistent metadata without unnecessary schema changes.
+- [ ] Extract/use real game icons and fallback icons.
+- [ ] Deduplicate games by stable identity (path/package/product identity).
+- [ ] Filter non-game support components.
+- [ ] Implement icon-tile grid and click-to-launch.
+- [ ] Build a safe Gaming Mode transition/state machine.
+- [ ] Implement task cancellation/pause/checkpoint with bounded waiting and recovery.
+- [ ] Save chat/task/session state using existing persistence.
+- [ ] Unload Ollama models and confirm resource release.
+- [ ] Release VICE-owned audio and background workers.
+- [ ] Gracefully shut down VICE only after safety checks.
+- [ ] Test interruption, timeout, unsaved work, failed model unload, restart and recovery.
+- [ ] Verify no database schema change unless justified and approved.
+
+## Acceptance criteria
+
+- Installed games are discovered dynamically and users can add/remove games.
+- Game tiles show actual icons and names, deduplicated and filtered.
+- Click and natural-language launch work.
+- Gaming Mode stops/checkpoints work safely, unloads models, releases resources and closes VICE gracefully.
+- No user data or active task is silently lost.
+- Relaunch restores expected state.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Windows GPU/resource/physical acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 8 — Application launcher visual grid
+
+**Execution position:** 6  
+**Status:** Pending
+
+## Observed problem
+
+- The Application window displays a long plain-text list.
+- There are duplicate entries and unnecessary items such as 7-Zip help/admin tools or supporting components.
+- Application entries do not show actual icons.
+- The user wants a Windows-desktop-like visual tile grid.
+
+## Required behaviour
+
+- Display applications in a visual grid of tiles with actual Windows application icons and names underneath.
+- Clicking a tile launches that application using the existing verified launch path and centralized approval policy (Task 1).
+- Provide search/filter so users can quickly locate applications.
+- Populate dynamically from installed application inventory; do not hardcode a small subset.
+- Deduplicate entries discovered through Start Menu shortcuts, registry/package inventory and executable discovery.
+- Hide/filter installer helpers, documentation shortcuts, uninstallers, admin/help utilities and supporting components from the default normal-user launch view, while not destroying the underlying inventory or making legitimate tools impossible to access when intentionally requested.
+- Gracefully handle missing/unreadable icons with a consistent fallback.
+- Preserve all existing app launch capabilities and verification.
+- Share discovery/catalog infrastructure with Gaming Mode (Task 7) and application recognition (Task 6), but maintain separate normal-app and game presentations.
+
+## Checklist
+
+- [ ] Audit current application discovery and launcher UI.
+- [ ] Identify duplicate sources and stable application identity strategy.
+- [ ] Define normal-user visibility/filtering rules without deleting inventory records.
+- [ ] Implement icon extraction/cache and fallback handling.
+- [ ] Implement responsive tile grid and app names.
+- [ ] Add search/filter and empty/no-results state.
+- [ ] Wire tile click to existing policy and verified launch.
+- [ ] Ensure accessibility/keyboard navigation and resize behaviour.
+- [ ] Add tests for duplicates, filters, icon failure, search and launch wiring.
+- [ ] Run application registry/discovery/launcher regression suites.
+
+## Acceptance criteria
+
+- Applications display as an icon grid rather than a plain list.
+- Each tile shows the actual icon where available and the name below.
+- Search filters applications.
+- Duplicates and irrelevant support components are not shown by default.
+- Clicking a tile launches the correct app through the existing safety/verification path.
+- Existing application discovery is not unnecessarily removed or narrowed.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Visual Windows acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 4 — Intelligent, concise communication in chat
+
+**Execution position:** 7  
+**Status:** Pending
+
+## Observed problem
+
+- For a simple command such as “Open Notepad”, VICE exposes internal planning/inventory/confirmation/launcher-verification details in the user-facing chat.
+- This makes VICE feel like automation/debugging software rather than a natural personal assistant.
+
+## Required behaviour
+
+- Keep internal planning, tool selection, execution, verification, retries and recovery internal by default.
+- Use concise, natural, context-specific chat communication.
+- For a simple, low-risk command:
+  - A short acknowledgment may be used when natural.
+  - After execution, report the verified result briefly.
+  - Do not expose inventories, planner traces, internal function names, tool calls, low-level execution logs or unnecessary intermediate steps.
+- Example phrases such as “yes boss”, “sure”, “Notepad opened” are illustrative only. They are not fixed scripts or a mandatory canned-response dictionary.
+- Do not create a small fixed dictionary of phrases and repeat them mechanically.
+- Dynamically choose what to say based on:
+  - The exact user request and intent.
+  - Action type and complexity.
+  - Whether clarification is required.
+  - Whether execution succeeded, partially succeeded or failed.
+  - Whether verification passed.
+  - Risk/safety/approval needs.
+  - Whether the user asked for an explanation or progress.
+  - Conversation context and appropriate tone.
+- For complex, ambiguous, failed, risky or multi-step tasks, provide useful explanation, clarification, progress or approval request as appropriate.
+- Never claim success before verifying the outcome.
+- Apply this communication policy to all task types, not only application launching.
+
+## Checklist
+
+- [ ] Trace all chat response construction paths for commands, plans, tools, workflows and errors.
+- [ ] Identify where internal execution messages are currently appended to visible chat.
+- [ ] Separate internal execution events from user-facing response events.
+- [ ] Define a shared context-aware response policy based on outcome, complexity, risk and user intent.
+- [ ] Preserve useful progress for genuinely long-running tasks without exposing low-level logs.
+- [ ] Ensure final response reflects verified result, including partial/failure states.
+- [ ] Avoid fixed canned-response lists and repetitive templates.
+- [ ] Add tests for simple success, complex success, clarification, approval, failure, partial success and user-requested detail.
+- [ ] Run chat, planner, tool-routing and conversation regression suites.
+
+## Acceptance criteria
+
+- “Open Notepad” produces a concise natural response and no internal planning dump.
+- Complex or risky tasks still explain what matters and ask when needed.
+- Failed or unverified actions are never reported as successful.
+- Chat response wording adapts to context rather than repeating a fixed phrase.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] User acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 5 — Intelligent, concise communication in voice
+
+**Execution position:** 8  
+**Status:** Pending
+
+## Observed problem
+
+- VICE speaks planning and execution detail aloud for routine commands, mirroring the chat verbosity problem.
+
+## Required behaviour
+
+- Use the same centralized context-aware communication policy as chat (Task 4), with voice-appropriate phrasing.
+- For simple, low-risk commands, voice output should be brief and natural: a short acknowledgment if useful, followed by a concise verified result.
+- Illustrative examples such as “yes sir”, “yes boss”, “sure”, “opened”, “closed”, “saved”, “deleted” or “okay” are examples only—not a required phrase list.
+- Do not speak internal planning, tool calls, inventory checks, execution traces, intermediate steps, retries or logs.
+- Explain only when complexity, ambiguity, failure, risk/safety or the user's request makes explanation useful.
+- Chat and voice must communicate consistently about the same task outcome, while adapting delivery to modality.
+- Do not claim an action succeeded until it has been verified.
+- Avoid repetitive, canned speech.
+
+## Checklist
+
+- [ ] Trace TTS output sources and voice command response paths.
+- [ ] Identify all places where internal status/progress text is sent to speech.
+- [ ] Route spoken responses through the shared communication policy.
+- [ ] Keep internal status events available to UI/logging without automatically speaking them.
+- [ ] Support concise acknowledgments and verified outcomes.
+- [ ] Preserve spoken safety explanations and approval prompts for critical actions.
+- [ ] Ensure failure/partial completion is spoken accurately.
+- [ ] Add tests with a fake TTS sink for routine, complex, ambiguous, risky and failed tasks.
+- [ ] Run voice manager, speech, ASR, task routing and chat/voice parity regression suites.
+
+## Acceptance criteria
+
+- Routine commands do not cause VICE to narrate internal work.
+- Voice gives concise, natural and truthful outcomes.
+- Complex/risky/failed tasks retain useful explanations.
+- No fixed canned-response dictionary is introduced.
+- Chat and voice outcomes remain consistent.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Windows voice/TTS acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 2 — Wake Word and microphone reliability
+
+**Execution position:** 9  
+**Status:** Pending
+
+## Observed failure
+
+- The Wake Word button initially worked once.
+- A status/message indicator flickered under the orb.
+- Afterwards the Wake Word button became disabled or unclickable.
+- The microphone stopped working in both Chats and Voice pages.
+- The microphone only recovered after restarting VICE.
+
+## Required behaviour
+
+- Wake Word can be started and stopped repeatedly and reliably.
+- Wake Word UI controls remain responsive; status messages do not flicker.
+- Wake Word must not interfere with microphone input in Chat or Voice.
+- Chat and Voice microphones continue working independently of Wake Word state.
+- Shared audio resources must not remain locked or be owned by competing streams.
+- Recover automatically from audio stream/device failures without requiring a VICE restart.
+- Recover gracefully when the default Windows audio device changes or a headset is removed.
+
+## Required technical investigation
+
+- Audit Wake Word service lifecycle, UI state machine and threading.
+- Audit audio ownership and sharing between wake-word listening, push-to-talk, voice capture and any other audio features.
+- Ensure streams are closed/released on stop, error, page changes, shutdown and restart.
+- Ensure stream/device reopen logic is deterministic and does not leak handles.
+- Investigate deadlocks, worker-thread failures, callback races, stale button state and status-event flooding.
+- Use Windows Core Audio default capture endpoint identity rather than trusting unstable numeric device indices.
+- Resolve the Windows default capture endpoint via IMMDeviceEnumerator/GetDefaultAudioEndpoint; obtain the endpoint ID and match it to the PortAudio/WASAPI capture device.
+- Monitor endpoint identity changes, not only device index/name. Close/reopen the wake-word stream when Windows changes the default endpoint.
+- Use the same endpoint resolver for push-to-talk and other microphone capture paths.
+- Handle headset removal and fallback to the laptop microphone automatically and safely.
+- Do not assume the root cause is Vosk, Faster-Whisper or a headset display name; the previously identified critical area is Windows Core Audio endpoint resolution and stream ownership.
+
+## Checklist
+
+- [ ] Map every microphone/audio stream owner and lifecycle.
+- [ ] Audit Wake Word start/stop and state transitions.
+- [ ] Audit shared audio resource locks and stream close/reopen paths.
+- [ ] Audit PySide6 v10 UI signal/slot updates and prevent stale/flickering state.
+- [ ] Verify Core Audio endpoint identity resolution and PortAudio/WASAPI mapping.
+- [ ] Verify endpoint-change notification and reconnection.
+- [ ] Ensure Wake Word and push-to-talk coordinate exclusive/shared access correctly.
+- [ ] Add deterministic recovery/backoff and bounded retries.
+- [ ] Add tests for repeated start/stop, rapid toggles, device unplug/replug, default-device change, worker exception and shutdown.
+- [ ] Verify microphone continues working in Chat and Voice with Wake Word on/off.
+- [ ] Run full voice/wake-word/Core Audio regression suites.
+- [ ] Complete physical Windows tests with laptop mic and headset.
+
+## Acceptance criteria
+
+- Repeated Wake Word start/stop works without restart.
+- Wake Word button never becomes stuck due to stale UI state.
+- Chat and Voice microphones remain functional.
+- Device changes recover automatically.
+- No persistent stream locks, duplicate microphone owners or leaked workers.
+- Physical Windows tests confirm the behaviour; mocked tests alone are insufficient.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Windows headset/laptop-mic physical acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+# Task 6 — Intelligent system-wide application recognition
+
+**Execution position:** 10  
+**Status:** Pending
+
+## Observed problem and examples
+
+- VICE does not consistently understand informal/shorthand application names.
+- Examples supplied by the user:
+  - “fc26”, “fc 26” and “fc” should resolve to EA SPORTS FC 26 when that is the installed/intended version.
+  - “omen hub” should resolve to HP OMEN Gaming Hub.
+- These are examples of the desired general capability, not a request to hardcode only these two applications.
+
+## Required behaviour
+
+- Build a dynamic, inventory-driven application/entity resolution system for all relevant installed applications.
+- Discover installed applications and use available metadata such as:
+  - Display/product name.
+  - Executable and package identity.
+  - Publisher/vendor.
+  - Start Menu shortcuts and install metadata.
+  - Application icon and known aliases.
+- Understand informal names, shorthand, abbreviations, missing/extra spaces, punctuation variations, spelling variations, voice-transcription variants and common spoken forms.
+- Use current conversational context and confidence to disambiguate.
+- Ask a clarification question only when multiple candidates are genuinely plausible or confidence is too low.
+- Learn or maintain aliases in a general mechanism, not per-app hardcoded if/else branches.
+- Newly installed applications should become recognizable through inventory refresh without requiring code changes.
+- Apply the same resolver consistently to:
+  - Voice commands.
+  - Chat commands.
+  - Application launcher search.
+  - Gaming Mode.
+  - Computer-control and automation workflows.
+- “FC” may be a valid informal alias for EA SPORTS FC; resolve the installed version using inventory/context, and ask only if genuinely ambiguous.
+- Do not launch an unrelated application based on a weak fuzzy match.
+- Keep the final launch subject to Task 1's centralized approval policy and existing process verification.
+
+## Checklist
+
+- [ ] Audit installed-app discovery sources and existing alias/name normalization.
+- [ ] Define stable application identity and metadata model.
+- [ ] Build normalized matching for token, spacing, punctuation, abbreviation and transcription variants.
+- [ ] Add general alias storage/learning without app-specific hardcoded branches.
+- [ ] Add confidence scoring and contextual disambiguation.
+- [ ] Ask only when confidence is insufficient or candidates conflict.
+- [ ] Refresh catalog to detect newly installed apps.
+- [ ] Integrate with voice, chat, application launcher and Gaming Mode.
+- [ ] Ensure resolver returns an identity/launch target, not permission to launch.
+- [ ] Keep process-verified launch and risk-based approval as separate mandatory controls.
+- [ ] Add broad tests with synthetic installed-app inventories, aliases, ambiguous matches, misspellings and transcription noise.
+- [ ] Add regression tests for FC 26, OMEN Gaming Hub and unrelated apps without special-casing those examples.
+- [ ] Run app registry, voice/chat routing, launcher and game discovery suites.
+
+## Acceptance criteria
+
+- Informal app names are resolved dynamically from inventory and metadata.
+- The mechanism works for all relevant installed apps, not a hardcoded list.
+- Ambiguous requests ask for clarification instead of guessing.
+- Newly installed apps are recognized after inventory refresh.
+- Voice, chat, launcher and Gaming Mode share the same resolver.
+- Launches remain subject to centralized policy and verified execution.
+
+## Findings and evidence
+
+- [ ] Root cause confirmed
+- [ ] Implementation complete
+- [ ] Focused tests passed
+- [ ] Regression tests passed
+- [ ] Windows inventory/voice physical acceptance passed
+- [ ] Commit SHA recorded
+
+---
+
+## Change log
+
+| Date (UTC) | Task | Change | Evidence / commit |
+|---|---|---|---|
+| 2026-12-17 | Tracker | Created this detailed source-of-truth tracker on `feature/vice-v10-ui-rebuild`. All ten task scopes and the exact user-approved order recorded. | Initial tracker commit to be recorded after GitHub confirms it. |
+
+## Handover instructions for future sessions
+
+1. Read this complete file before starting work.
+2. Check the current branch, commit SHA, working tree and open PR state live; do not assume the values in this file are still current.
+3. Continue in the fixed order shown above. Do not skip ahead or mark a later task complete early.
+4. Read the complete current source files and tests before editing.
+5. Update this file whenever findings, implementation, test evidence, blockers or status change.
+6. When a task is finished, record exact test commands/results and commit SHA before marking it Completed.
+7. Do not merge into `main`, close PRs, delete branches or change database schema without explicit user authorization.
