@@ -12,7 +12,7 @@ class VoiceLifecycle:
     })
 
     TRANSITIONS = {
-        "OFF": {"STARTING", "READY", "STOPPING"},
+        "OFF": {"STARTING", "READY", "SPEAKING", "STOPPING"},
         "STARTING": {"READY", "LISTENING", "ERROR", "OFF", "STOPPING"},
         "READY": {"STARTING", "LISTENING", "SPEAKING", "ERROR", "OFF", "STOPPING"},
         "LISTENING": {"READY", "ERROR", "INTERRUPTED", "STOPPING"},
