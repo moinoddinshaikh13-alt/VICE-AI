@@ -105,9 +105,15 @@ def resolve_memory_request(request: str) -> tuple[bool, str]:
     if not text or len(text) > 2200:
         return False, ""
     # A question such as "remember when we..." is conversational, not a save command.
+    is_memory_recall_question = bool(re.match(
+        r"^(?:what do you remember about|do you remember)\b", text, re.I
+    )) or bool(re.search(
+        r"(?:^(?:tumhe|tumko)\s+.+?\s+ke baare mein kya yaad hai|"
+        r"^.+?\s+ke baare mein kya yaad hai)\??$",
+        text, re.I,
+    ))
     if re.match(r"^remember when\b", text, re.I) or (
-        text.endswith("?")
-        and not re.match(r"^(?:what do you remember about|do you remember)\b", text, re.I)
+        text.endswith("?") and not is_memory_recall_question
     ):
         return False, ""
     match = re.fullmatch(
