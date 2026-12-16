@@ -77,7 +77,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_close_window_execution_rejects_tampered_parameters(self):
         proposal = self.broker.propose_close_window("Untitled - Notepad")
-        approved = self.approve(proposal)
+        approved = self.broker.approve(proposal.action_id, proposal.fingerprint)
         from dataclasses import replace
         tampered = replace(approved, parameters=("force_kill", "Untitled - Notepad"))
         with patch("vice.system_controls.close_window") as close:
