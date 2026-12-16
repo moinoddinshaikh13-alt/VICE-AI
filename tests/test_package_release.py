@@ -19,10 +19,15 @@ class PackageReleaseTests(unittest.TestCase):
             (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].split()[-1]
         )
         expected = release_version.replace("-dev", ".dev0")
-        self.assertEqual(metadata["project"]["version"], expected)
+        self.assertIn("version", metadata["project"]["dynamic"])
+        self.assertNotIn("version", metadata["project"])
+        self.assertEqual(
+            metadata["tool"]["setuptools"]["dynamic"]["version"]["attr"],
+            "vice.__version__",
+        )
         from vice import __version__
         self.assertEqual(__version__, expected)
-        self.assertIn(release_version.split()[-1], (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn(expected, (ROOT / "README.md").read_text(encoding="utf-8"))
 
     def test_builds_verified_source_apk_and_security_evidence_bundle(self):
         with tempfile.TemporaryDirectory() as folder:

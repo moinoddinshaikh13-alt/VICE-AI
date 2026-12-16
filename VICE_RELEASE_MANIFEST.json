@@ -194,7 +194,7 @@
     "tests/test_natural_reminders.py": "eedc4a11c39e2017fffebd666960372b4954f31e1db1beed1240619385041070",
     "tests/test_new_features.py": "b730461cb66fb644e70d3fc5b1fc85044926eafc5174840a8d5795541837db45",
     "tests/test_notification_settings.py": "893acd8f3b13e16c5d002e94ad386699ae64ac568ee6f1134360736c1590b43b",
-    "tests/test_package_release.py": "f298063779fe9538c6c7ffd9c886463af91ea7240e60122b110ca31b859e631b",
+    "tests/test_package_release.py": "f209d83f2551be9ead9b9945cc1e84be41e2f4ba36b8564297e85bf1123a7747",
     "tests/test_pairing.py": "991785d248dc96db50577639d14cba673d144c11b3506d4ded749eddb69d6401",
     "tests/test_pairing_server.py": "d83eba25dbde0dfd6b712a1f29d97b66164310733966434eacdc3963f3a2ae81",
     "tests/test_permission_policy.py": "d914f5097c304af99b5ba79fe861c5f604dc81131e1def492d454261aef9ca93",
