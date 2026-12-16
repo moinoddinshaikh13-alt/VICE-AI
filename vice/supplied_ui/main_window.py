@@ -57,6 +57,7 @@ from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice.cancellation import EmergencyStopCoordinator
+from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
 from vice.config import load_config, save_config_updates
 from vice.automation import due_reminders, due_recurring_reminders
@@ -2959,14 +2960,38 @@ class ViceMainWindow(QMainWindow):
             get_recurring_reminders()
         except Exception:
             reminder_status = "unavailable"
-        return build_runtime_capability_facts(
+
+        wake_button = getattr(self, "wake_btn", None)
+        wake_enabled = wake_button.objectName() == "WakeOn" if wake_button is not None else None
+        wake_worker = getattr(self, "wake_worker", None)
+        wake_status = getattr(wake_worker, "listener_status", {}) if wake_worker is not None else {}
+        if not isinstance(wake_status, dict):
+            wake_status = {}
+        wake_word_stopping = bool(wake_enabled and wake_button is not None and not wake_button.isEnabled())
+        push_to_talk_starting = any(
+            self._runtime_worker_status(attribute) == "running"
+            for attribute in ("speech_worker", "chat_speech_worker")
+        )
+        actions_paused = bool(self.broker.stopped)
+        runtime_facts = build_runtime_capability_facts(
             model=str(getattr(self.ollama, "active_model", "unknown")),
-            actions_paused=bool(self.broker.stopped),
+            actions_paused=actions_paused,
             browser_status=self._runtime_worker_status("browser_worker"),
             document_status=self._runtime_worker_status("document_worker"),
             reminders_status=reminder_status,
             notifications_enabled=bool(getattr(self, "reminder_notifications_enabled", False)),
         )
+        capability_facts = build_runtime_capability_context(
+            load_config(),
+            wake_enabled=wake_enabled,
+            wake_listener_alive=bool(wake_status.get("worker_alive")),
+            wake_listener_listening=bool(wake_status.get("listening")),
+            wake_word_stopping=wake_word_stopping,
+            push_to_talk_starting=push_to_talk_starting,
+            emergency_stopped=actions_paused,
+            desktop_ui=True,
+        )
+        return runtime_facts + "\n" + capability_facts
 
     def _execute_voice_command(self, text: str):
         if self._handle_task_control_request(text, "voice"):

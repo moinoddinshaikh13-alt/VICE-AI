@@ -7,7 +7,8 @@ import re
 _CAPABILITY_QUESTION = re.compile(
     r"\b(?:what can you do|what are your capabilities|what can vice do|"
     r"what can i ask you to do|what features do you have|what functions are available|"
-    r"how can you help me|what are you able to do|"
+    r"how can you help me|what can (?:you|vice) help (?:me )?with|what features are available|"
+    r"what do you support|what is vice capable of|what are you able to do|"
     r"do you use (?:the )?(?:microphone|mic)|"
     r"are you using (?:(?:the|my) )?(?:microphone|mic)|are you listening|"
     r"is (?:the )?wake word (?:on|active)|"
@@ -18,11 +19,12 @@ _CAPABILITY_QUESTION = re.compile(
     r"mere (?:files|computer|desktop) access kar sakte ho|"
     r"mic use kar rahe ho|microphone use kar rahe ho|sun rahe ho|"
     r"(?:can|could|do|does|are|is)\s+(?:you|vice)\b.{0,100}\b"
-    r"(?:able\s+to|open|launch|close|control|manage|operate|use|take|capture|read|summari[sz]e|"
+    r"(?:able\s+to|capable of|support|provide|offer|open|launch|close|control|manage|operate|use|take|capture|read|summari[sz]e|"
     r"browse|search|files?|folders?|documents?|pdfs?|microphone|mic|listen|listening|"
     r"remind(?:ers?)?|screen|internet|camera|volume|brightness|windows?|apps?|applications?)|"
     r"(?:kya\s+(?:tum|aap)|(?:tum|aap))\b.{0,100}\b(?:kar\s+sakte|kar\s+sakti|kar\s+paate|"
-    r"use\s+kar|open\s+kar|control\s+kar|chala\s+sakte))\b",
+    r"use\s+kar|open\s+kar|control\s+kar|chala\s+sakte|kar\s+sakta\s+hai|kar\s+sakti\s+hai|"
+    r"support\s+karte\s+ho|support\s+karta\s+hai|support\s+karti\s+hai))\b",
     re.I,
 )
 
@@ -89,18 +91,16 @@ def build_runtime_capability_context(
     )
     emergency = "ACTIVE; new approved actions are blocked." if emergency_stopped else "not active."
     voice_ui_fact = (
-        "- Voice controls: wake-word listener state is reported from the backend, but wake-word "
-        "start/stop controls are not yet migrated to this interface.\n"
+        "- Voice controls: the supplied desktop interface provides opt-in wake-word enable/disable "
+        "and push-to-talk controls. Wake-word readiness is reported from the live listener health "
+        "snapshot; the button state alone is not treated as proof of microphone capture.\n"
         if desktop_ui else ""
     )
 
     browser_facts = (
-        "- Browser: PySide6 can open validated URLs and read supported public-page text. "
-        "General-purpose interactive browsing, arbitrary page clicking and form submission "
-        "are not available in this interface.\n"
-        if desktop_ui else
-        "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
-        "actions require explicit approval.\n"
+        "- Browser: VICE provides a dedicated isolated Browser Automation workspace for supported "
+        "public-page navigation, inspection and approval-gated interactions. Sensitive or unsupported "
+        "website actions are not executed automatically.\n"
     )
 
     return (

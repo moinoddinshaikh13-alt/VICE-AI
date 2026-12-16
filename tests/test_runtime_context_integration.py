@@ -14,6 +14,16 @@ class RuntimeContextIntegrationContractTests(unittest.TestCase):
         self.assertIn("self._runtime_worker_status(\"browser_worker\")", source)
         self.assertIn("self._runtime_worker_status(\"document_worker\")", source)
 
+    def test_supplied_ui_runtime_facts_include_live_wake_listener_health(self):
+        source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        voice_source = (ROOT / "vice/supplied_ui/voice_engine.py").read_text(encoding="utf-8")
+        self.assertIn("build_runtime_capability_context(", source)
+        self.assertIn('getattr(wake_worker, "listener_status", {})', source)
+        self.assertIn('wake_listener_listening=bool(wake_status.get("listening"))', source)
+        self.assertIn("push_to_talk_starting=push_to_talk_starting", source)
+        self.assertIn("def listener_status(self):", voice_source)
+        self.assertIn("status = listener.status", voice_source)
+
     def test_runtime_facts_are_optional_for_legacy_backend_callers(self):
         source = (ROOT / "vice/supplied_ui/vice_backend.py").read_text(encoding="utf-8")
         self.assertIn("runtime_facts=None,", source)

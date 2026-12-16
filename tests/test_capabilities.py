@@ -1,3 +1,4 @@
+from pathlib import Path
 import unittest
 
 from vice.capabilities import (
@@ -102,11 +103,14 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 self.assertIsNotNone(answer)
                 self.assertIn("RUNTIME CAPABILITY FACTS", answer)
 
-    def test_pyside6_capability_context_does_not_claim_full_browser_workflow(self):
+    def test_pyside6_capability_context_describes_real_voice_and_browser_workspaces(self):
         context = build_runtime_capability_context({}, desktop_ui=True)
-        self.assertIn("open validated URLs", context)
-        self.assertIn("General-purpose interactive browsing", context)
-        self.assertNotIn("isolated browser workflow", context)
+        self.assertIn("opt-in wake-word enable/disable", context)
+        self.assertIn("push-to-talk controls", context)
+        self.assertIn("dedicated isolated Browser Automation workspace", context)
+        self.assertIn("approval-gated interactions", context)
+        self.assertNotIn("controls are not yet migrated", context)
+        self.assertNotIn("General-purpose interactive browsing", context)
 
     def test_legacy_capability_context_retains_browser_workflow_description(self):
         context = build_runtime_capability_context({})
@@ -142,11 +146,22 @@ class RuntimeCapabilityTests(unittest.TestCase):
             "Could you launch Windows applications?",
             "Kya tum mere apps open kar sakte ho?",
             "Kya aap meri files manage kar sakte ho?",
+            "What can VICE help me with?",
+            "Does VICE support offline voice commands?",
+            "Is VICE capable of reading PDF files?",
+            "What features are available in VICE?",
+            "Kya VICE mere laptop ko control kar sakta hai?",
+            "Kya VICE reminders set kar sakta hai?",
         ):
             with self.subTest(question=question):
                 answer = resolve_capability_query(question, context)
                 self.assertIsNotNone(answer)
                 self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+
+    def test_chat_surface_does_not_deny_workspace_capabilities(self):
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/vice_backend.py").read_text(encoding="utf-8")
+        self.assertIn("A capability available in a named VICE workspace remains supported", source)
+        self.assertIn("direct the user to that workspace instead of denying the capability", source)
 
     def test_general_questions_are_not_misclassified_as_capability_questions(self):
         for question in (

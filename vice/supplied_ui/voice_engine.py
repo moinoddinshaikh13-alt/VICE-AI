@@ -123,6 +123,18 @@ class WakeWordWorker(QThread):
         self._stop_event = threading.Event()
         self._listener = None
 
+    @property
+    def listener_status(self):
+        """Return listener capture health rather than inferring it from QThread state."""
+        listener = self._listener
+        if listener is None:
+            return {}
+        try:
+            status = listener.status
+            return dict(status) if isinstance(status, dict) else {}
+        except Exception:
+            return {}
+
     def stop(self):
         self._stop_event.set()
         if self._listener is not None:
