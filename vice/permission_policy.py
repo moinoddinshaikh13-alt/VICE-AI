@@ -40,6 +40,9 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
         "browser_open_url": r"\b(?:open|visit|go to|navigate to)\b",
         "read_public_webpage": r"\b(?:read|fetch)\b",
         "browser_read_page": r"\b(?:read|fetch)\b",
+        # Window actions supported by PolicyBroker are reversible; exact target
+        # matching below still requires the user to name the intended window.
+        "window_action": r"\b(?:minimi[sz]e|restore|maximi[sz]e|activate|focus|switch to)\b",
     }.get(str(operation or "").strip().lower())
     if not verbs:
         return False
