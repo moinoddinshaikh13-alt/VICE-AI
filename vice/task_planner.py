@@ -12,7 +12,8 @@ import re
 SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
-    "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey"
+    "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
+    "close_window"
 }
 MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
@@ -248,7 +249,8 @@ class NaturalLanguageTaskPlanner:
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
             "open_url, read_public_webpage, create_folder, rename_file, recycle_file, "
-            "desktop_type_text, desktop_hotkey. open_app target must be a short installed application display name "
+            "desktop_type_text, desktop_hotkey, close_window. close_window target must be the exact visible application-window title supplied by the user; never guess it. "
+            "open_app target must be a short installed application display name "
             "(for example Google Chrome, Zoom, Notepad or Calculator), never a path or executable command. "
             "VICE resolves it against its locally discovered application inventory and never executes "
             "a model-supplied shell command. search_files target is a filename search phrase. "
@@ -263,6 +265,7 @@ class NaturalLanguageTaskPlanner:
             "recycle_file moves a file to the Windows Recycle Bin only, never permanent deletion. "
             "desktop_type_text types literal text into the currently focused window and never presses Enter. "
             "desktop_hotkey is limited to the allowlisted shortcuts. "
+            "close_window requests a graceful Windows WM_CLOSE for one exact visible window; it never force-kills a process. "
             "Never propose shell commands, scripts, permanent deletion, installation, purchases, sending "
             "messages, changing security settings, or accessing credentials. "
             "The model only proposes steps. VICE validates every step against supported operations "
@@ -333,6 +336,9 @@ class NaturalLanguageTaskPlanner:
                     raise ValueError("A website action requires a complete HTTP/HTTPS URL.")
                 if parsed.username or parsed.password:
                     raise ValueError("Website URLs cannot contain embedded credentials.")
+            if operation == "close_window":
+                if len(target) > 180 or any(ord(char) < 32 for char in target):
+                    raise ValueError("Application window title is invalid.")
             if operation == "open_app":
                 # Accept a display name only; _propose_open resolves it against
                 # discovered applications before launching and never invokes a shell.
