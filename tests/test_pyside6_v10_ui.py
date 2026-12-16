@@ -275,10 +275,14 @@ class ViceV10WorkspaceTests(unittest.TestCase):
             window.recent_search.setText("project")
             self.assertIsNone(window.conversation_list.currentItem())
             self.assertEqual(window.conversation_id, 17)
-            window.recent_search.clear()
+            window.conversation_list.setCurrentItem(window.conversation_list.item(1))
+            self.assertEqual(window.conversation_id, 18)
+            self.assertTrue(window.conversation_list.item(0).isHidden())
             self.assertFalse(window.conversation_list.item(1).isHidden())
+            window.recent_search.clear()
+            self.assertFalse(window.conversation_list.item(0).isHidden())
             self.assertEqual(
-                window.conversation_list.currentItem().data(Qt.ItemDataRole.UserRole), 17
+                window.conversation_list.currentItem().data(Qt.ItemDataRole.UserRole), 18
             )
 
     def test_recent_chat_search_shows_and_clears_no_results_state(self):
@@ -288,10 +292,10 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         ]):
             window._refresh_conversations()
             window.recent_search.setText("no matching title")
-            self.assertTrue(window.recent_empty_state.isVisible())
+            self.assertFalse(window.recent_empty_state.isHidden())
             self.assertEqual(window.recent_empty_state.text(), "No chats match your search")
             window.recent_search.clear()
-            self.assertFalse(window.recent_empty_state.isVisible())
+            self.assertTrue(window.recent_empty_state.isHidden())
 
     def test_long_recent_chat_list_scrolls_inside_panel_without_hiding_navigation(self):
         window = self.make_window()
@@ -301,6 +305,7 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         ]
         with patch("vice.pyside6_app.database.list_conversations", return_value=conversations):
             window._refresh_conversations()
+        window.show()
         window._open_chats_panel()
         self.qt_app.processEvents()
         self.assertGreater(window.conversation_list.verticalScrollBar().maximum(), 0)
