@@ -67,16 +67,16 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P46 | New screens do not explain available commands | [x] | Help is generated from the shared command table. |
 | P47 | Running-app list shows installed apps | [~] | Re-audited distinct intents: running/open apps route to visible-window inventory (`list_windows`); installed-app requests use `discover_applications`. Regression tests assert the two paths do not cross-call. Latest-head CI pending. |
 | P48 | Placeholder buttons look functional | [x] | Unconnected media buttons are disabled/labeled; split-screen remains disabled/labeled. |
-| P49 | Game discovery misses Xbox/Game Pass titles | [~] | Steam/Epic/EA/Xbox scanner and safe multi-argument launch path have automated tests; real installed-game acceptance remains. |
+| P49 | Game discovery misses Xbox/Game Pass titles | [~] | Re-audited game-library scanner integration and packaged-app launch argument preservation through PolicyBroker; tests cover EA SPORTS FC 26 matching, ambiguity, scanner/custom entries and multi-argument Explorer AppsFolder targets. Actual Xbox/Game Pass inventory on the target PC remains to be accepted. |
 | P50 | Screens use inconsistent conversation context | [x] | Shared context builder and summary enable/disable behavior have regression coverage. |
-| P51 | Response style is stored in two places | [ ] | Re-audit settings migration and all chat/voice consumers. |
+| P51 | Response style is stored in two places | [x] | Re-audited additive migration of legacy `response_style`, `custom_instructions` and `auto_speak_responses` into canonical `vice_ui_personalization`; current UI and Ollama prompt/TTS consumers read the canonical object. Migration tests preserve canonical precedence and unrelated voice settings. |
 | P52 | Emergency Stop silently drops chat text | [x] | Default chat shows the stopped state and retains typed text. |
 | P53 | Busy voice requests disappear | [x] | Busy voice transcript is retained in the Voice input field with a visible status message. |
 | P54 | Voice and chat have separate histories | [x] | Default voice and chat submit through the same conversation object/history path. |
-| P55 | README promises unsupported behavior | [~] | README refreshed to latest evidence; full documentation parity still needs review. |
+| P55 | README promises unsupported behavior | [~] | Re-audited README's capability limits, voice provider caveats, browser restrictions, approval model, Quick/Think model fallback and current command parity. README still needs reconciliation against the newest P21–P50 audit and the latest validated commit before documentation parity can be closed. |
 | P56 | Version numbers disagree | [x] | vice.__version__ is 0.85.0-dev, matching the current development version. |
-| P57 | No current-screen source-of-truth document | [~] | VICE_CURRENT_STATE.md is maintained; archival and reconciliation of older documents remain. |
-| P58 | Tests do not cover real sentences through routes | [~] | 1,154 regression tests pass, including planner, command-table and routing contracts; full golden-sentence and real Windows acceptance matrix remains. |
+| P57 | No current-screen source-of-truth document | [~] | Re-audited `docs/VICE_CURRENT_STATE.md`: it identifies the supplied PySide6 v10 UI, branch, retained Study Mode/Focus Timer, removed GFG references, command parity and known limits. Its latest verified checkpoint is stale (15 December / run #786) and must be refreshed after the current validation completes; historical sections still need reconciliation. |
+| P58 | Tests do not cover real sentences through routes | [~] | Re-audited existing golden phrase coverage across command router, local intents, planner, reminders, capabilities and shared Chat/Voice broker tests. The latest successful checkpoint had 409 targeted tests and 1,154 regression tests; expanded capability tests are awaiting current-head CI. Full end-to-end golden-sentence matrix and real Windows acceptance remain. |
 
 ## 0. Scope lock and audit baseline (historical)
 
