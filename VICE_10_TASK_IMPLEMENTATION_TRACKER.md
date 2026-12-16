@@ -842,3 +842,13 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Fixed the test fixture by introducing a fake Unicode buffer with `__len__`; commit `0b34ab9231bf567063b87e1ad88092a06606eb6e`.
 - Windows workflow run #964 / 49908477140 completed successfully against exact code commit 0b34ab9231bf567063b87e1ad88092a06606eb6e: V10/PySide6 UI contracts, full repository suite (996 tests, 9 skipped, no failures), ZIP packaging and artifact upload all passed. Native close adapter tests passed. Artifact ID: 17048823422.
 - Task 1 remains Implemented — PC acceptance pending; automated validation passed on the code commit above. Physical HP Victus acceptance remains deferred until the first three priority items are implemented.
+
+
+### Task 9 CI failure corrections — 2026-12-17
+
+- Rechecked Windows runs #965 and #969. #965 exposed stale submenu assertions against the old child-widget visibility contract; #969 validated the updated panel contract but found two real regressions: selecting a filtered conversation caused the inherited _refresh_conversations rebuild to discard hidden-row state, and the reparented list did not have a reliably bounded viewport for its internal scrollbar.
+- Corrected ViceV10Window._refresh_conversations to reuse the inherited database refresh and reapply the active V10 search filter after each rebuild (including selection/load lifecycle refreshes). This preserves the query and active conversation without changing persistence or schema.
+- Replaced the inherited dialog-oriented list sizing with an explicit 160px bounded viewport, expanding horizontal policy, per-pixel scrolling, as-needed vertical scrollbar and uniform item sizing. The sidebar navigation remains outside the list's scroll area.
+- Code commit: 9fece1f4ece80dcc3c962e37c6eba00310eea953.
+- A fresh Windows workflow is expected from this source change. Focused tests, full regression suite, packaging and artifact upload are pending; no pass is claimed yet.
+- Task 9 remains In progress. Do not start Task 10 until the exact commit passes CI. Physical visual acceptance remains deferred until the first three priority items are ready.
