@@ -891,3 +891,14 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Artifact: `VICE-AI-v10-UI.zip`, artifact ID `17052543355`; [run and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49916064994).
 - Task 9 automated implementation and CI validation are **Completed**. Physical visual acceptance on the HP Victus remains a separate manual acceptance gate; it is not represented as CI-validated.
 - Task 10 may now begin in the approved order. PR #24 remains open/draft and unmerged; no changes to `main`.
+
+### Task 10 CI validation passed — 2026-12-17
+
+- Rechecked Windows workflow run **#983 / 49918800165**. It completed successfully against exact code commit `6f51e5d57c5a59ecae831071af89727248524939`.
+- The preceding run #982 failure was isolated to a test that called the settings handler directly without changing the Qt checkbox. Corrected the test to call `floating_orb_toggle.setChecked(False)`, exercising the real Qt `toggled` signal and production settings-update path.
+- Windows Python 3.12 CI passed: dependency installation, compile checks, focused V10/PySide6 UI contract suite (**157 tests passed**), full repository regression suite (**1,007 tests passed, 9 skipped, 0 failures**), source ZIP packaging, and artifact upload.
+- Artifact: `VICE-AI-v10-UI.zip`, artifact ID `17052524910`, SHA-256 `fc95c6c11ca934064bc4f342bff64518c714d72f556586e87a97e1f299ac5a0d`. [Run #983 and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49918800165).
+- A Qt multimedia/device-query warning appeared in the log (`RuntimeError: device query failed`) but did not fail the tests; physical audio/device behaviour is not validated by this UI CI run.
+- Task 10 status: **Automated implementation and CI validation passed; HP Victus physical acceptance pending.** Manual checks still required: orb animation and transition during real app launch, always-on-top behaviour, drag and persisted position after restart, restore-on-click, persistent-orb toggle including transient-only mode, size slider live preview/persistence, multi-monitor/display-change clamping, and no duplicate/orphaned overlay windows.
+- Do not mark Task 10 fully Completed until those physical checks are performed. Next task in the approved order is Task 3 (Notification redesign), but it has not been started by this check.
+- PR #24 remains open/draft and unmerged. No changes to `main`, database schema, or branch structure.
