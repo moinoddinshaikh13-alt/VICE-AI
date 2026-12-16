@@ -38,7 +38,7 @@ For every task:
 | Execution position | Task ID | Name | Status |
 |---:|---:|---|---|
 | 1 | 1 | Centralized risk-based approval system | **Implemented — PC acceptance pending** |
-| 2 | 9 | Sidebar layout and recent-chat search | Pending |
+| 2 | 9 | Sidebar layout and recent-chat search | **Automated implementation and CI passed — visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | Pending |
 | 4 | 3 | Notification system redesign | Pending |
 | 5 | 7 | Gaming Mode redesign and game management | Pending |
@@ -271,12 +271,26 @@ When the user asks VICE to open an application:
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
+- [x] Root cause confirmed
 - [ ] Implementation complete
 - [ ] Focused tests passed
 - [ ] Regression tests passed
 - [ ] Windows multi-monitor/physical acceptance passed
-- [ ] Commit SHA recorded
+- [x] Commit SHA recorded
+
+### Initial audit and implementation — 2026-12-17
+
+- The existing V10 shell already owns the supplied OpenGL orb and the inherited PolicyBroker-backed app-launch path. The missing behaviour was the post-launch window lifecycle: no floating overlay, no drag/position persistence, no restore interaction, and no floating-orb settings.
+- Added `vice/floating_orb.py`: a lightweight, single-owner visual overlay using a frameless, always-on-top Qt Tool window. It owns no microphone, TTS, model, scheduler or assistant process. It supports click-to-restore, drag-to-move, bounded sizing, and emits position changes for persistence.
+- Added v10 Settings controls for persistent floating-orb enable/disable and a 44–104 px size slider. Slider changes preview immediately and persist to the existing atomic config.json update path. Disabling persistence closes any active overlay and leaves the normal Windows taskbar restore path available.
+- Implemented a 480 ms central-to-bottom-right overlay geometry transition. On successful process verification or accepted Windows shell handoff from the v10 Applications workspace, the overlay animates to the saved/default bottom-right position and VICE minimizes. With persistence disabled, the same transition orb is transient and closes before VICE minimizes.
+- Routed natural-language chat/voice app launches through the same transition only when the final planned step is an app launch and the existing launcher reports process-level verification. Multi-step plans are not minimized mid-workflow.
+- Saved positions are clamped to the available screen geometry and restored on a monitor containing the saved point when possible; otherwise the position falls back to the main window's screen and is clamped. This is a safe recovery strategy for changed display layouts, not yet physical multi-monitor acceptance.
+- Windows spawned GUI launches now request `SW_SHOWMAXIMIZED` through STARTUPINFO. ShellExecute targets such as shortcuts, Explorer, shell folders and settings URIs remain subject to Windows/target-app behaviour; exclusive fullscreen is not claimed.
+- Added regression tests for floating-orb sizing/click/drag, Settings persistence and toggle behaviour, live preview, saved-position clamping, transition sequencing, disabled-mode transient behaviour, and Windows maximized-startup requests.
+- Implementation commits: `9a91d558f90cecb5e50c9f0c84348e901d8f5b1d` (floating widget), `c987545c204d990147536c113074233f1fa15e3f` (v10 settings and transition), `c02ab2387c450fd1e40dcbac4e0578da5db57c72` (floating-orb tests), `4e771d8c4c8d611d948b33e35d49e928cd13b87f` (CI trigger), `0ec1f1923fada782282b831d1b734d7489c6625e` (chat/voice action integration and multi-monitor position selection), `febb2a1e6121af3c8502923fc5bdab23d37161ee` (maximized startup request), `6a4255d1b5869a169bceec80ad850415717bf072` (maximized startup test), `5992c15d43600343f7eefe1f62532d78cac6d6a0` (CI coverage), `d09a462b1d6cf91b50025d519019a31c7d10fa60` (transient transition when persistence is off), and `917777b8fb8c44b373129029485aa9d432600c74` (disabled-mode test).
+- Windows validation workflow run #980 / 49917710805 is pending for exact head `917777b8fb8c44b373129029485aa9d432600c74`. No test pass is claimed until its logs and full-suite result are inspected.
+- Remaining acceptance: physical HP Victus review of orb appearance, click/drag, taskbar restore, multi-monitor topology changes, repeated app launch/minimize/restore, and target-app maximization. Also verify that apps launched via ShellExecute behave acceptably on the actual Windows desktop.
 
 ---
 
