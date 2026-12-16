@@ -852,3 +852,6 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Code commit: 9fece1f4ece80dcc3c962e37c6eba00310eea953.
 - A fresh Windows workflow is expected from this source change. Focused tests, full regression suite, packaging and artifact upload are pending; no pass is claimed yet.
 - Task 9 remains In progress. Do not start Task 10 until the exact commit passes CI. Physical visual acceptance remains deferred until the first three priority items are ready.
+
+
+- Follow-up CI run #970 / 49911941883 passed compilation and dependency setup and ran 137 focused tests; search/filter and submenu tests now pass. One failure remains: the long-list test reports no scrollbar range. Updated the list to use an always-on vertical scrollbar, disable horizontal scrolling and wrapping, enforce top-to-bottom fixed flow, and add row spacing so the bounded recent-chat viewport owns scrolling. Correction commit: 2941403ad75ef92b78dfe7e78de67a42b11f3192. A fresh workflow is pending; no pass is claimed.
