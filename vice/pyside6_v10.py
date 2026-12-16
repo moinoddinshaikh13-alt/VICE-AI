@@ -72,7 +72,7 @@ QPushButton#V10Nav:checked { background:#132B3A; border-color:#24485A; color:#75
 QFrame#V10RecentContainer { background:#0A111C; border:1px solid #26364B; border-radius:12px; }
 QLineEdit#V10RecentSearch { min-height:20px; max-height:20px; padding:3px 7px;
  background:#0D1724; border:1px solid #26364B; border-radius:8px; font-size:8pt; }
-QListWidget#V10RecentList::item { padding:5px 7px; min-height:22px; border-radius:7px; }
+QListWidget#V10RecentList::item { padding:5px 7px; min-height:28px; border-radius:7px; }
 """
 
 def _microphone_icon(color="#B8C9DD"):
