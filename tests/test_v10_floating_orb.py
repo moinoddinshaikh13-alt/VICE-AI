@@ -97,7 +97,8 @@ class FloatingOrbWindowIntegrationTests(unittest.TestCase):
         self.assertEqual(window.config["floating_orb_size"], 82)
         self.assertEqual(window.floating_orb_size_label.text(), "82 px")
         window._floating_orb = FloatingViceOrb(64)
-        window._set_floating_orb_enabled(False)
+        # Exercise the same Qt signal path as a real user toggling the control.
+        window.floating_orb_toggle.setChecked(False)
         self.assertFalse(window.config["floating_orb_enabled"])
         self.assertFalse(window.floating_orb_size.isEnabled())
         self.assertIsNone(window._floating_orb)
