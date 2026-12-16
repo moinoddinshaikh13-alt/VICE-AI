@@ -1765,6 +1765,12 @@ class ViceWindow(QMainWindow):
             return proposal, "Open application", (
                 f"Launch application: {name}\nCommand: {' '.join(proposal.parameters)}"
             )
+        if operation == "close_window":
+            proposal = self.policy.propose_close_window(step.target)
+            return proposal, "Close application window", (
+                f"Request a normal close for this exact application window:\n{proposal.target}\n"
+                "The application may ask you to save changes. VICE will not force-terminate it."
+            )
         if operation == "search_files":
             proposal = self.policy.propose_search_files(step.target, roots)
             return proposal, "Search configured folders", (
