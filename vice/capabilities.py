@@ -18,10 +18,11 @@ _CAPABILITY_QUESTION = re.compile(
     r"mere (?:files|computer|desktop) access kar sakte ho|"
     r"mic use kar rahe ho|microphone use kar rahe ho|sun rahe ho|"
     r"(?:can|could|do|does|are|is)\s+(?:you|vice)\b.{0,100}\b"
-    r"(?:able\s+to|open|launch|close|files?|folders?|microphone|mic|listen|listening|"
+    r"(?:able\s+to|open|launch|close|control|manage|operate|use|take|capture|read|summari[sz]e|"
+    r"browse|search|files?|folders?|documents?|pdfs?|microphone|mic|listen|listening|"
     r"remind(?:ers?)?|screen|internet|camera|volume|brightness|windows?|apps?|applications?)|"
-    r"(?:kya\s+tum|tum)\b.{0,100}\b(?:kar\s+sakte|kar\s+sakti|use\s+kar|"
-    r"open\s+kar|chala\s+sakte))\b",
+    r"(?:kya\s+(?:tum|aap)|(?:tum|aap))\b.{0,100}\b(?:kar\s+sakte|kar\s+sakti|kar\s+paate|"
+    r"use\s+kar|open\s+kar|control\s+kar|chala\s+sakte))\b",
     re.I,
 )
 
@@ -29,7 +30,7 @@ _CAPABILITY_QUESTION = re.compile(
 def build_runtime_capability_context(
     config,
     *,
-    wake_enabled=False,
+    wake_enabled=None,
     wake_listener_alive=False,
     wake_listener_listening=False,
     wake_word_stopping=False,
@@ -51,8 +52,10 @@ def build_runtime_capability_context(
         wake_state = "ENABLED; listener thread is alive, but an active capture stream is not currently confirmed."
     elif wake_enabled:
         wake_state = "ENABLED in settings, but no live listener thread is confirmed."
-    else:
+    elif wake_enabled is False:
         wake_state = "OFF; no continuous wake-word microphone capture is intended."
+    else:
+        wake_state = "UNKNOWN; this entry point did not supply the wake-word setting."
 
     if emergency_stopped:
         input_state = "Emergency Stop is active; VICE has requested microphone capture shutdown and will discard any late speech result."
@@ -68,8 +71,10 @@ def build_runtime_capability_context(
         input_state = "Push-to-talk capture is currently active and audio frames are arriving."
     elif push_to_talk_starting:
         input_state = "Push-to-talk was requested; the microphone stream is opening and audio frames are not yet confirmed."
+    elif wake_enabled is False:
+        input_state = "Wake-word listening is OFF; microphone capture may still occur when the user activates push-to-talk."
     else:
-        input_state = "The microphone is used only while the user activates push-to-talk; wake-word listening is OFF."
+        input_state = "Microphone capture state was not supplied to this entry point; treat it as unknown."
 
     root_text = ", ".join(roots) if roots else "No configured search roots are currently available."
     reminder_background = (
