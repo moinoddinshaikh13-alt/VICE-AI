@@ -45,6 +45,10 @@ _FAILURES = {
         "VICE could not complete the requested workflow operation.",
         "Check the workflow and scheduler status; no successful completion is confirmed.",
     ),
+    "summary_failed": (
+        "VICE could not update the conversation summary.",
+        "Your existing conversation history is unchanged; check local storage and try again.",
+    ),
 }
 
 
