@@ -121,9 +121,16 @@ For every task:
 
 ## Findings and evidence
 
-- Initial branch inspection found `vice/permission_policy.py` already exists on the v10 branch. Its current direct-action allowlist includes app open, file search/read and browser open/read. It still treats several routine operations as confirmation-required, and its `requires_confirmation` interface needs full caller audit. This is preliminary evidence only; the complete file and all callers must be reviewed before conclusions or edits.
+- Initial audit found `vice/permission_policy.py` already existed. Before changes, its low-risk direct-action list covered app open, file search/read and browser open/read; reversible window actions were treated as confirmation-required.
+- The PySide6 legacy Applications dialog (`vice/pyside6_app.py`) and v10 Applications page (`vice/pyside6_v10.py`) both created a valid PolicyBroker proposal and then unconditionally displayed an “Approve application launch” dialog. This explains the unnecessary prompt when the user directly clicked an application tile/entry.
+- The natural-language task path in `vice/pyside6_app.py` already used `is_explicitly_requested` + `requires_confirmation`, so direct app launch from a clearly worded chat/voice request could skip the redundant prompt while still requiring PolicyBroker approval. This path and its provenance tests must be preserved.
+- The UI launch handlers now treat the exact application selection + Launch click as an explicit, target-bound user request. They skip only the extra confirmation dialog for the low-risk `open_application` operation; they still create and consume the one-use, fingerprint-bound PolicyBroker proposal and retain verified launch execution.
+- The policy now classifies `window_action` as eligible for the explicit low-risk path. The request matcher was extended to recognize minimize/restore/maximize/activate/focus/switch-to wording only when the exact target window is named. Unrequested, explanatory, negative or mismatched-target requests remain untrusted. PolicyBroker currently limits this operation to reversible minimize/maximize/restore/activate actions.
+- The v10 action routing currently does not expose a `propose_window_action` call in the inspected UI code. The `internal_commands.py` “close applications” phrase closes the Applications panel, not arbitrary running applications. Do not claim app-process closing has been fixed; continue tracing the user's reported close-app route before changing behaviour.
 - Existing `vice/policy.py` contains a PolicyBroker with short-lived, action-fingerprinted proposals. Preserve and integrate with it rather than bypassing it.
-- [ ] Root cause confirmed
+- [x] Root cause confirmed for redundant app-launch prompt
+- [x] Initial implementation for app-launch prompt and explicit reversible window-intent policy
+- [ ] Complete route audit for close/minimize/restore and all action entry points
 - [ ] Implementation complete
 - [ ] Focused tests passed
 - [ ] Regression tests passed
@@ -733,7 +740,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 | Date (UTC) | Task | Change | Evidence / commit |
 |---|---|---|---|
-| 2026-12-17 | Tracker | Created this detailed source-of-truth tracker on `feature/vice-v10-ui-rebuild`. All ten task scopes and the exact user-approved order recorded. | Initial tracker commit to be recorded after GitHub confirms it. |
+| 2026-12-17 | Tracker | Created this detailed source-of-truth tracker on `feature/vice-v10-ui-rebuild`. All ten task scopes and the exact user-approved order recorded. | `e318620c79b3b454b54ddf0b09a175f070ab86fe` |
+| 2026-12-17 | Task 1 | Removed unconditional duplicate app-launch confirmation from both PySide6 Applications launch entry points while retaining PolicyBroker authorization and verified execution. Added explicit reversible window-action intent matching and regression cases. | Commits `147cc6d677309a08de6a1e88ac4a44066336d864`, `9e5a9649a3ca913ca19cddffa34ea80f7c43d7bd`, `1b8e5173d9fecc01b8c5c16a8484bfb60a25a708`, `8c31cc27570273bcc7d11b23783766f42c5f0731`, `fd24f95d50da2c24eda2530647789986f821be49`, `41144d7f49f3fbd17ec633c7b087a193807d19a5`. Tests not yet executed. |
 
 ## Handover instructions for future sessions
 
