@@ -5,6 +5,15 @@ from unittest.mock import patch
 from vice import system_controls
 
 
+class _FakeBuffer:
+    def __init__(self, size):
+        self.value = ""
+        self.size = size
+
+    def __len__(self):
+        return self.size
+
+
 class _FakeUser32:
     def __init__(self, titles, *, alive_after_close=False):
         self.titles = list(titles)
@@ -40,7 +49,7 @@ class NativeCloseWindowTests(unittest.TestCase):
     def _native_api(self, user32):
         fake_ctypes = SimpleNamespace(
             WINFUNCTYPE=lambda *_args: (lambda callback: callback),
-            create_unicode_buffer=lambda _size: SimpleNamespace(value=""),
+            create_unicode_buffer=lambda size: _FakeBuffer(size),
             get_last_error=lambda: 5,
         )
         fake_wintypes = SimpleNamespace(
