@@ -428,12 +428,25 @@ QListWidget::item:selected {{
     background-color: {_hex_rgba(accent, 0.14)};
     color: {text_primary};
 }}
-QListWidget#RecentChatsList::item {{
+QFrame#RecentChatsPanel {{
     background-color: {surface};
+    border: 1px solid {border_strong};
+    border-radius: 13px;
+}}
+QLineEdit#RecentChatsSearch {{
+    background-color: {input_bg};
     border: 1px solid {border};
-    border-radius: 10px;
-    padding: 9px 12px;
-    margin: 2px 0;
+    border-radius: 8px;
+    padding: 4px 8px;
+    font-size: 11px;
+}}
+QListWidget#RecentChatsList::item {{
+    background-color: {elevated};
+    border: 1px solid {border};
+    border-radius: 8px;
+    padding: 5px 9px;
+    margin: 1px 0;
+    min-height: 30px;
     color: {text_primary};
 }}
 QListWidget#RecentChatsList::item:hover {{
@@ -719,28 +732,64 @@ class ViceMainWindow(QMainWindow):
                 self.chats_submenu = QWidget()
                 sub_lay = QVBoxLayout(self.chats_submenu)
                 sub_lay.setContentsMargins(10, 3, 4, 6)
-                sub_lay.setSpacing(10)
+                sub_lay.setSpacing(8)
 
-                # New Chat sits immediately below the Chats navigation item.
+                # Match the primary navigation row geometry; do not make New Chat
+                # visually heavier than Applications, Connectors or Reminders.
                 self.new_chat_btn = QPushButton("+ New Chat")
-                self.new_chat_btn.setObjectName("SoftAccentBtn")
-                self.new_chat_btn.setFixedHeight(48)
+                self.new_chat_btn.setObjectName("NavBtn")
+                self.new_chat_btn.setFixedHeight(42)
                 self.new_chat_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 self.new_chat_btn.clicked.connect(self._create_new_chat)
                 sub_lay.addWidget(self.new_chat_btn)
 
+                # Recent history is a visually distinct panel. Only its list
+                # scrolls; the main navigation and profile controls stay fixed.
+                self.recent_panel = QFrame()
+                self.recent_panel.setObjectName("RecentChatsPanel")
+                recent_panel_lay = QVBoxLayout(self.recent_panel)
+                recent_panel_lay.setContentsMargins(9, 8, 9, 8)
+                recent_panel_lay.setSpacing(7)
+
+                recent_header = QHBoxLayout()
+                recent_header.setContentsMargins(0, 0, 0, 0)
+                recent_header.setSpacing(6)
                 sub_hdr = QLabel("Recent")
-                sub_hdr.setStyleSheet("color: #64748B; font-size: 11px; padding-top: 2px;")
-                sub_lay.addWidget(sub_hdr)
+                sub_hdr.setObjectName("RecentChatsHeading")
+                sub_hdr.setStyleSheet("color: #94A3B8; font-size: 11px; font-weight: 600;")
+                recent_header.addWidget(sub_hdr)
+                recent_header.addStretch(1)
+                self.recent_search = QLineEdit()
+                self.recent_search.setObjectName("RecentChatsSearch")
+                self.recent_search.setPlaceholderText("Search chats")
+                self.recent_search.setClearButtonEnabled(True)
+                self.recent_search.setFixedHeight(30)
+                self.recent_search.setMaximumWidth(142)
+                self.recent_search.setToolTip("Filter recent chats by title")
+                self.recent_search.textChanged.connect(self._filter_recent_chats)
+                recent_header.addWidget(self.recent_search)
+                recent_panel_lay.addLayout(recent_header)
 
                 self.recent_list = QListWidget()
                 self.recent_list.setObjectName("RecentChatsList")
-                self.recent_list.setSpacing(10)
-                self.recent_list.setMaximumHeight(260)
+                self.recent_list.setSpacing(4)
+                self.recent_list.setMaximumHeight(220)
+                self.recent_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+                self.recent_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+                self.recent_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+                self.recent_list.setUniformItemSizes(True)
                 self.recent_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
                 self.recent_list.customContextMenuRequested.connect(self._show_chat_context_menu)
                 self.recent_list.itemClicked.connect(self._on_recent_clicked)
-                sub_lay.addWidget(self.recent_list)
+                recent_panel_lay.addWidget(self.recent_list)
+
+                self.recent_empty_lbl = QLabel("No recent chats")
+                self.recent_empty_lbl.setObjectName("RecentChatsEmpty")
+                self.recent_empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                self.recent_empty_lbl.setStyleSheet("color: #64748B; font-size: 11px; padding: 8px;")
+                self.recent_empty_lbl.hide()
+                recent_panel_lay.addWidget(self.recent_empty_lbl)
+                sub_lay.addWidget(self.recent_panel)
                 nav_lay.addWidget(self.chats_submenu)
             else:
                 btn = QPushButton(label)
@@ -3285,12 +3334,61 @@ class ViceMainWindow(QMainWindow):
     # SHARED CONVERSATION HISTORY (CHAT + VOICE)
     # =========================================================================
     def _render_recent_chats(self):
+        """Rebuild recent history while preserving the active chat and search query."""
+        active_id = self.active_chat_id
+        query = self.recent_search.text() if hasattr(self, "recent_search") else ""
         self.recent_list.clear()
         for c in self.chats:
-            item = QListWidgetItem(c["title"])
+            item = QListWidgetItem(str(c.get("title") or "Untitled chat"))
             item.setData(Qt.ItemDataRole.UserRole, c["id"])
-            item.setSizeHint(QSize(0, 62))
+            item.setSizeHint(QSize(0, 42))
             self.recent_list.addItem(item)
+        if hasattr(self, "recent_search"):
+            self.recent_search.setText(query)
+            self._filter_recent_chats(query)
+        else:
+            self._update_recent_chats_empty_state()
+
+    def _filter_recent_chats(self, query: str):
+        """Filter by displayed conversation title without changing stored data."""
+        needle = str(query or "").strip().casefold()
+        active_item = None
+        visible_count = 0
+        for index in range(self.recent_list.count()):
+            item = self.recent_list.item(index)
+            title = item.text().casefold()
+            matches = not needle or needle in title
+            item.setHidden(not matches)
+            if matches:
+                visible_count += 1
+                if item.data(Qt.ItemDataRole.UserRole) == self.active_chat_id:
+                    active_item = item
+        # Keep the active conversation ID even when its row is filtered out.
+        if active_item is not None:
+            self.recent_list.setCurrentItem(active_item)
+        elif not needle:
+            self.recent_list.clearSelection()
+        self._update_recent_chats_empty_state(visible_count)
+
+    def _update_recent_chats_empty_state(self, visible_count=None):
+        if not hasattr(self, "recent_empty_lbl"):
+            return
+        if visible_count is None:
+            visible_count = sum(
+                1 for index in range(self.recent_list.count())
+                if not self.recent_list.item(index).isHidden()
+            )
+        if self.recent_list.count() == 0:
+            self.recent_empty_lbl.setText("No recent chats")
+            self.recent_empty_lbl.show()
+            self.recent_list.hide()
+        elif visible_count == 0:
+            self.recent_empty_lbl.setText("No chats match your search")
+            self.recent_empty_lbl.show()
+            self.recent_list.hide()
+        else:
+            self.recent_empty_lbl.hide()
+            self.recent_list.show()
 
     def _show_chat_context_menu(self, pos):
         item = self.recent_list.itemAt(pos)
@@ -3313,6 +3411,8 @@ class ViceMainWindow(QMainWindow):
         self._navigate("chats")
 
     def _create_new_chat(self):
+        if hasattr(self, "recent_search"):
+            self.recent_search.clear()
         new_id = create_chat()
         new_c = {"id": str(new_id), "title": "New chat", "messages": []}
         self.chats.insert(0, new_c)
