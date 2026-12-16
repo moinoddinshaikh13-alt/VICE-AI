@@ -2,8 +2,6 @@ import threading
 import json
 import platform
 from concurrent.futures import ThreadPoolExecutor
-import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
 from vice.config import load_config, save_config_updates, database_encryption_enabled, database_path
 from vice import database
 from vice.database import initialize, add_message, recent_messages, log_event, data_inventory, delete_data, list_audit_events
@@ -83,7 +81,6 @@ from vice.app_monitor import AppMonitor
 from vice.windows_notifications import show_windows_toast
 from vice.notification_settings import set_notifications_enabled
 from vice.system_monitor import SystemMonitor
-from vice.jarvis_ui import JarvisTranscript, JarvisOrb
 
 class ViceApp:
     def __init__(self, root):
@@ -2637,6 +2634,19 @@ class ViceApp:
 
             if step.operation == "summarize_file":
                 return self._summarize_file(step.target)
+
+            if step.operation == "close_window":
+                proposal = self.broker.propose_close_window(step.target)
+                result = self._approve_and_execute(
+                    proposal, "Close application window",
+                    f"Ask this exact visible window to close gracefully:\n{proposal.target}\n\n"
+                    "VICE will not force-terminate the application. It may show its own unsaved-work prompt.",
+                    explicitly_requested=explicitly_requested,
+                )
+                if result is None:
+                    return False
+                self._append("Vice", result)
+                return True
 
             if step.operation in {"copy_file", "move_file"}:
                 operation = "copy_file" if step.operation == "copy_file" else "move_file"
@@ -6081,6 +6091,10 @@ New in 0.19.0:
         self._append("Vice", "Emergency stop cleared. New actions may be proposed.")
 
 def main():
+    global tk, ttk, messagebox, simpledialog, JarvisTranscript, JarvisOrb
+    import tkinter as tk
+    from tkinter import ttk, messagebox, simpledialog
+    from vice.jarvis_ui import JarvisTranscript, JarvisOrb
     logger = configure_logging()
     def report_exception(exc_type, exc_value, exc_traceback):
         import traceback
@@ -6103,10 +6117,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="VICE desktop assistant")
     parser.add_argument(
         "--pyside6", action="store_true",
-        help="Launch the PySide6 workspace (the legacy Tkinter UI remains the default rollback path).",
+        help="Launch the approved VICE v10 PySide6 workspace.",
+    )
+    parser.add_argument(
+        "--pyside6-legacy", action="store_true",
+        help="Launch the previous incremental PySide6 workspace for rollback.",
     )
     args, _unknown = parser.parse_known_args()
-    if args.pyside6:
+    if args.pyside6_legacy:
         from vice.pyside6_app import run_pyside6
         raise SystemExit(run_pyside6())
+    if args.pyside6:
+        from vice.pyside6_v10 import run_pyside6_v10
+        raise SystemExit(run_pyside6_v10())
     main()

@@ -336,6 +336,8 @@ class _Signals(QObject):
     apps = Signal(object)
     result = Signal(object)
     status = Signal(object)
+    audio_level = Signal(float)
+    audio_spectrum = Signal(float, float, float, float)
 
 class _ChatTask(QRunnable):
     def __init__(self, client: OllamaClient, messages: list[dict[str, str]],
@@ -527,6 +529,10 @@ class _VoiceCaptureTask(QRunnable):
                 initial_prompt=cfg.get("asr_initial_prompt", ""),
                 input_device=self.input_device,
                 cancel_event=self.cancel_event,
+                on_audio_level=lambda level: self.signals.audio_level.emit(float(level)),
+                on_audio_spectrum=lambda rms, bass, mid, treble: self.signals.audio_spectrum.emit(
+                    float(rms), float(bass), float(mid), float(treble)
+                ),
             )
             self.signals.result.emit({"text": text})
         except Exception as exc:
@@ -1159,6 +1165,8 @@ class ViceWindow(QMainWindow):
         self.orb.set_rendering_enabled(True)
         self.orb.set_active(True)
         self.orb_status.setText("Listening for your speech…")
+        task.signals.audio_level.connect(self._on_voice_audio_level)
+        task.signals.audio_spectrum.connect(self._on_voice_audio_spectrum)
         task.signals.result.connect(self._composer_listen_finished)
         task.signals.failed.connect(
             lambda message: self._composer_listen_finished({"text": ""}, message)
@@ -1167,6 +1175,16 @@ class ViceWindow(QMainWindow):
             self.pool.start(task)
         except Exception as exc:
             self._composer_listen_finished({"text": ""}, f"{type(exc).__name__}: {exc}")
+
+    def _on_voice_audio_level(self, level):
+        if hasattr(self.orb, "set_audio_level"):
+            self.orb.set_audio_level(level)
+
+    def _on_voice_audio_spectrum(self, rms, bass, mid, treble):
+        if hasattr(self.orb, "set_audio_levels"):
+            self.orb.set_audio_levels(rms, bass, mid, treble)
+        elif hasattr(self.orb, "set_audio_level"):
+            self.orb.set_audio_level(rms)
 
     def _composer_listen_finished(self, result, error=""):
         self._voice_capture_task = None
@@ -1747,6 +1765,12 @@ class ViceWindow(QMainWindow):
             return proposal, "Open application", (
                 f"Launch application: {name}\nCommand: {' '.join(proposal.parameters)}"
             )
+        if operation == "close_window":
+            proposal = self.policy.propose_close_window(step.target)
+            return proposal, "Close application window", (
+                f"Request a normal close for this exact application window:\n{proposal.target}\n"
+                "The application may ask you to save changes. VICE will not force-terminate it."
+            )
         if operation == "search_files":
             proposal = self.policy.propose_search_files(step.target, roots)
             return proposal, "Search configured folders", (
@@ -2214,18 +2238,23 @@ class ViceWindow(QMainWindow):
             name, command = row.data(Qt.UserRole)
             try:
                 proposal = self.policy.propose_open(name, command)
-                answer = QMessageBox.question(
-                    dialog, "Approve application launch",
-                    f"Allow VICE to launch {name.title()}?\n\n"
-                    f"Command: {' '.join(command)}\n\n"
-                    "This approval is one-use and expires automatically.",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if answer != QMessageBox.StandardButton.Yes:
-                    self.policy.reject(proposal.action_id)
-                    status.setText("Launch cancelled; no application was started.")
-                    return
+                # Clicking this exact application entry is itself an explicit,
+                # target-bound user request. Keep the PolicyBroker proposal and
+                # integrity checks, but do not ask for a redundant second approval
+                # for this routine, reversible launch operation.
+                if requires_confirmation(proposal.operation, explicitly_requested=True):
+                    answer = QMessageBox.question(
+                        dialog, "Approve application launch",
+                        f"Allow VICE to launch {name.title()}?\n\n"
+                        f"Command: {' '.join(command)}\n\n"
+                        "This approval is one-use and expires automatically.",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if answer != QMessageBox.StandardButton.Yes:
+                        self.policy.reject(proposal.action_id)
+                        status.setText("Launch cancelled; no application was started.")
+                        return
                 approved = self.policy.approve(proposal.action_id, proposal.fingerprint)
                 launch.setEnabled(False)
                 status.setText(f"Launching {name.title()}…")

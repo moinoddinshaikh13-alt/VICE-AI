@@ -1,4 +1,5 @@
 import tempfile
+import importlib.util
 from array import array
 import unittest
 from pathlib import Path
@@ -13,6 +14,20 @@ from vice.voice import (
 
 
 class VoiceReadinessTests(unittest.TestCase):
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is optional")
+    def test_existing_capture_frame_produces_real_fft_bands_for_orb(self):
+        import math
+        frame = array(
+            "h",
+            (int(12000 * math.sin(2 * math.pi * 2000 * index / 16000)) for index in range(480)),
+        )
+        levels = voice_module._audio_spectrum_levels(frame)
+        self.assertIsNotNone(levels)
+        self.assertEqual(len(levels), 4)
+        self.assertGreater(levels[0], 0.0)
+        self.assertGreater(levels[2], 0.0)
+        self.assertTrue(all(0.0 <= value <= 1.0 for value in levels))
+
     def setUp(self):
         patcher = patch("vice.core_audio.get_default_capture_endpoint", return_value=None)
         patcher.start()
@@ -636,6 +651,25 @@ class VoiceCaptureCancellationTests(unittest.TestCase):
             Stream(), cancel_event=cancelled
         )
         self.assertEqual(len(result), 0)
+
+    def test_rms_capture_emits_normalized_live_audio_levels(self):
+        levels = []
+
+        class ActiveStream:
+            def read(self, samples):
+                return array("h", [6000] * samples), False
+
+        captured = voice_module._capture_speech_frames_rms(
+            ActiveStream(),
+            max_seconds=0.3,
+            silence_seconds=0.03,
+            start_timeout_seconds=0.3,
+            on_audio_level=levels.append,
+        )
+        self.assertGreater(len(captured), 0)
+        self.assertGreater(len(levels), 0)
+        self.assertTrue(all(0.0 <= level <= 1.0 for level in levels))
+        self.assertGreater(max(levels), 0.5)
 
     def test_stalled_audio_stream_fails_within_watchdog_limit(self):
         class StalledStream:

@@ -33,6 +33,27 @@ def cancel_reminder(reminder_id: int) -> bool:
     return database.cancel_reminder(reminder_id)
 
 
+def update_reminder(reminder_id: int, text: str, due_at: str) -> bool:
+    message = str(text).strip()
+    if not message or len(message) > 500:
+        raise ValueError("Reminder text must contain 1–500 characters.")
+    try:
+        due = datetime.fromisoformat(str(due_at).replace("Z", "+00:00"))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Use an ISO date/time with timezone offset.") from exc
+    if due.tzinfo is None or due.utcoffset() is None:
+        raise ValueError("Reminder time must include a timezone offset.")
+    if due <= datetime.now(timezone.utc):
+        raise ValueError("Reminder must be in the future.")
+    return database.update_reminder(
+        reminder_id, message, due.astimezone(timezone.utc).isoformat()
+    )
+
+
+def delete_reminder(reminder_id: int) -> bool:
+    return database.delete_reminder(int(reminder_id))
+
+
 def add_recurring_reminder(text: str, first_due_at: str, interval_minutes: int) -> int:
     message = str(text).strip()
     if not message or len(message) > 500:

@@ -169,6 +169,17 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Open security screen")
 
+    def test_close_window_operation_requires_exact_title(self):
+        payload = {
+            "kind": "plan",
+            "steps": [{"operation": "close_window", "target": "Untitled - Notepad",
+                       "destination": "", "reason": "Close requested window"}],
+            "explanation": "Close Notepad"
+        }
+        result = NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("Close Untitled - Notepad")
+        self.assertEqual(result.steps[0].operation, "close_window")
+        self.assertEqual(result.steps[0].target, "Untitled - Notepad")
+
     def test_recycle_file_is_not_permanent_delete_operation(self):
         payload = {
             "kind": "plan",

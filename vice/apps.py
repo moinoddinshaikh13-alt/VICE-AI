@@ -618,6 +618,13 @@ def launch_application(command):
             # is not evidence that the requested folder/app failed to open.
             os.startfile(values[1] if len(values) > 1 else values[0])
             return None
+    if sys.platform == "win32":
+        # Ask Windows to show newly spawned GUI applications maximized. Shell
+        # targets above remain delegated to ShellExecute and may ignore sizing.
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 3  # SW_SHOWMAXIMIZED
+        return subprocess.Popen(values, shell=False, startupinfo=startupinfo)
     return subprocess.Popen(values, shell=False)
 
 

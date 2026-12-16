@@ -68,12 +68,11 @@ def _same_path(left: Path, right: Path) -> bool:
 
 def _validate_runtime(python: Path, expected_version: tuple[int, int] | None = None) -> None:
     code = (
-        "import sys, tkinter; "
+        "import sys; "
         "assert (3, 11) <= sys.version_info[:2] < (3, 15), 'Unsupported Python version'; "
         "assert sys.argv[1] == 'any' or sys.version_info[:2] == tuple(map(int, sys.argv[1].split('.'))), "
         "'Python minor version mismatch'; "
-        "print('Python:', sys.version.split()[0]); "
-        "print('Tcl/Tk:', tkinter.Tcl().eval('info patchlevel'))"
+        "print('Python:', sys.version.split()[0])"
     )
     expected = "any" if expected_version is None else f"{expected_version[0]}.{expected_version[1]}"
     subprocess.run([str(python), "-c", code, expected], check=True)

@@ -6,21 +6,35 @@ the user's own current request. PolicyBroker remains mandatory for every action.
 """
 import re
 
-DIRECT_USER_ACTIONS = frozenset({
+# Explicit risk tiers for known operations. Low-risk actions still skip the
+# confirmation dialog only when the exact target is grounded in direct user
+# intent. Unknown operations default to high risk and require confirmation.
+LOW_RISK_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file",
-    "browser_open_url", "browser_read_page",
+    "browser_open_url", "browser_read_page", "window_action",
+    # Reversible local controls; direct target-bound intent is still required.
+    "system_volume", "system_brightness", "close_window",
 })
 
-CONFIRMATION_REQUIRED = frozenset({
+HIGH_RISK_ACTIONS = frozenset({
     "copy_file", "move_file", "rename_file", "recycle_file", "create_folder",
-    "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
-    "window_action", "browser_navigate", "browser_click", "browser_type",
+    "desktop_type_text", "desktop_hotkey",
+    "browser_navigate", "browser_click", "browser_type",
     "browser_search", "browser_history", "browser_allow_domain",
     "browser_session_persistence", "browser_close",
     "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",
     "send_email", "send_message", "submit_form", "make_payment",
     "install_software", "delete_file", "browser_download", "browser_upload",
 })
+
+ACTION_RISK_LEVELS = {
+    **{name: "low" for name in LOW_RISK_ACTIONS},
+    **{name: "high" for name in HIGH_RISK_ACTIONS},
+}
+
+# Backwards-compatible names used by existing callers and tests.
+DIRECT_USER_ACTIONS = LOW_RISK_ACTIONS
+CONFIRMATION_REQUIRED = HIGH_RISK_ACTIONS
 
 
 def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
@@ -40,6 +54,10 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
         "browser_open_url": r"\b(?:open|visit|go to|navigate to)\b",
         "read_public_webpage": r"\b(?:read|fetch)\b",
         "browser_read_page": r"\b(?:read|fetch)\b",
+        # Window actions supported by PolicyBroker are reversible; exact target
+        # matching below still requires the user to name the intended window.
+        "window_action": r"\b(?:minimi[sz]e|restore|maximi[sz]e|activate|focus|switch to)\b",
+        "close_window": r"\b(?:close|quit|exit)\b",
     }.get(str(operation or "").strip().lower())
     if not verbs:
         return False
@@ -64,9 +82,10 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
 
 
 def requires_confirmation(operation: str, *, explicitly_requested: bool = False) -> bool:
-    """Skip only the second dialog for safe actions grounded in user text."""
+    """Require confirmation unless a known low-risk action was directly requested."""
     name = str(operation or "").strip().lower()
-    return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
+    risk = ACTION_RISK_LEVELS.get(name, "high")
+    return not (explicitly_requested and risk == "low")
 
 
 def confirmation_reason(operation: str) -> str:
@@ -99,6 +118,7 @@ def confirmation_reason(operation: str) -> str:
         "system_volume": "This changes the Windows master audio output level.",
         "system_brightness": "This changes the primary display brightness.",
         "window_action": "This changes the state or focus of an exact desktop window.",
+        "close_window": "This asks the exact application window to close; the application may present an unsaved-work prompt.",
         "desktop_type_text": "This types text into the currently identified application window.",
         "desktop_hotkey": "This sends a keyboard shortcut to the currently identified application window.",
         "send_email": "This sends a message to another person.",

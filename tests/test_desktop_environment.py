@@ -6,7 +6,7 @@ from unittest.mock import patch
 from scripts.ensure_desktop_environment import (
     desktop_requirements_satisfied,
     ensure_desktop_environment,
-    read_pinned_requirements,
+    read_requirements,
 )
 
 
@@ -14,33 +14,73 @@ class DesktopEnvironmentTests(unittest.TestCase):
     def _manifest(self, root: Path) -> Path:
         manifest = root / "desktop-requirements.txt"
         manifest.write_text(
-            "# Desktop runtime\nPySide6==6.10.3\nshiboken6==6.10.3\n",
+            "# Desktop runtime\n"
+            "PySide6==6.10.3\n"
+            "shiboken6==6.10.3\n"
+            "PyOpenGL>=3.1.7\n"
+            "numpy>=1.26.0\n",
             encoding="utf-8",
         )
         return manifest
 
-    def test_reads_exact_pins_and_ignores_comments(self):
+    def _installed_versions(self, name: str) -> str:
+        versions = {
+            "PySide6": "6.10.3",
+            "shiboken6": "6.10.3",
+            "PyOpenGL": "4.0.0",
+            "numpy": "2.3.2",
+        }
+        return versions[name]
+
+    def test_reads_exact_and_ranged_requirements_and_ignores_comments(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = self._manifest(Path(directory))
             self.assertEqual(
-                read_pinned_requirements(manifest),
-                [("PySide6", "6.10.3"), ("shiboken6", "6.10.3")],
+                [str(item) for item in read_requirements(manifest)],
+                [
+                    "PySide6==6.10.3",
+                    "shiboken6==6.10.3",
+                    "PyOpenGL>=3.1.7",
+                    "numpy>=1.26.0",
+                ],
             )
 
-    def test_non_exact_requirement_uses_pip_resolution(self):
+    def test_accepts_installed_versions_that_satisfy_minimums(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = self._manifest(Path(directory))
+            with patch(
+                "scripts.ensure_desktop_environment.metadata.version",
+                side_effect=self._installed_versions,
+            ):
+                self.assertTrue(desktop_requirements_satisfied(manifest))
+
+    def test_rejects_installed_version_below_minimum(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = self._manifest(Path(directory))
+            def installed(name: str) -> str:
+                if name == "numpy":
+                    return "1.25.9"
+                return self._installed_versions(name)
+            with patch(
+                "scripts.ensure_desktop_environment.metadata.version",
+                side_effect=installed,
+            ):
+                self.assertFalse(desktop_requirements_satisfied(manifest))
+
+    def test_pip_specific_directives_fall_back_to_pip_resolution(self):
         with tempfile.TemporaryDirectory() as directory:
             manifest = Path(directory) / "desktop-requirements.txt"
-            manifest.write_text("PySide6>=6.10\n", encoding="utf-8")
-            self.assertIsNone(read_pinned_requirements(manifest))
+            manifest.write_text("--index-url https://example.invalid/simple\nPySide6>=6.10\n", encoding="utf-8")
+            self.assertIsNone(read_requirements(manifest))
             self.assertFalse(desktop_requirements_satisfied(manifest))
 
-    def test_skips_pip_when_all_pinned_versions_are_installed(self):
+    def test_skips_pip_when_all_manifest_versions_are_satisfied(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             self._manifest(root)
             with patch(
                 "scripts.ensure_desktop_environment.metadata.version",
-                side_effect=lambda name: "6.10.3",
+                side_effect=self._installed_versions,
             ):
                 with patch("scripts.ensure_desktop_environment.subprocess.run") as run:
                     self.assertFalse(ensure_desktop_environment(root, "python-test"))

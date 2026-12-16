@@ -1,0 +1,97 @@
+name: VICE v10 UI validation
+
+on:
+  push:
+    branches:
+      - feature/vice-v10-ui-rebuild
+    paths:
+      - "vice/pyside6_v10.py"
+      - "vice/apps.py"
+      - "tests/test_apps.py"
+      - "vice/floating_orb.py"
+      - "tests/test_v10_floating_orb.py"
+      - "vice/v10_theme_studio.py"
+      - "tests/test_v10_theme_studio.py"
+      - "vice/neural_orb_widget.py"
+      - "pyproject.toml"
+      - "desktop-requirements.txt"
+      - "scripts/ensure_desktop_environment.py"
+      - "tests/test_desktop_environment.py"
+      - "docs/NEURAL_ORB_INTEGRATION.md"
+      - "vice/pyside6_app.py"
+      - "vice/permission_policy.py"
+      - "vice/policy.py"
+      - "vice/agent.py"
+      - "vice/system_controls.py"
+      - "tests/test_permission_policy.py"
+      - "tests/test_policy.py"
+      - "tests/test_windows_control.py"
+      - "tests/test_system_controls_close.py"
+      - "tests/test_pyside6_v10_ui.py"
+      - "tests/test_pyside6_ui.py"
+      - "tests/test_reminder_edit.py"
+      - "tests/test_pyside6_no_tcl.py"
+      - "tests/test_voice.py"
+      - "tests/test_wakeword.py"
+      - "vice/voice.py"
+      - "vice/wakeword.py"
+      - "vice/automation.py"
+      - "vice/database.py"
+      - "vice/gfg_scheduler.py"
+      - "vice/gfg_wake_tasks.py"
+      - "vice/config.py"
+      - "vice/startup.py"
+      - "vice/notification_settings.py"
+      - "main.py"
+      - "README.md"
+      - ".github/workflows/vice-v10-ui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vice-v10-ui-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-ui-contract:
+    name: Windows Python 3.12 · PySide6 v10 contract
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-test.txt
+      - name: Install core and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-core.txt -r requirements-test.txt
+          python -m pip install -r desktop-requirements.txt
+      - name: Compile v10 UI and launcher
+        run: python -m py_compile scripts/ensure_desktop_environment.py vice/pyside6_v10.py vice/floating_orb.py vice/v10_theme_studio.py vice/neural_orb_widget.py vice/pyside6_app.py vice/automation.py vice/database.py vice/voice.py vice/wakeword.py main.py
+      - name: Run v10 and existing PySide6 UI contracts
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONFAULTHANDLER: "1"
+        run: python -X faulthandler -m unittest tests.test_desktop_environment tests.test_v10_theme_studio tests.test_pyside6_ui tests.test_pyside6_v10_ui tests.test_v10_floating_orb tests.test_apps tests.test_reminder_edit tests.test_pyside6_no_tcl tests.test_voice tests.test_wakeword -v
+      - name: Run full repository regression suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONFAULTHANDLER: "1"
+        run: python -X faulthandler -m unittest discover -s tests -v
+      - name: Package tested v10 source ZIP
+        shell: pwsh
+        run: git archive --format=zip --output="$env:RUNNER_TEMP/VICE-AI-v10-UI.zip" HEAD
+      - name: Upload tested v10 source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: VICE-AI-v10-UI
+          path: ${{ runner.temp }}/VICE-AI-v10-UI.zip
+          if-no-files-found: error
+          retention-days: 14

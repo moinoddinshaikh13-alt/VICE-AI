@@ -158,6 +158,14 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         database.log_event(proposal.action_id, "executed", result)
         return result
 
+    if proposal.operation == "close_window":
+        from .system_controls import close_window
+        if len(proposal.parameters) != 2 or proposal.parameters[0] != "wm_close" or proposal.parameters[1] != proposal.target:
+            raise PermissionError("Application-close proposal is invalid.")
+        result = close_window(proposal.target)
+        database.log_event(proposal.action_id, "executed", result)
+        return result
+
     if proposal.operation == "window_action":
         from .system_controls import window_action
         if len(proposal.parameters) != 2 or proposal.parameters[1] != proposal.target:
