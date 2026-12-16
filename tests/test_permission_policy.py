@@ -109,19 +109,30 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
 
 
-    def test_named_window_actions_always_require_confirmation(self):
+    def test_explicit_exact_target_window_actions_skip_only_the_second_dialog(self):
         from vice.permission_policy import requires_confirmation_for_request
-        cases = (
+        allowed = (
             ("minimize Chrome", "Chrome"),
             ("close Untitled - Notepad", "Untitled - Notepad"),
             ("Notepad band karo", "Untitled - Notepad"),
             ("maximize Chrome", "Chrome"),
+            ("restore Chrome", "Chrome"),
+            ("focus Chrome", "Chrome"),
+        )
+        for request, target in allowed:
+            with self.subTest(request=request, target=target):
+                self.assertFalse(
+                    requires_confirmation_for_request(request, "window_action", target)
+                )
+
+        blocked = (
             ("how do I minimize Chrome?", "Chrome"),
             ("don't minimize Chrome", "Chrome"),
             ("minimize Chrome then explain Calculator", "Chrome"),
             ("minimize Chrome then explain Calculator", "Calculator"),
+            ("close Notepad", "Chrome"),
         )
-        for request, target in cases:
+        for request, target in blocked:
             with self.subTest(request=request, target=target):
                 self.assertTrue(
                     requires_confirmation_for_request(request, "window_action", target)
