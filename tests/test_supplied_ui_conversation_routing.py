@@ -404,7 +404,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 "find my resume PDF", ollama, history, conversation_id="42", mode="auto"
             )
         planner.interpret.assert_called_once_with(
-            "find my resume PDF", context=history, pending_actions=True
+            "find my resume PDF", context=history, pending_actions=True, last_plan=None
         )
 
 
