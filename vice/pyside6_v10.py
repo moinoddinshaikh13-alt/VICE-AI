@@ -17,7 +17,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIco
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QProgressBar, QSlider, QStackedWidget, QSizePolicy, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
+    QProgressBar, QSlider, QStackedWidget, QSizePolicy, QListView, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from .pyside6_app import (
@@ -292,6 +292,10 @@ class ViceV10Window(ViceWindow):
         self.conversation_list.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
+        # The inherited chat dialog can configure its list for icon/grid mode.
+        # Force a single-column list so item height contributes to vertical extent.
+        self.conversation_list.setViewMode(QListView.ViewMode.ListMode)
+        self.conversation_list.setFlow(QListWidget.Flow.TopToBottom)
         self.conversation_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.conversation_list.setVerticalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOn
