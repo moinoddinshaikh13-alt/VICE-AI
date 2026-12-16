@@ -1343,8 +1343,11 @@ class WindowsActionBroker:
                     )
                 except Exception as exc:
                     return (
-                        f"VICE could not prepare the application plan: {type(exc).__name__}: {exc}. "
-                        "No application was opened.",
+                        build_action_failure(
+                            "preparation_failed",
+                            detail=f"{type(exc).__name__}: {exc}",
+                            suggestion="No application was opened; verify the application names and try again.",
+                        ),
                         "Application plan not executed",
                     )
             try:
