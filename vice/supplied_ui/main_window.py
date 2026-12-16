@@ -2990,6 +2990,7 @@ class ViceMainWindow(QMainWindow):
             push_to_talk_starting=push_to_talk_starting,
             emergency_stopped=actions_paused,
             desktop_ui=True,
+            supplied_ui=True,
         )
         return runtime_facts + "\n" + capability_facts
 

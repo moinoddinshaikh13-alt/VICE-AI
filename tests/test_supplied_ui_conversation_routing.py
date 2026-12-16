@@ -602,6 +602,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
             "CURRENT VICE RESPONSE POLICY (authoritative):\n"
             "- Distinguish a supported capability from whether this specific request is currently ready, permitted, or available.\n"
             "- Never say VICE lacks a capability when the runtime facts say it is supported; explain any current blocker precisely.\n"
+            "- A capability available in a named VICE workspace remains supported even if the current chat surface cannot execute it; direct the user to that workspace instead of denying the capability.\n"
             "- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness.\n"
             "- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim.\n"
             "- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation.\n\n"

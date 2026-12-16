@@ -1,4 +1,5 @@
 from pathlib import Path
+from pathlib import Path
 import unittest
 
 from vice.capabilities import (
@@ -104,7 +105,7 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 self.assertIn("RUNTIME CAPABILITY FACTS", answer)
 
     def test_pyside6_capability_context_describes_real_voice_and_browser_workspaces(self):
-        context = build_runtime_capability_context({}, desktop_ui=True)
+        context = build_runtime_capability_context({}, desktop_ui=True, supplied_ui=True)
         self.assertIn("opt-in wake-word enable/disable", context)
         self.assertIn("push-to-talk controls", context)
         self.assertIn("dedicated isolated Browser Automation workspace", context)
@@ -157,6 +158,11 @@ class RuntimeCapabilityTests(unittest.TestCase):
                 answer = resolve_capability_query(question, context)
                 self.assertIsNotNone(answer)
                 self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+
+    def test_chat_surface_does_not_deny_workspace_capabilities(self):
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/vice_backend.py").read_text(encoding="utf-8")
+        self.assertIn("A capability available in a named VICE workspace remains supported", source)
+        self.assertIn("direct the user to that workspace instead of denying the capability", source)
 
     def test_chat_surface_does_not_deny_workspace_capabilities(self):
         source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/vice_backend.py").read_text(encoding="utf-8")

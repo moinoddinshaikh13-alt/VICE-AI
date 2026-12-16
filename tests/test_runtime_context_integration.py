@@ -21,6 +21,7 @@ class RuntimeContextIntegrationContractTests(unittest.TestCase):
         self.assertIn('getattr(wake_worker, "listener_status", {})', source)
         self.assertIn('wake_listener_listening=bool(wake_status.get("listening"))', source)
         self.assertIn("push_to_talk_starting=push_to_talk_starting", source)
+        self.assertIn("supplied_ui=True", source)
         self.assertIn("def listener_status(self):", voice_source)
         self.assertIn("status = listener.status", voice_source)
 

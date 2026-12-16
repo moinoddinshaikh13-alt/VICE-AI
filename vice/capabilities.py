@@ -22,7 +22,7 @@ _CAPABILITY_QUESTION = re.compile(
     r"(?:able\s+to|capable of|support|provide|offer|open|launch|close|control|manage|operate|use|take|capture|read|summari[sz]e|"
     r"browse|search|files?|folders?|documents?|pdfs?|microphone|mic|listen|listening|"
     r"remind(?:ers?)?|screen|internet|camera|volume|brightness|windows?|apps?|applications?)|"
-    r"(?:kya\s+(?:tum|aap)|(?:tum|aap))\b.{0,100}\b(?:kar\s+sakte|kar\s+sakti|kar\s+paate|"
+    r"(?:kya\s+(?:tum|aap|vice)|(?:tum|aap|vice))\b.{0,100}\b(?:kar\s+sakte|kar\s+sakti|kar\s+paate|"
     r"use\s+kar|open\s+kar|control\s+kar|chala\s+sakte|kar\s+sakta\s+hai|kar\s+sakti\s+hai|"
     r"support\s+karte\s+ho|support\s+karta\s+hai|support\s+karti\s+hai))\b",
     re.I,
@@ -40,6 +40,7 @@ def build_runtime_capability_context(
     push_to_talk_starting=False,
     emergency_stopped=False,
     desktop_ui=False,
+    supplied_ui=False,
 ):
     """Describe only capabilities and states that the application can substantiate."""
     cfg = config if isinstance(config, dict) else {}
@@ -90,18 +91,33 @@ def build_runtime_capability_context(
         else "Windows toast notifications are disabled; in-app reminders can still appear while VICE is open."
     )
     emergency = "ACTIVE; new approved actions are blocked." if emergency_stopped else "not active."
-    voice_ui_fact = (
-        "- Voice controls: the supplied desktop interface provides opt-in wake-word enable/disable "
-        "and push-to-talk controls. Wake-word readiness is reported from the live listener health "
-        "snapshot; the button state alone is not treated as proof of microphone capture.\n"
-        if desktop_ui else ""
-    )
-
-    browser_facts = (
-        "- Browser: VICE provides a dedicated isolated Browser Automation workspace for supported "
-        "public-page navigation, inspection and approval-gated interactions. Sensitive or unsupported "
-        "website actions are not executed automatically.\n"
-    )
+    if supplied_ui:
+        voice_ui_fact = (
+            "- Voice controls: the supplied desktop interface provides opt-in wake-word enable/disable "
+            "and push-to-talk controls. Wake-word readiness is reported from the live listener health "
+            "snapshot; the button state alone is not treated as proof of microphone capture.\n"
+        )
+        browser_facts = (
+            "- Browser: VICE provides a dedicated isolated Browser Automation workspace for supported "
+            "public-page navigation, inspection and approval-gated interactions. Sensitive or unsupported "
+            "website actions are not executed automatically.\n"
+        )
+    elif desktop_ui:
+        voice_ui_fact = (
+            "- Voice controls: wake-word listener state is reported from the backend, but wake-word "
+            "start/stop controls are not yet migrated to this interface.\n"
+        )
+        browser_facts = (
+            "- Browser: PySide6 can open validated URLs and read supported public-page text. "
+            "General-purpose interactive browsing, arbitrary page clicking and form submission "
+            "are not available in this interface.\n"
+        )
+    else:
+        voice_ui_fact = ""
+        browser_facts = (
+            "- Browser: VICE has an isolated browser workflow for supported public pages; state-changing website "
+            "actions require explicit approval.\n"
+        )
 
     return (
         "RUNTIME CAPABILITY FACTS — authoritative application state; never contradict these facts.\n"

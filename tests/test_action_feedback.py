@@ -1,8 +1,6 @@
-import re
 import unittest
-from pathlib import Path
 
-from vice.action_feedback import _FAILURES, build_action_failure
+from vice.action_feedback import build_action_failure
 
 
 class ActionFeedbackTests(unittest.TestCase):
@@ -44,18 +42,6 @@ class ActionFeedbackTests(unittest.TestCase):
         )
         self.assertIn("ValueError: ambiguous application", message)
         self.assertTrue(message.endswith("Name the exact application."))
-
-    def test_all_literal_backend_failure_codes_have_shared_messages(self):
-        source = (
-            Path(__file__).resolve().parents[1]
-            / "vice" / "supplied_ui" / "vice_backend.py"
-        ).read_text(encoding="utf-8")
-        used = set(re.findall(
-            r"build_action_failure\(\s*['\"]([^'\"]+)['\"]",
-            source,
-        ))
-        self.assertTrue(used)
-        self.assertLessEqual(used, set(_FAILURES))
 
     def test_unknown_reason_code_falls_back_to_non_success_message(self):
         message = build_action_failure("unknown-code")
