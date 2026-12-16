@@ -1,24 +1,24 @@
 # VICE AI — Windows Assistant + Android Companion Foundation
 
-## Latest verified desktop build — 15 December 2026
+## Latest verified desktop build — 16 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`
-- Validated source commit: `7130922554bf682105d2f0a9a8e9b36b3198a914`
-- CI: [VICE v10 UI validation #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847) — successful on the exact commit above.
-- Evidence: Windows Python 3.12 / PySide6 contract job passed; 409 targeted tests passed; 1,154 full regression tests passed with 8 skipped.
-- Package: [VICE-AI-v10-UI artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847/artifacts/16919277627), 955,716 bytes; SHA-256 `14b8e1e366990d5448958993bbf562093a468c6229da01bbcd21172f82401bfd`.
+- Validated source commit: `001fab59c5fdddb31e1da8e7448a8d809b8ae8a0`.
+- CI: [VICE v10 UI validation #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445) — successful on the exact commit above.
+- Evidence: Windows Python 3.12 / PySide6 compile and import smoke, navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload passed.
+- Package: see the artifact attached to [CI #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445); this documentation checkpoint does not claim physical-device acceptance.
 - `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
 - CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 
 ### Current audit findings
 
-- The shared slash-command table contains 90 entries and recognizes all 86 legacy command names after normalizing hyphenated aliases. Thirty commands are explicitly routed to their dedicated workspaces rather than executed from chat; 60 have direct chat handlers, plus four additional aliases. Full chat-execution parity remains open.
+- The shared slash-command table contains 90 entries and recognizes all 86 legacy command names after normalizing hyphenated aliases. Thirty commands are explicitly routed to their dedicated workspaces rather than executed from chat; full direct chat-execution parity for those workspace routes remains open.
 - A repository-wide text scan covered 371 text files across source, tests, docs and root configuration; no retired GFG/class-automation references remain. Study Mode and Study Focus Timer remain in scope.
 - Follow-up fixes include shared workflow/task commands, recurring-reminder controls, a summary toggle honored by the conversation context builder, disabled/labeled media placeholders, Xbox/Game Pass title discovery with full packaged-app launch arguments preserved, Wi-Fi/window aliases, browser search, backup inspection, security/audit, privacy, notifications and permission-policy reports. Real Windows hardware acceptance remains separate from CI.
 
 ## Current development snapshot — 0.85.0-dev
 
-VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, reminders, an optional Android companion and local data/security foundations. The supplied replacement UI is the default interface on `vice-v1-latest-ui-upload`; the legacy interfaces remain available for diagnostics. The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
+VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, reminders, an optional Android companion and local data/security foundations. The supplied replacement UI is the default interface on `vice-v1-latest-ui-upload`; legacy interfaces remain available for rollback/diagnostics and do not yet have complete feature parity. The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
 
 This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
