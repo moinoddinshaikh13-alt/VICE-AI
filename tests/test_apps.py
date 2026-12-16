@@ -103,6 +103,25 @@ class ExplorerLaunchTests(unittest.TestCase):
         popen.assert_not_called()
 
 
+class MaximizedWindowsLaunchTests(unittest.TestCase):
+    def test_spawned_windows_gui_app_requests_maximized_startup(self):
+        startup = type("StartupInfo", (), {"dwFlags": 0, "wShowWindow": 0})()
+        with patch("vice.apps.sys.platform", "win32"), patch(
+            "vice.apps.subprocess.STARTUPINFO", return_value=startup, create=True
+        ), patch("vice.apps.subprocess.STARTF_USESHOWWINDOW", 1, create=True), patch(
+            "vice.apps.subprocess.Popen", return_value="process"
+        ) as popen:
+            result = launch_application([r"C:\\Program Files\\Example\\app.exe"])
+        self.assertEqual(result, "process")
+        self.assertEqual(startup.dwFlags, 1)
+        self.assertEqual(startup.wShowWindow, 3)
+        popen.assert_called_once_with(
+            [r"C:\\Program Files\\Example\\app.exe"],
+            shell=False,
+            startupinfo=startup,
+        )
+
+
 class LaunchResultEvidenceTests(unittest.TestCase):
     def test_process_survival_is_accepted_as_process_level_evidence(self):
         self.assertTrue(
