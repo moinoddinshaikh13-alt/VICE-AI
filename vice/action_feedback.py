@@ -41,6 +41,10 @@ _FAILURES = {
         "VICE could not save the reminder.",
         "Check the date and time, then try again.",
     ),
+    "workflow_failed": (
+        "VICE could not complete the requested workflow operation.",
+        "Check the workflow and scheduler status; no successful completion is confirmed.",
+    ),
 }
 
 
