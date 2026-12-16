@@ -57,6 +57,31 @@ class PermissionPolicyTests(unittest.TestCase):
             with self.subTest(operation=operation, request=request):
                 self.assertFalse(is_explicitly_requested(request, operation, target))
 
+    def test_explicit_reversible_window_actions_do_not_prompt_again(self):
+        cases = (
+            ("Minimize Notepad", "Notepad"),
+            ("Restore VICE", "VICE"),
+            ("Maximize Chrome", "Chrome"),
+            ("Focus File Explorer", "File Explorer"),
+            ("Switch to Calculator", "Calculator"),
+        )
+        for request, target in cases:
+            with self.subTest(request=request):
+                self.assertTrue(is_explicitly_requested(request, "window_action", target))
+                self.assertFalse(requires_confirmation("window_action", explicitly_requested=True))
+        self.assertTrue(requires_confirmation("window_action"))
+
+    def test_window_action_authorization_requires_direct_intent_and_exact_target(self):
+        cases = (
+            ("How do I minimize Notepad?", "Notepad"),
+            ("Don't restore VICE", "VICE"),
+            ("Minimize Chrome", "Notepad"),
+            ("Explain how to maximize Calculator", "Calculator"),
+        )
+        for request, target in cases:
+            with self.subTest(request=request):
+                self.assertFalse(is_explicitly_requested(request, "window_action", target))
+
     def test_target_matching_uses_word_boundaries(self):
         self.assertFalse(is_explicitly_requested(
             "Open Chromebook", "open_application", "Chrome"
