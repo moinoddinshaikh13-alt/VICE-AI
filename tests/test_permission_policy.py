@@ -1,7 +1,7 @@
 import unittest
 
 from vice.permission_policy import (
-    CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS,
+    ACTION_RISK_LEVELS, CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS,
     is_explicitly_requested, requires_confirmation,
 )
 
@@ -19,6 +19,14 @@ class PermissionPolicyTests(unittest.TestCase):
         for operation in CONFIRMATION_REQUIRED:
             with self.subTest(operation=operation):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+
+    def test_central_risk_tiers_and_unknown_action_default(self):
+        self.assertEqual(ACTION_RISK_LEVELS["open_application"], "low")
+        self.assertEqual(ACTION_RISK_LEVELS["window_action"], "low")
+        self.assertEqual(ACTION_RISK_LEVELS["delete_file"], "high")
+        self.assertEqual(ACTION_RISK_LEVELS["make_payment"], "high")
+        self.assertNotIn("unknown_action", ACTION_RISK_LEVELS)
+        self.assertTrue(requires_confirmation("unknown_action", explicitly_requested=True))
 
     def test_unknown_actions_default_to_confirmation(self):
         for operation in ("send_email", "make_payment", "browser_allow_domain",
