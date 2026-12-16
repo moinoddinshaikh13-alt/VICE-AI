@@ -1,6 +1,6 @@
 {
   "excluded_runtime_data": true,
-  "file_count": 352,
+  "file_count": 353,
   "files": {
     ".github/workflows/validation.yml": "310ddc3f8d9d77264c6367c433af4ad912399b832b58666c246998ca16e0c407",
     ".github/workflows/vice-v10-ui.yml": "0ef58bfd489041a67a2b4418de2e38ceefef303fad28564c4b1e096bb627a88a",
@@ -188,7 +188,7 @@
     "tests/test_key_store.py": "0d3240d1dd4edccb751e289b3ba8528a14206bc82c04e9f1bd9809565675e4f0",
     "tests/test_local_intents.py": "95a8115a718ff7547e96938406ad1841110dd9aac2925fe656d76e06175f19fb",
     "tests/test_local_vision.py": "d2033a53526ae019df558a7cfa4c1c9d69651f422db1ba895a1b43bc5f781c65",
-    "tests/test_memory_edit.py": "c181fd3d9c61ab0c55e94b6a7a0a7d93aabd5b1f90f7f4d75c520581b2d02e39",
+    "tests/test_memory_edit.py": "171e0cd8eef690501dcd6445efd0a5e7ac50c2f094a1b698b6eb33203d0e0bda",
     "tests/test_model_router.py": "13a461484ed68ea214cf9bd3cfa82d39405e8c01c940e865b64fc3a64772a81f",
     "tests/test_model_setup.py": "3d51b8a118690ef8ab7522d89a5bc32b0d91501d534af699bd416b32cc1f2803",
     "tests/test_natural_reminders.py": "0c913e811d7287749c698afb7be03367300858f7b4ebc4f454a71cb9b63d6e09",
@@ -287,7 +287,7 @@
     "vice/key_store.py": "ee59e802acac70eeaeaee37b627a419784f4ec2160ab3d7ad4dcc21a6cf1f599",
     "vice/local_intents.py": "5f06a56d4eb8e41fd09f40938be854692ee5eff687651876ee8118ceaf4db6c4",
     "vice/local_vision.py": "ef30b0228d175521c75175bbefc9e3cb23924e04d435e805a2057d7f49988df9",
-    "vice/memory.py": "3927118095433edf3d8bd62955e5ede11e9eea7258dfed033bf8f4fcd9c659de",
+    "vice/memory.py": "84f90a9249a7203e35cd9f8a977d761741546a392ad94dfaf13497207d92c1ef",
     "vice/model_router.py": "20cf95f3ae9f96df715a8b56da9a67914aedd6d3cbca3576af69ec8857009e81",
     "vice/natural_reminders.py": "41a6301a788c1c800d049467f6e9adb67c25c269938a3a816848c706d098176b",
     "vice/neural_orb_widget.py": "595f1448ad245bf36b5996c0039ab4e02001ffc74d3a21bb54f3c145d051f645",
