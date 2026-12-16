@@ -17,6 +17,11 @@ class ActionFeedbackTests(unittest.TestCase):
                 message = build_action_failure(code)
                 self.assertIn(expected, message)
 
+    def test_confirmation_required_has_explicit_approval_guidance(self):
+        message = build_action_failure("confirmation_required")
+        self.assertIn("explicit confirmation", message)
+        self.assertIn("approve the action", message)
+
     def test_workflow_failure_has_workflow_specific_guidance(self):
         message = build_action_failure("workflow_failed")
         self.assertIn("workflow operation", message)
