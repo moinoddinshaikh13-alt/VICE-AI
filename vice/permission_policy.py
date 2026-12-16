@@ -8,7 +8,7 @@ import re
 
 DIRECT_USER_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file",
-    "browser_open_url", "browser_read_page",
+    "browser_open_url", "browser_read_page", "window_action",
 })
 
 CONFIRMATION_REQUIRED = frozenset({
