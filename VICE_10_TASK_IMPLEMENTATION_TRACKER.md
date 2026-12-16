@@ -855,3 +855,12 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 
 - Follow-up CI run #970 / 49911941883 passed compilation and dependency setup and ran 137 focused tests; search/filter and submenu tests now pass. One failure remains: the long-list test reports no scrollbar range. Updated the list to use an always-on vertical scrollbar, disable horizontal scrolling and wrapping, enforce top-to-bottom fixed flow, and add row spacing so the bounded recent-chat viewport owns scrolling. Correction commit: 2941403ad75ef92b78dfe7e78de67a42b11f3192. A fresh workflow is pending; no pass is claimed.
+
+
+### Task 9 root-cause correction — 2026-12-17
+
+- Rechecked Windows run #973 / 49914400136 against exact code head `a612fca5119658ba3a980c10bfd83dc32abe2737`. Compilation and dependency setup passed; 137 focused tests ran with one failure in the long Recent Chats scrolling contract.
+- The failure was a test-fixture lifecycle bug, not a remaining Qt scrollbar configuration defect: the test patched `database.list_conversations` to return 60 conversations only while calling `_refresh_conversations()`, then exited the patch before showing/opening the Chats panel. `_open_chats_panel()` correctly refreshes history again, at which point the fixture reverted to setUp's one-conversation default. The test therefore measured a one-row list and incorrectly expected a scroll range.
+- Corrected the test to keep the 60-conversation database fixture active through `show()`, `_open_chats_panel()`, and Qt event processing. Added an explicit `count() == 60` assertion before checking the scrollbar range and stationary Applications/Reminders navigation.
+- Test-only correction commit: `c76e08ab7e7a2598536fbd565e1edbc979a0436d`.
+- This is the first correction supported by the actual failure lifecycle. Windows CI for this exact commit is pending; do not mark Task 9 complete until the run passes. If it still fails with 60 rows confirmed, inspect live widget geometry/item extents and fix the production widget rather than weakening the assertion.
