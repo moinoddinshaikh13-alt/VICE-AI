@@ -2635,6 +2635,19 @@ class ViceApp:
             if step.operation == "summarize_file":
                 return self._summarize_file(step.target)
 
+            if step.operation == "close_window":
+                proposal = self.broker.propose_close_window(step.target)
+                result = self._approve_and_execute(
+                    proposal, "Close application window",
+                    f"Ask this exact visible window to close gracefully:\n{proposal.target}\n\n"
+                    "VICE will not force-terminate the application. It may show its own unsaved-work prompt.",
+                    explicitly_requested=explicitly_requested,
+                )
+                if result is None:
+                    return False
+                self._append("Vice", result)
+                return True
+
             if step.operation in {"copy_file", "move_file"}:
                 operation = "copy_file" if step.operation == "copy_file" else "move_file"
                 proposal = self.broker.propose_file_operation(
