@@ -23,10 +23,18 @@ class PermissionPolicyTests(unittest.TestCase):
     def test_central_risk_tiers_and_unknown_action_default(self):
         self.assertEqual(ACTION_RISK_LEVELS["open_application"], "low")
         self.assertEqual(ACTION_RISK_LEVELS["window_action"], "low")
+        self.assertEqual(ACTION_RISK_LEVELS["system_volume"], "low")
+        self.assertEqual(ACTION_RISK_LEVELS["system_brightness"], "low")
         self.assertEqual(ACTION_RISK_LEVELS["delete_file"], "high")
         self.assertEqual(ACTION_RISK_LEVELS["make_payment"], "high")
         self.assertNotIn("unknown_action", ACTION_RISK_LEVELS)
         self.assertTrue(requires_confirmation("unknown_action", explicitly_requested=True))
+
+    def test_reversible_system_controls_still_require_direct_user_intent(self):
+        self.assertFalse(requires_confirmation("system_volume", explicitly_requested=True))
+        self.assertFalse(requires_confirmation("system_brightness", explicitly_requested=True))
+        self.assertTrue(requires_confirmation("system_volume"))
+        self.assertTrue(requires_confirmation("system_brightness"))
 
     def test_unknown_actions_default_to_confirmation(self):
         for operation in ("send_email", "make_payment", "browser_allow_domain",
