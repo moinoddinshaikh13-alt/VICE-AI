@@ -168,7 +168,10 @@ class ViceV10WorkspaceTests(unittest.TestCase):
 
     def test_direct_application_tile_launch_keeps_policy_but_skips_redundant_prompt(self):
         from types import SimpleNamespace
+        from unittest.mock import Mock
         window = self.make_window()
+        start = Mock()
+        window.pool = SimpleNamespace(start=start)
         window.apps_list.addItem("Notepad")
         row = window.apps_list.item(0)
         row.setData(Qt.ItemDataRole.UserRole, ("Notepad", ["notepad.exe"]))
@@ -179,8 +182,7 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         with patch.object(window.policy, "propose_open", return_value=proposal) as propose, \\
              patch.object(window.policy, "approve", return_value=proposal) as approve, \\
              patch.object(window.policy, "reject") as reject, \\
-             patch("vice.pyside6_v10.QMessageBox.question") as confirm, \\
-             patch.object(window.pool, "start") as start:
+             patch("vice.pyside6_v10.QMessageBox.question") as confirm:
             window._launch_v10_app()
         propose.assert_called_once_with("Notepad", ["notepad.exe"])
         approve.assert_called_once_with("proposal-1", "fingerprint-1")
