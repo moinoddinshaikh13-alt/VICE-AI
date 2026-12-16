@@ -413,12 +413,12 @@ class SharedConversationRoutingTests(unittest.TestCase):
         broker._policy = FakePolicy()
         planner = Mock()
         planner.interpret.return_value = Mock(kind="chat")
-        with patch("vice.task_planner.looks_like_action_request", return_value=True), \\
-             patch("vice.task_planner.normalize_action_verb", return_value="minimize Notepad") as normalize, \\
-             patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \\
-             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \\
-             patch("vice.task_planner.resolve_action_reference", side_effect=lambda value, *_args, **_kwargs: (value, False)), \\
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \\
+        with patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.normalize_action_verb", return_value="minimize Notepad") as normalize, \
+             patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.task_planner.resolve_action_reference", side_effect=lambda value, *_args, **_kwargs: (value, False)), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
             broker.process_request(
                 "Notepad chhota karo", FakeOllama(), [],
