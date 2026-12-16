@@ -373,6 +373,12 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         )
         cases = (
             ("bro open notepad", ["Notepad"], "Notepad"),
+            ("buddy, open notepad", ["Notepad"], "Notepad"),
+            ("pal open notepad", ["Notepad"], "Notepad"),
+            ("dude, open notepad", ["Notepad"], "Notepad"),
+            ("mate open notepad", ["Notepad"], "Notepad"),
+            ("man open notepad", ["Notepad"], "Notepad"),
+            ("friend open notepad", ["Notepad"], "Notepad"),
             ("yo open notepad now", ["Notepad"], "Notepad"),
             ("okay, open chrome quickly", ["Google Chrome"], "Google Chrome"),
             ("open chrome na", ["Google Chrome"], "Google Chrome"),
@@ -390,6 +396,11 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
                 self.assertTrue(looks_like_action_request(request))
                 self.assertTrue(is_simple_app_launch_request(request))
                 self.assertEqual(resolve_explicit_app_launch(request, inventory), expected)
+        for prefix in ("bro", "buddy", "pal", "dude", "mate", "man", "friend", "bhai", "yaar"):
+            with self.subTest(prefix=prefix):
+                normalized = normalize_action_verb(f"{prefix}, minimize Notepad")
+                self.assertEqual(normalized, "minimize Notepad")
+                self.assertTrue(looks_like_action_request(f"{prefix}, minimize Notepad"))
         self.assertEqual(normalize_action_verb("notepad band kar do"), "close notepad")
         self.assertEqual(normalize_action_verb("notepad chhota karo"), "minimize notepad")
         self.assertEqual(normalize_action_verb("notepad bada karo"), "maximize notepad")

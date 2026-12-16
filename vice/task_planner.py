@@ -56,7 +56,7 @@ def normalize_action_verb(request: str) -> str:
     text = re.sub(r"^[,:\s]+|[,:\s]+$", "", text)
 
     text = re.sub(
-        r"^(?:(?:bro|yo|okay|ok|hey|bhai|yaar|zara|please|pls|just)\b[\s,]*)+",
+        r"^(?:(?:bro|buddy|pal|dude|mate|man|friend|yo|okay|ok|hey|bhai|yaar|zara|please|pls|just)\b[\s,]*)+",
         "", text, flags=re.I,
     ).strip()
 
