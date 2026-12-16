@@ -57,6 +57,10 @@ def _native_window_api():
     user32.SetForegroundWindow.argtypes = [wintypes.HWND]
     user32.SetForegroundWindow.restype = wintypes.BOOL
     user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.IsWindow.argtypes = [wintypes.HWND]
+    user32.IsWindow.restype = wintypes.BOOL
+    user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.PostMessageW.restype = wintypes.BOOL
     return ctypes, wintypes, user32
 
 
@@ -114,6 +118,44 @@ def _native_window_action(action, title, verification_timeout=2.0):
         time.sleep(0.1)
 
 
+def _native_close_window(title, verification_timeout=3.0):
+    """Send WM_CLOSE to one exact visible window; never terminate its process."""
+    if sys.platform != "win32":
+        raise RuntimeError("Graceful application close is available only on Windows.")
+    ctypes, wintypes, user32 = _native_window_api()
+    matches = []
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def collect(hwnd, _):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        length = min(max(0, user32.GetWindowTextLengthW(hwnd)), 1024)
+        if not length:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, len(buffer))
+        if buffer.value == title:
+            matches.append(hwnd)
+        return True
+
+    if not user32.EnumWindows(collect, 0):
+        raise RuntimeError("Windows could not enumerate top-level windows.")
+    if len(matches) != 1:
+        raise RuntimeError("The exact approved visible window is not uniquely available.")
+    hwnd = matches[0]
+    if not user32.PostMessageW(hwnd, 0x0010, 0, 0):  # WM_CLOSE
+        raise OSError(ctypes.get_last_error(), "Windows rejected the graceful close request.")
+    deadline = time.monotonic() + max(0.0, min(float(verification_timeout), 10.0))
+    while user32.IsWindow(hwnd):
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"Close was requested for '{title}', but its window is still open. "
+                "The application may be waiting for an unsaved-work decision; VICE did not force-close it."
+            )
+        time.sleep(0.1)
+    return f"Application window closed and verified: {title}"
+
+
 def _window_action_matches(window, action, pygetwindow):
     if action == "minimize":
         return bool(getattr(window, "isMinimized", False))
@@ -142,6 +184,13 @@ def _wait_for_window_action(window, action, pygetwindow, timeout_seconds=2.0):
         if time.monotonic() >= deadline:
             return False
         time.sleep(0.1)
+
+
+def close_window(title, verification_timeout=3.0):
+    """Gracefully close one uniquely titled visible application window."""
+    if not isinstance(title, str) or not title.strip() or len(title) > 180:
+        raise ValueError("An exact non-empty window title is required.")
+    return _native_close_window(title.strip(), verification_timeout)
 
 
 def window_action(action, title, verification_timeout=2.0):
