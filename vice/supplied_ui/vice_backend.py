@@ -442,16 +442,22 @@ class WindowsActionBroker:
 
     def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None):
         if self.stopped:
-            return False, "Emergency Stop is active. Resume actions before launching applications."
-        inventory = discover_applications()
-        command = next((cmd for name, cmd in inventory.items() if str(name).casefold() == str(name_or_id).casefold()), None)
-        if command is None:
-            return False, "VICE could not find a verified installed application."
-        proposal = self._policy.propose_open(str(name_or_id), command)
-        if not approved:
-            self._policy.reject(proposal.action_id)
-            return False, "Application launch requires your explicit confirmation."
+            return False, build_action_failure("emergency_stop")
         try:
+            inventory = discover_applications()
+            command = next((cmd for name, cmd in inventory.items() if str(name).casefold() == str(name_or_id).casefold()), None)
+            if command is None:
+                return False, build_action_failure(
+                    "target_not_found",
+                    detail="No verified installed application matched the requested name.",
+                )
+            proposal = self._policy.propose_open(str(name_or_id), command)
+            if not approved:
+                self._policy.reject(proposal.action_id)
+                return False, build_action_failure(
+                    "confirmation_required",
+                    suggestion="Application launch requires your explicit confirmation; nothing was opened.",
+                )
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the application launch began.")
@@ -459,7 +465,11 @@ class WindowsActionBroker:
             self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
             return True, result
         except Exception as exc:
-            return False, f"VICE blocked the application launch: {type(exc).__name__}: {exc}"
+            return False, build_action_failure(
+                "execution_failed",
+                detail=f"{type(exc).__name__}: {exc}",
+                suggestion="The application launch was not confirmed; inspect the target before retrying.",
+            )
 
     def prepare_task_plan(self, steps):
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
@@ -1557,29 +1567,34 @@ class WindowsActionBroker:
 
     def launch_game(self, game_id, *, approved=False):
         if self.stopped or self._cancel_event.is_set():
-            return False, "Emergency Stop is active. Resume VICE before launching a game."
-        games = self.discover_games()
-        requested = str(game_id or "").strip().casefold()
-        aliases = {"fc": "ea sports fc 26", "fc26": "ea sports fc 26"}
-        requested = aliases.get(requested, requested)
-        game = next((
-            g for g in games
-            if requested in {
-                str(g.get("id") or "").casefold(),
-                str(g.get("name") or "").casefold(),
-            }
-        ), None)
-        if not game:
-            from difflib import get_close_matches
-            names = [str(g.get("name") or g.get("id") or "") for g in games]
-            matches = get_close_matches(str(game_id or ""), names, n=3, cutoff=0.5)
-            suggestion = f" Close matches: {', '.join(matches)}." if matches else ""
-            return False, "Game not found in the VICE game library." + suggestion
-        if not approved:
-            return False, "Game launch requires explicit confirmation."
-        if self.stopped:
-            return False, "Emergency Stop is active."
+            return False, build_action_failure("emergency_stop")
         try:
+            games = self.discover_games()
+            requested = str(game_id or "").strip().casefold()
+            aliases = {"fc": "ea sports fc 26", "fc26": "ea sports fc 26"}
+            requested = aliases.get(requested, requested)
+            game = next((
+                g for g in games
+                if requested in {
+                    str(g.get("id") or "").casefold(),
+                    str(g.get("name") or "").casefold(),
+                }
+            ), None)
+            if not game:
+                from difflib import get_close_matches
+                names = [str(g.get("name") or g.get("id") or "") for g in games]
+                matches = get_close_matches(str(game_id or ""), names, n=3, cutoff=0.5)
+                suggestion = f" Close matches: {', '.join(matches)}." if matches else ""
+                return False, build_action_failure(
+                    "target_not_found",
+                    detail="Game not found in the VICE game library." + suggestion,
+                    suggestion="Choose a game from the verified library or add a valid launch target.",
+                )
+            if not approved:
+                return False, build_action_failure(
+                    "confirmation_required",
+                    suggestion="Game launch requires explicit confirmation; nothing was launched.",
+                )
             raw_command = game.get("command", "")
             command = (
                 [str(part).strip() for part in raw_command if str(part).strip()]
@@ -1587,19 +1602,26 @@ class WindowsActionBroker:
                 else [str(raw_command).strip()]
             )
             if not command or not command[0]:
-                return False, "The saved game has no launch target."
+                return False, build_action_failure(
+                    "target_not_found",
+                    detail="The saved game has no launch target.",
+                )
             proposal = self._policy.propose_open(str(game.get("name", "Game")), command)
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the game launch began.")
             return True, str(execute_approved(consumed, cancel_event=self._cancel_event))
         except Exception as exc:
-            return False, f"VICE blocked the game launch: {type(exc).__name__}: {exc}"
+            return False, build_action_failure(
+                "execution_failed",
+                detail=f"{type(exc).__name__}: {exc}",
+                suggestion="The game launch was not confirmed; inspect the game launcher before retrying.",
+            )
 
     def media_or_volume(self, action):
         """Execute one explicit media-button request through the shared policy audit."""
         if self.stopped:
-            return False, "Emergency Stop is active. Resume VICE before using media controls."
+            return False, build_action_failure("emergency_stop")
         try:
             normalized = "volume_mute" if str(action).strip().lower() == "mute" else action
             proposal = self._policy.propose_media_key(normalized)
@@ -1608,7 +1630,11 @@ class WindowsActionBroker:
                 raise PermissionError("Emergency Stop was activated before the media action began.")
             return True, str(execute_approved(approved, cancel_event=self._cancel_event))
         except Exception as exc:
-            return False, f"{type(exc).__name__}: {exc}"
+            return False, build_action_failure(
+                "execution_failed",
+                detail=f"{type(exc).__name__}: {exc}",
+                suggestion="The media action was not confirmed; check the current playback state before retrying.",
+            )
 
 
 # Reminders are exposed directly for the replacement UI.
