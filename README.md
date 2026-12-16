@@ -2,13 +2,12 @@
 
 ## Latest verified desktop build — 16 December 2026
 
-- Active development branch: `vice-v1-latest-ui-upload`
-- Validated branch tip: `591dd7627307583e6ec379a27a21064d83fafcb3`.
-- CI: [VICE v10 UI validation #925](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535) — successful on the exact branch tip above.
-- Evidence: Windows Python 3.12 / PySide6 compile and import smoke, 417 targeted UI/backend tests, 1,172 full repository regression tests (8 skipped), release ZIP packaging and artifact upload passed.
-- Package: [VICE-AI-v10-UI artifact from CI #925](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535/artifacts/17001135164), 963,289 bytes, SHA-256 `651dd556f2c76ade42d54842ac888233f950d088ff7a706d32a6b4aaba2220e6`. This does not claim physical-device acceptance.
-- `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
-- CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
+- Active development branch: `vice-v1-latest-ui-upload`.
+- Last fully validated source commit: `3e450d87d8e8f07be3a82bd9b4659a0960774bc3`.
+- CI: [VICE v10 UI validation #933](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49847646508) — successful on that exact commit.
+- Evidence: Windows Python 3.12 compile and import smoke, 421 targeted UI/backend tests, 1,178 full repository regression tests (8 skipped), release ZIP packaging and artifact upload passed.
+- The run validates automated checks and packaging only. Real Windows GUI/hardware acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
+- `main` remains untouched; no merge has been performed. This README is maintained on the active development branch.
 
 ### Current audit findings
 
@@ -49,6 +48,20 @@ The installer validates the supplied UI and its VICE backend adapters before sta
 - Sherpa-ONNX open-vocabulary keyword spotting is the primary local wake-word engine; Vosk is retained as a compatibility fallback. Windows default-microphone mode queries Core Audio (`eCapture`, console role then communications fallback), then matches the IMMDevice endpoint ID to a WASAPI capture device through PortAudio's `PaWasapi_GetIMMDevice` extension when exported. Older PortAudio builds use a unique WASAPI friendly-name match; ambiguous devices fail closed. Wake-word and push-to-talk use the shared resolver and reopen capture after endpoint-change notifications. Wake-word listening remains OFF by default.
 - Voice Settings provides Auto, Qwen3-ASR, Parakeet TDT v3 and Faster-Whisper engine choices plus language selection. Qwen3-ASR uses a separate Python 3.12/Transformers environment to avoid changing VICE's shared runtime; Parakeet uses the installed Sherpa-ONNX runtime and an int8 ONNX model. Engine routing is implemented with regression tests. After model installation, run `python scripts/voice_acceptance.py` to benchmark identical microphone audio across providers; pass `--reference` for WER/CER scoring and `--include-parakeet` for an English-only Parakeet test. The JSON report is saved under `%LOCALAPPDATA%\\ViceAI\\diagnostics`; raw audio is not saved unless `--save-audio` is supplied. CI and HP Victus hardware acceptance must still pass before claiming target-device readiness. DICTATE copies the transcript verbatim to the clipboard; global hotkey dictation, focused-app context, formatting/cleanup and automatic text insertion remain outstanding.
 - Local TTS is unchanged: Piper remains available when installed, with Windows TTS fallback. Use **Listen** for push-to-talk, **Speak reply** for queued speech, and **Stop speech** to interrupt playback. See [VOICE_RECOGNITION.md](docs/VOICE_RECOGNITION.md) for configuration and acceptance details.
+
+## Default desktop workspace — supported scope
+
+The default launcher opens the supplied PySide6 workspace. Chat and Voice use the same active conversation and shared request broker. Supported operations include:
+
+- Local Ollama chat with Quick/Auto/Think model routing and bounded conversation context.
+- Voice push-to-talk/transcription when the optional voice runtime and models are installed; recognized requests are kept visible if VICE is busy or paused.
+- App discovery and approval-gated app launch; supported file search, read, summarize, create-folder, rename, copy and move operations within configured roots.
+- Browser and document workflows, with individual approval for actions that can change data or interact with external sites.
+- Reminders, recurring reminders, timers, Study Mode and Study Focus Timer.
+- Supported Windows system/media controls and desktop actions, with approval checks and Emergency Stop.
+- Read-only local reports for capabilities, permissions, privacy/storage, security and backup metadata; settings and memory controls exposed by the relevant workspace routes.
+
+Not every legacy slash command executes inside Chat. Commands marked as workspace routes open the relevant workspace. Generic arbitrary clicking/scrolling, unrestricted remote-desktop control, and unsupported operations are not promised. Optional browser, document, voice, notification and Android capabilities depend on their setup and platform prerequisites. Review the relevant workspace status and approval prompt before an action.
 
 ## What works in this build
 - Local chat through Ollama's loopback API (`127.0.0.1` only).

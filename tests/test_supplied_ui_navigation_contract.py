@@ -132,6 +132,28 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("num_ctx=self.config.get(\"num_ctx\", 8192)", source)
         self.assertIn("context_token_budget", source)
 
+    def test_busy_voice_request_is_preserved_instead_of_dropped(self):
+        execute = self.source.split("def _execute_voice_command(self, text: str):", 1)[1].split(
+            "def _finish_voice_request", 1
+        )[0]
+        self.assertIn("if self.active_inference and self.active_inference.isRunning():", execute)
+        self.assertIn("self._preserve_voice_request(text)", execute)
+        self.assertIn("Your recognized voice request has been preserved", execute)
+
+    def test_chat_and_voice_use_the_same_active_chat_message_history(self):
+        voice = self.source.split("def _execute_voice_command(self, text: str):", 1)[1].split(
+            "def _finish_voice_request", 1
+        )[0]
+        chat = self.source.split("def _send_chat_message(self):", 1)[1].split(
+            "def _finish_chat_request", 1
+        )[0]
+        self.assertIn('chat_obj["messages"].append({"role": "user", "content": text})', voice)
+        self.assertIn('c["messages"].append({"role": "user", "content": text})', chat)
+        self.assertIn("chat_obj[\"messages\"],", voice)
+        self.assertIn('c["messages"],', chat)
+        self.assertIn("conversation_id=chat_obj[\"id\"]", voice)
+        self.assertIn('conversation_id=c["id"]', chat)
+
     def test_blocking_utility_tasks_are_dispatched_to_background_workers(self):
         source = self.source
         self.assertIn("SystemVitalsWorker(self.vitals_monitor", source)
