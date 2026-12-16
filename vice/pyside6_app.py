@@ -2232,18 +2232,23 @@ class ViceWindow(QMainWindow):
             name, command = row.data(Qt.UserRole)
             try:
                 proposal = self.policy.propose_open(name, command)
-                answer = QMessageBox.question(
-                    dialog, "Approve application launch",
-                    f"Allow VICE to launch {name.title()}?\n\n"
-                    f"Command: {' '.join(command)}\n\n"
-                    "This approval is one-use and expires automatically.",
-                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                    QMessageBox.StandardButton.No,
-                )
-                if answer != QMessageBox.StandardButton.Yes:
-                    self.policy.reject(proposal.action_id)
-                    status.setText("Launch cancelled; no application was started.")
-                    return
+                # Clicking this exact application entry is itself an explicit,
+                # target-bound user request. Keep the PolicyBroker proposal and
+                # integrity checks, but do not ask for a redundant second approval
+                # for this routine, reversible launch operation.
+                if requires_confirmation(proposal.operation, explicitly_requested=True):
+                    answer = QMessageBox.question(
+                        dialog, "Approve application launch",
+                        f"Allow VICE to launch {name.title()}?\n\n"
+                        f"Command: {' '.join(command)}\n\n"
+                        "This approval is one-use and expires automatically.",
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    if answer != QMessageBox.StandardButton.Yes:
+                        self.policy.reject(proposal.action_id)
+                        status.setText("Launch cancelled; no application was started.")
+                        return
                 approved = self.policy.approve(proposal.action_id, proposal.fingerprint)
                 launch.setEnabled(False)
                 status.setText(f"Launching {name.title()}…")
