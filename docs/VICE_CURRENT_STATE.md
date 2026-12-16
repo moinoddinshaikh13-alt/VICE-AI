@@ -1,22 +1,18 @@
 # Latest verified checkpoint — 16 December 2026
 
-> This checkpoint separates the current branch tip from the latest fully validated source commit. Documentation-only checklist updates may be newer than the tested source; do not describe them as independently CI-tested.
+> This checkpoint records the branch tip and exact automated validation. CI does not certify physical Windows hardware, voice devices, Android hardware or independent security review.
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Branch tip before this current-state documentation refresh: `e17b643369bd4bf792dc8a4886b09c974b82b5f7` (validated source HEAD).
-- Latest fully validated source HEAD: `e17b643369bd4bf792dc8a4886b09c974b82b5f7` (CI #912).
-- Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge).
-- CI [run #912](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49747083183): successful on the exact validated source HEAD above.
-- Windows Python 3.12 / PySide6 contract: compile, supplied-workspace import smoke, targeted navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload all passed.
-- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49747083183/artifacts/16974603230), 962,458 bytes; SHA-256 `89a076d5c9a122ff68d554e2e5de66ce50c5dbe0bf0406d66e9737870d89883a`.
-- P31: explicit “What is/are … status/usage?” system report questions now bypass the educational-question guard; regression tests and CI #912 passed. Physical Windows/provider acceptance remains.
-- P32: bounded prior task-plan state is supplied to the planner as untrusted follow-up context only; regression tests and CI #899 passed. It does not grant approval or authorize replay.
-- P17: named-window actions remain confirmation-required; correction and regression tests passed CI #899. Physical Windows approval-flow acceptance remains open.
-- P25: supplied-backend reason codes are aligned with the central failure catalogue and passed CI #899. Legacy/rollback UI parity and deliberate operation-specific refusals remain open.
-- Study Mode and Study Focus Timer remain in scope; GFG/class-automation functionality is not being reintroduced.
-- Remaining work includes the source-level P1–P58 audit and fixes, workspace-routed command parity, historical documentation reconciliation, and real Windows 11 / physical-device acceptance. The checklist was refreshed after CI #899; no claim is made that all partial items are fixed.
-- CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
+- Branch tip and latest validated commit: `001fab59c5fdddb31e1da8e7448a8d809b8ae8a0`.
+- CI [run #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445): successful on that exact commit.
+- Windows Python 3.12 / PySide6 contract passed: compile, supplied-workspace import smoke, navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload.
+- Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; no merge or rebase.
+- P31: system status questions such as GPU usage, storage status, network status and running processes bypass the educational-question guard; CI #912 passed. Physical Windows/provider acceptance remains.
+- P32: explicit Hinglish save, recall and list commands are implemented; ordinary “remember when…” conversational phrasing does not silently save. CI #909 and #912 passed. Broader voice phrasing and vector memory remain open.
+- P33–P49 and P55–P58 remain partial where the checklist says so. In particular, voice lifecycle/continuous turn-taking, full workspace command parity, live weather provider, target-Windows acceptance, Android hardware acceptance and independent security review are not represented as complete.
+- Study Mode and Study Focus Timer remain in scope. GFG/class automation remains removed and is not being reintroduced.
+- Do not interpret a successful CI run as physical-device acceptance or a completed security review.
 
 ## Historical checkpoints (superseded)
 
