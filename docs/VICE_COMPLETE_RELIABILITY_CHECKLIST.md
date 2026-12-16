@@ -4,15 +4,16 @@
 
 ## Latest verified checkpoint — 16 December 2026
 
-- Active branch: `vice-v1-latest-ui-upload`; current source HEAD tested by CI: `e17b643369bd4bf792dc8a4886b09c974b82b5f7`.
-- CI [run #912](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49747083183) passed on that exact HEAD: Windows Python 3.12 / PySide6 compile and import smoke, targeted contracts, full repository regression suite, release ZIP packaging and artifact upload.
-- Artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49747083183/artifacts/16974603230), 962,458 bytes; SHA-256 `89a076d5c9a122ff68d554e2e5de66ce50c5dbe0bf0406d66e9737870d89883a`.
-- CI #909 also passed on P32's earlier commit; CI #912 validates the subsequent P31 routing fix and regression tests on the latest branch HEAD. `main` remains unchanged; no merge.
-- Verified since the previous checkpoint: P15 bounded prior-plan context is untrusted-only; P17 named-window actions remain confirmation-required; P25 supplied-backend failure codes map to the shared catalogue. P48–P54 remain supported by the earlier evidence recorded below.
-- Remaining work includes partial feature parity and acceptance items in P1–P58, especially legacy/rollback UI parity, workspace-routed command parity, live weather provider, physical Windows 11/audio/GPU/game tests, local-model quality, Android hardware acceptance and security review.
-- Do not mark the entire P1–P58 register complete from CI alone. Items requiring physical-device, provider or security evidence remain partial/open.
+- Active branch: `vice-v1-latest-ui-upload`; current branch tip `001fab59c5fdddb31e1da8e7448a8d809b8ae8a0`.
+- CI [run #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445) passed on that exact commit: Windows Python 3.12 / PySide6 compile and import smoke, navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload.
+- Latest source-specific validation remains CI #912 on source commit `e17b643369bd4bf792dc8a4886b09c974b82b5f7`; CI #914 validates the subsequent documentation checkpoint.
+- Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; no merge or rebase.
+- P31 remains partial pending physical Windows/provider acceptance. P32 contains explicit Hinglish save/recall/list support; vector memory and broad voice acceptance remain open.
+- P33–P49 and P55–P58 remain partial where indicated below. This batch must focus only on those remaining gaps; already validated completed items are not to be repeated.
+- Physical Windows 11/audio/GPU/game tests, Android hardware acceptance and independent security review cannot be marked complete from CI alone.
 
 ---
+
 
 ## P1–P58 status tracker
 
