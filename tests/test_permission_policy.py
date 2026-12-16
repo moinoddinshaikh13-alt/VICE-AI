@@ -106,6 +106,14 @@ class PermissionPolicyTests(unittest.TestCase):
             "Open Chrome", "open_application", "Chrome"
         ))
 
+    def test_close_window_is_low_risk_only_for_exact_direct_user_intent(self):
+        self.assertEqual(ACTION_RISK_LEVELS["close_window"], "low")
+        self.assertTrue(is_explicitly_requested("Close Untitled - Notepad", "close_window", "Untitled - Notepad"))
+        self.assertFalse(requires_confirmation("close_window", explicitly_requested=True))
+        self.assertFalse(is_explicitly_requested("How do I close Notepad?", "close_window", "Notepad"))
+        self.assertFalse(is_explicitly_requested("Close Chrome", "close_window", "Notepad"))
+        self.assertTrue(requires_confirmation("close_window"))
+
     def test_browser_clicks_and_desktop_input_remain_confirmed(self):
         for operation in ("browser_click", "browser_type", "desktop_type_text", "desktop_hotkey"):
             with self.subTest(operation=operation):
