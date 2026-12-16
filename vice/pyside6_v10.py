@@ -65,6 +65,14 @@ QCheckBox::indicator { width:17px; height:17px; }
 QListWidget { background:transparent; border:0; outline:0; }
 QListWidget::item { padding:9px 10px; border-radius:8px; color:#AAB9CC; }
 QListWidget::item:selected { background:#132B3A; color:#75E9F8; }
+QPushButton#V10Nav { min-height:22px; max-height:22px; padding:8px 10px; text-align:left;
+ background:transparent; border:1px solid transparent; border-radius:9px; color:#AAB9CC; }
+QPushButton#V10Nav:hover { background:#141F2E; border-color:#26364B; color:#E5F0FC; }
+QPushButton#V10Nav:checked { background:#132B3A; border-color:#24485A; color:#75E9F8; }
+QFrame#V10RecentContainer { background:#0A111C; border:1px solid #26364B; border-radius:12px; }
+QLineEdit#V10RecentSearch { min-height:20px; max-height:20px; padding:3px 7px;
+ background:#0D1724; border:1px solid #26364B; border-radius:8px; font-size:8pt; }
+QListWidget#V10RecentList::item { padding:5px 7px; min-height:22px; border-radius:7px; }
 """
 
 def _microphone_icon(color="#B8C9DD"):
@@ -252,14 +260,51 @@ class ViceV10Window(ViceWindow):
 
         self.voice_nav = nav_button("Voice", "◉   Voice", self._show_workspace)
         self.chats_nav = nav_button("Chats", "▤   Chats", self._open_chats_panel)
+
+        # Recent conversations live in their own bounded panel. Only the list
+        # scrolls; the primary navigation above and below it remains stationary.
+        self.recent_container = QFrame(left)
+        self.recent_container.setObjectName("V10RecentContainer")
+        recent_layout = QVBoxLayout(self.recent_container)
+        recent_layout.setContentsMargins(9, 9, 9, 9)
+        recent_layout.setSpacing(7)
+        recent_header = QHBoxLayout()
+        recent_header.setContentsMargins(2, 0, 2, 0)
         self.recent_label = QLabel("RECENT")
         self.recent_label.setObjectName("V10Section")
-        side.addWidget(self.recent_label)
-        self.conversation_list.setMaximumHeight(230)
-        side.addWidget(self.conversation_list)
-        side.addWidget(self.new_chat_btn)
-        self.conversation_list.setVisible(False)
-        self.new_chat_btn.setVisible(False)
+        recent_header.addWidget(self.recent_label, 1)
+        self.recent_search = QLineEdit()
+        self.recent_search.setObjectName("V10RecentSearch")
+        self.recent_search.setPlaceholderText("Search…")
+        self.recent_search.setClearButtonEnabled(True)
+        self.recent_search.setFixedWidth(112)
+        self.recent_search.setToolTip("Search recent chat titles")
+        self.recent_search.setAccessibleName("Search recent chats")
+        self.recent_search.textChanged.connect(self._filter_v10_conversations)
+        recent_header.addWidget(self.recent_search, 0, Qt.AlignmentFlag.AlignRight)
+        recent_layout.addLayout(recent_header)
+        self.conversation_list.setObjectName("V10RecentList")
+        self.conversation_list.setMinimumHeight(0)
+        self.conversation_list.setMaximumHeight(180)
+        self.conversation_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
+        recent_layout.addWidget(self.conversation_list, 1)
+        self.recent_empty_state = QLabel("No recent chats yet")
+        self.recent_empty_state.setObjectName("V10Muted")
+        self.recent_empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.recent_empty_state.setWordWrap(True)
+        self.recent_empty_state.hide()
+        recent_layout.addWidget(self.recent_empty_state)
+        self.new_chat_btn.setText("＋   New Chat")
+        self.new_chat_btn.setObjectName("V10Nav")
+        self.new_chat_btn.setFixedHeight(40)
+        recent_layout.addWidget(self.new_chat_btn)
+        side.addWidget(self.recent_container)
+        # Keep the inherited controller-facing name pointing at the visible
+        # search field; persistence and stored titles remain unchanged.
+        self.conversation_search = self.recent_search
+        self.recent_container.setVisible(False)
+        self.conversation_list.setVisible(True)
+        self.new_chat_btn.setVisible(True)
         self.nav_buttons["Applications"] = nav_button("Applications", "▦   Applications", self._open_applications)
         self.nav_buttons["Connectors"] = nav_button("Connectors", "⌁   Connectors", lambda: self._show_reserved_page("Connectors"))
         self.nav_buttons["Skills"] = nav_button("Skills", "✧   Skills", lambda: self._show_reserved_page("Skills"))
@@ -1271,9 +1316,40 @@ class ViceV10Window(ViceWindow):
 
     def _update_chat_submenu_visibility(self):
         visible = bool(self._chats_expanded and not self.sidebar_collapsed)
-        self.recent_label.setVisible(visible)
-        self.conversation_list.setVisible(visible)
-        self.new_chat_btn.setVisible(visible)
+        self.recent_container.setVisible(visible)
+        # The panel owns its own layout and the list is the only scrollable area.
+        self.conversation_list.setVisible(True)
+        self.new_chat_btn.setVisible(True)
+        self.recent_label.setVisible(True)
+        self.recent_search.setVisible(True)
+        if visible:
+            self._filter_v10_conversations(self.recent_search.text())
+
+    def _filter_v10_conversations(self, query):
+        """Filter titles in-place without changing stored conversations or active chat."""
+        term = str(query or "").strip().casefold()
+        active_id = self.conversation_id
+        selected_item = None
+        visible_count = 0
+        self.conversation_list.blockSignals(True)
+        for index in range(self.conversation_list.count()):
+            item = self.conversation_list.item(index)
+            matches = not term or term in item.text().casefold()
+            item.setHidden(not matches)
+            if matches:
+                visible_count += 1
+                if item.data(Qt.ItemDataRole.UserRole) == active_id:
+                    selected_item = item
+        self.conversation_list.setCurrentItem(selected_item)
+        self.conversation_list.blockSignals(False)
+        if visible_count:
+            self.recent_empty_state.hide()
+        elif term:
+            self.recent_empty_state.setText("No chats match your search")
+            self.recent_empty_state.show()
+        else:
+            self.recent_empty_state.setText("No recent chats yet")
+            self.recent_empty_state.show()
 
     def _conversation_selected(self, current, _previous):
         if current is not None and not self.busy:
