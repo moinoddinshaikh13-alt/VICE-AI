@@ -24,7 +24,7 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P3 | Default voice box refuses actions | [x] | Voice transcripts use the shared request broker; no hard-coded action refusal remains in the default path. |
 | P4 | Launching only works from Applications | [~] | Chat/voice action routing reaches PolicyBroker; real Windows app/window acceptance remains. |
 | P5 | Installer smoke-tests the wrong screen | [x] | CI compiles and smoke-tests the supplied workspace used by the launcher. |
-| P6 | UI inventory and production code contradict | [~] | Inventory refreshed; historical documents and rollback paths still need reconciliation. |
+| P6 | UI inventory and production code contradict | [~] | Re-audited `launch_vice.py` and `vice.supplied_ui.main`: production launch constructs the standalone PySide6 `ViceMainWindow`; legacy `main.py` remains as a rollback path. Corrected a stale command-count claim in `NEW_UI_REPLACEMENT_FEATURE_INVENTORY.md` (61/unmapped → 90 entries, 86 legacy names, 30 workspace routes). Historical UI inventories and rollback retirement remain open. |
 | P7 | Filler words before commands break recognition | [x] | Filler-word normalization and golden sentence tests cover leading casual words. |
 | P8 | Trailing filler words break app matching | [x] | Trailing filler normalization is covered by direct-resolution tests. |
 | P9 | Small command/app typos break matching | [x] | Command-verb typo normalization and app-match tests are present. |
