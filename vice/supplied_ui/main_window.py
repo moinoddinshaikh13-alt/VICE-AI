@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QDateTimeEdit,
+    QGraphicsDropShadowEffect,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -520,6 +521,85 @@ class InferenceWorker(QThread):
             self.dispatch_failed.emit(self, message)
 
 
+
+class FloatingViceOrb(QWidget):
+    """Single lightweight, draggable always-on-top entry point back into VICE."""
+
+    def __init__(self, size: int, on_restore, on_position_changed, parent=None):
+        super().__init__(parent)
+        self._on_restore = on_restore
+        self._on_position_changed = on_position_changed
+        self._drag_offset = None
+        self._drag_moved = False
+        self.setObjectName("FloatingViceOrb")
+        self.setWindowFlags(
+            Qt.WindowType.Tool
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setFixedSize(int(size), int(size))
+        self._button = QPushButton("V", self)
+        self._button.setObjectName("FloatingViceOrbButton")
+        self._button.setGeometry(0, 0, int(size), int(size))
+        self._button.setCursor(Qt.CursorShape.OpenHandCursor)
+        self._button.setStyleSheet(
+            "QPushButton#FloatingViceOrbButton {"
+            " color: #E8FBFF; font-size: 22px; font-weight: 700;"
+            " border: 2px solid #00E5FF; border-radius: 999px;"
+            " background: qradialgradient(cx:0.35, cy:0.28, radius:0.9,"
+            " stop:0 #344B68, stop:0.55 #111827, stop:1 #080C14);"
+            " } QPushButton#FloatingViceOrbButton:hover {"
+            " border-color: #7C4DFF; }"
+        )
+        self._button.clicked.connect(self._restore)
+        self._button.installEventFilter(self)
+        self._animation = QPropertyAnimation(self, b"geometry", self)
+        self._animation.setDuration(480)
+        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+
+    def eventFilter(self, watched, event):
+        if watched is self._button:
+            if event.type() == event.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
+                self._drag_moved = False
+                self._button.setCursor(Qt.CursorShape.ClosedHandCursor)
+                return True
+            if event.type() == event.Type.MouseMove and self._drag_offset is not None:
+                point = event.globalPosition().toPoint() - self._drag_offset
+                if (point - self.frameGeometry().topLeft()).manhattanLength() > 3:
+                    self._drag_moved = True
+                    self.move(point)
+                return True
+            if event.type() == event.Type.MouseButtonRelease and self._drag_offset is not None:
+                self._drag_offset = None
+                self._button.setCursor(Qt.CursorShape.OpenHandCursor)
+                if self._drag_moved:
+                    self._on_position_changed(self.pos())
+                else:
+                    QTimer.singleShot(0, self._restore)
+                return True
+        return super().eventFilter(watched, event)
+
+    def _restore(self):
+        if callable(self._on_restore):
+            self._on_restore()
+
+    def set_orb_size(self, size: int):
+        value = max(44, min(104, int(size)))
+        self.setFixedSize(value, value)
+        self._button.setGeometry(0, 0, value, value)
+
+    def animate_to(self, target: QRect):
+        self._animation.stop()
+        self._animation.setStartValue(self.geometry())
+        self._animation.setEndValue(target)
+        self._animation.start()
+
+    def screen_position_changed(self):
+        self._on_position_changed(self.pos())
+
+
 class ViceMainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -528,6 +608,15 @@ class ViceMainWindow(QMainWindow):
 
         saved_settings = LocalStore.load(SETTINGS_FILE, {})
         default_preset = DESKTOP_THEME_PRESETS["Liquid Obsidian"]
+        self.floating_orb_enabled = bool(saved_settings.get("floating_orb_enabled", True))
+        self.floating_orb_size = max(44, min(104, int(saved_settings.get("floating_orb_size", 64) or 64)))
+        saved_orb_position = saved_settings.get("floating_orb_position", {})
+        self.floating_orb_position = (
+            QPoint(int(saved_orb_position.get("x", -1)), int(saved_orb_position.get("y", -1)))
+            if isinstance(saved_orb_position, dict) else QPoint(-1, -1)
+        )
+        self._floating_orb = None
+        self._orb_transition_pending = False
         self.theme_cfg: Dict = {
             "preset": saved_settings.get("preset", "Liquid Obsidian"),
             "bg": saved_settings.get("bg", default_preset["bg"]),
@@ -623,6 +712,12 @@ class ViceMainWindow(QMainWindow):
         self._render_recent_chats()
         self._load_active_chat()
         self._render_reminders()
+        app = QApplication.instance()
+        if app is not None:
+            for screen in app.screens():
+                screen.availableGeometryChanged.connect(self._on_screen_topology_changed)
+            app.screenAdded.connect(lambda screen: screen.availableGeometryChanged.connect(self._on_screen_topology_changed))
+            app.screenRemoved.connect(self._on_screen_topology_changed)
 
         # Hardware polling runs in its own worker; only immutable snapshots cross to Qt UI slots.
         self.vitals_worker = SystemVitalsWorker(self.vitals_monitor, interval_seconds=2.0, parent=self)
@@ -644,6 +739,9 @@ class ViceMainWindow(QMainWindow):
         payload = {
             **self.theme_cfg,
             "profile": self.profile_cfg,
+            "floating_orb_enabled": bool(self.floating_orb_enabled),
+            "floating_orb_size": int(self.floating_orb_size),
+            "floating_orb_position": {"x": int(self.floating_orb_position.x()), "y": int(self.floating_orb_position.y())},
         }
         LocalStore.save(SETTINGS_FILE, payload)
         try:
@@ -2302,6 +2400,38 @@ class ViceMainWindow(QMainWindow):
 
         lay.addWidget(theme_card)
 
+        floating_card = QFrame()
+        floating_card.setObjectName("Card")
+        floating_layout = QVBoxLayout(floating_card)
+        floating_layout.setContentsMargins(20, 18, 20, 18)
+        floating_layout.setSpacing(10)
+        floating_title = QLabel("Floating VICE Orb")
+        floating_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        floating_layout.addWidget(floating_title)
+        floating_help = QLabel(
+            "Keep a small movable VICE orb above other applications after a verified app launch. "
+            "Click it to restore VICE; drag it to choose its position."
+        )
+        floating_help.setWordWrap(True)
+        floating_layout.addWidget(floating_help)
+        self.floating_orb_toggle = QCheckBox("Show persistent floating orb after launching applications")
+        self.floating_orb_toggle.setChecked(self.floating_orb_enabled)
+        self.floating_orb_toggle.toggled.connect(self._on_floating_orb_enabled_changed)
+        floating_layout.addWidget(self.floating_orb_toggle)
+        size_row = QHBoxLayout()
+        size_row.addWidget(QLabel("Orb size"))
+        self.floating_orb_size_value = QLabel(f"{self.floating_orb_size} px")
+        size_row.addStretch()
+        size_row.addWidget(self.floating_orb_size_value)
+        floating_layout.addLayout(size_row)
+        self.floating_orb_size_slider = QSlider(Qt.Orientation.Horizontal)
+        self.floating_orb_size_slider.setRange(44, 104)
+        self.floating_orb_size_slider.setValue(self.floating_orb_size)
+        self.floating_orb_size_slider.setEnabled(self.floating_orb_enabled)
+        self.floating_orb_size_slider.valueChanged.connect(self._on_floating_orb_size_changed)
+        floating_layout.addWidget(self.floating_orb_size_slider)
+        lay.addWidget(floating_card)
+
         diagnostics_card = QFrame()
         diagnostics_card.setObjectName("Card")
         diagnostics_layout = QVBoxLayout(diagnostics_card)
@@ -3834,6 +3964,130 @@ class ViceMainWindow(QMainWindow):
         )
         worker.start()
 
+
+    def _on_floating_orb_enabled_changed(self, enabled: bool):
+        self.floating_orb_enabled = bool(enabled)
+        self.floating_orb_size_slider.setEnabled(self.floating_orb_enabled)
+        if not self.floating_orb_enabled:
+            self._close_floating_orb()
+        self._save_settings()
+
+    def _on_floating_orb_size_changed(self, value: int):
+        self.floating_orb_size = max(44, min(104, int(value)))
+        self.floating_orb_size_value.setText(f"{self.floating_orb_size} px")
+        if self._floating_orb is not None:
+            self._floating_orb.set_orb_size(self.floating_orb_size)
+            self._place_floating_orb(self._floating_orb)
+        self._save_settings()
+
+    def _available_orb_geometry(self, point: Optional[QPoint] = None):
+        app = QApplication.instance()
+        screens = app.screens() if app is not None else []
+        if not screens:
+            return QRect(0, 0, 1920, 1080)
+        if point is not None:
+            for screen in screens:
+                if screen.availableGeometry().contains(point):
+                    return screen.availableGeometry()
+        screen = app.screenAt(self.frameGeometry().center()) if point is not None else app.screenAt(self.frameGeometry().center())
+        if screen is None:
+            screen = self.screen() or screens[0]
+        return screen.availableGeometry()
+
+    def _clamp_orb_position(self, point: QPoint) -> QPoint:
+        size = self.floating_orb_size
+        geometry = self._available_orb_geometry(point)
+        x = max(geometry.left(), min(point.x(), geometry.right() - size + 1))
+        y = max(geometry.top(), min(point.y(), geometry.bottom() - size + 1))
+        return QPoint(x, y)
+
+    def _default_orb_position(self) -> QPoint:
+        geometry = self._available_orb_geometry(self.frameGeometry().center())
+        margin = 24
+        return QPoint(geometry.right() - self.floating_orb_size - margin + 1,
+                      geometry.bottom() - self.floating_orb_size - margin + 1)
+
+    def _place_floating_orb(self, orb):
+        saved = self.floating_orb_position
+        point = saved if saved.x() >= 0 and saved.y() >= 0 else self._default_orb_position()
+        point = self._clamp_orb_position(point)
+        orb.move(point)
+        self.floating_orb_position = point
+
+    def _on_floating_orb_moved(self, point: QPoint):
+        self.floating_orb_position = self._clamp_orb_position(point)
+        if self._floating_orb is not None and self._floating_orb.pos() != self.floating_orb_position:
+            self._floating_orb.move(self.floating_orb_position)
+        self._save_settings()
+
+    def _close_floating_orb(self):
+        orb = self._floating_orb
+        self._floating_orb = None
+        if orb is not None:
+            try:
+                orb.close()
+                orb.deleteLater()
+            except RuntimeError:
+                pass
+
+    def _restore_from_floating_orb(self):
+        self._close_floating_orb()
+        self._orb_transition_pending = False
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+        self._navigate("voice")
+
+    def _begin_app_launch_transition(self):
+        if self._orb_transition_pending or self.isMinimized():
+            return
+        self._orb_transition_pending = True
+        if not self.floating_orb_enabled:
+            # No persistent overlay: keep the ordinary taskbar restore path.
+            self.showMinimized()
+            self._orb_transition_pending = False
+            return
+        if self._floating_orb is None:
+            self._floating_orb = FloatingViceOrb(
+                self.floating_orb_size,
+                self._restore_from_floating_orb,
+                self._on_floating_orb_moved,
+            )
+        orb = self._floating_orb
+        start = self.orb.mapToGlobal(self.orb.rect().center())
+        start_rect = QRect(start.x() - self.floating_orb_size // 2,
+                           start.y() - self.floating_orb_size // 2,
+                           self.floating_orb_size, self.floating_orb_size)
+        target = self.floating_orb_position
+        if target.x() < 0 or target.y() < 0:
+            target = self._default_orb_position()
+        target = self._clamp_orb_position(target)
+        orb.setGeometry(start_rect)
+        orb.show()
+        orb.raise_()
+        orb.animate_to(QRect(target, QSize(self.floating_orb_size, self.floating_orb_size)))
+        QTimer.singleShot(500, self._finish_app_launch_transition)
+
+    def _finish_app_launch_transition(self):
+        if not self._orb_transition_pending:
+            return
+        self._orb_transition_pending = False
+        if self._floating_orb is not None and self.floating_orb_enabled:
+            self.floating_orb_position = self._floating_orb.pos()
+            self._save_settings()
+            self.showMinimized()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == event.Type.WindowStateChange and self.isMinimized():
+            if self._floating_orb is not None and self.floating_orb_enabled:
+                self._floating_orb.show()
+                self._floating_orb.raise_()
+
+    def _on_screen_topology_changed(self, *args):
+        if self._floating_orb is not None:
+            self._on_floating_orb_moved(self._floating_orb.pos())
+
     def _confirm_app_launch(self, app_name: str, chat_obj: Dict, surface: str):
         target = str(app_name or "").strip()
         if not target or self.broker.stopped:
@@ -3868,8 +4122,9 @@ class ViceMainWindow(QMainWindow):
         worker = InferenceWorker(_work, self, cancel_event=cancel_event)
         self.active_inference = self._register_inference_worker(
             worker,
-            on_completed=lambda result, note: self._record_request_action_result(
-                chat_obj, surface, result
+            on_completed=lambda result, note: (
+                self._record_request_action_result(chat_obj, surface, result),
+                self._begin_app_launch_transition() if note == "Launch request accepted" else None,
             ),
             on_failed=lambda error: self._record_request_action_result(
                 chat_obj, surface,
@@ -4344,6 +4599,7 @@ class ViceMainWindow(QMainWindow):
             return False
 
     def closeEvent(self, event):
+        self._close_floating_orb()
         self._cancel_microphone_handoff()
         # Cancel model streaming first, then invalidate pending action proposals.
         # Never destroy this window while a QThread still references its signals.
