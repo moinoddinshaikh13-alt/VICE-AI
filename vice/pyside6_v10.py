@@ -950,10 +950,7 @@ class ViceV10Window(ViceWindow):
         if self._floating_orb_transitioning or self.isVisible() is False:
             return
         self._floating_orb_transitioning = True
-        if not bool(self.config.get("floating_orb_enabled", True)):
-            QTimer.singleShot(220, self.showMinimized)
-            self._floating_orb_transitioning = False
-            return
+        persistent_enabled = bool(self.config.get("floating_orb_enabled", True))
         size = max(44, min(104, int(self.config.get("floating_orb_size", 64))))
         if self._floating_orb is None:
             self._floating_orb = FloatingViceOrb(size)
@@ -976,7 +973,11 @@ class ViceV10Window(ViceWindow):
         def finish_transition():
             self._floating_orb_transitioning = False
             if self._floating_orb is not None and self._floating_orb.isVisible():
-                self._save_floating_orb_position(self._floating_orb.x(), self._floating_orb.y())
+                if persistent_enabled:
+                    self._save_floating_orb_position(self._floating_orb.x(), self._floating_orb.y())
+                else:
+                    self._floating_orb.close()
+                    self._floating_orb = None
                 self.showMinimized()
         animation.finished.connect(finish_transition)
         animation.start()
