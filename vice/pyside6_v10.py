@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QSize, QRect, QRectF
-from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIcon
+from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIcon, QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
@@ -35,6 +35,7 @@ from .startup import startup_status, enable_startup, disable_startup
 from .v10_theme_studio import install_theme_studio
 from .permission_policy import requires_confirmation
 from .floating_orb import FloatingViceOrb
+from .apps import launch_result_is_process_verified
 
 logger = logging.getLogger(__name__)
 
@@ -902,18 +903,25 @@ class ViceV10Window(ViceWindow):
     def _floating_orb_target_rect(self):
         from PySide6.QtWidgets import QApplication
         size = max(44, min(104, int(self.config.get("floating_orb_size", 64))))
-        screen = self.screen() or QApplication.primaryScreen()
+        saved = self.config.get("floating_orb_position")
+        saved_xy = None
+        if isinstance(saved, (list, tuple)) and len(saved) == 2:
+            try:
+                saved_xy = (int(saved[0]), int(saved[1]))
+            except (TypeError, ValueError):
+                saved_xy = None
+        screen = None
+        if saved_xy is not None:
+            screen = next((candidate for candidate in QGuiApplication.screens()
+                           if candidate.availableGeometry().contains(*saved_xy)), None)
+        screen = screen or self.screen() or QApplication.primaryScreen()
         if screen is None:
             return QRect(24, 24, size, size)
         area = screen.availableGeometry()
-        saved = self.config.get("floating_orb_position")
-        if isinstance(saved, (list, tuple)) and len(saved) == 2:
-            try:
-                x, y = int(saved[0]), int(saved[1])
-            except (TypeError, ValueError):
-                x, y = area.right() - size - 24, area.bottom() - size - 24
-        else:
+        if saved_xy is None:
             x, y = area.right() - size - 24, area.bottom() - size - 24
+        else:
+            x, y = saved_xy
         x = max(area.left(), min(x, area.right() - size + 1))
         y = max(area.top(), min(y, area.bottom() - size + 1))
         return QRect(x, y, size, size)
@@ -1346,6 +1354,17 @@ class ViceV10Window(ViceWindow):
         for index in range(self.apps_list.count()):
             item = self.apps_list.item(index)
             item.setHidden(term not in item.text().casefold())
+
+    def _on_task_action_result(self, step, history_target, result):
+        """Preserve the shared task pipeline and transition only after a verified final app launch."""
+        should_transition = (
+            getattr(step, "operation", "") == "open_app"
+            and launch_result_is_process_verified(result)
+            and getattr(self, "_task_index", -1) >= len(getattr(self, "_task_steps", [])) - 1
+        )
+        super()._on_task_action_result(step, history_target, result)
+        if should_transition:
+            QTimer.singleShot(250, self._begin_app_launch_transition)
 
     def _launch_v10_app(self):
         if self.busy:
