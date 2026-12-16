@@ -22,6 +22,7 @@ on:
       - "tests/test_permission_policy.py"
       - "tests/test_policy.py"
       - "tests/test_windows_control.py"
+      - "tests/test_system_controls_close.py"
       - "tests/test_pyside6_v10_ui.py"
       - "tests/test_pyside6_ui.py"
       - "tests/test_reminder_edit.py"
