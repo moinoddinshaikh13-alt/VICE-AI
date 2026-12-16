@@ -1316,10 +1316,19 @@ class ViceV10Window(ViceWindow):
     def _refresh_conversations(self):
         """Refresh inherited history, then restore the active V10 title filter."""
         super()._refresh_conversations()
+        # QListWidget's inherited size hints can collapse to zero-height rows
+        # while it is reparented from the legacy dialog into the compact sidebar.
+        # Give each row a deterministic height so the bounded viewport computes
+        # a real scroll range for long histories on Windows' native Qt styles.
+        for index in range(self.conversation_list.count()):
+            item = self.conversation_list.item(index)
+            item.setSizeHint(QSize(0, 34))
+        self.conversation_list.doItemsLayout()
         # Parent lifecycle calls this after loading, renaming and deleting chats.
         # Reapply the inline filter after every rebuild so hidden rows stay hidden.
         if hasattr(self, "recent_search") and hasattr(self, "recent_empty_state"):
             self._filter_v10_conversations(self.recent_search.text())
+            self.conversation_list.doItemsLayout()
 
     def _open_chats_panel(self, *_signal_args, force_open=False):
         if self.busy:
