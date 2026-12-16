@@ -27,7 +27,8 @@ class PackageReleaseTests(unittest.TestCase):
         )
         from vice import __version__
         self.assertEqual(__version__, expected)
-        self.assertIn(expected, (ROOT / "README.md").read_text(encoding="utf-8"))
+        display_version = expected.replace(".dev0", "-dev")
+        self.assertIn(display_version, (ROOT / "README.md").read_text(encoding="utf-8"))
 
     def test_builds_verified_source_apk_and_security_evidence_bundle(self):
         with tempfile.TemporaryDirectory() as folder:
