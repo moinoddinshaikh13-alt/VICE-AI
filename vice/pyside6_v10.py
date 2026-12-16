@@ -17,7 +17,7 @@ from PySide6.QtGui import QPainter, QColor, QPen, QRadialGradient, QPixmap, QIco
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPushButton,
-    QProgressBar, QSlider, QStackedWidget, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
+    QProgressBar, QSlider, QStackedWidget, QSizePolicy, QTextBrowser, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from .pyside6_app import (
@@ -284,10 +284,20 @@ class ViceV10Window(ViceWindow):
         recent_header.addWidget(self.recent_search, 0, Qt.AlignmentFlag.AlignRight)
         recent_layout.addLayout(recent_header)
         self.conversation_list.setObjectName("V10RecentList")
-        self.conversation_list.setMinimumHeight(0)
-        self.conversation_list.setMaximumHeight(180)
+        # The inherited list was designed for a tall dialog. Give it an
+        # explicit bounded viewport after reparenting so its own scrollbar,
+        # rather than the sidebar, handles long histories.
+        self.conversation_list.setMinimumHeight(120)
+        self.conversation_list.setFixedHeight(160)
+        self.conversation_list.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
+        )
         self.conversation_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        recent_layout.addWidget(self.conversation_list, 1)
+        self.conversation_list.setVerticalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+        )
+        self.conversation_list.setUniformItemSizes(True)
+        recent_layout.addWidget(self.conversation_list, 0)
         self.recent_empty_state = QLabel("No recent chats yet")
         self.recent_empty_state.setObjectName("V10Muted")
         self.recent_empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -1295,6 +1305,14 @@ class ViceV10Window(ViceWindow):
         self._load_conversation(self.conversation_id)
         self.orb_status.setText("Standing by • Ask VICE anything")
         self.prompt.setFocus()
+
+    def _refresh_conversations(self):
+        """Refresh inherited history, then restore the active V10 title filter."""
+        super()._refresh_conversations()
+        # Parent lifecycle calls this after loading, renaming and deleting chats.
+        # Reapply the inline filter after every rebuild so hidden rows stay hidden.
+        if hasattr(self, "recent_search") and hasattr(self, "recent_empty_state"):
+            self._filter_v10_conversations(self.recent_search.text())
 
     def _open_chats_panel(self, *_signal_args, force_open=False):
         if self.busy:
