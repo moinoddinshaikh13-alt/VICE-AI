@@ -1,19 +1,20 @@
-# Latest verified checkpoint — 15 December 2026
+# Latest verified checkpoint — 16 December 2026
 
-> This is the current source-of-truth checkpoint. Older checkpoints and detailed historical notes below are retained for traceability and are superseded where their commit IDs, CI numbers, counts, or artifact details differ.
+> This checkpoint separates the current branch tip from the latest fully validated source commit. Documentation-only checklist updates may be newer than the tested source; do not describe them as independently CI-tested.
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Latest validated HEAD: `7130922554bf682105d2f0a9a8e9b36b3198a914`
-- Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge)
-- CI [run #786](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847): successful on the exact HEAD above.
-- Windows Python 3.12 / PySide6 contract job: passed; 409 targeted tests passed; 1,154 full regression tests passed, with 8 skipped.
-- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49624292847/artifacts/16919277627), 955,716 bytes; SHA-256 `14b8e1e366990d5448958993bbf562093a468c6229da01bbcd21172f82401bfd`.
-- Release manifest: 352 declared files and 352 file entries at this validated commit.
-- Study Mode and Study Focus Timer are retained; GFG/class-automation references were removed from the repository text scan.
-- Command parity audit: 90 shared-router entries recognize all 86 legacy names after hyphen normalization. Thirty commands route explicitly to their workspaces; 60 have direct chat handlers and four are additional aliases.
-- Recent fixes: workflow/task commands, recurring reminders, summary toggle/context integration, disabled media placeholders, Xbox/Game Pass discovery, multi-argument packaged-game launch through PolicyBroker, Wi-Fi/window aliases, browser search, backup inspection, security/audit, privacy, notifications and permission-policy reports.
-- Not complete: full P1–P58 acceptance audit, direct chat execution for 30 workspace-routed commands, historical documentation cleanup, and real Windows 11 / physical-device acceptance.
+- Current branch tip: `9a0c52bf92f2490cc67f526fce37dfcd6eba78d6` (reliability checklist evidence update after CI #899).
+- Latest fully validated source HEAD: `14b7f4872c6585d54a920df0ae4213916e5f7103`.
+- Main: `37ee16a5504980701c19fa7d67ed0abb293739c6` (unchanged; no merge).
+- CI [run #899](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49738556787): successful on the exact validated source HEAD above.
+- Windows Python 3.12 / PySide6 contract: compile, supplied-workspace import smoke, targeted UI/backend contracts, full repository regression, release ZIP packaging and artifact upload all passed.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49738556787/artifacts/16971448115), 961,277 bytes; SHA-256 `c51c117774c8c6f9fd83a7408d3352e11fc26d9b38ddb2fcbf0ddd4249f5e46d`.
+- P15: bounded prior task-plan state is supplied to the planner as untrusted follow-up context only; regression tests and CI #899 passed. It does not grant approval or authorize replay.
+- P17: named-window actions remain confirmation-required; correction and regression tests passed CI #899. Physical Windows approval-flow acceptance remains open.
+- P25: supplied-backend reason codes are aligned with the central failure catalogue and passed CI #899. Legacy/rollback UI parity and deliberate operation-specific refusals remain open.
+- Study Mode and Study Focus Timer remain in scope; GFG/class-automation functionality is not being reintroduced.
+- Remaining work includes the broader P1–P58 acceptance audit, workspace-routed command parity, documentation/history reconciliation, and real Windows 11 / physical-device acceptance.
 - CI does not certify physical Windows GUI behavior, microphones/headsets/speakers, GPU/VRAM, local Ollama/TTS quality, Android hardware, or independent security review.
 
 ## Historical checkpoints (superseded)
