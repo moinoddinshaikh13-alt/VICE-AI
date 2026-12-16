@@ -4,12 +4,13 @@
 
 ## Latest verified checkpoint — 16 December 2026
 
-- Active branch: `vice-v1-latest-ui-upload`; current branch tip `001fab59c5fdddb31e1da8e7448a8d809b8ae8a0`.
-- CI [run #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445) passed on that exact commit: Windows Python 3.12 / PySide6 compile and import smoke, navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload.
-- Latest source-specific validation remains CI #912 on source commit `e17b643369bd4bf792dc8a4886b09c974b82b5f7`; CI #914 validates the subsequent documentation checkpoint.
+- Active branch: `vice-v1-latest-ui-upload`; current branch tip `591dd7627307583e6ec379a27a21064d83fafcb3`.
+- CI [run #925](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535) passed on that exact commit: Windows Python 3.12 / PySide6 compile and import smoke, 417 targeted UI/backend tests, 1,172 full repository regression tests (8 skipped), release ZIP packaging and artifact upload.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535/artifacts/17001135164), 963,289 bytes; SHA-256 `651dd556f2c76ade42d54842ac888233f950d088ff7a706d32a6b4aaba2220e6`.
 - Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; no merge or rebase.
-- P31 remains partial pending physical Windows/provider acceptance. P32 contains explicit Hinglish save/recall/list support; vector memory and broad voice acceptance remain open.
-- P33–P49 and P55–P58 remain partial where indicated below. This batch must focus only on those remaining gaps; already validated completed items are not to be repeated.
+- P1, P4, P6 and P16 received source/test corrections in CI #925; they remain partial only for the explicit rollback-parity and physical Windows acceptance gates recorded in their rows.
+- The 22 previously completed problems remain closed and must not be reworked unless a later change causes a regression.
+- P21–P49 and P55–P58 remain partial where indicated below; proceed in four-problem batches and preserve already validated work.
 - Physical Windows 11/audio/GPU/game tests, Android hardware acceptance and independent security review cannot be marked complete from CI alone.
 
 ---
@@ -21,12 +22,12 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 
 | ID | Problem | Status | Current evidence / remaining work |
 |---|---|---|---|
-| P1 | Three screens and four routers disagree | [~] | Default supplied chat/voice use the shared broker; legacy rollback screens still exist and parity/retirement is not complete. |
+| P1 | Three screens and four routers disagree | [~] | Added a regression contract proving `launch_vice.py` boots the standalone supplied `ViceMainWindow`; default Chat/Voice continue to use the shared broker. CI #925 passed. Legacy rollback screens remain and full rollback parity/retirement is not complete. |
 | P2 | Default chat box bypasses actions | [x] | Default chat uses the shared request broker; routing contracts pass. |
 | P3 | Default voice box refuses actions | [x] | Voice transcripts use the shared request broker; no hard-coded action refusal remains in the default path. |
-| P4 | Launching only works from Applications | [~] | Chat/voice action routing reaches PolicyBroker; real Windows app/window acceptance remains. |
+| P4 | Launching only works from Applications | [~] | Added broker tests proving an unapproved direct app launch never reaches the executor and an approved launch consumes its one-use proposal and records the verified result. CI #925 passed. Physical Windows app/window postcondition acceptance remains. |
 | P5 | Installer smoke-tests the wrong screen | [x] | CI compiles and smoke-tests the supplied workspace used by the launcher. |
-| P6 | UI inventory and production code contradict | [~] | Re-audited `launch_vice.py` and `vice.supplied_ui.main`: production launch constructs the standalone PySide6 `ViceMainWindow`; legacy `main.py` remains as a rollback path. Corrected a stale command-count claim in `NEW_UI_REPLACEMENT_FEATURE_INVENTORY.md` (61/unmapped → 90 entries, 86 legacy names, 30 workspace routes). Historical UI inventories and rollback retirement remain open. |
+| P6 | UI inventory and production code contradict | [~] | Corrected the inventory's stale UI source path to `vice/supplied_ui/main_window.py`, documented the actual `launch_vice.py` bootstrap, and added a source contract for that production path. README checkpoint and plan-approval description refreshed; CI #925 passed. Historical inventory reconciliation and rollback retirement remain open. |
 | P7 | Filler words before commands break recognition | [x] | Filler-word normalization and golden sentence tests cover leading casual words. |
 | P8 | Trailing filler words break app matching | [x] | Trailing filler normalization is covered by direct-resolution tests. |
 | P9 | Small command/app typos break matching | [x] | Command-verb typo normalization and app-match tests are present. |
@@ -36,7 +37,7 @@ Legend: **[x]** automated/source checks support the fix; **[~]** partially addre
 | P13 | Websites by name cannot be opened | [x] | Curated HTTPS site aliases and unknown-site non-guessing have tests; /web opens an encoded Google search. |
 | P14 | Multi-app requests depend on the model | [x] | Deterministic compound app launch resolution is covered by planner tests. |
 | P15 | Planner is brittle and lacks short-term context | [x] | In addition to bounded untrusted conversation context and strict schema validation, the shared Chat/Voice broker now passes the last bounded task-plan state to the planner as untrusted follow-up context only; it cannot authorize or resume actions. Regression tests cover failed prior steps and injected/untrusted fields. Windows Python 3.12 CI #899 passed on `14b7f4872c6585d54a920df0ae4213916e5f7103`; local-model quality acceptance remains separate. |
-| P16 | Two different rules decide approvals | [~] | Current source uses the shared PolicyBroker proposal/consume path and `permission_policy` decision helper; CI #899 passed the full regression suite. Direct actions and plan actions still have separate UI presentation paths, so presentation parity and Windows acceptance remain open. |
+| P16 | Two different rules decide approvals | [~] | Direct application launches and task plans now use one shared fail-closed approval-dialog helper with No as the default; regression coverage verifies both paths use it. PolicyBroker one-use proposals remain mandatory. CI #925 passed. Physical Windows approval-flow acceptance remains. |
 | P17 | Window actions always ask for approval | [~] | Removed the stale `window_action` exemption from `DIRECT_USER_ACTIONS`; named window actions now remain confirmation-required in the shared permission helper. Regression coverage and Windows Python 3.12 CI #899 passed on `14b7f4872c6585d54a920df0ae4213916e5f7103`. Kept partial pending target-Windows GUI/approval acceptance and the broader P16–P20 audit. |
 | P18 | A veto word cancels an entire mixed request | [~] | Clause splitting and per-clause explicit-intent matching have regression coverage; CI #899 passed the full regression suite. Broader multilingual phrase coverage and voice-transcription acceptance remain open. |
 | P19 | Multi-step plans ask inconsistently | [~] | Only allowlisted low-risk read-only operations are grouped; mutations, desktop input, window actions and unknown operations use per-step approval. Classifier tests and CI #899 full regression passed; UI/Windows approval-flow acceptance remains open. |

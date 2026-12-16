@@ -3,10 +3,10 @@
 ## Latest verified desktop build — 16 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`
-- Validated branch tip: `f4ae59ee4f7d17ce7d21c27bbad4e757c0a02edf`.
-- CI: [VICE v10 UI validation #924](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49771741298) — successful on the exact branch tip above.
-- Evidence: Windows Python 3.12 / PySide6 compile and import smoke, navigation/backend contracts, 1,167 full repository regression tests (8 skipped), release ZIP packaging and artifact upload passed.
-- Package: [VICE-AI-v10-UI artifact from CI #924](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49771741298/artifacts/16984154086), 962,454 bytes, SHA-256 `54a6ff6dbed6d1e5d7a393d4d88be25dc54ac0a66a0437927bc05a62c328a001`. This does not claim physical-device acceptance.
+- Validated branch tip: `591dd7627307583e6ec379a27a21064d83fafcb3`.
+- CI: [VICE v10 UI validation #925](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535) — successful on the exact branch tip above.
+- Evidence: Windows Python 3.12 / PySide6 compile and import smoke, 417 targeted UI/backend tests, 1,172 full repository regression tests (8 skipped), release ZIP packaging and artifact upload passed.
+- Package: [VICE-AI-v10-UI artifact from CI #925](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535/artifacts/17001135164), 963,289 bytes, SHA-256 `651dd556f2c76ade42d54842ac888233f950d088ff7a706d32a6b4aaba2220e6`. This does not claim physical-device acceptance.
 - `main` remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`. No merge has been performed.
 - CI validates automated checks and packaging only. Real Windows hardware/UI acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
 

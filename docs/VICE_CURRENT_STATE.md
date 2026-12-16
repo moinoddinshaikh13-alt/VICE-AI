@@ -1,16 +1,17 @@
 # Latest verified checkpoint — 16 December 2026
 
-> This checkpoint records the branch tip and exact automated validation. CI does not certify physical Windows hardware, voice devices, Android hardware or independent security review.
+> This checkpoint records the current branch tip and exact automated validation. CI does not certify physical Windows hardware, voice devices, Android hardware or independent security review.
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active branch: `vice-v1-latest-ui-upload`
-- Branch tip and latest validated commit: `001fab59c5fdddb31e1da8e7448a8d809b8ae8a0`.
-- CI [run #914](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49761530445): successful on that exact commit.
-- Windows Python 3.12 / PySide6 contract passed: compile, supplied-workspace import smoke, navigation/backend contracts, full repository regression suite, release ZIP packaging and artifact upload.
+- Branch tip and latest validated commit: `591dd7627307583e6ec379a27a21064d83fafcb3`.
+- CI [run #925](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535): successful on that exact commit.
+- Windows Python 3.12 / PySide6 contract: compile, supplied-workspace import smoke, 417 targeted UI/backend tests, 1,172 full repository regression tests (8 skipped), release ZIP packaging and artifact upload all passed.
+- Package artifact: [VICE-AI-v10-UI](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49798414535/artifacts/17001135164), 963,289 bytes, SHA-256 `651dd556f2c76ade42d54842ac888233f950d088ff7a706d32a6b4aaba2220e6`.
 - Main remains unchanged at `37ee16a5504980701c19fa7d67ed0abb293739c6`; no merge or rebase.
-- P31: system status questions such as GPU usage, storage status, network status and running processes bypass the educational-question guard; CI #912 passed. Physical Windows/provider acceptance remains.
-- P32: explicit Hinglish save, recall and list commands are implemented; ordinary “remember when…” conversational phrasing does not silently save. CI #909 and #912 passed. Broader voice phrasing and vector memory remain open.
-- P33–P49 and P55–P58 remain partial where the checklist says so. In particular, voice lifecycle/continuous turn-taking, full workspace command parity, live weather provider, target-Windows acceptance, Android hardware acceptance and independent security review are not represented as complete.
+- P1/P4/P6/P16 received source and regression-test improvements; they remain partial pending rollback-parity and physical Windows acceptance as detailed in the checklist.
+- P31: explicit system status questions route to deterministic local report handlers; CI #912 passed. Physical Windows/provider acceptance remains.
+- P32: explicit Hinglish save, recall and list commands are implemented; ordinary “remember when…” phrasing does not silently save. CI #909 and #912 passed. Broader voice phrasing and vector memory remain open.
 - Study Mode and Study Focus Timer remain in scope. GFG/class automation remains removed and is not being reintroduced.
 - Do not interpret a successful CI run as physical-device acceptance or a completed security review.
 
