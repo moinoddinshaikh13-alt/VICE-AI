@@ -54,7 +54,7 @@ class FloatingViceOrb(QWidget):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+        if self._drag_offset is not None:
             target = event.globalPosition().toPoint() - self._drag_offset
             screen = self.screen()
             if screen is not None:
