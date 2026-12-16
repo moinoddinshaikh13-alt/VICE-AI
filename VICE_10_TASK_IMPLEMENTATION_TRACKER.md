@@ -144,7 +144,7 @@ For every task:
 # Task 9 — Sidebar layout and recent-chat search
 
 **Execution position:** 2  
-**Status:** Pending
+**Status:** In progress
 
 ## Observed problem
 
@@ -167,13 +167,13 @@ For every task:
 
 ## Checklist
 
-- [ ] Inspect current PySide6 v10 sidebar and any legacy sidebar implementation.
-- [ ] Identify shared navigation-row styles and eliminate inconsistent one-off sizing.
-- [ ] Implement a bounded recent-chat container with independent scrolling.
-- [ ] Add search control aligned right of Recent heading.
-- [ ] Implement case-insensitive title filtering and clear/no-results states.
-- [ ] Ensure active chat remains selected when the filter changes where possible.
-- [ ] Ensure selecting a result loads the correct chat and scroll position.
+- [x] Inspect current PySide6 v10 sidebar and legacy sidebar implementation.
+- [x] Identify shared navigation-row styles and eliminate inconsistent one-off sizing.
+- [x] Implement a bounded recent-chat container with independent scrolling.
+- [x] Add search control aligned right of Recent heading.
+- [x] Implement case-insensitive title filtering and clear/no-results states.
+- [x] Ensure active chat remains selected when the filter changes where possible.
+- [x] Ensure selecting a result loads the correct chat and preserves the active conversation.
 - [ ] Add responsive/narrow-window tests and long-chat-list tests.
 - [ ] Run sidebar, conversation lifecycle and UI regression suites.
 
@@ -187,12 +187,24 @@ For every task:
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
+- [x] Root cause confirmed
 - [ ] Implementation complete
 - [ ] Focused tests passed
 - [ ] Regression tests passed
 - [ ] Visual Windows acceptance passed
-- [ ] Commit SHA recorded
+- [x] Commit SHAs recorded
+
+### Initial audit and implementation — 2026-12-17
+
+- Root cause: the v10 shell reused the controller-owned conversation list but placed the Recent heading, list and New Chat button directly in the sidebar's primary vertical layout. The list was only height-capped, not isolated in a distinct panel, and the old conversation search field was hidden with the legacy chat dialog. This left no inline title search and allowed recent-list presentation to compete with the primary navigation.
+- The inherited controller already provides the existing conversation database service, title filtering, selection/loading, rename/delete context actions and conversation lifecycle. The v10 work reuses these services; no database schema or stored-title changes were made.
+- Implemented a rounded, bounded Recent container with a header row, search field aligned to the right of Recent, built-in clear affordance, independently scrollable recent list, explicit no-results/empty state, and New Chat control inside the panel.
+- Applied a shared compact V10Nav treatment to primary navigation and New Chat; recent list rows now use matching row-height treatment. The container hides/collapses with the Chats submenu while the rest of the sidebar remains stationary.
+- Filtering is immediate, case-insensitive and title-only. It preserves the active conversation ID when the active row is filtered out, restores its selection when the filter permits, and retains the query while loading a selected result. Starting a new chat clears the search.
+- Added v10 UI regression coverage for panel structure, clear affordance, row sizing, case-insensitive filtering, active selection restoration, selecting a filtered result, no-results state, long-list scrolling and stationary navigation visibility.
+- Code commits: d793dc849f8988f95daafe591e47c4abfef014a0 (sidebar panel/search), 6a6ac14f13d3b75881407c04a5c9ce5ec5547143 (selection/filter lifecycle), 25e49ae72bb06a52a724e143fc95e45ee212a3e3 (row sizing); test commit 21d1d2dc45aa7140603ee85da4db7bb28b101cf9.
+- Automated validation is pending the Windows v10 workflow for the latest code and test commits. Physical visual acceptance on the HP Victus remains pending.
+- No database schema changes, Task 10 work, merge, PR closure, branch deletion or main modification was performed.
 
 ---
 
@@ -828,5 +840,5 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - Windows workflow run #963 / 49906830409 completed with failure on the full repository suite: 996 tests ran, 9 skipped, and 3 errors were all in the newly added `tests/test_system_controls_close.py` fake buffer. The fixture returned a `SimpleNamespace` without `__len__`, while the native adapter correctly passes the buffer length to `GetWindowTextW`.
 - Fixed the test fixture by introducing a fake Unicode buffer with `__len__`; commit `0b34ab9231bf567063b87e1ad88092a06606eb6e`.
-- Windows workflow run #964 / 49908477140 is running against exact commit `0b34ab9231bf567063b87e1ad88092a06606eb6e`. Latest check: setup stage in progress; no pass is claimed yet.
-- Task 1 remains Implemented — PC acceptance pending; automated validation is pending the result of run #964.
+- Windows workflow run #964 / 49908477140 completed successfully against exact code commit 0b34ab9231bf567063b87e1ad88092a06606eb6e: V10/PySide6 UI contracts, full repository suite (996 tests, 9 skipped, no failures), ZIP packaging and artifact upload all passed. Native close adapter tests passed. Artifact ID: 17048823422.
+- Task 1 remains Implemented — PC acceptance pending; automated validation passed on the code commit above. Physical HP Victus acceptance remains deferred until the first three priority items are implemented.
