@@ -408,6 +408,27 @@ class SharedConversationRoutingTests(unittest.TestCase):
         )
 
 
+    def test_hinglish_window_action_is_normalized_before_planner_interpretation(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        planner = Mock()
+        planner.interpret.return_value = Mock(kind="chat")
+        with patch("vice.task_planner.looks_like_action_request", return_value=True), \\
+             patch("vice.task_planner.normalize_action_verb", return_value="minimize Notepad") as normalize, \\
+             patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \\
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \\
+             patch("vice.task_planner.resolve_action_reference", side_effect=lambda value, *_args, **_kwargs: (value, False)), \\
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \\
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
+            broker.process_request(
+                "Notepad chhota karo", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        normalize.assert_called_once_with("Notepad chhota karo")
+        planner.interpret.assert_called_once_with(
+            "minimize Notepad", context=[], pending_actions=False, last_plan=None
+        )
+
     def test_explicit_app_action_returns_for_gui_approval_instead_of_chat(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()

@@ -1295,6 +1295,7 @@ class WindowsActionBroker:
             resolve_compound_app_launch,
             resolve_known_website_request,
             resolve_action_reference,
+            normalize_action_verb,
         )
         website_request, website_url = resolve_known_website_request(request)
         if website_request:
@@ -1329,6 +1330,11 @@ class WindowsActionBroker:
             self._save_action_state(conversation_id, {"pending_question": None})
 
         if looks_like_action_request(request):
+            # The action detector normalizes Hinglish aliases for classification,
+            # but the planner must receive that same normalized command. Otherwise
+            # phrases such as "Notepad chhota karo" depend on an LLM guessing the
+            # intended window operation instead of using the deterministic router.
+            request = normalize_action_verb(request)
             try:
                 compound, app_names = resolve_compound_app_launch(
                     request, discover_applications().keys()
