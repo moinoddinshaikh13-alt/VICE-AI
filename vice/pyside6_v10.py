@@ -1159,17 +1159,21 @@ class ViceV10Window(ViceWindow):
         name, command = row.data(Qt.ItemDataRole.UserRole)
         try:
             proposal = self.policy.propose_open(name, command)
-            answer = QMessageBox.question(
-                self, "Approve application launch",
-                f"Allow VICE to launch {str(name).title()}?\n\n"
-                f"Command: {' '.join(command)}\n\nThis approval is one-use and expires automatically.",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                self.policy.reject(proposal.action_id)
-                self.apps_status.setText("Launch cancelled; no application was started.")
-                return
+            # Selecting this exact app and clicking Launch is an explicit
+            # target-bound request. Preserve PolicyBroker integrity/expiry checks
+            # without adding a duplicate confirmation for a routine app launch.
+            if requires_confirmation(proposal.operation, explicitly_requested=True):
+                answer = QMessageBox.question(
+                    self, "Approve application launch",
+                    f"Allow VICE to launch {str(name).title()}?\n\n"
+                    f"Command: {' '.join(command)}\n\nThis approval is one-use and expires automatically.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                if answer != QMessageBox.StandardButton.Yes:
+                    self.policy.reject(proposal.action_id)
+                    self.apps_status.setText("Launch cancelled; no application was started.")
+                    return
             approved = self.policy.approve(proposal.action_id, proposal.fingerprint)
             self.busy = True
             self.apps_launch.setEnabled(False)
