@@ -109,23 +109,22 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
 
 
-    def test_explicit_named_window_actions_skip_second_dialog_per_clause(self):
+    def test_named_window_actions_always_require_confirmation(self):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (
-            ("minimize Chrome", "Chrome", False),
-            ("close Untitled - Notepad", "Untitled - Notepad", False),
-            ("Notepad band karo", "Untitled - Notepad", False),
-            ("maximize Chrome", "Chrome", False),
-            ("how do I minimize Chrome?", "Chrome", True),
-            ("don't minimize Chrome", "Chrome", True),
-            ("minimize Chrome then explain Calculator", "Chrome", False),
-            ("minimize Chrome then explain Calculator", "Calculator", True),
+            ("minimize Chrome", "Chrome"),
+            ("close Untitled - Notepad", "Untitled - Notepad"),
+            ("Notepad band karo", "Untitled - Notepad"),
+            ("maximize Chrome", "Chrome"),
+            ("how do I minimize Chrome?", "Chrome"),
+            ("don't minimize Chrome", "Chrome"),
+            ("minimize Chrome then explain Calculator", "Chrome"),
+            ("minimize Chrome then explain Calculator", "Calculator"),
         )
-        for request, target, expected_confirmation in cases:
+        for request, target in cases:
             with self.subTest(request=request, target=target):
-                self.assertEqual(
-                    requires_confirmation_for_request(request, "window_action", target),
-                    expected_confirmation,
+                self.assertTrue(
+                    requires_confirmation_for_request(request, "window_action", target)
                 )
 
     def test_task_plan_confirmation_groups_only_read_only_low_risk_steps(self):
