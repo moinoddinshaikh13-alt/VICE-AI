@@ -7,6 +7,7 @@ from unittest.mock import patch
 HAS_QT = importlib.util.find_spec("PySide6") is not None and importlib.util.find_spec("OpenGL") is not None
 if HAS_QT:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QApplication, QPushButton
     from vice.pyside6_v10 import ViceV10Window
     from vice.neural_orb_widget import NeuralOrbWidget as SuppliedNeuralOrbWidget, OrbState
@@ -164,6 +165,28 @@ class ViceV10WorkspaceTests(unittest.TestCase):
         discover.assert_called_once()
         self.assertIsNotNone(window.apps_list)
         self.assertIsNotNone(window.apps_launch)
+
+    def test_direct_application_tile_launch_keeps_policy_but_skips_redundant_prompt(self):
+        from types import SimpleNamespace
+        window = self.make_window()
+        window.apps_list.addItem("Notepad")
+        row = window.apps_list.item(0)
+        row.setData(Qt.ItemDataRole.UserRole, ("Notepad", ["notepad.exe"]))
+        window.apps_list.setCurrentItem(row)
+        proposal = SimpleNamespace(
+            operation="open_application", action_id="proposal-1", fingerprint="fingerprint-1"
+        )
+        with patch.object(window.policy, "propose_open", return_value=proposal) as propose, \\
+             patch.object(window.policy, "approve", return_value=proposal) as approve, \\
+             patch.object(window.policy, "reject") as reject, \\
+             patch("vice.pyside6_v10.QMessageBox.question") as confirm, \\
+             patch.object(window.pool, "start") as start:
+            window._launch_v10_app()
+        propose.assert_called_once_with("Notepad", ["notepad.exe"])
+        approve.assert_called_once_with("proposal-1", "fingerprint-1")
+        reject.assert_not_called()
+        confirm.assert_not_called()
+        start.assert_called_once()
 
     def test_reminders_are_managed_in_the_central_workspace(self):
         window = self.make_window()
