@@ -23,6 +23,12 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("scheduler status", message)
         self.assertNotIn("approved action", message)
 
+    def test_summary_failure_has_summary_specific_guidance(self):
+        message = build_action_failure("summary_failed")
+        self.assertIn("conversation summary", message)
+        self.assertIn("existing conversation history is unchanged", message)
+        self.assertNotIn("approved action", message)
+
     def test_failure_message_includes_bounded_detail_and_custom_suggestion(self):
         message = build_action_failure(
             "preparation_failed",
