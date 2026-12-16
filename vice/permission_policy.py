@@ -6,12 +6,15 @@ the user's own current request. PolicyBroker remains mandatory for every action.
 """
 import re
 
-DIRECT_USER_ACTIONS = frozenset({
+# Explicit risk tiers for known operations. Low-risk actions still skip the
+# confirmation dialog only when the exact target is grounded in direct user
+# intent. Unknown operations default to high risk and require confirmation.
+LOW_RISK_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file",
     "browser_open_url", "browser_read_page", "window_action",
 })
 
-CONFIRMATION_REQUIRED = frozenset({
+HIGH_RISK_ACTIONS = frozenset({
     "copy_file", "move_file", "rename_file", "recycle_file", "create_folder",
     "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
     "browser_navigate", "browser_click", "browser_type",
@@ -21,6 +24,15 @@ CONFIRMATION_REQUIRED = frozenset({
     "send_email", "send_message", "submit_form", "make_payment",
     "install_software", "delete_file", "browser_download", "browser_upload",
 })
+
+ACTION_RISK_LEVELS = {
+    **{name: "low" for name in LOW_RISK_ACTIONS},
+    **{name: "high" for name in HIGH_RISK_ACTIONS},
+}
+
+# Backwards-compatible names used by existing callers and tests.
+DIRECT_USER_ACTIONS = LOW_RISK_ACTIONS
+CONFIRMATION_REQUIRED = HIGH_RISK_ACTIONS
 
 
 def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
@@ -67,9 +79,10 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
 
 
 def requires_confirmation(operation: str, *, explicitly_requested: bool = False) -> bool:
-    """Skip only the second dialog for safe actions grounded in user text."""
+    """Require confirmation unless a known low-risk action was directly requested."""
     name = str(operation or "").strip().lower()
-    return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
+    risk = ACTION_RISK_LEVELS.get(name, "high")
+    return not (explicitly_requested and risk == "low")
 
 
 def confirmation_reason(operation: str) -> str:
