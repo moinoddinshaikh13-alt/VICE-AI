@@ -754,3 +754,13 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 5. Update this file whenever findings, implementation, test evidence, blockers or status change.
 6. When a task is finished, record exact test commands/results and commit SHA before marking it Completed.
 7. Do not merge into `main`, close PRs, delete branches or change database schema without explicit user authorization.
+
+
+### Additional Task 1 audit — 2026-12-17
+
+- Rechecked the live branch and PR. PR #24 remains open/draft and targets `feature/pyside6-desktop-ui`; `main` remains untouched.
+- Found that the current risk map incorrectly classified Windows master-volume and display-brightness adjustments as high risk even though they are reversible local controls. Moved `system_volume` and `system_brightness` into the low-risk tier. They still require explicit direct user intent because `requires_confirmation` only bypasses the prompt when the request is explicitly grounded; unknown operations still default to high risk.
+- Added regression assertions for the two risk tiers and for the direct-intent/no-intent distinction.
+- Commits: `cd411dc1b5b453debfc38c6ef0d3a3e783c84c55` (policy), `c4a2f85e51d2bf3e5c488276152d2162670f4513` (tests).
+- Validation: no new GitHub Actions run is currently associated with the latest commit. No test pass is claimed.
+- Important remaining gap: the actual user-facing planner currently has no supported operation for closing an arbitrary application window. The internal `close_applications` command only closes VICE's Applications panel, not a Windows application. A graceful, exact-window close route (WM_CLOSE, preserving app-level unsaved-work prompts), plus its policy and tests, remains to be implemented before Task 1 can be marked complete. The planner/UI routes also need a complete caller audit and fresh Windows regression validation.
