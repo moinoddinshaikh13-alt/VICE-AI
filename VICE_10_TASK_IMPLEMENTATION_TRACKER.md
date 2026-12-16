@@ -72,7 +72,7 @@ For every task:
 | Execution position | Task ID | Name | Status |
 |---:|---:|---|---|
 | 1 | 1 | Centralized risk-based approval system | **In progress — target-branch integration and CI pending** |
-| 2 | 9 | Sidebar layout and recent-chat search | **Automated implementation and CI passed — visual acceptance pending** |
+| 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — CI validation pending; visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — CI validation pending; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | Pending |
 | 5 | 7 | Gaming Mode redesign and game management | Pending |
@@ -820,6 +820,16 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - CI follow-up: run 49902271974 completed with the v10 UI contract tests passing, but the full 993-test suite failed on one test-fixture error: test_close_window_execution_rejects_tampered_parameters called a nonexistent self.approve helper. The log showed 992 tests passed and 9 skipped, with this single error. Corrected the remaining call to PolicyBroker.approve in commit 60ea1bd8cb4f20848becf5d4e5aece049ae76af2. No workflow run was yet visible for this correction head at the time of the check.
 - Still open: complete UI/voice/chat/automation caller audit; focused and full regression results from this exact head; Windows physical acceptance including duplicate-title rejection and app-level unsaved-work prompts. Task 1 remains In progress; do not start Task 9 yet.
 
+
+### Task 9 — supplied UI implementation update — 2026-12-17
+
+- Re-audited the canonical active branch `vice-v1-latest-ui-upload`; the supplied `ViceMainWindow` did not contain the Task 9 implementation previously validated on the separate PySide6 v10 source branch. The active branch remains authoritative and no source-branch code was copied.
+- Implemented the Task 9 behavior directly in `vice/supplied_ui/main_window.py`: distinct rounded Recent panel; search field aligned to the right of the Recent heading with native clear affordance; immediate case-insensitive title filtering; separate empty-history and no-search-results states; bounded recent-list viewport with its own vertical scrolling; 42px New Chat and recent rows aligned with primary navigation; and filter reapplication after list rebuilds.
+- Search filters displayed rows only. It does not rewrite stored titles, alter SQLite schema, or change the active conversation ID when the active row is hidden by a filter. Clearing the search restores the active row selection. Creating a new chat clears the search so the new conversation is visible.
+- Added `tests/test_supplied_ui_sidebar_search_contract.py` with nine source-contract regression checks for panel structure, search placement/clear, filtering, active-chat preservation, empty states, independent scrolling, row sizing and chat lifecycle preservation.
+- Implementation commit: `b499b4abd1866a70640653942709db658e6c26b5`. Test commit: `3ddf9f1b579d5224883c90f301d5ce524dce8c6d`.
+- Windows CI run #987 / 49933255611 was in progress against the implementation commit; run #988 / 49933288708 was pending against the test commit at the time of this update. No CI pass is claimed until the exact test commit's focused and full suite results are inspected.
+- HP Victus visual acceptance remains pending. No DB schema change, GFG reintroduction, merge, PR closure, branch deletion or main modification was performed.
 
 ## Handover instructions for future sessions
 
