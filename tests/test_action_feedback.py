@@ -17,6 +17,12 @@ class ActionFeedbackTests(unittest.TestCase):
                 message = build_action_failure(code)
                 self.assertIn(expected, message)
 
+    def test_workflow_failure_has_workflow_specific_guidance(self):
+        message = build_action_failure("workflow_failed")
+        self.assertIn("workflow operation", message)
+        self.assertIn("scheduler status", message)
+        self.assertNotIn("approved action", message)
+
     def test_failure_message_includes_bounded_detail_and_custom_suggestion(self):
         message = build_action_failure(
             "preparation_failed",
