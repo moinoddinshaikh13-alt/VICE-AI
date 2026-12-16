@@ -127,9 +127,14 @@ class FloatingOrbWindowIntegrationTests(unittest.TestCase):
         self.assertFalse(window._floating_orb.isVisible())
         self.assertFalse(window.isMinimized())
 
-    def test_disabled_mode_does_not_create_a_persistent_orb(self):
+    def test_disabled_mode_uses_only_a_transient_transition_orb(self):
         window = self.make_window()
         window.config["floating_orb_enabled"] = False
         window._begin_app_launch_transition()
+        self.assertIsNotNone(window._floating_orb)
+        self.assertTrue(window._floating_orb.isVisible())
+        animation = window._floating_orb_animation
+        animation.stop()
+        animation.finished.emit()
         self.assertIsNone(window._floating_orb)
-        self.assertFalse(window._floating_orb_transitioning)
+        self.assertTrue(window.isMinimized())
