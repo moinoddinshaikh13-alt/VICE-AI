@@ -55,6 +55,18 @@ class PolicyTests(unittest.TestCase):
                 self.assertTrue(reason)
                 self.assertNotEqual(reason, "This action needs an additional safety check.")
 
+    def test_close_window_proposal_binds_exact_target_and_graceful_mode(self):
+        proposal = self.broker.propose_close_window("Untitled - Notepad")
+        self.assertEqual(proposal.operation, "close_window")
+        self.assertEqual(proposal.target, "Untitled - Notepad")
+        self.assertEqual(proposal.parameters, ("wm_close", "Untitled - Notepad"))
+        self.assertNotEqual(
+            proposal.fingerprint,
+            self.broker.propose_close_window("Calculator").fingerprint,
+        )
+        with self.assertRaises(ValueError):
+            self.broker.propose_close_window("")
+
     def test_desktop_proposals_bind_exact_foreground_window_identity(self):
         identity = {"title": "Untitled - Notepad", "hwnd": 100, "pid": 200}
         with patch("vice.windows_control.active_window_identity", return_value=identity):
