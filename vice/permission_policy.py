@@ -13,7 +13,7 @@ LOW_RISK_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file",
     "browser_open_url", "browser_read_page", "window_action",
     # Reversible local controls; direct target-bound intent is still required.
-    "system_volume", "system_brightness",
+    "system_volume", "system_brightness", "close_window",
 })
 
 HIGH_RISK_ACTIONS = frozenset({
@@ -57,6 +57,7 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
         # Window actions supported by PolicyBroker are reversible; exact target
         # matching below still requires the user to name the intended window.
         "window_action": r"\b(?:minimi[sz]e|restore|maximi[sz]e|activate|focus|switch to)\b",
+        "close_window": r"\b(?:close|quit|exit)\b",
     }.get(str(operation or "").strip().lower())
     if not verbs:
         return False
@@ -117,6 +118,7 @@ def confirmation_reason(operation: str) -> str:
         "system_volume": "This changes the Windows master audio output level.",
         "system_brightness": "This changes the primary display brightness.",
         "window_action": "This changes the state or focus of an exact desktop window.",
+        "close_window": "This asks the exact application window to close; the application may present an unsaved-work prompt.",
         "desktop_type_text": "This types text into the currently identified application window.",
         "desktop_hotkey": "This sends a keyboard shortcut to the currently identified application window.",
         "send_email": "This sends a message to another person.",
