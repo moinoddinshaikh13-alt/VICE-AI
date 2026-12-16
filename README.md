@@ -3,23 +3,23 @@
 ## Latest verified desktop build — 16 December 2026
 
 - Active development branch: `vice-v1-latest-ui-upload`.
-- Last fully validated source commit: `3e450d87d8e8f07be3a82bd9b4659a0960774bc3`.
-- CI: [VICE v10 UI validation #933](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49847646508) — successful on that exact commit.
-- Evidence: Windows Python 3.12 compile and import smoke, 421 targeted UI/backend tests, 1,178 full repository regression tests (8 skipped), release ZIP packaging and artifact upload passed.
-- The run validates automated checks and packaging only. Real Windows GUI/hardware acceptance, voice devices, local Ollama/TTS, Android hardware, and independent security review remain separate acceptance requirements.
-- `main` remains untouched; no merge has been performed. This README is maintained on the active development branch.
+- Last fully validated source commit: `36726fb6ce76619bae059eb9ee9e7ec1fcdd93f0`.
+- CI: [VICE v10 UI validation #936](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49853037718) — successful on that exact commit.
+- Automated validation passed compilation, import checks, UI/backend contracts, full regression tests, release packaging and artifact upload.
+- Automated CI does not replace physical Windows GUI/hardware, voice-device, local Ollama/TTS, Android hardware or independent security acceptance.
+- `main` remains untouched; no merge or rebase has been performed.
 
 ### Current audit findings
 
-- The shared slash-command table contains 90 entries and recognizes all 86 legacy command names after normalizing hyphenated aliases. Thirty commands are explicitly routed to their dedicated workspaces rather than executed from chat; full direct chat-execution parity for those workspace routes remains open.
-- A repository-wide text scan covered 371 text files across source, tests, docs and root configuration; no retired GFG/class-automation references remain. Study Mode and Study Focus Timer remain in scope.
-- Follow-up fixes include shared workflow/task commands, recurring-reminder controls, a summary toggle honored by the conversation context builder, disabled/labeled media placeholders, Xbox/Game Pass title discovery with full packaged-app launch arguments preserved, Wi-Fi/window aliases, browser search, backup inspection, security/audit, privacy, notifications and permission-policy reports. Real Windows hardware acceptance remains separate from CI.
+- The supplied PySide6 workspace is the default desktop interface. Chat and Voice share the active conversation and common request broker.
+- Study Mode and Study Focus Timer remain in scope. GFG/class automation remains removed and is not to be reintroduced.
+- The single authoritative current-state page is [CURRENT_STATE.md](CURRENT_STATE.md). Versioned security audits and superseded snapshots are retained in [docs/archive/](docs/archive/).
 
 ## Current development snapshot — 0.85.0-dev
 
 VICE includes local Ollama chat, Quick/Auto/Think routing, the supplied PySide6 desktop workspace, approval-gated Windows actions, file/browser workflows, voice foundations, reminders, an optional Android companion and local data/security foundations. The supplied replacement UI is the default interface on `vice-v1-latest-ui-upload`; legacy interfaces remain available for rollback/diagnostics and do not yet have complete feature parity. The GitHub Actions run attached to a ZIP is the source of truth for that package's automated validation. Database encryption remains OFF by default.
 
-This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
+This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
 
 This repository is a **safe, runnable foundation**, not a claim that the entire long-term vision is finished.
@@ -142,7 +142,7 @@ Keep the PC and phone on a trusted private network. Do not allow the Python serv
 
 **Constrained plans:** `/plan open notepad and then open calculator`. The planner supports only explicit allowlisted app launches in this release, up to five steps, and asks for approval separately for each step.
 
-These features are not a claim of full VICE completion. Android build, physical-device tests, Windows wake-word accuracy, and LAN integration tests remain pending. See `docs/VICE_CURRENT_STATE.md` and `docs/TESTING.md`.
+These features are not a claim of full VICE completion. Android build, physical-device tests, Windows wake-word accuracy, and LAN integration tests remain pending. See `CURRENT_STATE.md` and `docs/TESTING.md`.
 
 
 ### New in 0.9.0 — natural-language task planning

@@ -811,3 +811,94 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _GoldenSentenceClock:
+    @classmethod
+    def now(cls):
+        from datetime import datetime, timezone
+        return datetime(2026, 12, 16, 21, 5, 0, tzinfo=timezone.utc)
+
+
+class _GoldenSentencePlannerModel:
+    def __init__(self, windows):
+        self.windows = list(windows)
+        self.calls = []
+
+    def chat_json(self, messages, system):
+        self.calls.append((messages, system))
+        request = messages[-1]["content"].split("CURRENT REQUEST (the only instruction to interpret): ", 1)[-1]
+        operation = "close" if request.casefold().startswith("close ") else "minimize"
+        target_name = request.split(" ", 1)[-1].strip().casefold()
+        matches = [title for title in self.windows if target_name in title.casefold()]
+        if len(matches) != 1:
+            return {"kind": "unsupported", "steps": [], "explanation": "No unique visible window."}
+        return {"kind": "plan", "steps": [{
+            "operation": "window_action", "target": matches[0],
+            "destination": operation,
+            "reason": "Golden-sentence test using fake visible-window inventory",
+        }], "explanation": ""}
+
+
+class GoldenSentenceRoutingTests(unittest.TestCase):
+    """Exercise the shared request broker with deterministic local dependencies."""
+
+    def _broker(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        broker._policy._pending = {}
+        broker._task_step_kinds = {}
+        broker._cancel_event = threading.Event()
+        return broker
+
+    def _patches(self):
+        return (
+            patch("vice.capabilities.build_runtime_capability_context", return_value="FIXED TEST RUNTIME"),
+            patch("vice.capabilities.resolve_capability_query", return_value=None),
+            patch("vice.voice_manager.parse_voice_command", return_value=None),
+            patch("vice.memory.resolve_memory_request", return_value=(False, "")),
+        )
+
+    def test_voice_golden_sentence_opens_only_a_discovered_app(self):
+        broker, ollama = self._broker(), FakeOllama()
+        p = self._patches()
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
+            reply, note = broker.execute_voice_intent("bro open Notepad", ollama, False, [], conversation_id=None, mode="auto")
+        self.assertEqual(note, "APP_LAUNCH:Notepad")
+        self.assertIn("confirmation", reply.casefold())
+        self.assertEqual(ollama.calls, [])
+
+    def test_chat_golden_sentence_closes_exact_fake_visible_window(self):
+        broker = self._broker()
+        model, ollama = _GoldenSentencePlannerModel(["Notepad — Untitled"]), FakeOllama()
+        ollama._client = model
+        broker.prepare_task_plan = Mock(return_value=[{"operation": "window_action"}])
+        p = self._patches()
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
+            reply, note = broker.process_request("close notepad", ollama, [], conversation_id=None, mode="auto", runtime_facts="FIXED TEST RUNTIME")
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        step = broker.prepare_task_plan.call_args.args[0][0]
+        self.assertEqual((step.operation, step.target, step.destination), ("window_action", "Notepad — Untitled", "close"))
+        self.assertEqual(len(model.calls), 1)
+
+    def test_voice_golden_sentence_minimizes_exact_fake_visible_window(self):
+        broker = self._broker()
+        model, ollama = _GoldenSentencePlannerModel(["Notepad — Assignment.txt"]), FakeOllama()
+        ollama._client = model
+        broker.prepare_task_plan = Mock(return_value=[{"operation": "window_action"}])
+        p = self._patches()
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
+            reply, note = broker.execute_voice_intent("minimize notepad", ollama, False, [], conversation_id=None, mode="auto")
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        step = broker.prepare_task_plan.call_args.args[0][0]
+        self.assertEqual((step.operation, step.target, step.destination), ("window_action", "Notepad — Assignment.txt", "minimize"))
+        self.assertEqual(len(model.calls), 1)
+
+    def test_clock_golden_sentence_uses_injected_fake_clock_without_model(self):
+        broker, ollama = self._broker(), FakeOllama()
+        p = self._patches()
+        with patch("vice.local_intents.datetime", _GoldenSentenceClock), p[0], p[1], p[2], p[3]:
+            reply, note = broker.process_request("what time is it", ollama, [], conversation_id=None, mode="auto", runtime_facts="FIXED TEST RUNTIME")
+        self.assertEqual(note, "Local report")
+        self.assertIn("Wednesday, 16 December 2026 at 09:05:00 PM", reply)
+        self.assertEqual(ollama.calls, [])
