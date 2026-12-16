@@ -294,9 +294,16 @@ class ViceV10Window(ViceWindow):
         )
         self.conversation_list.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.conversation_list.setVerticalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAsNeeded
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOn
+        )
+        self.conversation_list.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
         self.conversation_list.setUniformItemSizes(True)
+        self.conversation_list.setSpacing(3)
+        self.conversation_list.setWrapping(False)
+        self.conversation_list.setFlow(QListWidget.Flow.TopToBottom)
+        self.conversation_list.setResizeMode(QListWidget.ResizeMode.Fixed)
         recent_layout.addWidget(self.conversation_list, 0)
         self.recent_empty_state = QLabel("No recent chats yet")
         self.recent_empty_state.setObjectName("V10Muted")
