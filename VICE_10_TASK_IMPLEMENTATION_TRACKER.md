@@ -864,3 +864,15 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Corrected the test to keep the 60-conversation database fixture active through `show()`, `_open_chats_panel()`, and Qt event processing. Added an explicit `count() == 60` assertion before checking the scrollbar range and stationary Applications/Reminders navigation.
 - Test-only correction commit: `c76e08ab7e7a2598536fbd565e1edbc979a0436d`.
 - This is the first correction supported by the actual failure lifecycle. Windows CI for this exact commit is pending; do not mark Task 9 complete until the run passes. If it still fails with 60 rows confirmed, inspect live widget geometry/item extents and fix the production widget rather than weakening the assertion.
+
+
+### Task 9 validation passed — 2026-12-17
+
+- Windows GitHub Actions run **#974 / 49916064994** passed on exact code commit `c76e08ab7e7a2598536fbd565e1edbc979a0436d`.
+- The corrected long-history test passed with the 60-conversation fixture kept active through the Chats-panel refresh; the scrollbar range was nonzero and Applications/Reminders navigation remained visible.
+- Focused V10/PySide6 contract suite: **137 tests passed**.
+- Full repository regression suite: **1,000 tests passed, 9 skipped, 0 failures**.
+- Python 3.12 dependency installation and compile checks passed. ZIP packaging and artifact upload passed.
+- Artifact: `VICE-AI-v10-UI.zip`, artifact ID `17052543355`; [run and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49916064994).
+- Task 9 automated implementation and CI validation are **Completed**. Physical visual acceptance on the HP Victus remains a separate manual acceptance gate; it is not represented as CI-validated.
+- Task 10 may now begin in the approved order. PR #24 remains open/draft and unmerged; no changes to `main`.
