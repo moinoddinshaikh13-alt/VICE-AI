@@ -306,6 +306,12 @@ class PolicyBroker:
             raise ValueError("A valid exact window title is required.")
         return self._create("window_action", value, [action, value])
 
+    def propose_close_window(self, title):
+        value = str(title).strip()
+        if not value or len(value) > 180 or any(ord(ch) < 32 for ch in value):
+            raise ValueError("A valid exact application-window title is required.")
+        return self._create("close_window", value, ["wm_close", value])
+
     def pending_actions(self):
         """Return bounded, non-secret metadata for currently valid pending approvals."""
         now = monotonic()
