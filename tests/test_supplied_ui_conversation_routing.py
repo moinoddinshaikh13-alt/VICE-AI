@@ -540,6 +540,25 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertTrue(note.startswith("TASK_PLAN:"))
         self.assertIn("ordered plan", reply)
 
+    def test_compound_app_plan_preparation_failure_uses_reason_coded_feedback(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        with patch("vice.voice_manager.parse_voice_command", return_value=None), \
+             patch("vice.windows_control.parse_media_command", return_value=None), \
+             patch("vice.system_controls.parse_system_control_command", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None), \
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": [], "Calculator": []}), \
+             patch.object(broker, "prepare_task_plan", side_effect=RuntimeError("broker unavailable")):
+            reply, note = broker.process_request(
+                "open notepad and calculator", FakeOllama(), [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertIn("could not prepare a safe action plan", reply)
+        self.assertIn("broker unavailable", reply)
+        self.assertIn("No application was opened", reply)
+        self.assertEqual(note, "Application plan not executed")
+
     def test_response_uses_shared_context_and_adaptive_model_selection(self):
         manager = OllamaManager.__new__(OllamaManager)
         manager.config = {
