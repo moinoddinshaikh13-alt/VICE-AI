@@ -67,6 +67,24 @@ class PolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.broker.propose_close_window("")
 
+    def test_approved_close_window_uses_graceful_close_adapter(self):
+        proposal = self.broker.propose_close_window("Untitled - Notepad")
+        approved = self.approve(proposal)
+        with patch("vice.system_controls.close_window", return_value="Application window closed and verified: Untitled - Notepad") as close:
+            result = execute_approved(approved)
+        close.assert_called_once_with("Untitled - Notepad")
+        self.assertIn("closed and verified", result)
+
+    def test_close_window_execution_rejects_tampered_parameters(self):
+        proposal = self.broker.propose_close_window("Untitled - Notepad")
+        approved = self.approve(proposal)
+        from dataclasses import replace
+        tampered = replace(approved, parameters=("force_kill", "Untitled - Notepad"))
+        with patch("vice.system_controls.close_window") as close:
+            with self.assertRaises(PermissionError):
+                execute_approved(tampered)
+        close.assert_not_called()
+
     def test_desktop_proposals_bind_exact_foreground_window_identity(self):
         identity = {"title": "Untitled - Notepad", "hwnd": 100, "pid": 200}
         with patch("vice.windows_control.active_window_identity", return_value=identity):
