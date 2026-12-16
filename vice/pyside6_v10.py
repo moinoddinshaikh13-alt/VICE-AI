@@ -33,6 +33,7 @@ from .config import save_config_updates, database_encryption_enabled
 from .notification_settings import set_notifications_enabled
 from .startup import startup_status, enable_startup, disable_startup
 from .v10_theme_studio import install_theme_studio
+from .permission_policy import requires_confirmation
 
 logger = logging.getLogger(__name__)
 
