@@ -6,7 +6,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -560,18 +560,18 @@ class FloatingViceOrb(QWidget):
 
     def eventFilter(self, watched, event):
         if watched is self._button:
-            if event.type() == event.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            if event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
                 self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
                 self._drag_moved = False
                 self._button.setCursor(Qt.CursorShape.ClosedHandCursor)
                 return True
-            if event.type() == event.Type.MouseMove and self._drag_offset is not None:
+            if event.type() == QEvent.Type.MouseMove and self._drag_offset is not None:
                 point = event.globalPosition().toPoint() - self._drag_offset
                 if (point - self.frameGeometry().topLeft()).manhattanLength() > 3:
                     self._drag_moved = True
                     self.move(point)
                 return True
-            if event.type() == event.Type.MouseButtonRelease and self._drag_offset is not None:
+            if event.type() == QEvent.Type.MouseButtonRelease and self._drag_offset is not None:
                 self._drag_offset = None
                 self._button.setCursor(Qt.CursorShape.OpenHandCursor)
                 if self._drag_moved:
@@ -4079,7 +4079,7 @@ class ViceMainWindow(QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == event.Type.WindowStateChange and self.isMinimized():
+        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
             if self._floating_orb is not None and self.floating_orb_enabled:
                 self._floating_orb.show()
                 self._floating_orb.raise_()
