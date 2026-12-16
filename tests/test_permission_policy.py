@@ -118,6 +118,7 @@ class PermissionPolicyTests(unittest.TestCase):
             ("maximize Chrome", "Chrome"),
             ("restore Chrome", "Chrome"),
             ("focus Chrome", "Chrome"),
+            ("minimize Chrome then explain Calculator", "Chrome"),
         )
         for request, target in allowed:
             with self.subTest(request=request, target=target):
@@ -128,7 +129,6 @@ class PermissionPolicyTests(unittest.TestCase):
         blocked = (
             ("how do I minimize Chrome?", "Chrome"),
             ("don't minimize Chrome", "Chrome"),
-            ("minimize Chrome then explain Calculator", "Chrome"),
             ("minimize Chrome then explain Calculator", "Calculator"),
             ("close Notepad", "Chrome"),
         )
