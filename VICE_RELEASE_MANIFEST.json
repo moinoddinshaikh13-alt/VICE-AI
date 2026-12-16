@@ -160,7 +160,7 @@
     "tests/test_browser.py": "ef9ae433f1c2bced960ddc21f2870e2d161240deae15b653298d266cdbc4f64d",
     "tests/test_browser_automation.py": "24269a2f3a6b97a16d3f4e94d8a408b5277bd551aee633fb9eb40ea3c273cb75",
     "tests/test_browser_planner.py": "5f32a16e034b242902e5208be4abbee4e1ae541b717012693d4d1e01f8a85de4",
-    "tests/test_capabilities.py": "b1556697475f0b1d3bb807c2d842089704148838b302515b204e75bee80b6b89",
+    "tests/test_capabilities.py": "4561ae378da84f51c33ad6c4302ab7944027496e5c387d42d18e21c4b4d2819a",
     "tests/test_chat_formatting.py": "659326b222887a9f349fb6b1607881935d5645b27e6b0f0e33cf77e61f98a191",
     "tests/test_config_encryption_flag.py": "230c3d3e2b0d5ba3acd678b17332b2fe33243818353163ca0992d1cc816d2bf5",
     "tests/test_config_preferences.py": "e0dba4a0c63b759ffa17b8f998e43a347278a35980de8093af948514759eb87a",
