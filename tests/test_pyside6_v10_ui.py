@@ -225,24 +225,87 @@ class ViceV10WorkspaceTests(unittest.TestCase):
     def test_chats_submenu_can_close_without_changing_selected_page(self):
         window = self.make_window()
         window._open_chats_panel()
-        self.assertFalse(window.conversation_list.isHidden())
+        self.assertFalse(window.recent_container.isHidden())
         window._open_chats_panel()
-        self.assertTrue(window.conversation_list.isHidden())
+        self.assertTrue(window.recent_container.isHidden())
         self.assertIs(window.workspace_stack.currentWidget(), window._chats_page)
         self.assertTrue(window.chats_nav.isChecked())
         window._open_chats_panel()
-        self.assertFalse(window.conversation_list.isHidden())
+        self.assertFalse(window.recent_container.isHidden())
 
     def test_chats_submenu_survives_sidebar_collapse(self):
         window = self.make_window()
         window._open_chats_panel()
-        self.assertFalse(window.conversation_list.isHidden())
+        self.assertFalse(window.recent_container.isHidden())
         window._toggle_sidebar()
         self.assertTrue(window.sidebar_collapsed)
-        self.assertTrue(window.conversation_list.isHidden())
+        self.assertTrue(window.recent_container.isHidden())
         window._toggle_sidebar()
-        self.assertFalse(window.conversation_list.isHidden())
+        self.assertFalse(window.recent_container.isHidden())
         self.assertEqual(window.conversation_id, 17)
+
+    def test_recent_chat_panel_groups_search_list_and_new_chat_control(self):
+        window = self.make_window()
+        self.assertEqual(window.recent_container.objectName(), "V10RecentContainer")
+        self.assertIs(window.recent_search.parentWidget(), window.recent_container)
+        self.assertIs(window.conversation_list.parentWidget(), window.recent_container)
+        self.assertIs(window.new_chat_btn.parentWidget(), window.recent_container)
+        self.assertTrue(window.recent_search.isClearButtonEnabled())
+        self.assertEqual(window.new_chat_btn.objectName(), "V10Nav")
+        self.assertEqual(window.new_chat_btn.height(), 40)
+        self.assertLessEqual(window.conversation_list.maximumHeight(), 180)
+
+    def test_recent_chat_search_filters_titles_and_restores_active_selection(self):
+        conversations = [
+            {"id": 17, "display_title": "Python notes"},
+            {"id": 18, "display_title": "Project planning"},
+            {"id": 19, "display_title": "PyTorch experiments"},
+        ]
+        window = self.make_window()
+        with patch("vice.pyside6_app.database.list_conversations", return_value=conversations):
+            window._refresh_conversations()
+            window.recent_search.setText("PYTHON")
+            self.assertEqual(window.conversation_list.count(), 3)
+            self.assertFalse(window.conversation_list.item(0).isHidden())
+            self.assertTrue(window.conversation_list.item(1).isHidden())
+            self.assertTrue(window.conversation_list.item(2).isHidden())
+            self.assertEqual(
+                window.conversation_list.currentItem().data(Qt.ItemDataRole.UserRole), 17
+            )
+            window.recent_search.setText("project")
+            self.assertIsNone(window.conversation_list.currentItem())
+            self.assertEqual(window.conversation_id, 17)
+            window.recent_search.clear()
+            self.assertFalse(window.conversation_list.item(1).isHidden())
+            self.assertEqual(
+                window.conversation_list.currentItem().data(Qt.ItemDataRole.UserRole), 17
+            )
+
+    def test_recent_chat_search_shows_and_clears_no_results_state(self):
+        window = self.make_window()
+        with patch("vice.pyside6_app.database.list_conversations", return_value=[
+            {"id": 17, "display_title": "Python notes"}
+        ]):
+            window._refresh_conversations()
+            window.recent_search.setText("no matching title")
+            self.assertTrue(window.recent_empty_state.isVisible())
+            self.assertEqual(window.recent_empty_state.text(), "No chats match your search")
+            window.recent_search.clear()
+            self.assertFalse(window.recent_empty_state.isVisible())
+
+    def test_long_recent_chat_list_scrolls_inside_panel_without_hiding_navigation(self):
+        window = self.make_window()
+        conversations = [
+            {"id": index + 1, "display_title": f"Saved conversation {index + 1}"}
+            for index in range(60)
+        ]
+        with patch("vice.pyside6_app.database.list_conversations", return_value=conversations):
+            window._refresh_conversations()
+        window._open_chats_panel()
+        self.qt_app.processEvents()
+        self.assertGreater(window.conversation_list.verticalScrollBar().maximum(), 0)
+        self.assertTrue(window.nav_buttons["Applications"].isVisible())
+        self.assertTrue(window.nav_buttons["Reminders"].isVisible())
 
 
 if __name__ == "__main__":
