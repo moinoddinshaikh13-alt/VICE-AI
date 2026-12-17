@@ -174,9 +174,6 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
     live_db.parent.mkdir(parents=True, exist_ok=True)
 
     max_database_bytes = 256 * 1024 * 1024
-    stage = live_db.with_name(live_db.name + ".restore-stage.tmp")
-    if stage.exists():
-        raise FileExistsError("A previous restore staging file exists. Resolve it before retrying.")
     try:
         # Validate archive contents and configuration before touching the live DB.
         with zipfile.ZipFile(archive_path, "r") as archive:
@@ -196,35 +193,23 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
                 key in config for key in ("ollama_base_url", "model", "system_prompt", "search_roots")
             ):
                 raise ValueError("Backup configuration is malformed. Nothing was restored.")
-            with archive.open("vice.db", "r") as source, stage.open("xb") as target:
-                copied = 0
-                while True:
-                    chunk = source.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    copied += len(chunk)
-                    if copied > max_database_bytes:
-                        raise ValueError("Backup database exceeded the supported size limit.")
-                    target.write(chunk)
-                target.flush()
-                os.fsync(target.fileno())
-
-        _validate_backup_database(stage)
-        # Pairing credentials are never imported, even from a hand-crafted archive.
-        with closing(sqlite3.connect(stage)) as staged_db:
-            staged_db.execute("DELETE FROM paired_devices")
-            staged_db.commit()
-        _validate_backup_database(stage)
+            db_bytes = archive.read("vice.db")
+        if len(db_bytes) <= 0 or len(db_bytes) > max_database_bytes:
+            raise ValueError("Backup database exceeded the supported size limit.")
+        _validate_backup_database_bytes(db_bytes)
 
         # Keep a restorable encrypted current-state archive before replacing live data.
-        # The re-entrant database lock prevents VICE writes racing the snapshot/swap.
+        # The re-entrant database lock prevents VICE writes racing the in-memory swap.
         from .encrypted_backup import (
             create_encrypted_backup,
+            _replace_plaintext_database_from_bytes,
             _restore_database_from_encrypted_pre_restore,
         )
         with database.database_exclusive():
             pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
-            os.replace(stage, live_db)
+            _replace_plaintext_database_from_bytes(
+                db_bytes, live_db, remove_pairing=True
+            )
             try:
                 # Adds newer additive tables where possible; it does not overwrite records.
                 database.initialize()
@@ -245,5 +230,3 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
             "config_restored": False,
             "paired_devices_restored": False,
         }
-    finally:
-        stage.unlink(missing_ok=True)
