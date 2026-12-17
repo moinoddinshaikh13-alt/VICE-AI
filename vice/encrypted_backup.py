@@ -584,8 +584,12 @@ def restore_encrypted_backup(path_text, passphrase: str):
     if not live_db.is_file():
         raise FileNotFoundError("Current VICE database is missing; start VICE before restoring.")
     live_db.parent.mkdir(parents=True, exist_ok=True)
-    stage = live_db.with_name(live_db.name + ".encrypted-restore-stage.tmp")
-    if stage.exists():
+    encrypted_live_database = database_encryption_enabled()
+    stage = (
+        live_db.with_name(live_db.name + ".encrypted-restore-stage.tmp")
+        if encrypted_live_database else None
+    )
+    if stage is not None and stage.exists():
         raise FileExistsError("Previous encrypted restore staging file exists. Resolve it before retrying.")
     try:
         with zipfile.ZipFile(io.BytesIO(plaintext), "r") as archive:
@@ -608,7 +612,6 @@ def restore_encrypted_backup(path_text, passphrase: str):
             db_bytes = archive.read("vice.db")
         if len(db_bytes) > _MAX_DB:
             raise ValueError("Backup database exceeds the supported limit.")
-        encrypted_live_database = database_encryption_enabled()
         if encrypted_live_database:
             from .key_store import load_existing_master_key
             _write_encrypted_restore_stage(
@@ -616,19 +619,6 @@ def restore_encrypted_backup(path_text, passphrase: str):
             )
         else:
             _validate_backup_database_bytes(db_bytes)
-            with stage.open("xb") as stream:
-                stream.write(db_bytes)
-                stream.flush()
-                os.fsync(stream.fileno())
-            with closing(sqlite3.connect(stage)) as staged_db:
-                tables = {row[0] for row in staged_db.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
-                )}
-                for table in ("paired_devices", "request_nonces"):
-                    if table in tables:
-                        staged_db.execute(f"DELETE FROM {table}")
-                staged_db.commit()
-            _validate_backup_database(stage)
 
         # Hold the re-entrant database lock across the encrypted pre-restore
         # snapshot and atomic swap so concurrent VICE writes cannot race restore.
@@ -637,7 +627,12 @@ def restore_encrypted_backup(path_text, passphrase: str):
                 ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
                 passphrase
             )
-            os.replace(stage, live_db)
+            if encrypted_live_database:
+                os.replace(stage, live_db)
+            else:
+                _replace_plaintext_database_from_bytes(
+                    db_bytes, live_db, remove_pairing=True
+                )
             try:
                 database.initialize()
             except Exception as restore_error:
@@ -658,4 +653,5 @@ def restore_encrypted_backup(path_text, passphrase: str):
             "paired_devices_restored": False,
         }
     finally:
-        stage.unlink(missing_ok=True)
+        if stage is not None:
+            stage.unlink(missing_ok=True)
