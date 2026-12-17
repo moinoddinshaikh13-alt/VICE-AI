@@ -34,6 +34,7 @@ A problem is not complete merely because code was edited, a test was added, or C
 | [08 Modes and workflows](08-modes-and-workflows.md) | Standard, Gaming, Work, Study, Coding and Relax orchestration | MODE-001… |
 | [09 UI and notifications](09-ui-and-notifications.md) | Supplied PySide6 UI, chat, Orb, notifications and interaction lifecycle | UI-001… |
 | [10 Reliability, privacy and release](10-reliability-privacy-release.md) | Threads, shutdown, security, persistence, packaging and release validation | REL-001… |
+| [11 Self-interface control](11-self-interface-control.md) | VICE operating its own panels, settings, chats, modes, Orb and voice controls | SELF-001… |
 
 ## Global requirements (apply to every category)
 
