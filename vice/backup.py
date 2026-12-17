@@ -118,8 +118,8 @@ def _validate_backup_database(path):
         raise ValueError("Backup database is missing required VICE tables: " + ", ".join(missing))
     if unexpected:
         raise ValueError("Backup database contains unsupported schema objects.")
-    # Conversation history became a first-class table in the voice-first Chats update.
-    # Keep it optional so older backups remain restorable and are migrated by initialize().
+    # Conversation and notification history are additive tables. Keep them optional
+    # so older backups remain restorable and are migrated by initialize().
     allowed_tables = required | {
         "conversations", "conversation_summaries", "recurring_reminders",
         "request_nonces", "battery_samples", "workflow_definitions",
