@@ -108,8 +108,8 @@ class ApplicationLibraryTests(unittest.TestCase):
                 "Example Game": ["steam://rungameid/12345"],
             },
         ), patch(
-            "vice.supplied_ui.vice_backend.discover_installed_games",
-            return_value={"example game": ["steam://rungameid/12345"]},
+            "vice.supplied_ui.vice_backend.get_discovered_game_names",
+            return_value={"example game"},
         ):
             entries = broker.discover_apps()
         by_name = {item["name"]: item for item in entries}
