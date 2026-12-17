@@ -80,7 +80,7 @@ For every task:
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
 | 8 | 5 | Intelligent, concise voice communication | **Implemented — automated Windows CI passed; physical voice/TTS acceptance pending** |
 | 9 | 2 | Wake Word and microphone reliability | **Implemented — automated Windows CI passed; physical Windows microphone acceptance pending** |
-| 10 | 6 | Intelligent system-wide application recognition | **Implementation committed to active branch; Windows CI validation pending** |
+| 10 | 6 | Intelligent system-wide application recognition | **Implemented — Windows CI passed; release-manifest reconciliation and physical acceptance pending** |
 
 ---
 
@@ -1143,9 +1143,20 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Validation checklist
 
-- [ ] Python compile/import checks passed.
-- [ ] Focused resolver, planner, broker, application-library and inventory tests passed.
-- [ ] Full Windows regression suite passed.
-- [ ] Release manifest entry count and SHA-256 hashes verified.
+- [x] Python compile/import checks passed on Windows Python 3.12 in run #1150.
+- [x] Focused resolver, planner, broker, application-library and inventory tests passed; resolver/application-library cases are present in the full Windows test execution.
+- [x] Full Windows regression suite passed on exact active-branch head `6cbc2502e7725cd5d3517f5c42b904d52202a12b`: 1,322 tests ran, 8 skipped, 0 failures.
+- [ ] Release manifest reconciliation remains open: the checked-in manifest declares 371 entries, while the active branch contains 390 package-eligible tracked source files; 19 tracked files are absent from the manifest, and the checked-in digest set must be regenerated and rechecked against package contents.
 - [ ] Physical Windows acceptance: installed-app aliases, ASR variants, ambiguous names, launcher search, Gaming Mode, and inventory refresh.
 
+
+
+### Task 6 active-branch Windows validation — 2026-12-17
+
+- Verified active branch `vice-v1-latest-ui-upload` at exact head `6cbc2502e7725cd5d3517f5c42b904d52202a12b`.
+- Windows GitHub Actions run **#1150 / 50063617159** completed successfully on that exact head. Dependency installation, Python 3.12 compile checks, supplied-workspace import smoke test, focused supplied navigation/backend contracts, full repository regression, ZIP packaging and artifact upload all passed.
+- Full repository regression: **1,322 tests ran, 8 skipped, 0 failures**. Focused supplied/backend contract stage: **470 tests ran successfully**. Application resolver and application-library regression cases passed in the full execution.
+- Artifact ID **17120804930**, name `VICE-AI-v10-UI`, size 1,064,323 bytes, SHA-256 `5db827b907ade3a47df8a687284630bf74d1d15ea2b7a466bddc2bf260868ec6`, expires 2026-12-31. [Run #1150](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50063617159).
+- Task 6 is **Implemented — automated Windows validation passed; release-manifest reconciliation and physical Windows acceptance remain open**. Do not mark Completed until the manifest and on-device checks pass.
+- Manifest audit found the checked-in `VICE_RELEASE_MANIFEST.json` declares 371 entries, while the active branch has 390 package-eligible tracked source files. Nineteen tracked files are missing from the manifest. Existing digest values also require regeneration/verification against the exact source package; no manifest-integrity pass is claimed.
+- No source implementation, branch, PR, database schema, or `main` changes were made during this validation update.
