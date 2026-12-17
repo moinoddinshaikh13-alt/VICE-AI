@@ -648,9 +648,9 @@ class WindowsActionBroker:
     def reject_task_plan(self, action_ids):
         self._ensure_task_step_state()
         for action_id in tuple(action_ids or ()):
-            self._task_step_kinds.pop(str(action_id), None)
-            self._task_step_actions.pop(str(action_id), None)
-            self._task_step_destinations.pop(str(action_id), None)
+            getattr(self, "_task_step_kinds", {}).pop(str(action_id), None)
+            getattr(self, "_task_step_actions", {}).pop(str(action_id), None)
+            getattr(self, "_task_step_destinations", {}).pop(str(action_id), None)
             try:
                 self._policy.reject(str(action_id))
             except Exception:
@@ -675,7 +675,7 @@ class WindowsActionBroker:
             self._task_step_actions.pop(str(action_id), None)
             self._task_step_destinations.pop(str(action_id), None)
             raise PermissionError("The action proposal is missing, expired or was invalidated.")
-        operation = self._task_step_kinds.get(str(action_id), "")
+        operation = getattr(self, "_task_step_kinds", {}).get(str(action_id), "")
         try:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
@@ -740,13 +740,16 @@ class WindowsActionBroker:
         ids = [str(item) for item in (action_ids or [])]
         results = []
         plan_state = []
+        kind_map = getattr(self, "_task_step_kinds", {})
+        action_map = getattr(self, "_task_step_actions", {})
+        destination_map = getattr(self, "_task_step_destinations", {})
         for action_id in ids:
             proposal = self._policy._pending.get(action_id)
             plan_state.append({
-                "operation": str(self._task_step_kinds.get(action_id, ""))[:60],
+                "operation": str(kind_map.get(action_id, ""))[:60],
                 "target": str(getattr(proposal, "target", "") or "")[:500],
-                "action": str(self._task_step_actions.get(action_id, "") or "")[:40],
-                "destination": str(self._task_step_destinations.get(action_id, "") or "")[:500],
+                "action": str(action_map.get(action_id, "") or "")[:40],
+                "destination": str(destination_map.get(action_id, "") or "")[:500],
                 "status": "proposed" if proposal is not None else "unavailable",
             })
         for index, action_id in enumerate(ids):
