@@ -102,3 +102,17 @@ Users should not need to phrase every request like a formal command. VICE should
 **Expected:** Separate intent normalization from payload preservation. Never “correct” message body or typed text unless explicitly asked.
 
 **Acceptance:** Round-trip tests preserve exact payload bytes/characters for content-bearing operations.
+
+
+## LANG-010 — Disambiguate applications with identical or near-identical names
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** The installed-app inventory can contain two or more legitimate entries with the same display name or very similar names. A name-only match is not enough to choose the correct executable. VICE must not repeatedly ask the same vague question or silently launch the first result.
+
+**Example:** The user says “open [app name]” and VICE finds two installed applications with that display name. It should present concise, distinguishable choices (for example publisher, install location, package identity, icon or other reliable metadata) and let the user choose one.
+
+**Expected:** Rank candidates using exact name, aliases, publisher, package identity, install path and other trustworthy inventory metadata. If ambiguity remains, ask one focused clarification that identifies each option clearly. Store the selected candidate's stable identity for the pending request; when the user says “the first one”, “the Microsoft one” or “open this”, resolve that answer against the displayed choices. Do not repeat the same clarification after a valid selection.
+
+**Likely areas:** `vice/application_resolver.py`, `vice/apps.py`, `vice/task_planner.py`, `vice/supplied_ui/vice_backend.py`, clarification/context state and UI choice presentation.
+
+**Acceptance:** Tests with duplicate display names, same-name apps from different publishers/paths, near-duplicates, ambiguous metadata, user selection by ordinal/descriptor, cancellation, stale inventory and no-candidate outcomes. Verify the exact selected executable/package is launched.
