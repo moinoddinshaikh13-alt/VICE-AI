@@ -389,3 +389,46 @@ Full source review: `docs/refinement/research/2026-12-18-roamies-selective-revie
 **Next VICE audits:** current app/window control and broker; existing UIA presence or absence; current browser DOM path vs native/canvas gaps; screenshot/region capture and privacy retention; typed action/policy/postcondition mapping; unseen-app tests across Win32/WinUI/WPF/Qt/Electron/custom canvas/elevated apps; UIA stale/control ambiguity/access failures; cancellation and rollback; Core Audio/wake/ASR lifecycle; TTS stream parsing.
 
 **Implementation remains unapproved.** Documentation only: no VICE application source, tests, dependencies, models, runtime settings or database schema changed. No Roamies code copied, branch merged or PR created.
+
+
+## Windows + Android baseline and security audit — Phase 1 (2026-12-18)
+
+Preliminary source-level findings are recorded in **[the Windows + Android baseline/security audit](docs/refinement/audits/2026-12-18-windows-android-baseline-security-audit-phase1.md)**.
+
+### Exact branch and validation baseline
+
+- Refinement branch HEAD before this audit: `0fb8cea9092bb4b99b150ed4dd9b16a1c925a06c`.
+- Source branch HEAD: `fa592135329b3f630cceef2c537140ab28e1daf8`.
+- GitHub compare: refinement branch is 47 commits ahead / 0 behind; the comparison lists documentation additions, not source-code changes.
+- Source commit `861288f2ed31012418caad10364aa62ada1d33e0` passed VICE v10 UI validation run #1168 (ID `50077616366`); the next manifest synchronization commit changes only the tracker and release manifest.
+- Run #1168 was one Windows Python 3.12 job. It is not Android, physical-device, multi-version security-matrix or independent security acceptance.
+- `README.md` and `CURRENT_STATE.md` cite older validation checkpoints and need reconciliation without deleting historical evidence.
+
+### Verified security findings
+
+- Ollama requests are restricted to exact loopback URLs and the HTTP session disables environment proxy inheritance. No hosted LLM API is configured in the inspected default path. Public web/browser workflows still make explicit outbound requests to public sites.
+- Database encryption is explicitly opt-in and defaults OFF in both `config.example.json` and `vice/config.py`; standard SQLite is used unless enabled. SQLCipher + Windows DPAPI key protection exists but does not prove the user's live DB is encrypted.
+- Legacy plaintext ZIP backups remain available while the DB is plaintext. Encrypted Scrypt + AES-256-GCM backups also exist.
+- Windows ACL hardening for the pairing/TLS key and DPAPI key paths exists in current source; target-PC ACL verification is still pending.
+- Companion server defaults to loopback. LAN binding is opt-in. Current protocol has TLS pinning, one-use pairing code, HMAC, timestamp/nonce replay protection, revocation, bounded workers and file transfer limits.
+- Android paired token is encrypted with Android Keystore AES-GCM. Notification title/body history is stored in ordinary SharedPreferences and is not forwarded to PC in the current build.
+- No MFA/biometric re-authentication flow was found in the inspected Android manifest, Gradle dependencies, client or UI. Pairing code + certificate pin is enrollment protection, not ongoing MFA.
+- Android source currently supports pairing, local PC chat, on-device speech on supported devices, offline-only TTS selection, approved PC app launches, reports, local app launch/status, optional local notifications and bounded file transfer.
+- SMS/WhatsApp, call logs, making/answering calls, AI call receptionist/transcription, alarms, silent/DND and laptop-initiated phone operations are not implemented in the inspected Android manifest/client/server.
+- Android notification storage, physical Android build/pairing, MFA, database encryption-at-rest defaults, backup safety and external network egress remain priority audit items.
+
+### New project-wide user requirements
+
+The user explicitly set **privacy, security, MFA and zero mandatory cost as the highest project priorities**. These apply to Windows, Android, voice, messages, calls, transcripts, notifications, memory, backups and cross-device operations.
+
+No paid APIs, subscriptions, cloud hosting or mandatory paid services may be introduced. Prefer local/open-source components. Carrier calls/SMS, connectivity, electricity and hardware may still incur normal external costs. No feature may weaken privacy or security to meet a capability request.
+
+The expanded Android scope includes phone notifications, SMS/messaging, WhatsApp interactions, call history, alarms, silent/DND, call initiation/answering and an AI call receptionist that transparently speaks to callers and later provides a transcript/summary. All remain research/design requirements, not implemented capabilities.
+
+### Status and next work
+
+- This is **Phase 1 of the baseline/security audit**, not the completed audit and not a certification.
+- No application source, tests, dependencies, configuration, models, runtime settings or database schema were changed.
+- Continue source audit of data flows, storage/ACL/retention, backup and recovery, pairing/API tests, full Chat/Voice execution and approval flow, voice/audio lifecycle, workers/scheduler, dependency manifests and outbound network behavior.
+- Then complete the Android security/capability feasibility study, MFA design, zero-cost dependency review, target-device acceptance plan and risk-ranked final roadmap.
+- **Implementation remains NOT APPROVED / NOT STARTED.**
