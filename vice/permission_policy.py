@@ -72,9 +72,12 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         target_tokens = re.findall(r"[a-z0-9]+", value)
         # A window title is not always formatted as "<document> - <app>".
         # VICE's own title, for example, starts with "VICE" ("VICE AI").
-        # Match meaningful whole title tokens as well as the final app suffix,
-        # while retaining word boundaries and the action-verb check below.
-        target_values.update(token for token in target_tokens if len(token) >= 3)
+        # Match the first title token as well as the final app suffix, without
+        # authorizing against arbitrary words in the middle of a document title.
+        if target_tokens and len(target_tokens[0]) >= 3:
+            target_values.add(target_tokens[0])
+        if target_tokens:
+            target_values.add(target_tokens[-1])
         if len(target_tokens) >= 2:
             target_values.add(" ".join(target_tokens[-2:]))
         target_patterns = [
