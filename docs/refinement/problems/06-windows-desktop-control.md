@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** DESK-001…DESK-010
+**Problem IDs:** DESK-001…DESK-014
 
 ## Desired experience
 
@@ -101,3 +101,36 @@ VICE should operate supported Windows applications and controls reliably, unders
 **Likely areas:** `vice/application_resolver.py`, `vice/apps.py`, `vice/supplied_ui/vice_backend.py`, action proposal schema and conversation clarification state.
 
 **Acceptance:** Mocked duplicate inventory, identical labels with different publishers, duplicate shortcuts to same executable, package apps, stale/deleted candidate, exact selected launch and verified postcondition. No silent first-match fallback.
+
+## DESK-012 — Route ordinary application-close requests to window control
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** Direct requests such as “Close Workshop” and “Close WhatsApp” were rejected with “operation not supported”, despite the project having an application/window-control subsystem. A retry request also fell into a misleading capability explanation (see CTX-011).
+
+**Expected:** Resolve the named application to its current verified window/process and route ordinary close requests through the existing window-control executor and risk-based policy. Do not require approval for a clearly identified routine close where policy classifies it as low risk. Ask if multiple windows/apps are ambiguous. Report failure only when resolution, close dispatch or postcondition verification actually fails. Preserve unsaved-work warnings and higher-risk safeguards where applicable.
+
+**Acceptance:** Direct close and retry tests for Workshop, WhatsApp and other installed apps; multiple windows; no window; already closed; stale identity; close refusal; unsaved work; no unnecessary approval; verified closure.
+
+## DESK-013 — Canonical defaults and aliases for common Windows applications
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** The resolver presents irrelevant or duplicate shortcut entries for common names, or chooses a utility instead of the expected Windows application. Reported cases:
+- “Open file manager” launches 7-Zip File Manager instead of Windows File Explorer.
+- “Open XAMPP” presents XAMPP Control Panel and the htdocs folder as competing choices.
+- “Open VLC” presents normal VLC, skinned VLC and reset-preferences shortcuts.
+- “Open Settings” presents Windows Settings and HP PC Privacy Settings.
+- “Open CMD” includes unrelated iediag; “Open PowerShell” presents standard, x86 and ISE variants without a sensible default.
+- “Chrome” and “Google Chrome” appear as separate choices even when they refer to the same installed executable.
+
+**Expected:** Define canonical generic aliases/defaults for common system applications while preserving explicit access to specialized variants. Deduplicate entries that resolve to the same canonical executable/package. Generic names should prefer Windows File Explorer, XAMPP Control Panel, normal VLC Media Player, Windows Settings, standard Command Prompt, standard 64-bit Windows PowerShell and Google Chrome respectively. Explicit names such as “7-Zip”, “PowerShell ISE”, “PowerShell x86”, “HP PC Privacy Settings”, “VLC skinned” and “XAMPP htdocs” must remain addressable. Use exact/canonical matches before fuzzy matching; do not hide genuinely distinct applications.
+
+**Acceptance:** Regression matrix for every listed generic and explicit name, duplicate shortcut identities, install variants and missing defaults. Verify exact launched target.
+
+## DESK-014 — Navigate File Explorer to known Windows folders
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** “Open pictures folder in file explorer” produced a generic “could not prepare a safe action plan” response, rather than navigating to the user's Pictures folder.
+
+**Expected:** Distinguish launching File Explorer from navigating within it. Resolve standard known folders (Pictures, Documents, Downloads, Desktop and Videos) through Windows known-folder APIs or an equivalent trusted resolver, not hard-coded assumptions about usernames or paths. Open Explorer at the resolved location and verify the resulting folder/window. Ask only when the requested folder is ambiguous or unavailable.
+
+**Acceptance:** Tests for each known folder, redirected/moved known folders, unavailable locations, non-ASCII usernames, Explorer already open and verified destination.
