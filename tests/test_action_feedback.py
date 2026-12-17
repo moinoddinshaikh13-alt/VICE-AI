@@ -183,7 +183,7 @@ class ActionFeedbackTests(unittest.TestCase):
         )
         self.assertEqual(
             safe_user_error("Ollama is unavailable. Technical detail: ConnectionError: refused"),
-            "Ollama is unavailable.",
+            "VICE couldn't reach the local AI service. Check that Ollama is running and try again.",
         )
 
 
