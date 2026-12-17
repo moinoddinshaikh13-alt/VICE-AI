@@ -1985,7 +1985,6 @@ class ViceMainWindow(QMainWindow):
         lay.addWidget(subtitle)
 
         tabs = QTabWidget()
-        self.tools_tabs = tabs
         tabs.addTab(self._build_browser_workspace(), "Browser Automation")
         tabs.addTab(self._build_document_workspace(), "Document Generator")
         lay.addWidget(tabs, 1)
@@ -2975,6 +2974,7 @@ class ViceMainWindow(QMainWindow):
         heading.setStyleSheet("font-size: 22px; font-weight: 600;")
         lay.addWidget(heading)
         tabs = QTabWidget()
+        self.tools_tabs = tabs
 
         workflow_page = QWidget()
         wl = QVBoxLayout(workflow_page)
