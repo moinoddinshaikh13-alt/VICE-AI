@@ -1,0 +1,67 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class SuppliedUiNotificationContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        cls.database = (ROOT / "vice/database.py").read_text(encoding="utf-8")
+        cls.scheduler = (ROOT / "vice/scheduler_worker.py").read_text(encoding="utf-8")
+
+    def test_notifications_button_is_immediately_after_resume_actions(self):
+        resume = self.source.index("right_lay.addWidget(self.resume_btn)")
+        button = self.source.index('self.notifications_btn = QPushButton("Notifications")')
+        stretch = self.source.index("right_lay.addStretch()", button)
+        self.assertLess(resume, button)
+        self.assertLess(button, stretch)
+        self.assertIn("self.notifications_btn.clicked.connect(self._open_notifications_panel)", self.source)
+
+    def test_toasts_have_five_second_timeout_close_and_severity_styles(self):
+        toast = self.source.split("class NotificationToast", 1)[1].split("class FloatingViceOrb", 1)[0]
+        self.assertIn("self._timer.start(5000)", toast)
+        self.assertIn('QPushButton("×")', toast)
+        for severity in ("success", "warning", "error", "info"):
+            self.assertIn(f'"{severity}":', toast)
+
+    def test_toasts_are_queued_and_stacked_without_overlap(self):
+        self.assertIn("self._notification_toast_queue", self.source)
+        self.assertIn("len(self._notification_toasts) < 3", self.source)
+        self.assertIn("self._relayout_notification_toasts()", self.source)
+
+    def test_history_and_toast_dismissal_are_separate(self):
+        self.assertIn("database.mark_notification_toast_dismissed(notification_id)", self.source)
+        self.assertIn("database.dismiss_notification(notification_id)", self.source)
+        self.assertIn("database.clear_notifications()", self.source)
+        self.assertIn("notification remains in history", self.source)
+
+    def test_unread_count_and_persistent_history_are_wired(self):
+        self.assertIn("database.unread_notification_count()", self.source)
+        self.assertIn("database.list_notifications(limit=200)", self.source)
+        self.assertIn("database.list_pending_notification_toasts(limit=100)", self.source)
+        self.assertIn("database.mark_all_notifications_read()", self.source)
+
+    def test_reminders_voice_apps_and_system_errors_use_shared_dispatch(self):
+        for source in ('"reminder"', '"voice"', '"application"', '"system"', '"workflow"'):
+            self.assertIn(source, self.source + self.scheduler)
+        self.assertIn('self._notify_event("Reminder", content, "info", "reminder")', self.source)
+        self.assertIn('self._notify_event("Voice request failed"', self.source)
+        self.assertIn('"Application launch accepted"', self.source)
+
+    def test_background_scheduler_uses_the_same_notification_service(self):
+        self.assertIn("from .notifications import notify", self.scheduler)
+        self.assertIn('source="workflow"', self.scheduler)
+        self.assertNotIn("show_windows_toast", self.scheduler)
+
+    def test_notification_history_is_an_additive_sqlite_table(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS notifications", self.database)
+        self.assertIn("toast_dismissed_at TEXT", self.database)
+        self.assertIn("dismissed_at TEXT", self.database)
+        self.assertIn('"notifications": ("notifications",)', self.database)
+
+
+if __name__ == "__main__":
+    unittest.main()
