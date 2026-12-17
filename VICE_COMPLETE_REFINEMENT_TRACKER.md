@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Repository audit completed; refinement plan proposed; implementation changes are **NOT APPROVED / NOT STARTED**.  
+**Status:** Baseline and Windows data-flow/storage audits are in progress; implementation changes are **NOT APPROVED / NOT STARTED**.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -473,3 +473,16 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - Current user instruction authorizes this documentation consolidation and continuation of the approved audit/research workstream. It does not clearly authorize application source changes, live database migration, model downloads, permission changes or release/merge operations. Obtain explicit approval before crossing those boundaries.
 - Session-start checklist, work-completion evidence checklist and document hierarchy are defined in the master document. Update both this tracker and the master document when durable decisions or status change.
 
+
+
+## Windows data-flow and storage audit — Phase 2 (2026-12-18)
+
+- Report: [docs/refinement/audits/2026-12-18-windows-data-flow-storage-audit-phase2.md](docs/refinement/audits/2026-12-18-windows-data-flow-storage-audit-phase2.md).
+- Scope inspected: config/database, SQLCipher routing, key storage/ACL helpers, plaintext/encrypted backups and restore, logs, ASR/Piper temp audio, PDF/calendar/email/memory exports, privacy inventory and DB deletion categories.
+- New P1 finding: `conversation_action_state` is omitted from both the chat deletion category and data inventory; existing chat-deletion tests do not cover it.
+- New P1 finding: encrypted restore writes a plaintext SQLite stage to disk; crash/power loss can bypass finally cleanup.
+- New P1 finding: managed storage inventory omits audio temp files, restore stage/rollback files and user-selected exports.
+- Additional findings: logger ACL/retention/callsite review incomplete; memory/reminder JSON export can overwrite; config/backups/logs under application root create conditional sync-folder exposure.
+- Positive controls and inspected test coverage are detailed in the report.
+- Evidence boundary: source inspection only; tests not run; no user data, local device or actual Windows ACL inspected; no source code changed.
+- Next: inspect SQLCipher migration/key rotation/recovery, all logger callsites, temporary-file producers, export/import entry points, deletion semantics and ACL test evidence.
