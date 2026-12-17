@@ -3210,12 +3210,16 @@ class ViceMainWindow(QMainWindow):
             worker is not None and worker.isRunning()
             for worker in tuple(self._background_workers.values())
         )
+        active_voice_capture = any(
+            worker is not None and worker.isRunning()
+            for worker in (self.speech_worker, self.chat_speech_worker)
+        )
         active_browser = bool(getattr(self, "_browser_requests", {}))
         active_document = bool(getattr(self, "_document_requests", {}))
-        if active_inference or active_background or active_browser or active_document:
+        if active_inference or active_background or active_voice_capture or active_browser or active_document:
             QMessageBox.warning(
                 self, "Restore unavailable while VICE is busy",
-                "Stop active chat/voice generation and finish other background, browser or document tasks "
+                "Stop active chat/voice generation or dictation and finish other background, browser or document tasks "
                 "before restoring a backup. No data was changed.",
             )
             return
