@@ -74,7 +74,7 @@ For every task:
 | 1 | 1 | Centralized risk-based approval system | **In progress — target-branch integration and CI pending** |
 | 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — CI validation pending; visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
-| 4 | 3 | Notification system redesign | **In progress — active-branch audit started** |
+| 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
 | 5 | 7 | Gaming Mode redesign and game management | Pending |
 | 6 | 8 | Application launcher visual grid | Pending |
 | 7 | 4 | Intelligent, concise chat communication | Pending |
@@ -332,7 +332,7 @@ When the user asks VICE to open an application:
 # Task 3 — Notification system redesign
 
 **Execution position:** 4  
-**Status:** Pending
+**Status:** Implemented — automated validation passed; Windows visual acceptance pending
 
 ## Observed problem
 
@@ -366,17 +366,17 @@ When the user asks VICE to open an application:
 
 ## Checklist
 
-- [ ] Audit current notification emitters, UI toast, notification settings and persistence.
-- [ ] Define one notification model with severity, message, timestamp, source, read/unread and dismissal/history state.
-- [ ] Centralize notification dispatch and subscription.
-- [ ] Implement visible stacked toasts with 5-second default timeout and × dismissal.
-- [ ] Implement severity-specific visual treatment.
-- [ ] Add Notifications button directly under Resume Action.
-- [ ] Implement panel/history with unread count, individual dismiss and clear.
-- [ ] Ensure toast timeout never deletes history.
-- [ ] Route existing system, voice, workflow, reminder, retired GFG feature (must remain removed), app and error notifications through the central service.
-- [ ] Preserve user notification preferences and startup/background behaviour.
-- [ ] Add tests for stacking, timeout, dismissal, history retention, unread state and multiple sources.
+- [x] Audit current notification emitters, UI toast, notification settings and persistence.
+- [x] Define one notification model with severity, message, timestamp, source, read/unread and dismissal/history state.
+- [x] Centralize notification dispatch and subscription.
+- [x] Implement visible stacked toasts with 5-second default timeout and × dismissal.
+- [x] Implement severity-specific visual treatment.
+- [x] Add Notifications button directly under Resume Action.
+- [x] Implement panel/history with unread count, individual dismiss and clear.
+- [x] Ensure toast timeout never deletes history.
+- [x] Route existing system, voice, workflow, reminder, retired GFG feature (must remain removed), app and error notifications through the central service.
+- [x] Preserve user notification preferences and startup/background behaviour.
+- [x] Add tests for stacking, timeout, dismissal, history retention, unread state and multiple sources.
 
 ## Acceptance criteria
 
@@ -390,14 +390,30 @@ When the user asks VICE to open an application:
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
-- [ ] Implementation complete
-- [ ] Focused tests passed
-- [ ] Regression tests passed
+- [x] Root cause confirmed
+- [x] Implementation complete
+- [x] Focused tests passed
+- [x] Regression tests passed
 - [ ] Visual Windows acceptance passed
-- [ ] Commit SHA recorded
+- [x] Commit SHA recorded
+
+
+## Implementation notes and verification
+
+- Added `vice/notifications.py` as the shared dispatch entry point. Notifications are persisted even when Windows OS toasts are disabled; the existing `windows_notifications_enabled` opt-in remains intact.
+- Added an additive SQLite `notifications` table with severity, source, timestamp, read state, toast-dismissal state and history-dismissal state. Added history/unread/toast queries, individual dismissal, clear-all and privacy deletion support.
+- The supplied UI now has stacked success/warning/error/info toasts with a five-second lifetime and visible × control. Up to three display at once; additional items queue. Toasts wait while VICE is hidden, minimized or transitioning to the floating orb.
+- Added the Notifications button directly under Resume Actions, a history panel with unread count, local timestamps, individual dismissal and confirmed clear-all. Toast timeout leaves history intact.
+- Routed reminder, workflow, application/game, document, system and voice/wake-word/dictation/background error events through the shared service. The retired GFG-specific feature remains untouched and was not reintroduced.
+- The background scheduler writes to the same SQLite store. Added lazy migration when an older database is encountered before the foreground app has initialized the new table.
+- Added notification history to the database privacy inventory/deletion category. Updated plaintext and encrypted backup validation to allow the additive table while keeping it optional for older backups; added backup/restore preservation tests.
+- Added focused notification-store, scheduler-dispatch and supplied-UI contract tests; updated existing reminder, scheduler and release-package tests.
+- CI run **#1026 / 50003591042** passed against code commit `43986f559294c658597a7f8d8b97d0719b51a74d`: 427 targeted tests passed in 24.525s; full regression suite passed **1,223 tests** in 126.321s; compilation, import smoke test, release packaging and artifact upload all passed. [Run #1026](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50003591042).
+- Artifact: `VICE-AI-v10-UI`, ID `17091309794`, size 1,013,823 bytes, SHA-256 `be3f938779191b53c70ae2d7b847bbd8dbc7c15b804c9b847c9666b50599187e`, expires 2026-12-31.
+- **Still pending:** visual/interaction acceptance on the Windows HP Victus. CI does not validate actual toast placement, panel appearance, drag/resize behaviour, or real background notification arrival. Do not mark the visual Windows acceptance complete until tested on-device.
 
 ---
+
 
 # Task 7 — Gaming Mode redesign and game management
 
@@ -954,12 +970,12 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Windows GitHub Actions run **#994 / 49999279400** completed successfully against that exact commit. Job: **Windows Python 3.12 · PySide6 v10 contract**.
 - Passed dependency installation, compile checks, supplied-workspace import smoke test, supplied navigation and existing PySide6 backend contracts, full repository regression suite, source ZIP packaging, and artifact upload.
 - Artifact: `VICE-AI-v10-UI`, artifact ID `17091345043`, size 1,004,039 bytes, SHA-256 `3c89d40feb1feafbbb5b13f89c3e0ec9b966e6f2f860e9e42d1f38bd0f9649f0`, expiry 2026-12-31. [Run #994](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49999279400).
-- Run #994 is the latest active-branch validation and supersedes the earlier #983 evidence for CI status. The #993 failure was corrected in the test contract; the production restore implementation remains in `_restore_from_floating_orb()` and the test now asserts that method separately.
+- Run #994 corrected the earlier #993 test-contract failure; the production restore implementation remains in `_restore_from_floating_orb()` and the test asserts that method separately. The later integrated-branch run #1026 at commit `43986f559294c658597a7f8d8b97d0719b51a74d` also passed the full regression suite and release packaging, revalidating Task 10 in the integrated branch.
 - Task 10 remains **Implemented — latest CI validation passed; physical acceptance pending**. CI does not validate real Windows focus, display topology, drag/restart persistence, app maximization, or duplicate/orphan overlay behaviour. Do not mark the task fully complete until the HP Victus checks are performed.
 
-### Task 3 active-branch audit started — 2026-12-17
+### Task 3 initial active-branch audit findings — 2026-12-17
 
-- Confirmed the active supplied UI currently imports `show_windows_toast` directly and reminder delivery invokes it independently; reminder messages also use transient status-bar messages. The existing Windows toast helper is an optional `winotify` wrapper with a short system-toast duration and has no central history, unread state, or in-app dismissal model.
+- At audit start, the supplied UI and background scheduler used separate direct Windows-toast paths; reminder messages also relied on transient status-bar messages. There was no shared history, unread state, or in-app dismissal model.
 - Existing `vice/notification_settings.py` persists the Windows toast opt-in in config.json. Preserve this preference and its atomic-write safeguards; do not conflate disabling OS toasts with suppressing in-app notification history.
-- The supplied UI has an Emergency Stop and Resume Actions control. Task 3 requires a Notifications button immediately below Resume Actions; exact sidebar layout and current UI wiring are being audited before modification.
-- This is an initial finding only. Full emitter/call-path inventory, persistence choice, central dispatch design, and regression coverage remain in progress. No notification implementation is claimed yet.
+- The supplied UI's Resume Actions control was located; the Notifications button is now placed directly beneath it.
+- The initial audit findings led to the shared SQLite-backed service, in-app toast queue/history panel, scheduler integration, backup compatibility and privacy deletion coverage. Implementation and CI evidence are recorded in Task 3 above.
