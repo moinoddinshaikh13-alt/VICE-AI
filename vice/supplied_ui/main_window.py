@@ -3095,6 +3095,7 @@ class ViceMainWindow(QMainWindow):
                 self.backup_list.addItem(item)
             if self.backup_list.count() == 0:
                 self.backup_list.addItem("No local backups found.")
+            self.backup_list.setCurrentRow(-1)
             self.backup_status_lbl.setText(
                 f"{len(list_encrypted_backups())} encrypted backup(s), "
                 f"{len(list_backups())} legacy plaintext backup(s)."
@@ -3117,9 +3118,12 @@ class ViceMainWindow(QMainWindow):
         )
         selected = self.backup_list.currentItem()
         selected_data = selected.data(Qt.ItemDataRole.UserRole) if selected else None
-        self.backup_restore_btn.setEnabled(
-            not self._backup_busy and isinstance(selected_data, dict) and bool(selected_data.get("path"))
+        restore_allowed = (
+            isinstance(selected_data, dict)
+            and bool(selected_data.get("path"))
+            and (bool(selected_data.get("encrypted")) or legacy_allowed)
         )
+        self.backup_restore_btn.setEnabled(not self._backup_busy and restore_allowed)
 
     def _prompt_backup_passphrase(self, title: str, *, confirm: bool = False):
         passphrase, accepted = QInputDialog.getText(
@@ -3634,6 +3638,7 @@ class ViceMainWindow(QMainWindow):
             self.backup_status_lbl.setText(f"Encrypted backup created: {Path(result).name}")
             self._notify_event("Encrypted backup created", f"Saved {Path(result).name}.", "success", "system")
         elif job_id == "backup_create_legacy":
+            self.backup_legacy_opt_in.setChecked(False)
             self._refresh_backup_data()
             self.backup_status_lbl.setText(f"Legacy plaintext backup created: {Path(result).name}")
             self._notify_event(
@@ -3685,6 +3690,8 @@ class ViceMainWindow(QMainWindow):
             self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
             self.diagnostics_copy_btn.setEnabled(False)
         elif job_id in {"backup_create_encrypted", "backup_create_legacy", "backup_restore"}:
+            if job_id == "backup_create_legacy":
+                self.backup_legacy_opt_in.setChecked(False)
             self.backup_status_lbl.setText(f"Backup operation failed safely: {safe_user_error(error)}")
 
 
