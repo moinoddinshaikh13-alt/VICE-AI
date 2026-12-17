@@ -576,7 +576,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 conversation_id="42", mode="auto",
             )
         self.assertIn("could not prepare a safe action plan", reply)
-        self.assertIn("broker unavailable", reply)
+        self.assertNotIn("broker unavailable", reply)
         self.assertIn("No application was opened", reply)
         self.assertEqual(note, "Application plan not executed")
 
@@ -736,7 +736,8 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn("build_action_progress(action_note", chat)
         self.assertIn("build_action_progress(action_note", voice)
         self.assertNotIn('meta += f" · {action_note}"', voice)
-        self.assertIn('f"Opened {target}." if ok', source)
+        self.assertIn('return str(message), ("Launch request accepted" if ok else "Launch blocked")', source)
+        self.assertIn("user_request=latest_user_request", source)
         self.assertIn("build_task_plan_outcome(plan, result)", source)
 
     def test_chat_and_voice_use_the_same_request_entry_point(self):
@@ -878,7 +879,8 @@ class GoldenSentenceRoutingTests(unittest.TestCase):
         with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
             reply, note = broker.execute_voice_intent("bro open Notepad", ollama, False, [], conversation_id=None, mode="auto")
         self.assertEqual(note, "APP_LAUNCH:Notepad")
-        self.assertIn("confirmation", reply.casefold())
+        self.assertIn("Opening Notepad", reply)
+        self.assertNotIn("confirmation", reply.casefold())
         self.assertEqual(ollama.calls, [])
 
     def test_chat_golden_sentence_closes_exact_fake_visible_window(self):
