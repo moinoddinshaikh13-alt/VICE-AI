@@ -356,11 +356,18 @@ class WindowsActionBroker:
         self._task_step_destinations = {}
         self._cancel_event = self._coordinator.snapshot().event
 
+    def _ensure_task_step_state(self):
+        """Lazily initialize per-instance plan metadata for restored/test brokers."""
+        for name in ("_task_step_kinds", "_task_step_actions", "_task_step_destinations"):
+            if not isinstance(getattr(self, name, None), dict):
+                setattr(self, name, {})
+
     @property
     def stopped(self):
         return bool(self._policy.emergency_stopped)
 
     def emergency_stop(self):
+        self._ensure_task_step_state()
         self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
@@ -516,6 +523,7 @@ class WindowsActionBroker:
             )
 
     def prepare_task_plan(self, steps):
+        self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
@@ -638,6 +646,7 @@ class WindowsActionBroker:
             raise
 
     def reject_task_plan(self, action_ids):
+        self._ensure_task_step_state()
         for action_id in tuple(action_ids or ()):
             self._task_step_kinds.pop(str(action_id), None)
             self._task_step_actions.pop(str(action_id), None)
@@ -655,6 +664,7 @@ class WindowsActionBroker:
         return len(action_ids)
 
     def execute_task_proposal(self, action_id, ollama=None, cancel_event=None, conversation_id=None):
+        self._ensure_task_step_state()
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
         if cancel_event is not None and cancel_event.is_set():
@@ -725,6 +735,7 @@ class WindowsActionBroker:
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
     def execute_task_plan(self, action_ids, ollama=None, cancel_event=None, conversation_id=None, user_request=""):
+        self._ensure_task_step_state()
         """Execute approved proposals in order; stop and reject remaining steps on failure."""
         ids = [str(item) for item in (action_ids or [])]
         results = []
