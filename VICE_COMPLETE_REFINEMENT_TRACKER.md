@@ -552,3 +552,16 @@ Next: inspect the automatically triggered run(s) for the latest branch HEAD and 
   - `cbf51794834fe0e066c48c94de207c7e74f03d66`: skip the main-project CycloneDX generation only when the dependency export file does not exist, avoiding a misleading secondary failure after an earlier lock/export failure.
 - No application runtime defaults, user data, database/key state, model files, permissions, LAN exposure or paid services were changed.
 - **Validation status: PENDING** on the final corrective HEAD. The first automatic run observed after the batch was queued against the first commit; the final HEAD still needs its own CI run. Do not mark the remediation or DATA-DELETE-01 complete until the exact final-SHA full matrix passes.
+
+
+### CI corrective batch 2 — Qt/OpenGL runtime dependencies (2026-12-18)
+
+- Run #1838 on `faf1a575940bb858c95726e6da480dbddbc5167b` confirmed that the dependency lock and both audit/SBOM jobs passed, but all platform regression jobs still failed on missing UI runtime dependencies.
+- Linux Python 3.11–3.14: PySide6 import failed because the Ubuntu runners did not provide `libEGL.so.1`. This caused four import/smoke errors; the remaining suite executed (1,274 tests reported).
+- Windows Python 3.11–3.14: the supplied UI import failed because the test environment omitted PyOpenGL, despite the canonical desktop requirements already declaring it. Two failures/errors were reported in each Windows full-suite job (1,324 tests reported).
+- Corrective commits on this branch:
+  - `8979bb5577f6a2faa85bdb117237ef880b104419`: add `PyOpenGL>=3.1.7` to `requirements-test.txt`.
+  - `fbdaed4fec8a4430a155fb1e609cfd0f002b1af9`: align the project `tests` extra with PySide6 and PyOpenGL.
+  - `4ff9d1967717980e3eca35096d5fd99ccc87ee7a`: install Ubuntu `libegl1` and `libgl1` before Linux Python regression tests.
+- No UI implementation was changed; dependencies now reflect the supplied UI's actual import requirements. No user runtime, DB, keys, models, settings, permissions or network exposure were changed.
+- **Validation pending:** the latest branch HEAD is `4ff9d1967717980e3eca35096d5fd99ccc87ee7a`; its exact-SHA CI result must be checked. Do not mark DATA-DELETE-01 complete until focused and full regression tests pass.
