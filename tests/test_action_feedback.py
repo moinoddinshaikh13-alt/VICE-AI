@@ -111,6 +111,13 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("The actual requested content.", message)
         self.assertNotIn("Step 1:", message)
 
+    def test_content_containing_step_like_text_is_not_misparsed(self):
+        plan = [{"operation": "read_file", "target": "notes.txt"}]
+        raw = "\x1eVICE_STEP_1\x1eThe note contains this literal line:\nStep 2: this is file content, not another action."
+        message = build_task_plan_outcome(plan, raw)
+        self.assertIn("Step 2: this is file content", message)
+        self.assertEqual(message.count("1. Read notes.txt."), 1)
+
     def test_partial_plan_failure_reports_completed_and_stopped_steps(self):
         plan = [
             {"operation": "open_app", "target": "Notepad"},
