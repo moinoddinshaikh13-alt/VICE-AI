@@ -414,39 +414,41 @@ def create_encrypted_backup(destination, passphrase: str) -> Path:
         raise FileNotFoundError("VICE database does not exist yet.")
     if not CONFIG_PATH.is_file():
         raise FileNotFoundError("VICE configuration file does not exist.")
-    # Snapshot plaintext DB bytes in memory only; the outer archive is AES-GCM encrypted.
-    if database_encryption_enabled():
-        from .key_store import load_existing_master_key
-        from .sqlcipher_backend import connect_encrypted
-        with closing(connect_encrypted(db_path, load_existing_master_key())) as source:
-            source.execute("ATTACH DATABASE ':memory:' AS plaintext KEY ''")
-            source.execute("SELECT sqlcipher_export('plaintext')").fetchone()
-            plaintext_tables = {
-                row[0] for row in source.execute(
-                    "SELECT name FROM plaintext.sqlite_master WHERE type='table'"
-                ).fetchall()
-            }
-            for table in ("paired_devices", "request_nonces"):
-                if table in plaintext_tables:
-                    source.execute(f"DELETE FROM plaintext.\"{table}\"")
-            source.commit()
-            if hasattr(source, "serialize"):
-                # Prefer native in-memory serialization when the driver exposes it.
-                db_bytes = source.serialize(name="plaintext")
-            else:
-                db_bytes = _serialize_attached_sqlcipher_database(source, "plaintext")
-            source.execute("DETACH DATABASE plaintext")
-    else:
-        with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
-            source.backup(snapshot)
-            existing = {row[0] for row in snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            for table in ("paired_devices", "request_nonces"):
-                if table in existing:
-                    snapshot.execute(f"DELETE FROM {table}")
-            snapshot.commit()
-            if not hasattr(snapshot, "serialize"):
-                raise RuntimeError("This Python SQLite build does not support in-memory database serialization.")
-            db_bytes = snapshot.serialize()
+    # Snapshot against VICE's transaction lock. Plaintext bytes stay in memory;
+    # the published archive is always Scrypt + AES-256-GCM encrypted.
+    with database.database_exclusive():
+        if database_encryption_enabled():
+            from .key_store import load_existing_master_key
+            from .sqlcipher_backend import connect_encrypted
+            with closing(connect_encrypted(db_path, load_existing_master_key())) as source:
+                source.execute("ATTACH DATABASE ':memory:' AS plaintext KEY ''")
+                source.execute("SELECT sqlcipher_export('plaintext')").fetchone()
+                plaintext_tables = {
+                    row[0] for row in source.execute(
+                        "SELECT name FROM plaintext.sqlite_master WHERE type='table'"
+                    ).fetchall()
+                }
+                for table in ("paired_devices", "request_nonces"):
+                    if table in plaintext_tables:
+                        source.execute(f"DELETE FROM plaintext.\"{table}\"")
+                source.commit()
+                if hasattr(source, "serialize"):
+                    # Prefer native in-memory serialization when the driver exposes it.
+                    db_bytes = source.serialize(name="plaintext")
+                else:
+                    db_bytes = _serialize_attached_sqlcipher_database(source, "plaintext")
+                source.execute("DETACH DATABASE plaintext")
+        else:
+            with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
+                source.backup(snapshot)
+                existing = {row[0] for row in snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                for table in ("paired_devices", "request_nonces"):
+                    if table in existing:
+                        snapshot.execute(f"DELETE FROM {table}")
+                snapshot.commit()
+                if not hasattr(snapshot, "serialize"):
+                    raise RuntimeError("This Python SQLite build does not support in-memory database serialization.")
+                db_bytes = snapshot.serialize()
     if not db_bytes or len(db_bytes) > _MAX_DB:
         raise ValueError("VICE database exceeds the supported encrypted backup size limit.")
     memory_zip = io.BytesIO()
@@ -561,19 +563,22 @@ def restore_encrypted_backup(path_text, passphrase: str):
                 staged_db.commit()
             _validate_backup_database(stage)
 
-        pre_restore = create_encrypted_backup(
-            ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
-            passphrase
-        )
-        shutil.copy2(live_db, rollback)
-        os.replace(stage, live_db)
-        try:
-            database.initialize()
-        except Exception:
-            os.replace(rollback, live_db)
-            database.initialize()
-            raise
-        rollback.unlink(missing_ok=True)
+        # Hold the re-entrant database lock across the encrypted pre-restore
+        # snapshot and atomic swap so concurrent VICE writes cannot race restore.
+        with database.database_exclusive():
+            pre_restore = create_encrypted_backup(
+                ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
+                passphrase
+            )
+            shutil.copy2(live_db, rollback)
+            os.replace(stage, live_db)
+            try:
+                database.initialize()
+            except Exception:
+                os.replace(rollback, live_db)
+                database.initialize()
+                raise
+            rollback.unlink(missing_ok=True)
         return {
             "restored_from": str(path),
             "pre_restore_backup": str(pre_restore),
