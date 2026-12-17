@@ -38,6 +38,7 @@ REQUIRED = {
     "tests/test_notifications.py", "tests/test_scheduler_worker.py",
     "tests/test_scheduler_worker_notifications.py",
     "tests/test_supplied_ui_notifications_contract.py",
+    "vice/backup.py", "tests/test_backup_restore.py", "tests/test_encrypted_backup.py",
     "tests/test_action_feedback.py", "tests/test_verified_action_results.py",
     "tests/test_local_intents.py", "tests/test_natural_reminders.py",
     "tests/test_supplied_ui_conversation_routing.py",
