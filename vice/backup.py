@@ -174,59 +174,58 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
     live_db.parent.mkdir(parents=True, exist_ok=True)
 
     max_database_bytes = 256 * 1024 * 1024
-    try:
-        # Validate archive contents and configuration before touching the live DB.
-        with zipfile.ZipFile(archive_path, "r") as archive:
-            archive_infos = archive.infolist()
-            infos = {item.filename: item for item in archive_infos}
-            if len(infos) != len(archive_infos):
-                raise ValueError("Backup contains duplicate archive entries.")
-            if set(infos) != {"backup.json", "vice.db", "config.json"}:
-                raise ValueError("Backup contains unexpected or missing files.")
-            db_info = infos["vice.db"]
-            if db_info.file_size <= 0 or db_info.file_size > max_database_bytes:
-                raise ValueError("Backup database size is outside the supported limit (256 MB).")
-            if infos["config.json"].file_size > 1_000_000 or infos["backup.json"].file_size > 64_000:
-                raise ValueError("Backup metadata/configuration exceeds the supported size limit.")
-            config = json.loads(archive.read("config.json").decode("utf-8"))
-            if not isinstance(config, dict) or not all(
-                key in config for key in ("ollama_base_url", "model", "system_prompt", "search_roots")
-            ):
-                raise ValueError("Backup configuration is malformed. Nothing was restored.")
-            db_bytes = archive.read("vice.db")
-        if len(db_bytes) <= 0 or len(db_bytes) > max_database_bytes:
-            raise ValueError("Backup database exceeded the supported size limit.")
-        _validate_backup_database_bytes(db_bytes)
+    # Validate archive contents and configuration before touching the live DB.
+    with zipfile.ZipFile(archive_path, "r") as archive:
+        archive_infos = archive.infolist()
+        infos = {item.filename: item for item in archive_infos}
+        if len(infos) != len(archive_infos):
+            raise ValueError("Backup contains duplicate archive entries.")
+        if set(infos) != {"backup.json", "vice.db", "config.json"}:
+            raise ValueError("Backup contains unexpected or missing files.")
+        db_info = infos["vice.db"]
+        if db_info.file_size <= 0 or db_info.file_size > max_database_bytes:
+            raise ValueError("Backup database size is outside the supported limit (256 MB).")
+        if infos["config.json"].file_size > 1_000_000 or infos["backup.json"].file_size > 64_000:
+            raise ValueError("Backup metadata/configuration exceeds the supported size limit.")
+        config = json.loads(archive.read("config.json").decode("utf-8"))
+        if not isinstance(config, dict) or not all(
+            key in config for key in ("ollama_base_url", "model", "system_prompt", "search_roots")
+        ):
+            raise ValueError("Backup configuration is malformed. Nothing was restored.")
+        db_bytes = archive.read("vice.db")
+    if len(db_bytes) <= 0 or len(db_bytes) > max_database_bytes:
+        raise ValueError("Backup database exceeded the supported size limit.")
+    _validate_backup_database_bytes(db_bytes)
 
-        # Keep a restorable encrypted current-state archive before replacing live data.
-        # The re-entrant database lock prevents VICE writes racing the in-memory swap.
-        from .encrypted_backup import (
-            create_encrypted_backup,
-            _replace_plaintext_database_from_bytes,
-            _restore_database_from_encrypted_pre_restore,
+    # Keep a restorable encrypted current-state archive before replacing live data.
+    # The re-entrant database lock prevents VICE writes racing the in-memory swap.
+    from .encrypted_backup import (
+        create_encrypted_backup,
+        _replace_plaintext_database_from_bytes,
+        _restore_database_from_encrypted_pre_restore,
+    )
+    with database.database_exclusive():
+        pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
+        _replace_plaintext_database_from_bytes(
+            db_bytes, live_db, remove_pairing=True
         )
-        with database.database_exclusive():
-            pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
-            _replace_plaintext_database_from_bytes(
-                db_bytes, live_db, remove_pairing=True
-            )
+        try:
+            # Adds newer additive tables where possible; it does not overwrite records.
+            database.initialize()
+        except Exception as restore_error:
             try:
-                # Adds newer additive tables where possible; it does not overwrite records.
-                database.initialize()
-            except Exception as restore_error:
-                try:
-                    _restore_database_from_encrypted_pre_restore(
-                        pre_restore_backup, pre_restore_passphrase, live_db, False
-                    )
-                except Exception as rollback_error:
-                    raise RuntimeError(
-                        f"Restore failed; the encrypted pre-restore backup remains at {pre_restore_backup}."
-                    ) from rollback_error
-                raise restore_error
-        return {
-            "restored_from": str(archive_path),
-            "pre_restore_backup": str(pre_restore_backup),
-            "database": str(live_db),
-            "config_restored": False,
-            "paired_devices_restored": False,
-        }
+                _restore_database_from_encrypted_pre_restore(
+                    pre_restore_backup, pre_restore_passphrase, live_db, False
+                )
+            except Exception as rollback_error:
+                raise RuntimeError(
+                    f"Restore failed; the encrypted pre-restore backup remains at {pre_restore_backup}."
+                ) from rollback_error
+            raise restore_error
+    return {
+        "restored_from": str(archive_path),
+        "pre_restore_backup": str(pre_restore_backup),
+        "database": str(live_db),
+        "config_restored": False,
+        "paired_devices_restored": False,
+    }
