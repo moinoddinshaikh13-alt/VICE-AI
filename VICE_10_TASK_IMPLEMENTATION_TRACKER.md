@@ -1211,3 +1211,12 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - It regenerated the checked-in manifest using `package_release.build()`; the builder verifies every SHA-256 digest by re-reading the generated archive.
 - Verified payload count: **391**; manifest file_count: **392**. The source-tree manifest is included in the same commit as this tracker evidence.
 - The final package archive and artifact upload are subsequent workflow steps; see the workflow run result for their completion status.
+
+
+### Release-manifest synchronization — Windows CI Run #1168 / 50077616366
+
+- Branch: `vice-v1-latest-ui-upload`; workflow source commit: `861288f2ed31012418caad10364aa62ada1d33e0`.
+- This step ran after the focused supplied UI/backend contracts and full repository regression had passed.
+- It regenerated the checked-in manifest using `package_release.build()`; the builder verifies every SHA-256 digest by re-reading the generated archive.
+- Verified payload count: **391**; manifest file_count: **392**. The source-tree manifest is included in the same commit as this tracker evidence.
+- The final package archive and artifact upload are subsequent workflow steps; see the workflow run result for their completion status.
