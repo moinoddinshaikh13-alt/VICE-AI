@@ -740,18 +740,23 @@ class WindowsActionBroker:
         ids = [str(item) for item in (action_ids or [])]
         results = []
         plan_state = []
+        plan_state_by_action = {}
         kind_map = getattr(self, "_task_step_kinds", {})
         action_map = getattr(self, "_task_step_actions", {})
         destination_map = getattr(self, "_task_step_destinations", {})
         for action_id in ids:
             proposal = self._policy._pending.get(action_id)
-            plan_state.append({
+            if proposal is None:
+                continue
+            state_entry = {
                 "operation": str(kind_map.get(action_id, ""))[:60],
                 "target": str(getattr(proposal, "target", "") or "")[:500],
                 "action": str(action_map.get(action_id, "") or "")[:40],
                 "destination": str(destination_map.get(action_id, "") or "")[:500],
-                "status": "proposed" if proposal is not None else "unavailable",
-            })
+                "status": "proposed",
+            }
+            plan_state.append(state_entry)
+            plan_state_by_action[action_id] = state_entry
         for index, action_id in enumerate(ids):
             if self.stopped:
                 self.reject_task_plan(ids[index:])
@@ -766,8 +771,8 @@ class WindowsActionBroker:
                     action_id, ollama=ollama, cancel_event=cancel_event,
                     conversation_id=conversation_id,
                 )
-                if index < len(plan_state):
-                    plan_state[index]["status"] = "completed"
+                if action_id in plan_state_by_action:
+                    plan_state_by_action[action_id]["status"] = "completed"
                 if isinstance(value, dict):
                     display_value = "\n".join(f"{key}: {item}" for key, item in value.items())
                 elif isinstance(value, (list, tuple, set)):
@@ -776,8 +781,8 @@ class WindowsActionBroker:
                     display_value = str(value or "")
                 results.append(f"\x1eVICE_STEP_{index + 1}\x1e{display_value}")
             except Exception as exc:
-                if index < len(plan_state):
-                    plan_state[index]["status"] = "failed"
+                if action_id in plan_state_by_action:
+                    plan_state_by_action[action_id]["status"] = "failed"
                 self.reject_task_plan(ids[index + 1:])
                 results.append(
                     build_action_failure(
