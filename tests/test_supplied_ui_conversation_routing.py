@@ -661,6 +661,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("item.data(Qt.ItemDataRole.UserRole + 2)", apps_method)
         self.assertIn("self._confirm_app_launch(", apps_method)
         self.assertIn('target, chat_obj, "apps", explicit_user_selection=True', apps_method)
+        self.assertIn("self.apps_list.setFlow(QListView.Flow.LeftToRight)", source)
         self.assertNotIn("QMessageBox.question", apps_method)
         self.assertNotIn("self.broker.launch_app", apps_method)
         self.assertGreaterEqual(source.count("self.broker.process_request("), 2)
