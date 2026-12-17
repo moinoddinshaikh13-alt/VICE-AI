@@ -64,6 +64,12 @@ class NotificationStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             notify("Bad", "Invalid severity.", severity="critical", windows_toast=False)
 
+    def test_background_dispatch_applies_missing_notification_table_migration(self):
+        with database._db() as db:
+            db.execute("DROP TABLE notifications")
+        item = notify("Upgrade", "Notification storage was migrated.", windows_toast=False)
+        self.assertEqual(database.list_notifications()[0]["id"], item["id"])
+
     def test_os_toast_is_opt_in_but_history_is_always_saved(self):
         with patch("vice.notifications.show_windows_toast") as toast:
             item = notify("Info", "Local history only.", windows_toast=False)
