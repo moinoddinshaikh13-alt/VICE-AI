@@ -4555,8 +4555,15 @@ class ViceMainWindow(QMainWindow):
         worker.start()
 
     def _on_wakeword_status(self, message):
-        self._notify_event("Wake-word listener issue", str(message), "error", "voice")
-        self.voice_status_lbl.setText(str(message))
+        value = str(message)
+        normalized = value.casefold()
+        if "ready" in normalized:
+            self._notify_event("Wake-word listener ready", value, "success", "voice")
+        elif "reconnect" in normalized:
+            self._notify_event("Wake-word listener reconnecting", value, "warning", "voice")
+        else:
+            self._notify_event("Wake-word listener error", value, "error", "voice")
+        self.voice_status_lbl.setText(value)
 
     @Slot()
     def _on_wakeword_worker_finished(self, worker=None):
