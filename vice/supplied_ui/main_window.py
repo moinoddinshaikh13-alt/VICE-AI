@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
     QComboBox,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -57,12 +58,13 @@ from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
+from vice import database
+from vice.notifications import notify
 from vice.cancellation import EmergencyStopCoordinator
 from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
 from vice.config import load_config, save_config_updates
 from vice.automation import due_reminders, due_recurring_reminders
-from vice.windows_notifications import show_windows_toast
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
     "Liquid Obsidian": {
@@ -522,6 +524,77 @@ class InferenceWorker(QThread):
 
 
 
+class NotificationToast(QFrame):
+    """Compact in-app toast with a five-second lifetime and independent close control."""
+
+    dismissed = Signal(str)
+
+    def __init__(self, notification: Dict, parent=None):
+        super().__init__(parent)
+        self.notification_id = str(notification.get("id", ""))
+        self._dismissed = False
+        severity = str(notification.get("severity", "info")).lower()
+        accents = {
+            "success": "#10B981",
+            "warning": "#F59E0B",
+            "error": "#F43F5E",
+            "info": "#00E5FF",
+        }
+        symbols = {"success": "✓", "warning": "!", "error": "×", "info": "i"}
+        accent = accents.get(severity, accents["info"])
+        self.setObjectName("ViceNotificationToast")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(
+            "QFrame#ViceNotificationToast { background-color: rgba(17,22,34,0.97);"
+            f" border: 1px solid rgba(148,163,184,0.28); border-left: 4px solid {accent};"
+            " border-radius: 12px; }"
+            "QLabel { background: transparent; color: #EDF2FA; }"
+            "QPushButton#ToastDismiss { background: transparent; border: none;"
+            " color: #94A3B8; font-size: 20px; padding: 0 5px; }"
+            "QPushButton#ToastDismiss:hover { color: #FFFFFF; }"
+        )
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(13, 10, 10, 11)
+        outer.setSpacing(5)
+        header = QHBoxLayout()
+        header.setSpacing(8)
+        marker = QLabel(symbols.get(severity, "i"))
+        marker.setFixedWidth(20)
+        marker.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        marker.setStyleSheet(f"color: {accent}; font-weight: 800; font-size: 15px;")
+        title = QLabel(str(notification.get("title") or "VICE notification")[:120])
+        title.setStyleSheet("font-weight: 700; font-size: 12px;")
+        title.setWordWrap(True)
+        close_btn = QPushButton("×")
+        close_btn.setObjectName("ToastDismiss")
+        close_btn.setFixedSize(26, 26)
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setToolTip("Dismiss this toast (notification remains in history)")
+        close_btn.clicked.connect(self._dismiss)
+        header.addWidget(marker)
+        header.addWidget(title, 1)
+        header.addWidget(close_btn)
+        outer.addLayout(header)
+        message = QLabel(str(notification.get("message") or "")[:2000])
+        message.setWordWrap(True)
+        message.setMaximumHeight(58)
+        message.setStyleSheet("color: #CBD5E1; font-size: 11px;")
+        outer.addWidget(message)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self._dismiss)
+        self._timer.start(5000)
+
+    def _dismiss(self):
+        if self._dismissed:
+            return
+        self._dismissed = True
+        self._timer.stop()
+        self.dismissed.emit(self.notification_id)
+        self.hide()
+
+
+
 class FloatingViceOrb(QWidget):
     """Single lightweight, draggable always-on-top entry point back into VICE."""
 
@@ -688,6 +761,14 @@ class ViceMainWindow(QMainWindow):
         self._model_discovery_pending = False
         self._model_discovery_result_handled = False
 
+        self._notification_toasts = {}
+        self._notification_toast_queue = []
+        self._notification_queued_ids = set()
+        self._notification_dialog = None
+        self._notification_history_list = None
+        self._notification_unread_label = None
+        self._notification_empty_label = None
+        self._notification_storage_error_reported = False
         self._build_ui()
         self._browser_request_counter = 0
         self._browser_requests = {}
@@ -733,6 +814,10 @@ class ViceMainWindow(QMainWindow):
         self.reminder_timer = QTimer(self)
         self.reminder_timer.timeout.connect(self._poll_due_reminders)
         self.reminder_timer.start(10000)
+        self.notification_timer = QTimer(self)
+        self.notification_timer.timeout.connect(self._poll_notifications)
+        self.notification_timer.start(1000)
+        self._poll_notifications()
         self._poll_due_reminders()
 
     def _save_settings(self):
@@ -1029,6 +1114,11 @@ class ViceMainWindow(QMainWindow):
         self.resume_btn.clicked.connect(self._resume_actions)
         self.resume_btn.setEnabled(False)
         right_lay.addWidget(self.resume_btn)
+
+        self.notifications_btn = QPushButton("Notifications")
+        self.notifications_btn.setObjectName("NotificationsBtn")
+        self.notifications_btn.clicked.connect(self._open_notifications_panel)
+        right_lay.addWidget(self.notifications_btn)
         right_lay.addStretch()
 
         right_scroll = QScrollArea()
@@ -1048,6 +1138,248 @@ class ViceMainWindow(QMainWindow):
         self._navigate("voice")
         self.chats_submenu.setVisible(False)
         self.chats_caret_btn.setText("▸")
+
+
+    def _notify_event(self, title, message, severity="info", source="system"):
+        """Best-effort UI adapter; notification storage failures never break the task callback."""
+        try:
+            notify(title, message, severity=severity, source=source)
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Notification could not be saved: {type(exc).__name__}: {exc}", 8000
+            )
+
+    def _update_notifications_button(self):
+        try:
+            unread = database.unread_notification_count()
+        except Exception:
+            unread = 0
+        self.notifications_btn.setText(
+            f"Notifications · {unread}" if unread else "Notifications"
+        )
+        self.notifications_btn.setToolTip(
+            f"{unread} unread notification(s)" if unread else "Open notification history"
+        )
+
+    def _poll_notifications(self):
+        try:
+            pending = database.list_pending_notification_toasts(limit=100)
+            for item in pending:
+                notification_id = str(item.get("id", ""))
+                if notification_id and notification_id not in self._notification_queued_ids:
+                    self._notification_toast_queue.append(item)
+                    self._notification_queued_ids.add(notification_id)
+            self._show_next_notification_toasts()
+            self._update_notifications_button()
+            if self._notification_dialog is not None and self._notification_dialog.isVisible():
+                self._refresh_notification_history_dialog()
+            self._notification_storage_error_reported = False
+        except Exception as exc:
+            if not self._notification_storage_error_reported:
+                self.statusBar().showMessage(
+                    f"Notification history is temporarily unavailable: {type(exc).__name__}: {exc}",
+                    10000,
+                )
+                self._notification_storage_error_reported = True
+
+    def _show_next_notification_toasts(self):
+        while self._notification_toast_queue and len(self._notification_toasts) < 3:
+            item = self._notification_toast_queue.pop(0)
+            notification_id = str(item.get("id", ""))
+            if not notification_id or notification_id in self._notification_toasts:
+                continue
+            toast = NotificationToast(item, self)
+            toast.dismissed.connect(self._on_notification_toast_dismissed)
+            toast.setFixedWidth(350)
+            toast.adjustSize()
+            self._notification_toasts[notification_id] = toast
+            toast.show()
+            toast.raise_()
+        self._relayout_notification_toasts()
+
+    def _relayout_notification_toasts(self):
+        if not hasattr(self, "_notification_toasts"):
+            return
+        x = max(12, self.width() - 370)
+        y = 68
+        for toast in self._notification_toasts.values():
+            toast.adjustSize()
+            height = max(76, toast.sizeHint().height())
+            toast.setGeometry(x, y, 350, height)
+            toast.raise_()
+            y += height + 9
+
+    def _on_notification_toast_dismissed(self, notification_id):
+        try:
+            database.mark_notification_toast_dismissed(notification_id)
+        except Exception:
+            pass
+        toast = self._notification_toasts.pop(str(notification_id), None)
+        self._notification_queued_ids.discard(str(notification_id))
+        if toast is not None:
+            toast.deleteLater()
+        self._show_next_notification_toasts()
+        self._update_notifications_button()
+
+    def _open_notifications_panel(self):
+        try:
+            database.mark_all_notifications_read()
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"Could not update notification read state: {type(exc).__name__}: {exc}", 8000
+            )
+        if self._notification_dialog is not None and self._notification_dialog.isVisible():
+            self._refresh_notification_history_dialog()
+            self._notification_dialog.raise_()
+            self._notification_dialog.activateWindow()
+            self._update_notifications_button()
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("VICE Notifications")
+        dialog.resize(560, 620)
+        dialog.setModal(False)
+        dialog.setStyleSheet(
+            "QDialog { background: #0C1018; color: #EDF2FA; }"
+            "QLabel { background: transparent; color: #EDF2FA; }"
+            "QListWidget { background: #111622; border: 1px solid rgba(255,255,255,0.10);"
+            " border-radius: 12px; padding: 7px; }"
+            "QPushButton { background: #171E2E; border: 1px solid rgba(255,255,255,0.12);"
+            " border-radius: 8px; padding: 7px 11px; color: #EDF2FA; }"
+            "QPushButton:hover { border-color: #00E5FF; }"
+        )
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(18, 16, 18, 18)
+        layout.setSpacing(10)
+        header = QHBoxLayout()
+        heading = QLabel("Notification history")
+        heading.setStyleSheet("font-size: 17px; font-weight: 700;")
+        self._notification_unread_label = QLabel("0 unread")
+        self._notification_unread_label.setStyleSheet("color: #00E5FF; font-size: 11px;")
+        clear_btn = QPushButton("Clear all")
+        clear_btn.clicked.connect(self._clear_notification_history)
+        header.addWidget(heading)
+        header.addStretch()
+        header.addWidget(self._notification_unread_label)
+        header.addWidget(clear_btn)
+        layout.addLayout(header)
+        self._notification_history_list = QListWidget()
+        self._notification_history_list.setSpacing(7)
+        layout.addWidget(self._notification_history_list, 1)
+        self._notification_empty_label = QLabel("No notifications yet.")
+        self._notification_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._notification_empty_label.setStyleSheet("color: #94A3B8; padding: 18px;")
+        layout.addWidget(self._notification_empty_label)
+        self._notification_dialog = dialog
+        dialog.finished.connect(self._on_notification_dialog_closed)
+        self._refresh_notification_history_dialog()
+        self._update_notifications_button()
+        dialog.show()
+        dialog.raise_()
+
+    def _on_notification_dialog_closed(self, *_args):
+        self._notification_dialog = None
+        self._notification_history_list = None
+        self._notification_unread_label = None
+        self._notification_empty_label = None
+
+    def _refresh_notification_history_dialog(self):
+        if self._notification_history_list is None:
+            return
+        records = database.list_notifications(limit=200)
+        self._notification_history_list.clear()
+        self._notification_empty_label.setVisible(not records)
+        for record in records:
+            row = QFrame()
+            row.setObjectName("NotificationHistoryRow")
+            row.setStyleSheet(
+                "QFrame#NotificationHistoryRow { background: rgba(23,30,46,0.92);"
+                " border: 1px solid rgba(148,163,184,0.16); border-radius: 10px; }"
+                "QLabel { background: transparent; color: #E2E8F0; }"
+            )
+            row_layout = QVBoxLayout(row)
+            row_layout.setContentsMargins(11, 9, 10, 9)
+            row_layout.setSpacing(5)
+            top = QHBoxLayout()
+            severity = str(record.get("severity", "info")).lower()
+            severity_colors = {
+                "success": "#10B981", "warning": "#F59E0B",
+                "error": "#F43F5E", "info": "#00E5FF",
+            }
+            badge = QLabel(severity.upper())
+            badge.setStyleSheet(
+                f"color: {severity_colors.get(severity, '#00E5FF')};"
+                " font-size: 9px; font-weight: 800;"
+            )
+            title = QLabel(str(record.get("title") or "VICE notification"))
+            title.setWordWrap(True)
+            title.setStyleSheet("font-weight: 700; font-size: 12px;")
+            timestamp = str(record.get("created_at") or "").replace("T", " ")[:19]
+            time_label = QLabel(timestamp)
+            time_label.setStyleSheet("color: #64748B; font-size: 9px;")
+            dismiss_btn = QPushButton("Dismiss")
+            dismiss_btn.setFixedHeight(26)
+            notification_id = str(record.get("id", ""))
+            dismiss_btn.clicked.connect(
+                lambda _=False, nid=notification_id: self._dismiss_notification_from_history(nid)
+            )
+            top.addWidget(badge)
+            top.addWidget(title, 1)
+            top.addWidget(time_label)
+            top.addWidget(dismiss_btn)
+            row_layout.addLayout(top)
+            message = QLabel(str(record.get("message") or ""))
+            message.setWordWrap(True)
+            message.setStyleSheet("font-size: 11px;")
+            row_layout.addWidget(message)
+            source = QLabel(f"Source · {record.get('source', 'system')}")
+            source.setStyleSheet("color: #64748B; font-size: 9px;")
+            row_layout.addWidget(source)
+            item = QListWidgetItem()
+            item.setSizeHint(row.sizeHint())
+            self._notification_history_list.addItem(item)
+            self._notification_history_list.setItemWidget(item, row)
+        if self._notification_unread_label is not None:
+            unread = database.unread_notification_count()
+            self._notification_unread_label.setText(f"{unread} unread")
+
+    def _dismiss_notification_from_history(self, notification_id):
+        database.dismiss_notification(notification_id)
+        self._notification_toast_queue = [
+            item for item in self._notification_toast_queue
+            if str(item.get("id", "")) != str(notification_id)
+        ]
+        self._notification_queued_ids.discard(str(notification_id))
+        toast = self._notification_toasts.pop(str(notification_id), None)
+        if toast is not None:
+            toast.close()
+            toast.deleteLater()
+        self._refresh_notification_history_dialog()
+        self._update_notifications_button()
+        self._show_next_notification_toasts()
+
+    def _clear_notification_history(self):
+        answer = QMessageBox.question(
+            self,
+            "Clear notification history",
+            "Permanently clear all saved VICE notifications?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        database.clear_notifications()
+        self._notification_toast_queue.clear()
+        self._notification_queued_ids.clear()
+        for toast in tuple(self._notification_toasts.values()):
+            toast.close()
+            toast.deleteLater()
+        self._notification_toasts.clear()
+        self._refresh_notification_history_dialog()
+        self._update_notifications_button()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._relayout_notification_toasts()
 
     def _make_vital_card(self, title: str):
         card = QFrame()
@@ -1925,6 +2257,7 @@ class ViceMainWindow(QMainWindow):
 
     def _on_browser_failed(self, request_id, message):
         operation = self._browser_requests.pop(request_id, "")
+        self._notify_event("Browser operation failed", str(message), "error", "browser")
         self.browser_status_lbl.setText(f"{operation or 'Browser'} failed safely: {message}")
         if operation.startswith("propose_") or operation in {"approve", "reject"}:
             self._sync_browser_controls(self._browser_status)
@@ -2107,6 +2440,7 @@ class ViceMainWindow(QMainWindow):
 
     def _on_document_failed(self, request_id, message):
         operation = self._document_requests.pop(request_id, "")
+        self._notify_event("Document operation failed", str(message), "error", "document")
         self.document_status_lbl.setText(f"{operation or 'Document operation'} failed: {message}")
         if operation in {"propose_read", "approve_read", "reject_read"}:
             self.document_extract_btn.setEnabled(True)
@@ -2561,6 +2895,7 @@ class ViceMainWindow(QMainWindow):
             workflow_id = create_workflow(self.workflow_name_input.text(), self.workflow_desc_input.text(), steps)
             self._refresh_tools_data()
             self.statusBar().showMessage(f"Workflow #{workflow_id} created. It will require approval when due.", 7000)
+            self._notify_event("Workflow created", f"Workflow #{workflow_id} was saved. It will require approval when due.", "success", "workflow")
         except Exception as exc:
             QMessageBox.warning(self, "Workflow not created", str(exc))
 
@@ -2906,6 +3241,7 @@ class ViceMainWindow(QMainWindow):
 
 
     def _on_background_failed(self, job_id: str, error: str):
+        self._notify_event(f"{job_id.title()} task failed", str(error), "error", "system")
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
             return
@@ -2975,6 +3311,7 @@ class ViceMainWindow(QMainWindow):
             self.think_btn.setEnabled(True)
 
     def _on_vitals_failed(self, error: str):
+        self._notify_event("System vitals unavailable", str(error), "warning", "system")
         self.statusBar().showMessage(f"System vitals unavailable: {error}", 5000)
 
     def _update_vitals(self, v):
@@ -3088,6 +3425,7 @@ class ViceMainWindow(QMainWindow):
 
     @Slot(str)
     def _on_speech_capture_error(self, message):
+        self._notify_event("Voice capture failed", str(message), "error", "voice")
         self.voice_status_lbl.setText(str(message))
 
     def _on_speech_capture_done(self):
@@ -3438,6 +3776,7 @@ class ViceMainWindow(QMainWindow):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
 
     def _on_voice_error(self, err: str):
+        self._notify_event("Voice request failed", str(err), "error", "voice")
         self._set_generation_controls(False)
         self._active_generation_cancel = None
         if self._active_stream_label is not None:
@@ -3623,6 +3962,7 @@ class ViceMainWindow(QMainWindow):
 
     @Slot(str)
     def _on_chat_dictation_error(self, message):
+        self._notify_event("Chat dictation failed", str(message), "error", "voice")
         self.statusBar().showMessage(f"Dictation: {message}", 8000)
 
     def _on_chat_dictation_done(self):
@@ -3841,6 +4181,7 @@ class ViceMainWindow(QMainWindow):
             self._active_stream_label = None
         else:
             self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {error}", "System")
+            self._notify_event("Chat request failed", str(error), "error", "chat")
 
     def _show_task_plan_approvals(self, payload: str, chat_obj: Dict, surface: str):
         try:
@@ -4124,6 +4465,12 @@ class ViceMainWindow(QMainWindow):
             worker,
             on_completed=lambda result, note: (
                 self._record_request_action_result(chat_obj, surface, result),
+                self._notify_event(
+                    "Application launch accepted" if note == "Launch request accepted" else "Application launch needs attention",
+                    f"{target}: {result}",
+                    "success" if note == "Launch request accepted" else "warning",
+                    "application",
+                ),
                 self._begin_app_launch_transition() if note == "Launch request accepted" else None,
             ),
             on_failed=lambda error: self._record_request_action_result(
@@ -4532,26 +4879,25 @@ class ViceMainWindow(QMainWindow):
         try:
             for item in due_reminders():
                 content = str(item.get("content") or item.get("title") or "Reminder")
+                self._notify_event("Reminder", content, "info", "reminder")
                 self.statusBar().showMessage(f"Reminder due: {content}", 15000)
-                if self.reminder_notifications_enabled:
-                    show_windows_toast("VICE reminder", content)
                 QApplication.beep()
                 delivered = True
             for item in due_recurring_reminders():
                 content = str(item.get("content") or item.get("title") or "Recurring reminder")
                 next_due = str(item.get("next_due_at") or "")
+                self._notify_event("Recurring reminder", content, "info", "reminder")
                 self.statusBar().showMessage(
                     f"Recurring reminder due: {content}" +
                     (f" · next: {next_due}" if next_due else ""),
                     15000,
                 )
-                if self.reminder_notifications_enabled:
-                    show_windows_toast("VICE recurring reminder", content)
                 QApplication.beep()
                 delivered = True
             if delivered:
                 self._refresh_reminder_lists()
         except Exception as exc:
+            self._notify_event("Reminder delivery failed", f"{type(exc).__name__}: {exc}", "error", "reminder")
             self.statusBar().showMessage(
                 f"Reminder delivery error: {type(exc).__name__}: {exc}", 10000
             )
@@ -4646,4 +4992,7 @@ class ViceMainWindow(QMainWindow):
         reminder_timer = getattr(self, "reminder_timer", None)
         if reminder_timer is not None:
             reminder_timer.stop()
+        notification_timer = getattr(self, "notification_timer", None)
+        if notification_timer is not None:
+            notification_timer.stop()
         super().closeEvent(event)
