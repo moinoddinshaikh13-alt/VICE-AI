@@ -22,7 +22,8 @@ class SuppliedUiNotificationContractTests(unittest.TestCase):
 
     def test_toasts_have_five_second_timeout_close_and_severity_styles(self):
         toast = self.source.split("class NotificationToast", 1)[1].split("class FloatingViceOrb", 1)[0]
-        self.assertIn("self._timer.start(5000)", toast)
+        self.assertIn("self._remaining_timeout_ms = 5000", toast)
+        self.assertIn("self._timer.start(self._remaining_timeout_ms)", toast)
         self.assertIn('QPushButton("×")', toast)
         for severity in ("success", "warning", "error", "info"):
             self.assertIn(f'"{severity}":', toast)
