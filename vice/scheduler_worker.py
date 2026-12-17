@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 from .config import load_config
 from .workflow_store import claim_due_workflows
-from .windows_notifications import show_windows_toast
+from .notifications import notify
 
 POLL_SECONDS = 30
 MAX_DUE_PER_POLL = 5
@@ -30,11 +30,14 @@ def queue_due_workflows(config=None, *, now=None):
     if cfg.get("workflow_scheduler_paused", False):
         return []
     due = claim_due_workflows(now=now, limit=MAX_DUE_PER_POLL)
-    if due and cfg.get("windows_notifications_enabled", False):
+    if due:
         count = len(due)
-        show_windows_toast(
-            "VICE workflow approval needed",
+        notify(
+            "Workflow approval needed",
             f"{count} saved workflow(s) are due. Open VICE to review and approve each step.",
+            severity="warning",
+            source="workflow",
+            windows_toast=bool(cfg.get("windows_notifications_enabled", False)),
         )
     return due
 
