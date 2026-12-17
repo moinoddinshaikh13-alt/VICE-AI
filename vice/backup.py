@@ -97,20 +97,18 @@ def inspect_backup(path_text):
 
 
 
-def _validate_backup_database(path):
-    """Validate a staged SQLite snapshot without opening it for writes."""
+def _validate_backup_database_connection(db):
+    """Validate an already-open SQLite snapshot without changing its contents."""
     required = {
         "messages", "audit_events", "paired_devices", "user_memories",
         "reminders", "task_runs", "task_steps",
     }
-    uri = Path(path).resolve().as_uri() + "?mode=ro"
-    with closing(sqlite3.connect(uri, uri=True)) as db:
-        result = db.execute("PRAGMA quick_check").fetchone()
-        if not result or result[0] != "ok":
-            raise ValueError("Backup database failed SQLite integrity validation.")
-        objects = db.execute(
-            "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
-        ).fetchall()
+    result = db.execute("PRAGMA quick_check").fetchone()
+    if not result or result[0] != "ok":
+        raise ValueError("Backup database failed SQLite integrity validation.")
+    objects = db.execute(
+        "SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'"
+    ).fetchall()
     tables = {name for kind, name in objects if kind == "table"}
     unexpected = [(kind, name) for kind, name in objects if kind not in {"table", "index"}]
     if not required.issubset(tables):
@@ -127,6 +125,24 @@ def _validate_backup_database(path):
     }
     if not tables.issubset(allowed_tables):
         raise ValueError("Backup database contains unknown tables; restore was refused.")
+
+
+def _validate_backup_database(path):
+    """Validate a staged SQLite snapshot without opening it for writes."""
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    with closing(sqlite3.connect(uri, uri=True)) as db:
+        _validate_backup_database_connection(db)
+
+
+def _validate_backup_database_bytes(data):
+    """Validate a SQLite image in memory; never materialize plaintext to disk."""
+    if not isinstance(data, (bytes, bytearray, memoryview)) or not data:
+        raise ValueError("Backup database image is empty or invalid.")
+    with closing(sqlite3.connect(":memory:")) as db:
+        if not hasattr(db, "deserialize"):
+            raise RuntimeError("This Python SQLite build cannot validate in-memory database images.")
+        db.deserialize(bytes(data))
+        _validate_backup_database_connection(db)
 
 
 def restore_backup(path_text):
