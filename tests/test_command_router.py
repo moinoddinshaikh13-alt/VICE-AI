@@ -174,6 +174,14 @@ class SlashCommandRouterTests(unittest.TestCase):
                 self.assertTrue(parsed["page"])
                 self.assertTrue(parsed["message"])
 
+    def test_backup_commands_route_to_encrypted_first_data_protection(self):
+        for command in ("/backup", "/securebackup", "/securebackups", "/restoresafebackup", "/restorebackup"):
+            with self.subTest(command=command):
+                result = parse_slash_command(command)
+                self.assertEqual(result["kind"], "workspace")
+                self.assertEqual(result["page"], "Tools > Data Protection")
+                self.assertIn("Tools > Data Protection", result["message"])
+
     def test_backup_inspection_commands_accept_filenames_only(self):
         self.assertEqual(parse_slash_command("/inspectbackup backup.zip")["kind"], "backup_inspect")
         self.assertEqual(parse_slash_command("/inspectsecurebackup backup.vicebackup")["kind"], "backup_inspect")
