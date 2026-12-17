@@ -4154,6 +4154,8 @@ class ViceMainWindow(QMainWindow):
                 )
 
     def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+        from vice.action_feedback import build_action_progress
+        reply = build_action_progress(action_note, user_request=prompt) or reply
         self._apply_voice_command_note(action_note)
         if self._active_stream_label is not None:
             self._active_stream_label.setText(reply)
@@ -4178,9 +4180,7 @@ class ViceMainWindow(QMainWindow):
             )
         if action_note == "Reminder saved":
             self._refresh_reminder_lists()
-        meta = f"VICE · {getattr(self.ollama, 'last_response_model', self.ollama.active_model)}"
-        if action_note:
-            meta += f" · {action_note}"
+        # Action-routing notes are internal control metadata, not chat/voice copy.
         QTimer.singleShot(40, self, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
@@ -4552,6 +4552,16 @@ class ViceMainWindow(QMainWindow):
         return bool(chat_id) and any(str(item.get("id", "")) == chat_id for item in self.chats)
 
     def _on_chat_reply(self, chat_obj: Dict, reply: str, action_note: str = ""):
+        from vice.action_feedback import build_action_progress
+        latest_user_request = next(
+            (
+                str(message.get("content") or "")
+                for message in reversed(chat_obj.get("messages") or [])
+                if isinstance(message, dict) and message.get("role") == "user"
+            ),
+            "",
+        )
+        reply = build_action_progress(action_note, user_request=latest_user_request) or reply
         self._apply_voice_command_note(action_note)
         self._active_stream_label = None
         if not self._chat_still_exists(chat_obj):
@@ -4716,7 +4726,9 @@ class ViceMainWindow(QMainWindow):
 
         def _task_completed(result, note):
             self._active_task_cancel_event = None
-            self._record_request_action_result(chat_obj, surface, result)
+            from vice.action_feedback import build_task_plan_outcome
+            user_result = build_task_plan_outcome(plan, result) or result
+            self._record_request_action_result(chat_obj, surface, user_result)
 
         def _task_failed(error):
             self._active_task_cancel_event = None
@@ -4896,7 +4908,7 @@ class ViceMainWindow(QMainWindow):
             ok, message = self.broker.launch_app(
                 target, approved=True, conversation_id=chat_obj.get("id")
             )
-            return str(message), ("Launch request accepted" if ok else "Launch blocked")
+            return (f"Opened {target}." if ok else str(message)), ("Launch request accepted" if ok else "Launch blocked")
 
         cancel_event = self._emergency_stop_coordinator.snapshot().event
         worker = InferenceWorker(_work, self, cancel_event=cancel_event)
