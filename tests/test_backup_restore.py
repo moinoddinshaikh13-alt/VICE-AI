@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from vice import database
-from vice.backup import create_backup, restore_backup, _validate_backup_database
+from vice.backup import create_backup, restore_backup, _validate_backup_database, _validate_backup_database_bytes
 
 
 class BackupRestoreTests(unittest.TestCase):
@@ -64,6 +64,11 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertIn("battery_samples", tables)
         self.assertIn("notifications", tables)
         _validate_backup_database(self.db)
+
+    def test_backup_database_bytes_are_validated_without_a_plaintext_stage(self):
+        _validate_backup_database_bytes(self.db.read_bytes())
+        with self.assertRaises(ValueError):
+            _validate_backup_database_bytes(b"not a SQLite database")
 
     def test_unknown_application_table_is_still_rejected(self):
         with closing(sqlite3.connect(self.db)) as db:
