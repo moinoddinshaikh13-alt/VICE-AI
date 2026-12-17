@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** CONV-001…CONV-008
+**Problem IDs:** CONV-001…CONV-009
 
 ## Desired experience
 
@@ -91,3 +91,12 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Expected:** State what is known, distinguish inference from verification, acknowledge and correct contradictions, and ask when necessary.
 
 **Acceptance:** Tests with conflicting/insufficient facts produce transparent uncertainty rather than invented certainty.
+
+## CONV-009 — Concise, natural answers to simple questions
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** During testing, a simple question such as “What time is it?” received a verbose, technical response containing a full date, seconds, timezone and UTC offset. Similar routine interactions should not sound like diagnostic logs.
+
+**Expected:** Answer the direct question first in concise, natural language (for example, “It's 8:51 PM.”). Match detail to the user's request. Keep technical diagnostics available when explicitly requested or needed to explain a failure. Apply consistently to typed and spoken responses; do not remove necessary detail from complex or safety-sensitive explanations.
+
+**Acceptance:** Golden-response tests for simple facts, greetings, routine action confirmations, follow-ups and complex technical questions. Responses remain factual and do not claim unverified actions.
