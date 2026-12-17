@@ -104,11 +104,39 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             WakeWordListener("unused", sample_rate=48000)
 
-    def test_retry_policy_accepts_recovery_and_rejects_invalid_values(self):
+    def test_retry_policy_is_bounded_and_rejects_invalid_values(self):
         self.assertTrue(_retry_stream_allowed(1, True))
-        self.assertTrue(_retry_stream_allowed(99, False))
+        self.assertTrue(_retry_stream_allowed(3, False))
         self.assertFalse(_retry_stream_allowed(0, True))
+        self.assertFalse(_retry_stream_allowed(4, True))
+        self.assertFalse(_retry_stream_allowed(99, False))
         self.assertFalse(_retry_stream_allowed("invalid", True))
+
+    def test_start_is_idempotent_while_listener_worker_is_starting(self):
+        from unittest.mock import patch
+
+        created = []
+        class FakeThread:
+            def __init__(self, target, **kwargs):
+                self.target = target
+                self.kwargs = kwargs
+                self.started = False
+                created.append(self)
+            def start(self):
+                self.started = True
+            def is_alive(self):
+                return self.started
+
+        listener = WakeWordListener("unused", keyword_model_path="unused")
+        with patch("vice.wakeword._model_is_ready", return_value=True), patch(
+            "vice.wakeword.threading.Thread", FakeThread
+        ):
+            self.assertTrue(listener.start(lambda: None))
+            first_worker = listener._thread
+            self.assertFalse(listener.start(lambda: None))
+        self.assertEqual(len(created), 1)
+        self.assertIs(listener._thread, first_worker)
+        self.assertTrue(first_worker.started)
 
     def test_stop_is_idempotent_and_sets_stop_requested(self):
         listener = WakeWordListener("unused", keyword_model_path="unused")
