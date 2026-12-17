@@ -208,6 +208,27 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         persist.assert_called_once()
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
+    def test_chat_and_voice_share_concise_action_outcomes_and_safe_errors(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "main_window.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("build_action_progress(action_note", source)
+        self.assertIn("build_task_plan_outcome(plan, result, user_request=latest_user_request)", source)
+        self.assertIn("safe_user_error(error)", source)
+        self.assertIn("safe_user_error(err)", source)
+        self.assertIn("self.tts.speak(value", source)
+
+    def test_verified_action_context_is_passed_to_shared_response_policy(self):
+        backend = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "vice_backend.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None, user_request=\"")", backend)
+        self.assertIn("user_request=user_request, detail=result", backend)
+        self.assertIn("diagnostic_detail=f\"{type(exc).__name__}: {exc}\"", backend)
+        self.assertIn("Plan step {index + 1} could not be completed.", backend)
+
     def test_direct_and_planned_approvals_share_one_fail_closed_dialog_helper(self):
         source = (
             Path(__file__).resolve().parents[1]
