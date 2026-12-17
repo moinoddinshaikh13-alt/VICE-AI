@@ -4635,6 +4635,11 @@ class ViceMainWindow(QMainWindow):
 
     def _confirm_task_plan(self, plan: List[Dict], chat_obj: Dict, surface: str):
         action_ids = [str(item.get("action_id", "")) for item in plan]
+        latest_user_request = ""
+        for message in reversed(chat_obj.get("messages") or []):
+            if isinstance(message, dict) and message.get("role") == "user":
+                latest_user_request = str(message.get("content") or "")
+                break
         if any(not item for item in action_ids):
             self.broker.reject_task_plan(action_ids)
             self._record_request_action_result(
@@ -4668,11 +4673,6 @@ class ViceMainWindow(QMainWindow):
                 )
                 return
         else:
-            latest_user_request = ""
-            for message in reversed(chat_obj.get("messages") or []):
-                if isinstance(message, dict) and message.get("role") == "user":
-                    latest_user_request = str(message.get("content") or "")
-                    break
             from vice.permission_policy import requires_confirmation_for_request
             for index, item in enumerate(plan):
                 if self.broker.stopped:
@@ -4718,7 +4718,7 @@ class ViceMainWindow(QMainWindow):
         def _work():
             return self.broker.execute_task_plan(
                 action_ids, ollama=self.ollama, cancel_event=task_cancel_event,
-                conversation_id=chat_obj.get("id"),
+                conversation_id=chat_obj.get("id"), user_request=latest_user_request,
             ), "Task plan execution finished"
 
         emergency_cancel_event = self._emergency_stop_coordinator.snapshot().event
@@ -4727,7 +4727,7 @@ class ViceMainWindow(QMainWindow):
         def _task_completed(result, note):
             self._active_task_cancel_event = None
             from vice.action_feedback import build_task_plan_outcome
-            user_result = build_task_plan_outcome(plan, result) or result
+            user_result = build_task_plan_outcome(plan, result, user_request=latest_user_request) or result
             self._record_request_action_result(chat_obj, surface, user_result)
 
         def _task_failed(error):
@@ -4735,7 +4735,7 @@ class ViceMainWindow(QMainWindow):
             self._record_request_action_result(
                 chat_obj, surface,
                 "Task plan cancelled by VICE Emergency Stop."
-                if self.broker.stopped else f"Task plan stopped with an error: {error}"
+                if self.broker.stopped else __import__("vice.action_feedback", fromlist=["safe_user_error"]).safe_user_error(error)
             )
 
         self.active_inference = self._register_inference_worker(
