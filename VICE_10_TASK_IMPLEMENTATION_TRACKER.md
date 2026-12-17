@@ -601,6 +601,13 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Both failures were stale assertions in `tests/test_supplied_ui_conversation_routing.py`: they required the removed no-argument `_launch_selected_app(self)` signature and the old decorated `item.text()` launch call. The production change intentionally reads the stable item data role and passes the exact stored application name to the shared `_confirm_app_launch` path with `explicit_user_selection=True`.
 - Updated those source-contract tests to assert the new stable-identity/direct-selection path. No production rollback or weakening of the PolicyBroker/verified launch path was made.
 - Next Windows run must pass the focused suite, full regression, packaging and artifact upload before Task 8 can be CI-validated.
+
+### Shared-discovery performance correction — 2026-12-17
+
+- The first full regression attempt remained in its full-suite step after the focused suite passed. The cause was identified by tracing VICE's startup path: the main window automatically invokes `_refresh_apps()`, and the initial Task 8 backend change called `discover_installed_games()` again for every application scan, duplicating the EA/Steam scan already performed by `discover_applications()`.
+- Corrected the design so `_discover_applications_uncached()` records EA/Steam game names during its existing discovery pass. The new `get_discovered_game_names()` accessor returns that cached metadata; the Applications view no longer starts a second game-discovery pass. Gaming Mode keeps its existing dedicated discovery path.
+- Updated the backend contract test to verify game classification from the shared cached discovery metadata.
+- The earlier full-suite run is not accepted as a pass; a fresh Windows run must complete the full regression and packaging after this correction.
 # Task 4 — Intelligent, concise communication in chat
 
 **Execution position:** 7  
