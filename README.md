@@ -1,10 +1,10 @@
 # VICE AI — Windows Assistant + Android Companion Foundation
 
-## Current development snapshot — 0.78.0-dev
+## Current development snapshot — 0.85.0-dev
 
-VICE includes a Windows desktop assistant, a secure Android companion foundation, local Ollama chat, individually approved Windows actions, file and browser workflows, system intelligence, voice foundations, encrypted backup/recovery tooling and optional SQLCipher database encryption. **Database encryption is OFF by default and the real SQLCipher migration path has not yet been validated on Windows.** The newest local action-audit events can be reviewed with `/audit [1-200]`.
+VICE includes local Ollama chat, Quick/Auto/Think routing, a Windows desktop UI, approval-gated Windows actions, file/browser workflows, system intelligence, voice foundations, an optional Android companion, backup/security foundations, persisted scheduled-workflow definitions and an opt-in background approval-queue worker. Current development branch: `feature/phase1-8-integrated-completion`. The GitHub Actions workflow run associated with each commit is the source of truth for its validation status and package artifacts; use the run attached to the exact ZIP rather than a hard-coded commit/run reference. Database encryption remains OFF by default.
 
-This is a development snapshot, not a stable release. Python automated tests pass, but Windows hardware/GUI acceptance, real SQLCipher validation, dependency vulnerability/SBOM checks, Android build/device tests and independent security review remain open. 0.78.0-dev also fixes the Android PC-to-phone download HMAC canonicalization and adds a shared cross-language protocol test vector. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_TASKS.md`, `docs/SECURITY_AUDIT_0.78.0.md`, `docs/TEST_RESULTS_0.78.0.md` and `docs/PHASE1_TEST_READINESS.md`.
+This is a supervised development/test snapshot, not a stable production release and not a claim that all roadmap phases are complete. Physical Windows GUI/hardware acceptance, Phase 2/3 model and voice acceptance, physical Android acceptance, residual security review and several roadmap capabilities remain open. See `docs/VICE_CURRENT_STATE.md`, `docs/VICE_MASTER_ROADMAP.md`, `docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md`, `docs/PHASE1_TEST_READINESS.md` and `docs/PHASE2_3_ACCEPTANCE.md`.
 
 
 This repository is a **safe, runnable foundation**, not a claim that the entire long-term vision is finished.
@@ -12,34 +12,35 @@ It includes a Windows desktop chat app for a local Ollama model, SQLite conversa
 
 ## Requirements
 - Windows 10/11 (Windows 11 recommended)
-- Python 3.10–3.14
+- Python 3.11–3.14 with Tcl/Tk support (the launcher verifies this before startup)
 - Ollama installed separately
 - A model pulled in Ollama (the configured default is `qwen3:4b`)
 - Android Studio, Android SDK Platform 35 and JDK 17 if you want to build the Android companion app
 
 ## Windows quick start
 1. Extract the ZIP to a normal folder, e.g. `C:\VICE_AI`.
-2. Install Python 3.10 or newer.
-3. Install Ollama and ensure it is running.
-4. Install and start Ollama.
-5. Double-click `install_and_run.bat`; it verifies Python 3.10–3.14, creates the virtual environment, installs the pinned core packages, creates `config.json` from `config.example.json` only if no config already exists, checks the configured model and asks before downloading it, then starts VICE.
-6. If you skipped model setup or Ollama was not running, start Ollama and run `setup_model.bat` later.
+2. Install a supported Python version from 3.11 through 3.14 with Tcl/Tk support. VICE selects the newest installed interpreter whose Tkinter/Tcl DLLs load successfully.
+3. Install Ollama and ensure it is running. Pull the model configured in `config.json` when prompted, or run `setup_model.bat` later.
+4. Double-click `install_and_run.bat`. It checks Python/Tcl, prepares the shared environment, creates `config.json` from `config.example.json` only if needed, checks the configured Ollama model and then starts VICE.
 
-The launcher creates `.venv`, installs the pinned dependencies (including TLS support), checks the local Ollama model without downloading it silently, and starts Vice.
-If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
+**Shared dependency environment:** When VICE is stored in a parent folder containing both `VICE-Current` and `Old-Releases`, versioned Python environments are stored inside that parent at `Shared-Dependencies\\python-environments`. Current and older release folders automatically find and reuse this same cache. Each release gets a small `.venv` directory junction pointing to the matching shared environment. When the Python interpreter and runtime dependency manifests are unchanged, later releases reuse the existing environment instead of downloading all core packages again. A dependency change or Python-version change creates a separate environment; previous environments are retained so older VICE folders keep working. For installations outside this folder layout, VICE continues to use `%LOCALAPPDATA%\ViceAI\\python-environments`. Existing real per-folder `.venv` installations are preserved. Optional features such as offline voice or browser support may still require their own setup scripts.
+
+The launcher verifies that Tkinter and Tcl can load before installing dependencies. It does not silently switch away from an explicitly selected `VICE_PYTHON_VERSION`. If dependency installation fails, read `docs/TROUBLESHOOTING.md`.
 
 ## Optional offline voice
-- Run `setup_voice_model.bat` after the desktop environment is installed. It installs optional offline speech packages and downloads a small English Vosk model once (internet required for this setup step).
-- Restart Vice, then use **Listen** for a configurable push-to-talk capture or **Speak reply** for queued offline text-to-speech. **Stop speech** interrupts playback.
-- The optional “Vice” wake-word listener is OFF by default and requires a separate explicit toggle. It continuously samples the microphone only while enabled; see the 0.8.0 section below.
+- Run `setup_voice_model.bat` after installing VICE. It installs Faster-Whisper and the optional Core Audio/Sherpa-ONNX packages, prepares the local Sherpa keyword model and pinned Silero VAD model, and downloads the small English Vosk model only as a wake-word compatibility fallback. To opt into Qwen3-ASR and Parakeet, run `setup_asr_models.bat`; their models and Qwen's isolated Python 3.12 environment are cached under `%LOCALAPPDATA%\ViceAI` and are not redownloaded for each VICE source update.
+- Push-to-talk and DICTATE share the same local ASR router. Auto mode tries Qwen3-ASR first when its optional isolated runtime/model are installed, then uses Parakeet for a known supported language on platforms where its Auto route is enabled, and finally falls back to Faster-Whisper. On Windows, Auto deliberately skips Parakeet until its NeMo-TDT decoder passes target-device acceptance; explicit Parakeet selection remains available for testing. Hindi is routed to Qwen when installed and otherwise to Faster-Whisper; Parakeet is never selected for Hindi. Vosk is not used for full-sentence transcription. Faster-Whisper small remains the always-available multilingual fallback. Capture uses Sherpa-ONNX Silero VAD when its pinned ONNX model is installed, with a 300 ms pre-roll, RMS speech-start guard, configurable silence boundary (0.85 seconds by default), 30-second maximum and initial-speech timeout. Adaptive RMS remains the fallback if the neural model/runtime is unavailable. Faster-Whisper tries CUDA first and falls back to CPU if GPU initialization or inference fails.
+- Sherpa-ONNX open-vocabulary keyword spotting is the primary local wake-word engine; Vosk is retained as a compatibility fallback. Windows default-microphone mode queries Core Audio (`eCapture`, console role then communications fallback), then matches the IMMDevice endpoint ID to a WASAPI capture device through PortAudio's `PaWasapi_GetIMMDevice` extension when exported. Older PortAudio builds use a unique WASAPI friendly-name match; ambiguous devices fail closed. Wake-word and push-to-talk use the shared resolver and reopen capture after endpoint-change notifications. Wake-word listening remains OFF by default.
+- Voice Settings provides Auto, Qwen3-ASR, Parakeet TDT v3 and Faster-Whisper engine choices plus language selection. Qwen3-ASR uses a separate Python 3.12/Transformers environment to avoid changing VICE's shared runtime; Parakeet uses the installed Sherpa-ONNX runtime and an int8 ONNX model. Engine routing is implemented with regression tests. After model installation, run `python scripts/voice_acceptance.py` to benchmark identical microphone audio across providers; pass `--reference` for WER/CER scoring and `--include-parakeet` for an English-only Parakeet test. The JSON report is saved under `%LOCALAPPDATA%\\ViceAI\\diagnostics`; raw audio is not saved unless `--save-audio` is supplied. CI and HP Victus hardware acceptance must still pass before claiming target-device readiness. DICTATE copies the transcript verbatim to the clipboard; global hotkey dictation, focused-app context, formatting/cleanup and automatic text insertion remain outstanding.
+- Local TTS is unchanged: Piper remains available when installed, with Windows TTS fallback. Use **Listen** for push-to-talk, **Speak reply** for queued speech, and **Stop speech** to interrupt playback. See [VOICE_RECOGNITION.md](docs/VOICE_RECOGNITION.md) for configuration and acceptance details.
 
 ## What works in this build
 - Local chat through Ollama's loopback API (`127.0.0.1` only).
 - Conversation persistence in SQLite.
 - Configurable model name and system prompt.
-- Application discovery and approved app launching, process checks, PDF/DOCX extraction, optional XLSX extraction, bounded file management, isolated Playwright browser workflows, optional Windows keyboard controls, and the Android local companion are included. Browser interaction remains constrained and individually approved.
+- Application discovery combines Start Menu shortcuts, registered Windows packaged apps and installed-program registry entries with valid executable paths; it is cached and warmed in the background. Windows Settings, Recycle Bin and common system locations have explicit launch targets. Fuzzy matching is bounded to known inventory names. PDF/DOCX extraction, optional XLSX extraction, bounded file management, isolated Playwright browser workflows, optional Windows keyboard controls, and the Android local companion are included.
 
-You can make supported requests in ordinary language: “open Notepad”, “find my resume PDF”, “summarize this document”, “create a Reports folder”, “rename this file”, “search Google for Python tutorials”, or “find the contact page on this website”. VICE uses the local Ollama model to convert the request into a structured plan. The plan is displayed before anything happens, and every individual action requires a separate confirmation. The model cannot execute tools directly.
+You can make supported requests in ordinary language: “open Notepad”, “find my resume PDF”, “summarize this document”, “create a Reports folder”, “rename this file”, “search Google for Python tutorials”, or “find the contact page on this website”. VICE uses the local Ollama model for multi-step task interpretation; clear single-application launches can be resolved directly against the local inventory. File changes, desktop input, browser interactions, ambiguous actions and unknown operations remain subject to the existing approval policy. The model cannot execute tools directly.
 
 Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <steps>`, `/find <filename fragment>`, `/read <path>`, `/summarize <path>`, `/copy <source> | <destination>`, `/move <source> | <destination>`, `/readweb <https://url>`.
 - The `/open` operation requires a fresh confirmation for that exact application.
@@ -53,11 +54,22 @@ Explicit commands remain available: `/help`, `/apps`, `/open <app>`, `/plan <ste
 - Audit events for proposed, approved, rejected, completed and failed actions.
 - Unit tests for policy/approval primitives.
 
+## GeeksforGeeks class reminders and Windows WakeToRun
+
+GFG class schedules are one-time, timezone-aware records. After saving a class with `/gfg schedule COURSE | CLASS TITLE | ISO-8601-TIME-WITH-OFFSET`, ordinary background reminders can be enabled separately. Windows wake scheduling is a second, explicit opt-in:
+
+- `/gfg wake on` asks for confirmation and registers one per-class Windows Task Scheduler task for each saved future class.
+- `/gfg wake status` reports whether WakeToRun is enabled and which future class tasks are registered.
+- `/gfg wake off` removes VICE's GFG wake tasks and disables WakeToRun. Ordinary reminders are left unchanged.
+- `/gfg scheduled` lists saved classes; `/gfg cancel ID` cancels a class and removes its associated wake task.
+
+Each task uses the current Windows user's interactive token at least privilege. It only queues a reminder; it does not open the browser, join a class, activate camera/microphone, or record. WakeToRun is not a promise that the PC will power on: Windows wake timers, device firmware, Modern Standby/S3 support, AC/battery state and power policy all affect whether a sleeping/hibernating PC can wake. A fully shut-down PC cannot be powered on by this feature. The screen may remain off after Windows wakes. VICE does not silently change system-wide power settings. Keep the user session signed in for the interactive-token task to run.
+
 ## Important limitations
-- VICE 0.78.0-dev is a development snapshot, not a production-ready release. Phase 1–6 foundations are implemented, but SQLCipher validation, key lifecycle, dependency auditing, Windows/Android host tests and independent review remain open. Natural-language planning is limited to documented operations; browser workflows are constrained to individually approved actions; Windows controls are allowlisted; Android phone-side controls are local and limited. It is not unrestricted/general-purpose tool calling or remote desktop.
+- VICE 0.85.0-dev is a supervised development/test snapshot. Its automated CI gate (Linux/Windows Python, real Windows SQLCipher/DPAPI/ACL, Android Gradle, both dependency audits/SBOMs, clean installer smoke and package verification) has passed. Physical target-PC/Android acceptance and independent security review remain pending. Natural-language planning is limited to documented operations; browser workflows require individually approved actions; Windows controls are allowlisted. It is not unrestricted tool calling or remote desktop.
 - Optional push-to-talk, queued local TTS and opt-in wake-word voice require separate setup and testing on the target PC.
 - The Android companion supports secure pairing, approved PC app launches, file transfers, read-only PC reports, chat to the PC local model, on-device speech transcription on supported Android versions, local notification access and explicit local app launching. Phone status/app inventory is not automatically sent to the PC. See the current-state document for exact limits.
-- The desktop UI uses Tkinter to avoid a heavy UI dependency in the first milestone.
+- The desktop UI uses Tkinter to avoid a heavy UI dependency in the first milestone. An optional Windows background worker can queue scheduled workflow approvals after the main window closes, but it never runs actions without the user reopening VICE and approving each step.
 - Opening applications depends on the local Windows installation.
 - No feature is described as tested on your physical devices. Run the test suite and follow `docs/TESTING.md`.
 
@@ -98,14 +110,13 @@ Keep the PC and phone on a trusted private network. Do not allow the Python serv
 - Phone-to-PC uploads are limited to 25 MB and saved under `Documents\\ViceTransfers`; the PC does not open or execute uploaded files.
 - PC-to-phone downloads are limited to 25 MB and restricted to manually placed regular files in `Documents\\ViceShare`; arbitrary paths, remote file reads/deletes, shell commands and remote desktop are not exposed.
 
-
 ### New in 0.8.0 — six requested expansion areas
 
 **PC → phone files:** Place files you intend to share in `Documents\\ViceShare` on the PC. On Android, refresh the shared-file list and download a selected file. Only regular files in this dedicated folder are listed; maximum 25 MB. Downloads are saved in VICE's private app storage and SHA-256 verified. The PC service does not accept arbitrary paths.
 
 **Android notifications:** Open the app's Notification access settings button and explicitly enable VICE. The optional listener keeps a capped recent history locally on the phone; use the View and Clear controls. Notification contents are not sent to the PC.
 
-**Wake word:** Install optional voice dependencies/model using `setup_voice_model.bat`, then click **Enable 'Vice' wake word** in the Windows app. It is OFF by default. While enabled, the microphone is continuously sampled locally for the wake phrase; after detection, VICE starts the existing 7-second voice capture. Click Stop to release the microphone. Vosk grammar recognition is an early implementation and needs real microphone testing.
+**Wake word:** Run `setup_voice_model.bat`, then enable **Enable 'Vice' wake word** in the Windows app. Sherpa-ONNX keyword spotting is the primary local detector, with Vosk as a compatibility fallback. Silero VAD provides neural speech boundaries for push-to-talk and dictation, with adaptive RMS fallback. It uses the configured phrases “VICE” and “HEY VICE”; the actual detection threshold and false-trigger rate still require target-device acceptance. Wake-word mode is OFF by default.
 
 **Explicit memory:** `/remember preference | I prefer concise answers`, `/memories`, `/forget 3`, or `/forget all` (confirmation required). Nothing is automatically saved.
 
@@ -197,8 +208,7 @@ Run `install_desktop.bat` to install optional Windows desktop controls. Supporte
 /rename "C:\\Users\\you\\Documents\\old.txt" | new.txt
 /recycle "C:\\Users\\you\\Documents\\old.txt"
 /type exact text to type
-/hotkey ctrl+f
-```
+/hotkey ctrl+f```
 VICE checks the focused window title at approval time and again immediately before typing or sending a shortcut. Shortcuts are restricted to an explicit allowlist. File actions are restricted to configured search roots; rename refuses overwrites; `/recycle` moves a regular file to the Windows Recycle Bin, not permanent deletion. Arbitrary shell commands, PowerShell, scripts, unrestricted mouse control and permanent deletion are not provided.
 
 XLSX workbook text extraction is optional. Run `install_document_extras.bat`. Extraction is read-only and bounded to 10 MB per file, up to 10 sheets, 500 rows per sheet and 50 columns per row, with the existing text-output cap.
@@ -221,13 +231,15 @@ These phone details and installed-app lists stay on the phone; VICE does not aut
 Voice settings in `config.json`:
 ```json
 {
-  "voice_capture_seconds": 7,
+  "voice_max_capture_seconds": 30,
+  "voice_silence_seconds": 0.85,
+  "voice_start_timeout_seconds": 8,
   "voice_rate": 175,
   "voice_volume": 1.0,
   "voice_id": ""
 }
 ```
-`voice_id` is an optional local pyttsx3 voice identifier; leave it empty to use the Windows default voice. Vosk/pyttsx3 remain optional and require `voice-requirements.txt` plus a downloaded Vosk model. Wake-word detection and TTS still require real microphone/speaker testing; this is not claimed to be production-grade always-on speech recognition.
+`voice_id` is an optional local pyttsx3 voice identifier; leave it empty to use the Windows default voice. Sherpa-ONNX/Pycaw and the Silero VAD model are prepared by `setup_voice_model.bat`; Vosk is only the compatibility wake-word fallback. Wake-word detection and TTS still require real microphone/speaker testing; this is not claimed to be production-grade always-on speech recognition.
 
 
 ### Development additions through 0.54.0-dev
@@ -278,7 +290,7 @@ To rotate the PC's self-signed TLS certificate, stop the companion service and r
 
 ## Adaptive local models and memory retrieval
 
-Set `fast_model` and `reasoning_model` in `config.json` to model names already installed in your local Ollama instance. VICE checks the local `/api/tags` endpoint and falls back to the configured default when a selected model is unavailable. Both defaults are the same model, so behavior is unchanged until you configure a second local model. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
+Set `fast_model` and `reasoning_model` in `config.json` to models already installed in your local Ollama instance. The example uses `qwen3:4b-instruct-2507-q4_K_M` as the non-thinking Quick model and `qwen3:4b` as the reasoning model. Install or create the configured fast model in Ollama before relying on Quick mode; VICE falls back to the configured default if that optional model is unavailable. VICE checks the local `/api/tags` endpoint and does not download alternate models automatically. Optional local-model memory relevance reranking is disabled by default; set `semantic_memory_enabled` to `true` to enable it. This is LLM-based local reranking, not vector embeddings, and adds inference time.
 
 
 ## Current Phase 1–6 completion boundary
@@ -297,7 +309,6 @@ VICE does not retrieve saved Wi-Fi passwords. These controls have mocked tests o
 
 
 ### Multi-monitor window layouts (0.62.0-dev)
-
 - `/monitors` lists Windows monitor work areas.
 - `/tile exact window title | left|right|top-left|top-right|bottom-left|bottom-right|center | monitor number` arranges one exact visible window after confirmation.
 - Duplicate window titles are refused. Mixed-DPI and real Windows monitor testing is still required.
@@ -361,7 +372,7 @@ VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS
 5. Once encryption is enabled, legacy plaintext `/backup` and `/restorebackup` are disabled; use `/securebackup` and `/restoresafebackup`.
 6. `/rotatekey` creates and authenticates a pre-rotation encrypted backup, rekeys a staged database copy, verifies it, then atomically swaps the database and protected key. An encrypted DPAPI-protected journal allows startup to finish or roll back an interrupted swap. A new separately protected recovery file is required.
 
-**Do not run `/encryptdb` until the actual SQLCipher wheel and migration/restore path have been validated on Windows.** The build environment could only run mocked SQLCipher tests. `database_encryption_enabled` is false by default.
+Windows CI now exercises the pinned real `sqlcipher3==0.6.5` driver on Python 3.11–3.14, including migration, encrypted backup/restore, wrong-key rejection and key rotation/recovery on disposable databases. This validates the runner environment, not the user's own live database or hardware. Keep `database_encryption_enabled` false by default; do not run `/encryptdb` on a personal live database before the separately approved Stage 7 acceptance session.
 
 
 ### VICE privacy inventory and deletion (0.71.0-dev)
@@ -379,7 +390,7 @@ VICE now applies explicit Windows ACLs to its DPAPI master-key and companion TLS
 - SQLCipher and Winotify remain optional and use their own requirements files.
 - `lock_dependencies.bat` generates a full `uv.lock` when package-index access is available.
 - `audit_dependencies.bat` runs pip-audit and generates CycloneDX SBOM plus JSON vulnerability report.
-- The current build environment could not resolve PyPI, so no full lock, SBOM or audit result is included. The 0.78.0-dev CI workflow will resolve all declared optional extras and generate these reports on a network-enabled runner. Do not infer that dependencies have passed a vulnerability scan.
+- GitHub Actions generated the universal `uv.lock`, Linux/Windows resolved requirement sets, pip-audit reports and CycloneDX SBOMs. The final reports contained zero known vulnerability findings across 61 Linux and 64 Windows dependency records. This is dependency scanning, not an independent source-code security review.
 
 
 ### Image preview and batch move (0.73.0-dev)
@@ -398,7 +409,6 @@ The desktop command `/audit [1-200]` now displays recent persistent action-audit
 
 `setup_model.bat` reads the model name from `config.json`, validates the name, checks whether Ollama is responding and whether that exact model is installed, then asks before running `ollama pull`. It does not send prompts to a cloud service and does not change your model configuration.
 
-
 ### 0.75.0-dev — automated platform validation
 
 The `.github/workflows/validation.yml` workflow is prepared to run Linux and Windows Python regression tests, real SQLCipher migration/key-rotation checks, Windows DPAPI/ACL checks, dependency locking plus pip-audit/SBOM generation, an Android debug APK build and unit tests, then a clean Windows installer smoke test and gated package creation. It has not yet executed because this workspace is not connected to a GitHub repository. The local Python suite reports 263 passed, 0 failed and 9 skipped; seven skips require the real SQLCipher driver and two require Windows APIs. The pure Kotlin signing helper compiled separately and passed the shared Python HMAC vector. This source snapshot is still not an install-ready test release.
@@ -412,3 +422,16 @@ The `.github/workflows/validation.yml` workflow is prepared to run Linux and Win
 - Added a clean release packager that excludes runtime config, databases, keys, certificates, logs, browser state, caches and local model files. It can include a CI-built Android debug APK and generates a SHA-256 manifest/checksum.
 - The Windows installer now creates `config.json` from `config.example.json` only when no existing config is present. CI can exercise the installer without launching VICE or downloading an Ollama model.
 - Fixed test dependency installation and the CI `uv lock` invocation. Full remote CI and dependency audit remain unrun.
+
+
+### 0.78.1-dev — Phase 1 CI-verified test package
+
+- Minimum supported Python is 3.11; CI covers Python 3.11–3.14 on Linux and Windows.
+- Fixed Windows SQLite file-handle cleanup and backup test-fixture transaction handling.
+- Fixed path canonicalization in Windows backup/key-rotation tests and made the installer select an explicit supported Python interpreter.
+- Added a real SQLCipher in-memory backup snapshot path for drivers without `serialize()` or `backup()`; schema, rows, indexes, triggers, views, row identifiers and autoincrement state are copied into a standard SQLite memory database. No plaintext database snapshot is written to disk.
+- Added real-driver encrypted backup/restore tests, including removal of paired-device and request-nonce rows while retaining required table definitions.
+- GitHub Actions passed all 274-test Python jobs on Linux and Windows, the real SQLCipher/DPAPI/ACL matrix, Android debug build/unit tests, both dependency audits/SBOMs, and Windows install-only smoke/package validation.
+- The Phase 1 source + APK package is checksum-verified and excludes runtime configuration, databases, keys, logs and browser profiles.
+- Latest development-branch application source: `617421aeff682d84276d47173c56f947fe9ebefe`; push run [#769](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651172646) and PR run [#768](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47651166900) each passed 13/13 jobs. This is automated CI/package evidence, not physical-device acceptance.
+- Still pending: physical Windows/Android acceptance and independent security review. Database encryption remains OFF by default.

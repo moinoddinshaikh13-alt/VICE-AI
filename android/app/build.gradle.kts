@@ -10,8 +10,17 @@ android {
         applicationId = "com.viceai.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "0.78.0-dev"
+        versionCode = 68
+        versionName = "0.78.1-dev"
+    }
+    // Keep Java and Kotlin bytecode targets aligned. GitHub's Android build
+    // uses JDK 17; mismatched 1.8/17 targets fail Kotlin compilation.
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
     }
     buildFeatures { compose = true }
 }

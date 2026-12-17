@@ -1,8 +1,37 @@
 # VICE Phase 1 — test-ready release gate
 
-Current development baseline: **0.78.0-dev**. This document defines when the first Windows + Android test package can be called ready. A Python unit-test pass alone is not enough.
+Current integrated development branch: feature/phase1-8-integrated-completion (0.85.0-dev workstream), tracked by PR #15. PR #15 remains open, draft and unmerged; main has not been modified.
+
+## Current PR #15 validation boundary — 2026-12-10
+
+The latest validated source HEAD is `b018feca`. PR run [#1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827) passed **13/13 jobs**.
+
+- Linux Python 3.11–3.14: 687 tests passed on each version.
+- Windows Python 3.11–3.14 security matrix: 687 tests passed on each version.
+- Windows Python 3.14 core compatibility: passed.
+- Windows clean-install/package smoke: 687 tests passed; installed application/config imports and Sherpa-ONNX/Pycaw runtime imports passed. Qwen3-ASR and Parakeet readiness checks passed.
+- Android companion debug build/JVM tests: passed.
+- Linux and Windows dependency audits and SBOM generation: passed.
+- Four artifacts were generated: Linux dependency evidence, Windows dependency evidence, Android debug APK, and Phase 1 test package plus checksum.
+
+The same source batch includes:
+- Registry app discovery rejects non-executable targets and obvious installer/updater/uninstaller labels.
+- FC 26 typo matching cannot resolve to an uninstaller/repair/setup entry.
+- Explorer uses ShellExecute for absolute explorer.exe paths and is reported as unverified rather than a false process failure.
+- Parakeet archive extraction uses the explicit data filter on Python 3.12+ while preserving Python 3.11 compatibility.
+- GitHub Actions checkout/setup-python, artifact upload/download, Java, Android SDK and Gradle actions use Node 24-compatible releases. The workflow token is limited to `contents: read`; Gradle uses basic caching. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix.
+
+**Acceptance boundary:** CI proves source, automated tests, dependency evidence, packaging and clean-install smoke. It does not prove microphone/wake-word performance, visual scrolling behavior, successful opening of the user's installed WhatsApp/FC 26 applications, physical Android pairing or independent security review.
+
+## CI gate — latest source HEAD passed
+
+- Run #1359 passed all 13 jobs on source HEAD `b018feca`; 687 tests passed in each full regression suite and in the clean Windows package test.
+- The workflow now runs one full PR matrix per source-branch update. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix. `workflow_dispatch` remains available for a manual full run.
+- The feature branch remains two commits behind main. Do not merge or rebase without an explicit branch-history review.
+- No merge to main has been performed or authorized.
 
 ## Implemented in source
+
 - Windows read-only system intelligence, process/network/storage/battery reports.
 - Approved volume and brightness controls; window management and multi-monitor tiling.
 - Wi-Fi saved-profile controls and Bluetooth device enable/disable with confirmation.
@@ -12,35 +41,90 @@ Current development baseline: **0.78.0-dev**. This document defines when the fir
 - Encrypted backup/recovery tooling and SQLCipher-aware database routing, OFF by default.
 - User-facing security status, privacy inventory/deletion, data counts and bounded action-audit review.
 
-## Completed in this development pass
-- Baseline 0.73.0-dev verified: 239 Python tests passed and compileall passed.
-- Added `/audit [1-200]` with a strict database-side result bound and capped display details.
-- Added explicit-consent Ollama model setup and Python 3.10–3.14 installer preflight.
-- Added staged SQLCipher master-key rotation with authenticated pre-rotation backup, new recovery envelope, DPAPI-protected journal, atomic swap and startup recovery.
-- Added `/rotatekey`, serialized DB maintenance, six unit tests and three real SQLCipher rotation integration tests for Windows CI.
-- Fixed Android PC-to-phone download HMAC canonicalization; all Android signed paths now share one signer and a cross-language fixed vector.
-- Added config-safe first-run setup, clean package generation, Windows installer smoke mode, Windows dependency audit/SBOM and a final CI package job gated on all checks.
-- Latest Python suite: 263 passed, 0 failed, 9 skipped; compileall passed. Pure Kotlin signer compiled with kotlinc and matched the Python HMAC vector.
+## Additional Phase 1 fixes validated on current HEAD
 
-## Must pass before the first test-ready package
-1. **SQLCipher:** install the exact pinned driver on supported Windows Python versions; verify actual cipher version, wrong-key failure, plaintext-to-encrypted migration, WAL handling, encrypted backup/restore and crash recovery on disposable databases. Never use the user's live database for this.
-2. **Key lifecycle:** staged crash-safe master-key rotation/recovery is implemented in source and requires an authenticated, structurally valid VICE backup. The real SQLCipher `PRAGMA rekey` and interrupted-swap test must pass on Windows CI; verify DPAPI key restore and lost-profile behavior.
-3. **Supply chain:** produce the full transitive lock for the target Windows/Python environment, run pip-audit, remediate high/critical findings, and produce the matching CycloneDX SBOM.
-4. **Windows security:** verify DPAPI and `icacls` permissions with a normal non-admin account and a disposable Windows profile; exercise rotation recovery across simulated process interruption on the Windows runner.
-5. **Windows feature acceptance:** run the detailed checks in `docs/TESTING.md` for Windows 10/11, including hardware without Bluetooth or brightness support.
-6. **Android:** build the companion in Android Studio/Gradle, run emulator checks and physical phone pairing/transfer/approval/notification tests.
-7. **Release hygiene:** verify the new clean package, first-run config creation, install-only smoke, install/upgrade/uninstall behavior and ensure no development secrets, local DB, keys, logs or browser profile are packaged.
-8. **Independent review:** complete threat-model and security review before sensitive or public-network use.
+- [x] Exclude non-EXE registry display-icon targets and common system command hosts from application inventory.
+- [x] Exclude obvious uninstaller, installer, repair, setup and updater labels from Start Menu, packaged-app, Steam and registry discovery, and from explicit app-name matching.
+- [x] Prevent FC 26 matching from choosing an uninstaller/repair entry when the real game is absent or present.
+- [x] Launch absolute-path Explorer targets through ShellExecute; do not treat Explorer's short-lived/reused process as a failed launch.
+- [x] Use Python 3.12+ tarfile data extraction filter with a Python 3.11-compatible fallback.
+- [x] Upgrade checkout/setup-python, artifact, Java, Android SDK and Gradle actions to Node 24-compatible major versions; enforce read-only CI token permissions and remove duplicate push/PR matrices.
+- [ ] Validate actual Start Menu shortcut targets and window-level postconditions on the HP Victus; ShellExecute remains unverified when no observable window handle is available.
 
-## Environment note
-The container's global Python environment has an unrelated `moviepy`/Pillow version conflict reported by `pip check`; MoviePy is not a VICE dependency. Validate VICE in its own fresh Windows `.venv` rather than relying on global packages.
+## Remaining before broader/stable release
 
-## Current environment blockers
-- `sqlcipher3` and `pip-audit` are not installed in this workspace; package-index access currently fails DNS resolution. The Linux and Windows CI jobs are configured to install and audit them on network-enabled runners.
-- `uv.lock` is not present; offline resolution fails because pinned packages are not cached.
-- Android Gradle wrapper, system Gradle and Android SDK are unavailable in this environment, so APK build cannot be run here. The pure JVM HMAC helper was separately compiled with kotlinc; this does not replace an Android Gradle build.
-- This environment is not Windows and cannot verify Windows GUI, DPAPI, ACL, Wi-Fi, Bluetooth, display or microphone behavior.
-- The new CI workflow is prepared but has not executed because this workspace is not connected to a GitHub repository. The final package job is gated on both Linux and Windows dependency audits and embeds their lock/audit/SBOM evidence.
+1. **Stage 7 — target Windows PC:** supervised installation, fresh-profile test, hardware/GUI acceptance, real local database backup/recovery on a disposable copy, and upgrade/uninstall checks.
+2. **Android:** emulator and physical-phone pairing, transfer, approval, notifications and network integration tests.
+3. **Windows hardware:** microphone/wake-word accuracy, Bluetooth/wireless adapters, monitor layouts, display controls and notifications on the target PC.
+4. **Independent security review:** threat-model review and source-code/security assessment before sensitive or public-network use.
 
-## Install policy
-Do not install this development snapshot on the user's devices. The first test-ready package will be explicitly labelled and accompanied by its hash, exact test results, known limitations and step-by-step installation plan. Then perform the real Windows + Android test session and fix issues found before any stable release claim.
+## Security boundaries
+
+- Database encryption remains OFF by default. The CI tests validate the SQLCipher driver and migration/backup/restore code on disposable runner databases; they do not authorize running `/encryptdb` on a personal live database.
+- The package is a development/test release, not a stable or production release.
+- No Stage 7 installation or physical-device testing has been performed. That stage remains gated on explicit user approval.
+
+## Package contents
+
+The Phase 1 package contains the clean source archive, Android debug APK, dependency lock/resolved requirements, pip-audit reports, CycloneDX SBOMs, release manifest and SHA-256 checksum. See `docs/TEST_RESULTS_0.78.1.md` and `docs/SECURITY_AUDIT_0.78.1.md`.
+
+
+## Applications workspace increment — PR #13
+
+- Dedicated Applications workspace, filter/search, vertical scrolling, refresh and Voice Core navigation are implemented.
+- App launch remains an explicit proposed action through the existing PolicyBroker approval path.
+- UI contract tests cover workspace structure and approval preservation.
+- Both PR validation runs passed all 13 jobs: [push run](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761867997) and [pull-request run](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46761905405).
+- Target Windows visual/runtime acceptance is still required for resize behavior, live discovery/filtering and approved app launch.
+
+
+## Integrated Phase 1 battery-history and CI checkpoint — 2026-12-02
+
+- [x] Additive battery history table, bounded retention, five-minute sample throttle, charge/discharge rate and historical remaining-time fallback.
+- [x] Truthful calculating/unavailable states and invalid sensor rejection.
+- [x] Battery history included in data inventory, category-scoped deletion and backup schema allowlist; legacy backups remain supported.
+- [x] Integrated CI [run #660](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46769960244): 13/13 jobs passed, including 418-test Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android debug build, dependency audits/SBOM and Windows clean-install/package smoke.
+- [ ] Verify battery-rate accuracy over real charge/discharge cycles on the target Windows laptop; this requires physical-device acceptance.
+
+
+## BUG-011 — chat creation/deletion regression gate — 2026-12-02
+
+- [x] Distinguish empty chats in the visible list using stable conversation IDs without changing the stored title or database schema.
+- [x] Verify deletion success/failure and exceptions; refresh stale rows without reporting false success.
+- [x] Resynchronize the active conversation and Listbox selection after deleting active or inactive chats.
+- [x] Add automated coverage for multiple empty chats, repeated deletion, cascade behavior and database reinitialization.
+- [x] Run all Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Android, dependency/SBOM and clean-install/package jobs: [run #683](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46846320192), 13/13 jobs passed on commit `fc33aeceb99761715e3959f07cec19571ac13853`.
+- [ ] Perform the manual Windows GUI acceptance sequence on the HP Victus. CI cannot validate Tkinter visual state or the user's persistent local database.
+
+
+## Phase 1 UI regression additions — 2026-12-02
+
+- [x] BUG-012 source fix and regression tests added for clipped long messages in batched history rendering.
+- [x] BUG-013 source fix and regression tests added for stale Chats/recent-chat selection while VICE is busy.
+- [x] Full GitHub Actions matrix on the audited code head: [run #699](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46859113020), 13/13 jobs passed.
+- [ ] Manual target-Windows GUI acceptance for long wrapped messages, transcript scrolling and chat selection attempts during active responses.
+
+
+## Windows integration and voice sync — 2026-12-06
+
+- Synced the exact-name direct application launch routing fix and its task-planner regression tests.
+- Synced the response-panel idle behavior and chat Rename/Delete control placement from the latest reviewed Windows main.py.
+- Synced Faster-Whisper push-to-talk, CUDA/CPU fallback, Vosk fallback and partial-result wake-word handling.
+- Focused tests: 13 voice/wake-word tests and 10 task-planner tests passed in the isolated validation environment. The user reported the Windows Python 3.12 compile, voice tests and pip check passed, and VICE opened successfully.
+- GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed 13/13 jobs, including Windows clean-install/package smoke; the source + Android APK test package and checksum were uploaded.
+- [ ] Complete live Windows acceptance for Notepad launch/postcondition, chat UI controls, wake-word accuracy, microphone recovery and ambiguous “open settings” clarification.
+
+
+## User-reported voice, application and UI regression batch — 2026-12-06
+
+- [x] Replace fixed-duration push-to-talk capture with adaptive energy VAD, pre-roll, silence hangover and bounded capture timeout; add unit tests for silence start/end and utterances longer than seven seconds.
+- [x] Make wake-word UI state reflect microphone-stream readiness rather than reporting ACTIVE immediately after starting a thread.
+- [x] Add typo-tolerant action-verb and local application-name matching, including multiword partial transcripts and leading “Hey VICE” prefixes; ambiguous matches remain rejected.
+- [x] Add explicit Windows Settings and Recycle Bin shell targets; preserve the VICE settings drawer under the explicit “open VICE settings” phrase.
+- [x] Expand application inventory to Start Menu shortcuts, registered packaged apps and uninstall-registry entries with valid executable icons; cache and pre-warm the inventory.
+- [x] Route mouse-wheel input to Applications, the scrollable settings drawer and nested chat transcript widgets.
+- [x] Update ShellExecute reporting so Windows-accepted but unverified window launches are not described as confirmed.
+- [x] Push run #769 and PR run #768 passed 13/13 jobs each, including the disposable Windows installer smoke and source/APK package generation.
+- [ ] Target-PC acceptance for actual wake-word detection, VAD quality, Settings/Recycle Bin/app launches, WhatsApp/FC26 inventory, launch latency and mouse-wheel behavior.
+- [ ] Identify the File Management Settings page/control reported by the user; no dedicated page with that name exists in the current branch.
+- [ ] Add window-level postcondition evidence for ShellExecute targets where technically available.

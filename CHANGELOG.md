@@ -1,3 +1,37 @@
+## Unreleased — Core Audio and local ASR reliability
+
+- Resolve Windows default capture through Core Audio, preferring eConsole and falling back to eCommunications; match the actual IMMDevice endpoint ID to PortAudio/WASAPI and reject ambiguous mappings.
+- Share microphone resolution between wake-word and push-to-talk. Both react to Core Audio endpoint notifications and recover after headset/default-device changes.
+- Use Sherpa-ONNX keyword spotting as the primary VICE wake-word detector, with Vosk retained only as a compatibility wake-word fallback. Correct the Vosk small-model archive validation so it does not require graph/words.txt.
+- Integrate Qwen3-ASR 0.6B-HF in an isolated persistent Python 3.12 Transformers worker, NVIDIA Parakeet TDT 0.6B v3 int8 ONNX through sherpa-onnx, and Faster-Whisper as the multilingual fallback.
+- Add setup_asr_models.bat with an immutable Qwen model revision, the current 2026-11-07 Parakeet archive size/SHA-256 pin, safe extraction/retry logic and persistent LocalAppData model caches. Qwen uses CUDA only when at least 4 GiB VRAM is free and retries model initialization on CPU if CUDA loading fails; the installer also verifies the PyTorch import and force-reinstalls the CPU wheel after a CUDA package/import failure.
+- Keep Windows Auto on Qwen then Faster-Whisper until Parakeet's NeMo-TDT decoder passes HP Victus acceptance. Parakeet remains explicitly selectable for supervised testing; Hindi/Hinglish are never routed to it.
+- Reject Vosk for full-sentence transcription; it is used only by the wake-word compatibility path.
+- Add ASR routing, model-installer, Core Audio, push-to-talk recovery and shared-environment regression tests. The new PR HEAD still requires a fresh CI run and physical HP Victus acceptance.
+- DICTATE remains local and copies the exact transcript to the clipboard. Global hotkey dictation and automatic text insertion are not part of this increment.
+
+## Unreleased — shared Windows Python environment
+
+- New ZIP extractions reuse a VICE-wide Python environment under %LOCALAPPDATA%\ViceAI\python-environments instead of downloading core dependencies into every package folder.
+- Each shared environment is keyed by the Python runtime and all shipped dependency manifests. A changed dependency set gets a new environment; older environments are retained so older VICE folders are not silently broken.
+- Each package keeps its familiar .venv path as a Windows directory junction, preserving compatibility with existing launchers, optional installers, tests and the background scheduler.
+- Existing real per-folder .venv installations are preserved. The installer no longer upgrades pip on every launch.
+- Added Windows integration tests for reuse, dependency-change isolation and retention of previous environments.
+
+## 0.85.0-dev — Windows integration and voice recognition sync (2026-12-06)
+
+- Integrated Faster-Whisper as the preferred local push-to-talk recognizer, with cached model loading, language/initial-prompt settings, Windows NVIDIA pip-DLL discovery, CUDA-to-CPU fallback and Vosk fallback.
+- Improved the opt-in Vosk wake-word listener to inspect partial hypotheses as well as final results.
+- Integrated the exact-name direct app-launch route for unambiguous application requests while preserving PolicyBroker approval and the existing allowlist.
+- Synced the latest response-panel idle behavior and chat Rename/Delete control placement.
+- Added regression coverage for Faster-Whisper readiness/transcription selection, partial wake-word results and exact app-launch matching.
+- Updated the optional voice requirements, example configuration, setup documentation, current-state/acceptance records and runtime-data .gitignore exclusions.
+- Set the example Quick-mode model to `qwen3:4b-instruct-2507-q4_K_M` while retaining `qwen3:4b` for reasoning; documented that the optional fast model must already be installed in Ollama.
+- No database schema, user database, runtime config, Piper/Windows TTS implementation or permission policy changes.
+- Focused isolated tests: 13 voice/wake-word tests and 10 app-launch planner tests passed. The user also reported Windows Python 3.12 compilation, voice tests, pip check and VICE launch passed.
+- Integrated source commit: `ec9cb933715ff4fad30b49d8a27019e5265dbd6d`. GitHub Actions push run [#735](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/47590604141) passed **13/13 jobs**, including Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android debug build/tests, Linux/Windows dependency audit/SBOM, and the Windows clean-install/package smoke. The source + Android APK test package and checksum were uploaded.
+- Target Windows action-launch/wake-word acceptance, microphone recovery and ambiguous “open settings” routing remain open.
+
 ## 0.78.0-dev — authenticated key rotation and release evidence
 
 - Strengthened master-key rotation to authenticate and structurally validate the encrypted VICE backup ZIP before a staged database rekey.
@@ -368,3 +402,13 @@
 - Added Windows-only DPAPI round-trip and disposable-file ACL smoke tests.
 - Local suite: 250 passed, 0 failed, 6 skipped because SQLCipher and Windows APIs are unavailable in this Linux container.
 - CI has not yet run because no GitHub repository is connected in this session. This remains a development snapshot, not a test-ready installer.
+
+## 0.78.1-dev — Phase 1 CI-verified test package (2026-11-28)
+
+- Fixed Windows SQLite file-handle cleanup and backup fixture transaction handling.
+- Fixed path canonicalization in Windows backup/key-rotation tests and made the installer select an explicit supported Python 3.11–3.14 interpreter.
+- Added SQLCipher encrypted-backup snapshot serialization for the real sqlcipher3 driver without writing plaintext snapshots to disk; preserves schema, data, indexes, triggers, views, row identifiers and autoincrement state.
+- Added real-driver encrypted backup/restore and pairing/nonce redaction tests.
+- Passed 274-test Linux and Windows Python matrices, real Windows SQLCipher/DPAPI/ACL checks, Android Gradle build/unit tests, both dependency audits/SBOMs and Windows clean install-only/package smoke.
+- Built and checksum-verified the Phase 1 source + Android debug APK package.
+- Stage 7 physical Windows/Android acceptance and independent security review remain pending; database encryption stays OFF by default.

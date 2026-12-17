@@ -16,6 +16,17 @@ def list_memories(category: str | None = None):
     return database.list_memories(category)
 
 
+
+def update_memory(memory_id: int, content: str, category: str | None = None) -> bool:
+    text = str(content).strip()
+    if not text or len(text) > 2000:
+        raise ValueError("Memory must contain 1–2000 characters.")
+    kind = None if category is None else str(category).strip().lower()
+    if kind is not None and kind not in {"note", "preference", "project", "goal"}:
+        raise ValueError("Category must be note, preference, project, or goal.")
+    return database.update_memory(memory_id, text, kind)
+
+
 def forget(memory_id: int) -> bool:
     return database.delete_memory(memory_id)
 

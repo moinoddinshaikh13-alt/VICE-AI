@@ -3,11 +3,12 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
 from vice import database
-from vice.backup import restore_backup
+from vice.backup import create_backup, restore_backup, _validate_backup_database
 
 
 class BackupRestoreTests(unittest.TestCase):
@@ -29,7 +30,7 @@ class BackupRestoreTests(unittest.TestCase):
 
     def _make_backup(self, destination, message):
         staged = self.base / "staged.db"
-        with sqlite3.connect(staged) as db:
+        with closing(sqlite3.connect(staged)) as db:
             db.executescript("""
                 CREATE TABLE messages(id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL);
                 CREATE TABLE audit_events(id INTEGER PRIMARY KEY, action_id TEXT NOT NULL, event TEXT NOT NULL, details TEXT NOT NULL, created_at TEXT NOT NULL);
@@ -41,11 +42,57 @@ class BackupRestoreTests(unittest.TestCase):
             """)
             db.execute("INSERT INTO messages(role,content,created_at) VALUES('user',?, 'now')", (message,))
             db.execute("INSERT INTO paired_devices(device_id,device_name,token_hash,created_at) VALUES('test-device','Test phone','fake-hash','now')")
+            # closing() releases the Windows file handle but does not commit.
+            # Commit explicitly so the fixture archive contains the inserted rows.
+            db.commit()
         with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as archive:
             archive.write(staged, "vice.db")
             archive.write(self.config, "config.json")
             archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1", "created_at": "now"}))
         staged.unlink()
+
+
+    def test_current_conversation_and_device_history_schema_is_accepted(self):
+        # database.initialize() creates current additive tables; the backup validator
+        # accepts them while retaining compatibility with older backups.
+        with closing(sqlite3.connect(self.db)) as db:
+            tables = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()}
+        self.assertIn("conversations", tables)
+        self.assertIn("conversation_summaries", tables)
+        self.assertIn("battery_samples", tables)
+        self.assertIn("gfg_class_schedules", tables)
+        _validate_backup_database(self.db)
+
+    def test_unknown_application_table_is_still_rejected(self):
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("CREATE TABLE unexpected_extension(value TEXT)")
+            db.commit()
+        with self.assertRaisesRegex(ValueError, "unknown tables"):
+            _validate_backup_database(self.db)
+
+    def test_create_backup_publishes_only_a_valid_archive(self):
+        target = self.base / "created-backup.zip"
+        result = create_backup(target)
+        self.assertEqual(result.name, target.name)
+        self.assertTrue(result.samefile(target))
+        self.assertTrue(target.is_file())
+        with zipfile.ZipFile(target, "r") as archive:
+            self.assertIsNone(archive.testzip())
+            self.assertEqual(set(archive.namelist()), {"vice.db", "config.json", "backup.json"})
+            metadata = json.loads(archive.read("backup.json").decode("utf-8"))
+            self.assertEqual(metadata["format"], "vice-backup-v1")
+            database_copy = self.base / "verified-copy.db"
+            database_copy.write_bytes(archive.read("vice.db"))
+        _validate_backup_database(database_copy)
+
+    def test_create_backup_never_overwrites_existing_destination(self):
+        target = self.base / "existing-backup.zip"
+        target.write_bytes(b"keep existing bytes")
+        with self.assertRaises(FileExistsError):
+            create_backup(target)
+        self.assertEqual(target.read_bytes(), b"keep existing bytes")
 
     def test_restore_creates_pre_restore_backup_and_replaces_messages(self):
         target = self.base / "restore.zip"
@@ -60,13 +107,17 @@ class BackupRestoreTests(unittest.TestCase):
     def test_invalid_database_is_rejected_before_live_replacement(self):
         target = self.base / "bad.zip"
         bad_db = self.base / "bad.db"
-        with sqlite3.connect(bad_db) as db: db.execute("CREATE TABLE not_vice(value TEXT)")
+        with closing(sqlite3.connect(bad_db)) as db:
+            db.execute("CREATE TABLE not_vice(value TEXT)")
+            db.commit()
         with zipfile.ZipFile(target, "w") as archive:
             archive.write(bad_db, "vice.db")
             archive.write(self.config, "config.json")
             archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1"}))
-        with self.assertRaises(ValueError): restore_backup(target)
+        with self.assertRaises(ValueError):
+            restore_backup(target)
         self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
 
 
-if __name__ == "__main__": unittest.main()
+if __name__ == "__main__":
+    unittest.main()

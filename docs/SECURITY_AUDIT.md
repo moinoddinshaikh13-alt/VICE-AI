@@ -79,3 +79,16 @@ VICE is **not yet suitable for highly sensitive or regulated data without additi
 ## Scope and confidence
 
 This is a source-based review of the checked-in VICE project files. It does not establish that the machine, Windows account, router, Ollama installation, Python environment, Android OS, speech recognition service or third-party dependencies are uncompromised. New 0.53.0-dev changes have not been tested or compiled. Any “fixed” status above means a code change was made, not that the fix has passed verification.
+
+## Follow-up — public web and Playwright DNS pinning (2026-12-02, 0.85.0-dev)
+
+This addendum records newer source changes; it does not replace the historical 0.53.0-dev review above and is not an independent security assessment.
+
+- The direct public-page reader uses `vice.safe_http`: it resolves the hostname, rejects the entire answer set if any address is non-public, opens the socket to a validated numeric IP, and revalidates redirects before each new connection.
+- The integrated branch now adds `vice.pinned_proxy.PinnedHTTPProxy`, a loopback-only HTTP/CONNECT proxy for Playwright. It validates each requested destination at connection time and opens the upstream socket using a validated numeric IP. HTTPS uses a CONNECT tunnel, leaving SNI and certificate validation with Chromium.
+- Playwright in-memory and persistent contexts are configured to use this proxy. QUIC is disabled and the Chromium non-proxied WebRTC UDP policy is restricted. The existing route guard continues to reject non-HTTP(S), non-public destinations, unapproved main-frame domains, WebSockets and non-GET/HEAD/OPTIONS requests.
+- Proxy regression tests cover numeric-IP socket pinning, HTTPS tunnel relay, private-address rejection, Host-header replacement, disallowed methods, ambiguous request framing, and Playwright proxy configuration.
+- Latest source commit: `b14f259d3db9cb4638f90f74376f91cbfc41c3c0`. CI runs [#733](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871311675) and [#734](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/46871324066) are currently queued. This addendum must not be read as a CI pass.
+- Remaining validation: complete the queued CI matrix, verify real Chromium navigation/redirects on target Windows 11, test DNS changes between route validation and proxy connection, and obtain independent review of proxy parsing, connection lifecycle and non-HTTP network paths.
+
+The residual DNS-rebinding finding is therefore **mitigated in source but not yet closed**. Do not use this change as a substitute for the independent security review or target-device acceptance.

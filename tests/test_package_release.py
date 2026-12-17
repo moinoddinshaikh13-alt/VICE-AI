@@ -11,6 +11,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PackageReleaseTests(unittest.TestCase):
+    def test_project_metadata_version_matches_release_version(self):
+        import tomllib
+
+        metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        release_version = (
+            (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].split()[-1]
+        )
+        self.assertEqual(
+            metadata["project"]["version"],
+            release_version.replace("-dev", ".dev0"),
+        )
+
     def test_builds_verified_source_apk_and_security_evidence_bundle(self):
         with tempfile.TemporaryDirectory() as folder:
             temp = Path(folder)
@@ -36,7 +48,8 @@ class PackageReleaseTests(unittest.TestCase):
 
             output = temp / "VICE-test.zip"
             result = build(ROOT, output, apk, evidence)
-            self.assertEqual(result["version"], "VICE AI 0.78.0-dev")
+            expected_version = (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].strip()
+            self.assertEqual(result["version"], expected_version)
             self.assertTrue(output.is_file())
             self.assertTrue(output.with_suffix(".zip.sha256").is_file())
 
@@ -44,6 +57,26 @@ class PackageReleaseTests(unittest.TestCase):
                 names = set(archive.namelist())
                 self.assertNotIn("config.json", names)
                 self.assertIn("config.example.json", names)
+                self.assertIn("scripts/ensure_shared_environment.py", names)
+                self.assertIn("scripts/voice_acceptance.py", names)
+                self.assertIn("setup_wakeword_model.py", names)
+                self.assertIn("voice-optional-requirements.txt", names)
+                for required_asr_file in (
+                    "setup_asr_models.bat",
+                    "setup_asr_models.py",
+                    "setup_vad_model.py",
+                    "qwen-asr-requirements.txt",
+                    "qwen-asr-torch-requirements.txt",
+                    "vice/asr.py",
+                    "vice/qwen_asr_worker.py",
+                    "tests/test_asr.py",
+                    "tests/test_asr_setup.py",
+                    "tests/test_vad_setup.py",
+                    "tests/test_voice_acceptance.py",
+                ):
+                    self.assertIn(required_asr_file, names)
+                self.assertIn("vice/core_audio.py", names)
+                self.assertIn("vice/dictation.py", names)
                 self.assertIn("android-artifacts/VICE-Android-debug.apk", names)
                 self.assertIn("release-evidence/uv.lock", names)
                 manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
@@ -51,6 +84,39 @@ class PackageReleaseTests(unittest.TestCase):
                 for name, digest in manifest["files"].items():
                     import hashlib
                     self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)
+
+    def test_builds_windows_source_and_security_evidence_without_android_apk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            temp = Path(folder)
+            evidence = temp / "evidence"
+            (evidence / "linux").mkdir(parents=True)
+            (evidence / "windows").mkdir(parents=True)
+            files = {
+                "linux/uv.lock": "lock",
+                "linux/vice-release-requirements.txt": "linux requirements",
+                "linux/pip-audit.json": "{}",
+                "linux/sbom.cdx.json": "{}",
+                "windows/vice-release-requirements-win.txt": "windows requirements",
+                "windows/pip-audit-windows.json": "{}",
+                "windows/sbom-windows.cdx.json": "{}",
+            }
+            for name, value in files.items():
+                (evidence / name).write_text(value, encoding="utf-8")
+
+            output = temp / "VICE-windows-test.zip"
+            result = build(ROOT, output, evidence_dir=evidence)
+            self.assertTrue(output.is_file())
+            self.assertTrue(output.with_suffix(".zip.sha256").is_file())
+            with zipfile.ZipFile(output) as archive:
+                names = set(archive.namelist())
+                self.assertNotIn("android-artifacts/VICE-Android-debug.apk", names)
+                self.assertIn("release-evidence/uv.lock", names)
+                manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
+                self.assertEqual(
+                    manifest["package_type"],
+                    "phase1-test-source-and-security-evidence",
+                )
+                self.assertEqual(manifest["file_count"], len(names))
 
     def test_refuses_output_inside_source_tree(self):
         with self.assertRaisesRegex(ValueError, "outside the source tree"):

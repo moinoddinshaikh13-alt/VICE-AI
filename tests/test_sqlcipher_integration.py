@@ -4,6 +4,7 @@ import json
 import sqlite3
 import zipfile
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 
@@ -28,7 +29,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         self.backup.write_bytes(b"VICEENC1" + b"test-only-encrypted-backup-marker")
         self.key = bytes(range(32))
         self.wrong_key = bytes(reversed(range(32)))
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection:
             connection.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL)")
             connection.executemany(
                 "INSERT INTO notes(body) VALUES (?)",
@@ -66,7 +67,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
     def test_plain_sqlite_cannot_read_encrypted_database(self):
         backend.migrate_plaintext_database(self.database, self.key, self.backup)
         with self.assertRaises(sqlite3.DatabaseError):
-            with sqlite3.connect(self.database) as connection:
+            with closing(sqlite3.connect(self.database)) as connection:
                 connection.execute("SELECT * FROM notes").fetchall()
 
 
@@ -125,6 +126,87 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         with self.assertRaises(Exception):
             backend.connect_encrypted(self.database, self.key)
 
+
+
+    def test_encrypted_backup_and_restore_with_real_sqlcipher_driver(self):
+        import io
+        import json
+        import sqlite3
+        import zipfile
+        from unittest.mock import patch
+        from vice import database as vice_database
+        from vice.encrypted_backup import (
+            _unpack, create_encrypted_backup, restore_encrypted_backup
+        )
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            live_db = root / "vice.db"
+            config = root / "config.json"
+            config.write_text(json.dumps({
+                "ollama_base_url": "http://127.0.0.1:11434",
+                "model": "test-model",
+                "system_prompt": "test",
+                "search_roots": [],
+            }), encoding="utf-8")
+            migration_guard = root / "migration-guard.vicebackup"
+            migration_guard.write_bytes(b"VICEENC1test-only-guard")
+
+            with patch("vice.database.database_path", return_value=live_db), \
+                 patch("vice.database.database_encryption_enabled", return_value=False):
+                vice_database.initialize()
+                vice_database.add_message("user", "before encrypted backup")
+                vice_database.save_paired_device("test-device", "Test phone", "not-a-real-token-hash")
+                with vice_database._db() as connection:
+                    connection.execute(
+                        "INSERT INTO request_nonces(device_id,nonce,seen_at) VALUES(?,?,?)",
+                        ("test-device", "nonce-to-remove", 1),
+                    )
+
+            backend.migrate_plaintext_database(live_db, self.key, migration_guard)
+            passphrase = "separate SQLCipher backup passphrase"
+
+            with patch("vice.database.database_path", return_value=live_db), \
+                 patch("vice.database.database_encryption_enabled", return_value=True), \
+                 patch("vice.encrypted_backup.database_path", return_value=live_db), \
+                 patch("vice.encrypted_backup.database_encryption_enabled", return_value=True), \
+                 patch("vice.encrypted_backup.CONFIG_PATH", config), \
+                 patch("vice.encrypted_backup.ROOT", root), \
+                 patch("vice.key_store.load_existing_master_key", return_value=self.key):
+                backup_path = create_encrypted_backup(root / "real-driver.vicebackup", passphrase)
+                decrypted = _unpack(backup_path, passphrase)
+                with zipfile.ZipFile(io.BytesIO(decrypted), "r") as archive:
+                    with closing(sqlite3.connect(":memory:")) as snapshot:
+                        snapshot.deserialize(archive.read("vice.db"))
+                        names = {
+                            row[0] for row in snapshot.execute(
+                                "SELECT name FROM sqlite_master WHERE type='table'"
+                            )
+                        }
+                        self.assertIn("messages", names)
+                        self.assertIn("paired_devices", names)
+                        self.assertIn("request_nonces", names)
+                        self.assertEqual(
+                            snapshot.execute("SELECT COUNT(*) FROM paired_devices").fetchone()[0],
+                            0,
+                        )
+                        self.assertEqual(
+                            snapshot.execute("SELECT COUNT(*) FROM request_nonces").fetchone()[0],
+                            0,
+                        )
+                        self.assertEqual(
+                            snapshot.execute("SELECT content FROM messages").fetchall(),
+                            [("before encrypted backup",)],
+                        )
+
+                vice_database.add_message("user", "later data that must be rolled back")
+                restored = restore_encrypted_backup(backup_path, passphrase)
+                self.assertTrue(Path(restored["pre_restore_backup"]).is_file())
+                self.assertEqual(
+                    vice_database.recent_messages(10),
+                    [{"role": "user", "content": "before encrypted backup"}],
+                )
+                self.assertEqual(vice_database.list_paired_devices(), [])
 
 
     def test_interrupted_rotation_after_database_swap_recovers_new_key(self):

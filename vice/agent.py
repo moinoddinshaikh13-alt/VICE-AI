@@ -41,18 +41,36 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         verified = verify_process_launch(process)
         if verified is True:
             message = f"Application launch verified at process level: {proposal.target}"
+            event = "executed"
         elif verified is False:
-            raise RuntimeError(f"Application process exited immediately: {proposal.target}")
+            message = (
+                f"The launcher process exited before VICE could verify it: {proposal.target}. "
+                "It may have handed the request to an existing application process; "
+                "VICE cannot confirm whether the application window appeared."
+            )
+            event = "unverified"
         else:
-            message = f"Launch request accepted for {proposal.target}; process-level verification is unavailable for this shortcut."
-        database.log_event(proposal.action_id, "executed", message)
+            message = (
+                f"Windows accepted the launch request for {proposal.target}; "
+                "VICE cannot independently confirm that its window appeared."
+            )
+            event = "unverified"
+        database.log_event(proposal.action_id, event, message)
         return message
 
     if proposal.operation == "read_file":
+        if len(proposal.parameters) not in {1, 2}:
+            raise PermissionError("Read proposal is invalid.")
+        include_anchors = (
+            len(proposal.parameters) == 2
+            and proposal.parameters[1] == "__include_citation_anchors__"
+        )
+        if len(proposal.parameters) == 2 and not include_anchors:
+            raise PermissionError("Read proposal contains an unknown extraction option.")
         path = Path(proposal.parameters[0])
         if str(path) != proposal.target:
             raise PermissionError("Read proposal is invalid.")
-        text = extract_document_text(str(path))
+        text = extract_document_text(str(path), include_anchors=include_anchors)
         database.log_event(proposal.action_id, "executed", f"read {path.name}")
         return text
 
@@ -150,10 +168,15 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "desktop_type_text":
         from .windows_control import type_text
-        value, expected_title = proposal.parameters
+        if len(proposal.parameters) != 4:
+            raise PermissionError("Desktop typing proposal lacks a bound window identity.")
+        value, expected_title, expected_hwnd, expected_pid = proposal.parameters
         if len(value) > 500 or proposal.target != expected_title:
             raise PermissionError("Desktop typing proposal is invalid.")
-        result = type_text(value, expected_title, cancel_event=cancel_event)
+        result = type_text(
+            value, expected_title, cancel_event=cancel_event,
+            expected_hwnd=expected_hwnd, expected_pid=expected_pid
+        )
         database.log_event(proposal.action_id, "executed", f"typed {len(value)} characters into focused window")
         return result
 
@@ -162,11 +185,18 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if "__WINDOW__" not in proposal.parameters:
             raise PermissionError("Desktop shortcut proposal is invalid.")
         marker = proposal.parameters.index("__WINDOW__")
+        if len(proposal.parameters) != marker + 5 or proposal.parameters[marker + 2] != "__IDENTITY__":
+            raise PermissionError("Desktop shortcut proposal lacks a bound window identity.")
         keys = proposal.parameters[:marker]
         expected_title = proposal.parameters[marker + 1]
+        expected_hwnd = proposal.parameters[marker + 3]
+        expected_pid = proposal.parameters[marker + 4]
         if proposal.target != expected_title:
             raise PermissionError("Desktop shortcut target window is invalid.")
-        result = press_hotkey(keys, expected_title, cancel_event=cancel_event)
+        result = press_hotkey(
+            keys, expected_title, cancel_event=cancel_event,
+            expected_hwnd=expected_hwnd, expected_pid=expected_pid
+        )
         database.log_event(proposal.action_id, "executed", result)
         return result
 

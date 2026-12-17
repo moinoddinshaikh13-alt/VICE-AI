@@ -3,7 +3,9 @@ import json
 import os
 import shutil
 import sqlite3
+import uuid
 import zipfile
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from .config import CONFIG_PATH, database_path, ROOT, database_encryption_enabled
@@ -25,29 +27,49 @@ def create_backup(destination=None):
     db_path = database_path()
     if not db_path.exists():
         raise FileNotFoundError("VICE database does not exist yet. Start VICE before creating a backup.")
-    snapshot = target.with_suffix(".snapshot.tmp")
+    token = uuid.uuid4().hex
+    snapshot = target.with_name(f".{target.name}.{token}.snapshot.tmp")
+    staged_archive = target.with_name(f".{target.name}.{token}.archive.tmp")
+    verified_db = target.with_name(f".{target.name}.{token}.verify.tmp")
     try:
-        with sqlite3.connect(db_path) as source, sqlite3.connect(snapshot) as copy:
-            source.backup(copy)
-            copy.execute("DELETE FROM paired_devices")
-            copy.commit()
+        # Serialize the SQLite snapshot against VICE's normal database transactions.
+        with database.database_exclusive():
+            with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(snapshot)) as copy:
+                source.backup(copy)
+                copy.execute("DELETE FROM paired_devices")
+                copy.commit()
+        _validate_backup_database(snapshot)
         metadata = {
             "format": "vice-backup-v1",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "database": "vice.db",
             "config": "config.json",
-            "security_note": "Paired-device records excluded. This archive may still contain personal chat, memories, reminders and task history; keep it private."
+            "security_note": "Paired-device records excluded. This archive may still contain personal chat, memories, reminders, local device history and task history; keep it private."
         }
-        with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(staged_archive, "x", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(snapshot, "vice.db")
             archive.write(CONFIG_PATH, "config.json")
             archive.writestr("backup.json", json.dumps(metadata, indent=2))
+        # Re-open and verify the exact bytes that will be published, not just the
+        # in-memory source snapshot. A partial/corrupt archive is never exposed.
+        with zipfile.ZipFile(staged_archive, "r") as archive:
+            if archive.testzip() is not None:
+                raise ValueError("Staged backup archive failed its CRC integrity check.")
+            if set(archive.namelist()) != {"vice.db", "config.json", "backup.json"}:
+                raise ValueError("Staged backup archive contains unexpected files.")
+            with archive.open("vice.db", "r") as source, verified_db.open("xb") as destination:
+                shutil.copyfileobj(source, destination)
+        _validate_backup_database(verified_db)
+        # Hard-link publication is atomic and refuses to overwrite a destination
+        # created by another process after the initial existence check.
+        os.link(staged_archive, target)
         return target
     finally:
-        try:
-            snapshot.unlink(missing_ok=True)
-        except OSError:
-            pass
+        for temporary in (snapshot, staged_archive, verified_db):
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def list_backups():
@@ -82,7 +104,7 @@ def _validate_backup_database(path):
         "reminders", "task_runs", "task_steps",
     }
     uri = Path(path).resolve().as_uri() + "?mode=ro"
-    with sqlite3.connect(uri, uri=True) as db:
+    with closing(sqlite3.connect(uri, uri=True)) as db:
         result = db.execute("PRAGMA quick_check").fetchone()
         if not result or result[0] != "ok":
             raise ValueError("Backup database failed SQLite integrity validation.")
@@ -96,7 +118,13 @@ def _validate_backup_database(path):
         raise ValueError("Backup database is missing required VICE tables: " + ", ".join(missing))
     if unexpected:
         raise ValueError("Backup database contains unsupported schema objects.")
-    allowed_tables = required | {"recurring_reminders", "request_nonces"}
+    # Conversation history became a first-class table in the voice-first Chats update.
+    # Keep it optional so older backups remain restorable and are migrated by initialize().
+    allowed_tables = required | {
+        "conversations", "conversation_summaries", "recurring_reminders",
+        "request_nonces", "battery_samples", "workflow_definitions",
+        "gfg_class_schedules"
+    }
     if not tables.issubset(allowed_tables):
         raise ValueError("Backup database contains unknown tables; restore was refused.")
 
@@ -156,7 +184,7 @@ def restore_backup(path_text):
 
         _validate_backup_database(stage)
         # Pairing credentials are never imported, even from a hand-crafted archive.
-        with sqlite3.connect(stage) as staged_db:
+        with closing(sqlite3.connect(stage)) as staged_db:
             staged_db.execute("DELETE FROM paired_devices")
             staged_db.commit()
         _validate_backup_database(stage)

@@ -1,8 +1,14 @@
 .venv/
+.venv-incompatible-*/
 __pycache__/
 *.py[cod]
 data/
 *.db
+config.json
+backups/
+logs/
+*.log
+models/
 .idea/
 .gradle/
 local.properties

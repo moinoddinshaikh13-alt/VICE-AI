@@ -1,18 +1,19 @@
 [project]
 name = "vice-ai"
-version = "0.78.0.dev0"
+version = "0.85.0.dev0"
 description = "Local-first Windows and Android personal assistant"
-requires-python = ">=3.10,<3.15"
+requires-python = ">=3.11,<3.15"
 dependencies = [
   "requests==2.34.2",
   "pypdf==7.2.0",
   "python-docx==1.2.0",
   "cryptography==50.0.2",
+  "psutil==7.2.2",
+  "tzdata==2026.6",
 ]
 
 [project.optional-dependencies]
 system = [
-  "psutil==7.2.2",
   "pycaw==20260927",
   "screen-brightness-control==0.27.2",
   "Pillow==13.0.0",
@@ -23,7 +24,7 @@ notifications = ["winotify==1.1.0"]
 documents = ["openpyxl==3.1.5"]
 browser = ["playwright>=1.50,<2"]
 desktop = ["pyautogui==0.9.54", "pygetwindow==0.0.9", "send2trash==1.8.3"]
-voice = ["pyttsx3==2.98", "vosk==0.3.45", "sounddevice==0.5.1"]
+voice = ["pyttsx3==2.98", "vosk==0.3.45", "sounddevice==0.5.1", "pycaw==20260927", "sherpa-onnx==2.0.4"]
 tests = ["Pillow==13.0.0", "openpyxl==3.1.5", "psutil==7.2.2"]
 dev-security = ["pip-audit==2.10.1"]
 

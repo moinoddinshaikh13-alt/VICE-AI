@@ -1,15 +1,385 @@
+"""Safe local application discovery and launch helpers for Windows."""
+import json
+import ntpath
 import os
+import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
-def discover_applications():
-    """
-    Discover launchable applications from PATH and Windows Start Menu shortcuts.
-    Returns {display_name: [executable_or_shortcut_path]}.
-    Does not execute discovered items.
-    """
+_APP_CACHE = None
+_APP_CACHE_AT = 0.0
+_APP_CACHE_LOCK = threading.Lock()
+_APP_CACHE_SECONDS = 30.0
+
+_UNSAFE_REGISTERED_APP_BASENAMES = {
+    "cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe",
+    "mshta.exe", "rundll32.exe", "regsvr32.exe", "msiexec.exe",
+    "installutil.exe", "reg.exe", "schtasks.exe", "taskkill.exe",
+    "sc.exe", "net.exe", "net1.exe", "certutil.exe", "bitsadmin.exe",
+}
+_UNSAFE_REGISTERED_APP_PATTERN = re.compile(
+    r"(?:unins\d*|uninstall(?:er)?|uninst|setup|install(?:er)?|repair|"
+    r"update(?:r)?|maintenance(?:tool)?)\.exe",
+    re.I,
+)
+
+_UNSAFE_APP_LABEL_PATTERN = re.compile(
+    r"\b(?:uninstall(?:er)?|unins\d*|uninst|remove|repair|setup|"
+    r"install(?:er)?|update(?:r)?|maintenance(?:tool)?)\b",
+    re.I,
+)
+
+
+def _is_safe_app_label(value):
+    """Exclude maintenance shortcuts and labels from the user-launchable inventory."""
+    label = str(value or "").strip()
+    return bool(label and len(label) <= 100 and not _UNSAFE_APP_LABEL_PATTERN.search(label))
+
+
+def _parse_start_apps(output):
+    """Parse Get-StartApps JSON and retain only launchable packaged-app IDs."""
+    try:
+        payload = json.loads(str(output or "").strip() or "[]")
+    except (TypeError, ValueError):
+        return {}
+    if isinstance(payload, dict):
+        payload = [payload]
+    if not isinstance(payload, list):
+        return {}
+    found = {}
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("Name") or "").strip()
+        app_id = str(item.get("AppID") or "").strip()
+        if (not _is_safe_app_label(name) or not app_id or len(app_id) > 260
+                or not re.fullmatch(r"[A-Za-z0-9._!+-]+", app_id)
+                or "!" not in app_id):
+            continue
+        found.setdefault(name.casefold(), ["explorer.exe", "shell:AppsFolder\\" + app_id])
+    return found
+
+
+def _discover_packaged_apps():
+    """Use Windows' registered Start-app catalogue for Store/packaged applications."""
+    if sys.platform != "win32":
+        return {}
+    executable = shutil.which("powershell.exe") or "powershell.exe"
+    script = "Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress"
+    options = {
+        "capture_output": True, "text": True, "timeout": 8,
+        "check": False, "encoding": "utf-8", "errors": "replace",
+    }
+    if hasattr(subprocess, "CREATE_NO_WINDOW"):
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    try:
+        result = subprocess.run(
+            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+            **options,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if result.returncode != 0:
+        return {}
+    return _parse_start_apps(result.stdout)
+
+
+def _parse_display_icon(value):
+    """Return an existing executable path from a Windows uninstall DisplayIcon value."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.startswith('"') and '"' in raw[1:]:
+        candidate = raw[1:raw.find('"', 1)]
+    else:
+        match = re.match(r"^(.*?\.exe)(?:,\s*-?\d+)?$", raw, re.I)
+        if not match:
+            return None
+        candidate = match.group(1).strip().strip('"')
+    candidate = os.path.expandvars(candidate)
+    if ntpath.splitext(candidate)[1].casefold() != ".exe":
+        return None
+    path = Path(candidate).expanduser()
+    try:
+        return str(path.resolve(strict=True)) if path.is_file() else None
+    except (OSError, RuntimeError):
+        return None
+
+
+def _command_executable(value):
+    """Extract only the executable token from a registered Windows command."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.startswith('"'):
+        closing = raw.find('"', 1)
+        if closing < 0:
+            return None
+        candidate = raw[1:closing]
+    else:
+        match = re.match(r"^(.+?\.exe)(?:\s|$)", raw, re.I)
+        if not match:
+            return None
+        candidate = match.group(1).strip()
+    return os.path.expandvars(candidate)
+
+
+def _is_safe_registered_app(display_name, executable, uninstall_commands=()):
+    """Reject registry entries whose icon points at an uninstaller/registered uninstall command."""
+    name = str(display_name or "").strip()
+    target = str(executable or "").strip()
+    if not _is_safe_app_label(name) or not target:
+        return False
+    basename = ntpath.basename(target).casefold()
+    if (
+        ntpath.splitext(basename)[1] != ".exe"
+        or basename in _UNSAFE_REGISTERED_APP_BASENAMES
+        or _UNSAFE_REGISTERED_APP_PATTERN.fullmatch(basename)
+    ):
+        return False
+    target_key = ntpath.normcase(ntpath.normpath(target))
+    for command in uninstall_commands or ():
+        command_exe = _command_executable(command)
+        if command_exe and ntpath.normcase(ntpath.normpath(command_exe)) == target_key:
+            return False
+    return True
+
+
+def _discover_registry_apps():
+    """Discover desktop programs whose registered executable is exposed in DisplayIcon."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg
+    except ImportError:
+        return {}
+    found = {}
+    uninstall_path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                root = winreg.OpenKey(hive, uninstall_path, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            try:
+                count = winreg.QueryInfoKey(root)[0]
+                for index in range(count):
+                    try:
+                        sub_name = winreg.EnumKey(root, index)
+                        with winreg.OpenKey(root, sub_name) as item:
+                            display_name = str(winreg.QueryValueEx(item, "DisplayName")[0]).strip()
+                            display_icon = winreg.QueryValueEx(item, "DisplayIcon")[0]
+                            uninstall_commands = []
+                            for value_name in ("UninstallString", "QuietUninstallString"):
+                                try:
+                                    uninstall_commands.append(winreg.QueryValueEx(item, value_name)[0])
+                                except OSError:
+                                    continue
+                        executable = _parse_display_icon(display_icon)
+                        if executable and _is_safe_registered_app(
+                            display_name, executable, uninstall_commands
+                        ):
+                            found.setdefault(display_name.casefold(), [executable])
+                    except (OSError, ValueError, TypeError):
+                        continue
+            finally:
+                winreg.CloseKey(root)
+    return found
+
+
+def _parse_app_path_entry(executable_name, registered_command):
+    """Resolve one Windows App Paths registration to an existing executable."""
+    key_name = ntpath.basename(str(executable_name or "").strip())
+    if not re.fullmatch(r"[A-Za-z0-9_. -]{1,100}\.exe", key_name, re.I):
+        return None
+    candidate = _command_executable(registered_command)
+    if not candidate:
+        return None
+    path = Path(candidate).expanduser()
+    try:
+        resolved = str(path.resolve(strict=True)) if path.is_file() else None
+    except (OSError, RuntimeError):
+        return None
+    if not resolved or not _is_safe_registered_app(key_name, resolved):
+        return None
+    return key_name[:-4].strip().casefold(), resolved
+
+
+def _discover_app_paths():
+    """Discover launchable desktop apps registered under Windows App Paths."""
+    if sys.platform != "win32":
+        return {}
+    try:
+        import winreg
+    except ImportError:
+        return {}
+    found = {}
+    app_paths_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"
+    views = (
+        getattr(winreg, "KEY_WOW64_64KEY", 0),
+        getattr(winreg, "KEY_WOW64_32KEY", 0),
+    )
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        for view in views:
+            try:
+                root = winreg.OpenKey(hive, app_paths_key, 0, winreg.KEY_READ | view)
+            except OSError:
+                continue
+            try:
+                count = winreg.QueryInfoKey(root)[0]
+                for index in range(count):
+                    try:
+                        sub_name = winreg.EnumKey(root, index)
+                        with winreg.OpenKey(root, sub_name) as item:
+                            registered_command = winreg.QueryValue(item, None)
+                        parsed = _parse_app_path_entry(sub_name, registered_command)
+                        if parsed:
+                            label, executable = parsed
+                            found.setdefault(label, [executable])
+                    except (OSError, ValueError, TypeError):
+                        continue
+            finally:
+                winreg.CloseKey(root)
+    return found
+
+
+def _steam_install_roots():
+    """Find the current-user Steam install root without scanning arbitrary disks."""
+    roots = []
+    if sys.platform != "win32":
+        return roots
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
+            roots.append(winreg.QueryValueEx(key, "SteamPath")[0])
+    except (ImportError, OSError):
+        pass
+    for env_name in ("PROGRAMFILES(X86)", "PROGRAMFILES", "LOCALAPPDATA"):
+        base = os.environ.get(env_name)
+        if base:
+            candidate = Path(base) / ("Steam" if env_name != "LOCALAPPDATA" else "Programs/Steam")
+            roots.append(str(candidate))
+    unique = []
+    seen = set()
+    for value in roots:
+        candidate = str(value or "").strip()
+        key = ntpath.normcase(ntpath.normpath(candidate))
+        if candidate and key not in seen:
+            seen.add(key)
+            unique.append(candidate)
+    return unique
+
+
+def _parse_steam_library_paths(vdf_text):
+    """Parse bounded library path entries from Steam's libraryfolders.vdf."""
+    text = str(vdf_text or "")[:1024 * 1024]
+    values = re.findall(r'"path"\s*"([^"]{1,500})"', text, re.I)
+    if not values:
+        values = re.findall(r'"(\d+)"\s*"([^"]{1,500})"', text)
+        values = [value for _, value in values]
+    paths = []
+    seen = set()
+    for value in values:
+        candidate = value.replace("\\\\", "\\").strip()
+        key = ntpath.normcase(ntpath.normpath(candidate))
+        if candidate and key not in seen:
+            seen.add(key)
+            paths.append(candidate)
+    return paths
+
+
+def _parse_steam_app_manifest(manifest_name, manifest_text):
+    """Return a validated numeric Steam app ID, display name and install directory."""
+    filename = ntpath.basename(str(manifest_name or ""))
+    app_match = re.fullmatch(r"appmanifest_(\d+)\.acf", filename, re.I)
+    if not app_match:
+        return None
+    text = str(manifest_text or "")[:65536]
+    name_match = re.search(r'"name"\s*"([^"\r\n]{1,100})"', text, re.I)
+    directory_match = re.search(r'"installdir"\s*"([^"\r\n]{1,260})"', text, re.I)
+    if not name_match or not directory_match:
+        return None
+    name = name_match.group(1).strip()
+    install_dir = directory_match.group(1).strip()
+    if not name or not install_dir or install_dir in {".", ".."}:
+        return None
+    if any(part in install_dir for part in ("/", "\\")) or install_dir in {".", ".."}:
+        return None
+    return app_match.group(1), name, install_dir
+
+
+def _discover_steam_apps():
+    """Discover installed Steam games and use only the numeric Steam launch protocol."""
+    if sys.platform != "win32":
+        return {}
+    found = {}
+    for root_text in _steam_install_roots():
+        root_value = str(root_text or "").strip()
+        if root_value.startswith(("\\\\", "//")):
+            continue
+        root = Path(root_value).expanduser()
+        try:
+            if root.is_symlink() or not root.is_dir() or not (root / "steam.exe").is_file():
+                continue
+        except OSError:
+            continue
+        libraries = [root]
+        library_file = root / "steamapps" / "libraryfolders.vdf"
+        try:
+            if library_file.is_file() and library_file.stat().st_size <= 1024 * 1024:
+                libraries.extend(
+                    Path(value).expanduser()
+                    for value in _parse_steam_library_paths(
+                        library_file.read_text(encoding="utf-8", errors="replace")
+                    )
+                    if not str(value).startswith(("\\\\", "//"))
+                )
+        except (OSError, UnicodeError):
+            pass
+        for library in libraries:
+            steamapps = library / "steamapps"
+            common = steamapps / "common"
+            try:
+                if steamapps.is_symlink() or not common.is_dir() or common.is_symlink():
+                    continue
+                manifests = list(steamapps.glob("appmanifest_*.acf"))[:2000]
+            except OSError:
+                continue
+            for manifest in manifests:
+                try:
+                    if manifest.is_symlink() or manifest.stat().st_size > 65536:
+                        continue
+                    parsed = _parse_steam_app_manifest(
+                        manifest.name, manifest.read_text(encoding="utf-8", errors="replace")
+                    )
+                    if not parsed:
+                        continue
+                    app_id, name, install_dir = parsed
+                    install_path = common / install_dir
+                    resolved_common = common.resolve(strict=True)
+                    resolved_install = install_path.resolve(strict=True)
+                    if (
+                        not resolved_install.is_dir()
+                        or install_path.is_symlink()
+                        or resolved_common not in resolved_install.parents
+                    ):
+                        continue
+                    if _is_safe_app_label(name):
+                        found.setdefault(name.casefold(), [f"steam://rungameid/{app_id}"])
+                except (OSError, RuntimeError, ValueError):
+                    continue
+    return found
+
+
+def _discover_applications_uncached():
     found = {}
     if sys.platform != "win32":
         for name in ("notepad", "calc", "explorer", "taskmgr"):
@@ -25,16 +395,35 @@ def discover_applications():
     for base in start_roots:
         if not base.exists():
             continue
-        for item in base.rglob("*.lnk"):
-            try:
-                # .lnk is passed to Windows ShellExecute via os.startfile, not treated as shell input.
-                label = item.stem.strip()
-                if label and len(label) < 100:
-                    found.setdefault(label.lower(), [str(item)])
-            except OSError:
-                continue
+        try:
+            shortcuts = base.rglob("*.lnk")
+            for item in shortcuts:
+                try:
+                    label = item.stem.strip()
+                    if _is_safe_app_label(label):
+                        found.setdefault(label.casefold(), [str(item)])
+                except OSError:
+                    continue
+        except OSError:
+            continue
 
-    # A conservative set of common built-in Windows applications.
+    # Registered Store/packaged apps (for example WhatsApp) are not guaranteed
+    # to have ordinary .lnk shortcuts, so merge Windows' Start-app catalogue.
+    found.update({key: value for key, value in _discover_packaged_apps().items()
+                  if key not in found})
+    # Registry metadata covers conventional desktop installers that do not
+    # create a Start Menu shortcut (for example some game launcher installs).
+    found.update({key: value for key, value in _discover_registry_apps().items()
+                  if key not in found})
+    # Windows App Paths registrations cover apps whose installers omit
+    # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
+    found.update({key: value for key, value in _discover_app_paths().items()
+                  if key not in found})
+    # Steam game installs are listed only when their manifest and install folder
+    # are present; launch uses the numeric Steam URI, never a guessed executable.
+    found.update({key: value for key, value in _discover_steam_apps().items()
+                  if key not in found})
+
     known = {
         "notepad": ["notepad.exe"],
         "calculator": ["calc.exe"],
@@ -44,34 +433,101 @@ def discover_applications():
         "snipping tool": ["snippingtool.exe"],
         "character map": ["charmap.exe"],
         "windows terminal": ["wt.exe"],
+        "settings": ["ms-settings:"],
+        "windows settings": ["ms-settings:"],
+        "recycle bin": ["shell:RecycleBinFolder"],
+        "control panel": ["control.exe"],
+        "device manager": ["mmc.exe", "devmgmt.msc"],
+        "this pc": ["shell:MyComputerFolder"],
+        "network": ["shell:NetworkPlacesFolder"],
     }
     for name, command in known.items():
+        if name in {"settings", "windows settings", "recycle bin", "this pc", "network"}:
+            found[name] = command
+            continue
         exe = shutil.which(command[0])
         if exe:
-            found[name] = [exe]
+            found[name] = [exe, *command[1:]]
         elif name in {"notepad", "calculator", "file explorer", "task manager"}:
             found[name] = command
+
+    for label, folder in (
+        ("downloads", Path.home() / "Downloads"),
+        ("documents", Path.home() / "Documents"),
+        ("pictures", Path.home() / "Pictures"),
+        ("desktop", Path.home() / "Desktop"),
+    ):
+        if folder.is_dir():
+            found[label] = ["explorer.exe", str(folder)]
+
     return dict(sorted(found.items()))
+
+
+def discover_applications(refresh=False):
+    """Return a cached local launch inventory; refresh explicitly from the Apps view."""
+    global _APP_CACHE, _APP_CACHE_AT
+    now = time.monotonic()
+    with _APP_CACHE_LOCK:
+        if (not refresh and _APP_CACHE is not None
+                and now - _APP_CACHE_AT < _APP_CACHE_SECONDS):
+            return {name: list(command) for name, command in _APP_CACHE.items()}
+        found = _discover_applications_uncached()
+        _APP_CACHE = {name: list(command) for name, command in found.items()}
+        _APP_CACHE_AT = time.monotonic()
+        return {name: list(command) for name, command in _APP_CACHE.items()}
+
 
 def launch_application(command):
     if not command:
         raise ValueError("Empty launch command.")
-    if sys.platform == "win32" and len(command) == 1 and str(command[0]).lower().endswith(".lnk"):
-        os.startfile(str(command[0]))
-        return None
-    return subprocess.Popen([str(x) for x in command], shell=False)
+    values = [str(x) for x in command]
+    if sys.platform == "win32":
+        first = values[0].lower()
+        if len(values) == 1 and (
+            first.endswith(".lnk") or first.startswith("ms-settings:") or first.startswith("shell:")
+            or re.fullmatch(r"steam://rungameid/\d+", first)
+        ):
+            os.startfile(values[0])
+            return None
+        if ntpath.basename(first) in {"explorer.exe", "explorer"}:
+            # Explorer reuses its existing process; its short-lived launcher PID
+            # is not evidence that the requested folder/app failed to open.
+            os.startfile(values[1] if len(values) > 1 else values[0])
+            return None
+    return subprocess.Popen(values, shell=False)
+
+
+def launch_result_is_process_verified(result):
+    """Only a surviving spawned process counts as process-level launch evidence."""
+    return str(result or "").startswith("Application launch verified at process level:")
+
+
+def launch_result_is_shell_handoff(result):
+    """Identify a successful Windows ShellExecute handoff without claiming a visible window."""
+    value = str(result or "").casefold()
+    return value.startswith("windows accepted the launch request for ") and "cannot independently confirm" in value
+
 
 def verify_process_launch(process, wait_seconds=0.8):
     """
-    Verifies a spawned process did not immediately exit.
-    For shell shortcuts, returns None (launch request accepted but not process-verified).
+    Check that a spawned process survives a short startup window.
+
+    Returns True when it remains running for the full window, False when it
+    exits during that window, and None when process-level verification is
+    unavailable (for example, a Windows ShellExecute/Explorer launch).
     """
     if process is None:
         return None
     try:
-        code = process.poll()
-        if code is None:
-            return True
-        return False
+        timeout = max(0.0, float(wait_seconds))
+        deadline = time.monotonic() + timeout
+        while True:
+            code = process.poll()
+            if code is not None:
+                return False
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return True
+            time.sleep(min(0.05, remaining))
     except Exception:
         return None
