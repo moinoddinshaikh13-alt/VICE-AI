@@ -123,7 +123,7 @@ def _validate_backup_database(path):
     allowed_tables = required | {
         "conversations", "conversation_summaries", "recurring_reminders",
         "request_nonces", "battery_samples", "workflow_definitions",
-        "conversation_action_state"
+        "conversation_action_state", "notifications"
     }
     if not tables.issubset(allowed_tables):
         raise ValueError("Backup database contains unknown tables; restore was refused.")
