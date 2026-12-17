@@ -21,6 +21,7 @@ FRAME_SAMPLES = 1280                 # 80 ms at 16 kHz
 FRAME_SECONDS = FRAME_SAMPLES / SAMPLE_RATE
 STABLE_STREAM_SECONDS = 30.0
 MAX_RETRY_DELAY_SECONDS = 8.0
+MAX_STREAM_RETRIES = 3
 WAKE_PHRASES = frozenset({"vice", "hey vice"})
 
 
@@ -116,7 +117,7 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
 def _retry_stream_allowed(retry_count, monitor_available=True):
     """Compatibility helper: recovery is allowed independently of notifications."""
     try:
-        return int(retry_count) > 0
+        return 0 < int(retry_count) <= MAX_STREAM_RETRIES
     except (TypeError, ValueError):
         return False
 
@@ -151,6 +152,7 @@ class WakeWordListener:
         self._device_changed = threading.Event()
         self._thread = None
         self._lock = threading.RLock()
+        self._starting = False
         self._status = {
             "state": "STOPPED",
             "detector": "Sherpa-ONNX CPU KWS",
@@ -227,8 +229,12 @@ class WakeWordListener:
         """Start detection once; repeated start calls never create a second stream."""
         if not callable(on_wake):
             raise TypeError("on_wake must be callable.")
-        if self.is_alive:
-            return False
+        with self._lock:
+            # Reserve the start transition before creating the worker. This
+            # prevents rapid/concurrent UI toggles from creating two streams.
+            if self._starting or (self._thread and self._thread.is_alive()):
+                return False
+            self._starting = True
 
         self._on_status = on_status
         self._stop.clear()
@@ -253,6 +259,8 @@ class WakeWordListener:
                 "Run setup_voice_model.bat."
             )
             self._set_status("ERROR", error=message)
+            with self._lock:
+                self._starting = False
             if on_error:
                 on_error(message)
             raise WakeWordUnavailable(message)
@@ -440,8 +448,24 @@ class WakeWordListener:
                         now = time.monotonic()
                         if stream_opened_at is not None and now - stream_opened_at >= STABLE_STREAM_SECONDS:
                             retry_count = 0
-                        retry_count += 1
-                        delay = min(0.5 * (2 ** min(retry_count - 1, 4)), MAX_RETRY_DELAY_SECONDS)
+                        if self._device_changed.is_set():
+                            # A real endpoint transition starts a fresh recovery
+                            # budget and should reopen promptly on the new device.
+                            self._device_changed.clear()
+                            retry_count = 0
+                            delay = 0.15
+                        else:
+                            retry_count += 1
+                            if not _retry_stream_allowed(retry_count):
+                                raise WakeWordUnavailable(
+                                    f"The microphone could not be reopened after "
+                                    f"{MAX_STREAM_RETRIES} recovery attempts. Check the "
+                                    "Windows input device, then restart Wake Word."
+                                ) from exc
+                            delay = min(
+                                0.5 * (2 ** min(retry_count - 1, 4)),
+                                MAX_RETRY_DELAY_SECONDS,
+                            )
                         self._set_status(
                             "RECOVERING",
                             error=f"{type(exc).__name__}: {exc}",
@@ -456,11 +480,8 @@ class WakeWordListener:
                                 on_reconnecting(str(exc))
                             except Exception:
                                 logger.exception("Wake-word reconnect callback failed.")
-                        # A device notification means resolve the new Windows
-                        # default immediately; ordinary failures use backoff.
-                        if self._device_changed.is_set():
-                            self._device_changed.clear()
-                            delay = 0.15
+                        # Device changes use a short settle delay; ordinary
+                        # failures use bounded exponential backoff.
                         self._stop.wait(delay)
 
             except Exception as exc:
@@ -489,6 +510,8 @@ class WakeWordListener:
                     with self._lock:
                         final_state = "ERROR" if self._status["state"] == "ERROR" else "STOPPED"
                 self._set_status(final_state, listening=False, worker_alive=False)
+                with self._lock:
+                    self._starting = False
                 logger.info("Wake-word service stopped: state=%s.", final_state)
 
         self._thread = threading.Thread(
@@ -496,7 +519,12 @@ class WakeWordListener:
             name="VICE-WakeWord",
             daemon=True,
         )
-        self._thread.start()
+        try:
+            self._thread.start()
+        except Exception:
+            with self._lock:
+                self._starting = False
+            raise
         return True
 
     def stop(self, *, wait=False, timeout=3):
