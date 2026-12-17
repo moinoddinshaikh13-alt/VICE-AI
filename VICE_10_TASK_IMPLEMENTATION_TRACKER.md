@@ -671,11 +671,11 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Root cause confirmed: `process_request()` returned planner/inventory prose as the visible assistant reply while also returning internal `APP_LAUNCH:`/`TASK_PLAN:` control notes. The UI persisted that prose before opening the approval flow; voice also exposed the control note in its metadata. Post-execution results were separately appended, often repeating executor detail.
 - [x] Added a presentation-only feedback layer in `vice/action_feedback.py`: broker control notes now produce concise, target-grounded progress copy; internal routing metadata is no longer displayed in voice; successful application launches and verified routine plans receive concise completion copy.
 - [x] Added shared, operation-aware progress/outcome formatting. Multi-step plans retain order; unsupported operations fall back without exposing internal names; failures and data-bearing file/search results remain intact.
-- [ ] Preserve useful progress for genuinely long-running tasks without exposing low-level logs.
+- [x] Preserve useful progress for genuinely long-running tasks without exposing low-level logs: the broker emits concise task-plan progress before approval; execution outcomes are summarized only after verified step results.
 - [x] Routine plan summaries are emitted only when every step has a corresponding successful result and no failure/cancellation marker is present. Partial/failure outcomes and useful read/search/summarize results are preserved verbatim.
 - [x] Copy is composed from the exact broker operation and target rather than a canned response dictionary.
 - [x] Added helper tests for direct app launch, single/multi-step progress, ordered steps, hidden internal metadata, verified completion, failure preservation and data-bearing result preservation; added UI route contract coverage for chat and voice. Remaining: exercise partial multi-step outcomes and user-requested detail end-to-end.
-- [ ] Run chat, planner, tool-routing and conversation regression suites.
+- [ ] Run chat, planner, tool-routing and conversation regression suites (latest Windows run still exposes 3 failures and 3 errors; fixes are in progress).
 
 ## Acceptance criteria
 
