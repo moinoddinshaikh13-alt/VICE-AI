@@ -154,6 +154,9 @@ class PermissionPolicyTests(unittest.TestCase):
         self.assertTrue(requires_confirmation_for_request(
             "close Voice", "window_action", "VICE AI — Voice Workspace", action="close"
         ))
+        self.assertTrue(requires_confirmation_for_request(
+            "minimize AI", "window_action", "VICE AI", action="minimize"
+        ))
 
     def test_window_action_permission_must_match_the_requested_verb(self):
         from vice.permission_policy import requires_confirmation_for_request
