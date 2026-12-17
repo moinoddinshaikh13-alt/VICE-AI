@@ -179,6 +179,11 @@ class BrowserTaskWorker(QThread):
         self._busy = threading.Event()
         self._emergency_stop_requested = threading.Event()
 
+    @property
+    def busy(self):
+        # Include queued operations so Gaming Mode cannot close VICE between jobs.
+        return self._busy.is_set() or not self._queue.empty()
+
     def submit(self, request_id, operation, **kwargs):
         if self._stopping.is_set():
             raise RuntimeError("Browser worker is stopping.")

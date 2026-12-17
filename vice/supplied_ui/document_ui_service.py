@@ -297,6 +297,12 @@ class DocumentTaskWorker(QThread):
         self._service = None
         self._stopping = False
         self._emergency_stop_requested = threading.Event()
+        self._busy = threading.Event()
+
+    @property
+    def busy(self):
+        # Include queued operations so Gaming Mode cannot close VICE between jobs.
+        return self._busy.is_set() or not self._queue.empty()
 
     def submit(self, request_id, operation, **kwargs):
         if self._stopping:
@@ -329,33 +335,37 @@ class DocumentTaskWorker(QThread):
                 if item is None:
                     break
                 request_id, operation, kwargs, queued_generation = item
+                self._busy.set()
                 try:
-                    if operation == "emergency_stop":
-                        result = self._service.emergency_stop()
+                    try:
+                        if operation == "emergency_stop":
+                            result = self._service.emergency_stop()
+                            self.completed.emit(request_id, result)
+                            continue
+                        if operation == "resume":
+                            result = self._service.resume()
+                            self._emergency_stop_requested.clear()
+                            self.completed.emit(request_id, result)
+                            continue
+                        if queued_generation != self._coordinator.generation:
+                            raise PermissionError("Document request was invalidated by VICE Emergency Stop.")
+                        self._coordinator.require_running()
+                        if self._emergency_stop_requested.is_set():
+                            raise PermissionError("Document action cancelled or blocked by VICE Emergency Stop.")
+                        method = getattr(self._service, operation, None)
+                        if method is None or operation.startswith("_"):
+                            raise ValueError("Unsupported document operation.")
+                        operation_snapshot = self._coordinator.snapshot()
+                        if operation in {"analyze", "export_pdf", "export_markdown"}:
+                            kwargs.setdefault("cancel_event", operation_snapshot.event)
+                        result = method(**kwargs)
+                        if self._coordinator.is_cancelled(operation_snapshot) or self._emergency_stop_requested.is_set():
+                            raise PermissionError("Document result suppressed by VICE Emergency Stop.")
                         self.completed.emit(request_id, result)
-                        continue
-                    if operation == "resume":
-                        result = self._service.resume()
-                        self._emergency_stop_requested.clear()
-                        self.completed.emit(request_id, result)
-                        continue
-                    if queued_generation != self._coordinator.generation:
-                        raise PermissionError("Document request was invalidated by VICE Emergency Stop.")
-                    self._coordinator.require_running()
-                    if self._emergency_stop_requested.is_set():
-                        raise PermissionError("Document action cancelled or blocked by VICE Emergency Stop.")
-                    method = getattr(self._service, operation, None)
-                    if method is None or operation.startswith("_"):
-                        raise ValueError("Unsupported document operation.")
-                    operation_snapshot = self._coordinator.snapshot()
-                    if operation in {"analyze", "export_pdf", "export_markdown"}:
-                        kwargs.setdefault("cancel_event", operation_snapshot.event)
-                    result = method(**kwargs)
-                    if self._coordinator.is_cancelled(operation_snapshot) or self._emergency_stop_requested.is_set():
-                        raise PermissionError("Document result suppressed by VICE Emergency Stop.")
-                    self.completed.emit(request_id, result)
-                except Exception as exc:
-                    self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
+                    except Exception as exc:
+                        self.failed.emit(request_id, f"{type(exc).__name__}: {exc}")
+                finally:
+                    self._busy.clear()
         finally:
             self._service = None
 

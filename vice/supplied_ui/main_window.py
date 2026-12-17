@@ -6,11 +6,12 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import QFileInfo, QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
+    QFileIconProvider,
     QCheckBox,
     QColorDialog,
     QComboBox,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QListView,
     QMainWindow,
     QMenu,
     QMessageBox,
@@ -32,6 +34,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QStyle,
     QSlider,
     QStackedWidget,
     QTabWidget,
@@ -773,6 +776,9 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = None
         self._active_task_cancel_event = None
         self._background_workers = {}
+        self._gaming_transition_pending = False
+        self._gaming_shutdown_requested = False
+        self._gaming_transition_checkpoint = None
         self._model_switch_pending = False
         self._model_discovery_pending = False
         self._model_discovery_result_handled = False
@@ -1628,21 +1634,50 @@ class ViceMainWindow(QMainWindow):
         gp_lay = QVBoxLayout(self.gaming_panel)
         gp_lay.setContentsMargins(0, 0, 0, 0)
         gp_lay.setSpacing(6)
+        self._game_icon_provider = QFileIconProvider()
+        self._game_icon_cache = {}
+        self.games_search = QLineEdit()
+        self.games_search.setPlaceholderText("Search your installed and added games…")
+        self.games_search.textChanged.connect(self._filter_games)
         self.games_list = QListWidget()
-        self.games_list.setMaximumHeight(130)
-        self.games_list.itemDoubleClicked.connect(
+        self.games_list.setViewMode(QListView.ViewMode.IconMode)
+        self.games_list.setResizeMode(QListView.ResizeMode.Adjust)
+        self.games_list.setMovement(QListView.Movement.Static)
+        self.games_list.setWrapping(True)
+        self.games_list.setWordWrap(True)
+        self.games_list.setIconSize(QSize(52, 52))
+        self.games_list.setGridSize(QSize(136, 112))
+        self.games_list.setSpacing(8)
+        self.games_list.setUniformItemSizes(True)
+        self.games_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.games_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.games_list.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.games_list.setMinimumHeight(190)
+        self.games_list.itemClicked.connect(
             lambda item: self._launch_game_by_id(item.data(Qt.ItemDataRole.UserRole))
         )
+        self.games_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.games_list.customContextMenuRequested.connect(self._show_game_context_menu)
+        self.games_list.itemSelectionChanged.connect(self._update_game_action_buttons)
+        self.games_empty_lbl = QLabel("No installed games found yet. Add a game to build your library.")
+        self.games_empty_lbl.setWordWrap(True)
+        self.games_empty_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
         gp_btns = QHBoxLayout()
-        add_game_btn = QPushButton("+ Add Game")
-        add_game_btn.clicked.connect(self._add_custom_game_dialog)
-        open_game_btn = QPushButton("Open Selected Game")
-        open_game_btn.setObjectName("PrimaryBtn")
-        open_game_btn.clicked.connect(self._launch_selected_game)
-        gp_btns.addWidget(add_game_btn)
+        self.add_game_btn = QPushButton("+ Add Game")
+        self.add_game_btn.clicked.connect(self._add_custom_game_dialog)
+        self.remove_game_btn = QPushButton("Remove Added Game")
+        self.remove_game_btn.setEnabled(False)
+        self.remove_game_btn.clicked.connect(self._remove_selected_game)
+        self.open_game_btn = QPushButton("Launch Selected Game")
+        self.open_game_btn.setObjectName("PrimaryBtn")
+        self.open_game_btn.clicked.connect(self._launch_selected_game)
+        gp_btns.addWidget(self.add_game_btn)
+        gp_btns.addWidget(self.remove_game_btn)
         gp_btns.addStretch()
-        gp_btns.addWidget(open_game_btn)
-        gp_lay.addWidget(self.games_list)
+        gp_btns.addWidget(self.open_game_btn)
+        gp_lay.addWidget(self.games_search)
+        gp_lay.addWidget(self.games_list, 1)
+        gp_lay.addWidget(self.games_empty_lbl)
         gp_lay.addLayout(gp_btns)
         md_lay.addWidget(self.gaming_panel)
 
@@ -2117,6 +2152,9 @@ class ViceMainWindow(QMainWindow):
         export_row.addWidget(self.document_export_md_btn)
         export_row.addWidget(self.document_open_export_btn)
         export_row.addWidget(self.document_open_folder_btn)
+        self.document_clear_btn = QPushButton("Clear Workspace")
+        self.document_clear_btn.clicked.connect(self._clear_document_workspace)
+        export_row.addWidget(self.document_clear_btn)
         export_row.addStretch()
         analysis_lay.addLayout(export_row)
         lay.addWidget(analysis_card, 1)
@@ -2396,6 +2434,36 @@ class ViceMainWindow(QMainWindow):
             if not path.lower().endswith(".md"):
                 path += ".md"
             self._submit_document("export_markdown", path=path)
+
+    def _clear_document_workspace(self):
+        if getattr(self.document_worker, "busy", False):
+            QMessageBox.information(self, "Document workspace busy", "Wait for the current document operation to finish.")
+            return
+        has_content = bool(
+            self.document_source_preview.toPlainText().strip()
+            or self.document_output.toPlainText().strip()
+            or self.document_path_input.text().strip()
+        )
+        if has_content:
+            answer = QMessageBox.question(
+                self, "Clear Document Workspace",
+                "Clear the selected document and in-memory analysis? Export anything you need first. No source files or exports will be deleted.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.document_path_input.clear()
+        self.document_source_preview.clear()
+        self.document_output.clear()
+        self.document_status_lbl.setText("No document selected.")
+        self.document_extract_btn.setEnabled(False)
+        self.document_analyze_btn.setEnabled(False)
+        self.document_export_pdf_btn.setEnabled(False)
+        self.document_export_md_btn.setEnabled(False)
+        self.document_open_export_btn.setEnabled(False)
+        self.document_open_folder_btn.setEnabled(False)
+        self._last_document_export_path = ""
 
     def _open_document_export(self):
         path = getattr(self, "_last_document_export_path", "")
@@ -3256,6 +3324,30 @@ class ViceMainWindow(QMainWindow):
                 "Local Ollama connected" if connected else "Ollama offline · existing model selection retained"
             )
             self._model_discovery_result_handled = True
+        elif job_id == "gaming_launch":
+            if isinstance(result, dict) and result.get("ok"):
+                self.voice_status_lbl.setText("Game launch accepted · releasing VICE resources before exit.")
+                self._notify_event(
+                    "Gaming Mode ready",
+                    f"{result.get('game_name', 'Game')} launched. VICE is closing after releasing its resources.",
+                    "success",
+                    "application",
+                )
+                QTimer.singleShot(250, self._close_after_gaming_launch)
+            else:
+                self._rollback_gaming_transition_checkpoint()
+                self._gaming_transition_pending = False
+                self._set_gaming_controls_enabled(True)
+                message = str((result or {}).get("message") or "Game launch could not be completed.")
+                recovery = str((result or {}).get("recovery") or "")
+                self.voice_status_lbl.setText(message)
+                self._notify_event("Gaming Mode could not start", message + (f" {recovery}" if recovery else ""), "warning", "application")
+        elif job_id == "gaming_recovery":
+            self.statusBar().showMessage(
+                "VICE model restored after Gaming Mode could not close."
+                if result else "Gaming Mode rollback completed, but the model could not be reloaded automatically.",
+                12000,
+            )
         elif job_id == "apps":
             self.apps_list.clear()
             for app in result or []:
@@ -3291,6 +3383,16 @@ class ViceMainWindow(QMainWindow):
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
             self._model_discovery_result_handled = True
+        elif job_id == "gaming_launch":
+            self._rollback_gaming_transition_checkpoint()
+            self._gaming_transition_pending = False
+            self._set_gaming_controls_enabled(True)
+            self.voice_status_lbl.setText(f"Gaming Mode preparation failed safely: {error}")
+            self._notify_event("Gaming Mode preparation failed", str(error), "error", "application")
+            if self._start_background_job("gaming_recovery", self.ollama.warmup_active_model):
+                self.statusBar().showMessage("Attempting to restore the configured VICE model…", 10000)
+        elif job_id == "gaming_recovery":
+            self.statusBar().showMessage(f"VICE model recovery failed: {error}", 15000)
         elif job_id == "apps":
             self.apps_status_lbl.setText(f"Application scan failed safely: {error}")
         elif job_id == "diagnostics":
@@ -3666,7 +3768,7 @@ class ViceMainWindow(QMainWindow):
 
         if mode_id == "gaming":
             self.mode_deck_title.setText("Gaming Mode")
-            self.mode_deck_sub.setText(f"Power: {self.broker.power_profile} · Say 'open <game>'")
+            self.mode_deck_sub.setText("Select a game · VICE will safely prepare and close after launch")
             self._populate_games_list()
         elif mode_id == "work":
             self.mode_deck_title.setText("Work Mode · 50 / 50 Split Screen")
@@ -3692,16 +3794,77 @@ class ViceMainWindow(QMainWindow):
             self.study_qtimer.stop()
             self.study_running = False
 
+    def _game_icon(self, game):
+        from .game_library import game_icon_source
+        source = game_icon_source(game)
+        cache_key = source or "vice-game-fallback"
+        if cache_key in self._game_icon_cache:
+            return self._game_icon_cache[cache_key]
+        icon = QIcon()
+        if source:
+            if source.casefold().endswith((".exe", ".lnk")):
+                icon = self._game_icon_provider.icon(QFileInfo(source))
+            else:
+                icon = QIcon(source)
+        if icon.isNull():
+            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        self._game_icon_cache[cache_key] = icon
+        return icon
+
     def _populate_games_list(self):
+        query = self.games_search.text() if hasattr(self, "games_search") else ""
         self.games_list.clear()
         games = self.broker.discover_games()
-        if not games:
-            self.games_list.addItem("No Steam/Epic games detected yet · Click '+ Add Game' to add any .exe")
-            return
-        for g in games:
-            item = QListWidgetItem(f"{g['name']} ({g.get('source', 'PC')})")
-            item.setData(Qt.ItemDataRole.UserRole, g["id"])
+        self._games_inventory = list(games)
+        for game in games:
+            name = str(game.get("name") or game.get("id") or "Game")
+            source = str(game.get("source") or "Installed")
+            item = QListWidgetItem(self._game_icon(game), name)
+            item.setData(Qt.ItemDataRole.UserRole, game.get("id"))
+            item.setData(Qt.ItemDataRole.UserRole + 1, source)
+            item.setToolTip(f"{name}\nSource: {source}\nClick to prepare Gaming Mode and launch.")
+            item.setSizeHint(QSize(124, 104))
             self.games_list.addItem(item)
+        self.games_search.setText(query)
+        self._filter_games(query)
+        self._update_game_action_buttons()
+
+    def _filter_games(self, query):
+        needle = str(query or "").strip().casefold()
+        visible = 0
+        for index in range(self.games_list.count()):
+            item = self.games_list.item(index)
+            matched = not needle or needle in item.text().casefold()
+            item.setHidden(not matched)
+            visible += int(matched)
+        if visible:
+            self.games_empty_lbl.hide()
+        else:
+            self.games_empty_lbl.setText(
+                "No games match your search." if self.games_list.count()
+                else "No installed games found yet. Add a game to build your library."
+            )
+            self.games_empty_lbl.show()
+
+    def _update_game_action_buttons(self):
+        item = self.games_list.currentItem()
+        source = str(item.data(Qt.ItemDataRole.UserRole + 1) or "") if item else ""
+        enabled = not self._gaming_transition_pending
+        self.remove_game_btn.setEnabled(enabled and bool(item) and source.casefold() == "custom")
+        self.open_game_btn.setEnabled(enabled and bool(item))
+        self.add_game_btn.setEnabled(enabled)
+        self.games_search.setEnabled(enabled)
+        self.games_list.setEnabled(enabled)
+
+    def _set_gaming_controls_enabled(self, enabled):
+        self.games_list.setEnabled(bool(enabled))
+        self.games_search.setEnabled(bool(enabled))
+        self.add_game_btn.setEnabled(bool(enabled))
+        self.open_game_btn.setEnabled(bool(enabled and self.games_list.currentItem()))
+        self.remove_game_btn.setEnabled(
+            bool(enabled and self.games_list.currentItem())
+            and str(self.games_list.currentItem().data(Qt.ItemDataRole.UserRole + 1) or "").casefold() == "custom"
+        )
 
     def _add_custom_game_dialog(self):
         name, ok1 = QInputDialog.getText(self, "Add Game", "Game title:")
@@ -3710,33 +3873,194 @@ class ViceMainWindow(QMainWindow):
         cmd, ok2 = QInputDialog.getText(
             self, "Add Game", "Executable path or launch URI (e.g. C:\\Games\\game.exe or steam://rungameid/...):"
         )
-        if ok2 and cmd.strip():
-            self.broker.add_custom_game(name.strip(), cmd.strip())
-            self._populate_games_list()
+        if not ok2 or not cmd.strip():
+            return
+        if not self.broker.add_custom_game(name.strip(), cmd.strip()):
+            QMessageBox.information(
+                self, "Game not added",
+                "That game is already in the library, or its name/launch target is invalid.",
+            )
+            return
+        self._populate_games_list()
 
-    def _launch_selected_game(self):
+    def _show_game_context_menu(self, position):
+        item = self.games_list.itemAt(position)
+        if item is None:
+            return
+        self.games_list.setCurrentItem(item)
+        menu = QMenu(self)
+        launch_action = menu.addAction("Launch Game")
+        launch_action.triggered.connect(
+            lambda _checked=False: self._launch_game_by_id(item.data(Qt.ItemDataRole.UserRole))
+        )
+        if str(item.data(Qt.ItemDataRole.UserRole + 1) or "").casefold() == "custom":
+            remove_action = menu.addAction("Remove from VICE Library")
+            remove_action.triggered.connect(self._remove_selected_game)
+        menu.exec(self.games_list.mapToGlobal(position))
+
+    def _remove_selected_game(self):
         item = self.games_list.currentItem()
-        if item and item.data(Qt.ItemDataRole.UserRole):
-            self._launch_game_by_id(item.data(Qt.ItemDataRole.UserRole))
+        if item is None:
+            return
+        game_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
+        name = item.text()
+        if str(item.data(Qt.ItemDataRole.UserRole + 1) or "").casefold() != "custom":
+            return
+        answer = QMessageBox.question(
+            self, "Remove added game",
+            f"Remove '{name}' from VICE's library? The game files will not be deleted.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        if self.broker.remove_custom_game(game_id):
+            self._populate_games_list()
+            self.statusBar().showMessage(f"{name} removed from VICE's library. No files were deleted.", 6000)
+
+    def _gaming_mode_blocker(self):
+        if self.broker.stopped:
+            return "VICE Emergency Stop is active. Resume VICE actions before entering Gaming Mode."
+        if any(worker.isRunning() for worker in tuple(self._inference_workers)):
+            return "A chat, voice or desktop action is still running. Finish it before starting Gaming Mode."
+        running_jobs = [
+            name for name, worker in self._background_workers.items()
+            if worker is not None and worker.isRunning()
+        ]
+        if running_jobs:
+            return "VICE is still completing background work: " + ", ".join(running_jobs) + ". Wait and retry."
+        if getattr(self.browser_worker, "busy", False):
+            return "A browser operation is active. Let it finish or cancel it before starting Gaming Mode."
+        if getattr(self.document_worker, "busy", False):
+            return "A document operation is active. Let it finish before starting Gaming Mode."
+        if getattr(self.broker, "_task_step_kinds", {}):
+            return "A task plan still has pending steps. Finish or reject it before starting Gaming Mode."
+        try:
+            if self.broker._policy.pending_actions():
+                return "VICE has pending approvals. Resolve them before starting Gaming Mode."
+        except Exception:
+            return "VICE could not verify pending approvals. Gaming Mode was not started."
+        for attr, label in (("chat_input", "chat"), ("voice_input", "voice")):
+            widget = getattr(self, attr, None)
+            if widget is not None and widget.text().strip():
+                return f"You have an unsent {label} draft. Send or clear it before starting Gaming Mode."
+        for attr in ("document_source_preview", "document_output"):
+            widget = getattr(self, attr, None)
+            if widget is not None and widget.toPlainText().strip():
+                return "Export your document preview/results, then clear the Document Generator workspace before starting Gaming Mode."
+        return ""
+
+    def _rollback_gaming_transition_checkpoint(self):
+        checkpoint = self._gaming_transition_checkpoint
+        if not isinstance(checkpoint, dict):
+            checkpoint = load_config().get("vice_gaming_transition")
+        if not isinstance(checkpoint, dict):
+            return False
+        updates = {"vice_gaming_transition": None}
+        if load_config().get("workflow_scheduler_paused") is True:
+            updates["workflow_scheduler_paused"] = bool(
+                checkpoint.get("previous_workflow_scheduler_paused", False)
+            )
+        save_config_updates(updates)
+        self._gaming_transition_checkpoint = None
+        return True
+
+    def _prepare_and_launch_game(self, game_id, game_name):
+        unloaded = []
+        try:
+            unloaded = self.ollama.unload_all_models()
+            if self.broker.stopped:
+                raise InterruptedError("VICE Emergency Stop was activated during Gaming Mode preparation.")
+            ok, message = self.broker.launch_game(game_id, approved=True)
+            if not ok:
+                raise RuntimeError(str(message))
+            return {
+                "ok": True,
+                "message": str(message),
+                "game_name": str(game_name or game_id),
+                "unloaded_models": list(unloaded or []),
+            }
+        except Exception as exc:
+            try:
+                restored = self.ollama.warmup_active_model()
+                recovery = "Configured VICE model was reloaded." if restored else "VICE could not confirm that its configured model reloaded."
+            except Exception as recovery_exc:
+                recovery = f"Model recovery failed: {type(recovery_exc).__name__}: {recovery_exc}"
+            return {
+                "ok": False,
+                "message": f"{type(exc).__name__}: {exc}",
+                "recovery": recovery,
+                "unloaded_models": list(unloaded or []),
+            }
 
     def _launch_game_by_id(self, game_id: str):
-        game = next((g for g in self.broker.discover_games() if str(g.get("id")) == str(game_id)), None)
+        if self._gaming_transition_pending:
+            return
+        game = next(
+            (item for item in self.broker.discover_games() if str(item.get("id")) == str(game_id)),
+            None,
+        )
         if not game:
             QMessageBox.information(self, "Gaming Mode", "Saved game was not found.")
             return
-        answer = QMessageBox.question(self, "Approve game launch", f"Allow VICE to launch {game.get('name', 'this game')}?", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        blocker = self._gaming_mode_blocker()
+        if blocker:
+            QMessageBox.information(self, "Gaming Mode is not ready", blocker)
+            return
+        answer = QMessageBox.question(
+            self,
+            "Start Gaming Mode",
+            f"Launch {game.get('name', 'this game')}? VICE will unload all resident Ollama models, pause background workflow scheduling, and close after the game starts. Your chat history and saved data will remain intact.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
         if answer != QMessageBox.StandardButton.Yes:
             return
-        ok, msg = self.broker.launch_game(game_id, approved=True)
-        self.voice_status_lbl.setText(msg)
-        self._notify_event(
-            "Game launch accepted" if ok else "Game launch failed",
-            str(msg),
-            "success" if ok else "error",
-            "application",
+        config = load_config()
+        checkpoint = {
+            "previous_workflow_scheduler_paused": bool(config.get("workflow_scheduler_paused", False)),
+            "model": str(self.ollama.active_model),
+            "game_id": str(game_id),
+            "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        }
+        try:
+            save_config_updates({
+                "workflow_scheduler_paused": True,
+                "vice_gaming_transition": checkpoint,
+            })
+        except Exception as exc:
+            QMessageBox.warning(
+                self, "Gaming Mode could not prepare",
+                f"VICE could not checkpoint and pause background workflow scheduling: {type(exc).__name__}: {exc}",
+            )
+            return
+        self._gaming_transition_checkpoint = checkpoint
+        self._gaming_transition_pending = True
+        self._set_gaming_controls_enabled(False)
+        self.voice_status_lbl.setText("Gaming Mode · unloading all resident Ollama models…")
+        if not self._start_background_job(
+            "gaming_launch", lambda selected_id=str(game_id), selected_name=str(game.get("name") or game_id): self._prepare_and_launch_game(selected_id, selected_name)
+        ):
+            self._rollback_gaming_transition_checkpoint()
+            self._gaming_transition_pending = False
+            self._set_gaming_controls_enabled(True)
+            self.voice_status_lbl.setText("Gaming Mode could not start because another background job is active.")
+
+    def _close_after_gaming_launch(self):
+        if not self._gaming_transition_pending:
+            return
+        self._gaming_shutdown_requested = True
+        if self.close():
+            return
+        self._gaming_shutdown_requested = False
+        self._rollback_gaming_transition_checkpoint()
+        self._gaming_transition_pending = False
+        self._set_gaming_controls_enabled(True)
+        self.statusBar().showMessage(
+            "The game was launched, but VICE could not safely close. The scheduler preference was restored; model recovery is starting.",
+            15000,
         )
-        if not ok:
-            QMessageBox.information(self, "Gaming Mode", msg)
+        self._start_background_job("gaming_recovery", self.ollama.warmup_active_model)
 
     def _run_media_control(self, action):
         ok, message = self.broker.media_or_volume(action)
@@ -5038,6 +5362,13 @@ class ViceMainWindow(QMainWindow):
             return False
 
     def closeEvent(self, event):
+        if self._gaming_transition_pending and not self._gaming_shutdown_requested:
+            self.statusBar().showMessage(
+                "Gaming Mode is preparing the selected game. VICE will close automatically when it is safe.",
+                10000,
+            )
+            event.ignore()
+            return
         self._close_floating_orb()
         self._cancel_microphone_handoff()
         # Cancel model streaming first, then invalidate pending action proposals.

@@ -121,6 +121,44 @@ class OllamaClient:
         except (ValueError, TypeError, AttributeError) as exc:
             raise OllamaError("Ollama returned an invalid loaded-model status.") from exc
 
+    def loaded_models(self):
+        """Return every currently loaded model reported by the local Ollama server."""
+        try:
+            response = self.session.get(
+                self.base_url + "/api/ps", timeout=min(self.timeout, 10)
+            )
+            response.raise_for_status()
+            payload = response.json()
+            items = payload.get("models", [])
+            if not isinstance(items, list):
+                raise ValueError("Ollama's loaded-model list is not an array.")
+            names = []
+            seen = set()
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or item.get("model") or "").strip()
+                if name and name.casefold() not in seen:
+                    names.append(name)
+                    seen.add(name.casefold())
+            return names
+        except requests.RequestException as exc:
+            raise OllamaError("Could not inspect loaded Ollama models. " + str(exc)) from exc
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise OllamaError("Ollama returned an invalid loaded-model list.") from exc
+
+    def unload_all_models(self):
+        """Unload every currently resident model and verify Ollama reports none remain."""
+        loaded = self.loaded_models()
+        for name in loaded:
+            self.unload_model(name)
+        remaining = self.loaded_models()
+        if remaining:
+            raise OllamaError(
+                "Ollama still reports loaded models after unload: " + ", ".join(remaining)
+            )
+        return loaded
+
     def chat(self, messages, system_prompt, think=False):
         payload = {
             "model": self.model,

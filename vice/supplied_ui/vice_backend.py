@@ -16,6 +16,7 @@ from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
 from vice.apps import discover_applications
+from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
 from vice.agent import execute_approved
@@ -39,6 +40,21 @@ CHATS_FILE = Path("__VICE_SQLITE_CHATS__")
 REMINDERS_FILE = Path("__VICE_SQLITE_REMINDERS__")
 SETTINGS_FILE = Path("__VICE_CONFIG_SETTINGS__")
 GAMES_FILE = Path("__VICE_CONFIG_GAMES__")
+
+
+def recover_gaming_mode_checkpoint():
+    """Restore the workflow scheduler preference after VICE exits for Gaming Mode."""
+    config = load_config()
+    checkpoint = config.get("vice_gaming_transition")
+    if not isinstance(checkpoint, dict):
+        return False
+    updates = {"vice_gaming_transition": None}
+    if config.get("workflow_scheduler_paused") is True:
+        updates["workflow_scheduler_paused"] = bool(
+            checkpoint.get("previous_workflow_scheduler_paused", False)
+        )
+    save_config_updates(updates)
+    return True
 
 
 def _ensure_db():
@@ -290,6 +306,14 @@ class OllamaManager:
 
     def unload_model(self):
         return self._client.unload_model(self.active_model)
+
+    def unload_all_models(self):
+        """Release all Ollama models, including models selected dynamically per request."""
+        return self._client.unload_all_models()
+
+    def warmup_active_model(self):
+        """Restore the configured model if a gaming transition has to roll back."""
+        return bool(self._client.warmup())
 
 
 class SystemVitalsMonitor:
@@ -1546,44 +1570,57 @@ class WindowsActionBroker:
 
     def discover_games(self):
         saved = load_config().get("vice_ui_games", []) or []
-        games = [dict(item) for item in saved if isinstance(item, dict)]
-        known = {str(item.get("name") or "").casefold() for item in games}
         try:
             from vice.apps import discover_installed_games
-            for name, command in discover_installed_games().items():
-                if name in known or not command:
-                    continue
-                display_name = name.title()
-                launch_parts = (
-                    [str(part) for part in command if str(part).strip()]
-                    if isinstance(command, (list, tuple))
-                    else [str(command).strip()]
-                )
-                if not launch_parts:
-                    continue
-                games.append({
-                    "id": name,
-                    "name": display_name,
-                    "command": launch_parts if len(launch_parts) > 1 else launch_parts[0],
-                    "source": "Installed game scanner",
-                })
-                known.add(name)
+            discovered = discover_installed_games()
         except Exception:
             # Discovery is optional; retain the user's saved library if a
             # launcher registry or manifest is temporarily unavailable.
-            pass
-        return games
+            discovered = {}
+        return merge_game_entries(saved, discovered)
 
     def add_custom_game(self, name, command):
         title, target = str(name or "").strip(), str(command or "").strip()
         if not title or len(title) > 100 or not target or len(target) > 500:
             return False
-        games = self.discover_games()
-        if any(g.get("name", "").casefold() == title.casefold() for g in games):
+        candidate = {"id": title.casefold(), "name": title, "command": target, "source": "Custom"}
+        identity = game_launch_identity(candidate)
+        if any(
+            str(game.get("name", "")).casefold() == title.casefold()
+            or game_launch_identity(game) == identity
+            for game in self.discover_games()
+        ):
             return False
-        games.append({"id": title.casefold(), "name": title, "command": target, "source": "Custom"})
-        save_config_updates({"vice_ui_games": games})
+        saved = load_config().get("vice_ui_games", []) or []
+        saved_entries = list(saved) if isinstance(saved, (list, tuple)) else []
+        saved_entries.append(candidate)
+        save_config_updates({"vice_ui_games": saved_entries})
         return True
+
+    def remove_custom_game(self, game_id):
+        """Remove only a user-added library entry; never touch installed game files."""
+        requested = str(game_id or "").strip().casefold()
+        if not requested:
+            return False
+        saved = load_config().get("vice_ui_games", []) or []
+        kept = []
+        removed = False
+        for item in saved:
+            if not isinstance(item, dict):
+                kept.append(item)
+                continue
+            is_custom = str(item.get("source", "")).casefold() == "custom"
+            matches = requested in {
+                str(item.get("id") or "").casefold(),
+                str(item.get("name") or "").casefold(),
+            }
+            if is_custom and matches:
+                removed = True
+                continue
+            kept.append(dict(item))
+        if removed:
+            save_config_updates({"vice_ui_games": kept})
+        return removed
 
     def launch_game(self, game_id, *, approved=False):
         if self.stopped or self._cancel_event.is_set():

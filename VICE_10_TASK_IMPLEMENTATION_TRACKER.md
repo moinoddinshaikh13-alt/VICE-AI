@@ -75,7 +75,7 @@ For every task:
 | 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — CI validation pending; visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
-| 5 | 7 | Gaming Mode redesign and game management | Pending |
+| 5 | 7 | Gaming Mode redesign and game management | **In progress — implementation committed; CI and Windows acceptance pending** |
 | 6 | 8 | Application launcher visual grid | Pending |
 | 7 | 4 | Intelligent, concise chat communication | Pending |
 | 8 | 5 | Intelligent, concise voice communication | Pending |
@@ -418,7 +418,7 @@ When the user asks VICE to open an application:
 # Task 7 — Gaming Mode redesign and game management
 
 **Execution position:** 5  
-**Status:** Pending
+**Status:** In progress — implementation committed; focused/full CI and Windows GPU/resource acceptance pending
 
 ## Observed problem
 
@@ -463,21 +463,21 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Checklist
 
-- [ ] Audit existing Gaming Mode, game discovery, app catalog, launch verification and Ollama lifecycle.
-- [ ] Identify current hardcoded game lists and replace with inventory-backed discovery.
-- [ ] Add manual game registration/removal and persistent metadata without unnecessary schema changes.
-- [ ] Extract/use real game icons and fallback icons.
-- [ ] Deduplicate games by stable identity (path/package/product identity).
-- [ ] Filter non-game support components.
-- [ ] Implement icon-tile grid and click-to-launch.
-- [ ] Build a safe Gaming Mode transition/state machine.
-- [ ] Implement task cancellation/pause/checkpoint with bounded waiting and recovery.
-- [ ] Save chat/task/session state using existing persistence.
-- [ ] Unload Ollama models and confirm resource release.
-- [ ] Release VICE-owned audio and background workers.
-- [ ] Gracefully shut down VICE only after safety checks.
+- [x] Audit existing Gaming Mode, game discovery, app catalog, launch verification and Ollama lifecycle.
+- [x] Replace the list's name-only merge with inventory-backed discovery and shared deduplication/filtering.
+- [x] Add manual game registration/removal in existing config persistence; no database schema changes.
+- [x] Use Windows executable/shortcut icons and cached Steam library icons, with a Qt fallback icon.
+- [x] Deduplicate by normalized name, executable/shortcut path, Steam App ID and packaged-app AUMID.
+- [x] Filter common installers, redistributables, anti-cheat setup and support components from discovered entries.
+- [x] Implement a responsive icon-tile grid, search, single-click launch and custom-game context-menu removal.
+- [x] Add a guarded Gaming Mode transition with persisted checkpoint, explicit confirmation and failure rollback.
+- [x] Block transition while inference, browser/document work, pending approvals, task-plan steps or unsent drafts exist; pause background workflow scheduling and recover it on next launch.
+- [x] Preserve existing SQLite chat/task persistence; checkpoint the workflow scheduler's previous state without introducing a parallel store.
+- [x] Enumerate all resident Ollama models, unload each and verify the loaded-model list is empty before game launch.
+- [x] Reuse closeEvent's bounded worker shutdown and existing microphone, wake-word and TTS teardown after transition checks.
+- [x] Close VICE only after successful game launch; reject manual close during preparation and roll back if graceful close fails.
 - [ ] Test interruption, timeout, unsaved work, failed model unload, restart and recovery.
-- [ ] Verify no database schema change unless justified and approved.
+- [x] No database schema changes; game-library metadata uses existing config persistence.
 
 ## Acceptance criteria
 
@@ -490,14 +490,24 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
+- [x] Root cause confirmed
 - [ ] Implementation complete
 - [ ] Focused tests passed
 - [ ] Regression tests passed
 - [ ] Windows GPU/resource/physical acceptance passed
 - [ ] Commit SHA recorded
 
----
+### Active-branch implementation — 2026-12-17
+
+- Target branch remains `vice-v1-latest-ui-upload`; no changes to `main` or unrelated branches.
+- Root cause: the supplied Gaming Mode panel used a compact text list, merged discovered games only by display name, had no custom-entry removal path or icon extraction, and only unloaded the currently selected Ollama model. It launched through the existing PolicyBroker path but did not coordinate scheduler state, active workers, VICE shutdown or restart recovery.
+- Added `vice/supplied_ui/game_library.py` as a shared normalizer for discovered and user-added entries. It preserves existing config data, filters common support/installer components, deduplicates normalized names and stable launch identities (executable/shortcut path, Steam App ID and packaged-app AUMID), and resolves local icon sources.
+- Reworked the Gaming Mode panel into a responsive icon tile grid with search, Windows executable/shortcut icons, Steam cached icons and a fallback icon. Single-click launches through the existing `WindowsActionBroker.launch_game` / PolicyBroker verification path after an explicit Gaming Mode transition confirmation. The context menu removes only user-added entries; it never deletes game files.
+- Added a guarded transition: it refuses to proceed while model inference, queued/running browser or document work, other background jobs, pending approvals, task-plan steps or unsent chat/voice/document work remain. It checkpoints the previous workflow scheduler pause state and pauses background scheduling before unloading every resident Ollama model. The unload operation re-reads `/api/ps` and fails closed if any model remains.
+- On successful launch, VICE uses its existing bounded `closeEvent` shutdown to release microphone, wake-word, TTS, browser/document and other worker resources. A user cannot manually close VICE in the middle of preparation. On launch/unload/close failure, the scheduler checkpoint is rolled back and the configured model is warmed again where possible. On next normal launch, `vice/supplied_ui/main.py` restores the pre-gaming scheduler preference from the checkpoint.
+- Added focused tests for game normalization, deduplication, support filtering, icon fallback, custom-entry persistence/removal, all-model unload verification, worker busy/queued state, transition blockers, confirmation, shutdown and restart recovery.
+- No SQLite schema changes. Existing chat and task persistence remains authoritative.
+- **Validation status:** implementation and tests are committed, but the focused/full Windows CI run has not yet completed. Do not mark Task 7 complete until that run and HP Victus GPU/resource/physical acceptance pass.
 
 # Task 8 — Application launcher visual grid
 
