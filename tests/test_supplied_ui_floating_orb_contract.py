@@ -63,7 +63,7 @@ class SuppliedUIFloatingOrbContractTests(unittest.TestCase):
             "    def changeEvent", 1
         )[0]
         self.assertIn("orb.animate_to(", transition)
-        self.assertIn("QTimer.singleShot(500, self._finish_app_launch_transition)", transition)
+        self.assertIn("QTimer.singleShot(500, self, self._finish_app_launch_transition)", transition)
         self.assertIn("self.showMinimized()", transition)
         self.assertIn("self.showNormal()", transition)
         self.assertIn("self.activateWindow()", transition)
