@@ -1,8 +1,8 @@
 """Passphrase-encrypted VICE backup archives.
 
 The archive payload is encrypted in memory with Scrypt + AES-256-GCM. Restore
-uses a bounded temporary SQLite staging file for validation and atomic replace;
-that staging file is removed on success or failure.
+validates decrypted database bytes in memory and, when the live database is
+encrypted, builds an encrypted SQLCipher staging file before atomic replacement.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from .config import CONFIG_PATH, ROOT, database_path, database_encryption_enabled
 from . import database
-from .backup import _validate_backup_database, _validate_backup_database_bytes
+from .backup import _validate_backup_database_bytes
 
 _MAGIC = b"VICEENC1"
 _AAD = b"VICE-AI encrypted backup v1"
