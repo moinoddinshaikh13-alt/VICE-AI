@@ -3251,10 +3251,10 @@ class ViceMainWindow(QMainWindow):
 
 
     def _on_background_failed(self, job_id: str, error: str):
-        self._notify_event(f"{job_id.title()} task failed", str(error), "error", "system")
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
             return
+        self._notify_event(f"{job_id.title()} task failed", str(error), "error", "system")
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
             self._model_discovery_result_handled = True
