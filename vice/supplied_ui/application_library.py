@@ -15,7 +15,7 @@ _SUPPORT_LABEL = re.compile(
     r"\b(?:help|documentation|docs?|manual|readme|uninstall(?:er)?|unins\d*|"
     r"setup|installer|repair|update(?:r)?|maintenance|admin(?:istrator|istration)?|"
     r"support(?: tool)?|redistributable|redist|crash reporter|release notes|"
-    r"changelog|user guide|advanced security|group policy editor)\b",
+    r"changelog|user guide|advanced security|group policy editor|device manager|event viewer|registry editor|computer management|local security policy|administrative tools|services)\b",
     re.I,
 )
 _SUPPORT_EXECUTABLE = re.compile(
