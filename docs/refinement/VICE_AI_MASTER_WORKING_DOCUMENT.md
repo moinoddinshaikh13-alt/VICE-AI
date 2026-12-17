@@ -1,0 +1,417 @@
+# VICE AI — Master Project, Decisions & Working Continuity Document
+
+**Document role:** Primary working charter and continuity record for all future VICE AI refinement sessions.  
+**Last consolidated:** 2026-12-18  
+**Repository:** `moinoddinshaikh13-alt/VICE-AI`  
+**Active refinement branch:** `feature/vice-complete-refinement`  
+**Source branch:** `vice-v1-latest-ui-upload`  
+**Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
+**Canonical desktop launcher:** `launch_vice.py`
+
+> **MANDATORY START-OF-SESSION RULE — READ THIS DOCUMENT FIRST.**  
+> Any future assistant, agent, contributor or work session working on VICE AI must first read this complete document, then read the current `VICE_COMPLETE_REFINEMENT_TRACKER.md`, the latest relevant audit/decision records, and the actual current source files before making recommendations or changes. Do not rely only on chat summaries, old conversations, README snapshots, assumptions or remembered plans. At the beginning of each session, verify the current branch, HEAD commit, working tree/remote state available to the tools, latest CI and relevant source files. If this document conflicts with newer explicit user instructions, ask/resolve the conflict; never silently ignore the user. Update this document and tracker when a durable decision, scope change, risk, milestone or implementation result changes.
+
+---
+
+## 1. Mission and project identity
+
+VICE AI is the user's existing, local-first, voice-first personal AI assistant for Windows, with an existing Android companion foundation in the same repository. This is a continuation and systematic refinement of that project, **not a rebuild from scratch**.
+
+The intended assistant should:
+- Converse naturally like a capable general assistant, understand context and follow-up references, ask clarification when necessary, and keep one coherent assistant identity.
+- Share conversation/task context across text and voice and, where practical, securely across Windows and Android.
+- Operate supported Windows applications and system features through bounded, deterministic and verifiable actions.
+- Use local AI, local speech recognition and local text-to-speech by default.
+- Remember user preferences only through transparent, user-controlled memory behavior.
+- Support distinct Standard, Gaming, Work, Study, Coding and Relax workflows without fragmenting the assistant into unrelated bots.
+- Extend the existing Android companion with carefully researched phone capabilities while maintaining protocol and security compatibility.
+- Be dependable, understandable, cancellable, recoverable and truthful about what it did and did not complete.
+
+A feature is not complete merely because a class, screen, API route or test exists. Completion requires evidence appropriate to the feature, including regression coverage and target-device acceptance where hardware is involved.
+
+## 2. Highest-priority product principles
+
+The following principles govern all design and implementation decisions, in priority order:
+
+1. **Privacy and security first.** Protect personal conversations, files, notifications, credentials, device access and call/message content.
+2. **Local-first and user control.** Keep processing and storage local whenever practical. No silent collection, hidden telemetry, unauthorized uploads or cloud fallback.
+3. **Zero mandatory software/service expenditure.** Do not introduce paid APIs, subscriptions, hosted AI, cloud hosting or other mandatory paid services. Prefer free/open-source/local capabilities. Normal costs such as the user's existing internet/mobile plan, electricity and hardware are outside VICE's control.
+4. **Reliability and truthful outcomes.** Verify postconditions. Distinguish completed, failed, cancelled, pending and accepted-but-unverified actions. Never report success just because a process was launched or a request was accepted.
+5. **Preserve working behavior while improving it.** Existing components may be modified, refactored, replaced or redesigned when there is a justified improvement. The requirement is not architectural immobility; it is controlled change that does not unintentionally break other features.
+6. **Windows and Android evolve together.** Android is part of this refinement workstream, not a deferred second project. Maintain protocol, authentication, data-format, permissions and capability compatibility as both sides change.
+7. **Transparent risk-based authorization.** Harmless, reversible actions should not receive unnecessary high-risk approval prompts. Sensitive, destructive, privacy-impacting, external or privileged actions require proportionate approval and, where appropriate, re-authentication.
+8. **No unsupported promises.** Document OS/OEM/API limitations and unverified behavior. Do not claim physical device testing, security certification or zero leakage without evidence.
+
+If a requested feature cannot be delivered while respecting privacy, safety, platform constraints and zero mandatory cost, explain the limitation and propose a safe boundary. Do not weaken a core requirement merely to claim the feature is supported.
+
+## 3. User environment and fixed constraints
+
+Known development/acceptance environment:
+- Windows 11 desktop/laptop.
+- HP Victus laptop: Intel Core i5-14450HX, 24 GB RAM, NVIDIA RTX 4050 6 GB VRAM.
+- Android test phone: Poco X6 Pro 5G, 512 GB.
+- Existing local model baseline: Ollama with Qwen3 4B (including the user's existing configured Qwen3 4B variant). Do not replace it, pull another model, or download large model files without explicit approval.
+- Python 3.12 is the preferred validated Windows runtime in prior work; confirm the current repo-supported version and CI before changing it.
+- The user has tight financial constraints. Do not recommend mandatory paid services or assume budget for cloud infrastructure.
+
+No current tool session has direct access to the user's HP Victus or Poco device. GitHub source/CI inspection is not physical-device testing. Clearly label target-device acceptance as pending until the user runs it or a real device test is available.
+
+## 4. Existing repository and architecture
+
+Repository: `https://github.com/moinoddinshaikh13-alt/VICE-AI`
+
+Branches:
+- Refinement workspace: `feature/vice-complete-refinement`.
+- Source baseline: `vice-v1-latest-ui-upload`.
+- Do not silently switch branches, merge, rebase, cherry-pick unrelated work, update `main`, or merge a PR. Any such operation needs explicit user authorization.
+- At the time of the Phase 1 baseline audit, the refinement branch was documentation-only relative to the source baseline. Recheck live branch state and commit IDs at each new session; never assume an old SHA is still HEAD.
+
+Normal Windows startup path:
+`launch_vice.py` → `vice.supplied_ui.main.main()` → PySide6 `ViceMainWindow`.
+
+Canonical UI: `vice/supplied_ui/main_window.py`.  
+Canonical launcher: `launch_vice.py`.
+
+Major source areas (confirm actual current contents before editing):
+- AI/model/context: `vice/ai.py`, `vice/model_router.py`, `vice/conversation_context.py`.
+- Request/action: `vice/supplied_ui/vice_backend.py`, `vice/task_planner.py`, `vice/policy.py`, `vice/permission_policy.py`, `vice/agent.py`.
+- Voice/audio: `vice/supplied_ui/voice_engine.py`, `vice/voice.py`, `vice/asr.py`, `vice/wakeword.py`, `vice/core_audio.py`, `vice/qwen_asr_worker.py`.
+- Windows controls: `vice/apps.py`, `vice/application_resolver.py`, `vice/system_controls.py`, `vice/windows_control.py`, `vice/wireless_controls.py`.
+- Browser/documents: `vice/browser_automation.py`, `vice/pinned_proxy.py`, `vice/safe_http.py`, `vice/documents.py`.
+- Persistence/workflows: `vice/database.py`, `vice/workflow_store.py`, `vice/workflow_recovery.py`, `vice/memory.py`, `vice/notifications.py`, `vice/scheduler_worker.py`.
+- Android companion: `android/` (Kotlin + Jetpack Compose; existing foundation must be resumed and evolved, not duplicated).
+
+Chat and Voice currently share `WindowsActionBroker.process_request()`. The task planner proposes constrained operations; policy and deterministic executors mediate execution. Do not create a second independent action framework or alias engine without a demonstrated need. The existing `application_resolver.py` already contains bounded fuzzy matching and ambiguity handling; inspect and extend it rather than duplicating it.
+
+Modes are workflows/environment profiles, not separate assistant identities. Keep one conversation/history model with mode-specific behavior.
+
+## 5. Windows product scope
+
+Refine the existing assistant to support:
+- Natural conversation, bounded context, follow-up resolution and useful clarification.
+- One coherent conversation across typed chat and voice.
+- Distinct Quick, Auto and Think semantics; the UI state, router decision and Ollama request payload must agree.
+- Truthful local model inventory, server reachability, loaded model and inference readiness.
+- App discovery and fuzzy/alias matching with ambiguity rejection.
+- Application/window launch, close, minimize, maximize, restore, focus and switching with correct risk classification and postcondition verification.
+- Bounded file operations within configured roots.
+- Supported Windows system/media and wireless controls through explicit routes and allowlists.
+- Browser/document workflows with safe navigation, external-action approval, cancellation and source-grounded document handling.
+- User-controlled memory, reminders, notifications and durable workflows.
+- Voice activation, wake word, push-to-talk, ASR, TTS, interruption, device switching and long-session recovery.
+- Standard, Gaming, Work, Study, Coding and Relax workflows with shared assistant identity/context.
+- UI refinement, Floating Orb, notifications, app-launch transitions and consistent state presentation.
+
+### Approval policy clarification
+The user has repeatedly objected to unnecessary approvals for ordinary operations such as minimizing, restoring or closing a normal application. Do not classify every desktop operation as high risk. Build and test a risk matrix:
+- Low risk: harmless, reversible local UI actions (e.g. minimize/restore/focus) should normally execute without high-risk approval.
+- Medium risk: bounded operations that alter local state may require contextual confirmation or the existing policy's proportionate approval.
+- High risk: destructive actions, sensitive data access/disclosure, credential/security changes, broad file mutations, external communications, remote privileged actions or irreversible actions require explicit approval and, where appropriate, MFA/re-authentication.
+- Ambiguous target or uncertain postcondition: clarify or fail safely; do not treat user context as authorization.
+The exact policy must be grounded in existing policy code, tests and a reviewed threat model. Do not weaken approval checks globally to fix a single nuisance prompt.
+
+### Known Windows refinement candidates from source audit
+- Quick/Auto/Think: Think OFF currently maps to Auto, which may still reason. Separate the three states and add tests.
+- Model discovery: configured model can be inserted into discovery output, causing configured-but-not-installed model to look installed. Separate configured model, actual installed inventory, server reachability and readiness.
+- Gaming Mode: ShellExecute handoff can be reported as success without verified game process/window, and VICE may close prematurely. Use typed launch outcomes and close only after required launch verification.
+- Follow-ups: current reference resolution is limited; planner unsupported outcomes are too generic. Add first-class clarification/unsupported outcomes without making conversation history an authorization source.
+- Wi-Fi/Bluetooth: bounded modules exist, but complete chat/UI routing is partial.
+- Notifications: persistent history exists, but conversational retrieval/idempotency needs refinement.
+- Work/Coding/Relax workflows are incomplete; Study timer activation may reset the timer; preserve state and test transitions.
+- Worker lifecycle, cancellation, GUI thread affinity, shutdown, sleep/resume, scheduler idempotency and stale callbacks require audit.
+
+These are candidates and audit findings, not blanket authorization to implement them. Revalidate current code before acting.
+
+## 6. Android companion scope and cross-device rules
+
+The existing Android app is under `android/`, Kotlin + Jetpack Compose. Resume and extend this foundation; do not create a separate replacement companion.
+
+Existing documented/source-inspected foundations include:
+- Pairing to the PC over a private LAN using HTTPS, a one-time pairing code and TLS fingerprint pinning.
+- Authenticated requests using a paired-device token, HMAC-SHA256, timestamps and nonces.
+- Token protection with Android Keystore AES-GCM.
+- Authenticated chat to the PC's local model.
+- On-device speech recognition on supported Android versions, without cloud fallback; offline TTS voice selection.
+- Phone-side approval for allowlisted PC app launches.
+- Read-only PC/system/storage reports.
+- File transfer with size limits and SHA-256 verification.
+- Optional notification listener/history UI, local phone app launch/status, and emergency stop/resume.
+- PC companion server defaults to loopback; LAN use is explicit opt-in.
+
+Requested Android capabilities to research and, if feasible, implement:
+- Send SMS and WhatsApp messages, with recipient and message confirmation and a verifiable outcome.
+- On-demand laptop retrieval of phone notifications; notification content sharing must be OFF by default and explicitly requested.
+- Unread messages, missed calls and call logs where Android permissions/default-app rules allow.
+- Set/change/cancel alarms and timers.
+- Silent mode and Do Not Disturb controls within Android permission/policy boundaries.
+- Initiate regular calls and WhatsApp calls where supported.
+- Answer/reject incoming calls, speaker controls and end calls where Android roles/OEM behavior allow.
+- Advanced AI call receptionist with transparent disclosure that it is an AI assistant and that transcription/recording occurs when applicable; genuine two-way conversation, user-preauthorized instructions, escalation, and post-call transcript/summary/caller purpose/action items/reminders.
+
+### Android hard boundaries
+- Android cellular call audio and answering are restricted by Android versions, default dialer roles, permissions and OEM behavior. WhatsApp calling has separate app/platform restrictions. Do not claim two-way call audio, WhatsApp call control or receptionist functionality until researched and proven on the actual Poco X6 Pro.
+- Never secretly impersonate the user, record or transcribe without appropriate disclosure/consent, or bypass Android privacy/security controls.
+- Do not request broad permissions without a concrete capability and user-facing explanation.
+- Keep notification content local and on-demand. Do not silently forward all notifications to PC.
+- Use Android BiometricPrompt/device credential for risk-based re-authentication if the design and OS support it; do not require re-authentication for harmless actions.
+- Keep Android and Windows protocol contracts versioned and tested together. Any schema/auth change must have compatibility tests for both clients.
+- No automatic cloud recognition or paid APIs.
+
+## 7. Privacy, security and zero-cost requirements
+
+Security is a release gate, not a late polish task.
+
+Required:
+- Local-first data processing and storage by default.
+- No silent telemetry, analytics SDK, data harvesting or unauthorized egress.
+- No cloud AI fallback. Explicit user-requested public web/browser activity is a separate, visible feature and must be bounded.
+- Protect secrets with platform key stores (Windows DPAPI/ACL, Android Keystore) and encrypted transport.
+- Encrypt sensitive data at rest, including conversation/history databases and backups, with safe migration and recovery.
+- Minimize retention, provide deletion/export controls, and securely handle temporary audio/transcripts/logs.
+- Device pairing, authentication, revocation, replay protection, rate limiting, least privilege and network exposure controls.
+- Risk-based MFA/re-authentication for sensitive access and actions; pairing alone is not MFA.
+- Fail closed on ambiguous identities, invalid authentication, certificate mismatch, expired authorization, malformed requests and uncertain safety state.
+- Validate network egress, permissions, storage, logs, backups, temp files, package contents and dependency behavior.
+- Document residual risk. Never promise absolute zero leakage or call a source audit a security certification.
+
+### Confirmed Phase 1 security findings (source audit, 2026-12-18)
+**Critical / P0**
+1. Database encryption is OFF by default: `config.example.json` sets `database_encryption_enabled: false`; config defaults false; standard SQLite is used unless enabled. DB can contain chat, action/conversation state, audit events, paired-device token hashes, replay nonces, memories, reminders, workflows/tasks, device history and notifications. SQLCipher and Windows DPAPI/ACL support exist, but this does not prove the user's live database is encrypted.
+2. Legacy `vice/backup.py::create_backup()` creates plaintext ZIP backups, including DB/config when used with plaintext DB. An encrypted backup implementation exists in `vice/encrypted_backup.py` using Scrypt + AES-256-GCM with guarded restore. Encrypted backups should become the safe default; any plaintext export should be explicit, warned and justified.
+3. Do not silently migrate a live database. First test on disposable copies, validate backup/restore and compatibility, preserve a verified recovery path, then obtain explicit user approval before live migration or changing storage settings.
+
+**Other material findings**
+- Windows ACL hardening exists in `vice/windows_acl.py`, `vice/tls.py` and `vice/key_store.py` for pairing/TLS/DPAPI key directories. Actual ACL state on the user's machine is unverified.
+- Database path is under `%LOCALAPPDATA%\\ViceAI\\vice.db`; the DB open path itself does not call the ACL helper. Config/log/export/temp/backup permissions and retention require further audit.
+- Companion server defaults to `127.0.0.1:8765`; LAN is opt-in and all-interface binding warns. Host firewall and hostile-LAN behavior need testing.
+- TLS minimum 1.2, Android validates SHA-256 certificate fingerprint and certificate dates.
+- Pairing uses random one-time 8-digit code, 5-minute expiry, attempt limits, HMAC-SHA256, timestamps, nonces, replay persistence, token-hash storage and revocation. Rate limiting, certificate rotation/revocation and malformed-input tests need end-to-end review.
+- Current companion API is narrow: authenticated ping, app list, read-only PC reports, file transfer, local-model chat, allowlisted launch proposal/approval/reject, emergency stop/resume. No arbitrary shell, unrestricted remote desktop or arbitrary path read/delete.
+- No biometric/second-factor re-authentication was found in the inspected Android manifest/Gradle/client path. Pairing and certificate pinning are enrollment/authentication protections, not ongoing MFA.
+- Android notification title/body were found in ordinary SharedPreferences (bounded history); they are not yet protected by VICE encrypted storage. Recommend encrypted storage, retention/deletion controls and no default PC forwarding.
+- Android token uses Keystore AES-GCM, but key generation was not user-auth-bound.
+- Faster-Whisper may initialize from a model name without a cache-only guard; Auto fallback could download if model is not cached. Require installed-model-only operation by default and explicit user approval before any model download. Do not download during audit.
+- Temporary audio files are cleaned in normal finally paths, but process crash/power loss may leave files. Audit temp ACL and stale cleanup.
+- User-reported Sherpa bytes-like buffer exception still requires exact reproduction and buffer-boundary trace on the HP Victus.
+- Dependency/transitive license/security and complete egress audits remain pending.
+
+## 8. Voice/audio requirements
+
+- Reuse the existing shared Windows Core Audio capture owner; do not add parallel microphone streams or a second competing audio pipeline.
+- Resolve default capture endpoint using Windows Core Audio/IMMDevice identity and map to WASAPI/PortAudio device. Track endpoint changes and reopen streams outside COM callbacks. Handle disconnect/reconnect and ambiguous device identity safely.
+- Wake word, push-to-talk and dictation should share consistent device resolution and lifecycle behavior.
+- Preserve local ASR routing and offline TTS. No cloud fallback.
+- Model download/install must be explicit and opt-in. Merely selecting Auto must not silently fetch a model.
+- Benchmark ASR providers on identical recordings and languages/accents before changing defaults. Keep raw audio disabled unless explicitly requested.
+- Temporary audio must be permission-restricted, short-lived and cleaned after normal use; stale-file cleanup should handle crash recovery.
+- Test interruption, stop speech, busy/paused state, device changes, long sessions, VAD, resampling, buffer types, worker cancellation and shutdown.
+- Do not replace Sherpa with continuous Parakeet or change model routing based on assumption; require measurable benchmark and target-device acceptance.
+
+## 9. Existing reference-project research decisions
+
+Prior review of external projects:
+- Roamies: useful ideas included wake lifecycle, adaptive noise floor, pre-roll, 16 kHz mono normalization, stale ASR work coalescing, UIA-first interaction, OCR and re-observation, speech filtering. It did not establish a fix for VICE's exact buffer exception or Core Audio recovery. Do not rewrite VICE to Tauri/Node or replace the existing ASR pipeline without benchmark evidence.
+- OpenUltron: useful ideas included UI Automation, deterministic fast paths, visible cancellation, state verification and app-window reuse. Do not adopt an architecture replacement, second agent loop, hardcoded alias layer or generic microphone path.
+- General rule: external project ideas are candidates only. Inspect actual code, verify fit, identify tradeoffs, and adopt only when it improves VICE without duplicating or weakening existing components.
+
+## 10. Known audit/test evidence and its limits
+
+The Phase 1 baseline/security report is:
+`docs/refinement/audits/2026-12-18-windows-android-baseline-security-audit-phase1.md`.
+
+The master tracker is:
+`VICE_COMPLETE_REFINEMENT_TRACKER.md`.
+
+Source tests inspected (not necessarily executed in this work session) include:
+- Pairing and server: `tests/test_pairing.py`, `tests/test_pairing_server.py`.
+- Python/Android signing contract: `tests/test_android_protocol_contract.py`, Android `ViceRequestSigningTest.kt`.
+- Privacy/data: `tests/test_data_privacy.py`.
+- Security: `tests/test_security_hardening.py`, `tests/test_database_encryption_routing.py`, `tests/test_security_settings.py`.
+- Backup: `tests/test_encrypted_backup.py`, `tests/test_encrypted_database_backup.py`.
+- Platform protection: `tests/test_key_store.py`, `tests/test_windows_acl.py`, `tests/test_tls.py`.
+- Voice/audio: source tests cover PCM normalization, ASR routing, wake endpoint changes, retry bounds and lifecycle.
+
+Coverage gaps:
+- No Android instrumentation/UI acceptance suite was found in the inspected tree.
+- No MFA/biometric re-auth test coverage.
+- No encrypted Android notification-storage tests.
+- No requested SMS/WhatsApp/call/alarm/DND implementation or tests.
+- Mocked Windows ACL tests do not prove actual machine ACL.
+- No complete hostile-LAN/rate-limit/cert-rotation acceptance.
+- Physical Windows/Android tests not performed by this audit.
+
+Prior source-branch CI evidence:
+- VICE v10 UI validation run #1168, run ID `50077616366`, successful on source commit `861288f2ed31012418caad10364aa62ada1d33e0`.
+- It was a single Windows Python 3.12 job with compile/import, focused contracts, full repository regression, manifest/package verification and artifact upload.
+- It is not Android build/physical-device acceptance, not a security certification, and not proof that the refinement branch has been validated.
+- README/CURRENT_STATE and historical tracker references have used older checkpoint/run SHAs. Preserve history but reconcile current authoritative pointers before release.
+
+Do not state a test was run unless it was actually run in the current session or its exact CI run/source commit is identified. Distinguish: inspected test exists; test run locally now; CI passed for exact SHA; physical device acceptance; independent security review.
+
+## 11. Required change decision process — how work is chosen
+
+Every proposed change must be evaluated using this sequence:
+
+### Step A — Establish the current truth
+1. Read this whole document.
+2. Read `VICE_COMPLETE_REFINEMENT_TRACKER.md` and the latest relevant audit/decision report.
+3. Verify current branch, HEAD, source baseline and relevant CI.
+4. Inspect the complete target files, all callers, imports, data models, protocols, tests and dependent UI/services.
+5. Reproduce or isolate the defect where possible. Do not rely only on a screenshot, old chat or issue title.
+
+### Step B — Define the problem and acceptance criteria
+Write down:
+- User-visible problem and expected behavior.
+- Root cause backed by source/test/runtime evidence.
+- Affected features and components.
+- Security/privacy/data impact.
+- Windows–Android protocol or compatibility impact.
+- Risk if changed and risk if left unchanged.
+- Focused regression tests and broader acceptance criteria.
+- Rollback/recovery strategy if persistence, database, pairing or packaging is affected.
+
+### Step C — Decide whether to change, refactor or replace
+A change is justified when it materially improves correctness, security, privacy, usability, reliability, maintainability or a requested capability.
+- Prefer the smallest coherent change when it solves the root cause.
+- A larger refactor or replacement is allowed when the current design is the cause of repeated defects, unsafe boundaries, unmaintainable duplication or inability to meet requirements.
+- Do not preserve bad architecture merely because it exists.
+- Do not rewrite working components merely for stylistic preference.
+- Before replacing a component, map its public interfaces, callers, state, persisted data, background lifecycle, platform dependencies and rollback path.
+- Prefer one shared service/contract over parallel implementations.
+- If the change affects Windows and Android, update both sides and compatibility tests in the same workstream.
+- Do not change model, dependency, network, data-retention or permission defaults without explicit review/approval.
+
+### Step D — Implement one coherent unit at a time
+1. Agree the change and its acceptance criteria with the user when required.
+2. Make one isolated change or a tightly related batch.
+3. Add/adjust tests without deleting or weakening valid tests.
+4. Run focused tests first; fix all failures before proceeding.
+5. Run subsystem and full regression suites appropriate to the impact.
+6. Run Windows/Android protocol contract tests for cross-platform changes.
+7. Inspect diffs for unrelated changes, secrets, generated files and data leakage.
+8. Record exact commit, test commands/results and unresolved limitations.
+
+### Step E — Verify and close
+A work item may be marked complete only when:
+- Expected behavior is demonstrated.
+- Regression tests pass.
+- Relevant broader suite/CI passes on the exact commit.
+- Security/privacy impact is checked.
+- Windows–Android compatibility remains valid where applicable.
+- Package/installer behavior is verified when affected.
+- Hardware acceptance is recorded separately when required.
+- Tracker and this document are updated with evidence, not optimism.
+
+If a test fails, stop the sequence and fix it before starting the next dependent task. Do not stack unverified changes. If a change is not safe or cannot be validated, leave it unmerged/unreleased and document the blocker.
+
+## 12. User approval boundaries
+
+The user's instruction to improve VICE permits investigation, planning and documentation within the agreed scope. The following require explicit approval before action unless a later direct instruction clearly authorizes that exact action:
+- Editing application source, tests, configuration, database schema or runtime defaults when implementation has not yet been approved.
+- Live database migration, enabling encryption on existing user data, changing backup/retention behavior or deleting data.
+- Installing/downloading models, changing the configured model or large dependency changes.
+- Enabling cloud services, external APIs, telemetry or paid dependencies (these are generally disallowed by the zero-cost requirement).
+- Broad permission changes, LAN exposure, firewall changes, new privileged operations or device pairing policy changes.
+- PR merge, branch merge/rebase/cherry-pick, main update, release publication or replacement of user's installed package.
+- Real SMS, WhatsApp messages, calls or other external communications; these always require user-directed confirmation and clear recipient/content/intent.
+- Any recording/transcription or AI call answering without transparent disclosure and appropriate consent.
+
+The user has now asked to consolidate and preserve all decisions in this document and resume work afterward. This authorizes the documentation consolidation and continuation of the already approved audit/research workstream. It does **not** by itself clearly authorize application source implementation or live data/security migrations. Ask for explicit implementation approval before crossing that boundary.
+
+## 13. Current status and next work sequence
+
+### Current state
+- This is an active refinement workstream, not a new project.
+- The current focus is a complete, evidence-based audit of Windows and Android foundations, privacy/security, data flows, voice, workflows, dependencies and cross-platform feasibility.
+- Phase 1 baseline/security audit is preliminary and IN PROGRESS, not a certification.
+- No physical Windows or Android acceptance has been performed in this audit.
+- No application source changes were made by the baseline audit.
+- Critical issues include default-off database encryption, plaintext legacy backups, lack of MFA/biometric re-auth, notification storage protection, possible implicit Faster-Whisper model download and incomplete data-flow/retention/egress review.
+
+### Next audit tasks (continue in this order unless evidence changes priority)
+1. Complete Windows data-flow map: DB/config/log/export/temp/backup writes, encryption routing, ACLs, retention, deletion, recovery and crash leftovers.
+2. Trace companion server routes and tests end-to-end: rate limiting, malformed input, certificate rotation/revocation, device revoke, replay protection, shutdown and hostile-LAN cases.
+3. Trace complete Windows Chat/Voice request path: intent provenance, action policy, approval, postconditions, cancellation, logs and recovery.
+4. Complete voice capture ownership/Core Audio/wake-word buffer trace, ASR/TTS lifecycle, model cache/download behavior and audio retention.
+5. Audit workers/scheduler lifecycle, crash/retry/idempotency, shutdown, sleep/resume and stale callback handling.
+6. Review dependency manifests/lockfiles, transitive licenses, vulnerability audit and SBOM evidence; confirm no mandatory paid or cloud dependencies.
+7. Reconcile stale README/CURRENT_STATE/CI references while preserving historical evidence.
+8. Complete Android capability feasibility study for notifications, SMS, WhatsApp, call logs, regular/WhatsApp calls, AI receptionist, alarms and DND; cite Android platform/OEM constraints and mark actual-device verification needs.
+9. Prepare repeatable acceptance plans for Windows 11/HP Victus and Poco X6 Pro 5G.
+10. Publish final risk-ranked audit, data-flow map, zero-cost dependency review, MFA design and implementation roadmap for user review.
+
+### Implementation planning after audit
+After the audit and user review, sequence implementation by risk and dependencies. Initial candidates from the source audit:
+- P0 correctness: Quick/Auto/Think semantics; truthful model inventory/readiness; Gaming launch postcondition.
+- P0 security: encrypted DB/backup migration design, risk-based MFA, notification data protection, no implicit model downloads, permissions/egress/retention.
+- P1 conversation/action quality: shared context, follow-up/clarification, action provenance and risk-based approvals.
+- P1 Android/Windows companion: protocol versioning, encrypted notification storage and on-demand retrieval, feasible phone utilities.
+- P1 voice reliability and device recovery.
+- P1 mode workflows, notifications, scheduler and UI.
+- P2 performance, usability and package/release hardening.
+
+Final ordering must be based on evidence from the completed audit and user priorities, not blindly copied from this initial list.
+
+## 14. Documentation hierarchy and update discipline
+
+For future work:
+1. **This document** — project mission, non-negotiable rules, decisions, working method, cross-platform scope and continuity.
+2. **`VICE_COMPLETE_REFINEMENT_TRACKER.md`** — current status, ordered tasks, owners/dependencies, evidence and completion state.
+3. **Latest dated audit reports under `docs/refinement/audits/`** — detailed source findings, test evidence and risks.
+4. **Decision records under `docs/refinement/decisions/`** (create when a material architecture/security/product decision is made).
+5. **Source code and tests at the verified current branch/commit** — actual implementation truth.
+6. README/CURRENT_STATE and older project docs — useful user-facing or historical context; reconcile stale references, do not assume they supersede newer refinement records.
+
+When documents disagree:
+- Check timestamps, commit/branch and source evidence.
+- The current source and latest explicit user decision determine actual behavior.
+- Preserve historical records and mark them superseded rather than silently deleting evidence.
+- Update this master document and tracker with the resolution.
+- If the conflict affects security, data migration, external communication or irreversible behavior, pause and ask the user.
+
+### Required session-start checklist
+- [ ] Read this complete master document.
+- [ ] Read the complete current refinement tracker.
+- [ ] Read the latest audit/decision document for the task.
+- [ ] Verify repository, active branch, HEAD SHA and clean/dirty state where available.
+- [ ] Check recent CI and identify the exact tested commit.
+- [ ] Inspect current source files, callers, tests and dependencies.
+- [ ] Confirm the current task is within the user's approval boundary.
+- [ ] State the next bounded task and its acceptance criteria before implementation.
+
+### Required work-completion record
+- Date and task.
+- Branch and before/after commit SHA.
+- Files changed and why.
+- Root cause and solution.
+- Focused and full test commands/results.
+- CI run ID and exact SHA, if applicable.
+- Windows/Android compatibility result.
+- Security/privacy review result.
+- Physical device acceptance status (never infer it).
+- Remaining risks and next task.
+- Update tracker and this document when durable decisions/status change.
+
+---
+
+## 15. Explicit non-goals and prohibited shortcuts
+
+- Do not rebuild VICE from scratch or create a second Android companion.
+- Do not duplicate the existing action broker, application resolver, voice pipeline, conversation store or Android protocol without proven need.
+- Do not silently replace the existing local model or download models.
+- Do not add paid/cloud services or silent cloud fallback.
+- Do not expose unrestricted shell, arbitrary remote desktop or arbitrary file access as a shortcut.
+- Do not forward phone notifications or private content automatically.
+- Do not secretly record calls, impersonate the user or bypass platform permission/consent rules.
+- Do not prompt for high-risk approval for every harmless reversible action.
+- Do not call an unverified handoff a completed action.
+- Do not delete tests, lower coverage or suppress failures to make CI green.
+- Do not mark source inspection as runtime testing, CI as hardware acceptance, or an audit as certification.
+- Do not make unrelated formatting/rewrite changes in a bug fix.
+- Do not proceed to the next dependent change while the current one has failing tests.
+
+## 16. Acknowledgement for future sessions
+
+Before doing any VICE work, explicitly use this document as the working contract. If a future session cannot access this file or the current tracker, it must say so and request access rather than guessing. The user should not need to restate these decisions in every conversation.
+
+**End of master working document.**
