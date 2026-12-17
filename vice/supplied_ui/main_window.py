@@ -4148,8 +4148,9 @@ class ViceMainWindow(QMainWindow):
             try:
                 self.tts.reload_from_config()
             except Exception as exc:
+                from vice.action_feedback import safe_user_error
                 self.statusBar().showMessage(
-                    f"Voice preference saved, but the speech engine could not reload: {type(exc).__name__}: {exc}",
+                    safe_user_error(exc, fallback="Voice preference saved, but the speech engine couldn't reload."),
                     8000,
                 )
 
@@ -4169,8 +4170,9 @@ class ViceMainWindow(QMainWindow):
                 chat_obj["messages"].append({"role": "assistant", "content": reply})
             except Exception as exc:
                 chat_available = False
+                from vice.action_feedback import safe_user_error
                 self.statusBar().showMessage(
-                    f"Could not save the voice response to its original chat: {type(exc).__name__}: {exc}",
+                    safe_user_error(exc, fallback="Couldn't save the voice response to its original chat."),
                     10000,
                 )
         elif chat_obj is not None:
@@ -4191,14 +4193,16 @@ class ViceMainWindow(QMainWindow):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
 
     def _on_voice_error(self, err: str):
-        self._notify_event("Voice request failed", str(err), "error", "voice")
+        from vice.action_feedback import safe_user_error
+        user_error = safe_user_error(err)
+        self._notify_event("Voice request failed", user_error, "error", "voice")
         self._set_generation_controls(False)
         self._active_generation_cancel = None
         if self._active_stream_label is not None:
-            self._active_stream_label.setText(f"Error: {err}")
+            self._active_stream_label.setText(user_error)
             self._active_stream_label = None
         else:
-            self._add_bubble(self.voice_stream_lay, "assistant", f"Error: {err}", "System")
+            self._add_bubble(self.voice_stream_lay, "assistant", user_error, "System")
         self.orb.set_orb_state("idle")
         self.voice_status_lbl.setText("Ready")
 
@@ -4574,8 +4578,9 @@ class ViceMainWindow(QMainWindow):
             append_chat_message(chat_obj["id"], "assistant", reply)
             chat_obj["messages"].append({"role": "assistant", "content": reply})
         except Exception as exc:
+            from vice.action_feedback import safe_user_error
             self.statusBar().showMessage(
-                f"Could not save the response to its original chat: {type(exc).__name__}: {exc}",
+                safe_user_error(exc, fallback="Couldn't save the response to its original chat."),
                 10000,
             )
             return
@@ -4599,14 +4604,16 @@ class ViceMainWindow(QMainWindow):
                 chat_obj, surface, "This request was cancelled by Emergency Stop. No action was taken."
             )
             return
+        from vice.action_feedback import safe_user_error
+        user_error = safe_user_error(error)
         if surface == "voice":
-            self._on_voice_error(error)
+            self._on_voice_error(user_error)
         elif self._active_stream_label is not None:
-            self._active_stream_label.setText(f"Error: {error}")
+            self._active_stream_label.setText(user_error)
             self._active_stream_label = None
         else:
-            self._add_bubble(self.chat_stream_lay, "assistant", f"Error: {error}", "System")
-            self._notify_event("Chat request failed", str(error), "error", "chat")
+            self._add_bubble(self.chat_stream_lay, "assistant", user_error, "System")
+            self._notify_event("Chat request failed", user_error, "error", "chat")
 
     def _show_task_plan_approvals(self, payload: str, chat_obj: Dict, surface: str):
         try:
@@ -4906,9 +4913,10 @@ class ViceMainWindow(QMainWindow):
 
         def _work():
             ok, message = self.broker.launch_app(
-                target, approved=True, conversation_id=chat_obj.get("id")
+                target, approved=True, conversation_id=chat_obj.get("id"),
+                user_request=latest_user_request,
             )
-            return (f"Opened {target}." if ok else str(message)), ("Launch request accepted" if ok else "Launch blocked")
+            return str(message), ("Launch request accepted" if ok else "Launch blocked")
 
         cancel_event = self._emergency_stop_coordinator.snapshot().event
         worker = InferenceWorker(_work, self, cancel_event=cancel_event)
@@ -4928,11 +4936,11 @@ class ViceMainWindow(QMainWindow):
                 self._record_request_action_result(
                     chat_obj, surface,
                     "Application launch cancelled by VICE Emergency Stop."
-                    if self.broker.stopped else f"VICE could not complete the launch request: {error}"
+                    if self.broker.stopped else __import__("vice.action_feedback", fromlist=["safe_user_error"]).safe_user_error(error)
                 ),
                 self._notify_event(
                     "Application launch interrupted",
-                    f"{target}: {error}",
+                    f"{target}: {__import__('vice.action_feedback', fromlist=['safe_user_error']).safe_user_error(error)}",
                     "warning" if self.broker.stopped else "error",
                     "application",
                 ),
@@ -4949,6 +4957,8 @@ class ViceMainWindow(QMainWindow):
             pass
         if surface == "voice":
             self._add_bubble(self.voice_stream_lay, "assistant", value, "VICE · Action result")
+            if self.personalization_cfg.get("auto_speak", True):
+                self.tts.speak(value, float(self.personalization_cfg.get("rate", 1.0)))
         elif self.active_chat_id == chat_obj.get("id"):
             self._load_active_chat()
         self.statusBar().showMessage(value, 10000)
