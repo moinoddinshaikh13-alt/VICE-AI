@@ -1238,6 +1238,7 @@ class ViceMainWindow(QMainWindow):
         dialog.setWindowTitle("VICE Notifications")
         dialog.resize(560, 620)
         dialog.setModal(False)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         dialog.setStyleSheet(
             "QDialog { background: #0C1018; color: #EDF2FA; }"
             "QLabel { background: transparent; color: #EDF2FA; }"
@@ -3099,6 +3100,7 @@ class ViceMainWindow(QMainWindow):
         try:
             callback(reply, action_note)
         except Exception as exc:
+            self._notify_event("UI result update failed", f"{type(exc).__name__}: {exc}", "error", "system")
             self.statusBar().showMessage(
                 f"Could not update the completed inference result: {type(exc).__name__}: {exc}",
                 10000,
@@ -3113,6 +3115,7 @@ class ViceMainWindow(QMainWindow):
         try:
             callback(error)
         except Exception as exc:
+            self._notify_event("UI error handling failed", f"{type(exc).__name__}: {exc}", "error", "system")
             self.statusBar().showMessage(
                 f"Could not update the inference error state: {type(exc).__name__}: {exc}",
                 10000,
@@ -4473,10 +4476,18 @@ class ViceMainWindow(QMainWindow):
                 ),
                 self._begin_app_launch_transition() if note == "Launch request accepted" else None,
             ),
-            on_failed=lambda error: self._record_request_action_result(
-                chat_obj, surface,
-                "Application launch cancelled by VICE Emergency Stop."
-                if self.broker.stopped else f"VICE could not complete the launch request: {error}"
+            on_failed=lambda error: (
+                self._record_request_action_result(
+                    chat_obj, surface,
+                    "Application launch cancelled by VICE Emergency Stop."
+                    if self.broker.stopped else f"VICE could not complete the launch request: {error}"
+                ),
+                self._notify_event(
+                    "Application launch interrupted",
+                    f"{target}: {error}",
+                    "warning" if self.broker.stopped else "error",
+                    "application",
+                ),
             ),
         )
         worker.start()
@@ -4600,6 +4611,12 @@ class ViceMainWindow(QMainWindow):
             self._active_stream_label.setText("Generation cancelled by Emergency Stop.")
             self._active_stream_label = None
         stop_message = self.broker.emergency_stop()
+        self._notify_event(
+            "Emergency Stop activated",
+            "VICE paused active actions and invalidated pending approvals.",
+            "warning",
+            "system",
+        )
         for worker in tuple(self._inference_workers):
             try:
                 worker.stop()
@@ -4655,6 +4672,7 @@ class ViceMainWindow(QMainWindow):
 
     def _resume_actions(self):
         resume_message = self.broker.resume()
+        self._notify_event("VICE actions resumed", "VICE action execution is available again.", "success", "system")
         if resume_message:
             self.statusBar().showMessage(str(resume_message), 12000)
         if getattr(self, "browser_worker", None) is not None:
