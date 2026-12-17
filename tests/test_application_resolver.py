@@ -48,6 +48,12 @@ class ApplicationResolverTests(unittest.TestCase):
         ])
         self.assertEqual(result.status, "not_found")
 
+    def test_chrome_does_not_resolve_to_chromebook(self):
+        result = resolve_application("chrome", [
+            {"name": "Chromebook", "cmd": ["C:/Apps/Chromebook.exe"]}
+        ])
+        self.assertEqual(result.status, "not_found")
+
     def test_omen_hub_search_does_not_match_omen_command_center(self):
         results = rank_application_entries("omen hub", self.inventory)
         self.assertEqual([item["name"] for item in results], ["HP OMEN Gaming Hub"])

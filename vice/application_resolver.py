@@ -202,10 +202,11 @@ def _token_similarity(query, candidate):
     if min(len(query), len(candidate)) < 3:
         return 0.0
     ratio = SequenceMatcher(None, query, candidate).ratio()
-    if candidate.startswith(query):
+    # Permit a short, bounded ASR truncation (e.g. "note" -> "Notepad"),
+    # but do not let a broader product name collapse to a shorter one
+    # (e.g. "Chrome" -> "Chromebook").
+    if candidate.startswith(query) and len(candidate) - len(query) <= 3:
         return max(ratio, 0.91)
-    # Accept truncated speech, not the reverse: "whatsap" may mean
-    # "WhatsApp", but "Chromebook" must never collapse to "Chrome".
     return ratio if ratio >= 0.82 else 0.0
 
 def _ordered_token_score(query_tokens, candidate_tokens):
