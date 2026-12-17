@@ -179,6 +179,8 @@ class BackupRestoreTests(unittest.TestCase):
         self.assertFalse(result["paired_devices_restored"])
         self.assertEqual(database.recent_messages(5)[-1]["content"], "restored data")
         self.assertEqual(database.list_paired_devices(), [])
+        self.assertFalse(self.db.with_name(self.db.name + ".restore-stage.tmp").exists())
+        self.assertFalse(self.db.with_name(self.db.name + ".restore-rollback.tmp").exists())
 
     def test_invalid_database_is_rejected_before_live_replacement(self):
         target = self.base / "bad.zip"
