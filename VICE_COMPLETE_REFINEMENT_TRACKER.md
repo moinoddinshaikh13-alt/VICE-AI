@@ -318,3 +318,17 @@ Full review and decisions: `docs/refinement/research/2026-12-18-conversation-ref
 The research mostly strengthens existing catalogue items; no duplicate problem IDs were added. Existing architecture and code remain authoritative. The next audit deliverable is an exact end-to-end typed Chat/Voice flow map, including source call sites, context, planner outcomes, policy, executor, verification, response composition and test coverage.
 
 **Implementation remains unapproved.** This review changed documentation only.
+
+## Personal-agent architecture research reviewed (2026-12-18)
+
+Reviewed the user-provided “Designing a Personal AI Agent: Architecture and Key Components” research. It is useful primarily for durable task execution, checkpointing, idempotency, controlled triggers, notification prioritization, reusable workflows, session isolation, observability and failure-injection testing.
+
+Full assessment: `docs/refinement/research/2026-12-18-personal-agent-architecture-review.md`.
+
+**Accepted for audit:** task lifecycle and checkpoint recovery; stable operation IDs and duplicate-side-effect prevention; bounded local background workers where existing infrastructure is insufficient; explicit trigger/decision separation; notification deduplication and priority; versioned reusable workflows; correlated privacy-safe diagnostics; and crash/retry/resume tests.
+
+**Not adopted by default:** automatic background memory consolidation, cloud-first execution, external messaging/connectors, unrestricted ReAct tool loops, vector databases without measured need, or MCP as a supposed source of new capabilities. These conflict with or exceed VICE's current local-first scope and privacy/authorization requirements.
+
+Next audit should inspect the existing scheduler, workers, task persistence, retries, notification history and workflow orchestration alongside the typed Chat/Voice request-flow map. No duplicate subsystem should be added before existing code is traced.
+
+**Implementation remains unapproved.** Documentation only; no application source, tests, model configuration or runtime settings changed.
