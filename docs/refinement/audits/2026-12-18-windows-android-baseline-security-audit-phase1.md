@@ -204,3 +204,26 @@ No system can honestly guarantee that data will never leak under every compromis
 10. Publish a final risk-ranked report and implementation roadmap for user approval.
 
 **Exit gate:** do not begin application implementation until the audit report, data-flow map, risk register, zero-cost dependency review, MFA design and target-device acceptance plan have been reviewed and explicitly approved by the user.
+
+
+## 8. Automated security/protocol test coverage inspected
+
+The following test sources were inspected; this records coverage present in source, not a new test execution:
+
+- `tests/test_pairing.py`: one-use/expiry pairing codes, per-client attempt limits, in-memory nonce replay/age rejection, HMAC request binding, certificate creation, token hashing, device revocation and persisted nonce replay after a simulated restart.
+- `tests/test_pairing_server.py`: isolated per-device chat contexts, pair/authenticated ping/revoke, explicit phone approval, cross-device approval rejection, expired/rejected actions, emergency stop, bounded/path-safe transfers, shared-file identity invalidation, and loopback-default / explicit-all-interface binding.
+- `tests/test_android_protocol_contract.py` and `ViceRequestSigningTest.kt`: Python/Android HMAC test-vector agreement, canonical newline-delimited request signing and malformed-component rejection.
+- `tests/test_data_privacy.py`: data inventory without exposing content, category-scoped deletion, deletion of chat summaries/tasks/workflows, invalid-category rejection and paired-device nonce cleanup.
+- `tests/test_security_hardening.py`: Ollama loopback URL validation, proxy-environment isolation, pairing attempt limits and nonce-cache capacity behavior.
+- `tests/test_database_encryption_routing.py` and `tests/test_security_settings.py`: plaintext versus SQLCipher routing, fail-closed encrypted-mode behavior, explicit setting persistence and malformed-config handling.
+- `tests/test_encrypted_backup.py` and `tests/test_encrypted_database_backup.py`: encrypted backup round-trip, tamper/wrong-passphrase rejection, safe restore, encrypted pre-restore backup, plaintext-backup blocking when the database is encrypted and SQLCipher backup snapshot handling.
+- `tests/test_key_store.py`, `tests/test_windows_acl.py` and `tests/test_tls.py`: protected-key creation/recovery/fail-closed behavior, mocked Windows ACL command construction and failure handling, TLS certificate creation/reuse and key hardening.
+
+**Coverage gaps identified:**
+- No Android instrumentation/UI test suite was found in the inspected Android test tree; the JVM suite is focused on request signing.
+- No MFA/biometric re-authentication tests or implementation were found.
+- No encryption/retention tests exist for the Android notification SharedPreferences store.
+- No phone SMS/call/alarm/DND feature tests exist because those features are not implemented.
+- Mocked ACL tests do not prove actual ACLs on the user's Windows profile.
+- Automated pairing tests do not replace hostile-LAN, physical Android, certificate rotation/revocation, Windows Firewall or device-loss acceptance.
+- Tests were inspected, not run in this session. CI evidence is reported separately above.
