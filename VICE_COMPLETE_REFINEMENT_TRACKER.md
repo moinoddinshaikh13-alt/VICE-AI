@@ -332,3 +332,35 @@ Full assessment: `docs/refinement/research/2026-12-18-personal-agent-architectur
 Next audit should inspect the existing scheduler, workers, task persistence, retries, notification history and workflow orchestration alongside the typed Chat/Voice request-flow map. No duplicate subsystem should be added before existing code is traced.
 
 **Implementation remains unapproved.** Documentation only; no application source, tests, model configuration or runtime settings changed.
+
+
+## OpenUltron selective repository review (2026-12-18)
+
+The user supplied https://github.com/codeWithNitish01/OpenUltron and explicitly clarified that VICE must not adopt ideas simply because another project has them. Only techniques that demonstrably simplify, accelerate or improve an identified VICE capability should be retained. The full selective review is recorded in `docs/refinement/research/2026-12-18-openultron-selective-review.md`.
+
+**Overall decision:** OpenUltron is a source of a few useful implementation patterns, not an architectural replacement. No OpenUltron code was copied, and no VICE application code, tests, dependencies, model configuration, runtime settings or database schema were changed.
+
+**Candidates retained for comparison against the actual VICE source:**
+
+1. **Windows UI Automation:** inspect whether a small adapter can improve existing broker/executor interaction with native app controls and windows. First trace VICE's current Win32/API/window-control path. UIA should be a targeted fallback where it provides a real benefit, not a parallel automation framework. Revalidate HWND/PID/control identity immediately before input; reject stale controls; never trust UI text as instructions.
+2. **Deterministic fast paths:** simple deterministic requests should avoid unnecessary LLM planning where VICE already has a safe authoritative capability. Reuse existing routing; do not bypass target resolution, policy, ambiguity handling or post-action verification.
+3. **Visible cancellation:** compare OpenUltron's Escape/mouse interruption concept with VICE's existing emergency-stop and worker cancellation. Any stop must propagate through current execution, queued steps and retries, prevent late side effects, release resources and report a truthful partial/cancelled state. Do not create a second stop subsystem.
+4. **Fresh-state verification and no duplicate step replay:** after a window/page transition, observe the new state before continuing. Audit VICE's existing executor verification and idempotency. Re-observation alone is not enough; crash/retry after a side effect must reconcile actual state before replay.
+5. **Reuse open application windows:** compare its app/window reuse with VICE's inventory-driven resolver. Preserve generic discovery and matching; do not replace it with a small hardcoded alias dictionary. Browser tab title matching is not authoritative URL identity.
+6. **Voice listener coordination:** its single-listener/HUD coordination and wake phrase tolerance are useful concepts. Its inspected basic default-microphone recording helper does not solve VICE's Windows Core Audio endpoint identity/change/recovery requirement; retain the Core Audio-rooted approach.
+7. **Scheduler/task persistence:** use its SQLite scheduler and run-history tests as comparison material only. They do not prove exactly-once external side effects or crash-safe idempotent recovery. Audit VICE's existing scheduler/workers first; do not add a duplicate scheduler.
+
+**Not selected:** replacing VICE's architecture or PySide6 UI; replacing/downloading models; adding a second unrestricted agent/tool loop; copying hardcoded app lists; replacing Core Audio with generic microphone capture; cloud-first workers or external messaging/connectors; automatic memory consolidation or vector DB without measured need; copying coordinate-based mouse automation as the default; treating OpenUltron's self-authored security assessment as independent proof.
+
+**Next audit actions added:**
+- Compare VICE's existing Windows broker/executors and verification with the smallest potential UIA adapter.
+- Trace deterministic intent routing and measure which simple requests unnecessarily invoke the model.
+- Trace stop/cancellation propagation through planner, workers, executor, queued steps and retries.
+- Trace app/window identity and reuse against generic inventory-based discovery.
+- Trace microphone ownership between wake listener and push-to-talk while preserving Core Audio endpoint resolution.
+- Audit scheduler persistence, retry/idempotency, cancellation, restart and notification history with failure injection.
+- Build unseen-app, stale-target, cancellation and crash/retry tests before proposing implementation.
+
+The detailed review also records candidate acceptance tests and risks. The reference README and security assessment are project-authored and are not treated as independent verification. Claims are limited to inspected repository source and test files.
+
+**Implementation remains unapproved.** Continue documentation and source audit only until explicit user approval. The next audit deliverable remains the exact end-to-end Chat/Voice flow map plus the existing background-task/scheduler lifecycle audit.
