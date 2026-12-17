@@ -729,6 +729,16 @@ class SharedConversationRoutingTests(unittest.TestCase):
 
 
 class ApprovedUIRoutingContractTests(unittest.TestCase):
+    def test_chat_and_voice_present_concise_action_feedback_without_internal_routing(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        chat = source.split("    def _on_chat_reply(", 1)[1].split("\n    def ", 1)[0]
+        voice = source.split("    def _on_voice_done(", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn("build_action_progress(action_note", chat)
+        self.assertIn("build_action_progress(action_note", voice)
+        self.assertNotIn('meta += f" · {action_note}"', voice)
+        self.assertIn('f"Opened {target}." if ok', source)
+        self.assertIn("build_task_plan_outcome(plan, result)", source)
+
     def test_chat_and_voice_use_the_same_request_entry_point(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertGreaterEqual(source.count("self.broker.process_request("), 2)
