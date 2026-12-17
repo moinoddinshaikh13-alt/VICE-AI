@@ -244,9 +244,12 @@ The user requested that every refinement problem be sorted into categories and r
 - `08-modes-and-workflows.md` — MODE-001…010.
 - `09-ui-and-notifications.md` — UI-001…009.
 - `10-reliability-privacy-release.md` — REL-001…011.
+- `11-self-interface-control.md` — SELF-001…010.
+
+**Updated catalogue size:** 11 problem categories, 12 Markdown catalogue/index files, and 103 recorded problem entries (93 previous + 10 self-interface-control entries).
 
 Each category file records the desired behaviour, problem explanation, examples, expected result, priority, status, likely code areas where known, and acceptance criteria. Unknown root causes remain explicitly subject to audit. Status is RECORDED unless a confirmed defect was found in the initial source audit. The catalogue defines COMPLETED as implementation plus focused tests, related regression tests, required CI/package evidence and separate hardware acceptance; a code edit alone is insufficient.
 
 **Current status:** All catalogue entries are requirements records, not completed fixes. No application source, tests, configuration, model files or database schema were changed while creating these documents. The user has requested a complete inventory first; implementation is still awaiting explicit approval.
 
-**Category catalogue commit sequence ends at:** `a565002398588652dda2acc81adbc6e740331307` (11 catalogue and category files were created and verified on the refinement branch).
+**Category catalogue history:** The original 11 catalogue/index files were created and verified on the refinement branch. The self-interface-control category was subsequently added in commit `28005aa01a5e0d657b96cd09f7a8fef5379f6f73`; the index and tracker were updated afterward. The current catalogue contains 12 Markdown files and 103 problem entries.
