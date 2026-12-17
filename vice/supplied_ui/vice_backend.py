@@ -753,7 +753,7 @@ class WindowsActionBroker:
                 )
                 if index < len(plan_state):
                     plan_state[index]["status"] = "completed"
-                results.append(f"\\x1eVICE_STEP_{index + 1}\\x1e{value}")
+                results.append(f"\x1eVICE_STEP_{index + 1}\x1e{value}")
             except Exception as exc:
                 if index < len(plan_state):
                     plan_state[index]["status"] = "failed"
