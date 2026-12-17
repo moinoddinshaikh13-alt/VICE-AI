@@ -1,0 +1,206 @@
+# VICE AI — Windows + Android Baseline and Security Audit (Phase 1)
+
+**Audit date:** 2026-12-18  
+**Status:** IN PROGRESS — preliminary repository/source audit; not a security certification.  
+**Implementation:** NOT APPROVED. No application source, tests, configuration, dependencies, model files, runtime settings or database schema were changed in this audit.  
+**Primary requirement:** Private personal use, privacy/security first, MFA for sensitive access, and zero mandatory software/service expenditure.
+
+## 1. Scope and exact repository baseline
+
+Repository: `moinoddinshaikh13-alt/VICE-AI`
+
+- Refinement branch: `feature/vice-complete-refinement`
+- Refinement branch HEAD: `0fb8cea9092bb4b99b150ed4dd9b16a1c925a06c`
+- Source branch: `vice-v1-latest-ui-upload`
+- Source branch HEAD: `fa592135329b3f630cceef2c537140ab28e1daf8`
+- GitHub compare confirms the refinement branch is 47 commits ahead and 0 behind the source branch. The comparison's changed-file list contains the refinement documentation additions; no application source changes are introduced by this refinement branch.
+- The source branch HEAD `fa592135...` follows CI-tested source commit `861288f2ed31012418caad10364aa62ada1d33e0`. The subsequent manifest synchronization commit changes `VICE_10_TASK_IMPLEMENTATION_TRACKER.md` and `VICE_RELEASE_MANIFEST.json`, not application source.
+- Latest inspected source-branch workflow: VICE v10 UI validation run #1168, ID `50077616366`, successful on `861288f2...`. Its single Windows Python 3.12 job installed dependencies, compiled/import-smoke-tested, ran UI/backend contracts and the full repository regression suite, regenerated/verified the release manifest, packaged and uploaded a source ZIP.
+- Run #1168 is not an Android build, emulator test, physical-device test, multi-version security matrix or independent security review. Older CI evidence from other branches/commits is not treated as current validation.
+- `CURRENT_STATE.md` and `README.md` still cite older source checkpoint/run details (including `36726fb6...` / #936). Documentation reconciliation is required; historical records must be preserved.
+- No local checkout or physical HP Victus/Android device was available in this audit. GitHub source inspection cannot establish actual device configuration, network behavior or local data state.
+
+## 2. Windows VICE architecture and local processing
+
+Inspected current source/configuration includes `vice/ai.py`, `vice/config.py`, `vice/database.py`, `vice/pairing_server.py`, `vice/pairing.py`, `vice/tls.py`, `vice/key_store.py`, `vice/windows_acl.py`, `vice/privacy_storage.py`, `vice/backup.py`, `vice/encrypted_backup.py`, and `config.example.json`.
+
+### Positive controls found in source
+
+- Ollama client accepts only an exact localhost/loopback HTTP URL; remote hosts, credentials, paths and deceptive hostname prefixes are rejected.
+- The Ollama HTTP session sets `trust_env = False`, preventing environment proxy variables from redirecting private prompts through a third-party proxy.
+- The example model endpoint is `http://127.0.0.1:11434`, with `qwen3:4b` configured.
+- No hosted LLM API is configured in the inspected default path.
+- User memories are explicitly saved/edited/deleted rather than silently extracted by default.
+- Public-page reading and isolated browser workflows are separate, user-requested network features. They connect to public websites; those sites can observe requests and query URLs. This is external network traffic, not local-only processing.
+- The direct public HTTP reader pins sockets to validated public IPs; the Playwright proxy validates and pins browser upstream connections. This is useful source-level hardening, but browser/network behavior still needs adversarial and target-device tests.
+- Action proposals pass through deterministic policy and approval controls; model output is not direct OS execution authority.
+
+### Critical privacy gap: live database encryption is opt-in and OFF by default
+
+- `config.example.json` sets `database_encryption_enabled: false`.
+- `vice/config.py::database_encryption_enabled()` defaults to false when the setting is absent.
+- `vice/database.py::connect_database()` uses standard SQLite unless the explicit flag is true.
+- The database stores chat messages, conversation summaries/action state, audit events, paired-device token hashes, request nonces, memories, reminders, task/workflow history, device history and notifications.
+- SQLCipher support exists. Windows master-key storage uses DPAPI; the key file and directory use the current-user/SYSTEM ACL helper. This is a real implementation foundation, not proof that a user's current database is encrypted.
+- No live user config or database was inspected. We cannot state whether the user's installed copy has encryption enabled.
+
+**P0 decision required:** local database encryption must become the normal secure configuration for new private-use installs, with a carefully tested migration/recovery process for existing databases. Never silently migrate or enable encryption against the user's live database. Until the actual device state is checked and verified, treat local chat/memory data as potentially plaintext.
+
+### Backup exposure
+
+- `vice/backup.py::create_backup()` still creates a legacy plaintext ZIP backup while the live database is plaintext. The archive includes the database and `config.json`; its own metadata warns that personal chat, memories, reminders, device history and task history may be present.
+- `vice/encrypted_backup.py` provides a separate Scrypt + AES-256-GCM encrypted archive format with authenticated decryption and guarded restore.
+- Encrypted backup capability does not remove the exposure if users create or retain legacy plaintext ZIPs.
+
+**P0 decision required:** make encrypted backups the safe default and prevent accidental plaintext backup creation, or require a conspicuous explicit opt-in with clear warnings. Audit and guide the user through existing backup inventory without opening or uploading private backup contents.
+
+### Windows filesystem protection
+
+- `vice/windows_acl.py::secure_current_user_acl()` removes inherited ACLs and grants full control to the current user and SYSTEM.
+- Current `vice/tls.py` and `vice/key_store.py` call this helper for the pairing/key directories and relevant private-key files. This corrects the older audit's claim that no Windows ACL hardening exists in source.
+- Runtime ACL correctness has not been tested on the user's Windows installation.
+- The database path is under `%LOCALAPPDATA%\\ViceAI\\vice.db`; the inspected database open path does not itself call the VICE ACL helper. Config, logs, exports, temporary files and all backup destinations need a complete permissions/retention audit.
+
+## 3. Windows companion server and device authentication
+
+Inspected `vice/pairing_server.py`, `vice/pairing.py`, `vice/tls.py`, and the Android pairing client.
+
+### Positive controls found
+
+- Companion server constructor and CLI default to `127.0.0.1:8765`. LAN access requires an explicit bind choice; all-interface binding emits a security warning.
+- TLS minimum is 1.2. Android validates the exact pinned SHA-256 certificate fingerprint and certificate validity dates.
+- Pairing uses a random eight-digit one-use code with five-minute expiry and per-client/global attempt limits.
+- Requests use HMAC-SHA256 signatures, timestamps and nonces. Nonce acceptance is persisted in SQLite so replay checks survive server restarts.
+- PC stores a token hash, not the raw paired-device token.
+- Paired devices can be revoked.
+- Companion worker count and request body/transfer sizes are bounded; uploads/downloads are capped at 25 MB.
+- Current companion API is narrow: authenticated ping, app list, read-only PC system/storage reports, file transfer, local-model text chat, allowlisted PC app-launch proposal/approval/rejection and emergency stop/resume. It does not expose arbitrary shell, arbitrary file reads/deletes or remote desktop.
+- Remote app launches require approval tied to the requesting paired device and action fingerprint.
+
+### Remaining risks / verification
+
+- LAN mode still requires a trusted private network and correct Windows Firewall scoping. VICE warns but does not prove the host firewall/router configuration is safe.
+- Pairing-code limits reduce trivial brute force but are not a complete per-IP/per-device traffic-shaping system.
+- TLS private key is locally stored; source applies ACL hardening, but target Windows ACL verification and rotation/revocation drills remain outstanding.
+- A paired phone is a trusted authenticated client within its narrow API scope; a stolen/unlocked phone remains a threat until revoked.
+- No independent penetration test, fuzzing, packet capture or hostile-LAN test has been performed.
+
+## 4. Android companion source audit
+
+Android source is embedded in this same repository under `android/`; this is not a separate Android repository.
+
+Inspected:
+- `android/app/build.gradle.kts`
+- `android/app/src/main/AndroidManifest.xml`
+- `MainActivity.kt`
+- `VicePairingClient.kt`
+- `ViceRequestSigning.kt`
+- `ViceLocalSpeech.kt`
+- `ViceNotificationListener.kt`
+- `ViceRequestSigningTest.kt`
+
+### Capabilities present in source
+
+- Kotlin / Jetpack Compose companion UI.
+- Secure PC pairing using HTTPS address, certificate fingerprint and one-time code.
+- Paired-device token encrypted with AES-GCM using Android Keystore.
+- HMAC request signing with timestamp and random nonce.
+- Authenticated PC local-model chat; server route is chat-only and explicitly does not execute actions.
+- On-device speech recognition on supported Android API 31+ devices; source explicitly avoids cloud speech fallback and requires the user to review text before sending it to the PC.
+- Offline-only TTS voice selection; it refuses a voice that requires a network connection.
+- PC application list and phone-side approval for PC app launches.
+- Read-only PC system/storage reports.
+- Phone battery/network status and local app launching.
+- Optional Android notification listener with local view/clear UI.
+- Phone-to-PC upload and PC-to-phone download with bounded size, dedicated directories and SHA-256 verification.
+- Android manifest has `allowBackup=false` and `usesCleartextTraffic=false`.
+
+### Android privacy gap: notification contents are stored unencrypted
+
+- `ViceNotificationListener.kt` stores up to 20 notification title/body records in ordinary app `SharedPreferences`.
+- It does not forward notification contents to the PC in the current implementation.
+- The Android app's private sandbox and `allowBackup=false` are useful protections, but VICE-level encryption is not applied to this notification history.
+- Notification contents can be highly sensitive.
+
+**P0/P1 decision:** encrypt local notification history using a Keystore-backed design, define short retention and deletion behavior, and keep PC forwarding OFF unless the user explicitly requests an authenticated on-demand retrieval. Do not add automatic notification mirroring.
+
+### Android authentication gap: no MFA/biometric re-authentication found
+
+- Token encryption uses Android Keystore AES-GCM.
+- Pairing metadata (PC URL, certificate fingerprint, device ID/name) is stored in ordinary app preferences; these fields are not equivalent to the secret token.
+- The inspected token key generation does not require per-use biometric/device-credential authentication.
+- The manifest/build dependencies and inspected UI/client contain no BiometricPrompt or second-factor flow.
+- The one-time pairing code plus pinned certificate is device enrollment protection, not ongoing MFA for sensitive actions.
+
+**P0 decision:** define risk-based re-authentication. Consider Android biometric/device credential gating for sensitive local actions and an equivalent Windows authentication boundary. Avoid prompting for every harmless operation. Recovery must not create a bypass.
+
+### Android features requested by the user but not implemented
+
+The current manifest declares INTERNET, RECORD_AUDIO and ACCESS_NETWORK_STATE; it does not declare SMS/call-log/phone-call permissions. The inspected client/server API has no SMS, WhatsApp, call-log, alarm, silent/DND or call-answering routes.
+
+Not present in current source:
+- SMS read/send, WhatsApp message automation.
+- Call history, missed-call review, making/answering/rejecting calls.
+- AI answering, two-way caller conversation, call transcript or summary.
+- Alarm creation/management, silent mode or Do Not Disturb control.
+- Laptop-initiated phone operations.
+- Cross-device task/conversation synchronization beyond current chat-to-PC endpoint and existing paired operations.
+
+These are future Android capability workstreams. AI call receptionist feasibility is especially dependent on Android call-role/audio-routing restrictions and target-phone acceptance; do not promise access to both sides of cellular/WhatsApp call audio until proven.
+
+### Android test evidence
+
+- The inspected Android JVM test directory contains `ViceRequestSigningTest.kt`, which checks canonical HMAC request construction.
+- Python-side `tests/test_android_protocol_contract.py` provides source/protocol contract coverage.
+- The latest source-branch run #1168 is a single Windows desktop workflow and does not build Android.
+- The inspected Android build instructions explicitly say the source has not been compiled or tested on a physical phone in this development environment. Emulator and physical-device pairing, notification, transfer and lifecycle tests remain open.
+
+## 5. MFA, security and privacy requirements to add project-wide
+
+The user's highest-priority non-negotiable constraints:
+
+1. Private personal use; minimize all data collection and retention.
+2. Local-first AI and speech; no silent cloud fallback.
+3. No unauthorized network transmission or telemetry. Maintain an explicit, reviewable outbound-network allowlist and clear user consent for public-web requests.
+4. Encrypt sensitive local data at rest: database, notification history, call transcripts, backups and secrets. Protect keys separately using OS-backed secure storage.
+5. Secure pairing, authenticated encrypted device communication, replay protection and device revocation.
+6. MFA / risk-based re-authentication for sensitive operations; device pairing alone is not MFA.
+7. Least-privilege permissions, explicit consent, visible recording/transcription state, user-controlled retention and deletion.
+8. No secrets or message/call content in ordinary logs, crash reports or CI artifacts.
+9. No paid APIs, subscriptions, cloud hosting or mandatory paid services. Prefer free/open-source local software and the existing Qwen3 4B/Ollama baseline.
+10. If a feature cannot be delivered securely and without mandatory service cost, document the limitation rather than weakening security or silently adding a paid dependency.
+
+**Cost boundary:** software/API usage should have zero mandatory recurring cost. Mobile carrier calls/SMS, internet data, electricity and hardware are outside VICE's control and may still incur normal user costs. No paid API or hosted service should be introduced without explicit approval.
+
+No system can honestly guarantee that data will never leak under every compromise scenario. The engineering goal is to minimize data exposure, prevent unauthorized egress, protect data at rest/in transit, fail closed and verify the controls with tests and independent review.
+
+## 6. Preliminary risk register
+
+| ID | Finding | Severity | Evidence status | Next verification |
+|---|---|---|---|---|
+| SEC-BASE-001 | Database encryption OFF by default | P0 | Confirmed in config example and live code default | Inspect actual local config/database without exposing contents; test safe migration on disposable copy |
+| SEC-BASE-002 | Legacy plaintext ZIP backup remains available for plaintext DB | P0 | Confirmed in source | Audit backup inventory/flows; define safe default and retention |
+| SEC-BASE-003 | Android notification title/body stored in plain SharedPreferences | P0/P1 | Confirmed in source | Verify device storage behavior; define encrypted storage and retention |
+| SEC-BASE-004 | No MFA/biometric re-authentication found | P0 | Confirmed absent from inspected manifest/build/client/UI | Design threat-based auth and recovery; inspect Windows auth surfaces |
+| SEC-BASE-005 | DB/config/log/export ACL and retention coverage incomplete | P1 | Partial source inspection | Trace all writes, permissions, deletion and backups |
+| SEC-BASE-006 | LAN companion configuration and firewall rely on user setup | P1 | Confirmed design; runtime untested | Verify Windows firewall profile/subnet, LAN exposure and shutdown |
+| SEC-BASE-007 | Android token is Keystore encrypted but not gated by per-use user auth | P1 | Confirmed in inspected key generation path | Decide user-auth-bound key and safe re-enrollment |
+| SEC-BASE-008 | Physical Android build/pairing and independent security testing outstanding | P0 release gate | Confirmed documentation gap | Build on free Android toolchain; emulator and physical-device tests |
+| SEC-BASE-009 | User-requested SMS/call/AI receptionist/phone controls absent | Feature gap | Confirmed in manifest/client/API inspection | Separate Android API/permission feasibility research |
+| SEC-BASE-010 | Public web/browser features create intentional external network requests | P1 privacy boundary | Confirmed in source architecture | Build egress inventory, user-facing network indicator and packet-capture acceptance |
+| SEC-BASE-011 | Current source-state documentation has stale CI checkpoint references | P1 | Confirmed by comparing docs with branch/CI metadata | Reconcile one current source-of-truth page, preserve history |
+
+## 7. Next audit work — no implementation yet
+
+1. Finish Windows data-flow audit: all database/config/log/export/temp/backup writes, encryption routing, ACLs, retention, category deletion and recovery.
+2. Review pairing server routes and security tests end-to-end, including rate limiting, certificate rotation, revoke behavior, malformed input and shutdown.
+3. Trace the full Windows Chat/Voice request path, action provenance, approvals, postconditions, logs and cancellation.
+4. Finish voice/audio source audit: capture ownership, Core Audio endpoint mapping, wake-word buffer type, lifecycle, ASR/TTS data retention and external fallback behavior.
+5. Finish worker/scheduler lifecycle and crash/retry/idempotency review.
+6. Review all dependency manifests, lockfiles, audit outputs and SBOMs; verify no mandatory paid/cloud dependency.
+7. Reconcile stale current-state and CI documentation.
+8. Design Android security and capability architecture for notification retrieval, SMS/messaging, calls, AI receptionist, alarms, DND and phone-to-PC control.
+9. Prepare reproducible test plans for Windows 11 / HP Victus and the user's actual Android phone. No physical test is claimed until run.
+10. Publish a final risk-ranked report and implementation roadmap for user approval.
+
+**Exit gate:** do not begin application implementation until the audit report, data-flow map, risk register, zero-cost dependency review, MFA design and target-device acceptance plan have been reviewed and explicitly approved by the user.
