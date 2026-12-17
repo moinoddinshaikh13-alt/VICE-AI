@@ -276,8 +276,9 @@ The user supplied a detailed record of problems observed during the 17 December 
 - **LANG-011:** Resolve spoken app names, abbreviations and number words (including FC 26 variants) with ASR-aware normalization.
 - **CTX-011:** “Retry” must resume the original pending action against a revalidated target.
 - **DESK-012:** Route direct ordinary application-close requests through the existing window-control system.
-- **DESK-013:** Canonical generic defaults and aliases for File Explorer, XAMPP, VLC, Windows Settings, CMD, PowerShell and Chrome; retain explicit specialist variants.
+- **DESK-013:** General, inventory-driven application matching, alias normalization, target-type ranking and deduplication; named apps are regression fixtures, not hardcoded special cases.
 - **DESK-014:** Navigate File Explorer to Windows known folders such as Pictures, Documents, Downloads, Desktop and Videos.
+- **DESK-015:** Audit and improve comprehensive installed-app discovery and recognition across install sources, including unseen applications; measure false negatives/positives and prohibit per-app hardcoded patches.
 - **VOICE-010:** Diagnose and correct the wake-word audio-buffer type error and inconsistent stream recovery state.
 - **UI-010:** Remove the obsolete duplicate bottom notification renderer while preserving the working Notifications section.
 - **UI-011:** Keep routine successful app actions in chat rather than persistent notification history; reserve notifications for important events and deduplicate repeated warnings.
@@ -286,7 +287,20 @@ The user supplied a detailed record of problems observed during the 17 December 
 
 The existing **UI-006** requirement was expanded to connect natural-language notification-history queries to the same authoritative store as the Notifications section (latest/recent notifications, errors and warnings).
 
-**Current catalogue size:** 11 categories, 12 catalogue/index Markdown files, 1 consolidated previous-test report, and **117 recorded problem entries**. The 11 newly added entries are distributed across CONV, LANG, CTX, DESK, VOICE, UI, REL and MODE. All remain RECORDED / AUDIT REQUIRED; none is marked fixed.
+**Current catalogue size:** 11 categories, 12 catalogue/index Markdown files, 1 consolidated previous-test report, and **118 recorded problem entries**. The 12 newly added entries are distributed across CONV, LANG, CTX, DESK, VOICE, UI, REL and MODE. DESK-015 captures the broader discovery-coverage requirement. All remain RECORDED / AUDIT REQUIRED; none is marked fixed.
 
 **Implementation boundary unchanged:** This was documentation and requirements capture only. No application source, tests, runtime configuration, model files or database schema were changed. The next step is source-level root-cause audit and reproduction-test mapping; implementation still requires the user's explicit approval.
 
+## User clarification: test examples are not exhaustive; do not hardcode (2026-12-18)
+
+The user clarified that the application names in the previous test report are only a few examples. Many other installed applications are not recognized, and many capabilities have not yet been tested individually. The named examples must not be treated as the complete defect list or patched one by one.
+
+**Resolution requirements updated:**
+- Rewrote DESK-013 as a generic, inventory-driven application matching/alias/target-type/deduplication requirement; named products are regression fixtures only.
+- Added **DESK-015 — Comprehensive discovery and recognition of installed applications**, covering discovery-source completeness, install methods, metadata extraction, unseen apps, false negatives/positives and launch identity.
+- Updated the previous-test report to explicitly mark its examples as non-exhaustive and prohibit product-specific hardcoded fixes as the primary solution.
+- Acceptance must use broad representative inventories and unseen-app tests, not only the named examples. A small data-driven alias/override layer is allowed only where generic metadata cannot resolve a stable ambiguity.
+
+**Current catalogue size:** 11 categories, 12 problem catalogue/index Markdown files, 1 consolidated previous-test report, and **118 recorded problem entries**.
+
+This remains requirements capture only. No application source, tests, runtime configuration, model files or database schema have been changed. The implementation approval boundary is unchanged.
