@@ -485,7 +485,8 @@ class WindowsActionBroker:
             return False, build_action_failure("emergency_stop")
         try:
             inventory = discover_applications()
-            command = next((cmd for name, cmd in inventory.items() if str(name).casefold() == str(name_or_id).casefold()), None)
+            matched_name = next((str(name) for name in inventory if str(name).casefold() == str(name_or_id).casefold()), None)
+            command = inventory.get(matched_name) if matched_name is not None else None
             if command is None:
                 return False, build_action_failure(
                     "target_not_found",
@@ -504,7 +505,7 @@ class WindowsActionBroker:
             result = str(execute_approved(consumed, cancel_event=self._cancel_event))
             self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
             return True, build_action_outcome(
-                "open_app", name_or_id, success=True, verified=True,
+                "open_app", matched_name or name_or_id, success=True, verified=True,
                 user_request=user_request, detail=result,
             )
         except Exception as exc:
@@ -1484,7 +1485,7 @@ class WindowsActionBroker:
                         "Action not executed",
                     )
                 return (
-                    f"I've prepared {len(prepared)} requested actions for review.",
+                    f"I've prepared {len(prepared)} requested action{'s' if len(prepared) != 1 else ''} for review.",
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             if interpreted.kind == "unsupported":
