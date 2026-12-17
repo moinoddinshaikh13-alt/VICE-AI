@@ -62,12 +62,16 @@ class SuppliedUIFloatingOrbContractTests(unittest.TestCase):
         transition = self.source.split("    def _begin_app_launch_transition", 1)[1].split(
             "    def changeEvent", 1
         )[0]
+        restore = self.source.split("    def _restore_from_floating_orb", 1)[1].split(
+            "    def _begin_app_launch_transition", 1
+        )[0]
         self.assertIn("orb.animate_to(", transition)
         self.assertIn("QTimer.singleShot(500, self, self._finish_app_launch_transition)", transition)
         self.assertIn("self.showMinimized()", transition)
-        self.assertIn("self.showNormal()", transition)
-        self.assertIn("self.activateWindow()", transition)
-        self.assertIn("self._navigate(\"voice\")", transition)
+        self.assertIn("self.showNormal()", restore)
+        self.assertIn("self.raise_()", restore)
+        self.assertIn("self.activateWindow()", restore)
+        self.assertIn('self._navigate("voice")', restore)
 
     def test_shutdown_closes_overlay(self):
         close = self.source.split("    def closeEvent(self, event):", 1)[1]
