@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** MODE-001…MODE-010
+**Problem IDs:** MODE-001…MODE-011
 
 ## Desired experience
 
@@ -83,3 +83,20 @@ Modes should configure the environment and coordinate real capabilities, not mer
 **Expected:** Clearly state whether tasks run only while VICE is open, require foreground approval, or support background execution. Preserve conservative recovery and do not run unapproved tasks after restart.
 
 **Acceptance:** Sleep/resume, restart, missed schedule, duplicate prevention and approval tests.
+
+## MODE-011 — Modes are executable PC environment workflows, not separate assistants
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem / clarification:** The user clarified that modes are intended as task-specific desktop environment configurations. They are not six separate assistants or separate chat products, and selecting a mode must do more than change a label or display a decorative panel.
+
+**Expected design:**
+- Keep one VICE assistant and one shared general interaction surface; voice remains available while any mode is active. Do not duplicate the Standard chat history under every mode-specific panel.
+- Standard: general conversation and everyday supported PC control.
+- Gaming: prepare the gaming environment, manage the configured performance/resource workflow, expose the game launcher and launch the selected game with verified outcome.
+- Work: open ChatGPT and VS Code and arrange them side by side where supported; restore the prior layout on exit.
+- Study: activate the study environment and focus workflow while preserving the timer's existing state correctly.
+- Coding: prepare the development environment and selected tools/project context; do not install missing tools without approval.
+- Relax: apply the configured power-saving profile, open the Videos/media folder and support natural-language media selection/playback only through installed and observable players.
+- Mode activation, active-mode commands, exit and restoration are distinct workflow stages. Each stage needs preconditions, ordered actions, verification, rollback and truthful status.
+
+**Acceptance:** Mode transition/workflow tests prove selecting a mode executes its configured real tasks, shared voice/chat interaction remains available, history is not duplicated or lost, and exiting restores applicable prior settings/windows. Missing apps, unsupported layout/power controls and unobservable media state must be reported honestly.
