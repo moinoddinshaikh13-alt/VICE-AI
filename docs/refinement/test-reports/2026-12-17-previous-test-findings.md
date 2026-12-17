@@ -3,7 +3,7 @@
 **Repository branch for requirements:** feature/vice-complete-refinement  
 **Status:** Recorded for audit; no application-code fix is implied by this report.
 
-This report consolidates the user's observations from the previous VICE test. Each item is a reproduction requirement, not a confirmed source root cause unless separately identified by source audit.
+This report consolidates a small sample of observations from the user's previous VICE test. The examples are illustrative, not exhaustive. The user explicitly reports that many other installed applications are not recognized and that many additional issues have not yet been tested one by one. These examples must be used as regression fixtures for general capabilities, never as a closed list of affected apps or a reason to hardcode app-specific exceptions. Each item is a reproduction requirement, not a confirmed source root cause unless separately identified by source audit.
 
 ## 1. Voice and long-session reliability
 
@@ -23,7 +23,7 @@ This report consolidates the user's observations from the previous VICE test. Ea
 11. **XAMPP generic name ambiguous** — “Open XAMPP” should prefer XAMPP Control Panel; htdocs remains available as an explicit folder target. Maps to DESK-013.
 12. **VLC generic name ambiguous** — “Open VLC” should prefer normal VLC Media Player; skinned/reset-preferences shortcuts remain explicit options. Maps to DESK-013.
 13. **Settings generic name ambiguous** — “Open Settings” should prefer Windows Settings; HP PC Privacy Settings remains explicitly addressable. Maps to DESK-013.
-14. **CMD/PowerShell generic names ambiguous** — CMD should resolve Command Prompt, not unrelated iediag; generic PowerShell should prefer standard 64-bit Windows PowerShell, while ISE/x86 variants remain explicit. Maps to DESK-013.
+14. **CMD/PowerShell generic names ambiguous** — Generic command names can resolve unrelated or unintended variants. These are examples for testing general target-type and variant ranking, not fixed hardcoded defaults. Maps to DESK-013.
 
 ## 3. Notifications and conversational quality
 
@@ -51,3 +51,18 @@ Activation, active-mode commands, exit and restoration must be treated as distin
 - Preserve existing fuzzy application resolver functionality; audit how aliases, inventory deduplication, clarification and executors interact before changing it.
 - Routine application open/close should remain under risk-based policy without unnecessary approvals; do not weaken safeguards for ambiguous, destructive or high-impact operations.
 - No source code, tests, runtime configuration, model files or database schema were changed by this requirements capture.
+
+## Generalization requirement — examples are not an exhaustive application list
+
+The user clarified that the applications named above are only a handful of examples. Many other installed applications were not recognized, and the user has not yet tested every application or every capability individually.
+
+Therefore:
+- Do not hardcode special cases for the named applications as the primary fix.
+- Treat all named applications and phrases as regression fixtures only.
+- Audit installed-app discovery coverage and supported install sources, not just alias matching.
+- Improve general name/entity understanding, target-type classification, metadata ranking, canonical identity, deduplication, ambiguity handling and launch verification.
+- Include unseen applications and varied installation methods in the acceptance suite.
+- Measure false negatives (installed apps not discovered), false positives (unrelated targets returned), wrong candidate ranking, duplicate representations and launch failures separately.
+- Preserve a small, data-driven alias/override layer only where generic discovery and metadata are insufficient; do not let it become a growing list of product-specific patches.
+
+This generalization is recorded as **DESK-015 — Comprehensive discovery and recognition of installed applications**. DESK-013 has been rewritten to require generic, inventory-driven resolution rather than product-specific hardcoded defaults.
