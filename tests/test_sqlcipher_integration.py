@@ -200,7 +200,26 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                         )
 
                 vice_database.add_message("user", "later data that must be rolled back")
-                restored = restore_encrypted_backup(backup_path, passphrase)
+                real_replace = __import__("os").replace
+                observed_encrypted_stage = []
+
+                def verify_stage_before_publish(source_path, destination_path):
+                    source_file = Path(source_path)
+                    if source_file.name.endswith(".encrypted-restore-stage.tmp"):
+                        self.assertNotEqual(
+                            source_file.read_bytes()[:16],
+                            b"SQLite format 3\\x00",
+                            "Encrypted restore must not publish a plaintext SQLite staging file.",
+                        )
+                        observed_encrypted_stage.append(source_file)
+                    return real_replace(source_path, destination_path)
+
+                with patch(
+                    "vice.encrypted_backup.os.replace",
+                    side_effect=verify_stage_before_publish,
+                ):
+                    restored = restore_encrypted_backup(backup_path, passphrase)
+                self.assertEqual(len(observed_encrypted_stage), 1)
                 self.assertTrue(Path(restored["pre_restore_backup"]).is_file())
                 self.assertEqual(
                     vice_database.recent_messages(10),
