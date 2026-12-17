@@ -279,7 +279,13 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
                 section += "\n" + value[:2000]
             sections.append(section)
         if failed_match:
-            sections.append("The next action could not be completed; the remaining steps were not run.")
+            failed_index = max(0, int(failed_match.group(1)) - 1)
+            failed_step = plan[failed_index] if failed_index < total else {}
+            failed_action = _describe_plan_step(failed_step, past=False)
+            if failed_action:
+                sections.append(f"I couldn't {failed_action}; the remaining steps were not run.")
+            else:
+                sections.append("The next action could not be completed; the remaining steps were not run.")
         elif stopped:
             sections.append("The task was stopped; remaining steps were not run.")
         return "\n\n".join(sections) if sections else safe_user_error(raw)
