@@ -3333,7 +3333,7 @@ class ViceMainWindow(QMainWindow):
                     "success",
                     "application",
                 )
-                QTimer.singleShot(250, self._close_after_gaming_launch)
+                QTimer.singleShot(250, self, self._close_after_gaming_launch)
             else:
                 self._rollback_gaming_transition_checkpoint()
                 self._gaming_transition_pending = False

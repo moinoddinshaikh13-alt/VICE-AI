@@ -508,6 +508,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Added focused tests for game normalization, deduplication, support filtering, icon fallback, custom-entry persistence/removal, all-model unload verification, worker busy/queued state, transition blockers, confirmation, shutdown and restart recovery.
 - No SQLite schema changes. Existing chat and task persistence remains authoritative.
 - **Validation status:** implementation and tests are committed, but the focused/full Windows CI run has not yet completed. Do not mark Task 7 complete until that run and HP Victus GPU/resource/physical acceptance pass.
+- First active-branch validation: Windows run **#1032 / 50031374780** compiled and imported the supplied workspace successfully, then found two focused-suite regressions: a new delayed close callback needed the window-context `QTimer.singleShot` overload, and single-argument discovered game commands needed to retain the pre-existing string representation. Both production fixes are prepared for the next validation run; no test was weakened.
 
 # Task 8 — Application launcher visual grid
 

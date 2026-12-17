@@ -69,7 +69,7 @@ def merge_game_entries(saved_entries, discovered_entries):
         item = dict(entry)
         item["id"] = str(item.get("id") or name.casefold())
         item["name"] = name
-        item["command"] = list(command) if isinstance(command, (list, tuple)) else str(command)
+        item["command"] = (list(command) if len(command) > 1 else str(command[0])) if isinstance(command, (list, tuple)) else str(command)
         item["source"] = str(item.get("source") or ("Custom" if custom else "Installed game scanner"))
         result.append(item)
         seen_names.add(name_key)
