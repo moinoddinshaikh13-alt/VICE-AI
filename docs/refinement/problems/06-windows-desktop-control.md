@@ -87,3 +87,17 @@ VICE should operate supported Windows applications and controls reliably, unders
 **Expected:** Clearly separate local Windows desktop capabilities from phone notifications, calls, SMS and third-party accounts. No implied remote access without a real connected integration.
 
 **Acceptance:** Capability and action tests prove absent integrations are never simulated.
+
+
+## DESK-011 — Exact application identity and duplicate-name selection
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** The Windows application inventory may expose multiple launchable entries with the same display name. VICE needs a safe way to distinguish and launch the intended one. Selecting the first match, guessing based on inventory order, or looping the same clarification is unacceptable.
+
+**Examples:** Two entries are both named “App X” but have different publishers, package identities or executable paths. User asks to open “App X”. VICE should show both with useful identifying details and ask which one. After the user chooses, VICE launches that exact entry and verifies the resulting process/window identity.
+
+**Expected:** Preserve all valid candidates through resolution and clarification. Use stable candidate identity (package family/app ID or canonical executable/shortcut identity), not display name alone. Show safe, concise differentiators; do not expose sensitive full paths unnecessarily. Once selected, pass the exact identity through policy validation, launch and postcondition verification. If the chosen candidate disappears or changes before launch, refresh and ask again.
+
+**Likely areas:** `vice/application_resolver.py`, `vice/apps.py`, `vice/supplied_ui/vice_backend.py`, action proposal schema and conversation clarification state.
+
+**Acceptance:** Mocked duplicate inventory, identical labels with different publishers, duplicate shortcuts to same executable, package apps, stale/deleted candidate, exact selected launch and verified postcondition. No silent first-match fallback.
