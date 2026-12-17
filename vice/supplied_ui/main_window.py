@@ -1910,6 +1910,7 @@ class ViceMainWindow(QMainWindow):
         lay.addLayout(search_row)
 
         self.apps_list = QListWidget()
+        self.apps_list.setVisible(False)
         self.apps_list.setViewMode(QListView.ViewMode.IconMode)
         self.apps_list.setResizeMode(QListView.ResizeMode.Adjust)
         self.apps_list.setMovement(QListView.Movement.Static)
@@ -3431,6 +3432,7 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "gaming_recovery":
             self.statusBar().showMessage(f"VICE model recovery failed: {error}", 15000)
         elif job_id == "apps":
+            self.apps_rescan_btn.setEnabled(True)
             self.apps_status_lbl.setText(f"Application scan failed safely: {error}")
         elif job_id == "diagnostics":
             self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
