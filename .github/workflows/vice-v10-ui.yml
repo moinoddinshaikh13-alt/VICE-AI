@@ -11,6 +11,7 @@ on:
       - "vice/**"
       - "tests/**"
       - "VICE_RELEASE_MANIFEST.json"
+      - "VICE_10_TASK_IMPLEMENTATION_TRACKER.md"
       - "scripts/sync_release_manifest.py"
       - ".github/workflows/vice-v10-ui.yml"
       - "vice/supplied_ui/**"
@@ -155,7 +156,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Release manifest regeneration failed." }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- VICE_RELEASE_MANIFEST.json
+          git add -- VICE_RELEASE_MANIFEST.json VICE_10_TASK_IMPLEMENTATION_TRACKER.md
           git diff --cached --quiet
           if ($LASTEXITCODE -eq 1) {
             git commit -m "Reconcile generated VICE release manifest"
