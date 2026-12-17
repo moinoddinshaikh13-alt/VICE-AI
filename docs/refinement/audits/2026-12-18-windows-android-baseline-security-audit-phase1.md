@@ -269,3 +269,27 @@ Inspected `vice/voice.py`, `vice/asr.py`, `vice/wakeword.py`, `vice/core_audio.p
 - Existing unit tests provide useful coverage for Core Audio mapping, wake listener idempotency, endpoint changes and retry limits.
 - These are source/unit tests, not proof of microphone hardware behavior, endpoint ACLs, audio routing, acoustic false-accept rate, or long-session reliability on the user's HP Victus.
 - The known user-reported `a bytes-like object is required` failure still requires exact reproduction and a full Sherpa buffer-boundary trace on the target machine. Existing audio-buffer tests do not by themselves prove that the observed runtime exception is fixed.
+
+
+## 10. Repository hygiene, logs, dependencies and external data egress
+
+Inspected `.gitignore`, `package_release.py`, `vice/runtime_logging.py`, `requirements-core.txt`, desktop/voice/security requirements and Android Gradle dependencies.
+
+### Positive controls
+
+- `.gitignore` excludes `config.json`, runtime data, databases, backups, logs, model directories, virtual environments and build output.
+- `package_release.py` explicitly excludes user configuration, databases, logs, backups, local models, browser profiles, credentials, private-key/certificate formats and temporary files from source packages. It verifies package contents and hashes and rejects forbidden runtime/secret files.
+- Core, desktop, voice and Android dependencies inspected are ordinary open-source libraries; no paid cloud-AI, analytics, Firebase or paid authentication SDK was found in the inspected direct dependency lists.
+- Android dependencies are limited to AndroidX Compose/Activity, Kotlin coroutines and JUnit in the inspected app Gradle file.
+- `vice/runtime_logging.py` creates a rotating local log with a code comment stating that chat contents and secrets are not logged. The call sites and exception payloads still require a complete review.
+- `.github/workflows/validation.yml` defines Linux/Windows regression matrices, Windows SQLCipher/DPAPI/ACL tests, dependency auditing with pip-audit and CycloneDX SBOM generation. However, latest source-branch run #1168 was a different single-job Windows UI validation workflow; it does not prove the broad matrix/dependency audit passed for the current source SHA.
+
+### Remaining data-egress and storage work
+
+- Public web reading and browser automation deliberately connect to external public sites. This must be visible and user-initiated; queries, URLs, form content or page interactions may be disclosed to the site being visited.
+- No hosted LLM endpoint is configured in the inspected example/default Ollama path. This is not a blanket claim that every VICE subsystem is offline.
+- Full source-level review of every logging callsite, crash path, clipboard transfer, browser profile, export and dependency's network behavior remains outstanding.
+- Logs are local and rotating but not encrypted by `runtime_logging.py`; verify they contain no prompts, transcript text, private file contents, tokens or sensitive query values.
+- The full transitive dependency license/cost/security audit and actual pip-audit/SBOM result review are still pending.
+
+**Decision:** keep all network egress explicit and narrow; add a user-visible local/external processing indicator and an auditable egress inventory before release. Do not add telemetry or automatic cloud fallback.
