@@ -10,10 +10,8 @@ import base64
 import io
 import json
 import os
-import shutil
 import sqlite3
 import struct
-import tempfile
 import uuid
 from contextlib import closing
 import zipfile
