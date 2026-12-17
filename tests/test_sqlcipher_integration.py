@@ -227,6 +227,38 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                 )
                 self.assertEqual(vice_database.list_paired_devices(), [])
 
+                # Force initialization to fail once after publication. Recovery must
+                # restore from the encrypted pre-restore archive without a plaintext
+                # rollback file or a plaintext SQLCipher staging file.
+                vice_database.add_message("user", "later data before rollback")
+                original_initialize = vice_database.initialize
+                initialize_calls = 0
+
+                def fail_once_then_initialize():
+                    nonlocal initialize_calls
+                    initialize_calls += 1
+                    if initialize_calls == 1:
+                        raise RuntimeError("simulated SQLCipher restore initialization failure")
+                    return original_initialize()
+
+                with patch(
+                    "vice.database.initialize",
+                    side_effect=fail_once_then_initialize,
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "simulated SQLCipher restore initialization failure"):
+                        restore_encrypted_backup(backup_path, passphrase)
+
+                self.assertEqual(
+                    vice_database.recent_messages(10),
+                    [
+                        {"role": "user", "content": "before encrypted backup"},
+                        {"role": "user", "content": "later data before rollback"},
+                    ],
+                )
+                self.assertFalse(live_db.with_name(live_db.name + ".encrypted-restore-stage.tmp").exists())
+                self.assertFalse(live_db.with_name(live_db.name + ".encrypted-restore-rollback.tmp").exists())
+                self.assertFalse(list(root.glob("vice.db.encrypted-rollback-*.tmp")))
+
 
     def test_interrupted_rotation_after_database_swap_recovers_new_key(self):
         import os
