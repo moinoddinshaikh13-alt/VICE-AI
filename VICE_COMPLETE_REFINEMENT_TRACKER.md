@@ -304,3 +304,17 @@ The user clarified that the application names in the previous test report are on
 **Current catalogue size:** 11 categories, 12 problem catalogue/index Markdown files, 1 consolidated previous-test report, and **118 recorded problem entries**.
 
 This remains requirements capture only. No application source, tests, runtime configuration, model files or database schema have been changed. The implementation approval boundary is unchanged.
+
+## Conversation-refinement research reviewed (2026-12-18)
+
+Reviewed the user-provided research in `Pasted markdown(5).md`. It is useful as a behavioural specification, architecture reference and evaluation-plan input, but it was written without private-repository access and contains inferred module names and unverified implementation suggestions.
+
+Full review and decisions: `docs/refinement/research/2026-12-18-conversation-refinement-research-review.md`.
+
+**Accepted:** natural and concise conversation; robust typo/Hinglish/ASR understanding; multi-turn context and structured clarification; typed outcomes; shared Chat/Voice semantics; strict separation of model interpretation, deterministic policy, execution and verification; truthful capability awareness; mode workflows; notification-history retrieval; and a labelled evaluation corpus including unseen applications.
+
+**Corrections:** do not create a duplicate orchestration stack; do not blindly truncate context or enable long-term memory; do not switch/download models from speculative VRAM estimates; do not use blanket `taskkill` retries; do not close VICE before verified game launch; do not persist every routine action as a notification; do not invent fallback folders/defaults; verify proposed APIs/flags against source; and treat numerical performance targets as hypotheses until baseline measurements exist.
+
+The research mostly strengthens existing catalogue items; no duplicate problem IDs were added. Existing architecture and code remain authoritative. The next audit deliverable is an exact end-to-end typed Chat/Voice flow map, including source call sites, context, planner outcomes, policy, executor, verification, response composition and test coverage.
+
+**Implementation remains unapproved.** This review changed documentation only.
