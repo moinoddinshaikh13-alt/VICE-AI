@@ -242,6 +242,12 @@ class ActionFeedbackTests(unittest.TestCase):
             build_voice_response("\x1eVICE_STEP_1\x1eprivate executor log"),
             "",
         )
+        # The marker is a control character that str.strip() treats as
+        # whitespace; leading whitespace must not expose the record either.
+        self.assertEqual(
+            build_voice_response(" \t\x1eVICE_STEP_1\x1eprivate executor log"),
+            "",
+        )
         diagnostic = build_voice_response("RuntimeError: private traceback detail")
         self.assertNotIn("RuntimeError", diagnostic)
         self.assertNotIn("private traceback", diagnostic)

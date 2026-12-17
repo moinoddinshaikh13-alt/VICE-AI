@@ -139,7 +139,7 @@ class SpeechControllerTests(unittest.TestCase):
             manager.return_value.voices_dir = Path("voices")
             speaker = TTSSpeaker()
         with patch.object(speaker, "speak") as sink:
-            spoken = speaker.speak_response("\x1eVICE_STEP_1\x1eprivate log")
+            spoken = speaker.speak_response(" \t\x1eVICE_STEP_1\x1eprivate log")
         self.assertFalse(spoken)
         sink.assert_not_called()
 

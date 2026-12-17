@@ -683,7 +683,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 5 — Intelligent, concise communication in voice
 
 **Execution position:** 8  
-**Status:** In progress — policy-controlled TTS adapter committed; approval prompts and stale test contract corrected; Windows rerun pending
+**Status:** In progress — internal-record marker normalization bug corrected; full Windows rerun pending
 
 ## Observed problem
 
@@ -730,6 +730,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [ ] Commit SHA recorded
 
 ### Task 5 active-branch audit — 2026-12-17
+- Run **#1118 / 50049398582**: compilation, import smoke test, supplied navigation/backend contracts, and the focused 462-test suite all passed. Full regression ran **1,293 tests: 1,283 passed, 8 skipped, 2 failed**. Both failures had one root cause: `build_voice_response` called `str.strip()` before checking the private `\\x1eVICE_STEP_` record marker. Python strips the leading record-separator control character as whitespace, so the internal marker was missed and a raw executor record could be spoken. This was a real production-boundary bug, not a test-only mismatch. The correction now checks for the marker before normalization at both input and post-policy boundaries; tests cover leading spaces/tabs as well. Packaging was skipped because the full suite failed. Run #1118: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50049398582.
+
 
 - Canonical launch remains the supplied UI. The two automatic TTS paths are the final voice-response handler (`_on_voice_done`) and verified follow-up action-result handler (`_record_request_action_result`). Both previously called `TTSSpeaker.speak` directly.
 - The supplied UI already converts `APP_LAUNCH` and `TASK_PLAN` control notes into concise user-facing progress for the visible voice transcript, but the TTS boundary did not independently apply the shared response policy. The local Piper/Windows speech engine only normalizes speech text and manages playback; it does not decide what is appropriate to speak.

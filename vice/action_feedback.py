@@ -174,8 +174,15 @@ def build_action_progress(action_note, *, user_request=""):
 
 def build_voice_response(response, *, action_note="", user_request=""):
     """Apply shared response and risk policy before automatic text-to-speech output."""
-    raw = str(response or "").strip()
-    if raw.startswith(("TASK_PLAN:", "APP_LAUNCH:")) or "\x1eVICE_STEP_" in raw:
+    raw_source = str(response or "")
+    # Check the private record separator before strip(): Python treats \x1e as
+    # whitespace, so strip() would otherwise erase the leading marker and let
+    # an internal executor record reach the speech engine.
+    if "\x1eVICE_STEP_" in raw_source:
+        logging.getLogger(__name__).debug("Suppressed internal voice response metadata.")
+        return ""
+    raw = raw_source.strip()
+    if raw.startswith(("TASK_PLAN:", "APP_LAUNCH:")):
         logging.getLogger(__name__).debug("Suppressed internal voice response metadata.")
         return ""
     if _INTERNAL_DIAGNOSTIC.search(raw) or re.match(
@@ -249,10 +256,14 @@ def build_voice_response(response, *, action_note="", user_request=""):
             return "The requested steps are ready for review in VICE."
 
     progress = build_action_progress(action_note, user_request=user_request)
-    value = str(progress if progress is not None else raw).strip()
+    value_source = str(progress if progress is not None else raw)
+    if "\x1eVICE_STEP_" in value_source:
+        logging.getLogger(__name__).debug("Suppressed internal voice response metadata.")
+        return ""
+    value = value_source.strip()
     if not value:
         return ""
-    if value.startswith(("TASK_PLAN:", "APP_LAUNCH:")) or "\x1eVICE_STEP_" in value:
+    if value.startswith(("TASK_PLAN:", "APP_LAUNCH:")):
         logging.getLogger(__name__).debug("Suppressed internal voice response metadata.")
         return ""
     if _INTERNAL_DIAGNOSTIC.search(value) or re.match(
