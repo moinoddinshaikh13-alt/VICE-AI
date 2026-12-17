@@ -577,7 +577,7 @@ class FloatingViceOrb(QWidget):
                 if self._drag_moved:
                     self._on_position_changed(self.pos())
                 else:
-                    QTimer.singleShot(0, self._restore)
+                    QTimer.singleShot(0, self, self._restore)
                 return True
         return super().eventFilter(watched, event)
 
@@ -4066,7 +4066,7 @@ class ViceMainWindow(QMainWindow):
         orb.show()
         orb.raise_()
         orb.animate_to(QRect(target, QSize(self.floating_orb_size, self.floating_orb_size)))
-        QTimer.singleShot(500, self._finish_app_launch_transition)
+        QTimer.singleShot(500, self, self._finish_app_launch_transition)
 
     def _finish_app_launch_transition(self):
         if not self._orb_transition_pending:
