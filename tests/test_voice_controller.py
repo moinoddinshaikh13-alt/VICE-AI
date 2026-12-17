@@ -103,6 +103,29 @@ class SpeechControllerTests(unittest.TestCase):
         self.assertTrue(spoken)
         sink.assert_called_once_with("Opening Notepad.", 1.1)
 
+
+    def test_tts_response_adapter_preserves_complex_ambiguous_and_failed_results(self):
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \
+             patch("vice.supplied_ui.voice_engine.SpeechController"):
+            manager.return_value.voices_dir = Path("voices")
+            speaker = TTSSpeaker()
+
+        responses = [
+            "The workflow completed 2 of 3 steps. I couldn't close the editor; the remaining steps were not run.",
+            "I couldn't find a unique matching application. Name the exact displayed name.",
+            "VICE could not complete the requested action. Completion has not been confirmed; inspect the target before retrying.",
+        ]
+        with patch.object(speaker, "speak") as sink:
+            for response in responses:
+                self.assertTrue(speaker.speak_response(response, 1.0))
+        self.assertEqual(
+            [call.args[0] for call in sink.call_args_list],
+            responses,
+        )
+
     def test_tts_response_adapter_preserves_high_risk_approval_prompt(self):
         import json
         from vice.supplied_ui.voice_engine import TTSSpeaker
