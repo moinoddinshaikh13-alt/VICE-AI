@@ -655,10 +655,12 @@ class SharedConversationRoutingTests(unittest.TestCase):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")', source)
         self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")', source)
-        apps_start = source.index("    def _launch_selected_app(self):")
+        apps_start = source.index("    def _launch_selected_app(self, item=None):")
         apps_end = source.index("    def _add_reminder_text", apps_start)
         apps_method = source[apps_start:apps_end]
-        self.assertIn('self._confirm_app_launch(item.text(), chat_obj, "apps")', apps_method)
+        self.assertIn("item.data(Qt.ItemDataRole.UserRole + 2)", apps_method)
+        self.assertIn("self._confirm_app_launch(", apps_method)
+        self.assertIn('target, chat_obj, "apps", explicit_user_selection=True', apps_method)
         self.assertNotIn("QMessageBox.question", apps_method)
         self.assertNotIn("self.broker.launch_app", apps_method)
         self.assertGreaterEqual(source.count("self.broker.process_request("), 2)
@@ -669,7 +671,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)", source)
         self.assertIn("self.broker.launch_app(", source)
         self.assertIn('conversation_id=chat_obj.get("id")', source)
-        self.assertIn("self._confirm_app_launch(item.text(), chat_obj, \"apps\")", source)
+        self.assertIn('target, chat_obj, "apps", explicit_user_selection=True', source)
 
 
     def test_legacy_respond_injects_fallback_runtime_facts_when_missing(self):

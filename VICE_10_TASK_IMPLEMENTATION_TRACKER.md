@@ -591,9 +591,16 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Replaced the plain list with a responsive Qt icon-mode tile grid, per-entry icon extraction through `QFileIconProvider`, a consistent fallback icon, searchable names, a no-results state, keyboard selection and a retained Launch Selected button. Empty-state visibility and Rescan recovery after a background scan failure are covered. A single tile click launches the exact stored inventory name.
 - A tile/button selection is explicit user intent for that exact application. It skips only the redundant second confirmation dialog; the existing PolicyBroker proposal/one-use consumption and verified execution path remain in place. Chat/voice requests continue to use the shared request-provenance confirmation check.
 - Added `vice/supplied_ui/application_library.py` and `tests/test_application_library.py` covering identity/deduplication, support visibility (including Device Manager/admin tools), search, game separation at the backend boundary, icon fallback and launch wiring.
-- Implementation commit: pending CI validation.
+- Implementation commit before contract-test correction: `e8c9f46f93b45fdefde317e32c184408218f69a6`; validation is pending on the corrected contract tests.
 - Physical Windows visual acceptance remains pending: inspect real executable/shortcut icons, grid resizing/scrolling, search, support-tools toggle, single-click launch, keyboard selection and launch verification on the HP Victus.
 
+
+### Windows CI test-contract correction — 2026-12-17
+
+- Run **#1047** reached Windows Python 3.12, dependency installation, compilation and supplied-workspace import checks successfully. Its focused suite reported **458 tests run, 1 failure and 1 error**; the full suite and packaging were correctly skipped.
+- Both failures were stale assertions in `tests/test_supplied_ui_conversation_routing.py`: they required the removed no-argument `_launch_selected_app(self)` signature and the old decorated `item.text()` launch call. The production change intentionally reads the stable item data role and passes the exact stored application name to the shared `_confirm_app_launch` path with `explicit_user_selection=True`.
+- Updated those source-contract tests to assert the new stable-identity/direct-selection path. No production rollback or weakening of the PolicyBroker/verified launch path was made.
+- Next Windows run must pass the focused suite, full regression, packaging and artifact upload before Task 8 can be CI-validated.
 # Task 4 — Intelligent, concise communication in chat
 
 **Execution position:** 7  
