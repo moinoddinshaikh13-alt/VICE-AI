@@ -151,6 +151,13 @@ class LifecycleTests(unittest.TestCase):
         snapshot["state"] = "CORRUPTED"
         self.assertEqual(listener.state, "STOPPED")
 
+    def test_cleanup_stop_does_not_erase_terminal_error_state(self):
+        listener = WakeWordListener("unused", keyword_model_path="unused")
+        listener._set_status("ERROR", error="simulated capture failure")
+        listener.stop(wait=True)
+        self.assertEqual(listener.state, "ERROR")
+        self.assertIn("simulated capture failure", listener.status["last_error"])
+
 
 
 class RuntimeDetectionTests(unittest.TestCase):
