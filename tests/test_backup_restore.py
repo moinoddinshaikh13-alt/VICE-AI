@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from vice import database
 from vice.backup import create_backup, restore_backup, _validate_backup_database, _validate_backup_database_bytes
+from vice.encrypted_backup import inspect_encrypted_backup
 
 
 class BackupRestoreTests(unittest.TestCase):
@@ -23,6 +24,11 @@ class BackupRestoreTests(unittest.TestCase):
             patch("vice.backup.database_path", return_value=self.db),
             patch("vice.backup.CONFIG_PATH", self.config),
             patch("vice.backup.ROOT", self.base),
+            patch("vice.backup.database_encryption_enabled", return_value=False),
+            patch("vice.encrypted_backup.database_path", return_value=self.db),
+            patch("vice.encrypted_backup.CONFIG_PATH", self.config),
+            patch("vice.encrypted_backup.ROOT", self.base),
+            patch("vice.encrypted_backup.database_encryption_enabled", return_value=False),
         ]:
             item.start(); self.addCleanup(item.stop)
         database.initialize()
@@ -82,7 +88,7 @@ class BackupRestoreTests(unittest.TestCase):
 
     def test_create_backup_publishes_only_a_valid_archive(self):
         target = self.base / "created-backup.zip"
-        result = create_backup(target)
+        result = create_backup(target, allow_plaintext=True)
         self.assertEqual(result.name, target.name)
         self.assertTrue(result.samefile(target))
         self.assertTrue(target.is_file())
@@ -95,11 +101,40 @@ class BackupRestoreTests(unittest.TestCase):
             database_copy.write_bytes(archive.read("vice.db"))
         _validate_backup_database(database_copy)
 
+    def test_create_backup_requires_explicit_plaintext_opt_in(self):
+        with self.assertRaisesRegex(RuntimeError, "disabled by default"):
+            create_backup(self.base / "implicit-plaintext.zip")
+        self.assertFalse((self.base / "implicit-plaintext.zip").exists())
+
+    def test_restore_legacy_zip_requires_encrypted_pre_restore_passphrase(self):
+        target = self.base / "restore-without-passphrase.zip"
+        self._make_backup(target, "restored data")
+        with self.assertRaisesRegex(ValueError, "encrypted pre-restore backup"):
+            restore_backup(target)
+        self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
+
+    def test_restore_preserves_rollback_file_if_rollback_replacement_fails(self):
+        target = self.base / "rollback-failure.zip"
+        self._make_backup(target, "restored data")
+        rollback = self.db.with_name(self.db.name + ".restore-rollback.tmp")
+        original_replace = __import__("os").replace
+
+        def fail_rollback_replace(source, destination):
+            if Path(source) == rollback:
+                raise PermissionError("simulated rollback replacement failure")
+            return original_replace(source, destination)
+
+        with patch("vice.backup.os.replace", side_effect=fail_rollback_replace), \\
+             patch("vice.backup.database.initialize", side_effect=RuntimeError("simulated reinitialize failure")):
+            with self.assertRaisesRegex(RuntimeError, "rollback file was preserved"):
+                restore_backup(target, pre_restore_passphrase="pre-restore passphrase 123")
+        self.assertTrue(rollback.exists())
+
     def test_create_backup_never_overwrites_existing_destination(self):
         target = self.base / "existing-backup.zip"
         target.write_bytes(b"keep existing bytes")
         with self.assertRaises(FileExistsError):
-            create_backup(target)
+            create_backup(target, allow_plaintext=True)
         self.assertEqual(target.read_bytes(), b"keep existing bytes")
 
     def test_backup_preserves_notification_history(self):
@@ -107,7 +142,7 @@ class BackupRestoreTests(unittest.TestCase):
             "notification-backup-1", "Important", "Keep this history.", "warning", "test"
         )
         target = self.base / "notification-backup.zip"
-        create_backup(target)
+        create_backup(target, allow_plaintext=True)
         snapshot = self.base / "notification-snapshot.db"
         with zipfile.ZipFile(target, "r") as archive:
             snapshot.write_bytes(archive.read("vice.db"))
@@ -121,8 +156,11 @@ class BackupRestoreTests(unittest.TestCase):
     def test_restore_creates_pre_restore_backup_and_replaces_messages(self):
         target = self.base / "restore.zip"
         self._make_backup(target, "restored data")
-        result = restore_backup(target)
-        self.assertTrue(Path(result["pre_restore_backup"]).exists())
+        result = restore_backup(target, pre_restore_passphrase="pre-restore passphrase 123")
+        pre_restore = Path(result["pre_restore_backup"])
+        self.assertTrue(pre_restore.exists())
+        self.assertEqual(pre_restore.suffix, ".vicebackup")
+        self.assertTrue(inspect_encrypted_backup(pre_restore)["encrypted"])
         self.assertFalse(result["config_restored"])
         self.assertFalse(result["paired_devices_restored"])
         self.assertEqual(database.recent_messages(5)[-1]["content"], "restored data")
@@ -139,7 +177,7 @@ class BackupRestoreTests(unittest.TestCase):
             archive.write(self.config, "config.json")
             archive.writestr("backup.json", json.dumps({"format": "vice-backup-v1"}))
         with self.assertRaises(ValueError):
-            restore_backup(target)
+            restore_backup(target, pre_restore_passphrase="pre-restore passphrase 123")
         self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
 
 
