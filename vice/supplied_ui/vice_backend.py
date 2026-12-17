@@ -1526,7 +1526,7 @@ class WindowsActionBroker:
                         "Application plan not executed",
                     )
             try:
-                app_name = resolve_explicit_app_launch(request, app_records)
+                app_name = resolve_explicit_app_launch(request, app_records, normalized=True)
             except Exception:
                 app_name = None
             if app_name:
@@ -1535,7 +1535,7 @@ class WindowsActionBroker:
                     "APP_LAUNCH:" + app_name,
                 )
             try:
-                app_resolution = resolve_explicit_app_launch_result(request, app_records)
+                app_resolution = resolve_explicit_app_launch_result(request, app_records, normalized=True)
             except Exception:
                 app_resolution = None
             if app_resolution is not None and app_resolution.status == "ambiguous":

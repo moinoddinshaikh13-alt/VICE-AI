@@ -659,6 +659,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - The conversation system prompt now directs VICE to keep private reasoning and execution internals hidden, remain concise by default, and report partial or unverified outcomes honestly.
 - User-facing error messages throughout the supplied UI no longer display Python exception names or raw exception payloads.
 
+- First focused Windows run #1139 exposed four issues: the new test omitted its import; exact-prefix matching incorrectly treated `Notepad (old)` as Notepad; the chat/voice router normalized an already-normalized Hinglish request twice; and compound launch ambiguity handling needed to remain fail-closed for Notepad/Notepad++. Corrected the resolver to reject non-generic trailing qualifiers, accept already-normalized requests, and retain ambiguous compound results. The test import was corrected. These failures were not waived or removed.
+
 ## Validation checklist
 
 - [x] Audit chat, voice, direct app-launch and task-plan response paths.

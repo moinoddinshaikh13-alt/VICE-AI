@@ -209,6 +209,16 @@ def _token_similarity(query, candidate):
     return ratio if ratio >= 0.82 else 0.0
 
 def _ordered_token_score(query_tokens, candidate_tokens):
+    # Do not let an exact app-name prefix silently select a distinct variant
+    # such as "Notepad (old)". Familiar generic suffixes remain acceptable.
+    generic_suffixes = {"desktop", "app", "application", "launcher", "browser"}
+    if (
+        len(query_tokens) == 1 and len(query_tokens[0]) >= 4
+        and len(candidate_tokens) > 1
+        and candidate_tokens[0] == query_tokens[0]
+        and not set(candidate_tokens[1:]).issubset(generic_suffixes)
+    ):
+        return 0.0
     best = 0.0
     for form in _query_forms(query_tokens):
         if not form:

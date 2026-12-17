@@ -1,5 +1,5 @@
 import unittest
-from vice.task_planner import NaturalLanguageTaskPlanner, looks_like_action_request
+from vice.task_planner import NaturalLanguageTaskPlanner, looks_like_action_request, resolve_explicit_app_launch
 
 
 class FakeClient:

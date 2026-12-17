@@ -204,8 +204,8 @@ _DIRECT_APP_LAUNCH = __import__("re").compile(
 )
 
 
-def _explicit_app_target(request: str) -> str | None:
-    text = normalize_action_verb(request)
+def _explicit_app_target(request: str, *, normalized=False) -> str | None:
+    text = str(request or "") if normalized else normalize_action_verb(request)
     if not text or len(text) > 160:
         return None
     match = _DIRECT_APP_LAUNCH.fullmatch(text)
@@ -259,9 +259,9 @@ def resolve_compound_app_launch(request: str, available_app_names):
         resolved.append(name)
     return True, tuple(resolved)
 
-def resolve_explicit_app_launch_result(request: str, available_applications):
+def resolve_explicit_app_launch_result(request: str, available_applications, *, normalized=False):
     """Resolve an explicit app launch against the shared installed inventory."""
-    target = _explicit_app_target(request)
+    target = _explicit_app_target(request, normalized=normalized)
     if target is None:
         return None
     target = re.sub(r"^(?:the|my|a|an)\s+", "", target, flags=re.I).strip()
@@ -274,9 +274,9 @@ def resolve_explicit_app_launch_result(request: str, available_applications):
     return resolve_application(target, available_applications)
 
 
-def resolve_explicit_app_launch(request: str, available_applications) -> str | None:
+def resolve_explicit_app_launch(request: str, available_applications, *, normalized=False) -> str | None:
     """Return one canonical inventory name, or None for unknown/ambiguous requests."""
-    resolution = resolve_explicit_app_launch_result(request, available_applications)
+    resolution = resolve_explicit_app_launch_result(request, available_applications, normalized=normalized)
     if resolution is None or resolution.status != "matched" or not resolution.application:
         return None
     return str(resolution.application.get("name") or resolution.application.get("id") or "") or None
