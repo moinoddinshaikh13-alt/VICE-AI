@@ -26,6 +26,17 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
 
 
+    def test_applications_page_declares_its_widget_before_building_layout(self):
+        applications = self.source.split(
+            "    def _build_applications_page(self):", 1
+        )[1].split("    def _build_connectors_page(self):", 1)[0]
+        self.assertRegex(applications, r"(?m)^        page = QWidget\\(\\)$")
+        self.assertIn("lay = QVBoxLayout(page)", applications)
+        self.assertNotIn(
+            "Gaming Mode.\\\\n        page = QWidget()",
+            applications,
+        )
+
     def test_skills_workspaces_use_real_worker_services_and_approval_controls(self):
         self.assertIn("BrowserTaskWorker", self.source)
         self.assertIn("DocumentTaskWorker", self.source)
