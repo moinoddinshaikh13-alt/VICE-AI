@@ -229,6 +229,20 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("diagnostic_detail=f\"{type(exc).__name__}: {exc}\"", backend)
         self.assertIn("Plan step {index + 1} could not be completed.", backend)
 
+    def test_approved_app_launch_preserves_detail_when_user_explicitly_requests_it(self):
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "Notepad": ["notepad.exe"],
+        }), patch(
+            "vice.supplied_ui.vice_backend.execute_approved",
+            return_value="Notepad launch verified",
+        ):
+            ok, message = self.broker.launch_app(
+                "notepad", approved=True, user_request="Explain what happened in detail."
+            )
+        self.assertTrue(ok)
+        self.assertIn("Done — opened Notepad.", message)
+        self.assertIn("Notepad launch verified", message)
+
     def test_direct_and_planned_approvals_share_one_fail_closed_dialog_helper(self):
         source = (
             Path(__file__).resolve().parents[1]
