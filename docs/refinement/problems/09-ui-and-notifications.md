@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P1–P2  
-**Problem IDs:** UI-001…UI-009
+**Problem IDs:** UI-001…UI-011
 
 ## Desired experience
 
@@ -72,3 +72,21 @@ The canonical supplied PySide6 interface should feel coherent, responsive and co
 **Expected:** Search, select, rename, delete and scroll chats consistently. Switching chat must not redirect active asynchronous responses or action approvals.
 
 **Acceptance:** Chat CRUD and in-flight request tests.
+
+## UI-010 — Remove the obsolete duplicate bottom notification renderer
+**Priority:** P2 · **Status:** RECORDED
+
+**Problem:** The Notifications section is working, but the same notification is also rendered in a separate obsolete area at the bottom of the VICE interface.
+
+**Expected:** Keep the working Notifications section and remove only the duplicate bottom rendering path/container. A notification must appear once. Do not remove the persistent history, unread count, dismiss controls or legitimate transient toast behaviour without checking the component ownership.
+
+**Acceptance:** Success, warning and error events each appear once; no duplicate bottom item after repeated events or restart.
+
+## UI-011 — Keep routine application actions out of notification history
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** Routine successful actions such as opening or closing applications are being added to Notifications, alongside repeated warnings for the same unresolved request. This turns the notification centre into an activity log and duplicates ordinary chat feedback.
+
+**Expected:** Keep routine action confirmations in the conversation. Reserve persistent notifications for events that genuinely need attention, such as errors, security/approval requests, background-task completion, important system warnings and voice/microphone failures. Deduplicate repeated equivalent warnings while preserving timestamps, severity, unread state, dismissal and history. Do not suppress actionable failures or approval requests.
+
+**Acceptance:** Event-policy matrix for routine success, recoverable error, repeated warning, approval, background completion and voice failure; verify one event/one notification and correct history/unread behaviour.
