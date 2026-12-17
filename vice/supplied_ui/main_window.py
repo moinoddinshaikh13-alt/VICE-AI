@@ -3257,7 +3257,7 @@ class ViceMainWindow(QMainWindow):
         except Exception as exc:
             self._notify_event("UI result update failed", safe_user_error(exc), "error", "system")
             self.statusBar().showMessage(
-                f"Could not update the completed inference result: {type(exc).__name__}: {exc}",
+                f"Could not update the completed inference result: {safe_user_error(exc)}",
                 10000,
             )
 
@@ -3272,7 +3272,7 @@ class ViceMainWindow(QMainWindow):
         except Exception as exc:
             self._notify_event("UI error handling failed", safe_user_error(exc), "error", "system")
             self.statusBar().showMessage(
-                f"Could not update the inference error state: {type(exc).__name__}: {exc}",
+                f"Could not update the inference error state: {safe_user_error(exc)}",
                 10000,
             )
 
