@@ -765,7 +765,13 @@ class WindowsActionBroker:
                 )
                 if index < len(plan_state):
                     plan_state[index]["status"] = "completed"
-                results.append(f"\x1eVICE_STEP_{index + 1}\x1e{value}")
+                if isinstance(value, dict):
+                    display_value = "\n".join(f"{key}: {item}" for key, item in value.items())
+                elif isinstance(value, (list, tuple, set)):
+                    display_value = "\n".join(f"- {item}" for item in value) or "No matching items were found."
+                else:
+                    display_value = str(value or "")
+                results.append(f"\x1eVICE_STEP_{index + 1}\x1e{display_value}")
             except Exception as exc:
                 if index < len(plan_state):
                     plan_state[index]["status"] = "failed"
