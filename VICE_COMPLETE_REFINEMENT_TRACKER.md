@@ -249,4 +249,4 @@ Each category file records the desired behaviour, problem explanation, examples,
 
 **Current status:** All catalogue entries are requirements records, not completed fixes. No application source, tests, configuration, model files or database schema were changed while creating these documents. The user has requested a complete inventory first; implementation is still awaiting explicit approval.
 
-**Category catalogue commit sequence ends at:** `a565002398588652dda2acc81adbc6e740331307` (10 category/index files created sequentially after this tracker update is prepared).
+**Category catalogue commit sequence ends at:** `a565002398588652dda2acc81adbc6e740331307` (11 catalogue and category files were created and verified on the refinement branch).
