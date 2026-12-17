@@ -17,7 +17,7 @@
 - No changes were made to `main`; no PR was merged; PR #24 and its source branch remain untouched.
 - The repository comparison reports the source branch is two commits behind `main`. No merge/rebase is authorized or performed.
 - A local Git checkout is not attached to this session. Remote refs and files were inspected through GitHub; local working-tree status cannot be reported.
-- Tracker creation commit SHA: pending the GitHub file-creation response.
+- Initial tracker creation commit: `fa6b54bc6372ea70493fb3589525047c347e58a6`. Subsequent tracker-only audit updates are recorded in Git history.
 
 ## 2. Current architecture discovered
 
