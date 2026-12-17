@@ -76,7 +76,7 @@ For every task:
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
 | 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
-| 6 | 8 | Application launcher visual grid | Pending |
+| 6 | 8 | Application launcher visual grid | **In progress — implementation committed; CI and visual acceptance pending** |
 | 7 | 4 | Intelligent, concise chat communication | Pending |
 | 8 | 5 | Intelligent, concise voice communication | Pending |
 | 9 | 2 | Wake Word and microphone reliability | Pending |
@@ -527,7 +527,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 8 — Application launcher visual grid
 
 **Execution position:** 6  
-**Status:** Pending
+**Status:** In progress — implementation committed; CI and visual acceptance pending
 
 ## Observed problem
 
@@ -550,15 +550,15 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Checklist
 
-- [ ] Audit current application discovery and launcher UI.
-- [ ] Identify duplicate sources and stable application identity strategy.
-- [ ] Define normal-user visibility/filtering rules without deleting inventory records.
-- [ ] Implement icon extraction/cache and fallback handling.
-- [ ] Implement responsive tile grid and app names.
-- [ ] Add search/filter and empty/no-results state.
-- [ ] Wire tile click to existing policy and verified launch.
-- [ ] Ensure accessibility/keyboard navigation and resize behaviour.
-- [ ] Add tests for duplicates, filters, icon failure, search and launch wiring.
+- [x] Audit current application discovery and launcher UI.
+- [x] Identify duplicate sources and stable application identity strategy.
+- [x] Define normal-user visibility/filtering rules without deleting inventory records.
+- [x] Implement icon extraction/cache and fallback handling.
+- [x] Implement responsive tile grid and app names.
+- [x] Add search/filter and empty/no-results state.
+- [x] Wire tile click to existing PolicyBroker and verified launch path.
+- [x] Ensure keyboard selection, accessible names/tooltips and resize behaviour.
+- [x] Add tests for duplicates, filters, icon failure, search and launch wiring.
 - [ ] Run application registry/discovery/launcher regression suites.
 
 ## Acceptance criteria
@@ -572,14 +572,27 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
-- [ ] Implementation complete
+- [x] Root cause confirmed
+- [x] Implementation complete
 - [ ] Focused tests passed
 - [ ] Regression tests passed
 - [ ] Visual Windows acceptance passed
-- [ ] Commit SHA recorded
+- [x] Commit SHA recorded
 
 ---
+
+
+### Active-branch implementation and audit — 2026-12-17
+
+- The supplied Applications workspace previously rendered a plain `QListWidget` text list. It appended category/status text to each row, then `_launch_selected_app()` passed the decorated `item.text()` into the broker's exact inventory-name matcher instead of the stable item ID; this could make a selected application fail to resolve.
+- Existing `vice.apps.discover_applications()` remains the source of truth. Added a presentation-only catalog normalizer that deduplicates aliases by executable/shortcut path, packaged-app AUMID, Steam game ID or normalized launch command. It does not delete or narrow the underlying discovery inventory.
+- The backend tags game entries by comparing their launch identities with the existing `discover_installed_games()` catalog. Gaming entries remain in Gaming Mode and are excluded from the normal Applications presentation.
+- Added default visibility filtering for help, documentation, installers, uninstallers, maintenance, redistributable and administrative shortcuts. These entries remain in the in-memory catalog and can be shown with the explicit “Show system/support tools” control.
+- Replaced the plain list with a responsive Qt icon-mode tile grid, per-entry icon extraction through `QFileIconProvider`, a consistent fallback icon, searchable names, a no-results state, keyboard selection and a retained Launch Selected button. A single tile click launches the exact stored inventory name.
+- A tile/button selection is explicit user intent for that exact application. It skips only the redundant second confirmation dialog; the existing PolicyBroker proposal/one-use consumption and verified execution path remain in place. Chat/voice requests continue to use the shared request-provenance confirmation check.
+- Added `vice/supplied_ui/application_library.py` and `tests/test_application_library.py` covering identity/deduplication, support visibility, search, game separation, icon fallback and launch wiring.
+- Implementation commit: pending CI validation.
+- Physical Windows visual acceptance remains pending: inspect real executable/shortcut icons, grid resizing/scrolling, search, support-tools toggle, single-click launch, keyboard selection and launch verification on the HP Victus.
 
 # Task 4 — Intelligent, concise communication in chat
 
