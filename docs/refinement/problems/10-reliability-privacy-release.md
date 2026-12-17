@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** REL-001…REL-011
+**Problem IDs:** REL-001…REL-012
 
 ## Desired experience
 
@@ -86,3 +86,12 @@ VICE must remain stable during long sessions, interruptions, device changes, sle
 **Expected:** Preserve historical evidence but establish one current source of truth; reconcile current branch, package and test status without rewriting history.
 
 **Acceptance:** Documentation cross-check and tracker/source/manifest consistency tests.
+
+## REL-012 — Preserve UI and voice-control responsiveness during prolonged sessions
+**Priority:** P0 · **Status:** RECORDED
+
+**Problem:** After VICE had been running for some time, the microphone control stopped responding, and clicking either the microphone button or Neural Orb did nothing. This is broader than an audio-recognition failure: the visible controls themselves appeared unresponsive.
+
+**Expected:** Determine whether the Qt event loop, voice worker, signal/slot delivery, locks or shared audio ownership become blocked or disconnected. Keep all UI mutations on the GUI thread; ensure worker failures cannot leave controls permanently disabled or handlers disconnected. Add bounded cancellation/recovery and truthful degraded-state feedback. Do not mask a deadlocked UI by merely changing button labels.
+
+**Acceptance:** Long-duration and stress tests with repeated mic/orb clicks, device disconnect/reconnect, wake-word recovery failures, TTS interruption, worker exceptions and shutdown. Assert GUI event-loop heartbeat and control callbacks remain responsive; follow with target-Windows HP Victus acceptance.
