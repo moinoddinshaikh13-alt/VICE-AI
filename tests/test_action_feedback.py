@@ -1,6 +1,9 @@
 import unittest
 
-from vice.action_feedback import build_action_failure
+from vice.action_feedback import (
+    build_action_failure, build_action_outcome, build_task_plan_outcome,
+    safe_user_error, wants_detailed_response,
+)
 
 
 class ActionFeedbackTests(unittest.TestCase):
@@ -34,13 +37,15 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("existing conversation history is unchanged", message)
         self.assertNotIn("approved action", message)
 
-    def test_failure_message_includes_bounded_detail_and_custom_suggestion(self):
+    def test_failure_message_keeps_safe_detail_and_hides_diagnostic_detail(self):
         message = build_action_failure(
             "preparation_failed",
-            detail="ValueError: ambiguous application",
+            detail="The requested application name is ambiguous.",
+            diagnostic_detail="ValueError: ambiguous application",
             suggestion="Name the exact application.",
         )
-        self.assertIn("ValueError: ambiguous application", message)
+        self.assertIn("The requested application name is ambiguous.", message)
+        self.assertNotIn("ValueError", message)
         self.assertTrue(message.endswith("Name the exact application."))
 
     def test_unknown_reason_code_falls_back_to_non_success_message(self):
@@ -87,13 +92,74 @@ class ActionFeedbackTests(unittest.TestCase):
             "Done — opened Notepad.",
         )
 
-    def test_failed_or_data_bearing_plan_result_is_preserved(self):
-        from vice.action_feedback import build_task_plan_outcome
+    def test_failed_plan_result_is_summarized_without_executor_details(self):
         plan = [{"operation": "open_app", "target": "Notepad"}]
-        failure = "Step 1: The approved action could not complete. Remaining steps were rejected."
-        self.assertIsNone(build_task_plan_outcome(plan, failure))
+        failure = build_action_failure(
+            "execution_failed",
+            detail="Plan step 1 could not be completed.",
+            diagnostic_detail="RuntimeError: private executor failure",
+        )
+        message = build_task_plan_outcome(plan, failure)
+        self.assertIn("couldn't open Notepad", message)
+        self.assertNotIn("RuntimeError", message)
+        self.assertNotIn("private executor", message)
+
+    def test_data_bearing_plan_result_is_preserved_without_step_log_prefix(self):
         read_plan = [{"operation": "read_file", "target": "notes.txt"}]
-        self.assertIsNone(build_task_plan_outcome(read_plan, "Step 1: # Notes\nThe actual requested content."))
+        message = build_task_plan_outcome(read_plan, "Step 1: # Notes\nThe actual requested content.")
+        self.assertIn("# Notes", message)
+        self.assertIn("The actual requested content.", message)
+        self.assertNotIn("Step 1:", message)
+
+    def test_partial_plan_failure_reports_completed_and_stopped_steps(self):
+        plan = [
+            {"operation": "open_app", "target": "Notepad"},
+            {"operation": "minimize_window", "target": "VICE"},
+            {"operation": "open_app", "target": "Calculator"},
+        ]
+        raw = "Step 1: Process started and window verified.\n\n" + build_action_failure(
+            "execution_failed",
+            detail="Plan step 2 could not be completed.",
+            diagnostic_detail="RuntimeError: private failure",
+        )
+        message = build_task_plan_outcome(plan, raw)
+        self.assertIn("Completed 1 of 3 steps", message)
+        self.assertIn("couldn't minimize VICE", message)
+        self.assertIn("remaining steps were not run", message)
+        self.assertNotIn("RuntimeError", message)
+
+    def test_emergency_stop_summary_does_not_expose_raw_steps(self):
+        plan = [
+            {"operation": "open_app", "target": "Notepad"},
+            {"operation": "open_app", "target": "Calculator"},
+        ]
+        raw = "Step 1: Process started and window verified.\n\nEmergency Stop activated. Remaining steps were not executed."
+        message = build_task_plan_outcome(plan, raw)
+        self.assertIn("Stopped after 1 of 2 steps", message)
+        self.assertNotIn("Process started", message)
+
+    def test_explicit_detail_request_preserves_safe_step_details(self):
+        plan = [{"operation": "minimize_window", "target": "VICE"}]
+        raw = "Step 1: The VICE window is now minimized."
+        message = build_task_plan_outcome(plan, raw, user_request="Explain what happened step by step.")
+        self.assertIn("minimized", message)
+        self.assertIn("The VICE window is now minimized.", message)
+
+    def test_single_action_outcome_requires_verification(self):
+        success = build_action_outcome("open_app", "Notepad", success=True, verified=True)
+        self.assertEqual(success, "Done — opened Notepad.")
+        unverified = build_action_outcome("open_app", "Notepad", success=True, verified=False)
+        self.assertIn("couldn't verify", unverified)
+        self.assertNotIn("Done", unverified)
+
+    def test_detailed_intent_and_safe_error_filtering(self):
+        self.assertTrue(wants_detailed_response("Explain what happened step by step."))
+        self.assertFalse(wants_detailed_response("Open Notepad."))
+        self.assertNotIn("ValueError", safe_user_error("ValueError: private traceback detail"))
+        self.assertEqual(
+            safe_user_error("Ollama is unavailable. Technical detail: ConnectionError: refused"),
+            "Ollama is unavailable.",
+        )
 
 
 if __name__ == "__main__":
