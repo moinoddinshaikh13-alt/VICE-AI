@@ -15,7 +15,7 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_applications
+from vice.apps import discover_applications, discover_installed_games
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
@@ -460,9 +460,25 @@ class WindowsActionBroker:
 
     def discover_apps(self):
         inventory = discover_applications()
+        try:
+            installed_games = discover_installed_games()
+        except Exception:
+            installed_games = {}
+        game_identities = {
+            game_launch_identity({"name": name, "command": command})
+            for name, command in (installed_games or {}).items()
+        }
         result = []
         for name, command in inventory.items():
-            result.append({"id": str(name), "name": str(name), "category": "Installed application", "installed": True, "cmd": command})
+            is_game = game_launch_identity({"name": name, "command": command}) in game_identities
+            result.append({
+                "id": str(name),
+                "name": str(name),
+                "category": "Installed game" if is_game else "Installed application",
+                "installed": True,
+                "cmd": command,
+                "is_game": is_game,
+            })
         return result
 
     def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None):
