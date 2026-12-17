@@ -847,9 +847,6 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 
 
-**Execution position:** 10  
-**Status:** Pending
-
 ## Observed problem and examples
 
 - VICE does not consistently understand informal/shorthand application names.
