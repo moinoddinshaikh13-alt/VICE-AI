@@ -103,6 +103,33 @@ class SpeechControllerTests(unittest.TestCase):
         self.assertTrue(spoken)
         sink.assert_called_once_with("Opening Notepad.", 1.1)
 
+    def test_tts_response_adapter_preserves_high_risk_approval_prompt(self):
+        import json
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        plan = [{
+            "operation": "recycle_file",
+            "target": "old.zip",
+            "preview": "Move old.zip to the Recycle Bin",
+            "action_id": "private-approval-id",
+        }]
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \
+             patch("vice.supplied_ui.voice_engine.SpeechController"):
+            manager.return_value.voices_dir = Path("voices")
+            speaker = TTSSpeaker()
+        with patch.object(speaker, "speak") as sink:
+            spoken = speaker.speak_response(
+                "I'll handle that now.",
+                action_note="TASK_PLAN:" + json.dumps(plan),
+                user_request="Move old.zip to the Recycle Bin",
+            )
+        self.assertTrue(spoken)
+        args = sink.call_args.args
+        self.assertIn("needs your approval", args[0])
+        self.assertIn("Move old.zip to the Recycle Bin", args[0])
+        self.assertNotIn("private-approval-id", args[0])
+
     def test_tts_response_adapter_does_not_send_internal_executor_markers(self):
         from vice.supplied_ui.voice_engine import TTSSpeaker
 

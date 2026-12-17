@@ -78,7 +78,7 @@ For every task:
 | 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
 | 6 | 8 | Application launcher visual grid | **Implemented — Windows CI passed; physical visual acceptance pending** |
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
-| 8 | 5 | Intelligent, concise voice communication | Pending |
+| 8 | 5 | Intelligent, concise voice communication | **In progress — policy-controlled TTS adapter committed; Windows rerun pending** |
 | 9 | 2 | Wake Word and microphone reliability | Pending |
 | 10 | 6 | Intelligent system-wide application recognition | Pending |
 
@@ -683,7 +683,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 5 — Intelligent, concise communication in voice
 
 **Execution position:** 8  
-**Status:** In progress — active supplied-UI audit complete; policy-controlled TTS adapter being implemented
+**Status:** In progress — policy-controlled TTS adapter committed; approval prompts and stale test contract corrected; Windows rerun pending
 
 ## Observed problem
 
@@ -704,10 +704,10 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - [x] Trace TTS output sources and voice command response paths.
 - [x] Identify all places where internal status/progress text is sent to speech.
-- [ ] Route spoken responses through the shared communication policy.
-- [ ] Keep internal status events available to UI/logging without automatically speaking them.
-- [ ] Support concise acknowledgments and verified outcomes.
-- [ ] Preserve spoken safety explanations and approval prompts for critical actions.
+- [x] Route spoken responses through the shared communication policy.
+- [x] Keep internal status events available to UI/logging without automatically speaking them.
+- [x] Support concise acknowledgments and verified outcomes.
+- [x] Preserve spoken safety explanations and approval prompts for critical actions.
 - [ ] Ensure failure/partial completion is spoken accurately.
 - [ ] Add tests with a fake TTS sink for routine, complex, ambiguous, risky and failed tasks.
 - [ ] Run voice manager, speech, ASR, task routing and chat/voice parity regression suites.
@@ -737,6 +737,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Root cause: automatic speech had no policy-controlled boundary, so a future caller could pass raw executor or internal status text directly to the speech engine even though Task 4 had introduced a shared response formatter.
 - The correction adds `build_voice_response` to the existing `vice/action_feedback.py` policy and a `TTSSpeaker.speak_response` adapter. Automatic supplied-UI output is routed through that adapter; the existing Piper/Windows engine, voice settings, playback lifecycle and explicit manual speech controls are preserved.
 - Regression coverage includes concise routine progress, multi-step progress without action IDs, verified outcomes, approval-required and ambiguous-target explanations, partial/failure results, diagnostic/step-marker suppression, empty output, and a fake TTS sink.
+- First Windows validation: Run **#1116 / 50048432001** passed compilation and supplied-workspace import smoke tests. The focused suite executed **462 tests: 461 passed, 1 failed** because `tests/test_supplied_ui_action_plan.py` still asserted the old direct `self.tts.speak(value)` call. Full regression and packaging were correctly skipped by the workflow gate. The stale contract assertion is updated to require `speak_response`; the voice adapter also now preserves broker-provided approval explanations and speaks the exact preview for policy-required high-risk task-plan steps. Run #1116: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50048432001.
 
 ---
 

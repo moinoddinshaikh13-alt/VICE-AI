@@ -198,15 +198,15 @@ class ActionFeedbackTests(unittest.TestCase):
     def test_voice_response_summarizes_multistep_plan_without_internal_ids(self):
         import json
         plan = [
-            {"operation": "open_app", "target": "Notepad", "action_id": "private-1"},
-            {"operation": "minimize_window", "target": "VICE", "action_id": "private-2"},
+            {"operation": "window_action", "action": "close", "target": "Chrome", "action_id": "private-1"},
+            {"operation": "window_action", "action": "minimize", "target": "VICE", "action_id": "private-2"},
         ]
         result = build_voice_response(
             "Raw executor trace.",
             action_note="TASK_PLAN:" + json.dumps(plan),
-            user_request="Open Notepad and minimize VICE",
+            user_request="close Chrome then minimize VICE",
         )
-        self.assertEqual(result, "I'll open Notepad and then minimize VICE.")
+        self.assertEqual(result, "I'll close Chrome and then minimize VICE.")
         self.assertNotIn("private-", result)
         self.assertNotIn("executor", result.casefold())
 
@@ -245,6 +245,44 @@ class ActionFeedbackTests(unittest.TestCase):
         diagnostic = build_voice_response("RuntimeError: private traceback detail")
         self.assertNotIn("RuntimeError", diagnostic)
         self.assertNotIn("private traceback", diagnostic)
+
+    def test_voice_response_preserves_task_plan_approval_prompts(self):
+        import json
+        plan = [
+            {
+                "operation": "recycle_file",
+                "target": "old.zip",
+                "preview": "Move old.zip to the Recycle Bin",
+                "action_id": "private-approval-id",
+            }
+        ]
+        result = build_voice_response(
+            "I'll handle that now.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="Move old.zip to the Recycle Bin",
+        )
+        self.assertIn("needs your approval", result)
+        self.assertIn("Move old.zip to the Recycle Bin", result)
+        self.assertNotIn("private-approval-id", result)
+
+    def test_voice_response_preserves_low_risk_plan_review_prompt(self):
+        import json
+        plan = [{"operation": "open_app", "target": "Notepad", "action_id": "private-id"}]
+        result = build_voice_response(
+            "Opening Notepad.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="open Notepad",
+        )
+        self.assertIn("Please approve the plan in VICE", result)
+
+    def test_voice_response_speaks_launch_confirmation_when_policy_requires_it(self):
+        result = build_voice_response(
+            "Opening Notepad.",
+            action_note="APP_LAUNCH:Notepad",
+            user_request="How do I open Notepad?",
+        )
+        self.assertIn("needs your approval", result)
+        self.assertIn("Notepad", result)
 
     def test_voice_response_does_not_speak_empty_content_or_internal_action_notes(self):
         self.assertEqual(build_voice_response(""), "")

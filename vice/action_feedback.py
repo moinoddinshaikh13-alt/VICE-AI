@@ -173,13 +173,83 @@ def build_action_progress(action_note, *, user_request=""):
 
 
 def build_voice_response(response, *, action_note="", user_request=""):
-    """Apply the shared response policy before automatic text-to-speech output.
+    """Apply shared response and risk policy before automatic text-to-speech output."""
+    raw = str(response or "").strip()
+    if raw.startswith(("TASK_PLAN:", "APP_LAUNCH:")) or "\x1eVICE_STEP_" in raw:
+        logging.getLogger(__name__).debug("Suppressed internal voice response metadata.")
+        return ""
+    if _INTERNAL_DIAGNOSTIC.search(raw) or re.match(
+        r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE
+    ):
+        return safe_user_error(raw)
 
-    Action-routing metadata is used only to produce approved user-facing progress;
-    raw executor records and diagnostic payloads are never spoken.
-    """
+    # Keep an explicit safety/approval explanation from the broker. Do not
+    # replace it with a generic progress sentence at the voice boundary.
+    if raw and re.search(
+        r"\b(?:approval (?:is )?required|needs? (?:your )?(?:explicit )?approval|"
+        r"requires? (?:your )?(?:explicit )?confirmation|explicit confirmation|"
+        r"please (?:review|approve|confirm)|confirmation required)\b",
+        raw,
+        re.IGNORECASE,
+    ):
+        return raw
+
+    note = str(action_note or "")
+    if note.startswith("APP_LAUNCH:"):
+        target = note.split(":", 1)[1].strip()
+        if target:
+            try:
+                from vice.permission_policy import requires_confirmation_for_request
+                if requires_confirmation_for_request(user_request, "open_app", target):
+                    return (
+                        f"Opening {target} needs your approval. "
+                        "Please review the confirmation in VICE."
+                    )
+            except Exception:
+                logging.getLogger(__name__).exception(
+                    "Could not evaluate voice launch confirmation policy."
+                )
+                return "The application launch is ready for confirmation in VICE."
+
+    if note.startswith("TASK_PLAN:"):
+        try:
+            plan = json.loads(note.split(":", 1)[1])
+            if not isinstance(plan, list) or not plan or any(
+                not isinstance(item, dict) for item in plan
+            ):
+                raise ValueError("Invalid task plan")
+            from vice.permission_policy import (
+                requires_confirmation_for_request,
+                task_plan_requires_per_step_approval,
+            )
+            operations = [str(item.get("operation") or "") for item in plan]
+            if not task_plan_requires_per_step_approval(operations):
+                return (
+                    "The requested steps are ready for review. "
+                    "Please approve the plan in VICE to continue."
+                )
+            for item in plan:
+                operation = str(item.get("operation") or "")
+                target = str(item.get("target") or "")
+                action = str(item.get("action") or item.get("destination") or "")
+                if requires_confirmation_for_request(
+                    user_request, operation, target, action=action
+                ):
+                    preview = str(
+                        item.get("preview") or target or operation or "Requested action"
+                    ).strip()[:180]
+                    return (
+                        f"This step needs your approval: {preview}. "
+                        "Please review it in VICE before I continue."
+                    )
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Could not evaluate voice task-plan confirmation policy."
+            )
+            return "The requested steps are ready for review in VICE."
+
     progress = build_action_progress(action_note, user_request=user_request)
-    value = str(progress if progress is not None else (response or "")).strip()
+    value = str(progress if progress is not None else raw).strip()
     if not value:
         return ""
     if value.startswith(("TASK_PLAN:", "APP_LAUNCH:")) or "\x1eVICE_STEP_" in value:
@@ -190,7 +260,6 @@ def build_voice_response(response, *, action_note="", user_request=""):
     ):
         return safe_user_error(value)
     return value
-
 
 def wants_detailed_response(user_request):
     """Detect an explicit request for a detailed explanation or report."""

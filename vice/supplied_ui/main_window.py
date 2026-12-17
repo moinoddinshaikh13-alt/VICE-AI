@@ -4157,6 +4157,7 @@ class ViceMainWindow(QMainWindow):
 
     def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None):
         from vice.action_feedback import build_action_progress
+        spoken_reply = reply
         reply = build_action_progress(action_note, user_request=prompt) or reply
         self._apply_voice_command_note(action_note)
         if self._active_stream_label is not None:
@@ -4188,7 +4189,7 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
             self.tts.speak_response(
-                reply,
+                spoken_reply,
                 float(self.personalization_cfg.get("rate", 1.0)),
                 action_note=action_note,
                 user_request=prompt,

@@ -217,7 +217,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("build_task_plan_outcome(plan, result, user_request=latest_user_request)", source)
         self.assertIn("safe_user_error(error)", source)
         self.assertIn("safe_user_error(err)", source)
-        self.assertIn("self.tts.speak(value", source)
+        self.assertIn("self.tts.speak_response(value", source)
+        self.assertIn("self.tts.speak_response(reply", source)
+        self.assertNotIn("self.tts.speak(value", source)
 
     def test_verified_action_context_is_passed_to_shared_response_policy(self):
         backend = (
