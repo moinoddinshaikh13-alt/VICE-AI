@@ -11,6 +11,7 @@ on:
       - "vice/**"
       - "tests/**"
       - "VICE_RELEASE_MANIFEST.json"
+      - "scripts/sync_release_manifest.py"
       - ".github/workflows/vice-v10-ui.yml"
       - "vice/supplied_ui/**"
       - "vice/windows_control.py"
@@ -104,7 +105,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: vice-v10-ui-v2-${{ github.ref }}
@@ -147,6 +148,23 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTHONFAULTHANDLER: "1"
         run: python -X faulthandler -m unittest discover -s tests -v
+      - name: Regenerate, verify and commit source release manifest
+        shell: pwsh
+        run: |
+          python scripts/sync_release_manifest.py
+          if ($LASTEXITCODE -ne 0) { throw "Release manifest regeneration failed." }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- VICE_RELEASE_MANIFEST.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 1) {
+            git commit -m "Reconcile generated VICE release manifest"
+            if ($LASTEXITCODE -ne 0) { throw "Release manifest commit failed." }
+            git push origin "HEAD:$env:GITHUB_REF_NAME"
+            if ($LASTEXITCODE -ne 0) { throw "Release manifest push failed." }
+          } elseif ($LASTEXITCODE -ne 0) {
+            throw "Unable to inspect staged release manifest changes."
+          }
       - name: Package tested v10 source ZIP
         shell: pwsh
         run: git archive --format=zip --output="$env:RUNNER_TEMP/VICE-AI-v10-UI.zip" HEAD
