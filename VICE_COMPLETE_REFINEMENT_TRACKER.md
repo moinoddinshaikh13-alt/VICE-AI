@@ -364,3 +364,28 @@ The user supplied https://github.com/codeWithNitish01/OpenUltron and explicitly 
 The detailed review also records candidate acceptance tests and risks. The reference README and security assessment are project-authored and are not treated as independent verification. Claims are limited to inspected repository source and test files.
 
 **Implementation remains unapproved.** Continue documentation and source audit only until explicit user approval. The next audit deliverable remains the exact end-to-end Chat/Voice flow map plus the existing background-task/scheduler lifecycle audit.
+
+
+## Roamies selective repository review (2026-12-18)
+
+The user supplied https://github.com/KenKaiii/Roamies and asked for a source-level review of wake word, speech recognition, natural conversation, live screen understanding and editing. The controlling rule is selective adoption only: another project's feature is not automatically a VICE requirement.
+
+Full source review: `docs/refinement/research/2026-12-18-roamies-selective-review.md`.
+
+**Verified architecture:** Tauri 2 shell + Rust host + Node sidecar agent; separate Windows voice helper (CPAL, Parakeet TDT 0.6B v3 int8 ONNX, transcript-based wake matcher) and Windows hands helper (Win32, UI Automation, Windows OCR and screen capture). The helper has extensive unit/contract tests; the model-backed wake E2E tests are ignored unless the model and spoken recordings are provided. README states that the Parakeet model is approximately 670 MB and is downloaded once; no VICE model download is authorized.
+
+**Strongest candidates retained for VICE audit:**
+1. **UIA-first Windows interaction:** inspect whether native semantic control trees, invoke/toggle/select/focus/SetValue and value readback can fill a specific gap in VICE's current window/action APIs. Must be a small adapter behind the existing WindowsActionBroker and centralized policy—not a parallel agent.
+2. **OCR and explicit selected-region screen understanding:** compare with existing VICE window, browser and screenshot capabilities. Use only on explicit user request; minimize captured context and define retention/transmission. No continuous screen capture by default.
+3. **Fresh observation after every UI transition:** re-resolve current window/control after each step; short-lived observation IDs tied to HWND/PID/tree generation; verify each postcondition before continuing.
+4. **User-input-aware cursor borrowing:** assess whether waiting for user inactivity and restoring cursor/focus can prevent interaction conflicts in the existing VICE executor.
+5. **Streaming speakable-text filtering:** audit existing VICE TTS streaming for a small adapter that skips code, URLs, paths, tables and screen-only lines without altering the full transcript.
+6. **Voice improvements are comparison-only:** compare its transcript wake matcher, dynamic noise-floor logic, transcription coalescing and Parakeet model against VICE's current listener on a common corpus. Preserve VICE's Core Audio endpoint identity/change/recovery and single capture owner. No new model/runtime without approval and target-device benchmarks.
+
+**Not adopted:** Tauri/Node rewrite, second assistant/tool framework, unconditional provider changes, always-on screen capture, coordinate-first desktop control, regex-only safety policy, or Parakeet download/model replacement. Roamies' README notes that small vision models can read screens but often point inaccurately; VICE's Qwen3 4B text model must not be assumed to provide vision-grounded GUI operation.
+
+**Important evidence boundary:** modules and tests were inspected from Roamies `main`; its test suite was not executed and no target-device acceptance was performed. The README/PRIVACY/AGENTS files are project-authored documentation, not independent validation. Source paths and confidence limits are detailed in the research document.
+
+**Next VICE audits:** current app/window control and broker; existing UIA presence or absence; current browser DOM path vs native/canvas gaps; screenshot/region capture and privacy retention; typed action/policy/postcondition mapping; unseen-app tests across Win32/WinUI/WPF/Qt/Electron/custom canvas/elevated apps; UIA stale/control ambiguity/access failures; cancellation and rollback; Core Audio/wake/ASR lifecycle; TTS stream parsing.
+
+**Implementation remains unapproved.** Documentation only: no VICE application source, tests, dependencies, models, runtime settings or database schema changed. No Roamies code copied, branch merged or PR created.
