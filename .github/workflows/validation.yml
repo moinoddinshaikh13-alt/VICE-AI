@@ -132,7 +132,7 @@ jobs:
         if: always()
         run: pip-audit -r qwen-asr-requirements.txt -r qwen-asr-torch-requirements.txt --format cyclonedx-json --output sbom-qwen.cdx.json
       - name: Generate CycloneDX SBOM
-        if: always()
+        if: always() && hashFiles('vice-release-requirements.txt') != ''
         run: pip-audit -r vice-release-requirements.txt --format cyclonedx-json --output sbom.cdx.json
       - name: Upload lock, audit and SBOM
         if: always()
