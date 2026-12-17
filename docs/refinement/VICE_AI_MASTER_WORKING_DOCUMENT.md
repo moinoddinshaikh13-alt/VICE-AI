@@ -415,3 +415,22 @@ When documents disagree:
 Before doing any VICE work, explicitly use this document as the working contract. If a future session cannot access this file or the current tracker, it must say so and request access rather than guessing. The user should not need to restate these decisions in every conversation.
 
 **End of master working document.**
+
+
+---
+
+## 17. New audit evidence — Windows data-flow and storage (Phase 2)
+
+Detailed report: [2026-12-18 Windows Data-Flow, Storage, Backup & Deletion Audit](audits/2026-12-18-windows-data-flow-storage-audit-phase2.md).
+
+New source-confirmed findings:
+- Chat data deletion and the privacy inventory omit `conversation_action_state`; saved app/file/action references may remain after chat deletion.
+- Encrypted backup restore writes a plaintext SQLite staging file to disk before optional SQLCipher migration. Normal cleanup removes it, but a crash/power loss can leave it behind.
+- Managed storage inventory omits ASR temporary WAVs, Piper's system-temp WAV, restore staging/rollback files and user-selected exports.
+- Runtime logs rotate by size but the logger module does not apply ACLs, encryption or age-based retention; all logger callsites still need content review.
+- Memory/reminder JSON export can overwrite an existing destination, unlike the PDF/calendar/email exporters.
+- Config, logs and backups are rooted in the application directory; if the install directory is cloud-synced, exposure through that sync client is a conditional risk.
+
+Positive controls and test coverage are also recorded in the Phase 2 report. These findings are source-level observations; tests were inspected but not run, and no live user data or target-PC ACLs were inspected. No source changes were made.
+
+Next audit focus: SQLCipher migration/key rotation/recovery; complete logger callsite review; all temporary-file producers; export/import entry points; complete data deletion semantics; ACL test evidence.
