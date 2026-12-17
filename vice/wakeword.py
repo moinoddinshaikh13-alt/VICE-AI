@@ -534,5 +534,11 @@ class WakeWordListener:
         if wait and self._thread and self._thread.is_alive():
             if threading.current_thread() is not self._thread:
                 self._thread.join(timeout=max(0.0, float(timeout)))
-        if not self.is_alive and not self._triggered.is_set():
+        if (
+            not self.is_alive
+            and not self._triggered.is_set()
+            and self.state != "ERROR"
+        ):
+            # A cleanup stop must not erase the diagnostic state of a worker
+            # that has already failed and reported its terminal error.
             self._set_status("STOPPED", listening=False)
