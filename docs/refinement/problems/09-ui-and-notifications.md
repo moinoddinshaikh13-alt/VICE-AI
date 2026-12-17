@@ -48,9 +48,9 @@ The canonical supplied PySide6 interface should feel coherent, responsive and co
 
 **Problem:** A `/notifications` path may report Windows toast preference rather than retrieve notification history.
 
-**Expected:** Separate “show my notifications” from “are Windows toast notifications enabled?”; each should do what its wording says.
+**Expected:** Separate “show my notifications” from “are Windows toast notifications enabled?”; each should do what its wording says. Conversational queries must read from the same authoritative notification service/store used by the Notifications section and return actual title, message, timestamp and severity. Support latest notification, recent notifications, errors and last warning queries; do not claim notification history is unavailable when it exists.
 
-**Acceptance:** Natural-language intent tests and command tests.
+**Acceptance:** Natural-language intent tests and command tests for latest/recent notification, severity filters, empty history, persistence and unavailable storage; displayed results must match the Notifications section.
 
 ## UI-007 — Responsive and accessible layout
 **Priority:** P2 · **Status:** RECORDED
