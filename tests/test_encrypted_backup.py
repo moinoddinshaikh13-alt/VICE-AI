@@ -46,13 +46,23 @@ class EncryptedBackupTests(unittest.TestCase):
         self.assertEqual(inspected["kdf"], "scrypt")
 
     def test_restore_restores_data_and_creates_encrypted_pre_restore_backup(self):
+        database.create_notification(
+            "encrypted-notification-1", "Important", "Encrypted history.", "error", "test"
+        )
         target = create_encrypted_backup(self.base / "restore.vicebackup", self.passphrase)
         database.add_message("user", "later secret")
+        database.create_notification(
+            "encrypted-notification-later", "Later", "Must be replaced.", "info", "test"
+        )
         result = restore_encrypted_backup(target, self.passphrase)
         self.assertTrue(Path(result["pre_restore_backup"]).exists())
         self.assertEqual(Path(result["pre_restore_backup"]).suffix, ".vicebackup")
         self.assertEqual(database.recent_messages(10)[-1]["content"], "current secret")
         self.assertEqual(database.list_paired_devices(), [])
+        self.assertEqual(
+            [item["id"] for item in database.list_notifications()],
+            ["encrypted-notification-1"],
+        )
 
     def test_wrong_passphrase_does_not_change_live_database(self):
         target = create_encrypted_backup(self.base / "wrong.vicebackup", self.passphrase)
