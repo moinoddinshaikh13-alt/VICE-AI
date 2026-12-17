@@ -76,7 +76,7 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         # authorizing against arbitrary words in the middle of a document title.
         if target_tokens and len(target_tokens[0]) >= 3:
             target_values.add(target_tokens[0])
-        if target_tokens:
+        if target_tokens and len(target_tokens[-1]) >= 3:
             target_values.add(target_tokens[-1])
         if len(target_tokens) >= 2:
             target_values.add(" ".join(target_tokens[-2:]))
