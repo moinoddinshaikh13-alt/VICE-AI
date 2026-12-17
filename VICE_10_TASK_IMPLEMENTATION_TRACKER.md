@@ -73,8 +73,8 @@ For every task:
 |---:|---:|---|---|
 | 1 | 1 | Centralized risk-based approval system | **In progress — target-branch integration and CI pending** |
 | 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — CI validation pending; visual acceptance pending** |
-| 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — CI validation pending; physical acceptance pending** |
-| 4 | 3 | Notification system redesign | Pending |
+| 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
+| 4 | 3 | Notification system redesign | **In progress — active-branch audit started** |
 | 5 | 7 | Gaming Mode redesign and game management | Pending |
 | 6 | 8 | Application launcher visual grid | Pending |
 | 7 | 4 | Intelligent, concise chat communication | Pending |
@@ -245,7 +245,7 @@ For every task:
 # Task 10 — Floating VICE Orb and app-launch transition
 
 **Execution position:** 3  
-**Status:** Implemented — CI validation pending; physical acceptance pending  
+**Status:** Implemented — latest CI validation passed; physical acceptance pending  
 **Approved design:** **Concept B**, confirmed by the user. The floating orb is **user-movable**.
 
 ## Required experience
@@ -946,3 +946,20 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Task 10 status: **Automated implementation and CI validation passed; HP Victus physical acceptance pending.** Manual checks still required: orb animation and transition during real app launch, always-on-top behaviour, drag and persisted position after restart, restore-on-click, persistent-orb toggle including transient-only mode, size slider live preview/persistence, multi-monitor/display-change clamping, and no duplicate/orphaned overlay windows.
 - Do not mark Task 10 fully Completed until those physical checks are performed. Next task in the approved order is Task 3 (Notification redesign), but it has not been started by this check.
 - PR #24 remains open/draft and unmerged. No changes to `main`, database schema, or branch structure.
+
+
+### Task 10 active-branch CI revalidation — 2026-12-17
+
+- Verified the live `vice-v1-latest-ui-upload` branch head: `a397d5df98bae3dcb7247095ebb6049ebddef19f`.
+- Windows GitHub Actions run **#994 / 49999279400** completed successfully against that exact commit. Job: **Windows Python 3.12 · PySide6 v10 contract**.
+- Passed dependency installation, compile checks, supplied-workspace import smoke test, supplied navigation and existing PySide6 backend contracts, full repository regression suite, source ZIP packaging, and artifact upload.
+- Artifact: `VICE-AI-v10-UI`, artifact ID `17091345043`, size 1,004,039 bytes, SHA-256 `3c89d40feb1feafbbb5b13f89c3e0ec9b966e6f2f860e9e42d1f38bd0f9649f0`, expiry 2026-12-31. [Run #994](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49999279400).
+- Run #994 is the latest active-branch validation and supersedes the earlier #983 evidence for CI status. The #993 failure was corrected in the test contract; the production restore implementation remains in `_restore_from_floating_orb()` and the test now asserts that method separately.
+- Task 10 remains **Implemented — latest CI validation passed; physical acceptance pending**. CI does not validate real Windows focus, display topology, drag/restart persistence, app maximization, or duplicate/orphan overlay behaviour. Do not mark the task fully complete until the HP Victus checks are performed.
+
+### Task 3 active-branch audit started — 2026-12-17
+
+- Confirmed the active supplied UI currently imports `show_windows_toast` directly and reminder delivery invokes it independently; reminder messages also use transient status-bar messages. The existing Windows toast helper is an optional `winotify` wrapper with a short system-toast duration and has no central history, unread state, or in-app dismissal model.
+- Existing `vice/notification_settings.py` persists the Windows toast opt-in in config.json. Preserve this preference and its atomic-write safeguards; do not conflate disabling OS toasts with suppressing in-app notification history.
+- The supplied UI has an Emergency Stop and Resume Actions control. Task 3 requires a Notifications button immediately below Resume Actions; exact sidebar layout and current UI wiring are being audited before modification.
+- This is an initial finding only. Full emitter/call-path inventory, persistence choice, central dispatch design, and regression coverage remain in progress. No notification implementation is claimed yet.
