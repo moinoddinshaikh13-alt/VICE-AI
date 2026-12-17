@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from .config import CONFIG_PATH, ROOT, database_path, database_encryption_enabled
 from . import database
-from .backup import _validate_backup_database, _validate_backup_database_bytes
+from .backup import _validate_backup_database_bytes, _validate_backup_database_connection
 
 _MAGIC = b"VICEENC1"
 _AAD = b"VICE-AI encrypted backup v1"
@@ -272,6 +272,34 @@ def _write_encrypted_restore_stage(db_bytes: bytes, stage: Path, key: bytes) -> 
         Path(str(stage) + "-shm").unlink(missing_ok=True)
 
 
+def _replace_plaintext_database_from_bytes(
+    db_bytes: bytes,
+    live_db: Path,
+    *,
+    remove_pairing: bool = True,
+) -> None:
+    """Replace a plaintext live DB from an in-memory image without a plaintext stage file."""
+    with closing(sqlite3.connect(":memory:")) as source:
+        if not hasattr(source, "deserialize"):
+            raise RuntimeError("This Python SQLite build cannot restore an in-memory database image.")
+        source.deserialize(db_bytes)
+        source.execute("PRAGMA foreign_keys=OFF")
+        if remove_pairing:
+            tables = {
+                row[0] for row in source.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            for table in ("paired_devices", "request_nonces"):
+                if table in tables:
+                    source.execute(f"DELETE FROM {_quote_identifier(table)}")
+        source.commit()
+        _validate_backup_database_connection(source)
+        with closing(sqlite3.connect(live_db)) as target:
+            source.backup(target)
+            target.commit()
+
+
 def _restore_database_from_encrypted_pre_restore(
     backup_path: Path,
     passphrase: str,
@@ -308,13 +336,7 @@ def _restore_database_from_encrypted_pre_restore(
         finally:
             rollback_stage.unlink(missing_ok=True)
     else:
-        with closing(sqlite3.connect(":memory:")) as source:
-            if not hasattr(source, "deserialize"):
-                raise RuntimeError("This Python SQLite build cannot restore an in-memory database image.")
-            source.deserialize(db_bytes)
-            with closing(sqlite3.connect(live_db)) as target:
-                source.backup(target)
-                target.commit()
+        _replace_plaintext_database_from_bytes(db_bytes, live_db, remove_pairing=True)
 
     database.initialize()
 
