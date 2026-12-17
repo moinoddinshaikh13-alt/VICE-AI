@@ -151,6 +151,21 @@ class BackupRestoreTests(unittest.TestCase):
             create_backup(target, allow_plaintext=True)
         self.assertEqual(target.read_bytes(), b"keep existing bytes")
 
+    def test_legacy_export_excludes_pairing_and_replay_state_without_temp_files(self):
+        database.save_paired_device("legacy-device", "Test phone", "token-hash")
+        with database._db() as connection:
+            connection.execute(
+                "INSERT INTO request_nonces(device_id,nonce,seen_at) VALUES(?,?,?)",
+                ("legacy-device", "legacy-nonce", 1),
+            )
+        target = self.base / "legacy-sensitive-state.zip"
+        create_backup(target, allow_plaintext=True)
+        with zipfile.ZipFile(target, "r") as archive, closing(sqlite3.connect(":memory:")) as snapshot:
+            snapshot.deserialize(archive.read("vice.db"))
+            self.assertEqual(snapshot.execute("SELECT COUNT(*) FROM paired_devices").fetchone()[0], 0)
+            self.assertEqual(snapshot.execute("SELECT COUNT(*) FROM request_nonces").fetchone()[0], 0)
+        self.assertEqual(list(self.base.glob(".*.tmp")), [])
+
     def test_backup_preserves_notification_history(self):
         database.create_notification(
             "notification-backup-1", "Important", "Keep this history.", "warning", "test"
