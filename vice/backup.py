@@ -12,10 +12,15 @@ from .config import CONFIG_PATH, database_path, ROOT, database_encryption_enable
 from . import database
 
 
-def create_backup(destination=None):
-    """Create a legacy plaintext ZIP backup only while the live DB is plaintext."""
+def create_backup(destination=None, *, allow_plaintext=False):
+    """Create a legacy plaintext ZIP backup only after explicit caller opt-in."""
     if database_encryption_enabled():
-        raise RuntimeError("Plaintext ZIP backups are disabled for an encrypted database. Use /securebackup.")
+        raise RuntimeError("Plaintext ZIP backups are disabled for an encrypted database. Use an encrypted backup.")
+    if allow_plaintext is not True:
+        raise RuntimeError(
+            "Plaintext ZIP backup is disabled by default. Use create_encrypted_backup; "
+            "legacy export requires allow_plaintext=True after an explicit warning."
+        )
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     backup_dir = ROOT / "backups"
     backup_dir.mkdir(parents=True, exist_ok=True)
@@ -148,14 +153,19 @@ def _validate_backup_database_bytes(data):
             raise ValueError("Backup database image is invalid or corrupt.") from exc
 
 
-def restore_backup(path_text):
-    """Restore VICE's local SQLite data with a pre-restore backup and rollback.
+def restore_backup(path_text, *, pre_restore_passphrase=None):
+    """Restore a legacy ZIP only after creating an encrypted pre-restore backup.
 
-    The live config and paired-device credentials are never restored. A current
-    backup is created first. Only a validated vice.db snapshot is installed.
+    The live config and paired-device credentials are never restored. A passphrase
+    is mandatory so the current database is preserved in an encrypted archive.
+    Only a validated vice.db snapshot is installed.
     """
     if database_encryption_enabled():
-        raise RuntimeError("Plaintext ZIP restore is disabled for an encrypted database. Use /restoresafebackup.")
+        raise RuntimeError("Plaintext ZIP restore is disabled for an encrypted database. Use encrypted restore.")
+    if not isinstance(pre_restore_passphrase, str) or len(pre_restore_passphrase) < 12:
+        raise ValueError(
+            "Legacy ZIP restore requires a 12+ character passphrase for its encrypted pre-restore backup."
+        )
     inspected = inspect_backup(path_text)
     archive_path = Path(inspected["path"])
     live_db = database_path().expanduser().resolve()
@@ -208,18 +218,21 @@ def restore_backup(path_text):
             staged_db.commit()
         _validate_backup_database(stage)
 
-        # Keep a restorable current-state archive before replacing any live data.
-        pre_restore_backup = create_backup()
-        shutil.copy2(live_db, rollback)
-        os.replace(stage, live_db)
-        try:
-            # Adds newer additive tables where possible; it does not overwrite records.
-            database.initialize()
-        except Exception:
-            os.replace(rollback, live_db)
-            database.initialize()
-            raise
-        rollback.unlink(missing_ok=True)
+        # Keep a restorable encrypted current-state archive before replacing live data.
+        # The re-entrant database lock prevents VICE writes racing the snapshot/swap.
+        from .encrypted_backup import create_encrypted_backup
+        with database.database_exclusive():
+            pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
+            shutil.copy2(live_db, rollback)
+            os.replace(stage, live_db)
+            try:
+                # Adds newer additive tables where possible; it does not overwrite records.
+                database.initialize()
+            except Exception:
+                os.replace(rollback, live_db)
+                database.initialize()
+                raise
+            rollback.unlink(missing_ok=True)
         return {
             "restored_from": str(archive_path),
             "pre_restore_backup": str(pre_restore_backup),
