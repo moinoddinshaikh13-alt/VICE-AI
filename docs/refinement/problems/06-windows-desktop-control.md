@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** DESK-001…DESK-014
+**Problem IDs:** DESK-001…DESK-015
 
 ## Desired experience
 
@@ -111,20 +111,24 @@ VICE should operate supported Windows applications and controls reliably, unders
 
 **Acceptance:** Direct close and retry tests for Workshop, WhatsApp and other installed apps; multiple windows; no window; already closed; stale identity; close refusal; unsaved work; no unnecessary approval; verified closure.
 
-## DESK-013 — Canonical defaults and aliases for common Windows applications
+## DESK-013 — Generic application matching, alias handling and duplicate-entry normalization
 **Priority:** P1 · **Status:** RECORDED
 
-**Problem:** The resolver presents irrelevant or duplicate shortcut entries for common names, or chooses a utility instead of the expected Windows application. Reported cases:
-- “Open file manager” launches 7-Zip File Manager instead of Windows File Explorer.
-- “Open XAMPP” presents XAMPP Control Panel and the htdocs folder as competing choices.
-- “Open VLC” presents normal VLC, skinned VLC and reset-preferences shortcuts.
-- “Open Settings” presents Windows Settings and HP PC Privacy Settings.
-- “Open CMD” includes unrelated iediag; “Open PowerShell” presents standard, x86 and ISE variants without a sensible default.
-- “Chrome” and “Google Chrome” appear as separate choices even when they refer to the same installed executable.
+**Problem:** Application lookup can return irrelevant shortcuts, confuse a generic application request with a related folder/utility, treat aliases for the same installed application as separate candidates, or rank a specialized variant above the ordinary intended application. The few names listed in the previous-test report are illustrative reproductions only, not an exhaustive application list and not a request to hardcode per-app exceptions.
 
-**Expected:** Define canonical generic aliases/defaults for common system applications while preserving explicit access to specialized variants. Deduplicate entries that resolve to the same canonical executable/package. Generic names should prefer Windows File Explorer, XAMPP Control Panel, normal VLC Media Player, Windows Settings, standard Command Prompt, standard 64-bit Windows PowerShell and Google Chrome respectively. Explicit names such as “7-Zip”, “PowerShell ISE”, “PowerShell x86”, “HP PC Privacy Settings”, “VLC skinned” and “XAMPP htdocs” must remain addressable. Use exact/canonical matches before fuzzy matching; do not hide genuinely distinct applications.
+**Expected:** Build a general, inventory-driven resolution pipeline that:
+- discovers applications from supported Windows sources and retains trustworthy metadata;
+- distinguishes applications, folders, documents, installers, maintenance shortcuts, command variants and other launch targets by type and launch semantics;
+- normalizes names and aliases while preserving meaningful distinctions;
+- deduplicates entries only when evidence establishes that they resolve to the same canonical package/executable/target;
+- ranks exact identity and strong metadata matches ahead of fuzzy similarity;
+- uses generic intent and target type to prefer an ordinary application over unrelated utilities or folders, without inventing universal defaults;
+- preserves explicit access to genuinely distinct variants;
+- asks a useful clarification when evidence does not establish a safe winner.
 
-**Acceptance:** Regression matrix for every listed generic and explicit name, duplicate shortcut identities, install variants and missing defaults. Verify exact launched target.
+Do not create a hardcoded exception for every installed product. Any curated alias/override mechanism must be small, data-driven, documented, testable, and reserved for cases where general metadata cannot resolve a stable ambiguity. It must not replace discovery or fuzzy matching.
+
+**Acceptance:** Property-based and fixture-driven tests across a broad, varied application inventory: different publishers, versions, package/Win32 apps, duplicate shortcuts, aliases, localized names, portable apps, utilities, folders, command variants, missing metadata and unseen application names. Include the previously reported examples as regression fixtures only. Verify no unrelated candidate is promoted and no genuinely distinct target is incorrectly deduplicated.
 
 ## DESK-014 — Navigate File Explorer to known Windows folders
 **Priority:** P1 · **Status:** RECORDED
@@ -134,3 +138,12 @@ VICE should operate supported Windows applications and controls reliably, unders
 **Expected:** Distinguish launching File Explorer from navigating within it. Resolve standard known folders (Pictures, Documents, Downloads, Desktop and Videos) through Windows known-folder APIs or an equivalent trusted resolver, not hard-coded assumptions about usernames or paths. Open Explorer at the resolved location and verify the resulting folder/window. Ask only when the requested folder is ambiguous or unavailable.
 
 **Acceptance:** Tests for each known folder, redirected/moved known folders, unavailable locations, non-ASCII usernames, Explorer already open and verified destination.
+
+## DESK-015 — Comprehensive discovery and recognition of installed applications
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** The user reports that many applications beyond the few named test examples are not recognized by VICE. The previous test was not an exhaustive inventory audit; the examples must not be treated as the complete set of affected apps.
+
+**Expected:** Audit the completeness and freshness of the installed-application inventory across supported Windows discovery sources. Identify which app types and install methods are currently discoverable, which are omitted, and why. Improve general discovery, metadata extraction, indexing, alias/entity matching and launch-target validation so VICE can recognize applications it has not been specifically configured for. Separate discovery failure from name-understanding failure, ambiguity, unsupported launch type and launch failure. Never fabricate an app or silently fall back to an unrelated candidate. Do not hardcode the examples as the solution.
+
+**Acceptance:** Build a representative test inventory spanning packaged and classic desktop apps, per-user and machine-wide installs, Start Menu shortcuts, registered applications, portable apps where support is intended, localized/renamed shortcuts, multiple versions, missing/uninstalling targets and apps installed after inventory creation. Measure discovery coverage, false positives, false negatives, alias resolution, deduplication and exact launch identity. Add unseen-app tests to prove generalization beyond curated names.
