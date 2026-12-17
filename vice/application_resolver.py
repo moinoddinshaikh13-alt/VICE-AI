@@ -61,7 +61,7 @@ def _stable_identity(record):
             return application_launch_identity(record)
         except Exception:
             pass
-    return "name:" + _compact(record.get("name") or record.get("id") or "")
+    return "name:" + unicodedata.normalize("NFKC", str(record.get("name") or record.get("id") or "")).casefold().strip()
 
 def build_application_records(inventory, metadata=None, game_names=()):
     metadata = metadata if isinstance(metadata, Mapping) else {}

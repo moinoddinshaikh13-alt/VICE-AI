@@ -661,6 +661,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - First focused Windows run #1139 exposed four issues: the new test omitted its import; exact-prefix matching incorrectly treated `Notepad (old)` as Notepad; the chat/voice router normalized an already-normalized Hinglish request twice; and compound launch ambiguity handling needed to remain fail-closed for Notepad/Notepad++. Corrected the resolver to reject non-generic trailing qualifiers, accept already-normalized requests, and retain ambiguous compound results. The test import was corrected. These failures were not waived or removed.
 
+- Second focused Windows run #1142 isolated two remaining failures to one root cause: when an inventory is supplied as display-name strings without commands, the fallback identity stripped punctuation and collapsed distinct names `Notepad` and `Notepad++`. The fallback now preserves the normalized display-name punctuation; executable/AUMID/game launch identities remain unchanged. This keeps the resolver fail-closed for ambiguous compound launches.
+
 ## Validation checklist
 
 - [x] Audit chat, voice, direct app-launch and task-plan response paths.
