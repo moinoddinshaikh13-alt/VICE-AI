@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** CTX-001…CTX-009
+**Problem IDs:** CTX-001…CTX-011
 
 ## Desired experience
 
@@ -94,3 +94,12 @@ VICE should remember what is being discussed in the current conversation, unders
 **Expected:** Keep a typed, conversation-scoped clarification record containing the original request, missing slot, candidate IDs, candidate descriptions, expiry and current state. Resolve ordinal and demonstrative replies only against that active candidate set. Revalidate the selected candidate before execution. Clear or invalidate the clarification on cancellation, timeout, new unrelated request, inventory change or superseding correction. If “this” has no unambiguous active referent, ask one concise question rather than guessing.
 
 **Acceptance:** Multi-turn typed-chat and voice tests for “first”, “second”, “the other one”, “that”, “this”, corrections, repeated answers, cancellation, timeout, new topic, chat switching and stale candidate IDs. Assert the clarification is consumed exactly once and the original request is not repeated after a valid selection.
+
+## CTX-011 — Retry must resume the original pending action
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** After a failed application-close attempt, the user said “Retry closing WhatsApp.” VICE acknowledged the retry conversationally but then returned a generic claim that it lacked permission/system access, rather than reliably reusing the original target and invoking the application-control path.
+
+**Expected:** A retry is a new explicit user instruction to repeat the same operation against the still-valid original target. Recover the prior operation and target from conversation-scoped verified context, revalidate the current process/window identity and policy, then execute through the normal deterministic executor. If the target is stale or no longer identifiable, ask a focused question. Do not treat the assistant's earlier promise as execution or authorization.
+
+**Acceptance:** Retry after transient failure, already-closed target, stale PID/HWND, app restart, multiple matching windows, cancellation and chat switch. Assert the executor is invoked only for a revalidated target and feedback reflects the verified result.
