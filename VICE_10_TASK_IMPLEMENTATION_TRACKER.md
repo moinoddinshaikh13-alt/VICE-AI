@@ -632,68 +632,45 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Remaining acceptance: verify real application icons, tile resizing/scrolling, search, support-tools toggle, keyboard selection, single-click launch and launch verification on the HP Victus. Automated CI does not substitute for this physical check.
 - The shared application/game inventory scan optimization is included in the validated commit; Gaming Mode retains its separate presentation and discovery path.
 
-# Task 4 — Intelligent, concise communication in chat
+# Task 4 — Intelligent, concise communication in chat and voice
 
-**Execution position:** 7  
-**Status:** In progress — root cause confirmed; shared user-facing feedback implementation added; CI pending
+**Status: Implementation committed; Windows CI validation pending.**
 
-## Observed problem
+## Audit findings
 
-- For a simple command such as “Open Notepad”, VICE exposes internal planning/inventory/confirmation/launcher-verification details in the user-facing chat.
-- This makes VICE feel like automation/debugging software rather than a natural personal assistant.
+- The existing `action_feedback.py` already provided concise progress messages, but task completion formatting returned no summary for failures and data-bearing actions. The UI then fell back to raw task-step output.
+- Multi-step results were concatenated as ordinary `Step N:` text. Content containing a line that looked like another step could be misinterpreted by the formatter.
+- Some worker, voice, application-launch and task-plan error paths exposed exception text or diagnostic details.
+- Chat and voice shared the progress helper, but the final task-plan result and error handling were not consistently routed through one policy.
+- The conversation prompt did not explicitly state that private reasoning, tool selection, inventories, execution traces, verification, retries and recovery must remain internal by default.
 
-## Required behaviour
+## Implementation
 
-- Keep internal planning, tool selection, execution, verification, retries and recovery internal by default.
-- Use concise, natural, context-specific chat communication.
-- For a simple, low-risk command:
-  - A short acknowledgment may be used when natural.
-  - After execution, report the verified result briefly.
-  - Do not expose inventories, planner traces, internal function names, tool calls, low-level execution logs or unnecessary intermediate steps.
-- Example phrases such as “yes boss”, “sure”, “Notepad opened” are illustrative only. They are not fixed scripts or a mandatory canned-response dictionary.
-- Do not create a small fixed dictionary of phrases and repeat them mechanically.
-- Dynamically choose what to say based on:
-  - The exact user request and intent.
-  - Action type and complexity.
-  - Whether clarification is required.
-  - Whether execution succeeded, partially succeeded or failed.
-  - Whether verification passed.
-  - Risk/safety/approval needs.
-  - Whether the user asked for an explanation or progress.
-  - Conversation context and appropriate tone.
-- For complex, ambiguous, failed, risky or multi-step tasks, provide useful explanation, clarification, progress or approval request as appropriate.
-- Never claim success before verifying the outcome.
-- Apply this communication policy to all task types, not only application launching.
+- Extended the existing `vice/action_feedback.py` policy rather than introducing a second response framework:
+  - Verified single-action outcomes are concise and result-first.
+  - Multi-step outcomes distinguish complete, partial, failed, cancelled and unverified execution.
+  - Explicit requests for explanations/details preserve safe step detail.
+  - Content-producing actions preserve the requested file/search/web/OCR output.
+  - Internal exception details and action identifiers are filtered from user-facing errors; diagnostics are retained in local debug logging.
+- Task results now use an internal separator so file content containing text such as `Step 2:` cannot be mistaken for another executed step.
+- The backend passes canonical application names and verified outcomes to the shared response policy.
+- Chat and voice use the same progress/outcome/error policy. Voice also speaks the final verified action result.
+- The conversation system prompt now directs VICE to keep private reasoning and execution internals hidden, remain concise by default, and report partial or unverified outcomes honestly.
+- User-facing error messages throughout the supplied UI no longer display Python exception names or raw exception payloads.
 
-## Checklist
+## Validation checklist
 
-- [x] Trace the shared chat/voice request router, streamed model responses, APP_LAUNCH/TASK_PLAN control notes, approval dialogs, execution workers, verified action results and transcript persistence.
-- [x] Root cause confirmed: `process_request()` returned planner/inventory prose as the visible assistant reply while also returning internal `APP_LAUNCH:`/`TASK_PLAN:` control notes. The UI persisted that prose before opening the approval flow; voice also exposed the control note in its metadata. Post-execution results were separately appended, often repeating executor detail.
-- [x] Added a presentation-only feedback layer in `vice/action_feedback.py`: broker control notes now produce concise, target-grounded progress copy; internal routing metadata is no longer displayed in voice; successful application launches and verified routine plans receive concise completion copy.
-- [x] Added shared, operation-aware progress/outcome formatting. Multi-step plans retain order; unsupported operations fall back without exposing internal names; failures and data-bearing file/search results remain intact.
-- [x] Preserve useful progress for genuinely long-running tasks without exposing low-level logs: the broker emits concise task-plan progress before approval; execution outcomes are summarized only after verified step results.
-- [x] Routine plan summaries are emitted only when every step has a corresponding successful result and no failure/cancellation marker is present. Partial/failure outcomes and useful read/search/summarize results are preserved verbatim.
-- [x] Copy is composed from the exact broker operation and target rather than a canned response dictionary.
-- [x] Added helper tests for direct app launch, single/multi-step progress, ordered steps, hidden internal metadata, verified completion, failure preservation and data-bearing result preservation; added UI route contract coverage for chat and voice. Remaining: exercise partial multi-step outcomes and user-requested detail end-to-end.
-- [ ] Run chat, planner, tool-routing and conversation regression suites (latest Windows run still exposes 3 failures and 3 errors; fixes are in progress).
+- [x] Audit chat, voice, direct app-launch and task-plan response paths.
+- [x] Add shared success, failure, partial-completion, cancellation and unverified-result formatting.
+- [x] Preserve requested detail and content-producing results.
+- [x] Prevent raw executor logs and step-like file content from confusing task-result parsing.
+- [x] Sanitize exception details and internal identifiers in user-facing errors.
+- [x] Apply the same response policy to chat and voice.
+- [x] Add regression tests for concise outcomes, explicit detail, partial failure, Emergency Stop, diagnostic filtering and chat/voice contracts.
+- [ ] Run focused tests and the full Windows regression/package workflow.
+- [ ] Complete physical HP Victus acceptance for chat/voice tone, spoken final outcomes and failure presentation.
 
-## Acceptance criteria
-
-- “Open Notepad” produces a concise natural response and no internal planning dump.
-- Complex or risky tasks still explain what matters and ask when needed.
-- Failed or unverified actions are never reported as successful.
-- Chat response wording adapts to context rather than repeating a fixed phrase.
-
-## Findings and evidence
-
-- [x] Root cause confirmed
-- [x] Implementation added
-- [ ] Focused tests passed
-- [ ] Regression tests passed
-- [ ] User acceptance passed
-- [ ] Commit SHA recorded
-
----
+**Acceptance rule:** Routine actions should produce a short natural progress message and a verified outcome. Complex actions should expose only the user-facing approval preview and meaningful progress. Raw planning, tool selection, action IDs, executor traces, retries, recovery and exception payloads must not appear in chat or speech by default.
 
 # Task 5 — Intelligent, concise communication in voice
 
