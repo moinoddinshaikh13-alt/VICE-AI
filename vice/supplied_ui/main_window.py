@@ -1164,14 +1164,16 @@ class ViceMainWindow(QMainWindow):
     def _poll_notifications(self):
         try:
             pending = database.list_pending_notification_toasts(limit=100)
+            added = False
             for item in pending:
                 notification_id = str(item.get("id", ""))
                 if notification_id and notification_id not in self._notification_queued_ids:
                     self._notification_toast_queue.append(item)
                     self._notification_queued_ids.add(notification_id)
+                    added = True
             self._show_next_notification_toasts()
             self._update_notifications_button()
-            if self._notification_dialog is not None and self._notification_dialog.isVisible():
+            if added and self._notification_dialog is not None and self._notification_dialog.isVisible():
                 self._refresh_notification_history_dialog()
             self._notification_storage_error_reported = False
         except Exception as exc:
@@ -1200,7 +1202,8 @@ class ViceMainWindow(QMainWindow):
     def _relayout_notification_toasts(self):
         if not hasattr(self, "_notification_toasts"):
             return
-        x = max(12, self.width() - 370)
+        workspace_right = self.stack.geometry().right() if hasattr(self, "stack") else 0
+        x = max(12, workspace_right - 362) if workspace_right > 400 else max(12, self.width() - 370)
         y = 68
         for toast in self._notification_toasts.values():
             toast.adjustSize()
