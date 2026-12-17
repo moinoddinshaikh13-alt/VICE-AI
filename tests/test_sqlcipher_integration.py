@@ -208,7 +208,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                     if source_file.name.endswith(".encrypted-restore-stage.tmp"):
                         self.assertNotEqual(
                             source_file.read_bytes()[:16],
-                            b"SQLite format 3\\x00",
+                            b"SQLite format 3\x00",
                             "Encrypted restore must not publish a plaintext SQLite staging file.",
                         )
                         observed_encrypted_stage.append(source_file)
