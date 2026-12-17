@@ -94,3 +94,12 @@ The 17 December 2026 test observations are consolidated in [the previous-test fi
 
 All new items remain RECORDED / AUDIT REQUIRED. This update captures requirements and acceptance criteria only; it does not authorize implementation.
 
+## Application discovery scope clarification (2026-12-18)
+
+The named applications in the previous-test report are illustrative examples only. The user reports many additional installed applications are not recognized, and many capabilities have not yet been tested individually. Do not hardcode per-product fixes as the primary approach.
+
+- **DESK-013** now requires general inventory-driven application matching, alias normalization, target-type classification, canonical identity and evidence-based deduplication.
+- **DESK-015** requires comprehensive installed-application discovery across supported Windows installation sources, broad coverage measurement and unseen-application tests.
+- Named apps remain regression fixtures only. Any small alias/override layer must be data-driven and justified by a demonstrated metadata gap.
+
+The catalogue now contains **118 recorded problem entries**. This is still a partial test-derived inventory, not a claim that every VICE problem has been discovered.
