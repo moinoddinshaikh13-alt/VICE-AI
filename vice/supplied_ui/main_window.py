@@ -1313,7 +1313,8 @@ class ViceMainWindow(QMainWindow):
                 "success": "#10B981", "warning": "#F59E0B",
                 "error": "#F43F5E", "info": "#00E5FF",
             }
-            badge = QLabel(severity.upper())
+            badge_text = f"NEW · {severity.upper()}" if not record.get("read_at") else severity.upper()
+            badge = QLabel(badge_text)
             badge.setStyleSheet(
                 f"color: {severity_colors.get(severity, '#00E5FF')};"
                 " font-size: 9px; font-weight: 800;"
@@ -1321,7 +1322,14 @@ class ViceMainWindow(QMainWindow):
             title = QLabel(str(record.get("title") or "VICE notification"))
             title.setWordWrap(True)
             title.setStyleSheet("font-weight: 700; font-size: 12px;")
-            timestamp = str(record.get("created_at") or "").replace("T", " ")[:19]
+            raw_timestamp = str(record.get("created_at") or "")
+            try:
+                parsed_timestamp = datetime.datetime.fromisoformat(raw_timestamp.replace("Z", "+00:00"))
+                if parsed_timestamp.tzinfo is None:
+                    parsed_timestamp = parsed_timestamp.replace(tzinfo=datetime.timezone.utc)
+                timestamp = parsed_timestamp.astimezone().strftime("%d %b %Y, %I:%M:%S %p")
+            except (TypeError, ValueError):
+                timestamp = raw_timestamp.replace("T", " ")[:19]
             time_label = QLabel(timestamp)
             time_label.setStyleSheet("color: #64748B; font-size: 9px;")
             dismiss_btn = QPushButton("Dismiss")
