@@ -42,6 +42,16 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "WhatsApp")
 
+    def test_longer_product_name_is_not_treated_as_a_truncated_app_prefix(self):
+        result = resolve_application("chromebook", [
+            {"name": "Chrome", "cmd": ["C:/Apps/chrome.exe"]}
+        ])
+        self.assertEqual(result.status, "not_found")
+
+    def test_omen_hub_search_does_not_match_omen_command_center(self):
+        results = rank_application_entries("omen hub", self.inventory)
+        self.assertEqual([item["name"] for item in results], ["HP OMEN Gaming Hub"])
+
     def test_uninstaller_entries_are_excluded(self):
         result = resolve_application("fc26", [
             {"name": "EA SPORTS FC 26 Uninstall", "cmd": ["C:/Games/unins000.exe"]},

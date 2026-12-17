@@ -663,6 +663,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - Second focused Windows run #1142 isolated two remaining failures to one root cause: when an inventory is supplied as display-name strings without commands, the fallback identity stripped punctuation and collapsed distinct names `Notepad` and `Notepad++`. The fallback now preserves the normalized display-name punctuation; executable/AUMID/game launch identities remain unchanged. This keeps the resolver fail-closed for ambiguous compound launches.
 
+- Full Windows regression run #1145 ran 1,319 tests (8 skipped) and exposed two related failures: fuzzy search allowed the reverse-prefix match `omenhub` → `omen`, and policy provenance therefore treated `Chromebook` as an explicit request for `Chrome`. Removed reverse-prefix matching while retaining candidate-starts-with-query matching for genuine truncated ASR (for example, `whatsap` → `WhatsApp`). Added direct regression tests for both boundaries and preserved the OMEN Hub search distinction.
+
 ## Validation checklist
 
 - [x] Audit chat, voice, direct app-launch and task-plan response paths.

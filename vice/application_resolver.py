@@ -204,8 +204,8 @@ def _token_similarity(query, candidate):
     ratio = SequenceMatcher(None, query, candidate).ratio()
     if candidate.startswith(query):
         return max(ratio, 0.91)
-    if query.startswith(candidate) and len(candidate) >= 4:
-        return max(ratio, 0.88)
+    # Accept truncated speech, not the reverse: "whatsap" may mean
+    # "WhatsApp", but "Chromebook" must never collapse to "Chrome".
     return ratio if ratio >= 0.82 else 0.0
 
 def _ordered_token_score(query_tokens, candidate_tokens):
