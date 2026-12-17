@@ -235,21 +235,35 @@ The user requested that every refinement problem be sorted into categories and r
 
 - `00-PROBLEM-CATALOGUE.md` — index, status definitions, global rules, priorities and completion gate.
 - `01-conversational-intelligence.md` — CONV-001…008.
-- `02-language-and-intent.md` — LANG-001…009.
-- `03-context-and-memory.md` — CTX-001…009.
+- `02-language-and-intent.md` — LANG-001…010 (includes duplicate-name application disambiguation).
+- `03-context-and-memory.md` — CTX-001…010 (includes active clarification and demonstrative/ordinal resolution).
 - `04-capability-awareness.md` — CAP-001…008.
 - `05-action-planning-and-safety.md` — ACT-001…010.
-- `06-windows-desktop-control.md` — DESK-001…010.
+- `06-windows-desktop-control.md` — DESK-001…011 (includes exact app identity and duplicate-name selection).
 - `07-voice-and-audio.md` — VOICE-001…009.
 - `08-modes-and-workflows.md` — MODE-001…010.
 - `09-ui-and-notifications.md` — UI-001…009.
 - `10-reliability-privacy-release.md` — REL-001…011.
 - `11-self-interface-control.md` — SELF-001…010.
 
-**Updated catalogue size:** 11 problem categories, 12 Markdown catalogue/index files, and 103 recorded problem entries (93 previous + 10 self-interface-control entries).
+**Updated catalogue size:** 11 problem categories, 12 Markdown catalogue/index files, and 106 recorded problem entries. This includes 3 newly recorded duplicate-app/clarification issues: LANG-010, CTX-010 and DESK-011.
 
 Each category file records the desired behaviour, problem explanation, examples, expected result, priority, status, likely code areas where known, and acceptance criteria. Unknown root causes remain explicitly subject to audit. Status is RECORDED unless a confirmed defect was found in the initial source audit. The catalogue defines COMPLETED as implementation plus focused tests, related regression tests, required CI/package evidence and separate hardware acceptance; a code edit alone is insufficient.
 
 **Current status:** All catalogue entries are requirements records, not completed fixes. No application source, tests, configuration, model files or database schema were changed while creating these documents. The user has requested a complete inventory first; implementation is still awaiting explicit approval.
 
 **Category catalogue history:** The original 11 catalogue/index files were created and verified on the refinement branch. The self-interface-control category was subsequently added in commit `28005aa01a5e0d657b96cd09f7a8fef5379f6f73`; the index and tracker were updated afterward. The current catalogue contains 12 Markdown files and 103 problem entries.
+
+
+## Additional user-reported application-resolution issue (2026-12-18)
+
+The user reports two related failures: (1) VICE finds multiple installed applications with the same display name and does not provide a clear, useful way to choose which exact application should open; and (2) after VICE asks for clarification, a short reply such as “open this” can cause VICE to repeat the same question rather than resolving the user's selection and continuing the original request.
+
+Recorded as:
+- **LANG-010:** Disambiguate applications with identical or near-identical names.
+- **CTX-010:** Resolve “this/that/first/second one” against the active clarification.
+- **DESK-011:** Exact application identity and duplicate-name selection.
+
+Required behaviour: retain stable candidate identities and useful differentiators (publisher, package identity or install source); present one clear choice question; resolve ordinal/demonstrative replies against the active conversation-scoped candidate set; consume the clarification once; launch only the exact selected candidate; verify the resulting process/window. Never select the first match by inventory order, repeat the same clarification after a valid answer, or claim launch success without verification.
+
+Status: RECORDED / AUDIT REQUIRED. No application code or tests were changed for this report. Root cause must be established by tracing the resolver → planner → clarification state → executor → launch verification path before implementation.
