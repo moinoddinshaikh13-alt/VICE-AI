@@ -223,8 +223,8 @@ For every task:
 
 - [x] Root cause confirmed
 - [ ] Implementation complete
-- [ ] Focused tests passed
-- [ ] Regression tests passed
+- [x] Focused tests passed
+- [x] Regression tests passed
 - [ ] Visual Windows acceptance passed
 - [x] Commit SHAs recorded
 
@@ -527,7 +527,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 8 — Application launcher visual grid
 
 **Execution position:** 6  
-**Status:** In progress — implementation committed; CI and visual acceptance pending
+**Status:** Implemented; Windows CI passed; physical visual acceptance pending
 
 ## Observed problem
 
@@ -559,7 +559,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Wire tile click to existing PolicyBroker and verified launch path.
 - [x] Ensure keyboard selection, accessible names/tooltips and resize behaviour.
 - [x] Add tests for duplicates, filters, icon failure, search and launch wiring.
-- [ ] Run application registry/discovery/launcher regression suites.
+- [x] Run application registry/discovery/launcher regression suites.
 
 ## Acceptance criteria
 
@@ -586,12 +586,12 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - The supplied Applications workspace previously rendered a plain `QListWidget` text list. It appended category/status text to each row, then `_launch_selected_app()` passed the decorated `item.text()` into the broker's exact inventory-name matcher instead of the stable item ID; this could make a selected application fail to resolve.
 - Existing `vice.apps.discover_applications()` remains the source of truth. Added a presentation-only catalog normalizer that deduplicates aliases by executable/shortcut path, packaged-app AUMID, Steam game ID or normalized launch command. It does not delete or narrow the underlying discovery inventory.
-- The backend tags game entries by comparing their launch identities with the existing `discover_installed_games()` catalog. Gaming entries remain in Gaming Mode and are excluded from the normal Applications presentation.
+- The backend tags game entries using EA/Steam game names captured during the same cached `discover_applications()` inventory pass through `get_discovered_game_names()`. Gaming entries remain in Gaming Mode and are excluded from the normal Applications presentation; the Applications scan does not launch a second game-discovery pass.
 - Added default visibility filtering for help, documentation, installers, uninstallers, maintenance, redistributable and administrative shortcuts. These entries remain in the in-memory catalog and can be shown with the explicit “Show system/support tools” control.
 - Replaced the plain list with a responsive Qt icon-mode tile grid, per-entry icon extraction through `QFileIconProvider`, a consistent fallback icon, searchable names, a no-results state, keyboard selection and a retained Launch Selected button. Empty-state visibility and Rescan recovery after a background scan failure are covered. A single tile click launches the exact stored inventory name.
 - A tile/button selection is explicit user intent for that exact application. It skips only the redundant second confirmation dialog; the existing PolicyBroker proposal/one-use consumption and verified execution path remain in place. Chat/voice requests continue to use the shared request-provenance confirmation check.
 - Added `vice/supplied_ui/application_library.py` and `tests/test_application_library.py` covering identity/deduplication, support visibility (including Device Manager/admin tools), search, game separation at the backend boundary, icon fallback and launch wiring.
-- Current implementation candidate after shared-discovery optimization: `c49ce096257a1d26e632a44210f5bf0f2ad521aa`; Windows validation is pending on corrected source-contract tests.
+- Final validated implementation commit: `5f87ee68430db39e263e20d424d20f290e68136e` (branch `vice-v1-latest-ui-upload`).
 - Physical Windows visual acceptance remains pending: inspect real executable/shortcut icons, grid resizing/scrolling, search, support-tools toggle, single-click launch, keyboard selection and launch verification on the HP Victus.
 
 
@@ -600,7 +600,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Run **#1047** reached Windows Python 3.12, dependency installation, compilation and supplied-workspace import checks successfully. Its focused suite reported **458 tests run, 1 failure and 1 error**; the full suite and packaging were correctly skipped.
 - Both failures were stale assertions in `tests/test_supplied_ui_conversation_routing.py`: they required the removed no-argument `_launch_selected_app(self)` signature and the old decorated `item.text()` launch call. The production change intentionally reads the stable item data role and passes the exact stored application name to the shared `_confirm_app_launch` path with `explicit_user_selection=True`.
 - Updated those source-contract tests to assert the new stable-identity/direct-selection path. No production rollback or weakening of the PolicyBroker/verified launch path was made.
-- Next Windows run must pass the focused suite, full regression, packaging and artifact upload before Task 8 can be CI-validated.
+- Corrected in Run #1060; see final Windows CI evidence below.
 
 ### Windows CI regression review and shared-discovery hardening — 2026-12-17
 
@@ -609,7 +609,19 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Independently, code review found a redundant discovery cost: the main window automatically invokes `_refresh_apps()`, and the initial Task 8 backend change called `discover_installed_games()` again for each application scan, repeating the EA/Steam work already done by `discover_applications()`.
 - Corrected the design so `_discover_applications_uncached()` records EA/Steam game names during its existing discovery pass. The new `get_discovered_game_names()` accessor returns that cached metadata; the Applications view no longer starts a second full game-discovery pass. Gaming Mode keeps its existing dedicated discovery path.
 - Updated the backend contract test to verify game classification from the shared cached discovery metadata.
-- A fresh Windows run must pass focused tests, the full regression suite, packaging and artifact upload before Task 8 can be CI-validated.
+- The shared-discovery optimization is included in final validated commit `5f87ee68430db39e263e20d424d20f290e68136e` and passed Run #1060.
+
+### Final Windows CI validation — 2026-12-17
+
+- **Run #1060 — SUCCESS** on commit `5f87ee68430db39e263e20d424d20f290e68136e`.
+- Focused suite: **458 passed**.
+- Full repository regression: **1,262 passed, 8 skipped, 0 failures** (162.782 seconds).
+- Windows Python 3.12 compilation and supplied-workspace imports: passed.
+- Tested v10 ZIP packaging and artifact upload: passed.
+- Artifact: `VICE-AI-v10-UI.zip`; ID `17108911777`; size **1,038,353 bytes**.
+- Artifact SHA-256: `6704da658ccc1b6113001cf3dd8c4ffeb4a70dad1172c9da9b937fde546eb154`.
+- Release manifest: **369 declared files / 369 entries**; changed-file hashes independently verified.
+- Automated implementation validation is complete. Physical Windows acceptance remains pending on the HP Victus.
 
 # Task 4 — Intelligent, concise communication in chat
 
