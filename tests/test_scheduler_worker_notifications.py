@@ -17,7 +17,7 @@ class SchedulerNotificationTests(unittest.TestCase):
         self.assertEqual(len(due), 2)
         notify_mock.assert_called_once()
         args, kwargs = notify_mock.call_args
-        self.assertEqual(args[0], "Workflow approval needed")
+        self.assertEqual(args[0], "VICE workflow approval needed")
         self.assertEqual(kwargs["severity"], "warning")
         self.assertEqual(kwargs["source"], "workflow")
         self.assertFalse(kwargs["windows_toast"])
