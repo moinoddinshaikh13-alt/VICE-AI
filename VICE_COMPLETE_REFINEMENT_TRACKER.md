@@ -536,3 +536,19 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - Note: an open PR targeting one of the existing PR base branches may also receive a PR-triggered run for the same push. The concurrency group serializes runs but does not guarantee deduplication.
 
 Next: inspect the automatically triggered run(s) for the latest branch HEAD and review all failures. Do not start the next dependent remediation until DATA-DELETE-01 focused and broader regression tests pass.
+
+
+---
+
+## CI failure analysis and corrective batch (2026-12-18)
+
+- Latest pre-fix validation: run #1834, commit `76eeee6de63882e0b136a0dcd3383b9e545d8075`, failed.
+- Confirmed regression-suite root cause: `requirements-core.txt` + `requirements-test.txt` omitted PySide6 even though several discovered tests import the supplied PySide6 UI and voice adapter unconditionally. The separate Windows Python 3.14 core job passed because it explicitly installed `desktop-requirements.txt`.
+- Confirmed dependency-lock root cause: setuptools automatic flat-layout discovery treated the repository's `vice`, `assets` and `android` directories as competing Python packages while uv resolved the project metadata.
+- The CycloneDX main-project step also ran after lock/export failure and attempted to audit a requirements file that had not been generated.
+- Corrective changes committed on `feature/vice-complete-refinement`:
+  - `a4acf13d7b4e466459d5dc36d65b30cc64a89604`: add the existing pinned PySide6 runtime to `requirements-test.txt`, which is the manifest used by all full regression jobs.
+  - `522adfacad80fe862c2880bbe8e21b8cbfad52f3`: explicitly restrict setuptools package discovery to `vice*`; Android and assets remain handled by the source-package builder.
+  - `cbf51794834fe0e066c48c94de207c7e74f03d66`: skip the main-project CycloneDX generation only when the dependency export file does not exist, avoiding a misleading secondary failure after an earlier lock/export failure.
+- No application runtime defaults, user data, database/key state, model files, permissions, LAN exposure or paid services were changed.
+- **Validation status: PENDING** on the final corrective HEAD. The first automatic run observed after the batch was queued against the first commit; the final HEAD still needs its own CI run. Do not mark the remediation or DATA-DELETE-01 complete until the exact final-SHA full matrix passes.
