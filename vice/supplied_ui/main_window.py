@@ -1873,7 +1873,7 @@ class ViceMainWindow(QMainWindow):
     # APPLICATIONS, CONNECTORS, SKILLS, REMINDERS
     # =========================================================================
     def _build_applications_page(self):
-        page = QWidget()
+        # Normal applications use this tile catalog; installed games stay in Gaming Mode.\n        page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(32, 24, 32, 24)
         lay.setSpacing(14)

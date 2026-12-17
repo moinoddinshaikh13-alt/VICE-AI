@@ -337,7 +337,7 @@
     "vice/startup.py": "96d4d74b87d209d29fdd39a968821a6026088bff4f1d136e965826ec318910b1",
     "vice/supplied_ui/__init__.py": "0cd3a94c0b4afea521ee3bd562d86a93687915c3190d75c02a9ae25f456a02f6",
     "vice/supplied_ui/main.py": "e23ca078a43db7080c8a2227c93b9045cf29977ef55f9ed71003e9eeba724a6a",
-    "vice/supplied_ui/main_window.py": "8a29f2b127f15277a2c35ba9e1d2ceac93d547c8a310fcc7e998f29332cc072a",
+    "vice/supplied_ui/main_window.py": "aa226f35d9fee75e4ed826483f5abb41f925d1c63d509be0f9d5de7dccadf6cb",
     "vice/supplied_ui/neural_orb.py": "78ad15948bc16c85d37b3e9ce9955ae09a3a88c880e93c58f65378329f31e744",
     "vice/supplied_ui/vice_backend.py": "57266daf328bd487b42c5e6e20a8ebe342624c1ba2406328e8609da502432bf6",
     "vice/supplied_ui/voice_engine.py": "7704f7d176034dea5ef31ab9be0cf5c6260055f35991501f64dc96705f069689",
