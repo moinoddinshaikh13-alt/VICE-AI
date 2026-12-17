@@ -88,7 +88,7 @@ class ActionFeedbackTests(unittest.TestCase):
         from vice.action_feedback import build_task_plan_outcome
         plan = [{"operation": "open_app", "target": "Notepad"}]
         self.assertEqual(
-            build_task_plan_outcome(plan, "Step 1: Process started and window verified."),
+            build_task_plan_outcome(plan, "\\x1eVICE_STEP_1\\x1eProcess started and window verified."),
             "Done — opened Notepad.",
         )
 
@@ -106,7 +106,7 @@ class ActionFeedbackTests(unittest.TestCase):
 
     def test_data_bearing_plan_result_is_preserved_without_step_log_prefix(self):
         read_plan = [{"operation": "read_file", "target": "notes.txt"}]
-        message = build_task_plan_outcome(read_plan, "Step 1: # Notes\nThe actual requested content.")
+        message = build_task_plan_outcome(read_plan, "\\x1eVICE_STEP_1\\x1e# Notes\nThe actual requested content.")
         self.assertIn("# Notes", message)
         self.assertIn("The actual requested content.", message)
         self.assertNotIn("Step 1:", message)
@@ -117,7 +117,7 @@ class ActionFeedbackTests(unittest.TestCase):
             {"operation": "minimize_window", "target": "VICE"},
             {"operation": "open_app", "target": "Calculator"},
         ]
-        raw = "Step 1: Process started and window verified.\n\n" + build_action_failure(
+        raw = "\\x1eVICE_STEP_1\\x1eProcess started and window verified.\n\n" + build_action_failure(
             "execution_failed",
             detail="Plan step 2 could not be completed.",
             diagnostic_detail="RuntimeError: private failure",
@@ -133,14 +133,14 @@ class ActionFeedbackTests(unittest.TestCase):
             {"operation": "open_app", "target": "Notepad"},
             {"operation": "open_app", "target": "Calculator"},
         ]
-        raw = "Step 1: Process started and window verified.\n\nEmergency Stop activated. Remaining steps were not executed."
+        raw = "\\x1eVICE_STEP_1\\x1eProcess started and window verified.\n\nEmergency Stop activated. Remaining steps were not executed."
         message = build_task_plan_outcome(plan, raw)
         self.assertIn("Stopped after 1 of 2 steps", message)
         self.assertNotIn("Process started", message)
 
     def test_explicit_detail_request_preserves_safe_step_details(self):
         plan = [{"operation": "minimize_window", "target": "VICE"}]
-        raw = "Step 1: The VICE window is now minimized."
+        raw = "\\x1eVICE_STEP_1\\x1eThe VICE window is now minimized."
         message = build_task_plan_outcome(plan, raw, user_request="Explain what happened step by step.")
         self.assertIn("minimized", message)
         self.assertIn("The VICE window is now minimized.", message)
