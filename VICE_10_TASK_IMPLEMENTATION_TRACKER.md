@@ -709,7 +709,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Support concise acknowledgments and verified outcomes.
 - [x] Preserve spoken safety explanations and approval prompts for critical actions.
 - [x] Ensure failure/partial completion is spoken accurately (covered by `test_voice_response_preserves_partial_and_failed_task_outcomes`).
-- [x] Add fake-TTS-sink tests for routine policy-filtered speech, high-risk approval prompts and internal executor-marker suppression (`tests/test_voice_controller.py`).
+- [x] Add fake-TTS-sink tests for routine, complex multi-step, ambiguous, high-risk approval, failed/partial and internal executor-marker cases (`tests/test_voice_controller.py`).
 - [x] Run the Windows Python 3.12 full regression suite, including voice manager, speech, ASR, task routing and chat/voice response-policy tests (1,293 passed, 8 skipped).
 
 ## Acceptance criteria
@@ -739,7 +739,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Wake-word state, notifications, worker status and diagnostic events are not direct automatic TTS inputs. The separate explicit “Speak latest answer” action remains user-initiated and is not part of automatic status narration.
 - Root cause: automatic speech had no policy-controlled boundary, so a future caller could pass raw executor or internal status text directly to the speech engine even though Task 4 had introduced a shared response formatter.
 - The correction adds `build_voice_response` to the existing `vice/action_feedback.py` policy and a `TTSSpeaker.speak_response` adapter. Automatic supplied-UI output is routed through that adapter; the existing Piper/Windows engine, voice settings, playback lifecycle and explicit manual speech controls are preserved.
-- Regression coverage includes concise routine progress, multi-step progress without action IDs, verified outcomes, approval-required and ambiguous-target explanations, partial/failure results, diagnostic/step-marker suppression, empty output, and a fake TTS sink.
+- Regression coverage includes concise routine progress, multi-step progress without action IDs, verified outcomes, approval-required and ambiguous-target explanations, partial/failure results, diagnostic/step-marker suppression, empty output, and fake-TTS-sink coverage for routine, complex, ambiguous, risky and failed outcomes.
 - First Windows validation: Run **#1116 / 50048432001** passed compilation and supplied-workspace import smoke tests. The focused suite executed **462 tests: 461 passed, 1 failed** because `tests/test_supplied_ui_action_plan.py` still asserted the old direct `self.tts.speak(value)` call. Full regression and packaging were correctly skipped by the workflow gate. The stale contract assertion was updated once but still assumed the first argument appeared on the same line as the call. Run #1117 / 50048990918 therefore also failed only that assertion (462 focused tests: 461 passed, 1 failed); compilation and imports passed, and the full suite/package stages were skipped. The assertion is now formatting-independent: it requires exactly two `speak_response(` call sites and rejects both old direct TTS calls. The voice adapter also preserves broker-provided approval explanations and speaks the exact preview for policy-required high-risk task-plan steps. Run #1116: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50048432001.
 
 ---
