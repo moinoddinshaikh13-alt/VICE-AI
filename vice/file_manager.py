@@ -8,8 +8,19 @@ SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "windows", 
 
 
 def inventory(root_text, max_files=5000):
-    root = Path(root_text).expanduser().resolve(strict=True)
-    if not root.is_dir() or root.is_symlink():
+    supplied_root = Path(root_text).expanduser()
+    # Check the caller-supplied path before resolve(), which would erase the
+    # final symlink identity and make the subsequent is_symlink() check useless.
+    if supplied_root.is_symlink():
+        raise ValueError("Choose an existing regular folder, not a symbolic link.")
+    try:
+        limit = int(max_files)
+    except (TypeError, ValueError):
+        raise ValueError("File inventory limit must be an integer between 1 and 100000.")
+    if limit < 1 or limit > 100000:
+        raise ValueError("File inventory limit must be between 1 and 100000.")
+    root = supplied_root.resolve(strict=True)
+    if not root.is_dir():
         raise ValueError("Choose an existing regular folder.")
     rows = []
     for base, dirs, files in os.walk(root, followlinks=False):
@@ -21,7 +32,7 @@ def inventory(root_text, max_files=5000):
                     continue
                 stat = path.stat()
                 rows.append((path, stat.st_size, stat.st_mtime))
-                if len(rows) >= max_files:
+                if len(rows) >= limit:
                     return rows
             except OSError:
                 continue

@@ -62,3 +62,15 @@ def list_recurring_reminders():
 
 def cancel_recurring_reminder(reminder_id: int) -> bool:
     return database.cancel_recurring_reminder(reminder_id)
+
+
+def pause_recurring_reminder(reminder_id: int) -> bool:
+    return database.pause_recurring_reminder(reminder_id)
+
+
+def resume_recurring_reminder(reminder_id: int, now=None) -> bool:
+    return database.resume_recurring_reminder(reminder_id, now=now)
+
+
+def update_recurring_reminder(reminder_id: int, content: str, next_due_at: str, interval_minutes: int) -> bool:
+    return database.update_recurring_reminder(reminder_id, content, next_due_at, interval_minutes)

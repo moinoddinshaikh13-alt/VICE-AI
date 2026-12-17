@@ -56,15 +56,24 @@ class PolicyBroker:
         self.approval_ttl_seconds = approval_ttl_seconds
         self._pending = {}
 
+    def _expire_pending(self, now=None):
+        current = monotonic() if now is None else now
+        for action_id, proposal in tuple(self._pending.items()):
+            if current >= proposal.expires_at:
+                self._pending.pop(action_id, None)
+                database.log_event(action_id, "expired", proposal.target)
+
     def _create(self, operation, target, parameters):
         if self.emergency_stopped:
             raise PermissionError("Emergency stop is active.")
+        now = monotonic()
+        self._expire_pending(now)
         params = tuple(str(x) for x in parameters)
         proposal = ActionProposal(
             action_id=str(uuid4()), operation=operation, target=str(target),
             parameters=params,
             fingerprint=_fingerprint(operation, str(target), params),
-            expires_at=monotonic() + self.approval_ttl_seconds
+            expires_at=now + self.approval_ttl_seconds
         )
         self._pending[proposal.action_id] = proposal
         database.log_event(proposal.action_id, "proposed", f"{operation}: {target}")
@@ -92,7 +101,7 @@ class PolicyBroker:
             raise ValueError("No configured search folder is currently available.")
         return self._create("search_files", term, [term, *valid_roots])
 
-    def propose_read_file(self, path_text, roots):
+    def propose_read_file(self, path_text, roots, *, include_anchors=False):
         path = _resolve_allowed(path_text, roots, must_exist=True)
         if not path.is_file():
             raise ValueError("The selected path is not a file.")
@@ -100,7 +109,10 @@ class PolicyBroker:
             raise ValueError(f"Unsupported document format: {path.suffix or '(no extension)'}")
         if path.stat().st_size > MAX_READ_BYTES:
             raise ValueError("File exceeds the 10 MB reading limit.")
-        return self._create("read_file", str(path), [str(path)])
+        parameters = [str(path)]
+        if include_anchors:
+            parameters.append("__include_citation_anchors__")
+        return self._create("read_file", str(path), parameters)
 
     def propose_file_operation(self, operation, source_text, destination_text, roots):
         if operation not in {"copy_file", "move_file"}:
@@ -244,11 +256,15 @@ class PolicyBroker:
             raise ValueError("Desktop text must contain 1–500 characters.")
         if not value.isascii():
             raise ValueError("This keyboard adapter currently supports ASCII text only.")
-        from .windows_control import active_window_title
-        title = active_window_title()
-        if not title or title == "Unsupported platform" or title.startswith("Active window title unavailable"):
-            raise PermissionError("VICE cannot identify the active Windows window. Install optional desktop controls first.")
-        return self._create("desktop_type_text", title, [value, title])
+        from .windows_control import active_window_identity
+        identity = active_window_identity()
+        if not identity:
+            raise PermissionError("VICE cannot securely identify the active Windows window. No typing action was proposed.")
+        title = identity["title"]
+        return self._create(
+            "desktop_type_text", title,
+            [value, title, str(identity["hwnd"]), str(identity["pid"])]
+        )
 
     def propose_desktop_hotkey(self, keys):
         allowed = {
@@ -259,11 +275,16 @@ class PolicyBroker:
         normalized = tuple(str(key).lower().strip() for key in keys)
         if normalized not in allowed:
             raise PermissionError("Shortcut is not in VICE's safe keyboard shortcut allowlist.")
-        from .windows_control import active_window_title
-        title = active_window_title()
-        if not title or title == "Unsupported platform" or title.startswith("Active window title unavailable"):
-            raise PermissionError("VICE cannot identify the active Windows window. Install optional desktop controls first.")
-        return self._create("desktop_hotkey", title, [*normalized, "__WINDOW__", title])
+        from .windows_control import active_window_identity
+        identity = active_window_identity()
+        if not identity:
+            raise PermissionError("VICE cannot securely identify the active Windows window. No shortcut was proposed.")
+        title = identity["title"]
+        return self._create(
+            "desktop_hotkey", title,
+            [*normalized, "__WINDOW__", title, "__IDENTITY__",
+             str(identity["hwnd"]), str(identity["pid"])]
+        )
 
     def propose_system_volume(self, percent):
         value = int(percent)
@@ -284,6 +305,24 @@ class PolicyBroker:
         if not value or len(value) > 180:
             raise ValueError("A valid exact window title is required.")
         return self._create("window_action", value, [action, value])
+
+    def pending_actions(self):
+        """Return bounded, non-secret metadata for currently valid pending approvals."""
+        now = monotonic()
+        self._expire_pending(now)
+        pending = []
+        for proposal in tuple(self._pending.values()):
+            remaining = proposal.expires_at - now
+            if remaining <= 0:
+                continue
+            target = " ".join(str(proposal.target).replace("\r", " ").replace("\n", " ").split())
+            pending.append({
+                "action_id": proposal.action_id,
+                "operation": proposal.operation,
+                "target": target[:180],
+                "expires_in_seconds": max(1, int(remaining)),
+            })
+        return pending
 
     def approve(self, action_id, expected_fingerprint):
         if self.emergency_stopped:

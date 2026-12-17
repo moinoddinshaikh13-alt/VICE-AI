@@ -1,17 +1,73 @@
 import json
 import os
+import tempfile
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
+_CONFIG_UPDATE_LOCK = threading.RLock()
+
+def _default_user_search_roots():
+    """Return only the user's standard data folders, including redirected locations."""
+    from .windows_paths import get_known_folder_path
+
+    roots = []
+    seen = set()
+    for name in ("documents", "desktop", "downloads", "pictures"):
+        try:
+            path = get_known_folder_path(name)
+            if not path.is_dir():
+                continue
+            resolved = path.resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
+            roots.append(str(resolved))
+    return roots
+
+
+def _resolve_standard_known_folder_alias(path):
+    """Resolve a configured default user-folder path to its redirected location."""
+    from .windows_paths import get_known_folder_path
+
+    for name in ("documents", "desktop", "downloads", "pictures"):
+        conventional = (Path.home() / name.title()).resolve(strict=False)
+        if path.resolve(strict=False) != conventional:
+            continue
+        try:
+            actual = get_known_folder_path(name)
+            return actual if actual.is_dir() else path
+        except (OSError, RuntimeError, ValueError):
+            return path
+    return path
+
 
 def load_config():
     with CONFIG_PATH.open("r", encoding="utf-8") as f:
         cfg = json.load(f)
-    cfg["search_roots"] = [
-        str(Path(os.path.expandvars(p)).expanduser())
+    configured_roots = [
+        Path(os.path.expandvars(p)).expanduser()
         for p in cfg.get("search_roots", [])
     ]
+
+    # Older generated configs shipped with Documents as the sole default.
+    # Expand that unchanged default to the user's standard data folders, but
+    # never broaden an explicitly customized root list.
+    legacy_documents = (Path.home() / "Documents").resolve(strict=False)
+    is_legacy_default = (
+        len(configured_roots) == 1
+        and configured_roots[0].resolve(strict=False) == legacy_documents
+    )
+    if not configured_roots or is_legacy_default:
+        cfg["search_roots"] = _default_user_search_roots()
+    else:
+        cfg["search_roots"] = [
+            str(_resolve_standard_known_folder_alias(path))
+            for path in configured_roots
+        ]
     return cfg
 
 def database_path():
@@ -32,3 +88,36 @@ def database_encryption_enabled():
     if not isinstance(value, bool):
         raise ValueError("database_encryption_enabled must be true or false in config.json.")
     return value
+
+
+def save_config_updates(updates: dict):
+    """Serialize read/modify/write updates and atomically replace the config file."""
+    if not isinstance(updates, dict) or not updates:
+        raise ValueError("Configuration updates must be a non-empty object.")
+    with _CONFIG_UPDATE_LOCK:
+        try:
+            with CONFIG_PATH.open("r", encoding="utf-8") as stream:
+                current = json.load(stream)
+        except FileNotFoundError:
+            current = {}
+        if not isinstance(current, dict):
+            raise ValueError("The local configuration file must contain a JSON object.")
+        current.update(updates)
+        CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{CONFIG_PATH.name}.", suffix=".tmp", dir=str(CONFIG_PATH.parent)
+        )
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+                json.dump(current, stream, indent=2, ensure_ascii=False)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, CONFIG_PATH)
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+        return current

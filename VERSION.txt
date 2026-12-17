@@ -1,4 +1,5 @@
-VICE AI 0.78.0-dev
-Development snapshot date: 2026-11-27
-Scope: crash-recoverable staged SQLCipher key rotation with authenticated VICE-backup validation; Android HMAC protocol correction; gated Linux/Windows/Android CI and evidence-bearing release packaging. Existing functionality and user-data safeguards are retained.
-Phase 1 remains development-only until remote Windows SQLCipher/DPAPI/ACL CI, Linux and Windows dependency audits/SBOM, Android Gradle build, Windows clean-install/package smoke and independent security review pass. Database encryption stays OFF by default.
+VICE AI 0.85.0-dev
+Development snapshot date: 2026-12-10
+Scope: Integrated Phase 1–8 development branch with chat/transcript fixes, Quick/Auto/Think routing, Faster-Whisper transcription, Sherpa-ONNX wake-word detection with Vosk fallback, Windows Core Audio/WASAPI endpoint routing, endpoint-change recovery, dictation foundations, approval-gated desktop actions, Android companion foundations, and security/backup tooling.
+Validation: Automated validation and release-package evidence are recorded in the GitHub Actions workflow run and artifact metadata for the exact source commit that produced this archive. Do not infer the source commit or CI run from this file; use the artifact's associated workflow run.
+Boundary: Supervised development/test snapshot only. Target-Windows GUI/hardware acceptance, Phase 2/3 local model and voice acceptance, physical Android acceptance, residual security review, and remaining roadmap features are not complete. Database encryption stays OFF by default.

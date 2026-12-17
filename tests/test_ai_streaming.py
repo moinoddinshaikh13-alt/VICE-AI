@@ -1,0 +1,180 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from vice.ai import OllamaClient, OllamaError
+
+
+class _FakeResponse:
+    def __init__(self, lines):
+        self.lines = lines
+    def __enter__(self):
+        return self
+    def __exit__(self, *_args):
+        return False
+    def raise_for_status(self):
+        return None
+    def iter_lines(self, decode_unicode=False):
+        return self.lines
+
+
+class _FakeJsonResponse:
+    def __init__(self, payload):
+        self.payload = payload
+    def raise_for_status(self):
+        return None
+    def json(self):
+        return self.payload
+
+
+class StreamingChatTests(unittest.TestCase):
+    def test_surfaces_server_error_in_http_200_stream(self):
+        lines = [json.dumps({"error": "model is not installed"})]
+        client = OllamaClient("http://127.0.0.1:11434", "missing-model")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            with self.assertRaisesRegex(OllamaError, "model is not installed"):
+                client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", lambda _chunk: None)
+
+    def test_rejects_empty_completed_stream(self):
+        lines = [json.dumps({"message": {"content": ""}, "done": True})]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            with self.assertRaisesRegex(OllamaError, "without returning an answer"):
+                client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", lambda _chunk: None)
+
+    def test_streams_chunks_and_returns_complete_answer(self):
+        lines = [
+            json.dumps({"message": {"content": "Hello "}, "done": False}),
+            json.dumps({"message": {"content": "there."}, "done": False}),
+            json.dumps({"message": {"content": ""}, "done": True}),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)) as post:
+            answer = client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append)
+        self.assertEqual(answer, "Hello there.")
+        self.assertEqual(chunks, ["Hello ", "there."])
+        self.assertTrue(post.call_args.kwargs["stream"])
+        payload = post.call_args.kwargs["json"]
+        self.assertFalse(payload["think"])
+        self.assertEqual(payload["options"]["num_predict"], 512)
+
+    def test_continues_when_ollama_reports_output_length_limit(self):
+        responses = [
+            _FakeResponse([
+                json.dumps({
+                    "message": {"content": "The first part."},
+                    "done": True,
+                    "done_reason": "length",
+                })
+            ]),
+            _FakeResponse([
+                json.dumps({
+                    "message": {"content": " The conclusion."},
+                    "done": True,
+                    "done_reason": "stop",
+                })
+            ]),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain this fully"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(answer, "The first part. The conclusion.")
+        self.assertEqual(chunks, ["The first part.", " The conclusion."])
+        self.assertEqual(post.call_count, 2)
+        continuation_messages = post.call_args_list[1].kwargs["json"]["messages"]
+        self.assertIn(
+            {"role": "assistant", "content": "The first part."},
+            continuation_messages,
+        )
+        self.assertIn("Continue the previous answer", continuation_messages[-1]["content"])
+
+    def test_unterminated_stream_preserves_partial_text_and_marks_it_incomplete(self):
+        response = _FakeResponse([
+            json.dumps({"message": {"content": "Partial answer"}, "done": False})
+        ])
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", return_value=response):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain this"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertTrue(answer.startswith("Partial answer"))
+        self.assertIn("text above is partial", answer)
+        self.assertEqual(chunks[-1], answer[len("Partial answer"):])
+
+    def test_repeated_output_limit_is_bounded_and_marks_partial_answer(self):
+        responses = [
+            _FakeResponse([json.dumps({
+                "message": {"content": part}, "done": True, "done_reason": "length"
+            })])
+            for part in ("Part one.", " Part two.", " Part three.")
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain at length"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(post.call_count, 3)
+        self.assertIn("Part one. Part two. Part three.", answer)
+        self.assertIn("reached the output limit repeatedly", answer)
+
+    def test_chat_json_rejects_malformed_and_non_object_model_output(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        for payload in (
+            {"message": {"content": "{not valid json"}},
+            {"message": {"content": "[1, 2, 3]"}},
+            {"message": {"content": "null"}},
+        ):
+            with self.subTest(payload=payload):
+                with patch.object(client.session, "post", return_value=_FakeJsonResponse(payload)):
+                    with self.assertRaisesRegex(OllamaError, "invalid structured JSON"):
+                        client.chat_json([{"role": "user", "content": "Plan"}], "Return JSON.")
+
+    def test_stream_ignores_malformed_intermediate_line_but_keeps_valid_chunks(self):
+        lines = [
+            "{malformed",
+            json.dumps({"message": {"content": "Valid answer"}, "done": True}),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append
+            )
+        self.assertEqual(answer, "Valid answer")
+        self.assertEqual(chunks, ["Valid answer"])
+
+    def test_stream_rejects_malformed_output_without_any_valid_answer(self):
+        lines = ["{malformed", "not-json"]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            with self.assertRaisesRegex(OllamaError, "without returning an answer"):
+                client.chat_stream(
+                    [{"role": "user", "content": "Hi"}], "You are VICE.", lambda _chunk: None
+                )
+
+    def test_think_mode_is_forwarded_to_ollama(self):
+        lines = [json.dumps({"message": {"content": "Reasoned answer."}, "done": True})]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)) as post:
+            client.chat_stream(
+                [{"role": "user", "content": "Analyze this"}],
+                "You are VICE.",
+                lambda _chunk: None,
+                think=True,
+            )
+        payload = post.call_args.kwargs["json"]
+        self.assertTrue(payload["think"])
+        self.assertEqual(payload["options"]["num_predict"], 1024)
+
+
+if __name__ == "__main__":
+    unittest.main()

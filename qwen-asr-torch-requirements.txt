@@ -1,0 +1,2 @@
+# PyTorch 2.13.0: official CUDA 13.0 wheel first, CPU wheel fallback.
+torch==2.13.0

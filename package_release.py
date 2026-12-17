@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import zipfile
 
@@ -28,11 +29,41 @@ EXCLUDED_SUFFIXES = {
 REQUIRED = {
     "VERSION.txt", "README.md", "LICENSE", "main.py", "config.example.json",
     "install_and_run.bat", "requirements.txt", "requirements-test.txt",
+    "scripts/ensure_shared_environment.py", "scripts/voice_acceptance.py",
+    "setup_voice_model.bat", "setup_wakeword_model.py",
+    "setup_asr_models.bat", "setup_asr_models.py", "setup_vad_model.py",
+    "qwen-asr-requirements.txt", "qwen-asr-torch-requirements.txt",
+    "voice-requirements.txt", "voice-optional-requirements.txt",
+    "vice/core_audio.py", "vice/wakeword.py", "vice/dictation.py",
+    "vice/asr.py", "vice/qwen_asr_worker.py",
+    "tests/test_core_audio.py", "tests/test_wakeword.py", "tests/test_asr.py",
+    "tests/test_asr_setup.py", "tests/test_vad_setup.py", "tests/test_voice_acceptance.py",
+    "tests/test_wakeword_setup.py", "tests/test_dictation.py",
+    "vice/gfg_orchestrator.py", "vice/gfg_scheduler.py",
+    "vice/gfg_wake_tasks.py", "vice/gfg_wake_task.py",
+    "tests/test_gfg_orchestrator.py", "tests/test_gfg_scheduler.py",
+    "tests/test_gfg_wake_tasks.py",
+    "tests/test_gfg_wake_task.py",
+    "tests/test_gfg_database.py",
     "android/app/build.gradle.kts",
     "android/app/src/main/java/com/viceai/app/MainActivity.kt",
     "android/app/src/main/java/com/viceai/app/VicePairingClient.kt",
     "android/app/src/main/java/com/viceai/app/ViceRequestSigning.kt",
 }
+
+
+def _is_junction(path: Path) -> bool:
+    checker = getattr(path, "is_junction", None)
+    if checker is not None:
+        return checker()
+    if os.name != "nt":
+        return False
+    import ctypes
+    get_attributes = ctypes.windll.kernel32.GetFileAttributesW
+    get_attributes.argtypes = [ctypes.c_wchar_p]
+    get_attributes.restype = ctypes.c_uint32
+    attributes = get_attributes(str(path))
+    return attributes != 0xFFFFFFFF and bool(attributes & 0x400) and bool(attributes & 0x10)
 
 
 def sha256(data: bytes) -> str:
@@ -60,19 +91,28 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
         raise ValueError("Package output must be outside the source tree.")
     version = (source / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].strip()
     files: dict[str, bytes] = {}
-    for path in sorted(source.rglob("*")):
-        if not path.is_file():
-            continue
-        rel = path.relative_to(source)
-        # This file is generated for each output archive. Do not hash or copy
-        # a stale source-tree manifest into the package before replacing it.
-        if rel.as_posix() == "VICE_RELEASE_MANIFEST.json":
-            continue
-        if excluded(rel):
-            continue
-        if path.is_symlink():
-            raise ValueError(f"Refusing to package symbolic link: {rel}")
-        files[rel.as_posix()] = path.read_bytes()
+    for current, dirnames, filenames in os.walk(source, followlinks=False):
+        current_path = Path(current)
+        dirnames[:] = sorted(
+            name for name in dirnames
+            if not excluded(Path(name))
+            and not (current_path / name).is_symlink()
+            and not _is_junction(current_path / name)
+        )
+        for name in sorted(filenames):
+            path = current_path / name
+            if not path.is_file():
+                continue
+            rel = path.relative_to(source)
+            # This file is generated for each output archive. Do not hash or copy
+            # a stale source-tree manifest into the package before replacing it.
+            if rel.as_posix() == "VICE_RELEASE_MANIFEST.json":
+                continue
+            if excluded(rel):
+                continue
+            if path.is_symlink() or _is_junction(path):
+                raise ValueError(f"Refusing to package symbolic link: {rel}")
+            files[rel.as_posix()] = path.read_bytes()
 
     missing = REQUIRED - files.keys()
     if missing:
@@ -110,7 +150,7 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
     manifest = {
         "product": "VICE AI",
         "version": version,
-        "package_type": "phase1-test-source-android-debug-and-security-evidence" if apk and evidence_dir else ("phase1-test-source-and-android-debug" if apk else "development-source"),
+        "package_type": "phase1-test-source-android-debug-and-security-evidence" if apk and evidence_dir else ("phase1-test-source-and-security-evidence" if evidence_dir else ("phase1-test-source-and-android-debug" if apk else "development-source")),
         "file_count": len(files) + 1,
         "files": {name: sha256(data) for name, data in sorted(files.items())},
         "excluded_runtime_data": True,
