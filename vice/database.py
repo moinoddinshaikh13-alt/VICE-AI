@@ -173,6 +173,21 @@ def initialize():
         );
         CREATE INDEX IF NOT EXISTS idx_workflow_definitions_due
             ON workflow_definitions(enabled, pending_approval, next_run_at);
+        CREATE TABLE IF NOT EXISTS notifications (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL CHECK(length(title) BETWEEN 1 AND 120),
+            message TEXT NOT NULL CHECK(length(message) BETWEEN 1 AND 2000),
+            severity TEXT NOT NULL CHECK(severity IN ('success','warning','error','info')),
+            source TEXT NOT NULL CHECK(length(source) BETWEEN 1 AND 80),
+            created_at TEXT NOT NULL,
+            read_at TEXT,
+            toast_dismissed_at TEXT,
+            dismissed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_notifications_history
+            ON notifications(dismissed_at, created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_notifications_pending_toast
+            ON notifications(dismissed_at, toast_dismissed_at, created_at);
         """)
         summary_columns = {row[1] for row in db.execute("PRAGMA table_info(conversation_summaries)").fetchall()}
         if "user_edited" not in summary_columns:
@@ -751,6 +766,7 @@ _DATA_TABLES = {
     "reminders": ("reminders", "recurring_reminders"),
     "paired-devices": ("paired_devices", "request_nonces"),
     "device-history": ("battery_samples",),
+    "notifications": ("notifications",),
 }
 
 
@@ -761,7 +777,7 @@ def data_inventory():
     tables = (
         "messages", "conversations", "conversation_summaries", "audit_events", "paired_devices", "request_nonces",
         "user_memories", "reminders", "recurring_reminders", "battery_samples",
-        "task_runs", "task_steps", "workflow_definitions",
+        "task_runs", "task_steps", "workflow_definitions", "notifications",
     )
     counts = {}
     with _db() as db:
@@ -785,7 +801,7 @@ def data_inventory():
 def delete_data(category):
     """Delete one explicit VICE data category; never delete the database or config file."""
     if category not in _DATA_TABLES:
-        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices, device-history.")
+        raise ValueError("Choose one category: chat, audit, tasks, memories, reminders, paired-devices, device-history, notifications.")
     deleted = {}
     with _db() as db:
         for table in _DATA_TABLES[category]:
@@ -858,3 +874,116 @@ def delete_conversation_action_state(conversation_id):
             (int(conversation_id),),
         )
         return cursor.rowcount == 1
+
+
+_NOTIFICATION_SEVERITIES = frozenset({"success", "warning", "error", "info"})
+
+
+def create_notification(notification_id, title, message, severity, source):
+    """Persist one bounded notification shared by foreground and background VICE processes."""
+    notification_id = str(notification_id or "").strip()
+    title = str(title or "").strip()
+    message = str(message or "").strip()
+    severity = str(severity or "").strip().lower()
+    source = str(source or "").strip()
+    if not notification_id or len(notification_id) > 80:
+        raise ValueError("Notification ID must contain 1 to 80 characters.")
+    if not title or len(title) > 120:
+        raise ValueError("Notification title must contain 1 to 120 characters.")
+    if not message or len(message) > 2000:
+        raise ValueError("Notification message must contain 1 to 2,000 characters.")
+    if severity not in _NOTIFICATION_SEVERITIES:
+        raise ValueError("Notification severity must be success, warning, error, or info.")
+    if not source or len(source) > 80:
+        raise ValueError("Notification source must contain 1 to 80 characters.")
+    created_at = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        db.execute(
+            "INSERT INTO notifications(id,title,message,severity,source,created_at) VALUES(?,?,?,?,?,?)",
+            (notification_id, title, message, severity, source, created_at),
+        )
+    return {
+        "id": notification_id, "title": title, "message": message,
+        "severity": severity, "source": source, "created_at": created_at,
+        "read_at": None, "toast_dismissed_at": None, "dismissed_at": None,
+    }
+
+
+def list_notifications(limit=100):
+    """Return newest non-dismissed notifications for the in-app history panel."""
+    limit = max(1, min(int(limit), 500))
+    with _db() as db:
+        rows = db.execute(
+            "SELECT id,title,message,severity,source,created_at,read_at,toast_dismissed_at,dismissed_at "
+            "FROM notifications WHERE dismissed_at IS NULL ORDER BY created_at DESC,rowid DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    keys = ("id", "title", "message", "severity", "source", "created_at", "read_at", "toast_dismissed_at", "dismissed_at")
+    return [dict(zip(keys, row)) for row in rows]
+
+
+def list_pending_notification_toasts(limit=100):
+    """Return notifications not yet shown/dismissed as an in-app toast."""
+    limit = max(1, min(int(limit), 500))
+    with _db() as db:
+        rows = db.execute(
+            "SELECT id,title,message,severity,source,created_at,read_at,toast_dismissed_at,dismissed_at "
+            "FROM notifications WHERE dismissed_at IS NULL AND toast_dismissed_at IS NULL "
+            "ORDER BY created_at ASC,rowid ASC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    keys = ("id", "title", "message", "severity", "source", "created_at", "read_at", "toast_dismissed_at", "dismissed_at")
+    return [dict(zip(keys, row)) for row in rows]
+
+
+def unread_notification_count():
+    with _db() as db:
+        return int(db.execute(
+            "SELECT COUNT(*) FROM notifications WHERE dismissed_at IS NULL AND read_at IS NULL"
+        ).fetchone()[0])
+
+
+def mark_notification_read(notification_id):
+    with _db() as db:
+        cursor = db.execute(
+            "UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE id=? AND dismissed_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), str(notification_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def mark_all_notifications_read():
+    with _db() as db:
+        cursor = db.execute(
+            "UPDATE notifications SET read_at=COALESCE(read_at,?) WHERE dismissed_at IS NULL AND read_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(),),
+        )
+        return max(0, int(cursor.rowcount))
+
+
+def mark_notification_toast_dismissed(notification_id):
+    with _db() as db:
+        cursor = db.execute(
+            "UPDATE notifications SET toast_dismissed_at=COALESCE(toast_dismissed_at,?) WHERE id=? AND dismissed_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), str(notification_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def dismiss_notification(notification_id):
+    """Dismiss an item from history; distinct from closing its temporary toast."""
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        cursor = db.execute(
+            "UPDATE notifications SET dismissed_at=?,read_at=COALESCE(read_at,?),toast_dismissed_at=COALESCE(toast_dismissed_at,?) "
+            "WHERE id=? AND dismissed_at IS NULL",
+            (now, now, now, str(notification_id)),
+        )
+        return cursor.rowcount == 1
+
+
+def clear_notifications():
+    """Clear notification history only after an explicit user request."""
+    with _db() as db:
+        cursor = db.execute("DELETE FROM notifications")
+        return max(0, int(cursor.rowcount))
