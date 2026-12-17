@@ -441,3 +441,46 @@ Next audit focus: SQLCipher migration/key rotation/recovery; complete logger cal
 Detailed report: [2026-12-18 SQLCipher Key Lifecycle, Rotation & Recovery Audit](audits/2026-12-18-sqlcipher-key-lifecycle-audit-phase3.md).
 
 Source review confirms the key-store/SQLCipher design includes Windows DPAPI, fail-closed missing-key behavior, staged plaintext-to-encrypted migration guarded by an encrypted backup, crash-recoverable key rotation journal, separately passphrase-protected recovery envelope and tests for simulated pre/post-swap interruption. Additional gaps: encrypted key-rotation DB stage does not explicitly apply ACL hardening; rotation can leave an orphan recovery file if failure/crash occurs before DB/key swap; crash/ACL/file-lock acceptance is not complete. Tests were inspected, not run. No source changes or live key/database operations were performed.
+
+
+---
+
+## 19. Comprehensive source-level audit — final consolidation (2026-12-18)
+
+**Status:** The comprehensive source-level audit of Windows, Android, data protection, action policy, AI/model routing, voice/audio, networking/browser, companion API, workers/workflows, dependencies, CI and Android feature feasibility is complete. Operational acceptance remains pending; this is not a security certification. No application source, tests, runtime data, database, key, model, permission or dependency was changed.
+
+Final report: [2026-12-18 VICE AI Comprehensive Windows + Android Refinement Audit](audits/2026-12-18-vice-complete-refinement-comprehensive-final-audit.md).
+
+The report is the current detailed source-of-truth for the consolidated risk register, evidence boundaries, platform feasibility, CI/dependency findings, target-device acceptance plan and proposed implementation sequence. It supersedes earlier "next audit" lists in this document and prior tracker notes where those lists say the audit is still in progress.
+
+### Highest-priority confirmed findings
+- P0: database encryption is OFF by default; legacy plaintext ZIP backup is available in that default mode.
+- P1: encrypted restore can leave a plaintext SQLite staging file after crash; chat deletion/inventory omit `conversation_action_state`; storage inventory omits SQLite sidecars/temp/staging/exports; notification and audit history lack age-based pruning.
+- P1: Android notification content is unencrypted and has no time-based retention; Android Keystore token key is not user-authentication-bound; no risk-based biometric/Windows Hello step-up authentication was found.
+- P1: Faster-Whisper fallback may download uncached model files; Ollama model discovery can report a configured-but-not-installed model as available.
+- P1: supplied UI Think toggle switches between `qwen3:4b` and `qwen3:4b-instruct-2507-q4_K_M`, maps OFF to Auto and does not expose Quick as a distinct mode. This differs from the user's requested single selected Qwen3 4B model with Think controlling the model's think parameter.
+- P1: PC advertises companion API version 2 but Android does not validate/negotiate protocol version; Android build/instrumentation is absent from current CI; refinement branch has no automatic CI run on its current HEAD.
+- P1: no current-SHA dependency scan/license audit or target-device acceptance; no independent security certification.
+- P2: Android chat sessions are in-memory/per-device rather than shared with desktop; general companion API routes need per-device rate limits and idle/revoked chat-session cleanup.
+- Android AI call receptionist cannot be promised using ordinary public app APIs: call screening is not a two-way audio stream, and CAPTURE_AUDIO_OUTPUT is not available to ordinary third-party apps. WhatsApp call control has separate app restrictions.
+
+### Positive controls to preserve
+- Loopback-only Ollama and proxy environment isolation.
+- One shared Chat/Voice broker; bounded action proposals; one-use fingerprints; risk/provenance checks; emergency stop.
+- Configured-root file access, symlink rejection, Recycle Bin instead of permanent deletion.
+- Isolated browser profile and DNS-pinned public HTTP/browser egress controls.
+- SQLCipher/DPAPI/encrypted backup/key rotation foundation, with safe staged migration/recovery design.
+- Shared Core Audio endpoint identity and microphone ownership; local ASR/TTS; bounded wake-word recovery.
+- Secure Android pairing, token encryption, HMAC/replay checks, narrow API, bounded transfers and explicit phone-side PC-launch approval.
+- Queue-only background scheduler and no blind replay of uncertain workflows.
+
+### Current audit disposition and next phase
+- Source-level comprehensive audit: COMPLETE.
+- Application implementation: NOT STARTED / NOT APPROVED.
+- Current-SHA CI/dependency scan: PENDING.
+- HP Victus Windows acceptance: PENDING.
+- Poco X6 Pro Android build/device acceptance: PENDING.
+- Independent security review: PENDING.
+- Next phase is user review/approval of the risk-ranked roadmap, followed by staged remediation. Start with CI gates and P0 data protection; do not begin new phone capabilities or UI polish ahead of those security prerequisites.
+
+The exact CI/source SHA evidence, Android official platform references and full P0/P1/P2 risk register are recorded in the final report.
