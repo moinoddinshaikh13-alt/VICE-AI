@@ -103,6 +103,14 @@ _PROGRESS_VERBS = {
     "rename_file": ("rename", "renamed"),
     "recycle_file": ("move to the Recycle Bin", "moved to the Recycle Bin"),
     "create_folder": ("create", "created"),
+    "system_volume": ("set system volume to", "set system volume to"),
+    "system_brightness": ("set screen brightness to", "set screen brightness to"),
+    "media_key": ("control media playback", "controlled media playback"),
+    "desktop_type_text": ("type the requested text in the active window", "typed the requested text in the active window"),
+    "desktop_hotkey": ("send the requested keyboard shortcut", "sent the requested keyboard shortcut"),
+    "capture_screenshot": ("capture a screenshot", "captured a screenshot"),
+    "ocr_image": ("extract text from", "extracted text from"),
+    "read_public_webpage": ("read", "read"),
 }
 
 
