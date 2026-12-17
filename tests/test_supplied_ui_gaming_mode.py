@@ -83,6 +83,15 @@ class GamingModeUiContractTests(unittest.TestCase):
         self.assertIn("self.broker.launch_game(game_id, approved=True)", prepare)
         self.assertIn("self.ollama.unload_all_models()", prepare)
 
+    def test_launch_selected_game_button_has_a_real_handler_and_delegates_to_safe_flow(self):
+        handler = self.ui.split("    def _launch_selected_game", 1)[1].split(
+            "    def _launch_game_by_id", 1
+        )[0]
+        self.assertIn("self.games_list.currentItem()", handler)
+        self.assertIn("Qt.ItemDataRole.UserRole", handler)
+        self.assertIn("self._launch_game_by_id(game_id)", handler)
+        self.assertIn("self.open_game_btn.clicked.connect(self._launch_selected_game)", self.ui)
+
     def test_clicking_game_tile_launches_and_context_menu_can_remove_custom_entries(self):
         self.assertIn("self.games_list.itemClicked.connect(", self.ui)
         self.assertIn("self.games_list.customContextMenuRequested.connect(self._show_game_context_menu)", self.ui)

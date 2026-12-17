@@ -478,6 +478,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Close VICE only after successful game launch; reject manual close during preparation and roll back if graceful close fails.
 - [x] Add and pass automated tests for interruption/busy-state blockers, failed/partial model unload recovery, and scheduler checkpoint restart recovery. Physical interruption/resource acceptance remains pending.
 - [x] No database schema changes; game-library metadata uses existing config persistence.
+- [x] Fixed the Launch Selected Game button's missing `_launch_selected_game` handler; it validates the selected tile identity and delegates to the existing confirmed Gaming Mode launch path. Added a regression contract test for the button-to-handler-to-safe-launch wiring.
 
 ## Acceptance criteria
 

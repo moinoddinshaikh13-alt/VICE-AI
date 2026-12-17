@@ -4056,6 +4056,23 @@ class ViceMainWindow(QMainWindow):
                 "unloaded_models": list(unloaded or []),
             }
 
+    def _launch_selected_game(self):
+        """Launch the currently selected game through the shared Gaming Mode flow."""
+        item = self.games_list.currentItem()
+        if item is None:
+            QMessageBox.information(
+                self, "Select a game", "Choose a game tile before launching."
+            )
+            return
+        game_id = str(item.data(Qt.ItemDataRole.UserRole) or "").strip()
+        if not game_id:
+            QMessageBox.information(
+                self, "Game unavailable",
+                "The selected game has no verified library identity. Refresh the game library and try again.",
+            )
+            return
+        self._launch_game_by_id(game_id)
+
     def _launch_game_by_id(self, game_id: str):
         if self._gaming_transition_pending:
             return
