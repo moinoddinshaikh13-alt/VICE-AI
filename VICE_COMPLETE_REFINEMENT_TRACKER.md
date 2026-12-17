@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Baseline and Windows data-flow/storage audits are in progress; implementation changes are **NOT APPROVED / NOT STARTED**.  
+**Status:** Comprehensive source-level Windows + Android audit is COMPLETE; operational acceptance remains PENDING; implementation changes are **NOT APPROVED / NOT STARTED**.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -494,3 +494,18 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - Confirmed source controls: Windows DPAPI protected key, no plaintext fallback, fail-closed missing key, guarded staged migration, SQLCipher integrity/row-count validation, crash-recoverable rotation journal, encrypted recovery envelope.
 - Gaps: key-rotation encrypted stage has no explicit ACL call; recovery file can be orphaned if rotation stops before DB/key commit; real Windows ACL/DPAPI, file-lock and power-loss acceptance pending.
 - Tests inspected only; not executed. No live keys/database touched; no source changes.
+
+
+---
+
+## Comprehensive source-level audit — FINAL (2026-12-18)
+
+- Final report: [docs/refinement/audits/2026-12-18-vice-complete-refinement-comprehensive-final-audit.md](docs/refinement/audits/2026-12-18-vice-complete-refinement-comprehensive-final-audit.md).
+- Scope completed at source-review level: Windows architecture/AI/actions/browser/networking/data/backup/voice/workers; Android client/server/security/permissions/protocol; requested phone feature feasibility; dependencies/zero-cost review; CI/test evidence; target-device acceptance plan.
+- Source-level comprehensive audit: **COMPLETE**.
+- Runtime/device/security acceptance: **PENDING**. No tests were run in this audit; no Android Gradle build, live DB/key operation, model download or physical-device test was performed. This is not a security certification.
+- No application source or test implementation was changed.
+- Critical findings include DB encryption OFF by default and plaintext legacy backups; restore plaintext staging; chat action-state deletion/inventory gap; incomplete storage inventory and unbounded Windows notification/audit retention; unencrypted Android notification storage; no MFA/biometric step-up; implicit Faster-Whisper model-download risk; model discovery false-positive; Think toggle/model mismatch; API version not negotiated; no Android CI; no CI run on refinement HEAD; no current-SHA vulnerability/license scan.
+- Android AI receptionist cannot be promised using ordinary public third-party APIs because call screening does not expose a general two-way call audio stream and CAPTURE_AUDIO_OUTPUT is privileged. Refer to official links in final report.
+- Next phase: user review/approval of the roadmap. Proposed order: (0) CI + dependency/Android build gates; (1) P0 database/backup/restore protection; (2) data deletion/retention/inventory and MFA; (3) model/Think/ASR correctness; (4) Android protocol/security and on-demand notifications; (5) feasible Android utilities; (6) UI/workflow polish and target-device release acceptance.
+- Historical Phase 2/3 "next audit" lists above are superseded by this final source-level audit. The remaining work is operational acceptance and implementation, not another broad source audit.
