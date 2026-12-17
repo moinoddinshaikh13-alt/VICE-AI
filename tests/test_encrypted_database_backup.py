@@ -13,7 +13,7 @@ class EncryptedDatabaseBackupTests(unittest.TestCase):
     def test_legacy_plaintext_backup_is_blocked_when_encryption_enabled(self):
         with patch("vice.backup.database_encryption_enabled", return_value=True):
             with self.assertRaisesRegex(RuntimeError, "Plaintext ZIP backups are disabled"):
-                backup.create_backup()
+                backup.create_backup(allow_plaintext=True)
 
     def test_legacy_plaintext_restore_is_blocked_when_encryption_enabled(self):
         with patch("vice.backup.database_encryption_enabled", return_value=True):
