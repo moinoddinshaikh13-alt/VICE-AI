@@ -1985,6 +1985,7 @@ class ViceMainWindow(QMainWindow):
         lay.addWidget(subtitle)
 
         tabs = QTabWidget()
+        self.tools_tabs = tabs
         tabs.addTab(self._build_browser_workspace(), "Browser Automation")
         tabs.addTab(self._build_document_workspace(), "Document Generator")
         lay.addWidget(tabs, 1)
@@ -3195,6 +3196,23 @@ class ViceMainWindow(QMainWindow):
             self.backup_status_lbl.setText("Another backup operation is already running.")
 
     def _restore_selected_backup_from_ui(self):
+        active_inference = any(
+            worker is not None and worker.isRunning()
+            for worker in tuple(self._inference_workers)
+        )
+        active_background = any(
+            worker is not None and worker.isRunning()
+            for worker in tuple(self._background_workers.values())
+        )
+        active_browser = bool(getattr(self, "_browser_requests", {}))
+        active_document = bool(getattr(self, "_document_requests", {}))
+        if active_inference or active_background or active_browser or active_document:
+            QMessageBox.warning(
+                self, "Restore unavailable while VICE is busy",
+                "Stop active chat/voice generation and finish other background, browser or document tasks "
+                "before restoring a backup. No data was changed.",
+            )
+            return
         selected = self.backup_list.currentItem()
         details = selected.data(Qt.ItemDataRole.UserRole) if selected else None
         if not isinstance(details, dict) or not details.get("path"):
