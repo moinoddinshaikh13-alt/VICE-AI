@@ -3,7 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from vice.supplied_ui.vice_backend import WindowsActionBroker
+from vice.supplied_ui.vice_backend import WindowsActionBroker, recover_gaming_mode_checkpoint
 
 
 class SuppliedGamingModeTests(unittest.TestCase):
@@ -121,6 +121,47 @@ class GamingModeUiContractTests(unittest.TestCase):
             self.bootstrap.index("recover_gaming_mode_checkpoint()"),
             self.bootstrap.index("window = ViceMainWindow()"),
         )
+
+class GamingCheckpointRecoveryTests(unittest.TestCase):
+    def test_restores_previous_scheduler_preference_after_gaming_exit(self):
+        config = {
+            "workflow_scheduler_paused": True,
+            "vice_gaming_transition": {
+                "previous_workflow_scheduler_paused": False,
+                "model": "qwen3:4b",
+            },
+        }
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=config), patch(
+            "vice.supplied_ui.vice_backend.save_config_updates"
+        ) as save:
+            self.assertTrue(recover_gaming_mode_checkpoint())
+        save.assert_called_once_with({
+            "vice_gaming_transition": None,
+            "workflow_scheduler_paused": False,
+        })
+
+    def test_preserves_a_scheduler_pause_that_preceded_gaming_mode(self):
+        config = {
+            "workflow_scheduler_paused": True,
+            "vice_gaming_transition": {
+                "previous_workflow_scheduler_paused": True,
+            },
+        }
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=config), patch(
+            "vice.supplied_ui.vice_backend.save_config_updates"
+        ) as save:
+            self.assertTrue(recover_gaming_mode_checkpoint())
+        save.assert_called_once_with({
+            "vice_gaming_transition": None,
+            "workflow_scheduler_paused": True,
+        })
+
+    def test_does_not_mutate_config_without_a_gaming_checkpoint(self):
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}), patch(
+            "vice.supplied_ui.vice_backend.save_config_updates"
+        ) as save:
+            self.assertFalse(recover_gaming_mode_checkpoint())
+        save.assert_not_called()
 
 
 if __name__ == "__main__":

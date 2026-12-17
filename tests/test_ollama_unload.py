@@ -32,6 +32,17 @@ class _Session:
         return _Response({})
 
 
+class _PartialFailureSession(_Session):
+    def post(self, url, *, json, **kwargs):
+        self.posts.append(dict(json))
+        if json.get("keep_alive") == 0 and json.get("model") != "qwen3:8b":
+            self.models = [
+                item for item in self.models
+                if item.casefold() != json["model"].casefold()
+            ]
+        return _Response({})
+
+
 class OllamaUnloadTests(unittest.TestCase):
     def _client(self, models, *, remove=True):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
@@ -47,6 +58,19 @@ class OllamaUnloadTests(unittest.TestCase):
         self.assertEqual(client.session.models, [])
         self.assertEqual(len(client.session.posts), 3)
         self.assertTrue(all(item["keep_alive"] == 0 for item in client.session.posts))
+
+    def test_partial_unload_failure_restores_the_original_loaded_model_set(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        client.session = _PartialFailureSession(
+            ["qwen3:4b", "qwen3:8b", "llama3:8b"]
+        )
+        with self.assertRaisesRegex(OllamaError, "previously loaded model set was restored"):
+            client.unload_all_models()
+        restored = {
+            item["model"] for item in client.session.posts
+            if item.get("keep_alive") == "10m"
+        }
+        self.assertEqual(restored, {"qwen3:4b", "qwen3:8b", "llama3:8b"})
 
     def test_empty_runtime_does_not_issue_unload_requests(self):
         client = self._client([])

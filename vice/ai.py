@@ -74,18 +74,25 @@ class OllamaClient:
         # prompts through a third-party proxy instead of the loopback Ollama service.
         self.session.trust_env = False
 
-    def warmup(self):
-        """Load the configured local model in the background and keep it warm."""
+    def warmup_model(self, model=None):
+        """Load a named local model and keep it warm; return false on transport failure."""
+        selected = str(model or self.model).strip()
+        if not selected or len(selected) > 160:
+            raise ValueError("Model name is invalid.")
         try:
             self.session.post(
                 self.base_url + "/api/generate",
-                json={"model": self.model, "prompt": "", "stream": False,
+                json={"model": selected, "prompt": "", "stream": False,
                       "keep_alive": "10m", "options": {"num_ctx": self.num_ctx, "num_predict": 1}},
                 timeout=self.timeout,
             ).raise_for_status()
             return True
         except requests.RequestException:
             return False
+
+    def warmup(self):
+        """Load the configured local model in the background and keep it warm."""
+        return self.warmup_model(self.model)
 
     def available_models(self):
         """Return installed local Ollama model names; never contacts a remote service."""
@@ -148,16 +155,34 @@ class OllamaClient:
             raise OllamaError("Ollama returned an invalid loaded-model list.") from exc
 
     def unload_all_models(self):
-        """Unload every currently resident model and verify Ollama reports none remain."""
+        """Unload every resident model, verifying release and restoring on partial failure."""
         loaded = self.loaded_models()
-        for name in loaded:
-            self.unload_model(name)
-        remaining = self.loaded_models()
-        if remaining:
+        try:
+            for name in loaded:
+                self.unload_model(name)
+            remaining = self.loaded_models()
+            if remaining:
+                raise OllamaError(
+                    "Ollama still reports loaded models after unload: " + ", ".join(remaining)
+                )
+            return loaded
+        except Exception as exc:
+            # A partial unload must not leave the user's normal VICE model set
+            # silently altered when Gaming Mode is aborted.
+            restore_failures = []
+            for name in loaded:
+                try:
+                    if not self.warmup_model(name):
+                        restore_failures.append(name)
+                except Exception:
+                    restore_failures.append(name)
+            if restore_failures:
+                detail = "Could not restore these previously loaded models: " + ", ".join(restore_failures)
+            else:
+                detail = "The previously loaded model set was restored."
             raise OllamaError(
-                "Ollama still reports loaded models after unload: " + ", ".join(remaining)
-            )
-        return loaded
+                f"Gaming Mode model unload was aborted: {type(exc).__name__}: {exc} {detail}"
+            ) from exc
 
     def chat(self, messages, system_prompt, think=False):
         payload = {
