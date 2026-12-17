@@ -523,6 +523,16 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - Files changed: `vice/database.py`, `tests/test_data_privacy.py`.
 - Commit: `b44ab916bcb91d506e8c2ff31aa8771034e7556c`.
 - Status: **IMPLEMENTED — TEST EXECUTION PENDING**. Not complete until focused and regression tests pass.
-- No live user DB/config/key, Android device, model, dependency or permission was changed. No CI run was started; separate approval is required.
+- No live user DB/config/key, Android device, model, dependency or permission was changed. CI execution is now automated for every push to `feature/vice-complete-refinement`.
 
-Next: obtain approval to run the focused privacy tests and relevant regression suite against this exact commit. Do not start the next dependent remediation until the test result is reviewed.
+### Automatic validation workflow
+
+- Updated `.github/workflows/validation.yml` to trigger on every push to `feature/vice-complete-refinement`, while retaining pull-request validation for the existing target branches and manual dispatch.
+- Workflow commit: `0e181de4f73d4e0afbab8cdd6b429f793a70ff3a`.
+- The workflow uses the existing Linux Python matrix, Windows SQLCipher/DPAPI/ACL matrix, Windows Python 3.14 compatibility checks, dependency audits/SBOM generation, and Windows package/installer smoke tests.
+- No application runtime defaults, user data, credentials, permissions or external services were changed.
+- Push-triggered CI is authorized for routine commits on this refinement branch; no repeated manual approval should be needed.
+- High-impact operations remain separately gated: live data/key migration, encryption-default changes, broad permission/network changes, paid/hosted services, merges, releases and deployment.
+- Note: an open PR targeting one of the existing PR base branches may also receive a PR-triggered run for the same push. The concurrency group serializes runs but does not guarantee deduplication.
+
+Next: inspect the automatically triggered run(s) for the latest branch HEAD and review all failures. Do not start the next dependent remediation until DATA-DELETE-01 focused and broader regression tests pass.
