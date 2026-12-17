@@ -1,6 +1,8 @@
 """Consistent, reason-coded feedback for VICE action failures."""
 
 import json
+import logging
+import re
 
 _FAILURES = {
     "emergency_stop": (
@@ -58,8 +60,13 @@ _FAILURES = {
 }
 
 
-def build_action_failure(reason_code, *, detail="", suggestion=None):
-    """Build a concise, consistent failure message without implying success."""
+def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_detail=""):
+    """Build a concise failure message; diagnostic details stay in local logs."""
+    if diagnostic_detail:
+        logging.getLogger(__name__).debug(
+            "Suppressed action diagnostic detail: %s",
+            str(diagnostic_detail)[:2000],
+        )
     code = str(reason_code or "").strip().casefold()
     heading, default_suggestion = _FAILURES.get(
         code, _FAILURES["execution_failed"]
@@ -103,11 +110,26 @@ def _describe_plan_step(item, *, past=False):
     if not isinstance(item, dict):
         return ""
     operation = str(item.get("operation") or "").strip().casefold()
-    verbs = _PROGRESS_VERBS.get(operation)
+    action = str(item.get("action") or "").strip().casefold()
+    if operation == "window_action" and action:
+        verbs = {
+            "close": ("close", "closed"),
+            "minimize": ("minimize", "minimized"),
+            "maximize": ("maximize", "maximized"),
+            "restore": ("restore", "restored"),
+            "activate": ("focus", "focused"),
+            "focus": ("focus", "focused"),
+        }.get(action)
+    else:
+        verbs = _PROGRESS_VERBS.get(operation)
     target = str(item.get("target") or "").strip()
+    destination = str(item.get("destination") or "").strip()
     if not verbs or not target or len(target) > 180:
         return ""
-    return f"{verbs[1 if past else 0]} {target}"
+    phrase = f"{verbs[1 if past else 0]} {target}"
+    if operation in {"copy_file", "move_file", "rename_file"} and destination:
+        phrase += f" to {destination}"
+    return phrase
 
 
 def build_action_progress(action_note, *, user_request=""):
@@ -136,33 +158,134 @@ def build_action_progress(action_note, *, user_request=""):
     return f"I'll carry out the {len(descriptions)} requested steps in order."
 
 
-def build_task_plan_outcome(plan, result):
-    """Summarize verified routine steps; preserve failures and useful data results."""
+def wants_detailed_response(user_request):
+    """Detect an explicit request for a detailed explanation or report."""
+    return bool(re.search(
+        r"\\b(?:explain|details?|detailed|step[- ]by[- ]step|what happened|what did you do|"
+        r"why did|how did|show (?:me )?(?:the )?(?:steps|logs|report|breakdown)|full report|breakdown)\\b",
+        str(user_request or ""),
+        re.IGNORECASE,
+    ))
+
+
+def safe_user_error(error, *, fallback="I couldn't complete that request. The technical details were kept in VICE's local diagnostics."):
+    """Keep exception internals out of chat and voice while retaining safe explanations."""
+    raw = str(error or "").strip()
+    if not raw:
+        return fallback
+    if "Technical detail:" in raw:
+        raw = raw.split("Technical detail:", 1)[0].strip()
+    if re.match(r"^(?:Traceback|[\\w.]+(?:Error|Exception):)", raw, re.IGNORECASE):
+        return fallback
+    lowered = raw.casefold()
+    if any(token in lowered for token in ("timed out", "timeout expired", "deadline exceeded")):
+        return "That request took too long to finish. You can try again."
+    if any(token in lowered for token in ("connection refused", "could not connect", "ollama is unavailable", "failed to connect")):
+        return "VICE couldn't reach the local AI service. Check that Ollama is running and try again."
+    if any(token in lowered for token in ("cancelled by user", "canceled by user", "request was cancelled")):
+        return "The request was cancelled. No further steps were run."
+    if len(raw) <= 280 and not re.search(r"Traceback|File \".+\", line \\d+", raw):
+        return raw
+    return fallback
+
+
+def build_action_outcome(operation, target, *, success, verified=False, user_request="", detail="", reason="", action=""):
+    """Render one action from its outcome, not from internal executor messages."""
+    item = {"operation": str(operation or ""), "target": str(target or ""), "action": str(action or "")}
+    infinitive = _describe_plan_step(item, past=False)
+    past = _describe_plan_step(item, past=True)
+    if success and verified:
+        if wants_detailed_response(user_request) and detail:
+            safe_detail = str(detail).strip()
+            if safe_detail and not re.match(r"^(?:Traceback|[\\w.]+(?:Error|Exception):)", safe_detail, re.IGNORECASE):
+                return f"Done — {past}.\\n\\n{safe_detail[:4000]}"
+        return f"Done — {past}."
+    if not success:
+        safe_reason = safe_user_error(reason, fallback="")
+        if safe_reason:
+            return f"I couldn't {infinitive}. {safe_reason}"
+        return f"I couldn't {infinitive}. The action wasn't confirmed."
+    return f"I attempted to {infinitive}, but I couldn't verify that it completed."
+
+
+def _extract_plan_step_results(raw):
+    matches = list(re.finditer(r"(?m)^Step (\\d+):\\s*", raw))
+    parsed = {}
+    for index, match in enumerate(matches):
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(raw)
+        parsed[int(match.group(1))] = raw[match.end():end].strip()
+    return parsed
+
+
+def build_task_plan_outcome(plan, result, *, user_request=""):
+    """Summarize outcomes while preserving requested file/web content and explicit detail."""
     if not isinstance(plan, list) or not plan:
-        return None
+        return safe_user_error(result)
     raw = str(result or "").strip()
     if not raw:
-        return None
+        return "No task steps were completed."
+    step_results = _extract_plan_step_results(raw)
+    completed_count = len(step_results)
+    total = len(plan)
     lowered = raw.casefold()
-    if any(token in lowered for token in (
-        "could not complete", "emergency stop", "cancelled", "cancellation",
-        "not confirmed", "not executed", "failed", "error:",
-    )):
-        return None
-    # File contents and search results are the requested deliverable, not
-    # implementation noise. Keep them intact rather than replacing with "Done".
-    if any(str(item.get("operation") or "").casefold() in {
-        "read_file", "search_files", "summarize_file"
-    } for item in plan if isinstance(item, dict)):
-        return None
-    completed = [line for line in raw.splitlines() if line.startswith("Step ") and ": " in line]
-    if len(completed) != len(plan):
-        return None
-    descriptions = [_describe_plan_step(item, past=True) for item in plan]
-    if any(not value for value in descriptions):
-        return None
-    if len(descriptions) == 1:
-        return f"Done — {descriptions[0]}."
-    if len(descriptions) == 2:
-        return f"Done — {descriptions[0]}, then {descriptions[1]}."
-    return f"Done — all {len(descriptions)} requested steps are complete."
+    content_requested = any(
+        str(item.get("operation") or "").casefold() in {
+            "read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"
+        }
+        for item in plan if isinstance(item, dict)
+    )
+    detailed = wants_detailed_response(user_request) or content_requested
+    failed_match = re.search(r"Plan step (\\d+) could not be completed", raw, re.IGNORECASE)
+    stopped = any(token in lowered for token in (
+        "emergency stop activated", "task cancellation received", "task was cancelled",
+    ))
+
+    if detailed:
+        sections = []
+        for index, item in enumerate(plan, start=1):
+            if index not in step_results:
+                continue
+            description = _describe_plan_step(item, past=True) or "completed the requested action"
+            section = f"{index}. {description[:1].upper() + description[1:]}."
+            operation = str(item.get("operation") or "").casefold()
+            value = step_results[index]
+            # Content operations are the requested deliverable. For other
+            # operations, keep the action summary and never expose executor logs.
+            if operation in {"read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"}:
+                section += "\\n" + value[:12000]
+            elif wants_detailed_response(user_request) and value and not re.match(
+                r"^(?:[\\w.]+(?:Error|Exception):|Traceback)", value, re.IGNORECASE
+            ):
+                section += "\\n" + value[:2000]
+            sections.append(section)
+        if failed_match:
+            sections.append("The next action could not be completed; the remaining steps were not run.")
+        elif stopped:
+            sections.append("The task was stopped; remaining steps were not run.")
+        return "\\n\\n".join(sections) if sections else safe_user_error(raw)
+
+    if failed_match:
+        failed_index = max(0, int(failed_match.group(1)) - 1)
+        failed_step = plan[failed_index] if failed_index < total else {}
+        infinitive = _describe_plan_step(failed_step, past=False) or "complete the next action"
+        reason = safe_user_error(raw, fallback="")
+        message = f"Completed {completed_count} of {total} steps. I couldn't {infinitive}; the remaining steps were not run."
+        return f"{message} {reason}" if reason and reason not in raw else message
+    if stopped:
+        if completed_count:
+            return f"Stopped after {completed_count} of {total} steps. The remaining steps were not run."
+        return f"Stopped before any of the {total} steps ran."
+    if any(token in lowered for token in ("could not complete", "not confirmed", "failed", "error:")):
+        return f"VICE couldn't confirm completion of the requested task. Check the current state before retrying."
+    if completed_count == total:
+        descriptions = [_describe_plan_step(item, past=True) for item in plan]
+        if any(not value for value in descriptions):
+            return f"Completed all {total} requested steps."
+        if len(descriptions) == 1:
+            return f"Done — {descriptions[0]}."
+        if len(descriptions) == 2:
+            return f"Done — {descriptions[0]}, then {descriptions[1]}."
+        return f"Done — all {total} requested steps are complete."
+    if completed_count:
+        return f"Completed {completed_count} of {total} steps. The remaining steps were not run."
+    return safe_user_error(raw)
