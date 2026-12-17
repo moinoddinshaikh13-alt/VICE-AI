@@ -585,7 +585,21 @@ class NotificationToast(QFrame):
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._dismiss)
-        self._timer.start(5000)
+        self._remaining_timeout_ms = 5000
+        self._timer.start(self._remaining_timeout_ms)
+
+    def pause_timeout(self):
+        """Pause the visible lifetime while the parent VICE window is minimized."""
+        if self._timer.isActive():
+            remaining = self._timer.remainingTime()
+            if remaining >= 0:
+                self._remaining_timeout_ms = remaining
+            self._timer.stop()
+
+    def resume_timeout(self):
+        """Resume the remaining visible lifetime after VICE is restored."""
+        if not self._dismissed and not self._timer.isActive():
+            self._timer.start(max(1, int(self._remaining_timeout_ms)))
 
     def _dismiss(self):
         if self._dismissed:
@@ -4455,10 +4469,18 @@ class ViceMainWindow(QMainWindow):
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.Type.WindowStateChange and self.isMinimized():
-            if self._floating_orb is not None and self.floating_orb_enabled:
-                self._floating_orb.show()
-                self._floating_orb.raise_()
+        if event.type() == QEvent.Type.WindowStateChange:
+            if self.isMinimized():
+                for toast in tuple(getattr(self, "_notification_toasts", {}).values()):
+                    toast.pause_timeout()
+                if self._floating_orb is not None and self.floating_orb_enabled:
+                    self._floating_orb.show()
+                    self._floating_orb.raise_()
+            else:
+                for toast in tuple(getattr(self, "_notification_toasts", {}).values()):
+                    toast.resume_timeout()
+                self._relayout_notification_toasts()
+                self._show_next_notification_toasts()
 
     def _on_screen_topology_changed(self, *args):
         if self._floating_orb is not None:

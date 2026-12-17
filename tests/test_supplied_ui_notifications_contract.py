@@ -32,6 +32,21 @@ class SuppliedUiNotificationContractTests(unittest.TestCase):
         self.assertIn("len(self._notification_toasts) < 3", self.source)
         self.assertIn("self._relayout_notification_toasts()", self.source)
 
+    def test_active_toast_timeout_pauses_while_main_window_is_minimized(self):
+        toast = self.source.split("class NotificationToast", 1)[1].split(
+            "class FloatingViceOrb", 1
+        )[0]
+        change_event = self.source.split("    def changeEvent", 1)[1].split(
+            "    def _on_screen_topology_changed", 1
+        )[0]
+        self.assertIn("self._timer.remainingTime()", toast)
+        self.assertIn("self._timer.stop()", toast)
+        self.assertIn("def pause_timeout(self)", toast)
+        self.assertIn("def resume_timeout(self)", toast)
+        self.assertIn("self._timer.start(max(1, int(self._remaining_timeout_ms)))", toast)
+        self.assertIn("toast.pause_timeout()", change_event)
+        self.assertIn("toast.resume_timeout()", change_event)
+
     def test_history_and_toast_dismissal_are_separate(self):
         self.assertIn("database.mark_notification_toast_dismissed(notification_id)", self.source)
         self.assertIn("database.dismiss_notification(notification_id)", self.source)
