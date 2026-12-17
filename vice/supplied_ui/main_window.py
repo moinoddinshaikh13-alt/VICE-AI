@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import QFileInfo, QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
+from vice.action_feedback import safe_user_error
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -858,7 +859,7 @@ class ViceMainWindow(QMainWindow):
             save_config_updates({"vice_ui_personalization": dict(self.personalization_cfg)})
         except Exception as exc:
             self.statusBar().showMessage(
-                f"Response preferences could not be saved: {type(exc).__name__}: {exc}",
+                f"Response preferences could not be saved: {safe_user_error(exc)}",
                 8000,
             )
 
@@ -1171,7 +1172,7 @@ class ViceMainWindow(QMainWindow):
             notify(title, message, severity=severity, source=source)
         except Exception as exc:
             self.statusBar().showMessage(
-                f"Notification could not be saved: {type(exc).__name__}: {exc}", 8000
+                f"Notification could not be saved: {safe_user_error(exc)}", 8000
             )
 
     def _update_notifications_button(self):
@@ -1204,7 +1205,7 @@ class ViceMainWindow(QMainWindow):
         except Exception as exc:
             if not self._notification_storage_error_reported:
                 self.statusBar().showMessage(
-                    f"Notification history is temporarily unavailable: {type(exc).__name__}: {exc}",
+                    f"Notification history is temporarily unavailable: {safe_user_error(exc)}",
                     10000,
                 )
                 self._notification_storage_error_reported = True
@@ -1258,7 +1259,7 @@ class ViceMainWindow(QMainWindow):
             database.mark_all_notifications_read()
         except Exception as exc:
             self.statusBar().showMessage(
-                f"Could not update notification read state: {type(exc).__name__}: {exc}", 8000
+                f"Could not update notification read state: {safe_user_error(exc)}", 8000
             )
         if self._notification_dialog is not None and self._notification_dialog.isVisible():
             self._refresh_notification_history_dialog()
@@ -2220,7 +2221,7 @@ class ViceMainWindow(QMainWindow):
             self.browser_worker.submit(request_id, operation, **kwargs)
         except Exception as exc:
             self._browser_requests.pop(request_id, None)
-            self.browser_status_lbl.setText(f"Browser request failed: {exc}")
+            self.browser_status_lbl.setText(f"Browser request failed: {safe_user_error(exc)}")
 
     def _propose_browser_navigate(self):
         url = self.browser_url_input.text().strip()
@@ -2302,7 +2303,7 @@ class ViceMainWindow(QMainWindow):
                 if cancelled else "No browser operation is currently running."
             )
         except Exception as exc:
-            self.browser_status_lbl.setText(f"Could not cancel browser operation: {exc}")
+            self.browser_status_lbl.setText(f"Could not cancel browser operation: {safe_user_error(exc)}")
 
     def _on_browser_element_selected(self, current, _previous):
         data = current.data(Qt.ItemDataRole.UserRole) if current else None
@@ -2433,7 +2434,7 @@ class ViceMainWindow(QMainWindow):
             self.document_worker.submit(request_id, operation, **kwargs)
         except Exception as exc:
             self._document_requests.pop(request_id, None)
-            self.document_status_lbl.setText(f"Document request failed: {exc}")
+            self.document_status_lbl.setText(f"Document request failed: {safe_user_error(exc)}")
 
     def _propose_document_read(self):
         path = self.document_path_input.text().strip()
@@ -3023,7 +3024,7 @@ class ViceMainWindow(QMainWindow):
                 row.setData(Qt.ItemDataRole.UserRole, item)
                 self.workflow_list.addItem(row)
         except Exception as exc:
-            self.workflow_list.addItem(f"Could not load workflows: {exc}")
+            self.workflow_list.addItem(f"Could not load workflows: {safe_user_error(exc)}")
         self.activity_list.clear()
         try:
             for run in get_workflow_runs(100):
@@ -3031,7 +3032,7 @@ class ViceMainWindow(QMainWindow):
             for event in get_activity_history(100):
                 self.activity_list.addItem(f"AUDIT · {event.get('event')} · {event.get('details')}")
         except Exception as exc:
-            self.activity_list.addItem(f"Could not load activity history: {exc}")
+            self.activity_list.addItem(f"Could not load activity history: {safe_user_error(exc)}")
 
     def _select_tool_workflow(self, current, _previous=None):
         if current is None:
@@ -3254,7 +3255,7 @@ class ViceMainWindow(QMainWindow):
         try:
             callback(reply, action_note)
         except Exception as exc:
-            self._notify_event("UI result update failed", f"{type(exc).__name__}: {exc}", "error", "system")
+            self._notify_event("UI result update failed", safe_user_error(exc), "error", "system")
             self.statusBar().showMessage(
                 f"Could not update the completed inference result: {type(exc).__name__}: {exc}",
                 10000,
@@ -3269,7 +3270,7 @@ class ViceMainWindow(QMainWindow):
         try:
             callback(error)
         except Exception as exc:
-            self._notify_event("UI error handling failed", f"{type(exc).__name__}: {exc}", "error", "system")
+            self._notify_event("UI error handling failed", safe_user_error(exc), "error", "system")
             self.statusBar().showMessage(
                 f"Could not update the inference error state: {type(exc).__name__}: {exc}",
                 10000,
@@ -3420,7 +3421,7 @@ class ViceMainWindow(QMainWindow):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
             return
-        self._notify_event(f"{job_id.title()} task failed", str(error), "error", "system")
+        self._notify_event(f"{job_id.title()} task failed", safe_user_error(error), "error", "system")
         if job_id == "models":
             self.model_status_lbl.setText(f"Local Ollama discovery failed: {error}")
             self._model_discovery_result_handled = True
@@ -3429,7 +3430,7 @@ class ViceMainWindow(QMainWindow):
             self._gaming_transition_pending = False
             self._set_gaming_controls_enabled(True)
             self.voice_status_lbl.setText(f"Gaming Mode preparation failed safely: {error}")
-            self._notify_event("Gaming Mode preparation failed", str(error), "error", "application")
+            self._notify_event("Gaming Mode preparation failed", safe_user_error(error), "error", "application")
             if self._start_background_job("gaming_recovery", self.ollama.warmup_active_model):
                 self.statusBar().showMessage("Attempting to restore the configured VICE model…", 10000)
         elif job_id == "gaming_recovery":
@@ -3498,7 +3499,7 @@ class ViceMainWindow(QMainWindow):
             self.think_btn.setEnabled(True)
 
     def _on_vitals_failed(self, error: str):
-        self._notify_event("System vitals unavailable", str(error), "warning", "system")
+        self._notify_event("System vitals unavailable", safe_user_error(error), "warning", "system")
         self.statusBar().showMessage(f"System vitals unavailable: {error}", 5000)
 
     def _update_vitals(self, v):
@@ -4030,7 +4031,7 @@ class ViceMainWindow(QMainWindow):
                 recovery = f"Model recovery failed: {type(recovery_exc).__name__}: {recovery_exc}"
             return {
                 "ok": False,
-                "message": f"{type(exc).__name__}: {exc}",
+                "message": safe_user_error(exc),
                 "recovery": recovery,
                 "unloaded_models": list(unloaded or []),
             }
@@ -4073,7 +4074,7 @@ class ViceMainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.warning(
                 self, "Gaming Mode could not prepare",
-                f"VICE could not checkpoint and pause background workflow scheduling: {type(exc).__name__}: {exc}",
+                f"VICE could not checkpoint and pause background workflow scheduling: {safe_user_error(exc)}",
             )
             return
         self._gaming_transition_checkpoint = checkpoint
@@ -4424,7 +4425,7 @@ class ViceMainWindow(QMainWindow):
             except Exception as exc:
                 rejected = 0
                 self.statusBar().showMessage(
-                    f"Could not clear pending approvals: {type(exc).__name__}: {exc}", 8000
+                    f"Could not clear pending approvals: {safe_user_error(exc)}", 8000
                 )
                 return True
             message = (
@@ -5101,7 +5102,7 @@ class ViceMainWindow(QMainWindow):
                     worker.emergency_stop()
                 except Exception as exc:
                     self.statusBar().showMessage(
-                        f"Could not pause {worker_name.replace('_', ' ')}: {exc}", 8000
+                        f"Could not pause {worker_name.replace('_', ' ')}: {safe_user_error(exc)}", 8000
                     )
         # The worker services invalidate these approvals too; clear the visible
         # controls immediately so the UI cannot offer a stale approval button.
@@ -5152,7 +5153,7 @@ class ViceMainWindow(QMainWindow):
                     worker.resume_actions()
                 except Exception as exc:
                     self.statusBar().showMessage(
-                        f"Could not resume {worker_name.replace('_', ' ')}: {exc}", 8000
+                        f"Could not resume {worker_name.replace('_', ' ')}: {safe_user_error(exc)}", 8000
                     )
         self.document_extract_btn.setEnabled(bool(self.document_path_input.text().strip()))
         self.document_analyze_btn.setEnabled(False)
@@ -5443,9 +5444,9 @@ class ViceMainWindow(QMainWindow):
             if delivered:
                 self._refresh_reminder_lists()
         except Exception as exc:
-            self._notify_event("Reminder delivery failed", f"{type(exc).__name__}: {exc}", "error", "reminder")
+            self._notify_event("Reminder delivery failed", safe_user_error(exc), "error", "reminder")
             self.statusBar().showMessage(
-                f"Reminder delivery error: {type(exc).__name__}: {exc}", 10000
+                f"Reminder delivery error: {safe_user_error(exc)}", 10000
             )
 
     def _delete_selected_reminder(self):
@@ -5485,7 +5486,7 @@ class ViceMainWindow(QMainWindow):
             return True
         except Exception as exc:
             self.statusBar().showMessage(
-                f"Could not safely stop {label}: {type(exc).__name__}: {exc}",
+                f"Could not safely stop {label}: {safe_user_error(exc)}",
                 15000,
             )
             return False
