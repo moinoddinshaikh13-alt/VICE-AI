@@ -33,3 +33,8 @@ package = false
 
 [tool.setuptools.dynamic]
 version = {attr = "vice.__version__"}
+
+# The repository also contains Android and asset directories at its root.
+# Restrict Python distribution discovery to VICE's actual Python package.
+[tool.setuptools.packages.find]
+include = ["vice*"]
