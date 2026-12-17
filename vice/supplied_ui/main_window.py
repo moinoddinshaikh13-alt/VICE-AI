@@ -2440,6 +2440,12 @@ class ViceMainWindow(QMainWindow):
             self.document_export_md_btn.setEnabled(bool(result.get("answer")))
         elif operation in {"export_pdf", "export_markdown"}:
             self._last_document_export_path = str(result.get("path") or "")
+            self._notify_event(
+                "Document export completed",
+                f"Created {self._last_document_export_path}",
+                "success",
+                "document",
+            )
             self.document_open_export_btn.setEnabled(bool(self._last_document_export_path))
             self.document_open_folder_btn.setEnabled(bool(self._last_document_export_path))
             self.document_status_lbl.setText(f"Export created: {result.get('path')}")
@@ -3696,6 +3702,12 @@ class ViceMainWindow(QMainWindow):
             return
         ok, msg = self.broker.launch_game(game_id, approved=True)
         self.voice_status_lbl.setText(msg)
+        self._notify_event(
+            "Game launch accepted" if ok else "Game launch failed",
+            str(msg),
+            "success" if ok else "error",
+            "application",
+        )
         if not ok:
             QMessageBox.information(self, "Gaming Mode", msg)
 
@@ -4543,6 +4555,7 @@ class ViceMainWindow(QMainWindow):
         worker.start()
 
     def _on_wakeword_status(self, message):
+        self._notify_event("Wake-word listener issue", str(message), "error", "voice")
         self.voice_status_lbl.setText(str(message))
 
     @Slot()
