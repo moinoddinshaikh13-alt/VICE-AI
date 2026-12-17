@@ -30,10 +30,10 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         applications = self.source.split(
             "    def _build_applications_page(self):", 1
         )[1].split("    def _build_connectors_page(self):", 1)[0]
-        self.assertRegex(applications, r"(?m)^        page = QWidget\\(\\)$")
+        self.assertRegex(applications, r"(?m)^        page = QWidget\(\)$")
         self.assertIn("lay = QVBoxLayout(page)", applications)
         self.assertNotIn(
-            "Gaming Mode.\\\\n        page = QWidget()",
+            "Gaming Mode.\\n        page = QWidget()",
             applications,
         )
 
