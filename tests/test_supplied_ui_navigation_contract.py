@@ -34,7 +34,7 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('lambda: create_backup(None, allow_plaintext=True)', MAIN_WINDOW)
         self.assertIn('pre_restore_passphrase=passphrase', MAIN_WINDOW)
         self.assertIn('self._start_background_job(job_id, callback)', MAIN_WINDOW)
-        self.assertIn('active_inference or active_background or active_browser or active_document', MAIN_WINDOW)
+        self.assertIn('active_inference or active_background or active_voice_capture or active_browser or active_document', MAIN_WINDOW)
 
     def test_applications_page_declares_its_widget_before_building_layout(self):
         applications = self.source.split(
