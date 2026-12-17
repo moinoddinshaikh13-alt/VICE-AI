@@ -979,3 +979,16 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Existing `vice/notification_settings.py` persists the Windows toast opt-in in config.json. Preserve this preference and its atomic-write safeguards; do not conflate disabling OS toasts with suppressing in-app notification history.
 - The supplied UI's Resume Actions control was located; the Notifications button is now placed directly beneath it.
 - The initial audit findings led to the shared SQLite-backed service, in-app toast queue/history panel, scheduler integration, backup compatibility and privacy deletion coverage. Implementation and CI evidence are recorded in Task 3 above.
+
+
+### Task 3 final integrated CI revalidation — 2026-12-17
+
+- Run **#1028 / 50004922335** exposed one stale source-contract assertion after the toast lifetime was made pauseable while VICE is minimized. The production toast uses a five-second remaining-time counter and pauses/resumes its QTimer; the test still expected the previous literal `start(5000)` call.
+- Corrected only `tests/test_supplied_ui_notifications_contract.py` to assert the five-second remaining-time initialization and timer start. The production pause/resume behaviour was retained.
+- Latest branch head and exact validation commit: `f65e2ed47d74b22be025cb106013d59737892828`.
+- Windows GitHub Actions run **#1029 / 50006321566** passed on that exact commit. Dependency installation, compile checks, supplied-workspace import smoke test, focused supplied UI/backend contracts, full regression, source ZIP packaging and artifact upload all passed.
+- Focused supplied UI/backend contract suite: **427 tests passed**.
+- Full repository regression suite: **1,224 tests passed, 8 skipped, 0 failures**.
+- Artifact: `VICE-AI-v10-UI.zip`, artifact ID **17094270305**, size **1,015,345 bytes**, SHA-256 `43d5a8410592d808a216f24844f363ce56d544da11c3f2d0229c5927c84061cd`, expires 2026-12-31. [Run #1029 and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50006321566).
+- This run also revalidated the integrated Task 10 code through the full regression suite. It does not replace physical HP Victus acceptance.
+- Task 3 remains **Implemented — automated validation passed; Windows visual acceptance pending**. Required on-device checks remain toast visibility/stacking, dismiss and history behaviour, unread count, background notification arrival, and timer pause/resume across minimize/restore.
