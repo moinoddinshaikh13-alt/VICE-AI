@@ -79,7 +79,7 @@ For every task:
 | 6 | 8 | Application launcher visual grid | **Implemented — Windows CI passed; physical visual acceptance pending** |
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
 | 8 | 5 | Intelligent, concise voice communication | **Implemented — automated Windows CI passed; physical voice/TTS acceptance pending** |
-| 9 | 2 | Wake Word and microphone reliability | Pending |
+| 9 | 2 | Wake Word and microphone reliability | **In progress — stop-button lifecycle and bounded recovery fixes implemented; CI/physical acceptance pending** |
 | 10 | 6 | Intelligent system-wide application recognition | Pending |
 
 ---
@@ -747,7 +747,19 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 2 — Wake Word and microphone reliability
 
 **Execution position:** 9  
-**Status:** Pending
+**Status:** In progress — lifecycle and recovery fixes implemented; automated validation pending
+
+### Active-branch audit — 2026-12-17
+- Audited the supplied UI, `WakeWordWorker`, `WakeWordListener`, `vice.voice`, Core Audio endpoint mapping/notifications, and the exclusive microphone coordinator before editing.
+- Confirmed the likely root cause of the reported permanently disabled Wake Word button: `_request_wake_word_stop` disables the button while waiting for the QThread, but `_on_wakeword_worker_finished` cleared `self.wake_worker` without re-enabling the button. The timer finalizer then saw that the worker reference had already been cleared and skipped its own re-enable. The finished handler now always re-enables the control for the matching worker.
+- Confirmed a recoverable reconnect was being presented as an error notification: `WakeWordWorker` emitted only the raw exception text, while `_on_wakeword_status` classifies messages containing “reconnect” as warnings and all other non-ready messages as errors. The callback now prefixes “Wake-word listener reconnecting”.
+- Confirmed ordinary stream-open/read failures could retry forever. Added a bounded budget of three ordinary retries with exponential backoff; a real Core Audio device-change notification resets the retry budget and triggers a prompt re-resolution/reopen.
+- Added a start-transition reservation to prevent rapid/concurrent calls to `WakeWordListener.start` from creating duplicate microphone workers.
+- Existing architecture already provides stable Core Audio endpoint identity, exact IMMDevice-to-WASAPI matching when PortAudio exposes it, a guarded unique-name compatibility fallback, Core Audio device notifications, a single `MicrophoneCaptureCoordinator`, and UI handoff between wake, Voice and Chat capture. These were preserved.
+- New automated coverage: idempotent concurrent start, bounded retry policy, simulated default-endpoint change/reopen, retry exhaustion, wake-button re-enable contract, and reconnect-warning classification. Files: `tests/test_wakeword.py`, `tests/test_microphone_handoff_contract.py`.
+- Code changes are committed on `vice-v1-latest-ui-upload`; Windows CI for the latest commit is still pending. Physical headset unplug/replug and real laptop-microphone/Voice/Chat acceptance remain required.
+
+
 
 ## Observed failure
 
@@ -783,17 +795,17 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Checklist
 
-- [ ] Map every microphone/audio stream owner and lifecycle.
-- [ ] Audit Wake Word start/stop and state transitions.
-- [ ] Audit shared audio resource locks and stream close/reopen paths.
-- [ ] Audit PySide6 v10 UI signal/slot updates and prevent stale/flickering state.
-- [ ] Verify Core Audio endpoint identity resolution and PortAudio/WASAPI mapping.
-- [ ] Verify endpoint-change notification and reconnection.
-- [ ] Ensure Wake Word and push-to-talk coordinate exclusive/shared access correctly.
-- [ ] Add deterministic recovery/backoff and bounded retries.
-- [ ] Add tests for repeated start/stop, rapid toggles, device unplug/replug, default-device change, worker exception and shutdown.
-- [ ] Verify microphone continues working in Chat and Voice with Wake Word on/off.
-- [ ] Run full voice/wake-word/Core Audio regression suites.
+- [x] Map microphone/audio stream owners and lifecycle across wake, Voice, Chat and shared analyzer/TTS.
+- [x] Audit Wake Word start/stop and state transitions; fix the finished-signal button re-enable race.
+- [x] Audit shared audio resource locks and stream close/reopen paths.
+- [x] Audit supplied UI signal/slot updates and reconnect status classification.
+- [x] Verify existing Core Audio endpoint identity resolution and PortAudio/WASAPI mapping.
+- [x] Verify endpoint-change notification and simulated wake-listener reconnection.
+- [x] Ensure Wake Word and push-to-talk coordinate through the exclusive microphone coordinator and UI handoff.
+- [x] Add deterministic exponential backoff with a three-retry limit for ordinary stream failures; endpoint changes reset the budget.
+- [x] Add automated tests for concurrent start, idempotent stop, simulated default-device change, retry exhaustion, worker completion and shutdown coordination. Physical unplug/replug remains pending.
+- [ ] Physically verify microphone continues working in Chat and Voice with Wake Word on/off.
+- [ ] Run the latest full voice/wake-word/Core Audio regression suite on Windows CI.
 - [ ] Complete physical Windows tests with laptop mic and headset.
 
 ## Acceptance criteria
