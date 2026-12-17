@@ -75,7 +75,7 @@ For every task:
 | 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — CI validation pending; visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
-| 5 | 7 | Gaming Mode redesign and game management | **In progress — implementation committed; CI and Windows acceptance pending** |
+| 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
 | 6 | 8 | Application launcher visual grid | Pending |
 | 7 | 4 | Intelligent, concise chat communication | Pending |
 | 8 | 5 | Intelligent, concise voice communication | Pending |
@@ -418,7 +418,7 @@ When the user asks VICE to open an application:
 # Task 7 — Gaming Mode redesign and game management
 
 **Execution position:** 5  
-**Status:** In progress — implementation committed; focused/full CI and Windows GPU/resource acceptance pending
+**Status:** In progress — implementation and automated validation passed; Windows GPU/resource acceptance pending
 
 ## Observed problem
 
@@ -476,7 +476,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Enumerate all resident Ollama models, unload each and verify the loaded-model list is empty before game launch.
 - [x] Reuse closeEvent's bounded worker shutdown and existing microphone, wake-word and TTS teardown after transition checks.
 - [x] Close VICE only after successful game launch; reject manual close during preparation and roll back if graceful close fails.
-- [ ] Test interruption, timeout, unsaved work, failed model unload, restart and recovery.
+- [x] Add and pass automated tests for interruption/busy-state blockers, failed/partial model unload recovery, and scheduler checkpoint restart recovery. Physical interruption/resource acceptance remains pending.
 - [x] No database schema changes; game-library metadata uses existing config persistence.
 
 ## Acceptance criteria
@@ -492,10 +492,10 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - [x] Root cause confirmed
 - [ ] Implementation complete
-- [ ] Focused tests passed
-- [ ] Regression tests passed
+- [x] Focused tests passed
+- [x] Regression tests passed
 - [ ] Windows GPU/resource/physical acceptance passed
-- [ ] Commit SHA recorded
+- [x] Commit SHA recorded
 
 ### Active-branch implementation — 2026-12-17
 
@@ -507,10 +507,22 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - On successful launch, VICE uses its existing bounded `closeEvent` shutdown to release microphone, wake-word, TTS, browser/document and other worker resources. A user cannot manually close VICE in the middle of preparation. On launch/unload/close failure, the scheduler checkpoint is rolled back. Ollama now attempts to restore the complete pre-transition resident model set if a partial unload fails; the configured model is also warmed again when a later launch/close failure occurs. On next normal launch, `vice/supplied_ui/main.py` restores the pre-gaming scheduler preference from the checkpoint.
 - Added focused tests for game normalization, deduplication, support filtering, icon fallback, custom-entry persistence/removal, all-model unload verification, worker busy/queued state, transition blockers, confirmation, shutdown and restart recovery.
 - No SQLite schema changes. Existing chat and task persistence remains authoritative.
-- **Validation status:** implementation and tests are committed, but the focused/full Windows CI run has not yet completed. Do not mark Task 7 complete until that run and HP Victus GPU/resource/physical acceptance pass.
+- **Validation status before recovery hardening:** implementation and tests were committed; the initial focused/full Windows CI run had not completed. Do not mark Task 7 complete until CI and HP Victus GPU/resource/physical acceptance pass.
 - First active-branch validation: Windows run **#1032 / 50031374780** compiled and imported the supplied workspace successfully, then found two focused-suite regressions: a new delayed close callback needed the window-context `QTimer.singleShot` overload, and single-argument discovered game commands needed to retain the pre-existing string representation. Both production fixes are prepared for the next validation run; no test was weakened.
 - Corrected both regressions in commit `1a917fb3671dca2137e950e02f599f31adae2a64`. Windows run **#1033 / 50031934013** passed against that exact commit: focused suite **454 passed**; full repository suite **1,247 tests, 8 skipped, 0 failures**; compile, import smoke test, source ZIP packaging and artifact upload all passed. Artifact `VICE-AI-v10-UI.zip`: ID `17105352324`, size `1,029,293` bytes, SHA-256 `8256783a8c4f7203da908802b39a7337e15c87dcc4b56760f6c05f1a4ef5ab4b`, expires 2026-12-31. [Run #1033 and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50031934013).
 - Additional failure-recovery hardening is now being added: if unloading one resident model fails after earlier models were unloaded, VICE attempts to restore the original loaded model set before aborting Gaming Mode. Direct tests are also being added for startup scheduler-checkpoint recovery. This follow-up still needs its own CI run.
+
+
+### Task 7 recovery hardening and CI validation — 2026-12-17
+
+- Added rollback for partial Ollama model unload: if any resident model fails to unload or verification fails, VICE attempts to warm every model that was resident before Gaming Mode. The failure is surfaced rather than allowing a partial model set to be silently accepted.
+- Added direct tests for restoring the complete pre-transition model set after partial unload failure, and for startup recovery of the workflow scheduler checkpoint (including preserving a scheduler pause that predated Gaming Mode and leaving config untouched when no checkpoint exists).
+- Recovery hardening commit: `d7b954ade37aaaee063d495ecf292c619d0f8b2c`.
+- Windows GitHub Actions run **#1034 / 50032918291** passed against that exact commit on `vice-v1-latest-ui-upload`. All job steps passed: dependency installation, compile checks, supplied-workspace import smoke test, focused contracts, full regression, ZIP packaging and artifact upload.
+- Focused supplied UI/backend contract suite: **458 tests passed**.
+- Full repository regression suite: **1,251 tests passed, 8 skipped, 0 failures**.
+- Artifact: `VICE-AI-v10-UI.zip`, ID **17105508579**, size **1,030,204 bytes**, SHA-256 `aaa98fcbe347f1229590b5f06e06651ebb6c2faaad8eb13f5e982a0ad95a64a1`, expires 2026-12-31. [Run #1034 and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50032918291).
+- **Remaining:** HP Victus physical acceptance for actual game discovery/icons/add-remove, Ollama resident-model and VRAM release, graceful VICE shutdown, restart/scheduler recovery, failed-unload rollback and Emergency Stop. CI/mocks do not prove real GPU/resource release or Windows shutdown behaviour. Task 7 remains In progress until these checks pass.
 
 # Task 8 — Application launcher visual grid
 
