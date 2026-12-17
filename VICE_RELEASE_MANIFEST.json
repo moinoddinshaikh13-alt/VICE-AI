@@ -10,7 +10,7 @@
     "LICENSE": "27a2869be764453486b8a4bd10ff5c3112f1e4d5377add2d0e401e8b6b276000",
     "README.md": "4baa0ae5ca83b40d9ed88909e259acce0427c227cc460ce5ef54ac4c2593ffdb",
     "VERSION.txt": "e3a5a1444241433f6e628e5d10bf2642f4d1add189c32ca934a263ec549bac00",
-    "VICE_10_TASK_IMPLEMENTATION_TRACKER.md": "216844ebfbee991b08c31fa35997e9bf9f03668f971889f9b8a18ed992bb2edd",
+    "VICE_10_TASK_IMPLEMENTATION_TRACKER.md": "8267d1f984953a93194e1648ff967b236d24dab904862496ed9c4cb3524e7f63",
     "android/app/build.gradle.kts": "f8c33f6a2a33699144463098f03914f164633884c97eb812a75bd36dc88fb1a3",
     "android/app/src/main/AndroidManifest.xml": "15f2cc84461c9493e2a68deb17b8b038179a98bc456e97b1d6d08f5ef29de82d",
     "android/app/src/main/java/com/viceai/app/MainActivity.kt": "794360fd5fd40067c7673872cfe237f132287d70ec812fac4e3db208bbfd26aa",
@@ -337,7 +337,7 @@
     "vice/startup.py": "96d4d74b87d209d29fdd39a968821a6026088bff4f1d136e965826ec318910b1",
     "vice/supplied_ui/__init__.py": "0cd3a94c0b4afea521ee3bd562d86a93687915c3190d75c02a9ae25f456a02f6",
     "vice/supplied_ui/main.py": "e23ca078a43db7080c8a2227c93b9045cf29977ef55f9ed71003e9eeba724a6a",
-    "vice/supplied_ui/main_window.py": "c66aa84c91892bac7f00e5e28fdbb938b5a184f023c6e3250ed431ebb6f490e2",
+    "vice/supplied_ui/main_window.py": "8a29f2b127f15277a2c35ba9e1d2ceac93d547c8a310fcc7e998f29332cc072a",
     "vice/supplied_ui/neural_orb.py": "78ad15948bc16c85d37b3e9ce9955ae09a3a88c880e93c58f65378329f31e744",
     "vice/supplied_ui/vice_backend.py": "57266daf328bd487b42c5e6e20a8ebe342624c1ba2406328e8609da502432bf6",
     "vice/supplied_ui/voice_engine.py": "7704f7d176034dea5ef31ab9be0cf5c6260055f35991501f64dc96705f069689",
@@ -370,7 +370,7 @@
     "tests/test_ollama_unload.py": "6b66fc34d75d938b97ed3ced0a2dea5dee138cb6286e4fae39b1caaa51e892a2",
     "tests/test_gaming_worker_busy_state.py": "1ffc38586dc0771f991aba93dd756f6241d384612609dcc89b56704f69d81f4d",
     "vice/supplied_ui/application_library.py": "3b8424d4cab6f9e70711d29e92807560f3dd4b7368499d0b50e0f0aa9c8a07a2",
-    "tests/test_application_library.py": "2300e854bd70aebc185810bddccb801c6bb8848c864157513283d345880597ea"
+    "tests/test_application_library.py": "2976832cdaa791498171c7d036ea1fb3dc7d6b0f6aa7416c581116c889d11a97"
   },
   "package_type": "development-source",
   "product": "VICE AI",
