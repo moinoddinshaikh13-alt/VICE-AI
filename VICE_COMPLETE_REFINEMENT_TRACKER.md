@@ -246,7 +246,7 @@ The user requested that every refinement problem be sorted into categories and r
 - `10-reliability-privacy-release.md` — REL-001…011.
 - `11-self-interface-control.md` — SELF-001…010.
 
-**Updated catalogue size:** 11 problem categories, 12 Markdown catalogue/index files, and 106 recorded problem entries. This includes 3 newly recorded duplicate-app/clarification issues: LANG-010, CTX-010 and DESK-011.
+**Updated catalogue size at that checkpoint:** 11 problem categories, 12 Markdown catalogue/index files, and 106 recorded problem entries. This includes 3 duplicate-app/clarification issues: LANG-010, CTX-010 and DESK-011. A later previous-test report adds 11 problem entries; see the current count below.
 
 Each category file records the desired behaviour, problem explanation, examples, expected result, priority, status, likely code areas where known, and acceptance criteria. Unknown root causes remain explicitly subject to audit. Status is RECORDED unless a confirmed defect was found in the initial source audit. The catalogue defines COMPLETED as implementation plus focused tests, related regression tests, required CI/package evidence and separate hardware acceptance; a code edit alone is insufficient.
 
@@ -267,3 +267,26 @@ Recorded as:
 Required behaviour: retain stable candidate identities and useful differentiators (publisher, package identity or install source); present one clear choice question; resolve ordinal/demonstrative replies against the active conversation-scoped candidate set; consume the clarification once; launch only the exact selected candidate; verify the resulting process/window. Never select the first match by inventory order, repeat the same clarification after a valid answer, or claim launch success without verification.
 
 Status: RECORDED / AUDIT REQUIRED. No application code or tests were changed for this report. Root cause must be established by tracing the resolver → planner → clarification state → executor → launch verification path before implementation.
+
+## Previous-test findings captured (2026-12-18)
+
+The user supplied a detailed record of problems observed during the 17 December 2026 test. The full reproduction list is preserved in `docs/refinement/test-reports/2026-12-17-previous-test-findings.md`. The relevant category files were updated with problem IDs, expected behaviour and acceptance criteria:
+
+- **CONV-009:** Simple questions should receive concise, natural answers proportional to the request.
+- **LANG-011:** Resolve spoken app names, abbreviations and number words (including FC 26 variants) with ASR-aware normalization.
+- **CTX-011:** “Retry” must resume the original pending action against a revalidated target.
+- **DESK-012:** Route direct ordinary application-close requests through the existing window-control system.
+- **DESK-013:** Canonical generic defaults and aliases for File Explorer, XAMPP, VLC, Windows Settings, CMD, PowerShell and Chrome; retain explicit specialist variants.
+- **DESK-014:** Navigate File Explorer to Windows known folders such as Pictures, Documents, Downloads, Desktop and Videos.
+- **VOICE-010:** Diagnose and correct the wake-word audio-buffer type error and inconsistent stream recovery state.
+- **UI-010:** Remove the obsolete duplicate bottom notification renderer while preserving the working Notifications section.
+- **UI-011:** Keep routine successful app actions in chat rather than persistent notification history; reserve notifications for important events and deduplicate repeated warnings.
+- **REL-012:** Keep microphone and Neural Orb controls responsive during prolonged sessions; audit GUI event loop, worker and signal lifecycle.
+- **MODE-011:** Modes are executable PC environment workflows, not separate assistants/chat products. Keep one VICE assistant, shared general interaction surface and voice availability; each mode performs its actual setup workflow and supports exit/restoration.
+
+The existing **UI-006** requirement was expanded to connect natural-language notification-history queries to the same authoritative store as the Notifications section (latest/recent notifications, errors and warnings).
+
+**Current catalogue size:** 11 categories, 12 catalogue/index Markdown files, 1 consolidated previous-test report, and **117 recorded problem entries**. The 11 newly added entries are distributed across CONV, LANG, CTX, DESK, VOICE, UI, REL and MODE. All remain RECORDED / AUDIT REQUIRED; none is marked fixed.
+
+**Implementation boundary unchanged:** This was documentation and requirements capture only. No application source, tests, runtime configuration, model files or database schema were changed. The next step is source-level root-cause audit and reproduction-test mapping; implementation still requires the user's explicit approval.
+
