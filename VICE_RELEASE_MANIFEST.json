@@ -10,7 +10,7 @@
     "LICENSE": "27a2869be764453486b8a4bd10ff5c3112f1e4d5377add2d0e401e8b6b276000",
     "README.md": "4baa0ae5ca83b40d9ed88909e259acce0427c227cc460ce5ef54ac4c2593ffdb",
     "VERSION.txt": "e3a5a1444241433f6e628e5d10bf2642f4d1add189c32ca934a263ec549bac00",
-    "VICE_10_TASK_IMPLEMENTATION_TRACKER.md": "f7d617fe802da166228b05f114797d793d3dca0edfe0dceab08a4b90e6c48544",
+    "VICE_10_TASK_IMPLEMENTATION_TRACKER.md": "1150bc977082cebd72f0756b356d5f08a39fe1d167eba7240994efc0e96fe407",
     "android/app/build.gradle.kts": "f8c33f6a2a33699144463098f03914f164633884c97eb812a75bd36dc88fb1a3",
     "android/app/src/main/AndroidManifest.xml": "15f2cc84461c9493e2a68deb17b8b038179a98bc456e97b1d6d08f5ef29de82d",
     "android/app/src/main/java/com/viceai/app/MainActivity.kt": "794360fd5fd40067c7673872cfe237f132287d70ec812fac4e3db208bbfd26aa",
@@ -371,7 +371,7 @@
     "tests/test_gaming_worker_busy_state.py": "1ffc38586dc0771f991aba93dd756f6241d384612609dcc89b56704f69d81f4d",
     "vice/supplied_ui/application_library.py": "ed1df3d95addc7aba7d9e7e3299cdefb39cb92b9c0a01b2d775d9f8c4e10ad6e",
     "tests/test_application_library.py": "f3de79838903431a8219431779d3f22c586ea9d76f1fc85cb49716b9a830f7a3",
-    "vice/application_resolver.py": "17d235fdf7982e1b45a5951c7b33915d06e41683de3825bfb799db7d27a01932",
+    "vice/application_resolver.py": "e47c09c8c03822291901270fdc1342a1c7dd2163411893f1d306ee21e6fa8fd3",
     "tests/test_application_resolver.py": "5d46a18df796a6211cec7b0e55f7690808c098fae803cd6674840c3e75a8e5f7"
   },
   "package_type": "development-source",
