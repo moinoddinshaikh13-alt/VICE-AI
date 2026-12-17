@@ -1,0 +1,293 @@
+# VICE AI — Windows Data-Flow, Storage, Backup & Deletion Audit (Phase 2)
+
+**Audit date:** 2026-12-18  
+**Status:** IN PROGRESS — source-level review; not a security certification.  
+**Implementation:** No application source, tests, configuration, database schema, dependencies or runtime data were changed.  
+**Scope:** Windows-managed persistence and data lifecycle: configuration, SQLite/SQLCipher, key storage, backups/restores, logs, audio temporary files, exports, privacy inventory and category deletion.  
+**Branch:** `feature/vice-complete-refinement`  
+**Working charter:** [VICE AI Master Working & Continuity Document](../VICE_AI_MASTER_WORKING_DOCUMENT.md)
+
+## 1. Source files inspected
+
+The following files were fetched from the refinement branch and inspected:
+
+| File | Blob SHA | Scope |
+|---|---|---|
+| `vice/config.py` | `9adb3dd896a505a486d84d93e1b549b8eef71cb0` | Config location, atomic writes, DB path, encryption flag |
+| `config.example.json` | Current branch version | Default settings, database encryption default |
+| `vice/database.py` | `b55a24784076a0c2587383bcae418b7a92fb6c7e` | DB connection, schema, data inventory, deletion |
+| `vice/backup.py` | `ebc6a62d1f13203f0d00e9cba5b17ac27ef17338` | Legacy plaintext backup and restore |
+| `vice/encrypted_backup.py` | `d08ca3d06bb93b5ebd59a30178415a0fa56b6845` | Passphrase-encrypted backup and restore |
+| `vice/sqlcipher_backend.py` | Current branch version | SQLCipher connection and migration |
+| `vice/key_store.py` | `7b4238a9e0147dd39b559604b20e9ee18207f4f1` | DPAPI key storage |
+| `vice/windows_acl.py` | `c2834e8625b91cd1a569848e7429cab490d0f636` | Windows ACL helper |
+| `vice/runtime_logging.py` | `3095a83cc8a7716b41b54cd9dc00510864c2d630` | Rotating runtime logs |
+| `vice/privacy_storage.py` | Current branch version | Storage inventory and deletion categories |
+| `vice/asr.py` | `3acb53ea33cbc37caad6eb854bcd17ccce17c381` | ASR temporary WAV handling and local data root |
+| `vice/voice.py` | `61146c26c309cb06a272c1de6247c0267f2b955a` | Piper TTS temporary WAV handling |
+| `vice/documents.py` | `7ccde2d00eebeb19976646eedd7634c2f21009db` | PDF export |
+| `vice/productivity_exports.py` | Current branch version | Calendar and email draft exports |
+| `vice/user_data_transfer.py` | Current branch version | Memory/reminder JSON export/import |
+| `tests/test_privacy_storage.py` | `2f8e0bc9539a7e836c45db4ed72faf5eaefb133f` | Managed storage inventory/deletion tests |
+| `tests/test_data_privacy.py` | `1e3f5f01bc59aba2d7d8ea86c49595e28401d041` | DB inventory and category deletion tests |
+| `tests/test_encrypted_backup.py` | `26172da7bedefdc777970fbaddd0ab286ea7ea4e` | Encrypted backup round-trip/tamper tests |
+| `tests/test_encrypted_database_backup.py` | `e3806c906a41c7419e777369a87b7e546c8b2f96` | Plaintext backup block and SQLCipher backup coverage |
+
+**Important evidence boundary:** This audit inspected source and test definitions through GitHub. It did not execute these tests, inspect the user's live database, inspect private backup contents, read the user's logs, or inspect actual Windows ACLs. No private user data was downloaded or read.
+
+## 2. Storage/data-flow map
+
+### 2.1 Main configuration and database
+
+- `vice/config.py::ROOT` resolves to the repository/application directory.
+- `CONFIG_PATH` is `ROOT / "config.json"`; configuration therefore lives beside the application checkout/package unless the deployment changes the root.
+- `database_path()` uses `%LOCALAPPDATA%\\ViceAI\\vice.db` on Windows. If `LOCALAPPDATA` is unavailable, it falls back to `ROOT / "data" / "vice.db"`.
+- The config writer uses a temporary file in the same directory, flushes and fsyncs it, then atomically replaces `config.json`. The source does not call `secure_current_user_acl()` for the config directory/file.
+- SQLite writes are serialized within the process using `_DATABASE_LOCK`. The default SQLite path does not call the Windows ACL helper.
+- The DB contains chat messages/conversations/summaries/action state, audit events, paired-device token hashes, request nonces, user memories, reminders, battery samples, tasks/steps, workflows and notifications.
+- The DB connection uses SQLCipher only when `database_encryption_enabled()` is true. The shipped example config sets this value to false, and missing config defaults false.
+
+### 2.2 Key material
+
+- Windows master-key location: `%LOCALAPPDATA%\\ViceAI\\security\\master-key.dpapi`.
+- The key store uses Windows DPAPI with user-scoped protection and calls the ACL helper on the key directory and key file.
+- The raw 32-byte key is not intentionally written to disk by the key-store module.
+- SQLCipher fails closed when the encrypted DB cannot be opened with the protected key; the normal database connector refuses a non-plaintext DB when the encryption flag is false.
+- This establishes source-level mechanisms, not proof that the user's actual database is encrypted or that ACLs on the target PC are correct.
+
+### 2.3 Backups
+
+- Both backup implementations default to `ROOT / "backups"`, which is inside the application/repository directory.
+- Legacy ZIP backup contains a database snapshot, `config.json` and metadata. It excludes paired-device rows, but still contains chat, memories, reminders, device history, task history and other private data.
+- Encrypted backup creates an archive using Scrypt and AES-256-GCM. When the live DB is SQLCipher-encrypted, it exports a plaintext SQLite snapshot into memory before encrypting the outer archive. When the live DB is plaintext, it snapshots to memory. Paired-device records and replay nonces are removed from the backup payload.
+- Restore intentionally does not restore configuration or paired-device credentials. It creates a pre-restore backup and validates the staged database before replacing the live DB.
+
+### 2.4 Logs
+
+- Runtime logs are stored under `ROOT / "logs" / "vice-runtime.log"`.
+- RotatingFileHandler limits each log to 1,000,000 bytes and keeps three rotated backups (up to four files under normal rotation).
+- The module docstring states chat contents and secrets are never logged. The complete logger callsite/exception-data audit has not yet been performed, so this is a design claim rather than a verified guarantee.
+- No log encryption, ACL hardening or age-based retention is performed in `runtime_logging.py`.
+
+### 2.5 Voice temporary files
+
+- ASR's `_data_root()` uses `%LOCALAPPDATA%\\ViceAI` (or `~/.viceai` fallback).
+- Qwen ASR WAVs are created under `<data-root>\\temp` and removed in a `finally` block after inference.
+- Piper TTS creates a WAV with the platform default temporary-file location and removes it in a `finally` block after playback.
+- Normal-path cleanup is present. A process crash, forced termination or power loss can bypass Python cleanup. Piper's temp location is not explicitly routed into VICE's managed data root in the inspected code.
+- No temp-directory ACL setup or startup stale-temp inventory/cleanup was found in the inspected paths.
+
+### 2.6 User-selected exports
+
+- PDF analysis exports are written to a user-selected destination, refuse overwrite, and remove a partially written PDF after a generation failure.
+- Calendar and email draft exports are written to a user-selected destination and refuse overwrite. They do not send data automatically.
+- Memory/reminder JSON export is written to a user-selected destination. It includes memory content and pending reminders. The current implementation uses `Path.write_text()` and does not refuse an existing destination, so it can overwrite an existing file.
+- These exports are intentionally user-directed, but the exported files are plaintext and outside VICE's managed-storage inventory unless they happen to be in a managed directory.
+
+## 3. Findings and risk register
+
+### P0 — Database encryption is opt-in and OFF by default
+
+Evidence:
+- `config.example.json`: `"database_encryption_enabled": false`.
+- `vice/config.py::database_encryption_enabled()`: missing flag defaults to false.
+- `vice/database.py::connect_database()`: standard SQLite is used unless the flag is true.
+
+Impact:
+- Chat, saved memories, action references, notification content, reminders, task/workflow records, audit history and device-related metadata can reside in a plaintext SQLite database on disk.
+- DPAPI key storage and SQLCipher code do not make the current DB encrypted unless the user has explicitly enabled and successfully migrated to it.
+
+Decision:
+- Do not silently flip the flag or migrate the live DB.
+- Design a safe opt-in/first-run encryption path, or an explicitly approved migration for existing users.
+- Before any live migration: verify SQLCipher availability; create and verify an encrypted recovery backup; close all VICE processes; validate WAL/SHM state; migrate a disposable copy; compare table/row counts and integrity; test recovery and key loss; then obtain explicit user approval.
+- A later product decision may make encryption default-on for new installations, but migration and compatibility behavior must be explicitly designed and tested first.
+
+### P0 — Legacy plaintext backup remains available while database encryption is OFF
+
+Evidence:
+- `vice/backup.py::create_backup()` refuses only when DB encryption is enabled.
+- With the default configuration, it creates a plaintext ZIP containing DB snapshot and config.
+- The archive metadata itself warns that it can contain chat, memories, reminders, device history and task history.
+- The backup is stored under `ROOT/backups` by default.
+
+Impact:
+- A plaintext archive can expose extensive private history if the application folder is copied, synced, shared or accessed by another local account.
+- The source code's exclusion of paired-device rows does not make the remaining data non-sensitive.
+
+Decision:
+- Encrypted backup should be the safe/default path.
+- Legacy plaintext export should require a deliberate, clearly warned opt-in or be retired after compatibility analysis.
+- Do not remove legacy restore support until migration/compatibility and recovery tests prove it is safe to do so.
+
+### P1 — Restore staging can leave plaintext database files after a crash
+
+Evidence:
+- `restore_encrypted_backup()` decrypts the archive in memory, then writes a plaintext SQLite staging file named `vice.db.encrypted-restore-stage.tmp`.
+- It validates the stage using standard SQLite and, when DB encryption is enabled, subsequently migrates the stage to SQLCipher.
+- Normal exceptions pass through a `finally` block that removes stage and rollback files.
+- A process crash or power loss can bypass `finally`; the plaintext stage can remain on disk.
+- For plaintext live DB mode, the rollback copy is also plaintext. For encrypted DB mode, the live rollback copy is encrypted, but the pre-migration stage remains plaintext until cleanup.
+
+Impact:
+- A temporary file in the database directory can contain the entire restored user database in plaintext even when the live database is encrypted.
+
+Recommended design:
+- Use a protected temp directory with restrictive Windows ACLs and explicit startup recovery/inventory.
+- Prefer a memory-backed SQLite validation path where practical, or ensure the plaintext stage is encrypted/converted before durable disk staging.
+- If a plaintext staging file is unavoidable, create it only in a dedicated restricted directory, use a crash-recovery marker, and securely handle stale files. Do not claim secure deletion from ordinary unlink.
+- Add crash-injection tests at each restore stage and test recovery after simulated interruption.
+
+### P1 — Chat deletion and privacy inventory omit conversation action state
+
+Evidence:
+- `vice/database.py::_DATA_TABLES["chat"]` currently contains `messages`, `conversation_summaries` and `conversations`, but not `conversation_action_state`.
+- `data_inventory()` also does not include `conversation_action_state` in its table counts.
+- The table stores bounded JSON fields such as `last_app`, `last_file`, `last_search_results`, `last_plan` and `pending_question`.
+- Existing `tests/test_data_privacy.py` verifies deletion of messages, conversations and summaries, but does not create/assert deletion of conversation action state.
+
+Impact:
+- A user can delete chat history while action-reference context remains in the database.
+- This can leave private app/file references or prior task context behind and makes the inventory incomplete.
+
+Recommended design:
+- Include `conversation_action_state` in the chat inventory and deletion category, with a migration-safe implementation for older schemas.
+- Add regression tests that create action state, call chat deletion, and assert both count and row removal.
+- Review whether audit/task history should remain intentionally separate and clearly explain category semantics.
+
+### P1 — Managed storage inventory omits important temporary and export locations
+
+Evidence:
+- `vice/privacy_storage.py::managed_storage_paths()` lists config, database, key, pairing TLS, app watchlist, browser profile/settings, backups and logs.
+- It does not list the ASR temp directory, the platform temp location used by Piper, restore-stage/rollback files, config-write temp files, or user-selected exports.
+- The storage inventory therefore cannot currently show all VICE-created or VICE-related data locations.
+
+Impact:
+- The user may see an incomplete storage report and cannot easily identify stale audio/database staging files or exported copies through the VICE privacy inventory.
+- It can create a misleading impression that the inventory represents all local VICE data.
+
+Recommended design:
+- Define a single documented data-root policy for VICE-managed temporary data.
+- Include known temp/staging paths in inventory without reading file contents; show category, path, count, bytes, sensitivity and retention.
+- For arbitrary user-selected exports, clearly state that exports are outside managed storage and provide an optional export-history registry only if it can be done without silently scanning personal folders.
+- Add stale temp detection and explicit cleanup confirmation. Do not automatically delete unknown files.
+
+### P1 — Runtime logs are local and bounded by size, but ACL/retention/content audit is incomplete
+
+Evidence:
+- `runtime_logging.py` writes to `ROOT/logs` with 1 MB rotation and three backups.
+- No ACL helper, encryption, age-based expiry or explicit log cleanup schedule appears in this module.
+- The privacy storage manager can inventory and delete the VICE runtime logs.
+- The module docstring says chat content/secrets are never logged; all callsites and exception formatting have not yet been reviewed.
+
+Impact:
+- If the application directory has permissive inherited ACLs or resides in a synced/shared location, logs may be exposed to other local users or sync clients.
+- Sensitive data could leak through exception text or callsite formatting despite the intended logging rule.
+
+Recommended design:
+- Audit every log callsite and exception path for message content, prompts, file paths, notification text, tokens, headers and personal data.
+- Apply restrictive ACLs to the logs directory/file on Windows.
+- Define bounded size and age retention, with a user-visible cleanup policy.
+- Keep diagnostic logs useful without including message bodies or secrets.
+
+### P2 — Configuration, backup and log storage live under the application root
+
+Evidence:
+- `ROOT` is the application/repository directory.
+- Config, backups and logs are stored under that root.
+- The exact location of the user's installation is not available in this source audit.
+
+Impact:
+- If the user extracts/runs VICE under a synced directory (for example a cloud-sync folder), application configuration, plaintext backups and logs may be copied by that external sync client. This is a conditional risk, not a confirmed fact about the user's machine.
+
+Recommended design:
+- Prefer a stable per-user data root under `%LOCALAPPDATA%\\ViceAI` for private runtime data.
+- Keep user-selected export destinations explicit.
+- Plan a compatibility-preserving migration that does not strand existing backups/config or break portable installations.
+
+### P2 — User memory/reminder JSON export can overwrite an existing destination
+
+Evidence:
+- `vice/user_data_transfer.py::export_user_data()` writes JSON with `Path.write_text()` without checking whether the destination already exists.
+- PDF, calendar and email draft exporters have explicit no-overwrite checks; this JSON exporter does not.
+
+Impact:
+- An existing file selected by mistake can be overwritten. The exported JSON also contains plaintext personal memory and pending reminders.
+
+Recommended design:
+- Use exclusive creation/no-overwrite semantics consistent with other exporters, or add a clear explicit replace confirmation at the UI/action layer.
+- Add tests for destination collision and partial-write cleanup.
+- Explain that exported JSON is plaintext and should be stored privately.
+
+### P2 — Storage deletion categories are intentionally incomplete and must be explained clearly
+
+Evidence:
+- `privacy_storage.delete_storage_category()` supports backups, logs, browser profile/settings and app watchlist only.
+- Database, master key and pairing/TLS categories are deliberately not deletable through this generic helper.
+- Database content has separate category-scoped deletion via `database.delete_data()`.
+- The generic storage inventory currently reports some non-deletable sensitive paths without an integrated guided recovery/deletion workflow.
+
+Impact:
+- This is safer than casually deleting keys/databases, but the UI must distinguish "not deletable here" from "not removable at all" and explain safe reset/recovery steps.
+
+Recommended design:
+- Keep database/key removal out of a generic one-click delete.
+- Provide a separate guided reset/export/backup/revoke workflow with explicit confirmation and recovery safeguards if the user requests full reset.
+
+## 4. Positive controls confirmed in source
+
+- Config writes are atomic and preserve unknown keys during migration.
+- SQLite transactions use a process-wide reentrant lock and rollback on exceptions.
+- SQLCipher connection helpers fail closed and verify encrypted schema access.
+- Windows DPAPI key storage uses a random 256-bit key, no plaintext fallback and ACL hardening for the key directory/file.
+- SQLCipher migration validates the source, checkpoints WAL, exports to a staged encrypted DB, compares table row counts, validates integrity and atomically replaces the live DB. It requires a recognized encrypted recovery backup and does not create a plaintext rollback copy.
+- Encrypted backups use Scrypt + AES-256-GCM with authenticated decryption and bounded archive sizes.
+- Encrypted backup tests cover round-trip, tamper, wrong passphrase, existing destination and pairing/nonces exclusion.
+- Legacy plaintext backups refuse to run when DB encryption is enabled.
+- Backups omit paired-device rows and replay nonces; restores do not restore pairing credentials/config.
+- Backup restore validates archive entries and staged DB, creates a pre-restore backup and uses rollback.
+- Privacy inventory counts storage without reading file contents.
+- Storage deletion refuses symlinks and restricts deletion to named VICE-owned files/categories.
+- Chat, memory, reminder, task, paired-device, device-history, notification and audit data have category-scoped deletion primitives.
+- ASR and Piper temporary WAV files are removed in normal finally paths.
+- PDF export refuses overwrite and removes partial output after a failed generation.
+- Calendar/email draft exports are local-only and do not send automatically.
+
+These controls are meaningful but do not eliminate the findings above.
+
+## 5. Test coverage inspected (not executed in this audit)
+
+- `tests/test_privacy_storage.py`: inventory counts without reading contents; deletion is category-scoped; backup/log deletion only targets VICE filenames; browser profile/settings/watchlist deletion; database/key/TLS not generic-delete categories; symlink refusal.
+- `tests/test_data_privacy.py`: row-count inventory; category-scoped DB deletion; chat deletion of messages/summaries/conversations; task/reminder cleanup; paired-device deletion includes replay nonces.
+- `tests/test_encrypted_backup.py`: encrypted archive round-trip, pre-restore encrypted backup, wrong passphrase, destination collision, weak passphrase and tamper rejection.
+- `tests/test_encrypted_database_backup.py`: legacy plaintext backup/restore blocked when encryption enabled; SQLCipher in-memory export preserves schema, data and sequence; paired-device/nonces excluded.
+- `tests/test_sqlcipher_backend.py` and `tests/test_sqlcipher_integration.py` exist and should be read during the next migration-focused review.
+
+No tests were executed during this source review. The identified missing action-state deletion assertion is a test gap, not a test failure observed at runtime.
+
+## 6. Prioritized remediation candidates (not implemented)
+
+1. **P0:** Decide and design safe database encryption defaults and existing-user migration. Keep explicit user approval for live data migration.
+2. **P0:** Make encrypted backup the normal safe route; prevent accidental plaintext backup creation and communicate any legacy compatibility.
+3. **P1:** Include conversation action state in chat inventory/deletion; add tests.
+4. **P1:** Harden encrypted restore staging against crash-left plaintext files.
+5. **P1:** Centralize VICE temp files and include them in storage inventory/retention.
+6. **P1:** Audit log callsites and apply ACL/retention controls.
+7. **P2:** Move private runtime data under a stable per-user data root with migration compatibility.
+8. **P2:** Make user-data JSON export no-overwrite by default.
+9. **P2:** Improve privacy UI explanations for managed, exported, temporary, non-deletable and externally synced data.
+
+No remediation was performed in this audit.
+
+## 7. Next audit steps
+
+Continue the broader audit before implementation:
+1. Read SQLCipher migration, key rotation and key recovery tests/source end-to-end.
+2. Trace every logger callsite and exception path for accidental personal-data disclosure.
+3. Audit all temp-file producers and cleanup paths, including browser/document workers, file transfers, installers and failed/cancelled jobs.
+4. Trace data export/import entry points and UI approvals; inspect file overwrite and path-boundary protections.
+5. Review data-deletion callers/UI semantics and all DB tables, including action state, task steps, audit history, notification history and paired-device state.
+6. Review Windows ACL application and test evidence for config, DB, backups, logs, temp and exports; distinguish source mocks from actual target-PC ACL acceptance.
+7. Update the master risk register and implementation roadmap only after the full data lifecycle is mapped.
+
+**Exit condition:** A complete data-flow and retention map, tested deletion semantics, crash-safe encrypted backup/restore design, log/temp handling review, and target-PC ACL acceptance plan. Do not migrate live user data or change defaults before explicit approval.
