@@ -63,6 +63,38 @@ class EncryptedBackupTests(unittest.TestCase):
             [item["id"] for item in database.list_notifications()],
             ["encrypted-notification-1"],
         )
+        self.assertFalse(self.db.with_name(self.db.name + ".encrypted-restore-stage.tmp").exists())
+        self.assertFalse(self.db.with_name(self.db.name + ".encrypted-restore-rollback.tmp").exists())
+
+    def test_restore_rolls_back_from_encrypted_archive_without_plaintext_rollback_file(self):
+        target = create_encrypted_backup(self.base / "rollback.vicebackup", self.passphrase)
+        original_initialize = database.initialize
+        initialize_calls = 0
+        captured = {}
+        original_create = create_encrypted_backup
+
+        def fail_once_then_initialize():
+            nonlocal initialize_calls
+            initialize_calls += 1
+            if initialize_calls == 1:
+                raise RuntimeError("simulated reinitialize failure")
+            return original_initialize()
+
+        def capture_pre_restore(*args, **kwargs):
+            result = original_create(*args, **kwargs)
+            captured["path"] = result
+            return result
+
+        with patch("vice.encrypted_backup.create_encrypted_backup", side_effect=capture_pre_restore), \\
+             patch("vice.encrypted_backup.database.initialize", side_effect=fail_once_then_initialize):
+            with self.assertRaisesRegex(RuntimeError, "simulated reinitialize failure"):
+                restore_encrypted_backup(target, self.passphrase)
+
+        self.assertEqual(database.recent_messages(10)[-1]["content"], "current secret")
+        self.assertTrue(captured["path"].is_file())
+        self.assertTrue(inspect_encrypted_backup(captured["path"])["encrypted"])
+        self.assertFalse(self.db.with_name(self.db.name + ".encrypted-restore-stage.tmp").exists())
+        self.assertFalse(self.db.with_name(self.db.name + ".encrypted-restore-rollback.tmp").exists())
 
     def test_wrong_passphrase_does_not_change_live_database(self):
         target = create_encrypted_backup(self.base / "wrong.vicebackup", self.passphrase)
