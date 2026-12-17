@@ -64,10 +64,12 @@ from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice import database
 from vice.notifications import notify
+from vice.backup import create_backup, list_backups, restore_backup
+from vice.encrypted_backup import create_encrypted_backup, list_encrypted_backups, restore_encrypted_backup
 from vice.cancellation import EmergencyStopCoordinator
 from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
-from vice.config import load_config, save_config_updates
+from vice.config import database_encryption_enabled, load_config, save_config_updates
 from vice.automation import due_reminders, due_recurring_reminders
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
@@ -3014,6 +3016,45 @@ class ViceMainWindow(QMainWindow):
         al.addWidget(self.activity_list, 1)
         al.addWidget(self.activity_refresh_btn)
         tabs.addTab(activity_page, "Activity History")
+
+        backup_page = QWidget()
+        bl = QVBoxLayout(backup_page)
+        bl.addWidget(QLabel(
+            "Encrypted .vicebackup files are the recommended default. They protect chat, memory, "
+            "reminder and task history with a passphrase. Legacy ZIP exports are plaintext and "
+            "require a separate opt-in."
+        ))
+        self.backup_list = QListWidget()
+        self.backup_list.currentItemChanged.connect(lambda *_: self._update_backup_controls())
+        bl.addWidget(self.backup_list, 1)
+        backup_actions = QHBoxLayout()
+        self.backup_create_encrypted_btn = QPushButton("Create encrypted backup")
+        self.backup_restore_btn = QPushButton("Restore selected backup")
+        self.backup_refresh_btn = QPushButton("Refresh backups")
+        backup_actions.addWidget(self.backup_create_encrypted_btn)
+        backup_actions.addWidget(self.backup_restore_btn)
+        backup_actions.addWidget(self.backup_refresh_btn)
+        bl.addLayout(backup_actions)
+        self.backup_legacy_opt_in = QCheckBox(
+            "I understand legacy ZIP backups are unencrypted and may expose personal data."
+        )
+        self.backup_create_legacy_btn = QPushButton("Create plaintext legacy ZIP")
+        self.backup_create_legacy_btn.setEnabled(False)
+        bl.addWidget(self.backup_legacy_opt_in)
+        bl.addWidget(self.backup_create_legacy_btn)
+        self.backup_status_lbl = QLabel(
+            "No backup operation has been started. Restores replace local VICE database history."
+        )
+        self.backup_status_lbl.setWordWrap(True)
+        bl.addWidget(self.backup_status_lbl)
+        self.backup_create_encrypted_btn.clicked.connect(self._create_encrypted_backup_from_ui)
+        self.backup_restore_btn.clicked.connect(self._restore_selected_backup_from_ui)
+        self.backup_refresh_btn.clicked.connect(self._refresh_backup_data)
+        self.backup_create_legacy_btn.clicked.connect(self._create_legacy_backup_from_ui)
+        self.backup_legacy_opt_in.toggled.connect(self._update_backup_controls)
+        self._backup_busy = False
+        tabs.addTab(backup_page, "Data Protection")
+
         lay.addWidget(tabs, 1)
         self._register_page("tools", page)
 
@@ -3036,6 +3077,155 @@ class ViceMainWindow(QMainWindow):
                 self.activity_list.addItem(f"AUDIT · {event.get('event')} · {event.get('details')}")
         except Exception as exc:
             self.activity_list.addItem(f"Could not load activity history: {safe_user_error(exc)}")
+        self._refresh_backup_data()
+
+    def _refresh_backup_data(self):
+        if not hasattr(self, "backup_list"):
+            return
+        self.backup_list.clear()
+        try:
+            for path in list_encrypted_backups():
+                item = QListWidgetItem(f"ENCRYPTED · {path.name}")
+                item.setData(Qt.ItemDataRole.UserRole, {"path": str(path), "encrypted": True})
+                self.backup_list.addItem(item)
+            for path in list_backups():
+                item = QListWidgetItem(f"PLAINTEXT LEGACY · {path.name}")
+                item.setData(Qt.ItemDataRole.UserRole, {"path": str(path), "encrypted": False})
+                self.backup_list.addItem(item)
+            if self.backup_list.count() == 0:
+                self.backup_list.addItem("No local backups found.")
+            self.backup_status_lbl.setText(
+                f"{len(list_encrypted_backups())} encrypted backup(s), "
+                f"{len(list_backups())} legacy plaintext backup(s)."
+            )
+        except Exception as exc:
+            self.backup_status_lbl.setText(f"Backup inventory could not be loaded: {safe_user_error(exc)}")
+        self._update_backup_controls()
+
+    def _update_backup_controls(self, *_args):
+        if not hasattr(self, "backup_create_encrypted_btn"):
+            return
+        try:
+            legacy_allowed = not database_encryption_enabled()
+        except Exception:
+            legacy_allowed = False
+        self.backup_legacy_opt_in.setEnabled(legacy_allowed and not self._backup_busy)
+        self.backup_create_encrypted_btn.setEnabled(not self._backup_busy)
+        self.backup_create_legacy_btn.setEnabled(
+            not self._backup_busy and legacy_allowed and self.backup_legacy_opt_in.isChecked()
+        )
+        selected = self.backup_list.currentItem()
+        selected_data = selected.data(Qt.ItemDataRole.UserRole) if selected else None
+        self.backup_restore_btn.setEnabled(
+            not self._backup_busy and isinstance(selected_data, dict) and bool(selected_data.get("path"))
+        )
+
+    def _prompt_backup_passphrase(self, title: str, *, confirm: bool = False):
+        passphrase, accepted = QInputDialog.getText(
+            self, title, "Backup passphrase (minimum 12 characters):",
+            QLineEdit.EchoMode.Password,
+        )
+        if not accepted:
+            return None
+        if len(passphrase) < 12:
+            QMessageBox.warning(self, title, "Use a passphrase with at least 12 characters.")
+            return None
+        if confirm:
+            repeated, repeated_ok = QInputDialog.getText(
+                self, title, "Confirm backup passphrase:",
+                QLineEdit.EchoMode.Password,
+            )
+            if not repeated_ok:
+                return None
+            if repeated != passphrase:
+                QMessageBox.warning(self, title, "The passphrases did not match. No backup operation was started.")
+                return None
+        return passphrase
+
+    def _start_backup_job(self, job_id: str, callback) -> bool:
+        if self._backup_busy:
+            return False
+        self._backup_busy = True
+        self._update_backup_controls()
+        if not self._start_background_job(job_id, callback):
+            self._backup_busy = False
+            self._update_backup_controls()
+            return False
+        return True
+
+    def _create_encrypted_backup_from_ui(self):
+        passphrase = self._prompt_backup_passphrase("Create encrypted backup", confirm=True)
+        if passphrase is None:
+            return
+        self.backup_status_lbl.setText("Creating encrypted backup…")
+        if not self._start_backup_job(
+            "backup_create_encrypted",
+            lambda: create_encrypted_backup(None, passphrase),
+        ):
+            self.backup_status_lbl.setText("Another backup operation is already running.")
+
+    def _create_legacy_backup_from_ui(self):
+        if not self.backup_legacy_opt_in.isChecked():
+            QMessageBox.warning(
+                self, "Plaintext backup disabled",
+                "Check the explicit legacy plaintext opt-in before creating an unencrypted ZIP backup.",
+            )
+            return
+        if database_encryption_enabled():
+            QMessageBox.warning(
+                self, "Plaintext backup unavailable",
+                "Plaintext ZIP backups are not permitted while database encryption is enabled.",
+            )
+            self._update_backup_controls()
+            return
+        answer = QMessageBox.question(
+            self, "Confirm plaintext legacy export",
+            "This ZIP backup is NOT encrypted and may expose chats, memories, reminders, "
+            "device history and task history. Continue only if you have a protected destination.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.backup_status_lbl.setText("Creating explicitly requested plaintext legacy backup…")
+        if not self._start_backup_job(
+            "backup_create_legacy",
+            lambda: create_backup(None, allow_plaintext=True),
+        ):
+            self.backup_status_lbl.setText("Another backup operation is already running.")
+
+    def _restore_selected_backup_from_ui(self):
+        selected = self.backup_list.currentItem()
+        details = selected.data(Qt.ItemDataRole.UserRole) if selected else None
+        if not isinstance(details, dict) or not details.get("path"):
+            QMessageBox.information(self, "Restore backup", "Select a backup from the list first.")
+            return
+        encrypted = bool(details.get("encrypted"))
+        title = "Restore encrypted backup" if encrypted else "Restore legacy plaintext backup"
+        passphrase = self._prompt_backup_passphrase(
+            title, confirm=not encrypted
+        )
+        if passphrase is None:
+            return
+        if encrypted:
+            callback = lambda: restore_encrypted_backup(details["path"], passphrase)
+        else:
+            callback = lambda: restore_backup(
+                details["path"], pre_restore_passphrase=passphrase
+            )
+        answer = QMessageBox.question(
+            self, "Confirm VICE restore",
+            "This replaces local VICE database history. A current encrypted pre-restore backup "
+            "will be created with the passphrase you entered. Configuration and paired-device "
+            "credentials are not restored. Restart VICE after a successful restore. Continue?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        self.backup_status_lbl.setText("Validating backup and preparing encrypted pre-restore protection…")
+        if not self._start_backup_job("backup_restore", callback):
+            self.backup_status_lbl.setText("Another backup operation is already running.")
 
     def _select_tool_workflow(self, current, _previous=None):
         if current is None:
@@ -3355,6 +3545,9 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
         elif job_id == "diagnostics":
             self.diagnostics_run_btn.setEnabled(True)
+        elif job_id in {"backup_create_encrypted", "backup_create_legacy", "backup_restore"}:
+            self._backup_busy = False
+            self._update_backup_controls()
         worker.deleteLater()
 
     def _on_background_completed(self, job_id: str, result):
@@ -3418,6 +3611,35 @@ class ViceMainWindow(QMainWindow):
                 "No report was uploaded."
             )
             self.diagnostics_copy_btn.setEnabled(bool(report))
+        elif job_id == "backup_create_encrypted":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(f"Encrypted backup created: {Path(result).name}")
+            self._notify_event("Encrypted backup created", f"Saved {Path(result).name}.", "success", "system")
+        elif job_id == "backup_create_legacy":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(f"Legacy plaintext backup created: {Path(result).name}")
+            self._notify_event(
+                "Legacy plaintext backup created",
+                "This archive is unencrypted. Store it only in a protected location.",
+                "warning",
+                "system",
+            )
+        elif job_id == "backup_restore":
+            self._refresh_backup_data()
+            self.backup_status_lbl.setText(
+                "Restore completed. Restart VICE before continuing so visible history is reloaded."
+            )
+            self._notify_event(
+                "VICE restore completed",
+                "Restart VICE before continuing to reload restored history.",
+                "success",
+                "system",
+            )
+            QMessageBox.information(
+                self, "Restore completed",
+                "The backup was restored and the current database was preserved in an encrypted "
+                "pre-restore backup. Restart VICE before continuing.",
+            )
 
 
     def _on_background_failed(self, job_id: str, error: str):
@@ -3444,6 +3666,8 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "diagnostics":
             self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
             self.diagnostics_copy_btn.setEnabled(False)
+        elif job_id in {"backup_create_encrypted", "backup_create_legacy", "backup_restore"}:
+            self.backup_status_lbl.setText(f"Backup operation failed safely: {safe_user_error(error)}")
 
 
     def _run_local_diagnostics(self):
