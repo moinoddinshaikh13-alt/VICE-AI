@@ -175,11 +175,8 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
 
     max_database_bytes = 256 * 1024 * 1024
     stage = live_db.with_name(live_db.name + ".restore-stage.tmp")
-    rollback = live_db.with_name(live_db.name + ".restore-rollback.tmp")
-    if stage.exists() or rollback.exists():
+    if stage.exists():
         raise FileExistsError("A previous restore staging file exists. Resolve it before retrying.")
-
-    replacement_done = False
     try:
         # Validate archive contents and configuration before touching the live DB.
         with zipfile.ZipFile(archive_path, "r") as archive:
@@ -221,30 +218,26 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
 
         # Keep a restorable encrypted current-state archive before replacing live data.
         # The re-entrant database lock prevents VICE writes racing the snapshot/swap.
-        from .encrypted_backup import create_encrypted_backup
+        from .encrypted_backup import (
+            create_encrypted_backup,
+            _restore_database_from_encrypted_pre_restore,
+        )
         with database.database_exclusive():
             pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
-            shutil.copy2(live_db, rollback)
             os.replace(stage, live_db)
-            replacement_done = True
             try:
                 # Adds newer additive tables where possible; it does not overwrite records.
                 database.initialize()
-            except Exception:
+            except Exception as restore_error:
                 try:
-                    os.replace(rollback, live_db)
+                    _restore_database_from_encrypted_pre_restore(
+                        pre_restore_backup, pre_restore_passphrase, live_db, False
+                    )
                 except Exception as rollback_error:
                     raise RuntimeError(
-                        f"Restore failed; encrypted rollback file was preserved at {rollback}."
+                        f"Restore failed; the encrypted pre-restore backup remains at {pre_restore_backup}."
                     ) from rollback_error
-                try:
-                    database.initialize()
-                except Exception as rollback_init_error:
-                    raise RuntimeError(
-                        "Restore failed; the original database file was restored, but VICE could not reinitialize it."
-                    ) from rollback_init_error
-                raise
-            rollback.unlink(missing_ok=True)
+                raise restore_error
         return {
             "restored_from": str(archive_path),
             "pre_restore_backup": str(pre_restore_backup),
@@ -254,7 +247,3 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
         }
     finally:
         stage.unlink(missing_ok=True)
-        # If replacement never happened, live data is untouched and the copy is disposable.
-        # If replacement happened and rollback itself failed, preserve the recovery file.
-        if rollback.exists() and not replacement_done:
-            rollback.unlink(missing_ok=True)
