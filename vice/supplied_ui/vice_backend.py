@@ -723,7 +723,7 @@ class WindowsActionBroker:
         self._persist_verified_action_result(conversation_id, operation, proposal, result)
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
-    def execute_task_plan(self, action_ids, ollama=None, cancel_event=None, conversation_id=None):
+    def execute_task_plan(self, action_ids, ollama=None, cancel_event=None, conversation_id=None, user_request=""):
         """Execute approved proposals in order; stop and reject remaining steps on failure."""
         ids = [str(item) for item in (action_ids or [])]
         results = []
