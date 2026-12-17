@@ -509,3 +509,22 @@ The exact CI/source SHA evidence, Android official platform references and full 
 ### Next gate
 
 Run the focused privacy test and the applicable Windows/Linux regression suite on this exact commit. Review failures before starting another implementation item. The next privacy remediation must separately address encrypted restore staging and safe backup/database encryption; do not silently migrate live user data or change runtime encryption defaults.
+
+
+---
+
+## 21. Automatic CI on the refinement branch (2026-12-18)
+
+The user approved making routine validation automatic so they do not need to manually start GitHub Actions after each implementation commit.
+
+- Updated `.github/workflows/validation.yml` with a `push` trigger limited to `feature/vice-complete-refinement`.
+- Existing pull-request validation and manual `workflow_dispatch` remain available.
+- The existing validation jobs are reused: Linux Python 3.11–3.14 tests, Windows SQLCipher/DPAPI/ACL tests, Windows Python 3.14 compatibility, dependency audit and SBOM, Windows dependency audit and package/installer smoke tests.
+- Workflow change commit: `0e181de4f73d4e0afbab8cdd6b429f793a70ff3a`.
+- Tracker update commit: `d9452596c3fa0f389704660cfff07fd49959fd91`.
+- Routine pushes to this refinement branch are now authorized to trigger CI automatically; do not ask the user to manually dispatch routine validation again.
+- The workflow retains read-only repository contents permissions and the existing concurrency policy. If an open PR also targets one of the configured PR base branches, a push can produce both push and pull-request events; concurrency serializes but does not guarantee deduplication.
+- This automation does not grant approval for live database/key migration, runtime encryption-default changes, broad permissions or network exposure, paid/hosted services, branch merges, releases or deployment.
+- CI results must be checked against the exact commit SHA. A commit is not considered validated until the relevant jobs pass; failed jobs must be investigated and corrected before dependent work proceeds.
+
+**Current acceptance gate:** inspect the automatic workflow run for the current branch head and validate DATA-DELETE-01. The earlier note that CI required separate approval is superseded for routine pushes to this branch only.
