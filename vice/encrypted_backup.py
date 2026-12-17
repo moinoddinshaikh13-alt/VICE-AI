@@ -14,6 +14,7 @@ import shutil
 import sqlite3
 import struct
 import tempfile
+import uuid
 from contextlib import closing
 import zipfile
 from datetime import datetime, timezone
@@ -273,6 +274,53 @@ def _write_encrypted_restore_stage(db_bytes: bytes, stage: Path, key: bytes) -> 
         Path(str(stage) + "-shm").unlink(missing_ok=True)
 
 
+def _restore_database_from_encrypted_pre_restore(
+    backup_path: Path,
+    passphrase: str,
+    live_db: Path,
+    encrypted_live_database: bool,
+) -> None:
+    """Restore the live DB from its encrypted pre-restore archive without a plaintext rollback file.
+
+    The caller must hold database.database_exclusive(). For a plaintext live DB,
+    SQLite's online backup API writes from an in-memory image directly to the live
+    file. For an encrypted live DB, a SQLCipher-encrypted stage is atomically
+    published. The encrypted archive remains available if recovery itself fails.
+    """
+    payload = _unpack(Path(backup_path), passphrase)
+    with zipfile.ZipFile(io.BytesIO(payload), "r") as archive:
+        names = set(archive.namelist())
+        if names != {"backup.json", "vice.db", "config.json"}:
+            raise ValueError("Encrypted pre-restore archive has unexpected or missing entries.")
+        db_bytes = archive.read("vice.db")
+    if not db_bytes or len(db_bytes) > _MAX_DB:
+        raise ValueError("Encrypted pre-restore database image is outside the supported size limit.")
+    _validate_backup_database_bytes(db_bytes)
+
+    if encrypted_live_database:
+        from .key_store import load_existing_master_key
+        rollback_stage = live_db.with_name(
+            live_db.name + f".encrypted-rollback-{uuid.uuid4().hex}.tmp"
+        )
+        try:
+            _write_encrypted_restore_stage(
+                db_bytes, rollback_stage, load_existing_master_key()
+            )
+            os.replace(rollback_stage, live_db)
+        finally:
+            rollback_stage.unlink(missing_ok=True)
+    else:
+        with closing(sqlite3.connect(":memory:")) as source:
+            if not hasattr(source, "deserialize"):
+                raise RuntimeError("This Python SQLite build cannot restore an in-memory database image.")
+            source.deserialize(db_bytes)
+            with closing(sqlite3.connect(live_db)) as target:
+                source.backup(target)
+                target.commit()
+
+    database.initialize()
+
+
 def _serialize_attached_sqlcipher_database(source, schema: str = "plaintext") -> bytes:
     """Copy an attached SQLCipher export into a standard SQLite memory DB.
 
@@ -517,10 +565,8 @@ def restore_encrypted_backup(path_text, passphrase: str):
         raise FileNotFoundError("Current VICE database is missing; start VICE before restoring.")
     live_db.parent.mkdir(parents=True, exist_ok=True)
     stage = live_db.with_name(live_db.name + ".encrypted-restore-stage.tmp")
-    rollback = live_db.with_name(live_db.name + ".encrypted-restore-rollback.tmp")
-    if stage.exists() or rollback.exists():
-        raise FileExistsError("Previous encrypted restore staging files exist. Resolve them before retrying.")
-    replacement_done = False
+    if stage.exists():
+        raise FileExistsError("Previous encrypted restore staging file exists. Resolve it before retrying.")
     try:
         with zipfile.ZipFile(io.BytesIO(plaintext), "r") as archive:
             infos = archive.infolist()
@@ -571,27 +617,19 @@ def restore_encrypted_backup(path_text, passphrase: str):
                 ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
                 passphrase
             )
-            shutil.copy2(live_db, rollback)
             os.replace(stage, live_db)
-            replacement_done = True
             try:
                 database.initialize()
-            except Exception:
+            except Exception as restore_error:
                 try:
-                    os.replace(rollback, live_db)
+                    _restore_database_from_encrypted_pre_restore(
+                        pre_restore, passphrase, live_db, encrypted_live_database
+                    )
                 except Exception as rollback_error:
                     raise RuntimeError(
-                        f"Encrypted restore failed; rollback database was preserved at {rollback}."
+                        f"Encrypted restore failed; the encrypted pre-restore backup remains at {pre_restore}."
                     ) from rollback_error
-                try:
-                    database.initialize()
-                except Exception as rollback_init_error:
-                    raise RuntimeError(
-                        "Encrypted restore failed; the original database file was restored, "
-                        "but VICE could not reinitialize it."
-                    ) from rollback_init_error
-                raise
-            rollback.unlink(missing_ok=True)
+                raise restore_error
         return {
             "restored_from": str(path),
             "pre_restore_backup": str(pre_restore),
@@ -601,7 +639,3 @@ def restore_encrypted_backup(path_text, passphrase: str):
         }
     finally:
         stage.unlink(missing_ok=True)
-        # If replacement never happened, the live DB is unchanged and the copy is disposable.
-        # If rollback recovery failed after replacement, preserve the encrypted recovery file.
-        if rollback.exists() and not replacement_done:
-            rollback.unlink(missing_ok=True)
