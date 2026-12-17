@@ -47,6 +47,19 @@ class NotificationStoreTests(unittest.TestCase):
         self.assertEqual(database.clear_notifications(), 2)
         self.assertEqual(database.list_notifications(), [])
 
+    def test_mark_all_read_updates_unread_count(self):
+        notify("One", "First.", windows_toast=False)
+        notify("Two", "Second.", windows_toast=False)
+        self.assertEqual(database.mark_all_notifications_read(), 2)
+        self.assertEqual(database.unread_notification_count(), 0)
+
+    def test_privacy_delete_category_clears_notification_records(self):
+        notify("Private", "History entry.", windows_toast=False)
+        self.assertEqual(database.data_inventory()["tables"]["notifications"], 1)
+        deleted = database.delete_data("notifications")
+        self.assertEqual(deleted["notifications"], 1)
+        self.assertEqual(database.list_notifications(), [])
+
     def test_invalid_severity_is_rejected(self):
         with self.assertRaises(ValueError):
             notify("Bad", "Invalid severity.", severity="critical", windows_toast=False)
