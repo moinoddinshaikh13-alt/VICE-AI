@@ -23,6 +23,25 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         self.assertIn("release_microphone_capture", voice)
         self.assertIn("release_microphone_capture", wake)
 
+    def test_wake_worker_finished_always_reenables_toggle_after_manual_stop(self):
+        window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        handler = window.split("    def _on_wakeword_worker_finished(", 1)[1].split(
+            "    def _request_wake_word_stop(", 1
+        )[0]
+        self.assertIn("if self.wake_worker is worker:", handler)
+        self.assertIn("self.wake_worker = None", handler)
+        self.assertIn("self.wake_btn.setEnabled(True)", handler)
+
+    def test_reconnecting_wake_status_is_not_misreported_as_a_failure(self):
+        engine = (ROOT / "vice/supplied_ui/voice_engine.py").read_text(encoding="utf-8")
+        window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("Wake-word listener reconnecting:", engine)
+        status_handler = window.split("    def _on_wakeword_status(", 1)[1].split(
+            "    @Slot()", 1
+        )[0]
+        self.assertIn('elif "reconnect" in normalized:', status_handler)
+        self.assertIn('self._notify_event("Wake-word listener reconnecting"', status_handler)
+
 
 if __name__ == "__main__":
     unittest.main()
