@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from .config import CONFIG_PATH, ROOT, database_path, database_encryption_enabled
 from . import database
-from .backup import _validate_backup_database
+from .backup import _validate_backup_database, _validate_backup_database_bytes
 
 _MAGIC = b"VICEENC1"
 _AAD = b"VICE-AI encrypted backup v1"
@@ -109,6 +109,170 @@ def _unpack(path: Path, passphrase: str) -> bytes:
 
 def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
+
+
+def _write_encrypted_restore_stage(db_bytes: bytes, stage: Path, key: bytes) -> None:
+    """Build a SQLCipher restore stage from an in-memory SQLite image.
+
+    Decrypted backup database bytes are never written to a plaintext staging
+    file when the current VICE database is encrypted.
+    """
+    from .sqlcipher_backend import connect_encrypted
+
+    _validate_backup_database_bytes(db_bytes)
+    if stage.exists() or stage.is_symlink():
+        raise FileExistsError("Encrypted restore staging destination already exists.")
+    stage.parent.mkdir(parents=True, exist_ok=True)
+
+    source = sqlite3.connect(":memory:")
+    encrypted_memory = None
+    try:
+        if not hasattr(source, "deserialize"):
+            raise RuntimeError("This Python SQLite build cannot restore in-memory database images.")
+        source.deserialize(db_bytes)
+        source.execute("PRAGMA foreign_keys=OFF")
+        for table in ("paired_devices", "request_nonces"):
+            exists = source.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                (table,),
+            ).fetchone()
+            if exists:
+                source.execute(f"DELETE FROM {_quote_identifier(table)}")
+        source.commit()
+
+        objects = source.execute(
+            "SELECT type, name, sql FROM sqlite_master "
+            "WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' "
+            "ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END, name"
+        ).fetchall()
+        tables = [(name, sql) for kind, name, sql in objects if kind == "table"]
+        if not tables:
+            raise ValueError("Encrypted restore snapshot contains no application tables.")
+
+        encrypted_memory = connect_encrypted(":memory:", key)
+        encrypted_memory.execute("PRAGMA foreign_keys=OFF")
+        for _name, sql in tables:
+            encrypted_memory.execute(sql)
+
+        for name, sql in tables:
+            table_id = _quote_identifier(name)
+            info = source.execute(f"PRAGMA table_info({table_id})").fetchall()
+            columns = [row[1] for row in info]
+            if not columns:
+                raise ValueError(f"Restore table {name!r} has no readable columns.")
+            primary_keys = [row for row in info if int(row[5]) > 0]
+            without_rowid = "WITHOUT ROWID" in sql.upper()
+            integer_primary_key = (
+                not without_rowid
+                and len(primary_keys) == 1
+                and str(primary_keys[0][2]).strip().upper() == "INTEGER"
+            )
+            hidden_rowid = None
+            if not without_rowid and not integer_primary_key:
+                column_names = {column.casefold() for column in columns}
+                hidden_rowid = next(
+                    (candidate for candidate in ("rowid", "_rowid_", "oid")
+                     if candidate not in column_names),
+                    None,
+                )
+                if hidden_rowid is None:
+                    raise ValueError(
+                        f"Encrypted restore cannot preserve row identifiers for table {name!r}."
+                    )
+            selected_columns = ([hidden_rowid] if hidden_rowid else []) + columns
+            quoted_columns = ", ".join(_quote_identifier(column) for column in selected_columns)
+            placeholders = ", ".join("?" for _ in selected_columns)
+            cursor = source.execute(
+                f"SELECT {quoted_columns} FROM {table_id}"
+            )
+            try:
+                insert_sql = (
+                    f"INSERT INTO {table_id} ({quoted_columns}) VALUES ({placeholders})"
+                )
+                while True:
+                    rows = cursor.fetchmany(500)
+                    if not rows:
+                        break
+                    encrypted_memory.executemany(insert_sql, rows)
+            finally:
+                cursor.close()
+
+        sequence_exists = source.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='sqlite_sequence'"
+        ).fetchone()
+        if sequence_exists:
+            for table_name, sequence in source.execute(
+                "SELECT name, seq FROM sqlite_sequence"
+            ).fetchall():
+                updated = encrypted_memory.execute(
+                    "UPDATE sqlite_sequence SET seq=? WHERE name=?",
+                    (sequence, table_name),
+                )
+                if updated.rowcount == 0:
+                    encrypted_memory.execute(
+                        "INSERT INTO sqlite_sequence(name, seq) VALUES(?, ?)",
+                        (table_name, sequence),
+                    )
+
+        for kind, name, sql in objects:
+            if kind == "index":
+                encrypted_memory.execute(sql)
+
+        encrypted_memory.execute(
+            f"PRAGMA user_version={int(source.execute('PRAGMA user_version').fetchone()[0])}"
+        )
+        encrypted_memory.execute(
+            f"PRAGMA application_id={int(source.execute('PRAGMA application_id').fetchone()[0])}"
+        )
+        encrypted_memory.commit()
+        encrypted_memory.execute("PRAGMA foreign_keys=ON")
+        if encrypted_memory.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+            raise ValueError("Encrypted in-memory restore snapshot failed integrity validation.")
+        if encrypted_memory.execute("PRAGMA foreign_key_check").fetchall():
+            raise ValueError("Encrypted in-memory restore snapshot has foreign-key violations.")
+
+        source_counts = {}
+        for name, _sql in tables:
+            table_id = _quote_identifier(name)
+            source_counts[name] = int(
+                source.execute(f"SELECT COUNT(*) FROM {table_id}").fetchone()[0]
+            )
+            restored_count = int(
+                encrypted_memory.execute(f"SELECT COUNT(*) FROM {table_id}").fetchone()[0]
+            )
+            if restored_count != source_counts[name]:
+                raise ValueError(f"Encrypted restore row count mismatch for table {name!r}.")
+
+        stage_text = str(stage.resolve()).replace("'", "''")
+        encrypted_memory.execute(
+            f'''ATTACH DATABASE '{stage_text}' AS encrypted KEY "x'{key.hex()}'"'''
+        )
+        encrypted_memory.execute("PRAGMA encrypted.cipher_compatibility = 4")
+        encrypted_memory.execute("SELECT sqlcipher_export('encrypted')").fetchone()
+        encrypted_memory.execute("DETACH DATABASE encrypted")
+
+        verify = connect_encrypted(stage, key)
+        try:
+            integrity = verify.execute("PRAGMA quick_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise ValueError("Encrypted restore stage failed SQLCipher integrity validation.")
+            for name, expected in source_counts.items():
+                actual = int(
+                    verify.execute(f"SELECT COUNT(*) FROM {_quote_identifier(name)}").fetchone()[0]
+                )
+                if actual != expected:
+                    raise ValueError(f"Encrypted restore stage row count mismatch for table {name!r}.")
+        finally:
+            verify.close()
+    except Exception:
+        stage.unlink(missing_ok=True)
+        raise
+    finally:
+        if encrypted_memory is not None:
+            encrypted_memory.close()
+        source.close()
+        Path(str(stage) + "-wal").unlink(missing_ok=True)
+        Path(str(stage) + "-shm").unlink(missing_ok=True)
 
 
 def _serialize_attached_sqlcipher_database(source, schema: str = "plaintext") -> bytes:
@@ -377,27 +541,32 @@ def restore_encrypted_backup(path_text, passphrase: str):
             db_bytes = archive.read("vice.db")
         if len(db_bytes) > _MAX_DB:
             raise ValueError("Backup database exceeds the supported limit.")
-        with stage.open("xb") as stream:
-            stream.write(db_bytes)
-            stream.flush()
-            os.fsync(stream.fileno())
-        _validate_backup_database(stage)
-        with closing(sqlite3.connect(stage)) as staged_db:
-            tables = {row[0] for row in staged_db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            for table in ("paired_devices", "request_nonces"):
-                if table in tables:
-                    staged_db.execute(f"DELETE FROM {table}")
-            staged_db.commit()
-        _validate_backup_database(stage)
+        encrypted_live_database = database_encryption_enabled()
+        if encrypted_live_database:
+            from .key_store import load_existing_master_key
+            _write_encrypted_restore_stage(
+                db_bytes, stage, load_existing_master_key()
+            )
+        else:
+            _validate_backup_database_bytes(db_bytes)
+            with stage.open("xb") as stream:
+                stream.write(db_bytes)
+                stream.flush()
+                os.fsync(stream.fileno())
+            with closing(sqlite3.connect(stage)) as staged_db:
+                tables = {row[0] for row in staged_db.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )}
+                for table in ("paired_devices", "request_nonces"):
+                    if table in tables:
+                        staged_db.execute(f"DELETE FROM {table}")
+                staged_db.commit()
+            _validate_backup_database(stage)
 
         pre_restore = create_encrypted_backup(
             ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
             passphrase
         )
-        if database_encryption_enabled():
-            from .key_store import load_existing_master_key
-            from .sqlcipher_backend import migrate_plaintext_database
-            migrate_plaintext_database(stage, load_existing_master_key(), pre_restore)
         shutil.copy2(live_db, rollback)
         os.replace(stage, live_db)
         try:
