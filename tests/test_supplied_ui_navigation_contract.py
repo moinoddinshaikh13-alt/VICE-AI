@@ -26,6 +26,16 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn('tabs.addTab(self._build_document_workspace(), "Document Generator")', self.source)
 
 
+    def test_tools_workspace_exposes_encrypted_first_data_protection(self):
+        self.assertIn('tabs.addTab(backup_page, "Data Protection")', MAIN_WINDOW)
+        self.assertIn('QPushButton("Create encrypted backup")', MAIN_WINDOW)
+        self.assertIn('self.backup_create_legacy_btn.setEnabled(False)', MAIN_WINDOW)
+        self.assertIn('lambda: create_encrypted_backup(None, passphrase)', MAIN_WINDOW)
+        self.assertIn('lambda: create_backup(None, allow_plaintext=True)', MAIN_WINDOW)
+        self.assertIn('pre_restore_passphrase=passphrase', MAIN_WINDOW)
+        self.assertIn('self._start_background_job(job_id, callback)', MAIN_WINDOW)
+        self.assertIn('active_inference or active_background or active_browser or active_document', MAIN_WINDOW)
+
     def test_applications_page_declares_its_widget_before_building_layout(self):
         applications = self.source.split(
             "    def _build_applications_page(self):", 1
