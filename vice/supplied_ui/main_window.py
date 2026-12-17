@@ -3041,6 +3041,7 @@ class ViceMainWindow(QMainWindow):
         )
         self.backup_create_legacy_btn = QPushButton("Create plaintext legacy ZIP")
         self.backup_create_legacy_btn.setEnabled(False)
+        self.backup_restore_btn.setEnabled(False)
         bl.addWidget(self.backup_legacy_opt_in)
         bl.addWidget(self.backup_create_legacy_btn)
         self.backup_status_lbl = QLabel(
@@ -3054,6 +3055,7 @@ class ViceMainWindow(QMainWindow):
         self.backup_create_legacy_btn.clicked.connect(self._create_legacy_backup_from_ui)
         self.backup_legacy_opt_in.toggled.connect(self._update_backup_controls)
         self._backup_busy = False
+        self._update_backup_controls()
         tabs.addTab(backup_page, "Data Protection")
 
         lay.addWidget(tabs, 1)
