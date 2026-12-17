@@ -7,7 +7,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from vice import database
+from vice import database, encrypted_backup
 from vice.backup import create_backup, restore_backup, _validate_backup_database, _validate_backup_database_bytes
 from vice.encrypted_backup import inspect_encrypted_backup
 
@@ -113,22 +113,36 @@ class BackupRestoreTests(unittest.TestCase):
             restore_backup(target)
         self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
 
-    def test_restore_preserves_rollback_file_if_rollback_replacement_fails(self):
+    def test_restore_rolls_back_from_encrypted_archive_without_plaintext_rollback_file(self):
         target = self.base / "rollback-failure.zip"
         self._make_backup(target, "restored data")
-        rollback = self.db.with_name(self.db.name + ".restore-rollback.tmp")
-        original_replace = __import__("os").replace
+        original_initialize = database.initialize
+        initialize_calls = 0
+        captured = {}
+        original_create = encrypted_backup.create_encrypted_backup
 
-        def fail_rollback_replace(source, destination):
-            if Path(source) == rollback:
-                raise PermissionError("simulated rollback replacement failure")
-            return original_replace(source, destination)
+        def fail_once_then_initialize():
+            nonlocal initialize_calls
+            initialize_calls += 1
+            if initialize_calls == 1:
+                raise RuntimeError("simulated reinitialize failure")
+            return original_initialize()
 
-        with patch("vice.backup.os.replace", side_effect=fail_rollback_replace), \\
-             patch("vice.backup.database.initialize", side_effect=RuntimeError("simulated reinitialize failure")):
-            with self.assertRaisesRegex(RuntimeError, "rollback file was preserved"):
+        def capture_pre_restore(*args, **kwargs):
+            result = original_create(*args, **kwargs)
+            captured["path"] = result
+            return result
+
+        with patch("vice.encrypted_backup.create_encrypted_backup", side_effect=capture_pre_restore), \\
+             patch("vice.backup.database.initialize", side_effect=fail_once_then_initialize):
+            with self.assertRaisesRegex(RuntimeError, "simulated reinitialize failure"):
                 restore_backup(target, pre_restore_passphrase="pre-restore passphrase 123")
-        self.assertTrue(rollback.exists())
+
+        self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
+        self.assertTrue(captured["path"].is_file())
+        self.assertTrue(inspect_encrypted_backup(captured["path"])["encrypted"])
+        self.assertFalse(self.db.with_name(self.db.name + ".restore-stage.tmp").exists())
+        self.assertFalse(self.db.with_name(self.db.name + ".restore-rollback.tmp").exists())
 
     def test_create_backup_never_overwrites_existing_destination(self):
         target = self.base / "existing-backup.zip"
