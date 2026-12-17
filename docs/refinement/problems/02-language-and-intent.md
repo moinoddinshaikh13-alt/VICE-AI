@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** LANG-001…LANG-009
+**Problem IDs:** LANG-001…LANG-011
 
 ## Desired experience
 
@@ -116,3 +116,12 @@ Users should not need to phrase every request like a formal command. VICE should
 **Likely areas:** `vice/application_resolver.py`, `vice/apps.py`, `vice/task_planner.py`, `vice/supplied_ui/vice_backend.py`, clarification/context state and UI choice presentation.
 
 **Acceptance:** Tests with duplicate display names, same-name apps from different publishers/paths, near-duplicates, ambiguous metadata, user selection by ordinal/descriptor, cancellation, stale inventory and no-candidate outcomes. Verify the exact selected executable/package is launched.
+
+## LANG-011 — Resolve spoken application names, abbreviations and number words
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** Voice input can represent names as separated letters or spoken numbers (for example, “F C”, “F C twenty six”, or “EA Sports FC twenty six”). Trademark marks and punctuation may also appear in installed names. A clarification can be followed by a more explicit spoken name, but the second request may still be rejected as unsupported.
+
+**Expected:** Combine ASR-aware normalization with known application/game aliases and installed inventory. Support bounded equivalents such as FC 26, EA FC 26, F C twenty six and EA Sports FC twenty six. Normalize irrelevant trademark punctuation without discarding meaningful distinctions. Preserve exact candidate identity and reject ambiguity rather than guessing. Ensure the resolved target can reach the normal launch/Gaming Mode executor.
+
+**Acceptance:** Recorded-audio and text tests for letter names, spoken numbers, punctuation/trademark symbols, ASR substitutions, duplicate installed entries, clarification and verified launch.
