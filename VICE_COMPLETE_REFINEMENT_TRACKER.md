@@ -193,3 +193,37 @@ After approval, update this tracker for every workstream with:
 - Remaining work and blockers.
 
 **Definition of done:** The feature works through the canonical supplied UI and launcher, passes focused and full regression tests, retains safety/privacy boundaries, is verified in a package built from the refinement branch with exact source/build identity, and passes applicable target-Windows acceptance.
+
+## Additional user-provided conversational behaviour target (2026-12-18)
+
+The user supplied a complete sample VICE conversation and clarified that the target is a natural, capable personal assistant that understands imperfect everyday language, spelling errors, abbreviations, speech-recognition mistakes, intent, context, and follow-ups. It should ask concise clarifying questions when needed, continue naturally after completed actions with relevant optional follow-ups, accurately understand its own capabilities, avoid unnecessary refusals, and remain consistent with the actual behaviour of each mode/workflow. The supplied transcript is a behavioural reference, not evidence that any simulated action actually happened. VICE must never imitate its fabricated claims (e.g. pretending to read phone notifications, place calls, send messages, play media, or perform actions without connected capability and verified result).
+
+### Initial source inspection findings — conversational behaviour
+
+Inspected current refinement-branch source files: `vice/ai.py`, `vice/task_planner.py`, `vice/conversation_context.py`, `vice/model_router.py`, `vice/supplied_ui/vice_backend.py`, `vice/capabilities.py`, `vice/application_resolver.py`, `vice/permission_policy.py`, and `vice/supplied_ui/main_window.py`.
+
+- `vice/ai.py` already contains a natural-conversation system prompt (answer directly, use history, ask only necessary clarifications, avoid robotic phrasing, never claim unverified actions). Therefore prompt wording alone is not an adequate fix.
+- The backend routes likely action requests through `looks_like_action_request` and `NaturalLanguageTaskPlanner` before ordinary chat. The planner is constrained to a fixed operation allowlist. A planner result of `unsupported` is converted directly into a generic action failure rather than returning to the conversational model for a natural explanation or clarification. This is a likely source of abrupt refusals and the feeling that VICE does not understand its own abilities.
+- Planner prompt says missing required details should be `unsupported`; it has no first-class clarification result/state for all supported action types. Follow-up clarification state currently exists for a limited set of pronoun-based app/window/file actions.
+- `resolve_action_reference` uses verified per-conversation action state for selected pronouns and protects against stale/unverified targets. This is a useful safety foundation, but not general conversational reference resolution.
+- `normalize_action_verb` supports selected English/Hinglish command patterns and bounded edit-distance correction of the leading action verb. It does not provide general spelling/ASR correction or robust intent understanding across the whole utterance.
+- `application_resolver.py` already provides bounded fuzzy matching, aliases, ambiguity rejection and tests for examples such as FC 26, Omen Hub and typo tolerance. Do not replace this working inventory-based resolver; investigate how to reuse it consistently for all target types.
+- `conversation_context.py` preserves bounded chronological history and optional local summaries. Summaries are disabled by default in config; preserve privacy defaults. Context availability alone does not guarantee the action planner or UI follows references consistently.
+- `capabilities.py` supplies deterministic capability/runtime facts and has tests for microphone, bounded file access, reminders and interface capability differences. However, capability question detection is primarily regex-based and the response can return a raw capability-facts block; evaluate natural presentation and completeness without weakening authoritative runtime grounding.
+- `main_window.py` handles action progress, approvals and results through deterministic UI feedback. No general post-action conversational follow-up-question mechanism was found in the inspected UI path.
+- Existing tests include focused coverage for conversation context, capability facts, model routing, permission provenance, and fuzzy application resolution. No test file named `tests/test_task_planner.py` exists at the inspected branch path; locate the actual planner/normalization test coverage before modifying it.
+
+### Required conversational-system workstream (audit/planning only; implementation not approved)
+
+1. Trace the complete typed-chat and voice request paths, including UI persistence, runtime facts, task planner, action proposal, approval, execution, verification, action result, and final user-facing response. Identify duplicated or conflicting response generation.
+2. Design a single conversational orchestration layer shared by Chat and Voice. It should decide whether to converse, clarify, answer from knowledge, use a capability, propose an action, or explain a blocker; deterministic policy remains the authority for execution.
+3. Add a structured clarification state for missing/ambiguous required details, with safe resumption that requires the current user turn to supply the missing detail and never treats assistant text/history as permission.
+4. Improve typo, abbreviation, colloquial English, Hinglish, and ASR-noise understanding through bounded normalization and intent/entity resolution. Preserve original user text; never silently alter paths, URLs, contact identities, message content, or high-impact targets. Ask when confidence is insufficient.
+5. Improve contextual reference resolution across recent conversation and verified action results (e.g. this/that/it/the other one/previous file), with explicit ambiguity and stale-state handling.
+6. Build capability awareness from live structured runtime facts, with clear distinctions among implemented, available in this interface, connected, ready, permitted, and verified. Avoid generic refusals and avoid claims unsupported by runtime evidence.
+7. Add response consistency tests across capability facts, planner, UI, and mode/workflow definitions so VICE cannot contradict its documented Gaming/Work/Study/Coding/Relax behaviour.
+8. Add natural optional follow-up generation after verified actions, only where useful; never force a question after every reply, and do not let a generated follow-up trigger an action by itself.
+9. Keep a clear trust boundary: conversational intelligence can interpret and explain; only deterministic policy-validated proposals and verified tool results can authorize/report computer actions. No simulated tool success.
+10. Add adversarial/regression tests for misspellings, ASR substitutions, vague requests, missing details, ambiguous targets, multi-turn pronouns, user corrections, cancellation, contradictory summaries, unavailable capabilities, and verified/unverified action outcomes.
+
+Status: requirements and initial code findings recorded; further end-to-end audit and test inventory required. No application source, tests, config, model files, or database schema changed for this workstream.
