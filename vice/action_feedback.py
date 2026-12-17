@@ -217,7 +217,7 @@ def build_action_outcome(operation, target, *, success, verified=False, user_req
 
 
 def _extract_plan_step_results(raw):
-    matches = list(re.finditer(r"(?m)^Step (\\d+):\\s*", raw))
+    matches = list(re.finditer(r"(?m)^\\x1eVICE_STEP_(\\d+)\\x1e", raw))
     parsed = {}
     for index, match in enumerate(matches):
         end = matches[index + 1].start() if index + 1 < len(matches) else len(raw)
