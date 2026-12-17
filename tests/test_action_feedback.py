@@ -157,6 +157,10 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertFalse(wants_detailed_response("Open Notepad."))
         self.assertNotIn("ValueError", safe_user_error("ValueError: private traceback detail"))
         self.assertEqual(
+            safe_user_error("Execution failed for proposal_id=private-action-123"),
+            "I couldn't complete that request. Please try again.",
+        )
+        self.assertEqual(
             safe_user_error("Ollama is unavailable. Technical detail: ConnectionError: refused"),
             "Ollama is unavailable.",
         )
