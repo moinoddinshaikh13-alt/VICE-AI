@@ -1160,3 +1160,21 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Task 6 is **Implemented — automated Windows validation passed; release-manifest reconciliation and physical Windows acceptance remain open**. Do not mark Completed until the manifest and on-device checks pass.
 - Manifest audit found the checked-in `VICE_RELEASE_MANIFEST.json` declares 371 entries, while the active branch has 390 package-eligible tracked source files. Nineteen tracked files are missing from the manifest. Existing digest values also require regeneration/verification against the exact source package; no manifest-integrity pass is claimed.
 - No source implementation, branch, PR, database schema, or `main` changes were made during this validation update.
+
+
+### Task 1 — explicit VICE window-action authorization correction — 2026-12-17
+
+- Root cause found in `vice/permission_policy.py`: the explicit-target matcher considered the full window title and its final token(s), but not the first token. The supplied VICE window title begins with `VICE` (for example, `VICE AI`), so requests such as `minimize VICE`, `restore VICE`, or `close VICE` incorrectly fell through to the redundant approval dialog.
+- Corrected matching to consider the first meaningful title token as well as the final meaningful token/suffix. It retains action-verb matching, word boundaries, per-clause authorization, and the fail-closed behavior for mismatched targets. It does not authorize arbitrary middle words from document/window titles or short ambiguous tokens such as `AI`.
+- Added regression coverage for close/minimize/maximize/restore/activate against `VICE AI`, plus negative checks for unrelated targets, middle-title words, and short tokens.
+- Active-branch commits: policy `854d951ef3f526fa05e963c08732dab94d1bc277`; regression tests `cebf72d26b3a46817ee95c744b5b78f14c8b297d`.
+- Local focused validation on the final patch: `python -m pytest tests/test_permission_policy.py tests/test_supplied_ui_action_plan.py tests/test_supplied_ui_conversation_routing.py -q` — **83 passed, 109 subtests passed**.
+- Windows CI for the final commit is Run #1156 (ID `50068469054`), pending at this tracker update. Earlier intermediate runs were superseded/cancelled; do not use them as final evidence.
+- A separate local full-suite attempt is not counted as validation: this Linux container lacks PySide6, causing UI-dependent imports and the Tcl/PySide launcher check to fail. The Windows Python 3.12 workflow remains authoritative for full regression.
+- Task 1 remains **In progress** until final Windows CI and route-level/physical Windows acceptance are verified.
+
+### Release-manifest verification — 2026-12-17
+
+- Rebuilt a clean package from the exact Run #1150 artifact bytes after removing an accidentally nested ZIP. The generated package contains 391 files total (390 hashed payload files plus the manifest); all **390/390** SHA-256 entries matched the actual ZIP contents, with zero missing files and zero mismatches.
+- Package ZIP SHA-256: `2630316748be6ca8c598561c9dc3bbb7fd66dbb431b8a99381ee2de37cde7027`.
+- The checked-in source-tree `VICE_RELEASE_MANIFEST.json` is still stale: 371 entries versus 390 package payload files, with 19 missing paths. Its recorded hashes also differ from the exact packaged bytes. Do not mark repository manifest reconciliation complete; the release script correctly regenerates and verifies the embedded package manifest.
