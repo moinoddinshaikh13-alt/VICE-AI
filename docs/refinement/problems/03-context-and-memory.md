@@ -1,0 +1,84 @@
+# Category 03 — Conversation Context and Memory
+
+**Status:** RECORDED / AUDIT REQUIRED  
+**Priority range:** P0–P2  
+**Problem IDs:** CTX-001…CTX-009
+
+## Desired experience
+
+VICE should remember what is being discussed in the current conversation, understand references and corrections, and use explicitly saved long-term memory appropriately. It should not confuse conversations, invent remembered facts or silently store sensitive information.
+
+## CTX-001 — Reliable multi-turn conversation continuity
+**Priority:** P1 · **Status:** RECORDED
+
+**Example:** “Find my project folder.” → “Open it.” → “Now open the main Python file.”
+
+**Expected:** Maintain the relevant conversational task state and resolve each follow-up to the latest verified context.
+
+**Acceptance:** Long multi-turn scenarios pass across typed Chat and Voice.
+
+## CTX-002 — Pronoun and reference resolution
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** Current verified action reference support is limited to selected app/window/file references.
+
+**Examples:** “Open it”, “close that one”, “the other file”, “go back to the previous app”, “do the same thing there”.
+
+**Expected:** Resolve references only when there is a clear antecedent. If multiple candidates exist, ask. Never reuse stale process/window IDs without revalidation.
+
+**Acceptance:** Pronoun, demonstrative, comparative and multi-entity tests; stale references are rejected.
+
+## CTX-003 — Clarification state survives the next turn safely
+**Priority:** P1 · **Status:** RECORDED
+
+**Expected:** Persist the original request and the specific missing slot. A short answer should fill only that slot, then revalidate the complete request and policy. It must not inherit authorization from unrelated conversation text.
+
+**Acceptance:** Correct resume, cancellation, timeout, new-topic interruption and ambiguity tests.
+
+## CTX-004 — User corrections override prior interpretation
+**Priority:** P0 · **Status:** RECORDED
+
+**Example:** “Open Chrome.” → “No, I meant Edge.”
+
+**Expected:** Update target and invalidate any previous unexecuted proposal. Never execute the superseded request.
+
+**Acceptance:** Corrections invalidate pending proposals and stale clarification data.
+
+## CTX-005 — Context summaries remain faithful
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** Bounded context and optional summaries exist; summaries are disabled by default. Their influence on planning and response consistency requires audit.
+
+**Expected:** Summaries preserve names, constraints, negation, decisions and unresolved questions. They must be treated as lossy context, not authority or ground truth.
+
+**Acceptance:** Summary fidelity tests cover corrections, negation, dates, names, uncertainty and long conversations.
+
+## CTX-006 — Explicit, transparent long-term memory
+**Priority:** P1 · **Status:** RECORDED
+
+**Expected:** Keep existing explicit memory operations and privacy defaults. Do not silently convert ordinary chat into permanent memory. Users can inspect, edit and delete saved memory according to existing supported controls.
+
+**Acceptance:** Tests prove no implicit memory writes and that edit/delete affects the intended record.
+
+## CTX-007 — Conversation isolation
+**Priority:** P0 · **Status:** RECORDED
+
+**Problem:** A reference or memory from one chat must not leak into another.
+
+**Expected:** Scope pending action state and context to the correct conversation; validate chat identity before applying asynchronous results.
+
+**Acceptance:** Switching/deleting chats cannot cause cross-chat action or response insertion.
+
+## CTX-008 — Current facts versus remembered facts
+**Priority:** P1 · **Status:** RECORDED
+
+**Expected:** Distinguish live runtime state, current chat context, user-approved saved memory and model inference. Live device/app state must override stale remembered state.
+
+**Acceptance:** Tests with stale memory and changed runtime state return current verified state.
+
+## CTX-009 — Natural continuation without over-personalization
+**Priority:** P2 · **Status:** RECORDED
+
+**Expected:** Use relevant context without repeatedly recapping personal details or inserting irrelevant personal references.
+
+**Acceptance:** Context-relevance tests show useful continuity and no unrelated memory injection.
