@@ -314,6 +314,7 @@ class RuntimeDetectionTests(unittest.TestCase):
             fake_numpy.int16 = object()
             fake_numpy.float32 = object()
             class FakeSamples:
+                size = FRAME_SAMPLES
                 def astype(self, _dtype):
                     return self
                 def __truediv__(self, _value):
