@@ -94,6 +94,22 @@ class BackupRestoreTests(unittest.TestCase):
             create_backup(target)
         self.assertEqual(target.read_bytes(), b"keep existing bytes")
 
+    def test_backup_preserves_notification_history(self):
+        database.create_notification(
+            "notification-backup-1", "Important", "Keep this history.", "warning", "test"
+        )
+        target = self.base / "notification-backup.zip"
+        create_backup(target)
+        snapshot = self.base / "notification-snapshot.db"
+        with zipfile.ZipFile(target, "r") as archive:
+            snapshot.write_bytes(archive.read("vice.db"))
+        with closing(sqlite3.connect(snapshot)) as db:
+            row = db.execute(
+                "SELECT title,message,severity FROM notifications WHERE id=?",
+                ("notification-backup-1",),
+            ).fetchone()
+        self.assertEqual(row, ("Important", "Keep this history.", "warning"))
+
     def test_restore_creates_pre_restore_backup_and_replaces_messages(self):
         target = self.base / "restore.zip"
         self._make_backup(target, "restored data")
