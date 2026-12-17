@@ -6,7 +6,7 @@ from unittest.mock import patch
 from vice.database import initialize, add_message, add_memory, add_reminder
 from vice.database import create_conversation, save_conversation_summary
 from vice.database import data_inventory, delete_data, add_recurring_reminder
-from vice.database import save_paired_device, log_event
+from vice.database import save_paired_device, log_event, save_conversation_action_state
 
 
 class DataPrivacyTests(unittest.TestCase):
@@ -48,14 +48,21 @@ class DataPrivacyTests(unittest.TestCase):
             covered_count=1,
             prefix_digest="e" * 64,
         )
-        self.assertEqual(data_inventory()["tables"]["conversation_summaries"], 1)
+        save_conversation_action_state(conversation_id, {
+            "last_app": {"name": "Notepad", "path": "C:/Windows/notepad.exe"}
+        })
+        before = data_inventory()
+        self.assertEqual(before["tables"]["conversation_summaries"], 1)
+        self.assertEqual(before["tables"]["conversation_action_state"], 1)
         result = delete_data("chat")
         self.assertEqual(result["messages"], 1)
         self.assertEqual(result["conversation_summaries"], 1)
+        self.assertEqual(result["conversation_action_state"], 1)
         # initialize() creates one empty default conversation before the test chat.
         self.assertEqual(result["conversations"], 2)
         report = data_inventory()
         self.assertEqual(report["tables"]["conversation_summaries"], 0)
+        self.assertEqual(report["tables"]["conversation_action_state"], 0)
         self.assertEqual(report["tables"]["messages"], 0)
         self.assertEqual(report["tables"]["conversations"], 0)
 
