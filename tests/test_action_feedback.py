@@ -152,6 +152,20 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("minimized", message)
         self.assertIn("The VICE window is now minimized.", message)
 
+    def test_detailed_partial_failure_names_the_failed_action(self):
+        plan = [
+            {"operation": "open_app", "target": "Notepad"},
+            {"operation": "minimize_window", "target": "VICE"},
+        ]
+        raw = "\x1eVICE_STEP_1\x1eNotepad is open.\n\n" + build_action_failure(
+            "execution_failed",
+            detail="Plan step 2 could not be completed.",
+            diagnostic_detail="RuntimeError: private detail",
+        )
+        message = build_task_plan_outcome(plan, raw, user_request="Explain what happened in detail.")
+        self.assertIn("couldn't minimize VICE", message)
+        self.assertNotIn("RuntimeError", message)
+
     def test_single_action_outcome_requires_verification(self):
         success = build_action_outcome("open_app", "Notepad", success=True, verified=True)
         self.assertEqual(success, "Done — opened Notepad.")
