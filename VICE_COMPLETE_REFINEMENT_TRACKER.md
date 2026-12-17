@@ -445,3 +445,15 @@ The Phase 1 audit was extended to `vice/voice.py`, `vice/asr.py`, `vice/wakeword
 - The user-reported Sherpa `a bytes-like object is required` exception remains unverified at its exact runtime boundary.
 
 No source, test, dependency, model, configuration or runtime changes were made. Implementation remains unapproved.
+
+
+### Repository hygiene and network-egress audit addendum (2026-12-18)
+
+- `.gitignore` and `package_release.py` exclude runtime config, databases, backups, logs, model caches, browser profiles, credentials, private keys/certificates and temporary files from source packaging. Package hash/manifest checks are present.
+- Inspected direct core/desktop/voice/Android dependencies contain no paid cloud-AI or analytics SDK. A complete transitive license/security audit remains pending.
+- `runtime_logging.py` writes rotating local logs and states chat contents/secrets are not logged; every logging callsite and exception payload still needs review. Logs are not encrypted by this module.
+- Public web reading/browser automation intentionally makes external requests. This must remain user-initiated, visible and bounded. The inspected default Ollama path is loopback-only and disables environment proxies; this is not proof every subsystem is offline.
+- `validation.yml` defines broader Linux/Windows matrices, SQLCipher/DPAPI/ACL tests, pip-audit and CycloneDX SBOM jobs. Latest source run #1168 was the separate one-job Windows UI workflow and is not evidence those broader jobs passed on the current source SHA.
+- See audit report sections 9–10 for voice data retention, Faster-Whisper potential implicit model download, temporary audio cleanup, packaging, logging and egress details.
+
+No source implementation was changed. Audit remains IN PROGRESS and implementation remains unapproved.
