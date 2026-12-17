@@ -26,6 +26,8 @@ class EncryptedBackupTests(unittest.TestCase):
             patch("vice.encrypted_backup.database_path", return_value=self.db),
             patch("vice.encrypted_backup.CONFIG_PATH", self.config),
             patch("vice.encrypted_backup.ROOT", self.base),
+            patch("vice.database.database_encryption_enabled", return_value=False),
+            patch("vice.encrypted_backup.database_encryption_enabled", return_value=False),
         ]
         for p in self.patches:
             p.start()
