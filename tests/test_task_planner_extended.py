@@ -671,5 +671,12 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         )
 
 
+    def test_fc26_and_omen_hub_use_shared_inventory_matching(self):
+        available = ["EA SPORTS FC 26", "HP OMEN Gaming Hub"]
+        self.assertEqual(resolve_explicit_app_launch("open fc26", available), "EA SPORTS FC 26")
+        self.assertEqual(resolve_explicit_app_launch("open omen hub", available), "HP OMEN Gaming Hub")
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -9,6 +9,50 @@ from vice.apps import (launch_application, launch_result_is_process_verified,
                        launch_result_is_shell_handoff, verify_process_launch)
 
 
+class ApplicationMetadataDiscoveryTests(unittest.TestCase):
+    def test_registry_discovery_exposes_publisher_version_and_executable(self):
+        class FakeKey:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+        class FakeWinreg:
+            HKEY_CURRENT_USER = 1
+            HKEY_LOCAL_MACHINE = 2
+            KEY_READ = 0
+            KEY_WOW64_64KEY = 0
+            KEY_WOW64_32KEY = 0
+            @staticmethod
+            def OpenKey(parent, subkey, *_args): return FakeKey()
+            @staticmethod
+            def QueryInfoKey(_key): return (1, 0, 0)
+            @staticmethod
+            def EnumKey(_key, _index): return "ExampleApp"
+            @staticmethod
+            def QueryValueEx(_key, name):
+                values = {
+                    "DisplayName": "Example App",
+                    "DisplayIcon": '"C:/Apps/Example.exe",0',
+                    "Publisher": "Example Publisher",
+                    "DisplayVersion": "4.2.1",
+                    "InstallLocation": "C:/Apps/Example",
+                    "UninstallString": '"C:/Apps/Uninstall.exe"',
+                }
+                if name not in values: raise OSError(name)
+                return values[name], 1
+            @staticmethod
+            def CloseKey(_key): pass
+        with patch("vice.apps.sys.platform", "win32"), patch.dict("sys.modules", {"winreg": FakeWinreg}), patch.object(
+            apps, "_APP_METADATA_CACHE", {}, create=True
+        ), patch("vice.apps._parse_display_icon", return_value="C:/Apps/Example.exe"), patch(
+            "vice.apps._is_safe_registered_app", return_value=True
+        ):
+            found = apps._discover_registry_apps()
+            metadata = apps.get_application_metadata("Example App")
+        self.assertEqual(found["example app"], ["C:/Apps/Example.exe"])
+        self.assertEqual(metadata["publisher"], "Example Publisher")
+        self.assertEqual(metadata["version"], "4.2.1")
+        self.assertEqual(metadata["executable"], "C:/Apps/Example.exe")
+
+
 class VerifyProcessLaunchTests(unittest.TestCase):
     def test_reports_immediate_process_exit(self):
         class ExitedProcess:

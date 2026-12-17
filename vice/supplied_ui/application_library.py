@@ -120,22 +120,16 @@ def merge_application_entries(entries):
 
 
 def filter_application_entries(entries, query="", include_support=False):
-    """Filter the presentation catalog; game entries remain in Gaming Mode only."""
-    needle = str(query or "").strip().casefold()
-    result = []
-    for item in entries or ():
-        if not isinstance(item, dict) or item.get("is_game"):
-            continue
-        if not include_support and not item.get("visible_by_default", is_normal_user_application(item)):
-            continue
-        searchable = " ".join((
-            str(item.get("name") or ""),
-            str(item.get("category") or ""),
-        )).casefold()
-        if needle and needle not in searchable:
-            continue
-        result.append(item)
-    return result
+    """Filter the presentation catalog using shared fuzzy/alias resolution."""
+    candidates = [
+        item for item in (entries or ())
+        if isinstance(item, dict) and not item.get("is_game")
+        and (include_support or item.get("visible_by_default", is_normal_user_application(item)))
+    ]
+    if not str(query or "").strip():
+        return candidates
+    from vice.application_resolver import rank_application_entries
+    return rank_application_entries(str(query), candidates)
 
 
 def application_icon_source(application):

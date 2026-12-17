@@ -1,0 +1,93 @@
+import unittest
+from unittest.mock import patch
+
+from vice.application_resolver import (
+    add_application_alias, build_application_records, get_application_aliases,
+    rank_application_entries, remove_application_alias, resolve_application,
+)
+from vice.supplied_ui.application_library import application_launch_identity
+
+
+class ApplicationResolverTests(unittest.TestCase):
+    def setUp(self):
+        self.inventory = [
+            {"id": "ea sports fc 26", "name": "EA SPORTS FC 26", "cmd": ["C:/Games/FC26.exe"], "publisher": "Electronic Arts", "is_game": True},
+            {"id": "ea sports fc 25", "name": "EA SPORTS FC 25", "cmd": ["C:/Games/FC25.exe"], "publisher": "Electronic Arts", "is_game": True},
+            {"id": "hp omen gaming hub", "name": "HP OMEN Gaming Hub", "cmd": ["C:/Program Files/HP/OMEN/OmenHub.exe"], "publisher": "HP Inc."},
+            {"id": "omen command center", "name": "OMEN Command Center", "cmd": ["C:/Program Files/HP/OMEN/CommandCenter.exe"], "publisher": "HP Inc."},
+        ]
+
+    def test_fc26_variants_resolve_from_installed_inventory(self):
+        for phrase in ("fc26", "fc 26", "EA sports FC 26"):
+            result = resolve_application(phrase, self.inventory)
+            self.assertEqual(result.status, "matched", phrase)
+            self.assertEqual(result.application["name"], "EA SPORTS FC 26")
+
+    def test_fc_alone_is_ambiguous_when_multiple_versions_are_installed(self):
+        result = resolve_application("fc", self.inventory)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(set(result.candidate_names), {"EA SPORTS FC 26", "EA SPORTS FC 25"})
+
+    def test_omen_hub_handles_asr_spacing_and_token_order(self):
+        for phrase in ("omen hub", "HP omen hub", "oh men hub"):
+            result = resolve_application(phrase, self.inventory)
+            self.assertEqual(result.status, "matched", phrase)
+            self.assertEqual(result.application["name"], "HP OMEN Gaming Hub")
+
+    def test_omen_alone_is_ambiguous_for_multiple_omen_products(self):
+        self.assertEqual(resolve_application("omen", self.inventory).status, "ambiguous")
+
+    def test_typo_tolerance_is_bounded(self):
+        result = resolve_application("whatsap", [{"name": "WhatsApp", "cmd": ["C:/Apps/WhatsApp.exe"]}])
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "WhatsApp")
+
+    def test_uninstaller_entries_are_excluded(self):
+        result = resolve_application("fc26", [
+            {"name": "EA SPORTS FC 26 Uninstall", "cmd": ["C:/Games/unins000.exe"]},
+            self.inventory[0],
+        ])
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "EA SPORTS FC 26")
+
+    def test_publisher_version_and_package_metadata_are_preserved(self):
+        records = build_application_records(
+            {"Example Store App": ["explorer.exe", r"shell:AppsFolder\Publisher.Example!Main"]},
+            metadata={"example store app": {"publisher": "Example Publisher", "version": "2.4"}},
+        )
+        self.assertEqual(records[0]["publisher"], "Example Publisher")
+        self.assertEqual(records[0]["version"], "2.4")
+        self.assertEqual(records[0]["package_id"], "Publisher.Example!Main")
+
+    def test_user_alias_round_trip_uses_stable_identity(self):
+        record = {"name": "Example App", "cmd": ["C:/Apps/Example.exe"]}
+        identity = application_launch_identity(record)
+        saved = {}
+        def save(updates):
+            saved.clear()
+            saved.update(updates["vice_app_aliases"])
+        with patch("vice.config.load_config", side_effect=lambda: {"vice_app_aliases": saved}), patch(
+            "vice.config.save_config_updates", side_effect=save
+        ):
+            self.assertTrue(add_application_alias(record, "my editor"))
+            aliases = get_application_aliases({"vice_app_aliases": saved})
+            self.assertIn("my editor", aliases[identity])
+            self.assertEqual(resolve_application("my editor", [record], aliases=aliases).status, "matched")
+            self.assertTrue(remove_application_alias(record, "my editor"))
+            self.assertEqual(get_application_aliases({"vice_app_aliases": saved}), {})
+
+    def test_alias_collision_is_rejected(self):
+        first = {"name": "First App", "cmd": ["C:/Apps/First.exe"]}
+        second = {"name": "Second App", "cmd": ["C:/Apps/Second.exe"]}
+        saved = {application_launch_identity(first): ["my tool"]}
+        with patch("vice.config.load_config", return_value={"vice_app_aliases": saved}):
+            with self.assertRaises(ValueError):
+                add_application_alias(second, "my tool")
+
+    def test_search_ranks_fuzzy_matches(self):
+        results = rank_application_entries("omen hub", self.inventory)
+        self.assertEqual([x["name"] for x in results], ["HP OMEN Gaming Hub"])
+
+
+if __name__ == "__main__":
+    unittest.main()

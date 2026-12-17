@@ -1926,6 +1926,8 @@ class ViceMainWindow(QMainWindow):
         self.apps_list.setUniformItemSizes(True)
         self.apps_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.apps_list.setAccessibleName("Installed application tiles")
+        self.apps_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.apps_list.customContextMenuRequested.connect(self._show_app_context_menu)
         self.apps_list.itemClicked.connect(self._launch_selected_app)
 
         self.apps_empty_lbl = QLabel("No applications have been discovered yet.")
@@ -3873,11 +3875,18 @@ class ViceMainWindow(QMainWindow):
         self._update_game_action_buttons()
 
     def _filter_games(self, query):
-        needle = str(query or "").strip().casefold()
+        needle = str(query or "").strip()
+        from vice.application_resolver import rank_application_entries
+        ranked = rank_application_entries(needle, getattr(self, "_games_inventory", []))
+        matched_ids = {
+            str(game.get("id") or game.get("name") or "").casefold()
+            for game in ranked
+        }
         visible = 0
         for index in range(self.games_list.count()):
             item = self.games_list.item(index)
-            matched = not needle or needle in item.text().casefold()
+            item_id = str(item.data(Qt.ItemDataRole.UserRole) or "").casefold()
+            matched = not needle or item_id in matched_ids
             item.setHidden(not matched)
             visible += int(matched)
         if visible:
@@ -3932,10 +3941,21 @@ class ViceMainWindow(QMainWindow):
             return
         self.games_list.setCurrentItem(item)
         menu = QMenu(self)
+        game_id = item.data(Qt.ItemDataRole.UserRole)
         launch_action = menu.addAction("Launch Game")
         launch_action.triggered.connect(
-            lambda _checked=False: self._launch_game_by_id(item.data(Qt.ItemDataRole.UserRole))
+            lambda _checked=False: self._launch_game_by_id(game_id)
         )
+        add_action = menu.addAction("Add spoken alias…")
+        add_action.triggered.connect(lambda _checked=False: self._add_spoken_alias(game_id, game=True))
+        aliases = self.broker.get_application_aliases(game_id, game=True)
+        if aliases:
+            remove_menu = menu.addMenu("Remove spoken alias")
+            for alias in aliases:
+                action = remove_menu.addAction(str(alias))
+                action.triggered.connect(
+                    lambda _checked=False, value=str(alias): self._remove_spoken_alias(game_id, value, game=True)
+                )
         if str(item.data(Qt.ItemDataRole.UserRole + 1) or "").casefold() == "custom":
             remove_action = menu.addAction("Remove from VICE Library")
             remove_action.triggered.connect(self._remove_selected_game)
@@ -5186,7 +5206,7 @@ class ViceMainWindow(QMainWindow):
             return
         self.apps_rescan_btn.setEnabled(False)
         self.apps_status_lbl.setText("Scanning installed applications in the background…")
-        if not self._start_background_job("apps", self.broker.discover_apps):
+        if not self._start_background_job("apps", lambda: self.broker.discover_apps(refresh=True)):
             self.apps_rescan_btn.setEnabled(True)
 
     def _application_icon(self, application):
@@ -5205,6 +5225,42 @@ class ViceMainWindow(QMainWindow):
             icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
         self._apps_icon_cache[cache_key] = icon
         return icon
+
+    def _show_app_context_menu(self, position):
+        item = self.apps_list.itemAt(position)
+        if item is None:
+            return
+        self.apps_list.setCurrentItem(item)
+        name = str(item.data(Qt.ItemDataRole.UserRole + 2) or item.text())
+        menu = QMenu(self)
+        add_action = menu.addAction("Add spoken alias…")
+        add_action.triggered.connect(lambda _checked=False: self._add_spoken_alias(name, game=False))
+        aliases = self.broker.get_application_aliases(name, game=False)
+        if aliases:
+            remove_menu = menu.addMenu("Remove spoken alias")
+            for alias in aliases:
+                action = remove_menu.addAction(str(alias))
+                action.triggered.connect(
+                    lambda _checked=False, value=str(alias): self._remove_spoken_alias(name, value, game=False)
+                )
+        menu.exec(self.apps_list.mapToGlobal(position))
+
+    def _add_spoken_alias(self, name, *, game=False):
+        alias, accepted = QInputDialog.getText(
+            self, "Add spoken alias", f"Another name you may use for {name}:"
+        )
+        if not accepted:
+            return
+        success, message = self.broker.add_application_alias(name, alias, game=game)
+        self.statusBar().showMessage(message, 8000)
+        if success:
+            notify("VICE", message)
+
+    def _remove_spoken_alias(self, name, alias, *, game=False):
+        success, message = self.broker.remove_application_alias(name, alias, game=game)
+        self.statusBar().showMessage(message, 8000)
+        if success:
+            notify("VICE", message)
 
     def _filter_apps(self, query=""):
         from .application_library import filter_application_entries

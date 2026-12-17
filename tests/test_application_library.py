@@ -137,5 +137,81 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertIn("if not explicit_user_selection and requires_confirmation_for_request", confirm)
 
 
+    def test_search_uses_shared_resolver_for_non_substring_queries(self):
+        entries = merge_application_entries([
+            {"id": "hp omen gaming hub", "name": "HP OMEN Gaming Hub", "cmd": ["C:/Program Files/HP/OMEN/OmenHub.exe"], "publisher": "HP Inc."},
+            {"id": "notepad", "name": "Notepad", "cmd": ["C:/Windows/notepad.exe"]},
+        ])
+        results = filter_application_entries(entries, "omen hub")
+        self.assertEqual([item["name"] for item in results], ["HP OMEN Gaming Hub"])
+
+    def test_launcher_context_menu_exposes_alias_management(self):
+        source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        self.assertIn("customContextMenuRequested.connect(self._show_app_context_menu)", source)
+        self.assertIn("Add spoken alias", source)
+        self.assertIn("self.broker.add_application_alias", source)
+        self.assertIn("self.broker.remove_application_alias", source)
+
+    def test_rescan_forces_a_fresh_application_inventory(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Example App": ["C:/Apps/Example.exe"]}) as scan:
+            broker.discover_apps(refresh=True)
+        scan.assert_called_once_with(refresh=True)
+
+    def test_broker_resolves_fuzzy_app_but_keeps_policy_confirmation(self):
+        import threading
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        captured = {}
+        broker._policy = SimpleNamespace(
+            emergency_stopped=False,
+            propose_open=lambda name, command: (
+                captured.update(name=name, command=command)
+                or SimpleNamespace(action_id="proposal-1", fingerprint="fingerprint-1")
+            ),
+            reject=lambda _action_id: None,
+        )
+        broker._cancel_event = threading.Event()
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "hp omen gaming hub": ["C:/Program Files/HP/OMEN/OmenHub.exe"]
+        }):
+            ok, message = broker.launch_app("omen hub", approved=False)
+        self.assertFalse(ok)
+        self.assertEqual(captured["name"], "hp omen gaming hub")
+        self.assertIn("confirmation", message.casefold())
+
+    def test_broker_refuses_ambiguous_fc_without_policy_proposal(self):
+        import threading
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = SimpleNamespace(
+            emergency_stopped=False,
+            propose_open=lambda *_args: self.fail("Ambiguous target must not create a proposal"),
+        )
+        broker._cancel_event = threading.Event()
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "ea sports fc 26": ["C:/Games/FC26.exe"],
+            "ea sports fc 25": ["C:/Games/FC25.exe"],
+        }):
+            ok, message = broker.launch_app("fc", approved=True)
+        self.assertFalse(ok)
+        self.assertIn("Multiple installed applications match", message)
+
+    def test_gaming_mode_refuses_ambiguous_fc_without_launch(self):
+        import threading
+        from types import SimpleNamespace
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = SimpleNamespace(emergency_stopped=False)
+        broker._cancel_event = threading.Event()
+        with patch.object(broker, "discover_games", return_value=[
+            {"id": "ea sports fc 26", "name": "EA Sports FC 26", "command": "C:/Games/FC26.exe"},
+            {"id": "ea sports fc 25", "name": "EA Sports FC 25", "command": "C:/Games/FC25.exe"},
+        ]):
+            ok, message = broker.launch_game("fc", approved=True)
+        self.assertFalse(ok)
+        self.assertIn("Multiple games match", message)
+
+
+
 if __name__ == "__main__":
     unittest.main()

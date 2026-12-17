@@ -80,7 +80,7 @@ For every task:
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
 | 8 | 5 | Intelligent, concise voice communication | **Implemented — automated Windows CI passed; physical voice/TTS acceptance pending** |
 | 9 | 2 | Wake Word and microphone reliability | **Implemented — automated Windows CI passed; physical Windows microphone acceptance pending** |
-| 10 | 6 | Intelligent system-wide application recognition | **In progress — call-path audit complete; shared resolver implementation next** |
+| 10 | 6 | Intelligent system-wide application recognition | **Implementation committed to active branch; Windows CI validation pending** |
 
 ---
 
@@ -1101,3 +1101,44 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Correction: the task-plan UI now checks each non-read-only step against the latest user request and skips the dialog only when the window action verb and exact visible window target match. The backend preserves the action verb in the one-use proposal metadata. The shared provenance check now distinguishes close/minimize/maximize/restore/activate verbs so one requested action cannot authorize a different action. The PySide6 caller passes the planned action into the same check. The legacy slash command marks its parsed, explicit window action as directly requested.
 - Safety remains: exact visible-window resolution, HWND/PID-bound one-use PolicyBroker proposal consumption, Emergency Stop checks, ambiguous/mismatched target confirmation, and normal WM_CLOSE behaviour (no force-kill) are retained. Other sensitive operations remain approval-gated.
 - Automated validation for this correction is pending a fresh Windows CI run. No pass is claimed until the run completes. HP Victus interactive acceptance is also pending.
+
+
+# Task 6 — Intelligent system-wide application recognition
+
+**Execution position:** 10  
+**Status:** Implementation committed to the active branch; automated validation pending.
+
+## Root cause and required correction
+
+- The live application inventory was exposed as name-to-command pairs, so matching could not consistently use publisher, executable, package/AUMID, shortcut or version metadata.
+- Chat/voice used a separate fuzzy matcher with hardcoded FC26 aliases; direct broker launches required exact names; the Applications page used substring search; Gaming Mode had its own exact matcher and FC aliases.
+- These independent paths could select different targets or fail to understand the same user phrase. Adding more product-specific branches would only deepen the inconsistency.
+
+## Implementation
+
+- Added `vice/application_resolver.py` as the shared, inventory-driven resolver. It normalizes Unicode, punctuation and spacing; scores ordered tokens and bounded ASR typos; considers canonical names, publisher, executable, package/AUMID, shortcut and launch-command metadata; and returns matched, ambiguous or not-found results.
+- Removed the FC26 product-specific alias table. Variants such as `fc26` and `fc 26` are resolved from the installed inventory; short names such as `fc` or `omen` return a clarification when multiple installed products match.
+- Added user-managed spoken aliases keyed by stable launch identity and persisted in existing VICE config. Invalid aliases and collisions across different installed targets are rejected.
+- Extended the existing Windows inventory discovery to retain publisher, version, install location, executable, package ID and Start Menu shortcut metadata without changing the established name-to-command API.
+- Routed chat/voice explicit app requests, compound app requests, task-plan app steps, direct broker launches, Gaming Mode launches, Applications search and Gaming Mode search through the same resolver.
+- Added context-menu controls to add/remove spoken aliases in the Applications and Gaming Mode lists. Rescan explicitly refreshes the installed-app inventory.
+- Actual launches continue through the existing PolicyBroker and verified launch mechanism. Matching does not grant authorization, bypass approval, invent paths, or select ambiguous results.
+
+## Regression coverage added
+
+- FC26 inventory-derived matching and ambiguous short-name handling.
+- OMEN Gaming Hub token matching and ASR spacing variants such as “oh men hub”.
+- Bounded typo tolerance and installer/uninstaller exclusion.
+- Publisher/version/package metadata preservation.
+- Stable-identity alias save/remove and alias collision rejection.
+- Fuzzy Applications search, Gaming Mode ambiguity, direct broker confirmation behaviour, and forced rescan.
+- Windows registry metadata discovery using a mocked registry; physical host inventory acceptance remains separate.
+
+## Validation checklist
+
+- [ ] Python compile/import checks passed.
+- [ ] Focused resolver, planner, broker, application-library and inventory tests passed.
+- [ ] Full Windows regression suite passed.
+- [ ] Release manifest entry count and SHA-256 hashes verified.
+- [ ] Physical Windows acceptance: installed-app aliases, ASR variants, ambiguous names, launcher search, Gaming Mode, and inventory refresh.
+

@@ -14,7 +14,27 @@ from pathlib import Path
 _APP_CACHE = None
 _APP_CACHE_AT = 0.0
 _APP_DISCOVERED_GAME_NAMES = set()
+_APP_METADATA_CACHE = {}
 _APP_CACHE_LOCK = threading.Lock()
+
+
+def _record_application_metadata(name, **values):
+    key = str(name or "").strip().casefold()
+    if not key:
+        return
+    record = _APP_METADATA_CACHE.setdefault(key, {})
+    for field, value in values.items():
+        if value not in (None, ""):
+            record[field] = str(value) if isinstance(value, Path) else value
+
+
+def get_application_metadata(name=None):
+    """Return a defensive copy of metadata collected during the latest inventory scan."""
+    with _APP_CACHE_LOCK:
+        if name is not None:
+            return dict(_APP_METADATA_CACHE.get(str(name).casefold(), {}))
+        return {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+
 _APP_CACHE_SECONDS = 30.0
 
 _UNSAFE_REGISTERED_APP_BASENAMES = {
@@ -87,7 +107,20 @@ def _discover_packaged_apps():
         return {}
     if result.returncode != 0:
         return {}
-    return _parse_start_apps(result.stdout)
+    found = _parse_start_apps(result.stdout)
+    try:
+        payload = json.loads(str(result.stdout or "").strip() or "[]")
+        if isinstance(payload, dict):
+            payload = [payload]
+        for item in payload if isinstance(payload, list) else ():
+            if isinstance(item, dict):
+                name = str(item.get("Name") or "").strip()
+                app_id = str(item.get("AppID") or "").strip()
+                if name and app_id and name.casefold() in found:
+                    _record_application_metadata(name, source="packaged_app", package_id=app_id)
+    except (TypeError, ValueError):
+        pass
+    return found
 
 
 def _parse_display_icon(value):
@@ -179,6 +212,14 @@ def _discover_registry_apps():
                         with winreg.OpenKey(root, sub_name) as item:
                             display_name = str(winreg.QueryValueEx(item, "DisplayName")[0]).strip()
                             display_icon = winreg.QueryValueEx(item, "DisplayIcon")[0]
+                            def read_optional(value_name):
+                                try:
+                                    return winreg.QueryValueEx(item, value_name)[0]
+                                except OSError:
+                                    return ""
+                            publisher = str(read_optional("Publisher") or "").strip()
+                            version = str(read_optional("DisplayVersion") or "").strip()
+                            install_location = str(read_optional("InstallLocation") or "").strip()
                             uninstall_commands = []
                             for value_name in ("UninstallString", "QuietUninstallString"):
                                 try:
@@ -190,6 +231,11 @@ def _discover_registry_apps():
                             display_name, executable, uninstall_commands
                         ):
                             found.setdefault(display_name.casefold(), [executable])
+                            _record_application_metadata(
+                                display_name, source="uninstall_registry", publisher=publisher,
+                                version=version, install_location=install_location,
+                                executable=executable, display_icon=str(display_icon or ""),
+                            )
                     except (OSError, ValueError, TypeError):
                         continue
             finally:
@@ -246,6 +292,7 @@ def _discover_app_paths():
                         if parsed:
                             label, executable = parsed
                             found.setdefault(label, [executable])
+                            _record_application_metadata(label, source="app_paths", executable=executable)
                     except (OSError, ValueError, TypeError):
                         continue
             finally:
@@ -728,8 +775,9 @@ def _discover_ea_games():
 
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
-    global _APP_DISCOVERED_GAME_NAMES
+    global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE
     _APP_DISCOVERED_GAME_NAMES = set()
+    _APP_METADATA_CACHE = {}
     found = {}
 
     def report(message):
@@ -779,6 +827,7 @@ def _discover_applications_uncached(progress_callback=None):
                     label = item.stem.strip()
                     if _is_safe_app_label(label):
                         found.setdefault(label.casefold(), [str(item)])
+                        _record_application_metadata(label, source="start_menu", shortcut_path=str(item))
                 if visited > 12000:
                     break
         except OSError:
@@ -804,12 +853,16 @@ def _discover_applications_uncached(progress_callback=None):
     # view can keep games separate without running a second full game scan.
     ea_games = _discover_ea_games()
     _APP_DISCOVERED_GAME_NAMES.update(str(name).casefold() for name in ea_games)
+    for name in ea_games:
+        _record_application_metadata(name, source="ea_game_registration", publisher="Electronic Arts", is_game=True)
     found.update({key: value for key, value in ea_games.items() if key not in found})
     report("Checking Steam library manifests…")
     # Steam game installs are listed only when their manifest and install folder
     # are present; launch uses the numeric Steam URI, never a guessed executable.
     steam_games = _discover_steam_apps()
     _APP_DISCOVERED_GAME_NAMES.update(str(name).casefold() for name in steam_games)
+    for name in steam_games:
+        _record_application_metadata(name, source="steam_manifest", publisher="Valve", is_game=True)
     found.update({key: value for key, value in steam_games.items() if key not in found})
     report("Adding verified Windows system shortcuts…")
 
@@ -831,6 +884,7 @@ def _discover_applications_uncached(progress_callback=None):
         "network": ["shell:NetworkPlacesFolder"],
     }
     for name, command in known.items():
+        _record_application_metadata(name, source="windows_system", publisher="Microsoft")
         if name in {"settings", "windows settings", "recycle bin", "this pc", "network"}:
             found[name] = command
             continue
@@ -848,6 +902,7 @@ def _discover_applications_uncached(progress_callback=None):
     ):
         if folder.is_dir():
             found[label] = ["explorer.exe", str(folder)]
+            _record_application_metadata(label, source="known_folder", shortcut_path=str(folder))
 
     result = dict(sorted(found.items()))
     report(f"Discovery complete · {len(result)} launch entries.")

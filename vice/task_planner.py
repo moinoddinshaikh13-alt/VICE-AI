@@ -4,9 +4,9 @@ Model output is untrusted. This module validates structure and supported operati
 it never executes actions or grants approval.
 """
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 import json
 from urllib.parse import urlparse
-from difflib import SequenceMatcher
 import re
 
 
@@ -259,127 +259,27 @@ def resolve_compound_app_launch(request: str, available_app_names):
         resolved.append(name)
     return True, tuple(resolved)
 
-def _compact_target(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", str(value or "").casefold())
-
-
-def resolve_explicit_app_launch(request: str, available_app_names) -> str | None:
-    """Resolve clear app/system-location requests with conservative typo tolerance.
-
-    Matching is restricted to a single explicit open/launch/start request and a
-    known local inventory entry. Ambiguous near-matches are never guessed.
-    """
+def resolve_explicit_app_launch_result(request: str, available_applications):
+    """Resolve an explicit app launch against the shared installed inventory."""
     target = _explicit_app_target(request)
     if target is None:
         return None
-
-    names = [
-        name for name in (str(value).strip() for value in (available_app_names or []))
-        if name and not _UNSAFE_APP_LABEL_PATTERN.search(name)
-    ]
-    raw_target = re.sub(r"\s+", " ", target.casefold()).strip()
-    exact = [name for name in names if name.casefold() == raw_target]
-    if len(exact) == 1:
-        return exact[0]
-    if len(exact) > 1:
-        return None
-
-    aliases = {
-        "the thing where deleted files go": "recycle bin",
-        "thing where deleted files go": "recycle bin",
-        "where deleted files go": "recycle bin",
-        "deleted files": "recycle bin",
-        "trash": "recycle bin",
-        "my downloads": "downloads",
-        "download folder": "downloads",
-        "windows setting": "windows settings",
-        "vs code": "visual studio code",
-        "vscode": "visual studio code",
-        "code": "visual studio code",
-        "calc": "calculator",
-        "cmd": "command prompt",
-        # EA SPORTS FC 26 is commonly referred to as "FC" or "FC26".
-        # Resolve both nicknames through the existing FC26 inventory matcher.
-        "fc": "fc26",
-        "fc26": "fc26",
-        "files": "file explorer",
-        "explorer": "file explorer",
-    }
-    target = aliases.get(raw_target, target)
-    target = re.sub(r"^(?:the|my|a|an)\s+", "", str(target), flags=re.I).strip()
+    target = re.sub(r"^(?:the|my|a|an)\s+", "", target, flags=re.I).strip()
     target = re.sub(
         r"\s+(?:app|application|program|browser|desktop|launcher|software)$",
-        "", target, flags=re.I
+        "", target, flags=re.I,
     ).strip()
     target = re.sub(r"\s+for me$", "", target, flags=re.I).strip()
-    lowered = re.sub(r"\s+", " ", target.casefold()).strip()
-    target = aliases.get(lowered, target)
-    exact = [name for name in names if name.casefold() == target.casefold()]
-    if len(exact) == 1:
-        return exact[0]
-    if len(exact) > 1:
-        return None
+    from vice.application_resolver import resolve_application
+    return resolve_application(target, available_applications)
 
-    target_compact = _compact_target(target)
-    target_tokens = re.findall(r"[a-z0-9]+", target.casefold())
-    generic_suffixes = {"desktop", "app", "application", "launcher"}
-    scored = []
-    for name in names:
-        name_compact = _compact_target(name)
-        name_tokens = re.findall(r"[a-z0-9]+", name.casefold())
-        if not target_compact or not name_compact:
-            continue
-        if name.casefold() == target.casefold():
-            score = 1.0
-        elif (target_tokens and len(name_tokens) > len(target_tokens)
-              and name_tokens[-len(target_tokens):] == target_tokens):
-            score = 0.96
-        elif (target_tokens and len(name_tokens) > len(target_tokens)
-              and name_tokens[:len(target_tokens)] == target_tokens
-              and set(name_tokens[len(target_tokens):]).issubset(generic_suffixes)):
-            score = 0.93
-        elif target_compact == "fc26" and "fc26" in name_compact:
-            score = 0.94
-        elif (target_tokens and len(target_tokens) <= len(name_tokens)
-              and any(
-                  all(
-                      name_tokens[start + offset] == token
-                      or (
-                          len(token) >= 4
-                          and name_tokens[start + offset] != token
-                          and name_tokens[start + offset].startswith(token)
-                      )
-                      for offset, token in enumerate(target_tokens)
-                  )
-                  and any(
-                      name_tokens[start + offset] != token
-                      for offset, token in enumerate(target_tokens)
-                  )
-                  for start in range(len(name_tokens) - len(target_tokens) + 1)
-              )):
-            # Partial ASR tokens may still identify a unique installed app.
-            # Prefix matching is deliberately limited to four-character tokens.
-            score = 0.91
-        elif target_tokens and all(token in name_tokens for token in target_tokens):
-            # Do not turn "Notepad" into a differently named "Notepad Old" app.
-            score = 0.0
-        else:
-            token_scores = [
-                SequenceMatcher(None, target_compact, token).ratio()
-                for index, token in enumerate(name_tokens)
-                if index == len(name_tokens) - 1
-                or set(name_tokens[index + 1:]).issubset(generic_suffixes)
-            ]
-            phrase_score = SequenceMatcher(None, target_compact, name_compact).ratio()
-            score = max([phrase_score, *token_scores], default=0.0)
-        if score >= 0.84:
-            scored.append((score, name))
-    scored.sort(reverse=True)
-    if not scored:
+
+def resolve_explicit_app_launch(request: str, available_applications) -> str | None:
+    """Return one canonical inventory name, or None for unknown/ambiguous requests."""
+    resolution = resolve_explicit_app_launch_result(request, available_applications)
+    if resolution is None or resolution.status != "matched" or not resolution.application:
         return None
-    if len(scored) > 1 and scored[0][0] - scored[1][0] < 0.07:
-        return None
-    return scored[0][1]
+    return str(resolution.application.get("name") or resolution.application.get("id") or "") or None
 
 
 def resolve_action_reference(request, context=None, action_state=None):

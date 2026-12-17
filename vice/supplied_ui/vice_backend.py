@@ -15,7 +15,19 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_applications, discover_installed_games, get_discovered_game_names
+from vice.apps import discover_applications, discover_installed_games, get_discovered_game_names, get_application_metadata
+from vice.application_resolver import (
+    add_application_alias as persist_application_alias,
+    build_application_records,
+    get_application_aliases,
+    remove_application_alias as remove_saved_application_alias,
+    resolve_application,
+)
+from .application_library import application_launch_identity
+
+
+def _stable_alias_identity(record, *, game=False):
+    return game_launch_identity(record) if game else application_launch_identity(record)
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
@@ -469,37 +481,81 @@ class WindowsActionBroker:
                 }
         self._save_action_state(conversation_id, updates)
 
-    def discover_apps(self):
-        inventory = discover_applications()
-        # Game names are captured during the same cached EA/Steam inventory pass.
-        # Do not start a second full Gaming Mode scan on every VICE startup.
-        game_names = get_discovered_game_names()
-        result = []
-        for name, command in inventory.items():
-            is_game = str(name).casefold() in game_names
-            result.append({
-                "id": str(name),
-                "name": str(name),
-                "category": "Installed game" if is_game else "Installed application",
-                "installed": True,
-                "cmd": command,
-                "is_game": is_game,
-            })
-        return result
+    def discover_apps(self, refresh=False):
+        inventory = discover_applications(refresh=bool(refresh))
+        records = build_application_records(
+            inventory, metadata=get_application_metadata(),
+            game_names=get_discovered_game_names(),
+        )
+        for record in records:
+            record["installed"] = True
+        return records
+
+    def add_application_alias(self, name_or_id, alias, *, game=False):
+        records = self.discover_games() if game else self.discover_apps()
+        resolution = resolve_application(name_or_id, records)
+        if resolution.status != "matched" or not resolution.application:
+            if resolution.status == "ambiguous":
+                return False, "That name matches multiple items: " + ", ".join(resolution.candidate_names)
+            return False, "I couldn't find one unique installed item for that alias."
+        target = resolution.application
+        identity = _stable_alias_identity(target, game=game)
+        collision = resolve_application(alias, records)
+        if collision.status == "ambiguous":
+            return False, "That alias already matches multiple installed items; choose a more distinctive alias."
+        if collision.status == "matched" and collision.application:
+            if _stable_alias_identity(collision.application, game=game) != identity:
+                return False, "That alias already identifies a different installed item."
+        try:
+            persist_application_alias(target, alias)
+        except (ValueError, OSError) as exc:
+            return False, str(exc)
+        return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
+
+    def get_application_aliases(self, name_or_id, *, game=False):
+        records = self.discover_games() if game else self.discover_apps()
+        resolution = resolve_application(name_or_id, records)
+        if resolution.status != "matched" or not resolution.application:
+            return ()
+        from vice.application_resolver import _stable_identity
+        return tuple(get_application_aliases().get(_stable_identity(resolution.application), ()))
+
+    def remove_application_alias(self, name_or_id, alias, *, game=False):
+        records = self.discover_games() if game else self.discover_apps()
+        resolution = resolve_application(name_or_id, records)
+        if resolution.status != "matched" or not resolution.application:
+            return False, "I couldn't find one unique installed item for that alias."
+        try:
+            removed = remove_saved_application_alias(resolution.application, alias)
+        except (ValueError, OSError) as exc:
+            return False, str(exc)
+        if removed:
+            return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name') or resolution.application.get('id')}."
+        return False, "That spoken alias was not saved for this item."
 
     def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None, user_request=""):
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
             inventory = discover_applications()
-            matched_name = next((str(name) for name in inventory if str(name).casefold() == str(name_or_id).casefold()), None)
-            command = inventory.get(matched_name) if matched_name is not None else None
-            if command is None:
+            records = build_application_records(
+                inventory, metadata=get_application_metadata(),
+                game_names=get_discovered_game_names(),
+            )
+            resolution = resolve_application(name_or_id, records)
+            if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
-                    detail="No verified installed application matched the requested name.",
+                    detail="Multiple installed applications match: " + ", ".join(resolution.candidate_names) + ".",
+                    suggestion="Choose one exact application name; VICE will not guess.",
                 )
-            proposal = self._policy.propose_open(str(name_or_id), command)
+            if resolution.status != "matched" or not resolution.application:
+                return False, build_action_failure("target_not_found", detail="No verified installed application matched the requested name.")
+            matched_name = str(resolution.application.get("name") or resolution.application.get("id"))
+            command = resolution.application.get("cmd")
+            if not command:
+                return False, build_action_failure("target_not_found", detail="The matched application has no verified launch command.")
+            proposal = self._policy.propose_open(matched_name, command)
             if not approved:
                 self._policy.reject(proposal.action_id)
                 return False, build_action_failure(
@@ -556,12 +612,20 @@ class WindowsActionBroker:
                 destination = str(getattr(step, "destination", "") or "")
                 if operation == "open_app":
                     inventory = discover_applications()
-                    app_name = resolve_explicit_app_launch(
-                        "open " + target, inventory.keys()
+                    records = build_application_records(
+                        inventory, metadata=get_application_metadata(),
+                        game_names=get_discovered_game_names(),
                     )
-                    if not app_name:
+                    resolution = resolve_application(target, records)
+                    if resolution.status != "matched" or not resolution.application:
+                        if resolution.status == "ambiguous":
+                            raise ValueError(
+                                f"'{target}' matches multiple installed applications: "
+                                + ", ".join(resolution.candidate_names)
+                            )
                         raise ValueError(f"'{target}' did not resolve to one verified installed application.")
-                    proposal = self._policy.propose_open(app_name, inventory[app_name])
+                    app_name = str(resolution.application.get("name") or resolution.application.get("id"))
+                    proposal = self._policy.propose_open(app_name, resolution.application.get("cmd"))
                     preview = f"Launch installed application: {app_name}"
                 elif operation == "search_files":
                     proposal = self._policy.propose_search_files(target, roots)
@@ -1381,6 +1445,7 @@ class WindowsActionBroker:
             NaturalLanguageTaskPlanner,
             looks_like_action_request,
             resolve_explicit_app_launch,
+            resolve_explicit_app_launch_result,
             resolve_compound_app_launch,
             resolve_known_website_request,
             resolve_action_reference,
@@ -1424,10 +1489,14 @@ class WindowsActionBroker:
             # phrases such as "Notepad chhota karo" depend on an LLM guessing the
             # intended window operation instead of using the deterministic router.
             request = normalize_action_verb(request)
+            app_records = []
             try:
-                compound, app_names = resolve_compound_app_launch(
-                    request, discover_applications().keys()
+                app_inventory = discover_applications()
+                app_records = build_application_records(
+                    app_inventory, metadata=get_application_metadata(),
+                    game_names=get_discovered_game_names(),
                 )
+                compound, app_names = resolve_compound_app_launch(request, app_records)
             except Exception:
                 compound, app_names = False, None
             if compound:
@@ -1457,15 +1526,23 @@ class WindowsActionBroker:
                         "Application plan not executed",
                     )
             try:
-                app_name = resolve_explicit_app_launch(
-                    request, discover_applications().keys()
-                )
+                app_name = resolve_explicit_app_launch(request, app_records)
             except Exception:
                 app_name = None
             if app_name:
                 return (
                     f"Opening {app_name}.",
                     "APP_LAUNCH:" + app_name,
+                )
+            try:
+                app_resolution = resolve_explicit_app_launch_result(request, app_records)
+            except Exception:
+                app_resolution = None
+            if app_resolution is not None and app_resolution.status == "ambiguous":
+                choices = ", ".join(app_resolution.candidate_names)
+                return (
+                    f"I found more than one installed application matching that name: {choices}. Which one did you mean?",
+                    "Application name needs clarification",
                 )
             # Verb-led language is not automatically a computer action:
             # "create a poem" and "make me laugh" remain normal conversation.
@@ -1680,30 +1757,24 @@ class WindowsActionBroker:
             return False, build_action_failure("emergency_stop")
         try:
             games = self.discover_games()
-            requested = str(game_id or "").strip().casefold()
-            aliases = {"fc": "ea sports fc 26", "fc26": "ea sports fc 26"}
-            requested = aliases.get(requested, requested)
-            game = next((
-                g for g in games
-                if requested in {
-                    str(g.get("id") or "").casefold(),
-                    str(g.get("name") or "").casefold(),
-                }
-            ), None)
-            if not game:
-                from difflib import get_close_matches
-                names = [str(g.get("name") or g.get("id") or "") for g in games]
-                matches = get_close_matches(str(game_id or ""), names, n=3, cutoff=0.5)
-                suggestion = f" Close matches: {', '.join(matches)}." if matches else ""
+            resolution = resolve_application(game_id, games)
+            if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
-                    detail="Game not found in the VICE game library." + suggestion,
+                    detail="Multiple games match: " + ", ".join(resolution.candidate_names) + ".",
+                    suggestion="Choose one exact game name; VICE will not guess.",
+                )
+            game = resolution.application if resolution.status == "matched" else None
+            if not game:
+                return False, build_action_failure(
+                    "target_not_found", detail="Game not found in the VICE game library.",
                     suggestion="Choose a game from the verified library or add a valid launch target.",
                 )
             if not approved:
                 return False, build_action_failure(
                     "confirmation_required",
-                    suggestion="Game launch requires explicit confirmation; nothing was launched.",
+                    detail=f"Selected game: {game.get('name') or game.get('id')}.",
+                    suggestion="Review the selected game and confirm its launch; nothing was launched.",
                 )
             raw_command = game.get("command", "")
             command = (
