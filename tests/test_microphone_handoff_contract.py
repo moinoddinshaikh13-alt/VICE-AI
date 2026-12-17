@@ -36,6 +36,9 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         engine = (ROOT / "vice/supplied_ui/voice_engine.py").read_text(encoding="utf-8")
         window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn("Wake-word listener reconnecting:", engine)
+        self.assertIn('reconnect_state = {"announced": False}', engine)
+        self.assertIn("if reconnect_state[\"announced\"]:", engine)
+        self.assertIn('reconnect_state["announced"] = False', engine)
         status_handler = window.split("    def _on_wakeword_status(", 1)[1].split(
             "    @Slot()", 1
         )[0]
