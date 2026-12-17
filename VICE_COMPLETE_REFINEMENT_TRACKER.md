@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Comprehensive source-level Windows + Android audit is COMPLETE; operational acceptance remains PENDING; implementation changes are **NOT APPROVED / NOT STARTED**.  
+**Status:** Comprehensive source-level Windows + Android audit is COMPLETE; staged implementation is AUTHORIZED and IN PROGRESS; operational acceptance remains PENDING.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -470,7 +470,7 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - It consolidates the mission, Windows + Android scope, privacy/security/zero-cost requirements, existing architecture, confirmed audit findings, known limitations, reference-project decisions, test evidence boundaries, approval rules, and the required method for deciding, implementing and validating changes.
 - It explicitly allows justified refactoring, replacement or redesign when needed, provided dependencies and callers are inspected, compatibility is preserved or deliberately migrated, and regression tests pass. Do not interpret preservation as a ban on architecture changes.
 - Windows and the existing Android companion remain one coordinated refinement workstream. Cross-platform contracts and compatibility must be checked as capabilities evolve.
-- Current user instruction authorizes this documentation consolidation and continuation of the approved audit/research workstream. It does not clearly authorize application source changes, live database migration, model downloads, permission changes or release/merge operations. Obtain explicit approval before crossing those boundaries.
+- The user explicitly authorized staged application source/test implementation on 2026-12-18. This is bounded by the roadmap and standing privacy/security/zero-cost/regression rules. Live database migration, user-data/runtime-default changes, model downloads, broad permission/LAN changes, paid/hosted services, CI execution, branch integration and release publication still require their own explicit approval.
 - Session-start checklist, work-completion evidence checklist and document hierarchy are defined in the master document. Update both this tracker and the master document when durable decisions or status change.
 
 
@@ -509,3 +509,20 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - Android AI receptionist cannot be promised using ordinary public third-party APIs because call screening does not expose a general two-way call audio stream and CAPTURE_AUDIO_OUTPUT is privileged. Refer to official links in final report.
 - Next phase: user review/approval of the roadmap. Proposed order: (0) CI + dependency/Android build gates; (1) P0 database/backup/restore protection; (2) data deletion/retention/inventory and MFA; (3) model/Think/ASR correctness; (4) Android protocol/security and on-demand notifications; (5) feasible Android utilities; (6) UI/workflow polish and target-device release acceptance.
 - Historical Phase 2/3 "next audit" lists above are superseded by this final source-level audit. The remaining work is operational acceptance and implementation, not another broad source audit.
+
+
+---
+
+## Implementation progress — first bounded remediation (2026-12-18)
+
+### DATA-DELETE-01 — conversation action state privacy deletion and inventory
+
+- Finding: `conversation_action_state` was omitted from the chat deletion category and data inventory.
+- Source change: added it to `_DATA_TABLES["chat"]` before conversation deletion, with explicit row-count reporting; added it to `data_inventory()`.
+- Regression test: expanded `test_chat_privacy_deletion_includes_saved_conversation_summaries` to create action state and assert inventory, deletion count and post-delete absence.
+- Files changed: `vice/database.py`, `tests/test_data_privacy.py`.
+- Commit: `b44ab916bcb91d506e8c2ff31aa8771034e7556c`.
+- Status: **IMPLEMENTED — TEST EXECUTION PENDING**. Not complete until focused and regression tests pass.
+- No live user DB/config/key, Android device, model, dependency or permission was changed. No CI run was started; separate approval is required.
+
+Next: obtain approval to run the focused privacy tests and relevant regression suite against this exact commit. Do not start the next dependent remediation until the test result is reviewed.

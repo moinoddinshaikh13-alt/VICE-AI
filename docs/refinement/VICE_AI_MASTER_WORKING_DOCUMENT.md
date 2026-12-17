@@ -316,7 +316,7 @@ The user's instruction to improve VICE permits investigation, planning and docum
 - Real SMS, WhatsApp messages, calls or other external communications; these always require user-directed confirmation and clear recipient/content/intent.
 - Any recording/transcription or AI call answering without transparent disclosure and appropriate consent.
 
-The user has now asked to consolidate and preserve all decisions in this document and resume work afterward. This authorizes the documentation consolidation and continuation of the already approved audit/research workstream. It does **not** by itself clearly authorize application source implementation or live data/security migrations. Ask for explicit implementation approval before crossing that boundary.
+The user explicitly authorized staged application source and test implementation on 2026-12-18 after reviewing the pre-implementation verification and directing work to begin. This authorization is bounded by the approved refinement roadmap and all standing privacy, security, zero-cost and regression constraints. It does not authorize live database migration, changes to existing user data or runtime defaults, model downloads, broad permission/LAN changes, paid or hosted services, branch merges/rebases, main updates, release publication, or CI execution without separate explicit approval.
 
 ## 13. Current status and next work sequence
 
@@ -484,3 +484,28 @@ The report is the current detailed source-of-truth for the consolidated risk reg
 - Next phase is user review/approval of the risk-ranked roadmap, followed by staged remediation. Start with CI gates and P0 data protection; do not begin new phone capabilities or UI polish ahead of those security prerequisites.
 
 The exact CI/source SHA evidence, Android official platform references and full P0/P1/P2 risk register are recorded in the final report.
+
+
+---
+
+## 20. Implementation progress — first bounded remediation (2026-12-18)
+
+**Implementation authorization:** The user explicitly authorized staged source/test implementation in this refinement branch after the pre-implementation verification. This supersedes the earlier planning-only approval status, within the boundaries in Section 12.
+
+**Current verified branch:** `feature/vice-complete-refinement`  
+**Before:** `a32ba7ea1c6be876d8c2fc7640e02fd431de6c74`  
+**After:** `b44ab916bcb91d506e8c2ff31aa8771034e7556c`
+
+### DATA-DELETE-01 — conversation action state privacy deletion and inventory
+
+- **Finding:** `conversation_action_state` stores conversation-scoped app/file/search/plan/pending-question references. The chat deletion category omitted this table, and `data_inventory()` did not report its row count.
+- **Change:** Added `conversation_action_state` to the chat deletion category before deleting conversations, and added its row count to the privacy inventory. Explicit deletion also cleans up any orphaned state left by legacy writes where foreign-key enforcement may not have applied.
+- **Regression coverage added:** The chat privacy-deletion test now creates action state, verifies it appears in the inventory, verifies deletion reports the number removed, and verifies the inventory is zero afterward.
+- **Files:** `vice/database.py`, `tests/test_data_privacy.py`.
+- **Commit:** `b44ab916bcb91d506e8c2ff31aa8771034e7556c`.
+- **Status:** IMPLEMENTED — TEST EXECUTION PENDING. Do not mark complete until focused and relevant regression tests pass.
+- **Validation limitation:** No local Git checkout/runtime is attached to this session; a network clone attempt could not resolve GitHub. GitHub Actions has not been run because CI execution requires separate approval. No live user database, configuration, key, model or Android device was touched.
+
+### Next gate
+
+Run the focused privacy test and the applicable Windows/Linux regression suite on this exact commit. Review failures before starting another implementation item. The next privacy remediation must separately address encrypted restore staging and safe backup/database encryption; do not silently migrate live user data or change runtime encryption defaults.
