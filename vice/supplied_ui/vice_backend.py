@@ -28,7 +28,7 @@ from vice.automation import (
 )
 from vice.conversation_context import build_conversation_context, sanitize_conversation_summary
 from vice.model_router import select_model_for_request, should_use_think
-from vice.action_feedback import build_action_failure
+from vice.action_feedback import build_action_failure, build_action_outcome
 from vice.workflow_store import (
     list_workflows, get_workflow, list_workflow_definitions,
     create_workflow_definition, get_workflow_definition, set_workflow_schedule,
@@ -195,7 +195,7 @@ class OllamaManager:
             self._client = self._make_client()
             return True, f"VICE model selected: {value}"
         except Exception as exc:
-            return False, f"Model selection failed: {type(exc).__name__}: {exc}"
+            return False, "VICE couldn't switch the model right now. Your current model setting was left unchanged."
 
     def _system_prompt(self, runtime_facts=None):
         self.config = load_config()
@@ -352,6 +352,8 @@ class WindowsActionBroker:
         self.active_mode = str(load_config().get("vice_ui_mode", "standard"))
         self.power_profile = "VICE managed"
         self._task_step_kinds = {}
+        self._task_step_actions = {}
+        self._task_step_destinations = {}
         self._cancel_event = self._coordinator.snapshot().event
 
     @property
@@ -362,6 +364,8 @@ class WindowsActionBroker:
         self._cancel_event.set()
         self._policy.stop()
         self._task_step_kinds.clear()
+        self._task_step_actions.clear()
+        self._task_step_destinations.clear()
 
     def resume(self):
         self._policy.resume()
@@ -476,7 +480,7 @@ class WindowsActionBroker:
             })
         return result
 
-    def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None):
+    def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None, user_request=""):
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
@@ -499,11 +503,14 @@ class WindowsActionBroker:
                 raise PermissionError("Emergency Stop was activated before the application launch began.")
             result = str(execute_approved(consumed, cancel_event=self._cancel_event))
             self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
-            return True, result
+            return True, build_action_outcome(
+                "open_app", name_or_id, success=True, verified=True,
+                user_request=user_request, detail=result,
+            )
         except Exception as exc:
             return False, build_action_failure(
                 "execution_failed",
-                detail=f"{type(exc).__name__}: {exc}",
+                diagnostic_detail=f"{type(exc).__name__}: {exc}",
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
@@ -610,12 +617,15 @@ class WindowsActionBroker:
                 else:
                     raise ValueError(f"Unsupported task operation: {operation}")
                 self._task_step_kinds[proposal.action_id] = operation
+                self._task_step_actions[proposal.action_id] = destination if operation == "window_action" else ""
+                self._task_step_destinations[proposal.action_id] = destination if operation in {"copy_file", "move_file", "rename_file"} else ""
                 proposals.append(proposal)
                 metadata.append({
                     "action_id": proposal.action_id,
                     "operation": operation,
                     "target": proposal.target,
                     "action": destination if operation == "window_action" else "",
+                    "destination": destination if operation in {"copy_file", "move_file", "rename_file"} else "",
                     "preview": preview,
                     "expires_in_seconds": max(1, int(proposal.expires_at - __import__("time").monotonic())),
                 })
@@ -629,6 +639,8 @@ class WindowsActionBroker:
     def reject_task_plan(self, action_ids):
         for action_id in tuple(action_ids or ()):
             self._task_step_kinds.pop(str(action_id), None)
+            self._task_step_actions.pop(str(action_id), None)
+            self._task_step_destinations.pop(str(action_id), None)
             try:
                 self._policy.reject(str(action_id))
             except Exception:
@@ -649,6 +661,8 @@ class WindowsActionBroker:
         proposal = self._policy._pending.get(str(action_id))
         if proposal is None:
             self._task_step_kinds.pop(str(action_id), None)
+            self._task_step_actions.pop(str(action_id), None)
+            self._task_step_destinations.pop(str(action_id), None)
             raise PermissionError("The action proposal is missing, expired or was invalidated.")
         operation = self._task_step_kinds.get(str(action_id), "")
         try:
@@ -665,6 +679,8 @@ class WindowsActionBroker:
             result = execute_approved(approved, cancel_event=_CombinedCancelEvent())
         finally:
             self._task_step_kinds.pop(str(action_id), None)
+            self._task_step_actions.pop(str(action_id), None)
+            self._task_step_destinations.pop(str(action_id), None)
         if operation == "summarize_file" and ollama is not None:
             from vice.documents import validate_document_citations
             source = str(result or "")
@@ -714,12 +730,13 @@ class WindowsActionBroker:
         plan_state = []
         for action_id in ids:
             proposal = self._policy._pending.get(action_id)
-            if proposal is not None:
-                plan_state.append({
-                    "operation": str(self._task_step_kinds.get(action_id, ""))[:60],
-                    "target": str(proposal.target)[:500],
-                    "status": "proposed",
-                })
+            plan_state.append({
+                "operation": str(self._task_step_kinds.get(action_id, ""))[:60],
+                "target": str(getattr(proposal, "target", "") or "")[:500],
+                "action": str(self._task_step_actions.get(action_id, "") or "")[:40],
+                "destination": str(self._task_step_destinations.get(action_id, "") or "")[:500],
+                "status": "proposed" if proposal is not None else "unavailable",
+            })
         for index, action_id in enumerate(ids):
             if self.stopped:
                 self.reject_task_plan(ids[index:])
@@ -744,7 +761,8 @@ class WindowsActionBroker:
                 results.append(
                     build_action_failure(
                         "execution_failed",
-                        detail=f"Step {index + 1}: {type(exc).__name__}: {exc}",
+                        detail=f"Plan step {index + 1} could not be completed.",
+                        diagnostic_detail=f"{type(exc).__name__}: {exc}",
                         suggestion="Remaining steps were rejected and not executed.",
                     )
                 )
@@ -812,7 +830,7 @@ class WindowsActionBroker:
                     cache[cache_key] = updated
                 return "Your revised summary was saved locally. VICE will preserve it instead of automatically rewriting it.", "Conversation summary updated"
         except Exception as exc:
-            return build_action_failure("summary_failed", detail=f"{type(exc).__name__}: {exc}"), "Conversation summary failed"
+            return build_action_failure("summary_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Conversation summary failed"
         return "Usage: /summary on | off | status | show | edit <text> | clear", "Invalid summary command"
 
     def _handle_recurring_command(self, command):
@@ -851,7 +869,7 @@ class WindowsActionBroker:
                 return f"Recurring reminder #{reminder_id} {label}.", f"Recurring reminder {label}"
             return f"Recurring reminder #{reminder_id} was not found or could not be {label}. Nothing was changed.", "Recurring reminder not changed"
         except Exception as exc:
-            return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Recurring reminder failed"
+            return build_action_failure("reminder_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Recurring reminder failed"
 
     def _handle_workflow_command(self, command):
         action = str(command.get("action") or "")
@@ -970,7 +988,7 @@ class WindowsActionBroker:
                 result = disable_scheduler_worker()
                 return "Windows background worker disabled. Scheduled workflows remain saved.", "Background worker disabled"
         except Exception as exc:
-            return build_action_failure("workflow_failed", detail=f"{type(exc).__name__}: {exc}"), "Workflow command failed"
+            return build_action_failure("workflow_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Workflow command failed"
         return "Unsupported workflow command. Nothing was changed.", "Unsupported workflow command"
 
     def process_request(
@@ -1186,7 +1204,7 @@ class WindowsActionBroker:
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             except Exception as exc:
-                return build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
+                return build_action_failure("preparation_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
 
         from vice.system_controls import parse_system_control_command
         system_control = parse_system_control_command(request)
@@ -1204,7 +1222,7 @@ class WindowsActionBroker:
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             except Exception as exc:
-                return build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
+                return build_action_failure("preparation_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
 
         from vice.local_intents import resolve_local_query, resolve_unavailable_live_fact
         live_fact_result = resolve_unavailable_live_fact(request)
@@ -1214,7 +1232,7 @@ class WindowsActionBroker:
             local_result = resolve_local_query(request)
         except Exception as exc:
             return (
-                build_action_failure("local_report_failed", detail=f"{type(exc).__name__}: {exc}"),
+                build_action_failure("local_report_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                 "Local report failed",
             )
         if local_result is not None:
@@ -1254,7 +1272,7 @@ class WindowsActionBroker:
                         return "You have no pending one-time or active recurring reminders.", "Reminder list"
                     return "\n".join(lines), "Reminder list"
                 except Exception as exc:
-                    return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder list failed"
+                    return build_action_failure("reminder_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Reminder list failed"
             if kind == "edit":
                 if reminder_management.get("recurring"):
                     return "Recurring reminder editing is available in the Reminders workspace; nothing was changed.", "Recurring reminder edit needs workspace"
@@ -1278,7 +1296,7 @@ class WindowsActionBroker:
                         return f"Reminder #{int(reminder_management['reminder_id'])} updated for {due['local_display']}: {parsed_edit['content']}.", "Reminder updated"
                     return "That reminder was not found or is no longer pending. Nothing was changed.", "Reminder not updated"
                 except Exception as exc:
-                    return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder edit failed"
+                    return build_action_failure("reminder_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Reminder edit failed"
             if kind == "cancel_needs_id":
                 return "Which reminder number should I cancel? Say 'cancel reminder 2'. Nothing was changed.", "Reminder cancellation needs an ID"
             try:
@@ -1293,7 +1311,7 @@ class WindowsActionBroker:
                     return f"{label} #{reminder_id} cancelled.", "Reminder cancelled"
                 return f"{label} #{reminder_id} was not found or is no longer pending. Nothing was changed.", "Reminder not cancelled"
             except Exception as exc:
-                return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder cancellation failed"
+                return build_action_failure("reminder_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Reminder cancellation failed"
 
         if is_timer_alarm_request(request):
             parsed_timer = parse_timer_alarm(request)
@@ -1319,7 +1337,7 @@ class WindowsActionBroker:
                 )
             except Exception as exc:
                 return (
-                    build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"),
+                    build_action_failure("reminder_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                     "Timer/alarm not saved",
                 )
         if is_reminder_request(request):
@@ -1332,7 +1350,7 @@ class WindowsActionBroker:
                 create_reminder(parsed["content"], due["due_at"])
                 return f"I've saved a reminder for {due['local_display']}: {parsed['content']}", "Reminder saved"
             except Exception as exc:
-                return build_action_failure("reminder_failed", detail=f"{type(exc).__name__}: {exc}"), "Reminder not saved"
+                return build_action_failure("reminder_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Reminder not saved"
         from vice.task_planner import (
             NaturalLanguageTaskPlanner,
             looks_like_action_request,
@@ -1360,7 +1378,7 @@ class WindowsActionBroker:
                 )
             except Exception as exc:
                 return (
-                    build_action_failure("preparation_failed", detail=f"{type(exc).__name__}: {exc}"),
+                    build_action_failure("preparation_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                     "Website action not executed",
                 )
         # If the previous turn asked which target a pronoun referred to,
@@ -1407,7 +1425,7 @@ class WindowsActionBroker:
                     return (
                         build_action_failure(
                             "preparation_failed",
-                            detail=f"{type(exc).__name__}: {exc}",
+                            diagnostic_detail=f"{type(exc).__name__}: {exc}",
                             suggestion="No application was opened; verify the application names and try again.",
                         ),
                         "Application plan not executed",
@@ -1420,8 +1438,7 @@ class WindowsActionBroker:
                 app_name = None
             if app_name:
                 return (
-                    f"I found {app_name} in the installed application inventory. "
-                    "Please review the confirmation before I launch it.",
+                    f"Opening {app_name}.",
                     "APP_LAUNCH:" + app_name,
                 )
             # Verb-led language is not automatically a computer action:
@@ -1455,7 +1472,7 @@ class WindowsActionBroker:
                 )
             except Exception as exc:
                 return (
-                    build_action_failure("not_understood", detail=f"{type(exc).__name__}: {exc}"),
+                    build_action_failure("not_understood", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                     "Action not executed",
                 )
             if interpreted.kind == "plan":
@@ -1463,12 +1480,11 @@ class WindowsActionBroker:
                     prepared = self.prepare_task_plan(interpreted.steps)
                 except Exception as exc:
                     return (
-                        build_action_failure("policy_blocked" if isinstance(exc, PermissionError) else "preparation_failed", detail=f"{type(exc).__name__}: {exc}"),
+                        build_action_failure("policy_blocked" if isinstance(exc, PermissionError) else "preparation_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                         "Action not executed",
                     )
                 return (
-                    f"I prepared a {len(prepared)}-step task plan. I will show each exact action "
-                    "for your approval before anything is executed.",
+                    f"I've prepared {len(prepared)} requested actions for review.",
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
             if interpreted.kind == "unsupported":
@@ -1547,7 +1563,7 @@ class WindowsActionBroker:
             try:
                 selection = manager.resolve_selection(profile["id"])
             except Exception as exc:
-                return f"That voice is not ready: {type(exc).__name__}: {exc}", "Voice not changed"
+                return "That voice couldn't be loaded. Your current voice setting was left unchanged.", "Voice not changed"
             save_config_updates(selection)
             return f"Voice changed to {profile.get('display_name') or profile.get('name') or query}.", "VOICE_SETTINGS_CHANGED"
 
@@ -1682,7 +1698,7 @@ class WindowsActionBroker:
         except Exception as exc:
             return False, build_action_failure(
                 "execution_failed",
-                detail=f"{type(exc).__name__}: {exc}",
+                diagnostic_detail=f"{type(exc).__name__}: {exc}",
                 suggestion="The game launch was not confirmed; inspect the game launcher before retrying.",
             )
 
@@ -1700,7 +1716,7 @@ class WindowsActionBroker:
         except Exception as exc:
             return False, build_action_failure(
                 "execution_failed",
-                detail=f"{type(exc).__name__}: {exc}",
+                diagnostic_detail=f"{type(exc).__name__}: {exc}",
                 suggestion="The media action was not confirmed; check the current playback state before retrying.",
             )
 
