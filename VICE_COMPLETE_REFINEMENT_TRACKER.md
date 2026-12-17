@@ -227,3 +227,26 @@ Inspected current refinement-branch source files: `vice/ai.py`, `vice/task_plann
 10. Add adversarial/regression tests for misspellings, ASR substitutions, vague requests, missing details, ambiguous targets, multi-turn pronouns, user corrections, cancellation, contradictory summaries, unavailable capabilities, and verified/unverified action outcomes.
 
 Status: requirements and initial code findings recorded; further end-to-end audit and test inventory required. No application source, tests, config, model files, or database schema changed for this workstream.
+
+
+## Categorized problem catalogue (2026-12-18)
+
+The user requested that every refinement problem be sorted into categories and recorded in separate detailed files before implementation begins. Created the following requirements-only catalogue under `docs/refinement/problems/`:
+
+- `00-PROBLEM-CATALOGUE.md` — index, status definitions, global rules, priorities and completion gate.
+- `01-conversational-intelligence.md` — CONV-001…008.
+- `02-language-and-intent.md` — LANG-001…009.
+- `03-context-and-memory.md` — CTX-001…009.
+- `04-capability-awareness.md` — CAP-001…008.
+- `05-action-planning-and-safety.md` — ACT-001…010.
+- `06-windows-desktop-control.md` — DESK-001…010.
+- `07-voice-and-audio.md` — VOICE-001…009.
+- `08-modes-and-workflows.md` — MODE-001…010.
+- `09-ui-and-notifications.md` — UI-001…009.
+- `10-reliability-privacy-release.md` — REL-001…011.
+
+Each category file records the desired behaviour, problem explanation, examples, expected result, priority, status, likely code areas where known, and acceptance criteria. Unknown root causes remain explicitly subject to audit. Status is RECORDED unless a confirmed defect was found in the initial source audit. The catalogue defines COMPLETED as implementation plus focused tests, related regression tests, required CI/package evidence and separate hardware acceptance; a code edit alone is insufficient.
+
+**Current status:** All catalogue entries are requirements records, not completed fixes. No application source, tests, configuration, model files or database schema were changed while creating these documents. The user has requested a complete inventory first; implementation is still awaiting explicit approval.
+
+**Category catalogue commit sequence ends at:** `a565002398588652dda2acc81adbc6e740331307` (10 category/index files created sequentially after this tracker update is prepared).
