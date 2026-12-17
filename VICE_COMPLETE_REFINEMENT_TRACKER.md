@@ -432,3 +432,16 @@ The expanded Android scope includes phone notifications, SMS/messaging, WhatsApp
 - Continue source audit of data flows, storage/ACL/retention, backup and recovery, pairing/API tests, full Chat/Voice execution and approval flow, voice/audio lifecycle, workers/scheduler, dependency manifests and outbound network behavior.
 - Then complete the Android security/capability feasibility study, MFA design, zero-cost dependency review, target-device acceptance plan and risk-ranked final roadmap.
 - **Implementation remains NOT APPROVED / NOT STARTED.**
+
+
+### Voice/audio privacy addendum (2026-12-18)
+
+The Phase 1 audit was extended to `vice/voice.py`, `vice/asr.py`, `vice/wakeword.py`, `vice/core_audio.py`, `vice/voice_manager.py`, `vice/qwen_asr_worker.py`, `vice/supplied_ui/voice_engine.py` and the model setup scripts. Details are in the baseline/security audit report.
+
+- Positive: Sherpa wake-word KWS is separate from full ASR, CPU/16 kHz, opt-in and uses the existing Core Audio capture owner. Qwen uses `local_files_only=True`; Parakeet uses local model paths. Android speech is on-device-only with no cloud fallback; Android TTS selects offline voices only. Qwen ASR and Piper TTS temporary WAVs are deleted in `finally` blocks. Voice benchmark WAV saving requires explicit `--save-audio`.
+- **New P0/P1 risk:** Faster-Whisper is constructed from a model-name alias without a local-cache-only check or separate installation approval. Auto mode can fall back to it when Qwen/Parakeet are unavailable. If the model is not cached, upstream model download may occur on first use. Add installed-model-only behavior and an explicit user-approved install path; test with network disabled. No download was performed.
+- **New P1 risk:** ASR and TTS temporary WAVs are deleted during normal completion, but abrupt process termination can leave audio files behind. Audit temp-directory ACLs and add safe, age-bounded stale-file cleanup after checking live-worker ownership.
+- Existing tests cover PCM conversion, ASR fallback selection, wake endpoint changes and bounded retries, but do not prove offline-only Faster-Whisper behavior or physical HP Victus microphone acceptance.
+- The user-reported Sherpa `a bytes-like object is required` exception remains unverified at its exact runtime boundary.
+
+No source, test, dependency, model, configuration or runtime changes were made. Implementation remains unapproved.
