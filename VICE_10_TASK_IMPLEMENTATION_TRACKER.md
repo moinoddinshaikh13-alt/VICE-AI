@@ -76,8 +76,8 @@ For every task:
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
 | 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
-| 6 | 8 | Application launcher visual grid | **In progress — implementation committed; CI and visual acceptance pending** |
-| 7 | 4 | Intelligent, concise chat communication | Pending |
+| 6 | 8 | Application launcher visual grid | **Implemented — Windows CI passed; physical visual acceptance pending** |
+| 7 | 4 | Intelligent, concise chat communication | **In progress — shared response layer added; CI pending** |
 | 8 | 5 | Intelligent, concise voice communication | Pending |
 | 9 | 2 | Wake Word and microphone reliability | Pending |
 | 10 | 6 | Intelligent system-wide application recognition | Pending |
@@ -574,8 +574,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 - [x] Root cause confirmed
 - [x] Implementation complete
-- [ ] Focused tests passed
-- [ ] Regression tests passed
+- [x] Focused tests passed
+- [x] Regression tests passed
 - [ ] Visual Windows acceptance passed
 - [x] Commit SHA recorded
 
@@ -623,10 +623,19 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Release manifest: **369 declared files / 369 entries**; changed-file hashes independently verified.
 - Automated implementation validation is complete. Physical Windows acceptance remains pending on the HP Victus.
 
+
+### Windows validation passed — 2026-12-17
+
+- Run **#1060** on `vice-v1-latest-ui-upload`, commit `5f87ee68430db39e263e20d424d20f290e68136e`: compilation, supplied-workspace import smoke tests, focused navigation/backend contracts, full regression, source ZIP packaging and artifact upload all passed.
+- Full repository regression: **1,262 tests passed, 8 skipped, 0 failed** in 162.782 seconds.
+- Artifact: [VICE-AI-v10-UI.zip](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50039329152/artifacts/17108911777); SHA-256 `6704da658ccc1b6113001cf3dd8c4ffeb4a70dad1172c9da9b937fde546eb154`.
+- Remaining acceptance: verify real application icons, tile resizing/scrolling, search, support-tools toggle, keyboard selection, single-click launch and launch verification on the HP Victus. Automated CI does not substitute for this physical check.
+- The shared application/game inventory scan optimization is included in the validated commit; Gaming Mode retains its separate presentation and discovery path.
+
 # Task 4 — Intelligent, concise communication in chat
 
 **Execution position:** 7  
-**Status:** Pending
+**Status:** In progress — root cause confirmed; shared user-facing feedback implementation added; CI pending
 
 ## Observed problem
 
@@ -658,14 +667,14 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Checklist
 
-- [ ] Trace all chat response construction paths for commands, plans, tools, workflows and errors.
-- [ ] Identify where internal execution messages are currently appended to visible chat.
-- [ ] Separate internal execution events from user-facing response events.
-- [ ] Define a shared context-aware response policy based on outcome, complexity, risk and user intent.
+- [x] Trace the shared chat/voice request router, streamed model responses, APP_LAUNCH/TASK_PLAN control notes, approval dialogs, execution workers, verified action results and transcript persistence.
+- [x] Root cause confirmed: `process_request()` returned planner/inventory prose as the visible assistant reply while also returning internal `APP_LAUNCH:`/`TASK_PLAN:` control notes. The UI persisted that prose before opening the approval flow; voice also exposed the control note in its metadata. Post-execution results were separately appended, often repeating executor detail.
+- [x] Added a presentation-only feedback layer in `vice/action_feedback.py`: broker control notes now produce concise, target-grounded progress copy; internal routing metadata is no longer displayed in voice; successful application launches and verified routine plans receive concise completion copy.
+- [x] Added shared, operation-aware progress/outcome formatting. Multi-step plans retain order; unsupported operations fall back without exposing internal names; failures and data-bearing file/search results remain intact.
 - [ ] Preserve useful progress for genuinely long-running tasks without exposing low-level logs.
-- [ ] Ensure final response reflects verified result, including partial/failure states.
-- [ ] Avoid fixed canned-response lists and repetitive templates.
-- [ ] Add tests for simple success, complex success, clarification, approval, failure, partial success and user-requested detail.
+- [x] Routine plan summaries are emitted only when every step has a corresponding successful result and no failure/cancellation marker is present. Partial/failure outcomes and useful read/search/summarize results are preserved verbatim.
+- [x] Copy is composed from the exact broker operation and target rather than a canned response dictionary.
+- [x] Added helper tests for direct app launch, single/multi-step progress, ordered steps, hidden internal metadata, verified completion, failure preservation and data-bearing result preservation; added UI route contract coverage for chat and voice. Remaining: exercise partial multi-step outcomes and user-requested detail end-to-end.
 - [ ] Run chat, planner, tool-routing and conversation regression suites.
 
 ## Acceptance criteria
@@ -677,8 +686,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
-- [ ] Implementation complete
+- [x] Root cause confirmed
+- [x] Implementation added
 - [ ] Focused tests passed
 - [ ] Regression tests passed
 - [ ] User acceptance passed
