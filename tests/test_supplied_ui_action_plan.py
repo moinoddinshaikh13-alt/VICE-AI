@@ -51,8 +51,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
 
         self.assertTrue(first.is_dir())
         self.assertTrue(second.is_dir())
-        self.assertIn("Step 1", result)
-        self.assertIn("Step 2", result)
+        self.assertIn("\\x1eVICE_STEP_1\\x1e", result)
+        self.assertIn("\\x1eVICE_STEP_2\\x1e", result)
 
     def test_policy_boundary_rejects_more_than_five_steps(self):
         steps = tuple(
@@ -150,7 +150,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
                 "create a folder called Planned", Mock(_client=Mock()), [],
                 conversation_id="12", mode="auto",
             )
-        self.assertIn("1-step task plan", reply)
+        self.assertIn("1 requested action for review", reply)
         self.assertTrue(note.startswith("TASK_PLAN:"))
 
     def test_direct_app_launch_uses_shared_request_provenance_before_skipping_confirmation(self):
@@ -203,7 +203,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             )
 
         self.assertTrue(ok)
-        self.assertEqual(message, "Notepad launch verified")
+        self.assertEqual(message, "Done — opened Notepad.")
         execute.assert_called_once()
         persist.assert_called_once()
         self.assertEqual(self.broker._policy.pending_actions(), [])
