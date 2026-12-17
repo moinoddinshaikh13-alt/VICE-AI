@@ -580,6 +580,7 @@ class WindowsActionBroker:
                     "action_id": proposal.action_id,
                     "operation": operation,
                     "target": proposal.target,
+                    "action": destination if operation == "window_action" else "",
                     "preview": preview,
                     "expires_in_seconds": max(1, int(proposal.expires_at - __import__("time").monotonic())),
                 })

@@ -14,7 +14,7 @@ DIRECT_USER_ACTIONS = frozenset({
 CONFIRMATION_REQUIRED = frozenset({
     "copy_file", "move_file", "rename_file", "recycle_file", "create_folder", "capture_screenshot", "ocr_image",
     "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
-    "media_key", "window_action", "browser_navigate", "browser_click", "browser_type",
+    "media_key", "browser_navigate", "browser_click", "browser_type",
     "browser_search", "browser_history", "browser_allow_domain",
     "browser_session_persistence", "browser_session_clear", "browser_close",
     "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",
@@ -37,7 +37,7 @@ def _request_clauses(request: str) -> list[str]:
     return [part.strip() for part in separator.split(raw) if part.strip()]
 
 
-def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
+def is_explicitly_requested(request: str, operation: str, target: str, *, action: str = "") -> bool:
     """Check each direct user clause, never borrowing permission across clauses."""
     raw_text = str(request or "")
     value = " ".join(str(target or "").casefold().split())
@@ -56,8 +56,16 @@ def is_explicitly_requested(request: str, operation: str, target: str) -> bool:
         normalize_action_verb = lambda value: str(value or "")
 
     if operation_name == "window_action":
+        action_verbs = {
+            "close": r"\b(?:close|quit|exit)\b",
+            "minimize": r"\bminimi[sz]e\b",
+            "maximize": r"\bmaximi[sz]e\b",
+            "restore": r"\b(?:restore|unminimize|show|bring back)\b",
+            "activate": r"\b(?:activate|focus|switch to|bring up)\b",
+        }
+        requested_verb = action_verbs.get(str(action or "").strip().lower())
         window_verbs = re.compile(
-            r"\b(?:close|quit|exit|minimize|hide|maximize|restore|show|activate|switch to|focus|bring up)\b",
+            requested_verb or r"\b(?:close|quit|exit|minimize|hide|maximize|restore|show|activate|switch to|focus|bring up)\b",
             re.I,
         )
         target_values = {value}
@@ -124,9 +132,11 @@ def requires_confirmation(operation: str, *, explicitly_requested: bool = False)
     return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
 
 
-def requires_confirmation_for_request(request: str, operation: str, target: str) -> bool:
-    """Apply the shared provenance and risk rules to one UI action request."""
-    explicit = is_explicitly_requested(request, operation, target)
+def requires_confirmation_for_request(
+    request: str, operation: str, target: str, *, action: str = ""
+) -> bool:
+    """Apply shared provenance and risk rules to one UI action request."""
+    explicit = is_explicitly_requested(request, operation, target, action=action)
     return requires_confirmation(operation, explicitly_requested=explicit)
 
 

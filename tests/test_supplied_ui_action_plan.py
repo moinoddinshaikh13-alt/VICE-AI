@@ -82,6 +82,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
                 TaskStep("window_action", "Untitled - Notepad", "minimize"),
             ))
         self.assertEqual(len(prepared), 3)
+        self.assertEqual(prepared[2]["action"], "minimize")
         proposals = [
             self.broker._policy._pending[item["action_id"]]
             for item in prepared
@@ -170,6 +171,11 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("Nothing will execute until every step has been approved.", source)
         self.assertIn("self.broker.execute_task_plan(", source)
         self.assertIn("cancel_event=task_cancel_event", source)
+        self.assertIn("requires_confirmation_for_request(", source)
+        self.assertIn("action=action", source)
+        self.assertIn("if not requires_confirmation_for_request(", source)
+        legacy = Path(__file__).resolve().parents[1].joinpath("main.py").read_text(encoding="utf-8")
+        self.assertIn("explicitly_requested=True", legacy)
 
 
     def test_direct_app_launch_is_blocked_without_explicit_ui_approval(self):

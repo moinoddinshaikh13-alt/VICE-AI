@@ -4033,7 +4033,11 @@ class ViceApp:
             try:
                 action, title = [x.strip() for x in arg.split("|", 1)]
                 proposal = self.broker.propose_window_action(action.lower(), title)
-                result = self._approve_and_execute(proposal, "Manage window", f"{action.title()} the exact window:\n{title}")
+                result = self._approve_and_execute(
+                    proposal, "Manage window",
+                    f"{action.title()} the exact window:\n{title}",
+                    explicitly_requested=True,
+                )
                 if result: self._append("Vice", result)
             except Exception as exc:
                 self._append("Vice", f"Window action not prepared: {exc}\nUsage: /windowaction minimize|maximize|restore|activate | exact window title")

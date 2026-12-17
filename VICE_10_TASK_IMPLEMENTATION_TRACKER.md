@@ -992,3 +992,12 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Artifact: `VICE-AI-v10-UI.zip`, artifact ID **17094270305**, size **1,015,345 bytes**, SHA-256 `43d5a8410592d808a216f24844f363ce56d544da11c3f2d0229c5927c84061cd`, expires 2026-12-31. [Run #1029 and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50006321566).
 - This run also revalidated the integrated Task 10 code through the full regression suite. It does not replace physical HP Victus acceptance.
 - Task 3 remains **Implemented — automated validation passed; Windows visual acceptance pending**. Required on-device checks remain toast visibility/stacking, dismiss and history behaviour, unread count, background notification arrival, and timer pause/resume across minimize/restore.
+
+
+### Approval policy correction — direct window controls — 2026-12-17
+
+- User reaffirmed that ordinary close, minimize, maximize, restore and focus/activate window controls must not interrupt with approval dialogs when directly requested. Approval is reserved for genuinely sensitive/high-impact operations.
+- Root cause found on the live supplied UI route: `_confirm_task_plan()` displayed a confirmation for every step in a plan containing a window action, even though `vice/permission_policy.py` already classified explicitly requested `window_action` as a direct-user action. The task-plan dialog was bypassing the shared provenance policy. The legacy `/windowaction` command also failed to mark its explicit command as directly requested.
+- Correction: the task-plan UI now checks each non-read-only step against the latest user request and skips the dialog only when the window action verb and exact visible window target match. The backend preserves the action verb in the one-use proposal metadata. The shared provenance check now distinguishes close/minimize/maximize/restore/activate verbs so one requested action cannot authorize a different action. The PySide6 caller passes the planned action into the same check. The legacy slash command marks its parsed, explicit window action as directly requested.
+- Safety remains: exact visible-window resolution, HWND/PID-bound one-use PolicyBroker proposal consumption, Emergency Stop checks, ambiguous/mismatched target confirmation, and normal WM_CLOSE behaviour (no force-kill) are retained. Other sensitive operations remain approval-gated.
+- Automated validation for this correction is pending a fresh Windows CI run. No pass is claimed until the run completes. HP Victus interactive acceptance is also pending.

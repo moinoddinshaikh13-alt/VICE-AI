@@ -1776,7 +1776,8 @@ class ViceWindow(QMainWindow):
             self._finish_task_plan("needs_attention", f"Step {index} could not be prepared.")
             return
         explicitly_requested = is_explicitly_requested(
-            self._task_request, step.operation, step.target
+            self._task_request, step.operation, step.target,
+            action=getattr(step, "destination", ""),
         )
         if requires_confirmation(proposal.operation, explicitly_requested=explicitly_requested):
             answer = QMessageBox.question(

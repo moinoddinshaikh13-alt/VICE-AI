@@ -4292,6 +4292,12 @@ class ViceMainWindow(QMainWindow):
                 )
                 return
         else:
+            latest_user_request = ""
+            for message in reversed(chat_obj.get("messages") or []):
+                if isinstance(message, dict) and message.get("role") == "user":
+                    latest_user_request = str(message.get("content") or "")
+                    break
+            from vice.permission_policy import requires_confirmation_for_request
             for index, item in enumerate(plan):
                 if self.broker.stopped:
                     self.broker.reject_task_plan(action_ids)
@@ -4299,7 +4305,14 @@ class ViceMainWindow(QMainWindow):
                         chat_obj, surface, "Emergency Stop is active. The task plan was cancelled."
                     )
                     return
-                preview = str(item.get("preview") or item.get("target") or item.get("operation") or "Requested action")
+                operation = str(item.get("operation") or "")
+                target = str(item.get("target") or "")
+                action = str(item.get("action") or item.get("destination") or "")
+                if not requires_confirmation_for_request(
+                    latest_user_request, operation, target, action=action
+                ):
+                    continue
+                preview = str(item.get("preview") or target or operation or "Requested action")
                 remaining = item.get("expires_in_seconds")
                 expiry = f"\n\nThis proposal expires in about {int(remaining)} seconds." if remaining else ""
                 answer = self._ask_for_action_approval(

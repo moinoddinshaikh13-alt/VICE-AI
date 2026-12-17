@@ -138,6 +138,27 @@ class PermissionPolicyTests(unittest.TestCase):
                     requires_confirmation_for_request(request, "window_action", target)
                 )
 
+    def test_window_action_permission_must_match_the_requested_verb(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        cases = (
+            ("minimize Chrome", "minimize", False),
+            ("close Chrome", "close", False),
+            ("restore Chrome", "restore", False),
+            ("minimize Chrome", "close", True),
+            ("close Chrome", "minimize", True),
+            ("restore Chrome", "maximize", True),
+            ("don't minimize Chrome", "minimize", True),
+            ("how do I close Chrome?", "close", True),
+        )
+        for request, action, expected in cases:
+            with self.subTest(request=request, action=action):
+                self.assertEqual(
+                    requires_confirmation_for_request(
+                        request, "window_action", "Google Chrome", action=action
+                    ),
+                    expected,
+                )
+
     def test_task_plan_confirmation_groups_only_read_only_low_risk_steps(self):
         from vice.permission_policy import task_plan_requires_per_step_approval
         self.assertFalse(task_plan_requires_per_step_approval(
