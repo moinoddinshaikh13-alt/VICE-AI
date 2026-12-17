@@ -121,17 +121,18 @@ class ApplicationLibraryTests(unittest.TestCase):
 
     def test_launcher_scan_failure_reenables_rescan_and_empty_grid_starts_hidden(self):
         source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
-        failed = source.split("    def _on_background_failed(", 1)[1].split("    def ", 1)[0]
-        self.assertIn('elif job_id == "apps":\\n            self.apps_rescan_btn.setEnabled(True)', failed)
-        page = source.split("    def _build_applications_page(", 1)[1].split("    def ", 1)[0]
+        failed = source.split("    def _on_background_failed(", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn('elif job_id == "apps":', failed)
+        self.assertIn("self.apps_rescan_btn.setEnabled(True)", failed)
+        page = source.split("    def _build_applications_page(", 1)[1].split("\n    def ", 1)[0]
         self.assertIn("self.apps_list.setVisible(False)", page)
 
     def test_launcher_click_uses_stable_item_data_and_shared_verified_launch_path(self):
         source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
-        launch = source.split("    def _launch_selected_app(", 1)[1].split("    def ", 1)[0]
+        launch = source.split("    def _launch_selected_app(", 1)[1].split("\n    def ", 1)[0]
         self.assertIn("item.data(Qt.ItemDataRole.UserRole + 2)", launch)
         self.assertIn("explicit_user_selection=True", launch)
-        confirm = source.split("    def _confirm_app_launch(", 1)[1].split("    def ", 1)[0]
+        confirm = source.split("    def _confirm_app_launch(", 1)[1].split("\n    def ", 1)[0]
         self.assertIn("self.broker.launch_app(", confirm)
         self.assertIn("if not explicit_user_selection and requires_confirmation_for_request", confirm)
 
