@@ -434,3 +434,10 @@ New source-confirmed findings:
 Positive controls and test coverage are also recorded in the Phase 2 report. These findings are source-level observations; tests were inspected but not run, and no live user data or target-PC ACLs were inspected. No source changes were made.
 
 Next audit focus: SQLCipher migration/key rotation/recovery; complete logger callsite review; all temporary-file producers; export/import entry points; complete data deletion semantics; ACL test evidence.
+
+
+## 18. New audit evidence — SQLCipher key lifecycle (Phase 3)
+
+Detailed report: [2026-12-18 SQLCipher Key Lifecycle, Rotation & Recovery Audit](audits/2026-12-18-sqlcipher-key-lifecycle-audit-phase3.md).
+
+Source review confirms the key-store/SQLCipher design includes Windows DPAPI, fail-closed missing-key behavior, staged plaintext-to-encrypted migration guarded by an encrypted backup, crash-recoverable key rotation journal, separately passphrase-protected recovery envelope and tests for simulated pre/post-swap interruption. Additional gaps: encrypted key-rotation DB stage does not explicitly apply ACL hardening; rotation can leave an orphan recovery file if failure/crash occurs before DB/key swap; crash/ACL/file-lock acceptance is not complete. Tests were inspected, not run. No source changes or live key/database operations were performed.
