@@ -87,3 +87,10 @@ A problem may be marked COMPLETED only after:
 - physical-device checks are marked separately as passed, failed, not run or not applicable.
 
 See the category files for problem-level acceptance criteria.
+
+## Latest previous-test additions (2026-12-18)
+
+The 17 December 2026 test observations are consolidated in [the previous-test findings report](../test-reports/2026-12-17-previous-test-findings.md). The current catalogue contains **117 recorded problem entries** across the 11 categories. Newly added IDs: CONV-009, LANG-011, CTX-011, DESK-012…014, VOICE-010, UI-010…011, REL-012 and MODE-011. UI-006 was expanded for conversational notification-history retrieval.
+
+All new items remain RECORDED / AUDIT REQUIRED. This update captures requirements and acceptance criteria only; it does not authorize implementation.
+
