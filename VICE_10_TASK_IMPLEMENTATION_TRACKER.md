@@ -590,7 +590,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Added default visibility filtering for help, documentation, installers, uninstallers, maintenance, redistributable and administrative shortcuts. These entries remain in the in-memory catalog and can be shown with the explicit “Show system/support tools” control.
 - Replaced the plain list with a responsive Qt icon-mode tile grid, per-entry icon extraction through `QFileIconProvider`, a consistent fallback icon, searchable names, a no-results state, keyboard selection and a retained Launch Selected button. A single tile click launches the exact stored inventory name.
 - A tile/button selection is explicit user intent for that exact application. It skips only the redundant second confirmation dialog; the existing PolicyBroker proposal/one-use consumption and verified execution path remain in place. Chat/voice requests continue to use the shared request-provenance confirmation check.
-- Added `vice/supplied_ui/application_library.py` and `tests/test_application_library.py` covering identity/deduplication, support visibility, search, game separation, icon fallback and launch wiring.
+- Added `vice/supplied_ui/application_library.py` and `tests/test_application_library.py` covering identity/deduplication, support visibility (including Device Manager/admin tools), search, game separation at the backend boundary, icon fallback and launch wiring.
 - Implementation commit: pending CI validation.
 - Physical Windows visual acceptance remains pending: inspect real executable/shortcut icons, grid resizing/scrolling, search, support-tools toggle, single-click launch, keyboard selection and launch verification on the HP Victus.
 
