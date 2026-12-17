@@ -194,7 +194,10 @@ def safe_user_error(error, *, fallback="I couldn't complete that request. Please
             diagnostic_part.strip()[:2000],
         )
         raw = safe_part.strip()
-    if re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE):
+    if (
+        re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE)
+        or _INTERNAL_DIAGNOSTIC.search(raw)
+    ):
         logging.getLogger(__name__).debug("Suppressed user-facing exception detail: %s", raw[:2000])
         return fallback
     lowered = raw.casefold()
