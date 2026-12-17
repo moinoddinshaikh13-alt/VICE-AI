@@ -241,8 +241,9 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
     """Summarize outcomes while preserving requested file/web content and explicit detail."""
     if not isinstance(plan, list) or not plan:
         return safe_user_error(result)
-    raw = str(result or "").strip()
-    if not raw:
+    # Keep the leading record-separator byte intact; str.strip() treats it as whitespace.
+    raw = str(result or "")
+    if not raw.strip():
         return "No task steps were completed."
     step_results = _extract_plan_step_results(raw)
     completed_count = len(step_results)
