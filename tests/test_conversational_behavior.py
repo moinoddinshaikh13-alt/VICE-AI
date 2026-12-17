@@ -11,6 +11,9 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("questions about yourself", prompt)
         self.assertIn("Answer the actual question first", prompt)
         self.assertIn("Do not turn ordinary conversation into a list of operations", prompt)
+        self.assertIn("Keep private reasoning, internal planning, tool selection", prompt)
+        self.assertIn("Never narrate hidden reasoning", prompt)
+        self.assertIn("same concise communication standard for spoken and written responses", prompt)
 
     def test_untrusted_embedded_content_cannot_override_application_policy(self):
         prompt = conversation_system_prompt("Actions require explicit approval.")
