@@ -738,7 +738,7 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertNotIn('meta += f" · {action_note}"', voice)
         self.assertIn('return str(message), ("Launch request accepted" if ok else "Launch blocked")', source)
         self.assertIn("user_request=latest_user_request", source)
-        self.assertIn("build_task_plan_outcome(plan, result)", source)
+        self.assertIn("build_task_plan_outcome(plan, result, user_request=latest_user_request)", source)
 
     def test_chat_and_voice_use_the_same_request_entry_point(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
