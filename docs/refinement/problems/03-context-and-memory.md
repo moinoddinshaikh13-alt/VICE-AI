@@ -82,3 +82,15 @@ VICE should remember what is being discussed in the current conversation, unders
 **Expected:** Use relevant context without repeatedly recapping personal details or inserting irrelevant personal references.
 
 **Acceptance:** Context-relevance tests show useful continuity and no unrelated memory injection.
+
+
+## CTX-010 — Resolve “this/that/first/second one” against the active clarification
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** When VICE asks the user to choose between multiple application candidates, a short reply such as “open this”, “the second one” or “that one” must be interpreted as an answer to the outstanding clarification. The current experience can repeat the original question instead of advancing the request.
+
+**Example:** User: “Open App X.” VICE: “I found two: App X by Publisher A and App X by Publisher B. Which one?” User: “The second one.” VICE should select Publisher B's candidate and continue the original launch request, not repeat the two choices.
+
+**Expected:** Keep a typed, conversation-scoped clarification record containing the original request, missing slot, candidate IDs, candidate descriptions, expiry and current state. Resolve ordinal and demonstrative replies only against that active candidate set. Revalidate the selected candidate before execution. Clear or invalidate the clarification on cancellation, timeout, new unrelated request, inventory change or superseding correction. If “this” has no unambiguous active referent, ask one concise question rather than guessing.
+
+**Acceptance:** Multi-turn typed-chat and voice tests for “first”, “second”, “the other one”, “that”, “this”, corrections, repeated answers, cancellation, timeout, new topic, chat switching and stale candidate IDs. Assert the clarification is consumed exactly once and the original request is not repeated after a valid selection.
