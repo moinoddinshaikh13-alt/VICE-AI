@@ -115,7 +115,7 @@ def _create_sherpa_keyword_spotter(model_path: Path, sherpa_onnx_module=None):
 
 
 def _retry_stream_allowed(retry_count, monitor_available=True):
-    """Compatibility helper: recovery is allowed independently of notifications."""
+    """Return whether another bounded ordinary stream-recovery attempt is allowed."""
     try:
         return 0 < int(retry_count) <= MAX_STREAM_RETRIES
     except (TypeError, ValueError):
