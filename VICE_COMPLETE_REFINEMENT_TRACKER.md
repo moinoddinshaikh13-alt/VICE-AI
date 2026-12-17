@@ -1,3 +1,5 @@
+> **MANDATORY:** Before any future VICE AI work, read the complete [Master Project, Decisions & Working Continuity Document](docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md). It defines the project scope, non-negotiable requirements, approval boundaries, how change decisions are made, and the session-start/completion checklists. Then read this tracker and the latest relevant audit. Do not begin from chat summaries alone.
+
 # VICE AI — Complete Refinement Tracker
 
 **Status:** Repository audit completed; refinement plan proposed; implementation changes are **NOT APPROVED / NOT STARTED**.  
@@ -457,3 +459,17 @@ No source, test, dependency, model, configuration or runtime changes were made. 
 - See audit report sections 9–10 for voice data retention, Faster-Whisper potential implicit model download, temporary audio cleanup, packaging, logging and egress details.
 
 No source implementation was changed. Audit remains IN PROGRESS and implementation remains unapproved.
+
+
+---
+
+## Master working document and session continuity
+
+- Authoritative working charter: [docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md](docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md).
+- This document must be read in full at the start of every VICE AI work session, before using this tracker or editing source.
+- It consolidates the mission, Windows + Android scope, privacy/security/zero-cost requirements, existing architecture, confirmed audit findings, known limitations, reference-project decisions, test evidence boundaries, approval rules, and the required method for deciding, implementing and validating changes.
+- It explicitly allows justified refactoring, replacement or redesign when needed, provided dependencies and callers are inspected, compatibility is preserved or deliberately migrated, and regression tests pass. Do not interpret preservation as a ban on architecture changes.
+- Windows and the existing Android companion remain one coordinated refinement workstream. Cross-platform contracts and compatibility must be checked as capabilities evolve.
+- Current user instruction authorizes this documentation consolidation and continuation of the approved audit/research workstream. It does not clearly authorize application source changes, live database migration, model downloads, permission changes or release/merge operations. Obtain explicit approval before crossing those boundaries.
+- Session-start checklist, work-completion evidence checklist and document hierarchy are defined in the master document. Update both this tracker and the master document when durable decisions or status change.
+
