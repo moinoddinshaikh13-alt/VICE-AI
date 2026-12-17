@@ -176,14 +176,20 @@ def wants_detailed_response(user_request):
     ))
 
 
-def safe_user_error(error, *, fallback="I couldn't complete that request. The technical details were kept in VICE's local diagnostics."):
+def safe_user_error(error, *, fallback="I couldn't complete that request. Please try again."):
     """Keep exception internals out of chat and voice while retaining safe explanations."""
     raw = str(error or "").strip()
     if not raw:
         return fallback
     if "Technical detail:" in raw:
-        raw = raw.split("Technical detail:", 1)[0].strip()
+        safe_part, diagnostic_part = raw.split("Technical detail:", 1)
+        logging.getLogger(__name__).debug(
+            "Suppressed user-facing technical detail: %s",
+            diagnostic_part.strip()[:2000],
+        )
+        raw = safe_part.strip()
     if re.match(r"^(?:Traceback|[\\w.]+(?:Error|Exception):)", raw, re.IGNORECASE):
+        logging.getLogger(__name__).debug("Suppressed user-facing exception detail: %s", raw[:2000])
         return fallback
     lowered = raw.casefold()
     if any(token in lowered for token in ("timed out", "timeout expired", "deadline exceeded")):
