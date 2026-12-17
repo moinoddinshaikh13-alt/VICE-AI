@@ -1,11 +1,13 @@
 name: VICE validation
 
 on:
-  # Every push to an open PR's source branch emits a pull_request:synchronize
-  # event, so a separate push trigger would run the full matrix twice.
+  # Validate every commit pushed to the active refinement branch automatically.
+  push:
+    branches:
+      - feature/vice-complete-refinement
   pull_request:
     branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
-    # Documentation-only edits do not need the full platform matrix.
+    # Documentation-only edits do not need the full platform matrix for PR events.
     paths-ignore:
       - 'docs/**'
       - '*.md'
