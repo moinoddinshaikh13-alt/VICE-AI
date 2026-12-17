@@ -169,13 +169,28 @@ class WakeWordWorker(QThread):
                 input_device=cfg.get("voice_input_device", "default"),
                 keyword_model_path=str(keyword_model),
             )
+            reconnect_state = {"announced": False}
+
+            def on_ready():
+                # A successful stream reopen ends the previous recovery episode.
+                reconnect_state["announced"] = False
+                _lifecycle_transition("READY")
+                self.status_error.emit("Wake-word listener ready · say VICE")
+
+            def on_reconnecting(message):
+                # Avoid stacking a toast/status update for every backoff retry.
+                if reconnect_state["announced"]:
+                    return
+                reconnect_state["announced"] = True
+                self.status_error.emit(
+                    f"Wake-word listener reconnecting: {message}"
+                )
+
             self._listener.start(
                 lambda: (self.wake_detected.emit(""), self._stop_event.set()),
                 on_error=lambda message: ( _lifecycle_transition("ERROR"), self.status_error.emit(str(message)) ),
-                on_ready=lambda: (_lifecycle_transition("READY"), self.status_error.emit("Wake-word listener ready · say VICE")),
-                on_reconnecting=lambda message: self.status_error.emit(
-                    f"Wake-word listener reconnecting: {message}"
-                ),
+                on_ready=on_ready,
+                on_reconnecting=on_reconnecting,
             )
             while not self._stop_event.wait(0.1):
                 if not self._listener.is_alive:
