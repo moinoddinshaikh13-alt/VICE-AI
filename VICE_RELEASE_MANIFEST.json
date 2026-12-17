@@ -370,7 +370,7 @@
     "tests/test_ollama_unload.py": "6b66fc34d75d938b97ed3ced0a2dea5dee138cb6286e4fae39b1caaa51e892a2",
     "tests/test_gaming_worker_busy_state.py": "1ffc38586dc0771f991aba93dd756f6241d384612609dcc89b56704f69d81f4d",
     "vice/supplied_ui/application_library.py": "3b8424d4cab6f9e70711d29e92807560f3dd4b7368499d0b50e0f0aa9c8a07a2",
-    "tests/test_application_library.py": "5b9d36c983f57154f7e9d978c1a4707c5459109f0acbb95e2d2217bd52538653"
+    "tests/test_application_library.py": "3bc963f83255f4d0ee3b9a7b36ab98ee381ba9694ef9b2546da273acba91f55b"
   },
   "package_type": "development-source",
   "product": "VICE AI",
