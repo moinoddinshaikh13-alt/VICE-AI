@@ -486,3 +486,11 @@ No source implementation was changed. Audit remains IN PROGRESS and implementati
 - Positive controls and inspected test coverage are detailed in the report.
 - Evidence boundary: source inspection only; tests not run; no user data, local device or actual Windows ACL inspected; no source code changed.
 - Next: inspect SQLCipher migration/key rotation/recovery, all logger callsites, temporary-file producers, export/import entry points, deletion semantics and ACL test evidence.
+
+
+## SQLCipher key lifecycle audit — Phase 3 (2026-12-18)
+
+- Report: [docs/refinement/audits/2026-12-18-sqlcipher-key-lifecycle-audit-phase3.md](docs/refinement/audits/2026-12-18-sqlcipher-key-lifecycle-audit-phase3.md).
+- Confirmed source controls: Windows DPAPI protected key, no plaintext fallback, fail-closed missing key, guarded staged migration, SQLCipher integrity/row-count validation, crash-recoverable rotation journal, encrypted recovery envelope.
+- Gaps: key-rotation encrypted stage has no explicit ACL call; recovery file can be orphaned if rotation stops before DB/key commit; real Windows ACL/DPAPI, file-lock and power-loss acceptance pending.
+- Tests inspected only; not executed. No live keys/database touched; no source changes.
