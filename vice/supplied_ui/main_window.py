@@ -776,6 +776,9 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = None
         self._active_task_cancel_event = None
         self._background_workers = {}
+        self._apps_inventory = []
+        self._apps_icon_provider = QFileIconProvider()
+        self._apps_icon_cache = {}
         self._gaming_transition_pending = False
         self._gaming_shutdown_requested = False
         self._gaming_transition_checkpoint = None
@@ -1874,31 +1877,70 @@ class ViceMainWindow(QMainWindow):
         lay = QVBoxLayout(page)
         lay.setContentsMargins(32, 24, 32, 24)
         lay.setSpacing(14)
+
         top = QHBoxLayout()
-        h = QLabel("Applications")
-        h.setStyleSheet("font-size: 22px; font-weight: 600;")
+        heading = QLabel("Applications")
+        heading.setStyleSheet("font-size: 22px; font-weight: 600;")
         self.apps_rescan_btn = QPushButton("Rescan Host")
         self.apps_rescan_btn.clicked.connect(self._refresh_apps)
-        top.addWidget(h)
+        top.addWidget(heading)
         top.addStretch()
         top.addWidget(self.apps_rescan_btn)
         lay.addLayout(top)
+
         self.apps_status_lbl = QLabel("Application inventory has not been scanned yet.")
         self.apps_status_lbl.setWordWrap(True)
         lay.addWidget(self.apps_status_lbl)
 
+        search_row = QHBoxLayout()
+        self.apps_search = QLineEdit()
+        self.apps_search.setPlaceholderText("Search installed applications…")
+        self.apps_search.setClearButtonEnabled(True)
+        self.apps_search.setAccessibleName("Search installed applications")
+        self.apps_search.textChanged.connect(self._filter_apps)
+        self.apps_show_support_chk = QCheckBox("Show system/support tools")
+        self.apps_show_support_chk.setToolTip(
+            "Include help, installer, maintenance and administrative shortcuts without removing them from the inventory."
+        )
+        self.apps_show_support_chk.toggled.connect(
+            lambda _checked: self._filter_apps(self.apps_search.text())
+        )
+        search_row.addWidget(self.apps_search, 1)
+        search_row.addWidget(self.apps_show_support_chk)
+        lay.addLayout(search_row)
+
         self.apps_list = QListWidget()
-        self.apps_list.itemDoubleClicked.connect(lambda _item: self._launch_selected_app())
+        self.apps_list.setViewMode(QListView.ViewMode.IconMode)
+        self.apps_list.setResizeMode(QListView.ResizeMode.Adjust)
+        self.apps_list.setMovement(QListView.Movement.Static)
+        self.apps_list.setWrapping(True)
+        self.apps_list.setWordWrap(True)
+        self.apps_list.setIconSize(QSize(56, 56))
+        self.apps_list.setGridSize(QSize(136, 124))
+        self.apps_list.setSpacing(10)
+        self.apps_list.setUniformItemSizes(True)
+        self.apps_list.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.apps_list.setAccessibleName("Installed application tiles")
+        self.apps_list.itemClicked.connect(self._launch_selected_app)
+
+        self.apps_empty_lbl = QLabel("No applications have been discovered yet.")
+        self.apps_empty_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.apps_empty_lbl.setWordWrap(True)
+        self.apps_empty_lbl.setMinimumHeight(72)
+        self.apps_empty_lbl.setVisible(True)
+
         card = QFrame()
         card.setObjectName("Card")
         c_lay = QVBoxLayout(card)
         c_lay.setContentsMargins(12, 12, 12, 12)
-        c_lay.addWidget(self.apps_list)
+        c_lay.addWidget(self.apps_empty_lbl)
+        c_lay.addWidget(self.apps_list, 1)
         lay.addWidget(card, 1)
 
         launch_btn = QPushButton("Launch Selected Application")
         launch_btn.setObjectName("PrimaryBtn")
-        launch_btn.clicked.connect(self._launch_selected_app)
+        launch_btn.setToolTip("Launch the selected application tile.")
+        launch_btn.clicked.connect(lambda: self._launch_selected_app())
         lay.addWidget(launch_btn, 0, Qt.AlignmentFlag.AlignRight)
         self._register_page("applications", page)
 
@@ -3349,17 +3391,12 @@ class ViceMainWindow(QMainWindow):
                 12000,
             )
         elif job_id == "apps":
-            self.apps_list.clear()
-            for app in result or []:
-                status = "Installed" if app.get("installed") else "Not on host"
-                item = QListWidgetItem(
-                    f"{app.get('name', app.get('id', 'Application'))} "
-                    f"({app.get('category', 'Application')}) · {status}"
-                )
-                item.setData(Qt.ItemDataRole.UserRole, app.get("id"))
-                self.apps_list.addItem(item)
+            self.apps_rescan_btn.setEnabled(True)
+            from .application_library import merge_application_entries
+            self._apps_inventory = merge_application_entries(result or [])
+            self._filter_apps(self.apps_search.text())
             self.apps_status_lbl.setText(
-                f"Host scan completed · {len(result or [])} application entries found."
+                f"Host scan completed · {len(self._apps_inventory)} unique launch entries found."
             )
         elif job_id == "diagnostics":
             results = list(result or [])
@@ -4823,7 +4860,10 @@ class ViceMainWindow(QMainWindow):
         if self._floating_orb is not None:
             self._on_floating_orb_moved(self._floating_orb.pos())
 
-    def _confirm_app_launch(self, app_name: str, chat_obj: Dict, surface: str):
+    def _confirm_app_launch(
+        self, app_name: str, chat_obj: Dict, surface: str,
+        explicit_user_selection: bool = False,
+    ):
         target = str(app_name or "").strip()
         if not target or self.broker.stopped:
             self.statusBar().showMessage("Application launch was not started; VICE is paused.", 6000)
@@ -4835,7 +4875,7 @@ class ViceMainWindow(QMainWindow):
                     latest_user_request = str(message.get("content") or "")
                     break
         from vice.permission_policy import requires_confirmation_for_request
-        if requires_confirmation_for_request(latest_user_request, "open_app", target):
+        if not explicit_user_selection and requires_confirmation_for_request(latest_user_request, "open_app", target):
             answer = self._ask_for_action_approval(
                 "Approve application launch",
                 f"VICE matched '{target}' to an installed application.\n\n"
@@ -5106,9 +5146,67 @@ class ViceMainWindow(QMainWindow):
         if not self._start_background_job("apps", self.broker.discover_apps):
             self.apps_rescan_btn.setEnabled(True)
 
-    def _launch_selected_app(self):
-        item = self.apps_list.currentItem()
+    def _application_icon(self, application):
+        from .application_library import application_icon_source, application_launch_identity
+        source = application_icon_source(application)
+        cache_key = source or application_launch_identity(application)
+        if cache_key in self._apps_icon_cache:
+            return self._apps_icon_cache[cache_key]
+        icon = QIcon()
+        if source:
+            if source.casefold().endswith((".exe", ".lnk")):
+                icon = self._apps_icon_provider.icon(QFileInfo(source))
+            else:
+                icon = QIcon(source)
+        if icon.isNull():
+            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
+        self._apps_icon_cache[cache_key] = icon
+        return icon
+
+    def _filter_apps(self, query=""):
+        from .application_library import filter_application_entries
+        needle = self.apps_search.text() if query is None else str(query)
+        entries = filter_application_entries(
+            self._apps_inventory,
+            needle,
+            include_support=self.apps_show_support_chk.isChecked(),
+        )
+        self.apps_list.clear()
+        for application in entries:
+            name = str(application.get("name") or application.get("id") or "Application")
+            category = str(application.get("category") or "Installed application")
+            item = QListWidgetItem(self._application_icon(application), name)
+            item.setData(Qt.ItemDataRole.UserRole, application.get("id"))
+            item.setData(Qt.ItemDataRole.UserRole + 1, application.get("cmd"))
+            item.setData(Qt.ItemDataRole.UserRole + 2, name)
+            item.setToolTip(f"{name}\\n{category}\\nClick to launch.")
+            item.setSizeHint(QSize(128, 116))
+            self.apps_list.addItem(item)
+
+        has_results = bool(entries)
+        self.apps_list.setVisible(has_results)
+        self.apps_empty_lbl.setVisible(not has_results)
+        if has_results:
+            return
+        if not self._apps_inventory:
+            self.apps_empty_lbl.setText("No applications were discovered. Select Rescan Host to try again.")
+        elif needle.strip():
+            self.apps_empty_lbl.setText("No applications match this search. Clear the search or enable system/support tools.")
+        else:
+            self.apps_empty_lbl.setText("No normal applications are visible. Enable Show system/support tools to browse the full catalog.")
+
+    def _launch_selected_app(self, item=None):
+        if not isinstance(item, QListWidgetItem):
+            item = self.apps_list.currentItem()
         if not item:
+            return
+        target = str(
+            item.data(Qt.ItemDataRole.UserRole + 2)
+            or item.data(Qt.ItemDataRole.UserRole)
+            or ""
+        ).strip()
+        if not target:
+            self.statusBar().showMessage("The selected application has no verified inventory identity.", 6000)
             return
         chat_obj = next(
             (entry for entry in self.chats if entry.get("id") == self.active_chat_id),
@@ -5120,9 +5218,11 @@ class ViceMainWindow(QMainWindow):
                 "Open or create a conversation before launching an application.",
             )
             return
-        # Chat, Voice and the Applications page deliberately share this exact
-        # confirmation/result path and the same WindowsActionBroker instance.
-        self._confirm_app_launch(item.text(), chat_obj, "apps")
+        # A tile/button selection is explicit user intent for this exact target.
+        # The PolicyBroker proposal, one-use approval and verified executor remain.
+        self._confirm_app_launch(
+            target, chat_obj, "apps", explicit_user_selection=True
+        )
 
     def _add_reminder_text(self, title: str, due_at: str = ""):
         if not due_at:
