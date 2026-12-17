@@ -71,8 +71,8 @@ For every task:
 
 | Execution position | Task ID | Name | Status |
 |---:|---:|---|---|
-| 1 | 1 | Centralized risk-based approval system | **In progress — target-branch integration and CI pending** |
-| 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — CI validation pending; visual acceptance pending** |
+| 1 | 1 | Centralized risk-based approval system | **Implemented — Windows CI passed; physical acceptance pending** |
+| 2 | 9 | Sidebar layout and recent-chat search | **Implemented on supplied UI — Windows CI passed; visual acceptance pending** |
 | 3 | 10 | Floating VICE Orb and app-launch transition | **Implemented — latest CI validation passed; physical acceptance pending** |
 | 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
 | 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
@@ -87,7 +87,7 @@ For every task:
 # Task 1 — Centralized risk-based approval system
 
 **Execution position:** 1  
-**Status:** In progress  
+**Status:** Implemented — Windows CI passed; physical acceptance pending  
 **User's intent:** Routine, reversible actions should not repeatedly interrupt the user for approval. Approval should be reserved for genuinely critical, destructive, irreversible, privacy-sensitive, security-sensitive, or high-impact actions. The policy must be consistent regardless of whether the action was initiated from a UI button, voice, chat, or an automated/long-running workflow.
 
 ## Observed problems
@@ -178,7 +178,7 @@ For every task:
 # Task 9 — Sidebar layout and recent-chat search
 
 **Execution position:** 2  
-**Status:** In progress
+**Status:** Implemented — Windows CI passed; visual acceptance pending
 
 ## Observed problem
 
@@ -1178,3 +1178,27 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Rebuilt a clean package from the exact Run #1150 artifact bytes after removing an accidentally nested ZIP. The generated package contains 391 files total (390 hashed payload files plus the manifest); all **390/390** SHA-256 entries matched the actual ZIP contents, with zero missing files and zero mismatches.
 - Package ZIP SHA-256: `2630316748be6ca8c598561c9dc3bbb7fd66dbb431b8a99381ee2de37cde7027`.
 - The checked-in source-tree `VICE_RELEASE_MANIFEST.json` is still stale: 371 entries versus 390 package payload files, with 19 missing paths. Its recorded hashes also differ from the exact packaged bytes. Do not mark repository manifest reconciliation complete; the release script correctly regenerates and verifies the embedded package manifest.
+
+
+### Active-branch Task 1 final Windows CI validation — 2026-12-17
+
+- Active branch: `vice-v1-latest-ui-upload`. Code/test commit validated: `cebf72d26b3a46817ee95c744b5b78f14c8b297d`. The current branch head `fd4a4764c648701c3ae4f4ca00fb6cec534af38b` is a tracker-only commit whose parent is the validated code/test commit.
+- Windows GitHub Actions run **#1156 / 50068469054** completed with conclusion **success**. All 10 workflow steps passed, including dependency installation, Python 3.12 compilation, supplied-workspace import smoke test, focused contracts, full regression, package creation and artifact upload.
+- Focused supplied UI/backend contract suite: **470 tests passed**.
+- Full repository regression: **1,323 tests ran, 8 skipped, 0 failures**.
+- Final policy regression includes the short-title-token guard: the final title token is considered only when it has at least three characters. This prevents a short ambiguous suffix such as `AI` from authorizing `minimize AI` against the `VICE AI` window. The existing first meaningful title-token matching and action-verb/provenance checks remain intact.
+- Final policy/test commits: `854d951ef3f526fa05e963c08732dab94d1bc277` and `cebf72d26b3a46817ee95c744b5b78f14c8b297d`.
+- Artifact: `VICE-AI-v10-UI.zip`, artifact ID **17124038581**, size **1,065,194 bytes**, SHA-256 `80f2e1e2d49b53f225b80d40f40e8aa89038086c119c55e76aba428d36f6d9e9`, expires 2026-12-31. [Run #1156](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50068469054).
+- Task 1 automated Windows validation is passed. **HP Victus physical acceptance remains pending**, including direct minimize/restore/close, ambiguous target handling, and confirmation for destructive/high-impact actions. Do not mark Task 1 Completed until those checks pass.
+
+### Active-branch Task 9 Windows CI revalidation — 2026-12-17
+
+- Run **#1156 / 50068469054** also revalidated the supplied UI sidebar/search changes in the complete Windows test suite. Focused supplied UI/backend contract suite: **470 passed**; full regression: **1,323 ran, 8 skipped, 0 failures**.
+- Sidebar-specific automated coverage includes search filtering/clearing, no-results state, selection preservation, long-list scrolling and stable navigation. Visual and interaction acceptance on the HP Victus remains pending.
+- Task 9 status: **Implemented — Windows CI passed; visual acceptance pending**.
+
+### Release-manifest audit against Run #1156 package — 2026-12-17
+
+- Downloaded the exact artifact from Run #1156 (artifact ID **17124038581**) and inspected its nested source ZIP.
+- The package contains **390 payload files** plus `VICE_RELEASE_MANIFEST.json`. The embedded checked-in manifest still declares **371** entries; **19 payload files are unlisted** and the existing digest set does not match the exact packaged bytes.
+- This confirms the release-manifest issue is still open on the active branch. Do not treat a successful package upload as proof that the checked-in manifest is reconciled. Regenerate from exact package bytes, including the current tracker content, then verify every payload path and SHA-256 before committing and rerunning Windows CI.
