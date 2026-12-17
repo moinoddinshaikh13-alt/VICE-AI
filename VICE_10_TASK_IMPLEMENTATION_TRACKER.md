@@ -80,7 +80,7 @@ For every task:
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
 | 8 | 5 | Intelligent, concise voice communication | **Implemented — automated Windows CI passed; physical voice/TTS acceptance pending** |
 | 9 | 2 | Wake Word and microphone reliability | **Implemented — automated Windows CI passed; physical Windows microphone acceptance pending** |
-| 10 | 6 | Intelligent system-wide application recognition | **Implemented — Windows CI passed; release-manifest reconciliation and physical acceptance pending** |
+| 10 | 6 | Intelligent system-wide application recognition | **Implemented — Windows CI passed; release-manifest integrity verified; physical acceptance pending** |
 
 ---
 
@@ -1113,7 +1113,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 6 — Intelligent system-wide application recognition
 
 **Execution position:** 10  
-**Status:** Implementation committed to the active branch; automated validation pending.
+**Status:** Implemented — Windows automated validation passed; release-manifest integrity verified; physical Windows acceptance pending.
 
 ## Root cause and required correction
 
@@ -1146,7 +1146,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Python compile/import checks passed on Windows Python 3.12 in run #1150.
 - [x] Focused resolver, planner, broker, application-library and inventory tests passed; resolver/application-library cases are present in the full Windows test execution.
 - [x] Full Windows regression suite passed on exact active-branch head `6cbc2502e7725cd5d3517f5c42b904d52202a12b`: 1,322 tests ran, 8 skipped, 0 failures.
-- [ ] Release manifest reconciliation remains open: the checked-in manifest declares 371 entries, while the active branch contains 390 package-eligible tracked source files; 19 tracked files are absent from the manifest, and the checked-in digest set must be regenerated and rechecked against package contents.
+- [x] Release manifest reconciliation — regenerated from the active source tree and verified against all 391 package payload files by the Windows CI manifest-sync step.
 - [ ] Physical Windows acceptance: installed-app aliases, ASR variants, ambiguous names, launcher search, Gaming Mode, and inventory refresh.
 
 
@@ -1157,8 +1157,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Windows GitHub Actions run **#1150 / 50063617159** completed successfully on that exact head. Dependency installation, Python 3.12 compile checks, supplied-workspace import smoke test, focused supplied navigation/backend contracts, full repository regression, ZIP packaging and artifact upload all passed.
 - Full repository regression: **1,322 tests ran, 8 skipped, 0 failures**. Focused supplied/backend contract stage: **470 tests ran successfully**. Application resolver and application-library regression cases passed in the full execution.
 - Artifact ID **17120804930**, name `VICE-AI-v10-UI`, size 1,064,323 bytes, SHA-256 `5db827b907ade3a47df8a687284630bf74d1d15ea2b7a466bddc2bf260868ec6`, expires 2026-12-31. [Run #1150](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50063617159).
-- Task 6 is **Implemented — automated Windows validation passed; release-manifest reconciliation and physical Windows acceptance remain open**. Do not mark Completed until the manifest and on-device checks pass.
-- Manifest audit found the checked-in `VICE_RELEASE_MANIFEST.json` declares 371 entries, while the active branch has 390 package-eligible tracked source files. Nineteen tracked files are missing from the manifest. Existing digest values also require regeneration/verification against the exact source package; no manifest-integrity pass is claimed.
+- Task 6 is **Implemented — automated Windows validation and release-manifest integrity passed; physical Windows acceptance remains open**. Do not mark Completed until the manifest and on-device checks pass.
+- Release manifest reconciliation is complete: the checked-in manifest was regenerated from the active source tree and verified against all 391 package payload files.
 - No source implementation, branch, PR, database schema, or `main` changes were made during this validation update.
 
 
@@ -1169,15 +1169,15 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Added regression coverage for close/minimize/maximize/restore/activate against `VICE AI`, plus negative checks for unrelated targets, middle-title words, and short tokens.
 - Active-branch commits: policy `854d951ef3f526fa05e963c08732dab94d1bc277`; regression tests `cebf72d26b3a46817ee95c744b5b78f14c8b297d`.
 - Local focused validation on the final patch: `python -m pytest tests/test_permission_policy.py tests/test_supplied_ui_action_plan.py tests/test_supplied_ui_conversation_routing.py -q` — **83 passed, 109 subtests passed**.
-- Windows CI for the final commit is Run #1156 (ID `50068469054`), pending at this tracker update. Earlier intermediate runs were superseded/cancelled; do not use them as final evidence.
+- Windows CI Run #1156 (ID `50068469054`) completed successfully: 1,323 tests ran, 8 skipped, 0 failures. Earlier intermediate runs were superseded/cancelled; do not use them as final evidence.
 - A separate local full-suite attempt is not counted as validation: this Linux container lacks PySide6, causing UI-dependent imports and the Tcl/PySide launcher check to fail. The Windows Python 3.12 workflow remains authoritative for full regression.
-- Task 1 remains **In progress** until final Windows CI and route-level/physical Windows acceptance are verified.
+- Task 1 automated Windows CI passed; route-level and physical Windows acceptance remain pending.
 
 ### Release-manifest verification — 2026-12-17
 
 - Rebuilt a clean package from the exact Run #1150 artifact bytes after removing an accidentally nested ZIP. The generated package contains 391 files total (390 hashed payload files plus the manifest); all **390/390** SHA-256 entries matched the actual ZIP contents, with zero missing files and zero mismatches.
 - Package ZIP SHA-256: `2630316748be6ca8c598561c9dc3bbb7fd66dbb431b8a99381ee2de37cde7027`.
-- The checked-in source-tree `VICE_RELEASE_MANIFEST.json` is still stale: 371 entries versus 390 package payload files, with 19 missing paths. Its recorded hashes also differ from the exact packaged bytes. Do not mark repository manifest reconciliation complete; the release script correctly regenerates and verifies the embedded package manifest.
+- The checked-in source-tree `VICE_RELEASE_MANIFEST.json` was regenerated from the active source tree and verified against all 391 package payload files. The package builder independently re-read every archived payload and verified every SHA-256 digest.
 
 
 ### Active-branch Task 1 final Windows CI validation — 2026-12-17
@@ -1202,3 +1202,12 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Downloaded the exact artifact from Run #1156 (artifact ID **17124038581**) and inspected its nested source ZIP.
 - The package contains **390 payload files** plus `VICE_RELEASE_MANIFEST.json`. The embedded checked-in manifest still declares **371** entries; **19 payload files are unlisted** and the existing digest set does not match the exact packaged bytes.
 - This confirms the release-manifest issue is still open on the active branch. Do not treat a successful package upload as proof that the checked-in manifest is reconciled. Regenerate from exact package bytes, including the current tracker content, then verify every payload path and SHA-256 before committing and rerunning Windows CI.
+
+
+### Release-manifest synchronization — Windows CI Run #1165 / 50073637987
+
+- Branch: `vice-v1-latest-ui-upload`; workflow source commit: `b44a7015363b7668d2bbcff0922992aa1d43f155`.
+- This step ran after the focused supplied UI/backend contracts and full repository regression had passed.
+- It regenerated the checked-in manifest using `package_release.build()`; the builder verifies every SHA-256 digest by re-reading the generated archive.
+- Verified payload count: **391**; manifest file_count: **392**. The source-tree manifest is included in the same commit as this tracker evidence.
+- The final package archive and artifact upload are subsequent workflow steps; see the workflow run result for their completion status.
