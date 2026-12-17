@@ -41,6 +41,10 @@ def _update_tracker(source: Path, payload_count: int) -> None:
             "Task 6 is **Implemented — automated Windows validation and release-manifest integrity passed; physical Windows acceptance remains open**.",
         ),
         (
+            "**Implemented — Windows CI passed; release-manifest reconciliation and physical acceptance pending**",
+            "**Implemented — Windows CI passed; release-manifest integrity verified; physical acceptance pending**",
+        ),
+        (
             "Manifest audit found the checked-in `VICE_RELEASE_MANIFEST.json` declares 371 entries, while the active branch has 390 package-eligible tracked source files. Nineteen tracked files are missing from the manifest. Existing digest values also require regeneration/verification against the exact source package; no manifest-integrity pass is claimed.",
             f"Release manifest reconciliation is complete: the checked-in manifest was regenerated from the active source tree and verified against all {payload_count} package payload files.",
         ),
