@@ -15,7 +15,7 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_applications, discover_installed_games
+from vice.apps import discover_applications, discover_installed_games, get_discovered_game_names
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
@@ -460,17 +460,12 @@ class WindowsActionBroker:
 
     def discover_apps(self):
         inventory = discover_applications()
-        try:
-            installed_games = discover_installed_games()
-        except Exception:
-            installed_games = {}
-        game_identities = {
-            game_launch_identity({"name": name, "command": command})
-            for name, command in (installed_games or {}).items()
-        }
+        # Game names are captured during the same cached EA/Steam inventory pass.
+        # Do not start a second full Gaming Mode scan on every VICE startup.
+        game_names = get_discovered_game_names()
         result = []
         for name, command in inventory.items():
-            is_game = game_launch_identity({"name": name, "command": command}) in game_identities
+            is_game = str(name).casefold() in game_names
             result.append({
                 "id": str(name),
                 "name": str(name),
