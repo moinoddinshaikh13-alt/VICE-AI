@@ -169,8 +169,8 @@ def build_action_progress(action_note, *, user_request=""):
 def wants_detailed_response(user_request):
     """Detect an explicit request for a detailed explanation or report."""
     return bool(re.search(
-        r"\\b(?:explain|details?|detailed|step[- ]by[- ]step|what happened|what did you do|"
-        r"why did|how did|show (?:me )?(?:the )?(?:steps|logs|report|breakdown)|full report|breakdown)\\b",
+        r"\b(?:explain|details?|detailed|step[- ]by[- ]step|what happened|what did you do|"
+        r"why did|how did|show (?:me )?(?:the )?(?:steps|logs|report|breakdown)|full report|breakdown)\b",
         str(user_request or ""),
         re.IGNORECASE,
     ))
@@ -188,7 +188,7 @@ def safe_user_error(error, *, fallback="I couldn't complete that request. Please
             diagnostic_part.strip()[:2000],
         )
         raw = safe_part.strip()
-    if re.match(r"^(?:Traceback|[\\w.]+(?:Error|Exception):)", raw, re.IGNORECASE):
+    if re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", raw, re.IGNORECASE):
         logging.getLogger(__name__).debug("Suppressed user-facing exception detail: %s", raw[:2000])
         return fallback
     lowered = raw.casefold()
@@ -198,7 +198,7 @@ def safe_user_error(error, *, fallback="I couldn't complete that request. Please
         return "VICE couldn't reach the local AI service. Check that Ollama is running and try again."
     if any(token in lowered for token in ("cancelled by user", "canceled by user", "request was cancelled")):
         return "The request was cancelled. No further steps were run."
-    if len(raw) <= 280 and not re.search(r"Traceback|File \".+\", line \\d+", raw):
+    if len(raw) <= 280 and not re.search(r"Traceback|File \".+\", line \d+", raw):
         return raw
     return fallback
 
@@ -211,8 +211,8 @@ def build_action_outcome(operation, target, *, success, verified=False, user_req
     if success and verified:
         if wants_detailed_response(user_request) and detail:
             safe_detail = str(detail).strip()
-            if safe_detail and not re.match(r"^(?:Traceback|[\\w.]+(?:Error|Exception):)", safe_detail, re.IGNORECASE):
-                return f"Done — {past}.\\n\\n{safe_detail[:4000]}"
+            if safe_detail and not re.match(r"^(?:Traceback|[\w.]+(?:Error|Exception):)", safe_detail, re.IGNORECASE):
+                return f"Done — {past}.\n\n{safe_detail[:4000]}"
         return f"Done — {past}."
     if not success:
         safe_reason = safe_user_error(reason, fallback="")
@@ -249,7 +249,7 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
         for item in plan if isinstance(item, dict)
     )
     detailed = wants_detailed_response(user_request) or content_requested
-    failed_match = re.search(r"Plan step (\\d+) could not be completed", raw, re.IGNORECASE)
+    failed_match = re.search(r"Plan step (\d+) could not be completed", raw, re.IGNORECASE)
     stopped = any(token in lowered for token in (
         "emergency stop activated", "task cancellation received", "task was cancelled",
     ))
@@ -266,17 +266,17 @@ def build_task_plan_outcome(plan, result, *, user_request=""):
             # Content operations are the requested deliverable. For other
             # operations, keep the action summary and never expose executor logs.
             if operation in {"read_file", "search_files", "summarize_file", "read_public_webpage", "ocr_image"}:
-                section += "\\n" + value[:12000]
+                section += "\n" + value[:12000]
             elif wants_detailed_response(user_request) and value and not re.match(
-                r"^(?:[\\w.]+(?:Error|Exception):|Traceback)", value, re.IGNORECASE
+                r"^(?:[\w.]+(?:Error|Exception):|Traceback)", value, re.IGNORECASE
             ):
-                section += "\\n" + value[:2000]
+                section += "\n" + value[:2000]
             sections.append(section)
         if failed_match:
             sections.append("The next action could not be completed; the remaining steps were not run.")
         elif stopped:
             sections.append("The task was stopped; remaining steps were not run.")
-        return "\\n\\n".join(sections) if sections else safe_user_error(raw)
+        return "\n\n".join(sections) if sections else safe_user_error(raw)
 
     if failed_match:
         failed_index = max(0, int(failed_match.group(1)) - 1)
