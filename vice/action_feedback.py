@@ -84,6 +84,12 @@ def build_action_failure(reason_code, *, detail="", suggestion=None, diagnostic_
 # These descriptions are presentation-only. They are built from the exact
 # operation/target already approved by the broker; they never choose or execute
 # an operation and never expose proposal IDs, inventory data or executor logs.
+_INTERNAL_DIAGNOSTIC = re.compile(
+    r"\\b(?:action_id|proposal_id|conversation_id|task_id|hwnd|pid)\\s*[:=]|"
+    r"\\b0x[0-9a-f]{6,}\\b|Traceback|File \".+\", line \\d+",
+    re.IGNORECASE,
+)
+
 _PROGRESS_VERBS = {
     "open_app": ("open", "opened"),
     "open_application": ("open", "opened"),
