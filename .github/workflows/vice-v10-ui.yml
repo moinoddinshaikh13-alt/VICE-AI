@@ -150,6 +150,7 @@ jobs:
           PYTHONFAULTHANDLER: "1"
         run: python -X faulthandler -m unittest discover -s tests -v
       - name: Regenerate, verify and commit source release manifest
+        if: github.ref_name == 'vice-v1-latest-ui-upload'
         shell: pwsh
         run: |
           python scripts/sync_release_manifest.py
