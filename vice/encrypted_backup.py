@@ -621,19 +621,19 @@ def restore_encrypted_backup(path_text, passphrase: str):
             _validate_backup_database_bytes(db_bytes)
 
         # Hold the re-entrant database lock across the encrypted pre-restore
-        # snapshot and atomic swap so concurrent VICE writes cannot race restore.
+        # snapshot and restore publication so concurrent VICE writes cannot race restore.
         with database.database_exclusive():
             pre_restore = create_encrypted_backup(
                 ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
                 passphrase
             )
-            if encrypted_live_database:
-                os.replace(stage, live_db)
-            else:
-                _replace_plaintext_database_from_bytes(
-                    db_bytes, live_db, remove_pairing=True
-                )
             try:
+                if encrypted_live_database:
+                    os.replace(stage, live_db)
+                else:
+                    _replace_plaintext_database_from_bytes(
+                        db_bytes, live_db, remove_pairing=True
+                    )
                 database.initialize()
             except Exception as restore_error:
                 try:
