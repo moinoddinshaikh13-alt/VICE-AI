@@ -13,6 +13,7 @@ from pathlib import Path
 
 _APP_CACHE = None
 _APP_CACHE_AT = 0.0
+_APP_DISCOVERED_GAME_NAMES = set()
 _APP_CACHE_LOCK = threading.Lock()
 _APP_CACHE_SECONDS = 30.0
 
@@ -727,6 +728,8 @@ def _discover_ea_games():
 
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
+    global _APP_DISCOVERED_GAME_NAMES
+    _APP_DISCOVERED_GAME_NAMES = set()
     found = {}
 
     def report(message):
@@ -737,6 +740,7 @@ def _discover_applications_uncached(progress_callback=None):
                 pass
 
     if sys.platform != "win32":
+        _APP_DISCOVERED_GAME_NAMES = set()
         report("Checking available desktop applications…")
         for name in ("notepad", "calc", "explorer", "taskmgr"):
             path = shutil.which(name)
@@ -796,15 +800,17 @@ def _discover_applications_uncached(progress_callback=None):
     found.update({key: value for key, value in _discover_app_paths().items()
                   if key not in found})
     report("Checking supported EA game registrations…")
-    # EA games are accepted only when a known game's registered Install Dir
-    # contains its exact expected executable. No recursive executable guessing.
-    found.update({key: value for key, value in _discover_ea_games().items()
-                  if key not in found})
+    # Capture game names during this same inventory pass so the Applications
+    # view can keep games separate without running a second full game scan.
+    ea_games = _discover_ea_games()
+    _APP_DISCOVERED_GAME_NAMES.update(str(name).casefold() for name in ea_games)
+    found.update({key: value for key, value in ea_games.items() if key not in found})
     report("Checking Steam library manifests…")
     # Steam game installs are listed only when their manifest and install folder
     # are present; launch uses the numeric Steam URI, never a guessed executable.
-    found.update({key: value for key, value in _discover_steam_apps().items()
-                  if key not in found})
+    steam_games = _discover_steam_apps()
+    _APP_DISCOVERED_GAME_NAMES.update(str(name).casefold() for name in steam_games)
+    found.update({key: value for key, value in steam_games.items() if key not in found})
     report("Adding verified Windows system shortcuts…")
 
     known = {
@@ -846,6 +852,12 @@ def _discover_applications_uncached(progress_callback=None):
     result = dict(sorted(found.items()))
     report(f"Discovery complete · {len(result)} launch entries.")
     return result
+
+
+def get_discovered_game_names():
+    """Return game names captured by the most recent shared app inventory scan."""
+    with _APP_CACHE_LOCK:
+        return set(_APP_DISCOVERED_GAME_NAMES)
 
 
 def discover_applications(refresh=False, progress_callback=None):
