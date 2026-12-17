@@ -141,8 +141,11 @@ def _validate_backup_database_bytes(data):
     with closing(sqlite3.connect(":memory:")) as db:
         if not hasattr(db, "deserialize"):
             raise RuntimeError("This Python SQLite build cannot validate in-memory database images.")
-        db.deserialize(bytes(data))
-        _validate_backup_database_connection(db)
+        try:
+            db.deserialize(bytes(data))
+            _validate_backup_database_connection(db)
+        except sqlite3.DatabaseError as exc:
+            raise ValueError("Backup database image is invalid or corrupt.") from exc
 
 
 def restore_backup(path_text):
