@@ -4641,6 +4641,7 @@ class ViceMainWindow(QMainWindow):
         )
 
     def _confirm_task_plan(self, plan: List[Dict], chat_obj: Dict, surface: str):
+        from vice.action_feedback import safe_user_error
         action_ids = [str(item.get("action_id", "")) for item in plan]
         latest_user_request = ""
         for message in reversed(chat_obj.get("messages") or []):
@@ -4742,7 +4743,7 @@ class ViceMainWindow(QMainWindow):
             self._record_request_action_result(
                 chat_obj, surface,
                 "Task plan cancelled by VICE Emergency Stop."
-                if self.broker.stopped else __import__("vice.action_feedback", fromlist=["safe_user_error"]).safe_user_error(error)
+                if self.broker.stopped else safe_user_error(error)
             )
 
         self.active_inference = self._register_inference_worker(
@@ -4888,6 +4889,7 @@ class ViceMainWindow(QMainWindow):
         self, app_name: str, chat_obj: Dict, surface: str,
         explicit_user_selection: bool = False,
     ):
+        from vice.action_feedback import safe_user_error
         target = str(app_name or "").strip()
         if not target or self.broker.stopped:
             self.statusBar().showMessage("Application launch was not started; VICE is paused.", 6000)
@@ -4936,11 +4938,11 @@ class ViceMainWindow(QMainWindow):
                 self._record_request_action_result(
                     chat_obj, surface,
                     "Application launch cancelled by VICE Emergency Stop."
-                    if self.broker.stopped else __import__("vice.action_feedback", fromlist=["safe_user_error"]).safe_user_error(error)
+                    if self.broker.stopped else safe_user_error(error)
                 ),
                 self._notify_event(
                     "Application launch interrupted",
-                    f"{target}: {__import__('vice.action_feedback', fromlist=['safe_user_error']).safe_user_error(error)}",
+                    f"{target}: {safe_user_error(error)}",
                     "warning" if self.broker.stopped else "error",
                     "application",
                 ),
