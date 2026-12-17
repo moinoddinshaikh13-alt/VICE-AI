@@ -540,3 +540,29 @@ Corrections committed:
 - `4ff9d1967717980e3eca35096d5fd99ccc87ee7a`: install Ubuntu libegl1/libgl1 system runtime libraries in Linux test jobs.
 
 These changes repair CI environment completeness; they do not change VICE application behavior. The latest exact-SHA CI result is pending. DATA-DELETE-01 remains implemented but not validated, and no dependent remediation should begin until focused and full regression tests pass. No live DB/key/model/settings or user device was touched.
+
+## Remediation verification update — 2026-12-18
+
+### DATA-DELETE-01: conversation action-state data lifecycle
+
+**Validated.** The chat deletion and privacy inventory changes for `conversation_action_state` are covered by regression tests and passed in validation run #1843 (`a2cc254b76fe335eeb892f33344bc0ec556a86aa`). The focused test verifies inventory count, deletion count, and post-delete absence. This supersedes the earlier test-pending status recorded in the initial audit notes.
+
+### P0 restore hardening: no plaintext staging file for encrypted databases
+
+**Implemented and validated in CI.** For an encrypted live database, the encrypted backup restore flow now:
+1. Decrypts and validates the SQLite image in memory.
+2. Removes pairing/replay state in that in-memory source.
+3. Reconstructs tables, rows, row identifiers, autoincrement sequence values, and indexes in a SQLCipher in-memory connection.
+4. Exports that database directly to a SQLCipher-encrypted staging file using the existing database key.
+5. Reopens and validates the encrypted stage, including integrity and table row counts.
+6. Publishes the encrypted stage using the existing atomic replacement/rollback flow.
+
+This removes the intentional plaintext SQLite staging file from the encrypted-database restore path. The ordinary plaintext-database compatibility path remains supported; it continues to use the original file-based validation route. Invalid in-memory database images now fail with a normalized validation error. No encryption default or live database migration was changed.
+
+**Evidence:** corrected source commit `a002aa47e220b942cbe5552d599eb3f7f8a1266a`; VICE validation run #1853 passed all 12 jobs. The Linux Python 3.11–3.14 suites and Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL suites passed, with 1,325 tests per regression job. The real SQLCipher encrypted backup/restore test passed on all four Windows SQLCipher jobs and checks the staging file before publication. The Windows clean-install/installer smoke and Phase 1 test-package artifact generation also passed.
+
+- [Validation run #1853](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50165834101)
+- [Phase 1 test package artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50165834101/artifacts/17169172626)
+- SHA-256: `600a1b9883dcc29a9af6880953d0c4e6e8dc6fda29c32c64d6f872d2042f9376`
+
+**Remaining acceptance limits:** CI does not prove installation or runtime behavior on the user's physical HP Victus, nor does it simulate an actual power loss during restore. No live DB, DPAPI key, encryption setting, model, or device permission was changed. Live migration and changing encryption defaults remain approval-gated.

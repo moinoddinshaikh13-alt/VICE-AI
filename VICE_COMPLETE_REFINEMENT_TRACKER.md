@@ -565,3 +565,39 @@ Next: inspect the automatically triggered run(s) for the latest branch HEAD and 
   - `4ff9d1967717980e3eca35096d5fd99ccc87ee7a`: install Ubuntu `libegl1` and `libgl1` before Linux Python regression tests.
 - No UI implementation was changed; dependencies now reflect the supplied UI's actual import requirements. No user runtime, DB, keys, models, settings, permissions or network exposure were changed.
 - **Validation pending:** the latest branch HEAD is `4ff9d1967717980e3eca35096d5fd99ccc87ee7a`; its exact-SHA CI result must be checked. Do not mark DATA-DELETE-01 complete until focused and full regression tests pass.
+
+## Validation and remediation update — 2026-12-18
+
+This section supersedes earlier pending-status notes for the items listed below.
+
+### DATA-DELETE-01 — conversation action-state deletion and inventory
+
+**Status: VALIDATED**
+
+- The chat deletion path now includes `conversation_action_state`, including cleanup of legacy orphan rows.
+- The privacy inventory includes the table.
+- Regression coverage verifies the row is counted, deleted, and absent after chat deletion.
+- Validated by VICE validation run #1843 on commit `a2cc254b76fe335eeb892f33344bc0ec556a86aa`: all 12 workflow jobs succeeded. The focused privacy test passed in the Windows Python 3.11 and 3.12 regression logs.
+
+### P0 — encrypted restore staging
+
+**Status: IMPLEMENTED AND CI-VALIDATED**
+
+- Encrypted-database restore now validates the decrypted SQLite image in memory.
+- The restore path rebuilds the database in an in-memory SQLCipher connection, exports it directly to an encrypted staging file, verifies SQLCipher integrity and table row counts, and only then atomically publishes the stage.
+- Pairing credentials and replay-nonce rows continue to be removed from restored data.
+- The plaintext-database compatibility path retains its existing file-based validator and behavior.
+- In-memory validation errors for invalid/corrupt SQLite images are normalized to a clear `ValueError`.
+- The implementation does not change the user's encryption setting, migrate a live database, rotate keys, or modify live user data.
+
+Regression evidence on corrected commit `a002aa47e220b942cbe5552d599eb3f7f8a1266a`:
+
+- `test_backup_database_bytes_are_validated_without_a_plaintext_stage` passed.
+- `test_restore_restores_data_and_creates_encrypted_pre_restore_backup` passed.
+- `test_encrypted_backup_and_restore_with_real_sqlcipher_driver` passed on Windows Python 3.11, 3.12, 3.13 and 3.14. The test inspects the staging file immediately before publication and confirms it does not have the plaintext SQLite file header.
+- Full regression suites passed: 1,325 tests per Linux/Windows matrix job.
+- VICE validation run #1853 completed successfully with all 12 jobs, including dependency audits/SBOM and Windows clean-install/installer smoke plus package generation: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50165834101
+- CI artifact: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50165834101/artifacts/17169172626
+- Artifact SHA-256: `600a1b9883dcc29a9af6880953d0c4e6e8dc6fda29c32c64d6f872d2042f9376`
+
+**Acceptance boundary:** this is hosted-CI validation, not a physical-device installation or a power-loss test on the user's HP Victus. No live database, DPAPI key, encryption configuration, model, or device permission was changed. Keep live migration and any change to encryption defaults behind separate explicit approval.
