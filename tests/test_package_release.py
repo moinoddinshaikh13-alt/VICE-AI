@@ -147,6 +147,9 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertNotIn("android-artifacts/VICE-Android-debug.apk", names)
                 self.assertIn("launch_vice.py", names)
                 self.assertIn("vice/supplied_ui/main_window.py", names)
+                self.assertIn("vice/notifications.py", names)
+                self.assertIn("tests/test_notifications.py", names)
+                self.assertIn("tests/test_supplied_ui_notifications_contract.py", names)
                 self.assertIn("release-evidence/uv.lock", names)
                 manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
                 self.assertEqual(
