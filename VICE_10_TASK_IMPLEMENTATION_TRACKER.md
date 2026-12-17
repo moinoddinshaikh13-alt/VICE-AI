@@ -591,7 +591,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Replaced the plain list with a responsive Qt icon-mode tile grid, per-entry icon extraction through `QFileIconProvider`, a consistent fallback icon, searchable names, a no-results state, keyboard selection and a retained Launch Selected button. Empty-state visibility and Rescan recovery after a background scan failure are covered. A single tile click launches the exact stored inventory name.
 - A tile/button selection is explicit user intent for that exact application. It skips only the redundant second confirmation dialog; the existing PolicyBroker proposal/one-use consumption and verified execution path remain in place. Chat/voice requests continue to use the shared request-provenance confirmation check.
 - Added `vice/supplied_ui/application_library.py` and `tests/test_application_library.py` covering identity/deduplication, support visibility (including Device Manager/admin tools), search, game separation at the backend boundary, icon fallback and launch wiring.
-- Implementation commit before contract-test correction: `e8c9f46f93b45fdefde317e32c184408218f69a6`; validation is pending on the corrected contract tests.
+- Current implementation candidate after shared-discovery optimization: `c49ce096257a1d26e632a44210f5bf0f2ad521aa`; Windows validation is pending on corrected source-contract tests.
 - Physical Windows visual acceptance remains pending: inspect real executable/shortcut icons, grid resizing/scrolling, search, support-tools toggle, single-click launch, keyboard selection and launch verification on the HP Victus.
 
 
@@ -602,12 +602,15 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - Updated those source-contract tests to assert the new stable-identity/direct-selection path. No production rollback or weakening of the PolicyBroker/verified launch path was made.
 - Next Windows run must pass the focused suite, full regression, packaging and artifact upload before Task 8 can be CI-validated.
 
-### Shared-discovery performance correction — 2026-12-17
+### Windows CI regression review and shared-discovery hardening — 2026-12-17
 
-- The first full regression attempt remained in its full-suite step after the focused suite passed. The cause was identified by tracing VICE's startup path: the main window automatically invokes `_refresh_apps()`, and the initial Task 8 backend change called `discover_installed_games()` again for every application scan, duplicating the EA/Steam scan already performed by `discover_applications()`.
-- Corrected the design so `_discover_applications_uncached()` records EA/Steam game names during its existing discovery pass. The new `get_discovered_game_names()` accessor returns that cached metadata; the Applications view no longer starts a second game-discovery pass. Gaming Mode keeps its existing dedicated discovery path.
+- Run **#1051** completed the full regression in **138.708 seconds**: **1,262 tests run, 8 skipped, 2 failed**. The focused suite had **458 passed**. The two failures were newly added source-contract assertions that sliced a nested method body incorrectly and compared a literal escaped newline. They did not identify production-code failures. The run is not accepted as green.
+- Corrected the tests to delimit top-level methods using newline-aware boundaries, assert the application scan failure recovery controls independently, and verify the actual `self.broker.launch_app()` call inside the full `_confirm_app_launch()` method body.
+- Independently, code review found a redundant discovery cost: the main window automatically invokes `_refresh_apps()`, and the initial Task 8 backend change called `discover_installed_games()` again for each application scan, repeating the EA/Steam work already done by `discover_applications()`.
+- Corrected the design so `_discover_applications_uncached()` records EA/Steam game names during its existing discovery pass. The new `get_discovered_game_names()` accessor returns that cached metadata; the Applications view no longer starts a second full game-discovery pass. Gaming Mode keeps its existing dedicated discovery path.
 - Updated the backend contract test to verify game classification from the shared cached discovery metadata.
-- The earlier full-suite run is not accepted as a pass; a fresh Windows run must complete the full regression and packaging after this correction.
+- A fresh Windows run must pass focused tests, the full regression suite, packaging and artifact upload before Task 8 can be CI-validated.
+
 # Task 4 — Intelligent, concise communication in chat
 
 **Execution position:** 7  
