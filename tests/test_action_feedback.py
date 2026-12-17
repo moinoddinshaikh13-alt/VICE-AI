@@ -2,7 +2,7 @@ import unittest
 
 from vice.action_feedback import (
     build_action_failure, build_action_outcome, build_task_plan_outcome,
-    safe_user_error, wants_detailed_response,
+    safe_user_error, wants_detailed_response, build_voice_response,
 )
 
 
@@ -185,6 +185,86 @@ class ActionFeedbackTests(unittest.TestCase):
             safe_user_error("Ollama is unavailable. Technical detail: ConnectionError: refused"),
             "VICE couldn't reach the local AI service. Check that Ollama is running and try again.",
         )
+
+    def test_voice_response_uses_shared_concise_app_launch_progress(self):
+        result = build_voice_response(
+            "Internal inventory scan and executor details.",
+            action_note="APP_LAUNCH:Notepad",
+            user_request="Open Notepad",
+        )
+        self.assertEqual(result, "Opening Notepad.")
+        self.assertNotIn("inventory", result.casefold())
+
+    def test_voice_response_summarizes_multistep_plan_without_internal_ids(self):
+        import json
+        plan = [
+            {"operation": "open_app", "target": "Notepad", "action_id": "private-1"},
+            {"operation": "minimize_window", "target": "VICE", "action_id": "private-2"},
+        ]
+        result = build_voice_response(
+            "Raw executor trace.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="Open Notepad and minimize VICE",
+        )
+        self.assertEqual(result, "I'll open Notepad and then minimize VICE.")
+        self.assertNotIn("private-", result)
+        self.assertNotIn("executor", result.casefold())
+
+    def test_voice_response_preserves_verified_outcomes_and_requested_detail(self):
+        detail = "Done — opened Notepad.\n\nThe window was verified."
+        self.assertEqual(build_voice_response(detail), detail)
+
+    def test_voice_response_preserves_approval_and_ambiguous_target_explanations(self):
+        approval = build_action_failure("confirmation_required")
+        ambiguous = build_action_failure(
+            "target_not_found",
+            detail="The requested application name is ambiguous.",
+            suggestion="Name the exact application.",
+        )
+        self.assertIn("explicit confirmation", build_voice_response(approval))
+        self.assertIn("ambiguous", build_voice_response(ambiguous).casefold())
+        self.assertIn("Name the exact application.", build_voice_response(ambiguous))
+
+    def test_voice_response_preserves_partial_and_failed_task_outcomes(self):
+        partial = "Completed 1 of 3 steps. I couldn't minimize VICE; the remaining steps were not run."
+        failed = build_action_failure(
+            "execution_failed",
+            detail="The application could not be opened.",
+            diagnostic_detail="RuntimeError: private executor failure",
+        )
+        self.assertEqual(build_voice_response(partial), partial)
+        spoken_failure = build_voice_response(failed)
+        self.assertIn("could not complete", spoken_failure.casefold())
+        self.assertNotIn("RuntimeError", spoken_failure)
+
+    def test_voice_response_suppresses_raw_executor_records_and_diagnostics(self):
+        self.assertEqual(
+            build_voice_response("\x1eVICE_STEP_1\x1eprivate executor log"),
+            "",
+        )
+        diagnostic = build_voice_response("RuntimeError: private traceback detail")
+        self.assertNotIn("RuntimeError", diagnostic)
+        self.assertNotIn("private traceback", diagnostic)
+
+    def test_voice_response_does_not_speak_empty_content_or_internal_action_notes(self):
+        self.assertEqual(build_voice_response(""), "")
+        self.assertEqual(
+            build_voice_response(
+                "The requested result is ready.",
+                action_note="INTERNAL_ROUTE:secret-action-id",
+            ),
+            "The requested result is ready.",
+        )
+
+    def test_supplied_ui_automatic_speech_uses_the_policy_controlled_adapter(self):
+        from pathlib import Path
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "main_window.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("self.tts.speak_response(", source)
+        self.assertNotIn("self.tts.speak(reply", source)
+        self.assertNotIn("self.tts.speak(value", source)
 
 
 if __name__ == "__main__":

@@ -77,7 +77,7 @@ For every task:
 | 4 | 3 | Notification system redesign | **Implemented — CI passed; Windows visual acceptance pending** |
 | 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
 | 6 | 8 | Application launcher visual grid | **Implemented — Windows CI passed; physical visual acceptance pending** |
-| 7 | 4 | Intelligent, concise chat communication | **In progress — shared response layer added; CI pending** |
+| 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
 | 8 | 5 | Intelligent, concise voice communication | Pending |
 | 9 | 2 | Wake Word and microphone reliability | Pending |
 | 10 | 6 | Intelligent system-wide application recognition | Pending |
@@ -634,7 +634,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 # Task 4 — Intelligent, concise communication in chat and voice
 
-**Status: Implementation committed; Windows CI validation pending.**
+**Status: Implemented — Windows CI passed; HP Victus acceptance pending.**
 
 ## Audit findings
 
@@ -672,10 +672,18 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 **Acceptance rule:** Routine actions should produce a short natural progress message and a verified outcome. Complex actions should expose only the user-facing approval preview and meaningful progress. Raw planning, tool selection, action IDs, executor traces, retries, recovery and exception payloads must not appear in chat or speech by default.
 
+### Task 4 Windows CI validation — 2026-12-17
+
+- Active branch head: `vice-v1-latest-ui-upload`, commit `7ba49cda8c42a9325d7462439945c5afca337f73`.
+- Windows GitHub Actions run **#1115 / 50045949806** completed successfully. Dependency installation, Python 3.12 compilation, supplied-workspace import smoke test, supplied navigation/backend contracts, full regression, ZIP packaging and artifact upload all passed.
+- Full repository regression: **1,279 tests passed, 8 skipped, 0 failures** (143.344 seconds).
+- Artifact: `VICE-AI-v10-UI`, ID **17111492557**, size **1,045,616 bytes**, SHA-256 `7eec6feb8f2a81771e22f29f7c02af06bd5bee503d436e7b71b2c52e32c76fba`, expires 2026-12-31. [Run #1115 and artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50045949806).
+- Task 4 automated validation is passed. Physical HP Victus acceptance remains pending for concise chat/voice responses, spoken verified outcomes, partial failures and explicit detail requests; CI does not validate actual TTS tone or audio playback.
+
 # Task 5 — Intelligent, concise communication in voice
 
 **Execution position:** 8  
-**Status:** Pending
+**Status:** In progress — active supplied-UI audit complete; policy-controlled TTS adapter being implemented
 
 ## Observed problem
 
@@ -694,8 +702,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Checklist
 
-- [ ] Trace TTS output sources and voice command response paths.
-- [ ] Identify all places where internal status/progress text is sent to speech.
+- [x] Trace TTS output sources and voice command response paths.
+- [x] Identify all places where internal status/progress text is sent to speech.
 - [ ] Route spoken responses through the shared communication policy.
 - [ ] Keep internal status events available to UI/logging without automatically speaking them.
 - [ ] Support concise acknowledgments and verified outcomes.
@@ -720,6 +728,15 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [ ] Regression tests passed
 - [ ] Windows voice/TTS acceptance passed
 - [ ] Commit SHA recorded
+
+### Task 5 active-branch audit — 2026-12-17
+
+- Canonical launch remains the supplied UI. The two automatic TTS paths are the final voice-response handler (`_on_voice_done`) and verified follow-up action-result handler (`_record_request_action_result`). Both previously called `TTSSpeaker.speak` directly.
+- The supplied UI already converts `APP_LAUNCH` and `TASK_PLAN` control notes into concise user-facing progress for the visible voice transcript, but the TTS boundary did not independently apply the shared response policy. The local Piper/Windows speech engine only normalizes speech text and manages playback; it does not decide what is appropriate to speak.
+- Wake-word state, notifications, worker status and diagnostic events are not direct automatic TTS inputs. The separate explicit “Speak latest answer” action remains user-initiated and is not part of automatic status narration.
+- Root cause: automatic speech had no policy-controlled boundary, so a future caller could pass raw executor or internal status text directly to the speech engine even though Task 4 had introduced a shared response formatter.
+- The correction adds `build_voice_response` to the existing `vice/action_feedback.py` policy and a `TTSSpeaker.speak_response` adapter. Automatic supplied-UI output is routed through that adapter; the existing Piper/Windows engine, voice settings, playback lifecycle and explicit manual speech controls are preserved.
+- Regression coverage includes concise routine progress, multi-step progress without action IDs, verified outcomes, approval-required and ambiguous-target explanations, partial/failure results, diagnostic/step-marker suppression, empty output, and a fake TTS sink.
 
 ---
 

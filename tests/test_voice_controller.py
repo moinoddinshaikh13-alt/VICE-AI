@@ -85,6 +85,37 @@ class SpeechControllerTests(unittest.TestCase):
         controller.update_settings(style="unsupported-style")
         self.assertEqual(controller.style, "natural")
 
+    def test_tts_response_adapter_sends_only_policy_filtered_text_to_sink(self):
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \
+             patch("vice.supplied_ui.voice_engine.SpeechController"):
+            manager.return_value.voices_dir = Path("voices")
+            speaker = TTSSpeaker()
+        with patch.object(speaker, "speak") as sink:
+            spoken = speaker.speak_response(
+                "Internal inventory and execution details.",
+                1.1,
+                action_note="APP_LAUNCH:Notepad",
+                user_request="Open Notepad",
+            )
+        self.assertTrue(spoken)
+        sink.assert_called_once_with("Opening Notepad.", 1.1)
+
+    def test_tts_response_adapter_does_not_send_internal_executor_markers(self):
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \
+             patch("vice.supplied_ui.voice_engine.SpeechController"):
+            manager.return_value.voices_dir = Path("voices")
+            speaker = TTSSpeaker()
+        with patch.object(speaker, "speak") as sink:
+            spoken = speaker.speak_response("\x1eVICE_STEP_1\x1eprivate log")
+        self.assertFalse(spoken)
+        sink.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

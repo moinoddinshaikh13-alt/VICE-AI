@@ -231,6 +231,18 @@ class TTSSpeaker(QObject):
             self._controller._on_finished = self._on_finished
             self._controller.speak(value)
 
+    def speak_response(self, text, rate=1.0, *, action_note="", user_request=""):
+        """Speak a user-facing response after applying VICE's shared response policy."""
+        from vice.action_feedback import build_voice_response
+
+        value = build_voice_response(
+            text, action_note=action_note, user_request=user_request
+        )
+        if not value:
+            return False
+        self.speak(value, rate)
+        return True
+
     def reload_from_config(self):
         """Apply persisted voice preferences to the existing local speech engine."""
         cfg = load_config()

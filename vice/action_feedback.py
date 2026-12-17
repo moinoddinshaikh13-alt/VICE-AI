@@ -172,6 +172,26 @@ def build_action_progress(action_note, *, user_request=""):
     return f"I'll carry out the {len(descriptions)} requested steps in order."
 
 
+def build_voice_response(response, *, action_note="", user_request=""):
+    """Apply the shared response policy before automatic text-to-speech output.
+
+    Action-routing metadata is used only to produce approved user-facing progress;
+    raw executor records and diagnostic payloads are never spoken.
+    """
+    progress = build_action_progress(action_note, user_request=user_request)
+    value = str(progress if progress is not None else (response or "")).strip()
+    if not value:
+        return ""
+    if value.startswith(("TASK_PLAN:", "APP_LAUNCH:")) or "\x1eVICE_STEP_" in value:
+        logging.getLogger(__name__).debug("Suppressed internal voice response metadata.")
+        return ""
+    if _INTERNAL_DIAGNOSTIC.search(value) or re.match(
+        r"^(?:Traceback|[\w.]+(?:Error|Exception):)", value, re.IGNORECASE
+    ):
+        return safe_user_error(value)
+    return value
+
+
 def wants_detailed_response(user_request):
     """Detect an explicit request for a detailed explanation or report."""
     return bool(re.search(

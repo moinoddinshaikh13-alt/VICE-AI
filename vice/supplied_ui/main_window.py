@@ -4187,7 +4187,12 @@ class ViceMainWindow(QMainWindow):
         QTimer.singleShot(40, self, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
         if self.personalization_cfg.get("auto_speak", True):
-            self.tts.speak(reply, float(self.personalization_cfg.get("rate", 1.0)))
+            self.tts.speak_response(
+                reply,
+                float(self.personalization_cfg.get("rate", 1.0)),
+                action_note=action_note,
+                user_request=prompt,
+            )
         if chat_available and str(action_note).startswith("APP_LAUNCH:"):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
         elif chat_available and str(action_note).startswith("TASK_PLAN:"):
@@ -4961,7 +4966,9 @@ class ViceMainWindow(QMainWindow):
         if surface == "voice":
             self._add_bubble(self.voice_stream_lay, "assistant", value, "VICE · Action result")
             if self.personalization_cfg.get("auto_speak", True):
-                self.tts.speak(value, float(self.personalization_cfg.get("rate", 1.0)))
+                self.tts.speak_response(
+                    value, float(self.personalization_cfg.get("rate", 1.0))
+                )
         elif self.active_chat_id == chat_obj.get("id"):
             self._load_active_chat()
         self.statusBar().showMessage(value, 10000)
