@@ -173,7 +173,9 @@ class WakeWordWorker(QThread):
                 lambda: (self.wake_detected.emit(""), self._stop_event.set()),
                 on_error=lambda message: ( _lifecycle_transition("ERROR"), self.status_error.emit(str(message)) ),
                 on_ready=lambda: (_lifecycle_transition("READY"), self.status_error.emit("Wake-word listener ready · say VICE")),
-                on_reconnecting=lambda message: self.status_error.emit(str(message)),
+                on_reconnecting=lambda message: self.status_error.emit(
+                    f"Wake-word listener reconnecting: {message}"
+                ),
             )
             while not self._stop_event.wait(0.1):
                 if not self._listener.is_alive:
