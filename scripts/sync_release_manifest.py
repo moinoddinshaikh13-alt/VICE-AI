@@ -55,13 +55,21 @@ def _update_tracker(source: Path, payload_count: int) -> None:
         "Task 1 automated Windows CI passed; route-level and physical Windows acceptance remain pending.",
     )
     evidence = (
-        f"\n\n### Release-manifest synchronization — Windows CI Run #{run_number} / {run_id}\n\n"
-        f"- Branch: `{branch}`; workflow source commit: `{commit}`.\n"
+        f"
+
+### Release-manifest synchronization — Windows CI Run #{run_number} / {run_id}
+
+"
+        f"- Branch: `{branch}`; workflow source commit: `{commit}`.
+"
         f"- This step ran after the focused supplied UI/backend contracts and full repository regression had passed. "
-        f"It regenerated the checked-in manifest using `package_release.build()`, which verifies every SHA-256 digest by re-reading the generated archive.\n"
+        f"It regenerated the checked-in manifest using `package_release.build()`, which verifies every SHA-256 digest by re-reading the generated archive.
+"
         f"- Verified payload count: **{payload_count}**; manifest file_count: **{payload_count + 1}**. "
-        "The source-tree manifest is included in the same commit as this tracker evidence.\n"
-        "- The final package archive and artifact upload are subsequent workflow steps; see the workflow run result for their completion status.\n"
+        "The source-tree manifest is included in the same commit as this tracker evidence.
+"
+        "- The final package archive and artifact upload are subsequent workflow steps; see the workflow run result for their completion status.
+"
     )
     if run_id not in tracker:
         tracker += evidence
@@ -71,13 +79,23 @@ def _update_tracker(source: Path, payload_count: int) -> None:
 def sync_manifest(source: Path) -> dict:
     source = source.resolve(strict=True)
     manifest_path = source / "VICE_RELEASE_MANIFEST.json"
-    # Record the CI evidence before hashing so the manifest also covers the\n    # final tracker bytes committed with it.\n    # The payload count is filled in after the package builder enumerates files.\n    with tempfile.TemporaryDirectory(prefix="vice-manifest-") as temp_dir:\n        archive_path = Path(temp_dir) / "VICE-release-manifest-check.zip"
+    # Record the CI evidence before hashing so the manifest also covers the
+    # final tracker bytes committed with it.
+    # The payload count is filled in after the package builder enumerates files.
+    with tempfile.TemporaryDirectory(prefix="vice-manifest-") as temp_dir:
+        archive_path = Path(temp_dir) / "VICE-release-manifest-check.zip"
         result = build(source, archive_path)
         with zipfile.ZipFile(archive_path, "r") as archive:
             manifest_bytes = archive.read("VICE_RELEASE_MANIFEST.json")
         manifest = json.loads(manifest_bytes.decode("utf-8"))
         _update_tracker(source, len(manifest["files"]))
-        # Rebuild after tracker mutation so the manifest hashes the exact tracker bytes.\n        result = build(source, archive_path)\n        with zipfile.ZipFile(archive_path, "r") as archive:\n            manifest_bytes = archive.read("VICE_RELEASE_MANIFEST.json")\n        manifest = json.loads(manifest_bytes.decode("utf-8"))\n        if manifest["file_count"] != len(manifest["files"]) + 1:\n            raise RuntimeError("Generated manifest file_count is inconsistent.")
+        # Rebuild after tracker mutation so the manifest hashes the exact tracker bytes.
+        result = build(source, archive_path)
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            manifest_bytes = archive.read("VICE_RELEASE_MANIFEST.json")
+        manifest = json.loads(manifest_bytes.decode("utf-8"))
+        if manifest["file_count"] != len(manifest["files"]) + 1:
+            raise RuntimeError("Generated manifest file_count is inconsistent.")
         manifest_path.write_bytes(manifest_bytes)
 
     # Re-read the checked-in bytes and ensure they are exactly the verified
