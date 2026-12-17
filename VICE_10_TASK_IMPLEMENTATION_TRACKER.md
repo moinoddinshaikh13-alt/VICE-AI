@@ -79,8 +79,8 @@ For every task:
 | 6 | 8 | Application launcher visual grid | **Implemented — Windows CI passed; physical visual acceptance pending** |
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
 | 8 | 5 | Intelligent, concise voice communication | **Implemented — automated Windows CI passed; physical voice/TTS acceptance pending** |
-| 9 | 2 | Wake Word and microphone reliability | **In progress — stop-button lifecycle and bounded recovery fixes implemented; CI/physical acceptance pending** |
-| 10 | 6 | Intelligent system-wide application recognition | Pending |
+| 9 | 2 | Wake Word and microphone reliability | **Implemented — automated Windows CI passed; physical Windows microphone acceptance pending** |
+| 10 | 6 | Intelligent system-wide application recognition | **In progress — call-path audit complete; shared resolver implementation next** |
 
 ---
 
@@ -744,6 +744,8 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ---
 
+- Latest shared Windows validation: Run **#1137 / 50055806558** on commit `83b9a23efb37d9ce277ef46db7a1b022e005202d` passed **1,300 tests, 8 skipped, 0 failed**. This includes the fake-TTS-sink cases for routine, complex, ambiguous, risky and failed outcomes. Physical Piper/microphone acceptance remains pending. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50055806558.
+
 # Task 2 — Wake Word and microphone reliability
 
 **Execution position:** 9  
@@ -807,7 +809,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Add deterministic exponential backoff with a three-retry limit for ordinary stream failures; endpoint changes reset the budget.
 - [x] Add automated tests for concurrent start, idempotent stop, simulated default-device change, retry exhaustion, worker completion and shutdown coordination. Physical unplug/replug remains pending.
 - [ ] Physically verify microphone continues working in Chat and Voice with Wake Word on/off.
-- [ ] Run the latest full voice/wake-word/Core Audio regression suite on Windows CI.
+- [x] Run the full Windows Python 3.12 regression suite, including voice, wake-word, Core Audio, routing and UI contract coverage (Run #1137: 1,300 passed, 8 skipped, 0 failed).
 - [ ] Complete physical Windows tests with laptop mic and headset.
 
 ## Acceptance criteria
@@ -821,16 +823,29 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
-- [ ] Implementation complete
-- [ ] Focused tests passed
-- [ ] Regression tests passed
-- [ ] Windows headset/laptop-mic physical acceptance passed
-- [ ] Commit SHA recorded
+- [x] Root cause confirmed: worker-finished handler failed to re-enable the button after stop finalization; reconnect messages were misclassified; stream recovery was unbounded.
+- [x] Implementation complete for automated lifecycle/recovery paths.
+- [x] Focused Windows contracts passed (468 tests in Run #1137).
+- [x] Full regression passed (1,300 passed, 8 skipped, 0 failed in Run #1137).
+- [ ] Physical Windows headset unplug/replug and laptop-microphone/Chat/Voice acceptance passed.
+- [x] Commit SHA recorded: `83b9a23efb37d9ce277ef46db7a1b022e005202d`.
 
 ---
 
 # Task 6 — Intelligent system-wide application recognition
+
+**Execution position:** 10  
+**Status:** In progress — audit complete; shared resolver implementation next
+
+### Active-branch audit — 2026-12-17
+- Audited the installed-app discovery, supplied Applications page, chat/voice request router, task-plan preparation, broker launch methods, Gaming Mode catalog, and current resolver tests.
+- Confirmed app matching is inconsistent across entry points: chat/voice and task plans call `resolve_explicit_app_launch`; `WindowsActionBroker.launch_app` accepts exact inventory names only; the Applications search uses substring filtering; Gaming Mode uses a separate exact matcher and low-threshold close-match suggestions.
+- Confirmed app-specific hardcoding exists in two places: `resolve_explicit_app_launch` maps `fc`/`fc26` and has a dedicated FC26 scoring branch, while `WindowsActionBroker.launch_game` separately maps those aliases. These must be replaced by one inventory-driven resolver; do not add an OMEN-specific branch.
+- Existing discovery sources include Start Menu shortcuts, Windows packaged-app AppIDs, uninstall registry DisplayIcon entries, App Paths, EA game registrations, and Steam manifests. The current returned inventory is mostly display-name-to-command pairs; publisher/version/package/shortcut metadata is not consistently exposed to the resolver.
+- `application_launch_identity` already provides stable executable, AUMID and Steam launch identities. Config updates preserve unknown keys atomically, so a user-maintained alias map can be added without a database schema change.
+- Next implementation: one shared resolver using normalized names, executable/package/publisher metadata, stable identity, configurable aliases, confidence/margin thresholds, and explicit ambiguous results. Wire it into chat/voice, task plans, broker launches, Gaming Mode and Applications search. Inventory refresh must force a rescan. Keep PolicyBroker approval and exact verified launch commands authoritative.
+
+
 
 **Execution position:** 10  
 **Status:** Pending
