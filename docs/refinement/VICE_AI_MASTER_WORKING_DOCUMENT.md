@@ -528,3 +528,15 @@ The user approved making routine validation automatic so they do not need to man
 - CI results must be checked against the exact commit SHA. A commit is not considered validated until the relevant jobs pass; failed jobs must be investigated and corrected before dependent work proceeds.
 
 **Current acceptance gate:** inspect the automatic workflow run for the current branch head and validate DATA-DELETE-01. The earlier note that CI required separate approval is superseded for routine pushes to this branch only.
+
+
+## CI validation findings and dependency corrections — 2026-12-18
+
+The automatic refinement-branch CI has now exposed and received two bounded environment/dependency corrections. Run #1838 (`faf1a575940bb858c95726e6da480dbddbc5167b`) passed dependency lock/audit/SBOM but failed platform regression suites because Linux runners lacked `libEGL.so.1` and Windows test environments lacked the PyOpenGL Python package required by the supplied neural-orb UI imports.
+
+Corrections committed:
+- `8979bb5577f6a2faa85bdb117237ef880b104419`: add PyOpenGL to regression-test dependencies.
+- `fbdaed4fec8a4430a155fb1e609cfd0f002b1af9`: align the project test extra with PySide6 and PyOpenGL.
+- `4ff9d1967717980e3eca35096d5fd99ccc87ee7a`: install Ubuntu libegl1/libgl1 system runtime libraries in Linux test jobs.
+
+These changes repair CI environment completeness; they do not change VICE application behavior. The latest exact-SHA CI result is pending. DATA-DELETE-01 remains implemented but not validated, and no dependent remediation should begin until focused and full regression tests pass. No live DB/key/model/settings or user device was touched.
