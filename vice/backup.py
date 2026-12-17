@@ -206,10 +206,10 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
     )
     with database.database_exclusive():
         pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
-        _replace_plaintext_database_from_bytes(
-            db_bytes, live_db, remove_pairing=True
-        )
         try:
+            _replace_plaintext_database_from_bytes(
+                db_bytes, live_db, remove_pairing=True
+            )
             # Adds newer additive tables where possible; it does not overwrite records.
             database.initialize()
         except Exception as restore_error:
