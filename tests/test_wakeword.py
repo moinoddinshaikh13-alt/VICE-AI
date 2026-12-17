@@ -275,6 +275,174 @@ class RuntimeDetectionTests(unittest.TestCase):
             self.assertGreaterEqual(listener.status["audio_frames"], 1)
             self.assertEqual(errors, [])
 
+    def test_listener_reopens_on_core_audio_default_device_change(self):
+        import sys
+        import threading
+        from contextlib import ExitStack
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice import voice
+
+        with tempfile.TemporaryDirectory() as root:
+            model = ModelValidationTests().make_model(root)
+            opened_devices = []
+            read_count = {"value": 0}
+            ready = threading.Event()
+            woke = threading.Event()
+
+            class FakeNativeStream:
+                def __enter__(self):
+                    return self
+                def __exit__(self, *_args):
+                    return False
+
+            class FakeKeywordStream:
+                def accept_waveform(self, *_args):
+                    pass
+
+            class FakeSpotter:
+                def create_stream(self):
+                    return FakeKeywordStream()
+                def is_ready(self, _stream):
+                    return False
+                def decode_stream(self, _stream):
+                    pass
+                def get_result(self, _stream):
+                    return "VICE" if opened_devices and opened_devices[-1] == 7 else ""
+
+            fake_numpy = ModuleType("numpy")
+            fake_numpy.int16 = object()
+            fake_numpy.float32 = object()
+            class FakeSamples:
+                def astype(self, _dtype):
+                    return self
+                def __truediv__(self, _value):
+                    return self
+            fake_numpy.frombuffer = lambda *_args, **_kwargs: FakeSamples()
+
+            fake_sherpa = ModuleType("sherpa_onnx")
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+            fake_audio = ModuleType("sounddevice")
+            devices = [
+                {"name": f"Mic {index}", "max_input_channels": 1,
+                 "default_samplerate": 16000.0, "hostapi": 0}
+                for index in range(8)
+            ]
+            fake_audio.query_devices = lambda device=None, kind=None: (
+                dict(devices[0]) if kind == "input" else
+                devices if device is None else devices[int(device)]
+            )
+            fake_audio.query_hostapis = lambda _index: {"name": "Windows WASAPI"}
+            def open_stream(**kwargs):
+                opened_devices.append(kwargs["device"])
+                return FakeNativeStream()
+            fake_audio.RawInputStream = open_stream
+
+            listener = WakeWordListener(
+                str(Path(root) / "unused"),
+                input_device="default",
+                keyword_model_path=str(model),
+            )
+            def read_frame(_stream, count, **_kwargs):
+                read_count["value"] += 1
+                if read_count["value"] == 1:
+                    listener._device_changed.set()
+                    return b"", False
+                return b"\\x00\\x00" * count, False
+
+            class FakeMonitor:
+                closed = False
+                def close(self):
+                    self.closed = True
+            monitor = FakeMonitor()
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(sys.modules, {
+                    "numpy": fake_numpy, "sherpa_onnx": fake_sherpa,
+                    "sounddevice": fake_audio,
+                }))
+                stack.enter_context(patch.object(
+                    voice, "resolve_input_device", side_effect=[3, 7]
+                ))
+                stack.enter_context(patch.object(
+                    voice, "_select_capture_sample_rate", return_value=16000
+                ))
+                stack.enter_context(patch.object(
+                    voice, "_read_audio_frames", side_effect=read_frame
+                ))
+                stack.enter_context(patch(
+                    "vice.core_audio.register_capture_device_notifications",
+                    return_value=monitor,
+                ))
+                listener.start(woke.set, on_ready=ready.set)
+                self.assertTrue(ready.wait(3))
+                self.assertTrue(woke.wait(3))
+                listener.stop(wait=True, timeout=2)
+
+            self.assertEqual(opened_devices, [3, 7])
+            self.assertTrue(monitor.closed)
+            self.assertEqual(listener.status["state"], "TRIGGERED")
+
+    def test_listener_stops_after_three_failed_stream_retries(self):
+        import sys
+        import threading
+        from contextlib import ExitStack
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice import voice
+
+        with tempfile.TemporaryDirectory() as root:
+            model = ModelValidationTests().make_model(root)
+            attempts = []
+            errors = []
+            failed = threading.Event()
+            fake_numpy = ModuleType("numpy")
+            fake_sherpa = ModuleType("sherpa_onnx")
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: SimpleNamespace(
+                create_stream=lambda: object()
+            )
+            fake_audio = ModuleType("sounddevice")
+            fake_audio.query_devices = lambda device=None, kind=None: [
+                {"name": "Test mic", "max_input_channels": 1,
+                 "default_samplerate": 16000.0, "hostapi": 0}
+            ]
+            fake_audio.query_hostapis = lambda _index: {"name": "Windows WASAPI"}
+            def fail_open(**_kwargs):
+                attempts.append(1)
+                raise OSError("simulated microphone open failure")
+            fake_audio.RawInputStream = fail_open
+
+            listener = WakeWordListener(
+                str(Path(root) / "unused"),
+                input_device="default",
+                keyword_model_path=str(model),
+            )
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(sys.modules, {
+                    "numpy": fake_numpy, "sherpa_onnx": fake_sherpa,
+                    "sounddevice": fake_audio,
+                }))
+                stack.enter_context(patch.object(
+                    voice, "resolve_input_device", return_value=0
+                ))
+                stack.enter_context(patch.object(
+                    voice, "_select_capture_sample_rate", return_value=16000
+                ))
+                stack.enter_context(patch(
+                    "vice.core_audio.register_capture_device_notifications",
+                    return_value=None,
+                ))
+                listener.start(
+                    lambda: None,
+                    on_error=lambda message: (errors.append(message), failed.set()),
+                )
+                self.assertTrue(failed.wait(8), f"Listener did not fail safely: {errors!r}")
+                listener.stop(wait=True, timeout=2)
+
+            self.assertEqual(len(attempts), 4)  # initial open plus three retries
+            self.assertEqual(listener.status["state"], "ERROR")
+            self.assertEqual(len(errors), 1)
+            self.assertIn("after 3 recovery attempts", errors[0])
+
 
 if __name__ == "__main__":
     unittest.main()
