@@ -24,7 +24,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from .config import CONFIG_PATH, ROOT, database_path, database_encryption_enabled
 from . import database
-from .backup import _validate_backup_database_bytes
+from .backup import _validate_backup_database, _validate_backup_database_bytes
 
 _MAGIC = b"VICEENC1"
 _AAD = b"VICE-AI encrypted backup v1"
