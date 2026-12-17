@@ -2,7 +2,7 @@
 
 **Status:** RECORDED / AUDIT REQUIRED  
 **Priority range:** P0–P2  
-**Problem IDs:** VOICE-001…VOICE-009
+**Problem IDs:** VOICE-001…VOICE-010
 
 ## Desired experience
 
@@ -70,3 +70,12 @@ Voice should behave like a reliable conversational interface to the same VICE as
 **Expected:** Measure CPU/GPU/VRAM and latency before changing models or loading strategies. Respect user's installed model and disk constraints; no automatic large model downloads.
 
 **Acceptance:** Target laptop benchmark with exact model/version/config recorded.
+
+## VOICE-010 — Wake-word stream recovery handles audio-buffer errors consistently
+**Priority:** P1 · **Status:** RECORDED
+
+**Problem:** During the 17 December 2026 test, the wake-word listener repeatedly logged “reconnecting: a bytes-like object is required”, sometimes followed immediately by “Wake-word listener ready”, then reported that the microphone could not be reopened after three recovery attempts.
+
+**Expected:** Trace the exact exception source and expected buffer type through capture, conversion and wake-word inference. Correct the type mismatch at the boundary; make listener/stream state transitions atomic and truthful; ensure a ready state is emitted only after a valid stream is open and frames are flowing. Bound retries, avoid duplicate/misleading notifications, and recover without restarting VICE where safe. Keep microphone endpoint identity handling intact.
+
+**Acceptance:** Unit tests for accepted buffer types and malformed frames; simulated device removal/re-addition; repeated recovery; three failed attempts; state/notification idempotency; Windows Core Audio hardware test.
