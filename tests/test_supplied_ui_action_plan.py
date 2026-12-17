@@ -51,8 +51,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
 
         self.assertTrue(first.is_dir())
         self.assertTrue(second.is_dir())
-        self.assertIn("\\x1eVICE_STEP_1\\x1e", result)
-        self.assertIn("\\x1eVICE_STEP_2\\x1e", result)
+        self.assertIn("\x1eVICE_STEP_1\x1e", result)
+        self.assertIn("\x1eVICE_STEP_2\x1e", result)
 
     def test_policy_boundary_rejects_more_than_five_steps(self):
         steps = tuple(
