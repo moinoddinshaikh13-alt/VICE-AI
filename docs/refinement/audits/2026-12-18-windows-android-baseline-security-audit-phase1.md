@@ -227,3 +227,45 @@ The following test sources were inspected; this records coverage present in sour
 - Mocked ACL tests do not prove actual ACLs on the user's Windows profile.
 - Automated pairing tests do not replace hostile-LAN, physical Android, certificate rotation/revocation, Windows Firewall or device-loss acceptance.
 - Tests were inspected, not run in this session. CI evidence is reported separately above.
+
+
+## 9. Voice/audio privacy and model-download audit
+
+Inspected `vice/voice.py`, `vice/asr.py`, `vice/wakeword.py`, `vice/core_audio.py`, `vice/voice_manager.py`, `vice/qwen_asr_worker.py`, `vice/supplied_ui/voice_engine.py`, `setup_voice_model.bat`, `setup_asr_models.bat`, `setup_asr_models.py` and the related test sources.
+
+### Positive controls found
+
+- Wake-word detection is a dedicated Sherpa-ONNX streaming KWS path, separate from full-sentence ASR. It uses CPU and 16 kHz input; it does not continuously run a general speech recognizer for wake detection.
+- Wake-word listening is opt-in. The desktop voice engine uses the existing shared Windows Core Audio capture owner; it does not create a second QtAudio/PyAudio microphone stream.
+- Core Audio endpoint identity is resolved to WASAPI capture devices. Ambiguous endpoint matches are rejected rather than guessed. Device-change notifications are signaled and streams are reopened outside the COM callback.
+- Qwen ASR loads model assets with `local_files_only=True`; Parakeet loads from an explicit local model directory. No cloud ASR provider was found in the inspected path.
+- Android speech capture uses `createOnDeviceSpeechRecognizer` only when available and explicitly refuses a cloud fallback. Android TTS selects only a voice marked as not requiring a network connection.
+- Windows Piper TTS is local. Optional voice model installation is an explicit user choice.
+- Qwen3-ASR/Parakeet setup scripts display model/disk/network requirements and ask for confirmation before installation. The Parakeet archive is size/SHA-256 checked and extracted with path/type validation.
+- Qwen ASR writes a short mono 16 kHz PCM WAV under `%LOCALAPPDATA%\\ViceAI\\temp` and deletes it in a `finally` block after inference. Piper TTS creates a temporary WAV and deletes it in a `finally` block.
+- Voice acceptance tooling saves the benchmark audio WAV only when the explicit `--save-audio` option is supplied.
+- Tests cover PCM normalization/alignment, Qwen temp-WAV transport, ASR provider routing, Sherpa listener endpoint changes, bounded three-retry recovery, and voice lifecycle transitions.
+
+### Privacy and cost risk: Faster-Whisper model cache behavior
+
+- The Windows voice path's `_get_whisper_model()` constructs `WhisperModel(str(model_size), ...)` from the configured model name.
+- The inspected path does not check that the model is already cached, set a local-only download option, or require a separate user approval before model initialization.
+- Faster-Whisper/CTranslate2 model-name initialization can fetch a model from its upstream model repository when it is not cached. The source path therefore presents a potential first-use network transfer and disk-consumption path when Auto falls back to Faster-Whisper.
+- Auto mode explicitly falls back to Faster-Whisper after Qwen/Parakeet are unavailable. On Windows Parakeet Auto is currently disabled pending acceptance, so this path is relevant.
+- The current test `test_auto_falls_back_to_faster_whisper_when_qwen_is_unavailable` verifies provider selection, not offline-only model availability or absence of an implicit download.
+
+**P0/P1 decision:** enforce an installed-model-only check and explicit user-approved model installation for Faster-Whisper. Add a network-disabled test proving inference fails with a clear “model not installed” message rather than attempting a download. Do not download or install anything during this audit.
+
+### Temporary-audio residual risk
+
+- Normal Qwen ASR and Piper TTS execution remove temporary WAV files in `finally` blocks.
+- An abrupt process termination, power loss or crash can bypass cleanup and leave audio-bearing temporary files behind.
+- No startup stale-temp cleanup/retention audit or explicit ACL verification for the `ViceAI/temp` directory has yet been completed.
+
+**P1 decision:** add a bounded, age-checked cleanup policy for VICE-owned temporary audio only after confirming ownership and avoiding files used by live worker processes. Protect the temp directory and test crash/restart cleanup. Do not delete arbitrary system temporary files.
+
+### Voice test and hardware boundary
+
+- Existing unit tests provide useful coverage for Core Audio mapping, wake listener idempotency, endpoint changes and retry limits.
+- These are source/unit tests, not proof of microphone hardware behavior, endpoint ACLs, audio routing, acoustic false-accept rate, or long-session reliability on the user's HP Victus.
+- The known user-reported `a bytes-like object is required` failure still requires exact reproduction and a full Sherpa buffer-boundary trace on the target machine. Existing audio-buffer tests do not by themselves prove that the observed runtime exception is fixed.
