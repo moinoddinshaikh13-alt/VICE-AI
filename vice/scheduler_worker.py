@@ -1,8 +1,8 @@
 """Opt-in Windows background scheduler.
 
-This process only claims due workflow definitions and raises a bounded toast.
-It never executes an action, launches applications, reads documents, captures
-audio, or bypasses the foreground VICE approval flow.
+This process only claims due workflow definitions and records a shared
+notification (plus an optional Windows toast). It never executes an action,
+launches applications, reads documents, captures audio, or bypasses approval.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def queue_due_workflows(config=None, *, now=None):
     if due:
         count = len(due)
         notify(
-            "Workflow approval needed",
+            "VICE workflow approval needed",
             f"{count} saved workflow(s) are due. Open VICE to review and approve each step.",
             severity="warning",
             source="workflow",
