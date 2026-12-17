@@ -14,10 +14,10 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
         for config in configs:
             with self.subTest(config=config), \
                  patch("vice.scheduler_worker.claim_due_workflows") as claim, \
-                 patch("vice.scheduler_worker.show_windows_toast") as toast:
+                 patch("vice.scheduler_worker.notify") as dispatch:
                 self.assertEqual(queue_due_workflows(config), [])
                 claim.assert_not_called()
-                toast.assert_not_called()
+                dispatch.assert_not_called()
 
     def test_due_workflows_are_queued_and_notification_contains_no_targets(self):
         due = [
@@ -25,7 +25,7 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
              "steps": [{"operation": "read_file", "target": "C:/Users/Test/secret.pdf"}]}
         ]
         with patch("vice.scheduler_worker.claim_due_workflows", return_value=due) as claim, \
-             patch("vice.scheduler_worker.show_windows_toast", return_value=True) as toast:
+             patch("vice.scheduler_worker.notify", return_value=True) as dispatch:
             result = queue_due_workflows({
                 "workflow_scheduler_background_enabled": True,
                 "workflow_scheduler_enabled": True,
@@ -34,32 +34,35 @@ class BackgroundWorkflowSchedulerTests(unittest.TestCase):
             })
         self.assertEqual(result, due)
         claim.assert_called_once()
-        title, message = toast.call_args.args
+        title, message = dispatch.call_args.args
         self.assertEqual(title, "VICE workflow approval needed")
         self.assertIn("1 saved workflow(s)", message)
         self.assertNotIn("Private workflow", message)
         self.assertNotIn("secret.pdf", message)
+        self.assertEqual(dispatch.call_args.kwargs["source"], "workflow")
+        self.assertTrue(dispatch.call_args.kwargs["windows_toast"])
 
     def test_background_worker_respects_notifications_opt_in(self):
         due = [{"id": 2, "name": "Private", "steps": []}]
         with patch("vice.scheduler_worker.claim_due_workflows", return_value=due), \
-             patch("vice.scheduler_worker.show_windows_toast") as toast:
+             patch("vice.scheduler_worker.notify") as dispatch:
             result = queue_due_workflows({
                 "workflow_scheduler_background_enabled": True,
                 "workflow_scheduler_enabled": True,
                 "windows_notifications_enabled": False,
             })
         self.assertEqual(result, due)
-        toast.assert_not_called()
+        dispatch.assert_called_once()
+        self.assertFalse(dispatch.call_args.kwargs["windows_toast"])
 
     def test_no_due_workflows_does_not_show_notification(self):
         with patch("vice.scheduler_worker.claim_due_workflows", return_value=[]), \
-             patch("vice.scheduler_worker.show_windows_toast") as toast:
+             patch("vice.scheduler_worker.notify") as dispatch:
             self.assertEqual(queue_due_workflows({
                 "workflow_scheduler_background_enabled": True,
                 "workflow_scheduler_enabled": True,
             }), [])
-        toast.assert_not_called()
+        dispatch.assert_not_called()
 
     def test_worker_polls_until_background_mode_is_disabled(self):
         from vice.scheduler_worker import run_forever
