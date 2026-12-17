@@ -1,6 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 from vice.supplied_ui.application_library import (
     application_icon_source,
@@ -94,6 +97,26 @@ class ApplicationLibraryTests(unittest.TestCase):
             application_icon_source({"cmd": ["explorer.exe", "shell:AppsFolder\\Publisher.App!Main"]}),
             "",
         )
+
+
+    def test_backend_marks_discovered_games_for_the_separate_gaming_presentation(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch(
+            "vice.supplied_ui.vice_backend.discover_applications",
+            return_value={
+                "Notepad": ["notepad.exe"],
+                "Example Game": ["steam://rungameid/12345"],
+            },
+        ), patch(
+            "vice.supplied_ui.vice_backend.discover_installed_games",
+            return_value={"example game": ["steam://rungameid/12345"]},
+        ):
+            entries = broker.discover_apps()
+        by_name = {item["name"]: item for item in entries}
+        self.assertFalse(by_name["Notepad"]["is_game"])
+        self.assertEqual(by_name["Notepad"]["category"], "Installed application")
+        self.assertTrue(by_name["Example Game"]["is_game"])
+        self.assertEqual(by_name["Example Game"]["category"], "Installed game")
 
     def test_launcher_click_uses_stable_item_data_and_shared_verified_launch_path(self):
         source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
