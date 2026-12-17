@@ -5018,9 +5018,14 @@ class ViceMainWindow(QMainWindow):
     @Slot()
     def _on_wakeword_worker_finished(self, worker=None):
         worker = worker or self.sender()
-        if self.wake_worker is worker and self.wake_btn.objectName() == "WakeOn":
+        if self.wake_worker is worker:
+            # The QThread finished signal may run before the stop-poll timer.
+            # Clear the reference and re-enable the control here so the timer
+            # cannot leave the button permanently disabled.
             self.wake_worker = None
-            self._set_wake_button_state(False)
+            self.wake_btn.setEnabled(True)
+            if self.wake_btn.objectName() == "WakeOn":
+                self._set_wake_button_state(False)
 
     def _request_wake_word_stop(self):
         worker = self.wake_worker
