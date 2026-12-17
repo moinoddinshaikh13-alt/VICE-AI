@@ -1,5 +1,7 @@
 """Consistent, reason-coded feedback for VICE action failures."""
 
+import json
+
 _FAILURES = {
     "emergency_stop": (
         "Emergency Stop is active.",
@@ -70,3 +72,97 @@ def build_action_failure(reason_code, *, detail="", suggestion=None):
     if next_step:
         parts.append(next_step[:300])
     return " ".join(parts)
+
+
+# These descriptions are presentation-only. They are built from the exact
+# operation/target already approved by the broker; they never choose or execute
+# an operation and never expose proposal IDs, inventory data or executor logs.
+_PROGRESS_VERBS = {
+    "open_app": ("open", "opened"),
+    "open_application": ("open", "opened"),
+    "close_app": ("close", "closed"),
+    "close_window": ("close", "closed"),
+    "minimize_window": ("minimize", "minimized"),
+    "maximize_window": ("maximize", "maximized"),
+    "restore_window": ("restore", "restored"),
+    "focus_window": ("switch to", "switched to"),
+    "activate_window": ("switch to", "switched to"),
+    "open_url": ("open", "opened"),
+    "search_files": ("search for", "searched for"),
+    "read_file": ("read", "read"),
+    "summarize_file": ("summarize", "summarized"),
+    "copy_file": ("copy", "copied"),
+    "move_file": ("move", "moved"),
+    "rename_file": ("rename", "renamed"),
+    "recycle_file": ("move to the Recycle Bin", "moved to the Recycle Bin"),
+    "create_folder": ("create", "created"),
+}
+
+
+def _describe_plan_step(item, *, past=False):
+    if not isinstance(item, dict):
+        return ""
+    operation = str(item.get("operation") or "").strip().casefold()
+    verbs = _PROGRESS_VERBS.get(operation)
+    target = str(item.get("target") or "").strip()
+    if not verbs or not target or len(target) > 180:
+        return ""
+    return f"{verbs[1 if past else 0]} {target}"
+
+
+def build_action_progress(action_note, *, user_request=""):
+    """Create concise user-facing progress from a broker-owned control result."""
+    note = str(action_note or "")
+    if note.startswith("APP_LAUNCH:"):
+        target = note.split(":", 1)[1].strip()
+        if target and len(target) <= 180:
+            return f"Opening {target}."
+        return "I'm preparing the application you requested."
+    if not note.startswith("TASK_PLAN:"):
+        return None
+    try:
+        plan = json.loads(note.split(":", 1)[1])
+    except (TypeError, ValueError):
+        return "I have the requested steps ready for review."
+    if not isinstance(plan, list) or not plan or any(not isinstance(item, dict) for item in plan):
+        return "I have the requested steps ready for review."
+    descriptions = [_describe_plan_step(item) for item in plan]
+    if any(not value for value in descriptions):
+        return "I have the requested steps ready for review."
+    if len(descriptions) == 1:
+        return f"I'll {descriptions[0]}."
+    if len(descriptions) == 2:
+        return f"I'll {descriptions[0]} and then {descriptions[1]}."
+    return f"I'll carry out the {len(descriptions)} requested steps in order."
+
+
+def build_task_plan_outcome(plan, result):
+    """Summarize verified routine steps; preserve failures and useful data results."""
+    if not isinstance(plan, list) or not plan:
+        return None
+    raw = str(result or "").strip()
+    if not raw:
+        return None
+    lowered = raw.casefold()
+    if any(token in lowered for token in (
+        "could not complete", "emergency stop", "cancelled", "cancellation",
+        "not confirmed", "not executed", "failed", "error:",
+    )):
+        return None
+    # File contents and search results are the requested deliverable, not
+    # implementation noise. Keep them intact rather than replacing with "Done".
+    if any(str(item.get("operation") or "").casefold() in {
+        "read_file", "search_files", "summarize_file"
+    } for item in plan if isinstance(item, dict)):
+        return None
+    completed = [line for line in raw.splitlines() if line.startswith("Step ") and ": " in line]
+    if len(completed) != len(plan):
+        return None
+    descriptions = [_describe_plan_step(item, past=True) for item in plan]
+    if any(not value for value in descriptions):
+        return None
+    if len(descriptions) == 1:
+        return f"Done — {descriptions[0]}."
+    if len(descriptions) == 2:
+        return f"Done — {descriptions[0]}, then {descriptions[1]}."
+    return f"Done — all {len(descriptions)} requested steps are complete."
