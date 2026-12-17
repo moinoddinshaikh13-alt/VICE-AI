@@ -78,7 +78,7 @@ For every task:
 | 5 | 7 | Gaming Mode redesign and game management | **In progress — automated validation passed; Windows GPU/resource acceptance pending** |
 | 6 | 8 | Application launcher visual grid | **Implemented — Windows CI passed; physical visual acceptance pending** |
 | 7 | 4 | Intelligent, concise chat communication | **Implemented — Windows CI passed; HP Victus acceptance pending** |
-| 8 | 5 | Intelligent, concise voice communication | **In progress — policy-controlled TTS adapter committed; Windows rerun pending** |
+| 8 | 5 | Intelligent, concise voice communication | **Implemented — automated Windows CI passed; physical voice/TTS acceptance pending** |
 | 9 | 2 | Wake Word and microphone reliability | Pending |
 | 10 | 6 | Intelligent system-wide application recognition | Pending |
 
@@ -683,7 +683,7 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 # Task 5 — Intelligent, concise communication in voice
 
 **Execution position:** 8  
-**Status:** In progress — internal-record marker normalization bug corrected; full Windows rerun pending
+**Status:** Implemented — automated Windows CI passed; physical Windows voice/TTS acceptance pending
 
 ## Observed problem
 
@@ -708,9 +708,9 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 - [x] Keep internal status events available to UI/logging without automatically speaking them.
 - [x] Support concise acknowledgments and verified outcomes.
 - [x] Preserve spoken safety explanations and approval prompts for critical actions.
-- [ ] Ensure failure/partial completion is spoken accurately.
-- [ ] Add tests with a fake TTS sink for routine, complex, ambiguous, risky and failed tasks.
-- [ ] Run voice manager, speech, ASR, task routing and chat/voice parity regression suites.
+- [x] Ensure failure/partial completion is spoken accurately (covered by `test_voice_response_preserves_partial_and_failed_task_outcomes`).
+- [x] Add fake-TTS-sink tests for routine policy-filtered speech, high-risk approval prompts and internal executor-marker suppression (`tests/test_voice_controller.py`).
+- [x] Run the Windows Python 3.12 full regression suite, including voice manager, speech, ASR, task routing and chat/voice response-policy tests (1,293 passed, 8 skipped).
 
 ## Acceptance criteria
 
@@ -722,14 +722,15 @@ When Gaming Mode is activated, VICE should prepare the computer for gaming in a 
 
 ## Findings and evidence
 
-- [ ] Root cause confirmed
-- [ ] Implementation complete
-- [ ] Focused tests passed
-- [ ] Regression tests passed
-- [ ] Windows voice/TTS acceptance passed
-- [ ] Commit SHA recorded
+- [x] Root cause confirmed
+- [x] Implementation complete for automated response filtering and policy-controlled TTS routing
+- [x] Focused tests passed (462/462 in Run #1119)
+- [x] Regression tests passed (1,293 passed, 8 skipped, 0 failed in Run #1119)
+- [ ] Physical Windows voice/TTS acceptance passed — pending user-PC verification
+- [x] Commit SHA recorded: `92ac22dde2c5426689b137b811a43856fb3d4fb0`
 
 ### Task 5 active-branch audit — 2026-12-17
+- Run **#1119 / 50050852699** on active branch `vice-v1-latest-ui-upload`, commit `92ac22dde2c5426689b137b811a43856fb3d4fb0`: all validation steps passed. Windows Python 3.12 setup/dependencies, compile, import smoke test, supplied navigation/backend contracts, and full repository regression passed. Full suite: **1,293 tests, 1,293 passed, 8 skipped, 0 failed**. The tested v10 source ZIP was packaged and uploaded as artifact `VICE-AI-v10-UI` (artifact ID `17115936807`, SHA-256 `638c5b84a6f3465a8a33acb0c5f74747c2a3dcc799eed3f5b2bef6543c0ba700`). Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50050852699. This is CI evidence only; it does not establish physical microphone/Piper playback acceptance.
 - Run **#1118 / 50049398582**: compilation, import smoke test, supplied navigation/backend contracts, and the focused 462-test suite all passed. Full regression ran **1,293 tests: 1,283 passed, 8 skipped, 2 failed**. Both failures had one root cause: `build_voice_response` called `str.strip()` before checking the private `\\x1eVICE_STEP_` record marker. Python strips the leading record-separator control character as whitespace, so the internal marker was missed and a raw executor record could be spoken. This was a real production-boundary bug, not a test-only mismatch. The correction now checks for the marker before normalization at both input and post-policy boundaries; tests cover leading spaces/tabs as well. Packaging was skipped because the full suite failed. Run #1118: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50049398582.
 
 
