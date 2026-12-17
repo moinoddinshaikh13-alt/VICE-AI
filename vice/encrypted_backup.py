@@ -228,8 +228,6 @@ def _write_encrypted_restore_stage(db_bytes: bytes, stage: Path, key: bytes) -> 
         encrypted_memory.execute("PRAGMA foreign_keys=ON")
         if encrypted_memory.execute("PRAGMA quick_check").fetchone()[0] != "ok":
             raise ValueError("Encrypted in-memory restore snapshot failed integrity validation.")
-        if encrypted_memory.execute("PRAGMA foreign_key_check").fetchall():
-            raise ValueError("Encrypted in-memory restore snapshot has foreign-key violations.")
 
         source_counts = {}
         for name, _sql in tables:
