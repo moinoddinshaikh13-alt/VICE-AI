@@ -33,6 +33,10 @@ def _update_tracker(source: Path, payload_count: int) -> None:
             f"- [x] Release manifest reconciliation — regenerated from the active source tree and verified against all {payload_count} package payload files by the Windows CI manifest-sync step.",
         ),
         (
+            "**Status:** Implementation committed to the active branch; automated validation pending.",
+            "**Status:** Implemented — Windows automated validation passed; release-manifest integrity verified; physical Windows acceptance pending.",
+        ),
+        (
             "Task 6 is **Implemented — automated Windows validation passed; release-manifest reconciliation and physical Windows acceptance remain open**.",
             "Task 6 is **Implemented — automated Windows validation and release-manifest integrity passed; physical Windows acceptance remains open**.",
         ),
