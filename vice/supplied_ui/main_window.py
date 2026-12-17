@@ -1187,7 +1187,7 @@ class ViceMainWindow(QMainWindow):
     def _show_next_notification_toasts(self):
         # Do not let a five-second toast expire invisibly while VICE is minimized
         # or before the main window has been shown for the first time.
-        if self.isMinimized() or not self.isVisible():
+        if self.isMinimized() or not self.isVisible() or self._orb_transition_pending:
             return
         while self._notification_toast_queue and len(self._notification_toasts) < 3:
             item = self._notification_toast_queue.pop(0)
