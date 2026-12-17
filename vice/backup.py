@@ -179,6 +179,7 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
     if stage.exists() or rollback.exists():
         raise FileExistsError("A previous restore staging file exists. Resolve it before retrying.")
 
+    replacement_done = False
     try:
         # Validate archive contents and configuration before touching the live DB.
         with zipfile.ZipFile(archive_path, "r") as archive:
@@ -225,12 +226,23 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
             pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
             shutil.copy2(live_db, rollback)
             os.replace(stage, live_db)
+            replacement_done = True
             try:
                 # Adds newer additive tables where possible; it does not overwrite records.
                 database.initialize()
             except Exception:
-                os.replace(rollback, live_db)
-                database.initialize()
+                try:
+                    os.replace(rollback, live_db)
+                except Exception as rollback_error:
+                    raise RuntimeError(
+                        f"Restore failed; encrypted rollback file was preserved at {rollback}."
+                    ) from rollback_error
+                try:
+                    database.initialize()
+                except Exception as rollback_init_error:
+                    raise RuntimeError(
+                        "Restore failed; the original database file was restored, but VICE could not reinitialize it."
+                    ) from rollback_init_error
                 raise
             rollback.unlink(missing_ok=True)
         return {
@@ -242,6 +254,7 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
         }
     finally:
         stage.unlink(missing_ok=True)
-        # If replacement failed before the rollback copy was needed, keep live data.
-        if rollback.exists() and live_db.exists():
+        # If replacement never happened, live data is untouched and the copy is disposable.
+        # If replacement happened and rollback itself failed, preserve the recovery file.
+        if rollback.exists() and not replacement_done:
             rollback.unlink(missing_ok=True)
