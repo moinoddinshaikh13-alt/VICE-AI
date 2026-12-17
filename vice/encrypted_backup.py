@@ -520,6 +520,7 @@ def restore_encrypted_backup(path_text, passphrase: str):
     rollback = live_db.with_name(live_db.name + ".encrypted-restore-rollback.tmp")
     if stage.exists() or rollback.exists():
         raise FileExistsError("Previous encrypted restore staging files exist. Resolve them before retrying.")
+    replacement_done = False
     try:
         with zipfile.ZipFile(io.BytesIO(plaintext), "r") as archive:
             infos = archive.infolist()
@@ -572,11 +573,23 @@ def restore_encrypted_backup(path_text, passphrase: str):
             )
             shutil.copy2(live_db, rollback)
             os.replace(stage, live_db)
+            replacement_done = True
             try:
                 database.initialize()
             except Exception:
-                os.replace(rollback, live_db)
-                database.initialize()
+                try:
+                    os.replace(rollback, live_db)
+                except Exception as rollback_error:
+                    raise RuntimeError(
+                        f"Encrypted restore failed; rollback database was preserved at {rollback}."
+                    ) from rollback_error
+                try:
+                    database.initialize()
+                except Exception as rollback_init_error:
+                    raise RuntimeError(
+                        "Encrypted restore failed; the original database file was restored, "
+                        "but VICE could not reinitialize it."
+                    ) from rollback_init_error
                 raise
             rollback.unlink(missing_ok=True)
         return {
@@ -588,5 +601,7 @@ def restore_encrypted_backup(path_text, passphrase: str):
         }
     finally:
         stage.unlink(missing_ok=True)
-        if rollback.exists() and live_db.exists():
+        # If replacement never happened, the live DB is unchanged and the copy is disposable.
+        # If rollback recovery failed after replacement, preserve the encrypted recovery file.
+        if rollback.exists() and not replacement_done:
             rollback.unlink(missing_ok=True)
