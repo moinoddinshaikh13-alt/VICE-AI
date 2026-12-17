@@ -138,6 +138,20 @@ class PermissionPolicyTests(unittest.TestCase):
                     requires_confirmation_for_request(request, "window_action", target)
                 )
 
+    def test_window_action_matches_app_name_at_the_start_of_vice_window_title(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        for action in ("close", "minimize", "maximize", "restore", "activate"):
+            with self.subTest(action=action):
+                self.assertFalse(requires_confirmation_for_request(
+                    f"{action} VICE", "window_action", "VICE AI", action=action
+                ))
+                self.assertFalse(requires_confirmation_for_request(
+                    f"{action} VICE", "window_action", "VICE AI — Voice Workspace", action=action
+                ))
+        self.assertTrue(requires_confirmation_for_request(
+            "minimize VICE", "window_action", "Device Manager", action="minimize"
+        ))
+
     def test_window_action_permission_must_match_the_requested_verb(self):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (
