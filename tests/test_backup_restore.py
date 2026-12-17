@@ -66,7 +66,10 @@ class BackupRestoreTests(unittest.TestCase):
         _validate_backup_database(self.db)
 
     def test_backup_database_bytes_are_validated_without_a_plaintext_stage(self):
-        _validate_backup_database_bytes(self.db.read_bytes())
+        with closing(sqlite3.connect(self.db)) as live, closing(sqlite3.connect(":memory:")) as snapshot:
+            live.backup(snapshot)
+            image = snapshot.serialize()
+        _validate_backup_database_bytes(image)
         with self.assertRaises(ValueError):
             _validate_backup_database_bytes(b"not a SQLite database")
 
