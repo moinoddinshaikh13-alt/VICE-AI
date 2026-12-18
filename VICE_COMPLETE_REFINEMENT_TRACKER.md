@@ -1092,3 +1092,11 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 - Confirmed positive controls: encrypted backups use Scrypt + AES-GCM and exclusive creation; legacy plaintext backup requires explicit opt-in + warning; restore requires confirmation and creates encrypted pre-restore protection; upload publication avoids overwrite; DB deletion includes action state, task workflows and paired-device nonces.
 - The earlier action-state deletion gap and encrypted restore plaintext-stage concern are superseded by prior fixes; see the audit report for evidence and corrected disposition.
 - Windows storage source audit is sufficiently mapped to advance to the companion-server end-to-end audit. Physical HP Victus ACL and power-loss acceptance remain pending. No application source/tests, live DB/config/key, or branch/main state was changed.
+
+
+## Companion server audit — source review (2026-12-18)
+
+- Reviewed server, pairing, TLS, Android client and route/primitive tests; detailed findings in Phase 2 audit report §9.
+- Confirmed loopback default, explicit LAN opt-in warning, TLS 1.2 minimum, Android SHA-256 certificate pin, HMAC + timestamp + nonce, persistent replay prevention, pairing attempt limits, 8-worker production bound, per-device chat throttle, device-scoped expiring app-launch approvals, authenticated file transfer and server-side revoked-device rejection.
+- Gaps: non-chat routes lack per-device rate/quota limits; production bounded server and graceful shutdown are not tested; malformed HTTP/body cases lack integration coverage; some endpoints return raw exception details; cert rotation is not tested and does not revoke paired-device tokens; Android local unpair does not revoke server-side device; no end-to-end pin-mismatch/re-pair/revoke tests; Windows Firewall/LAN behavior unverified; upload storage lacks cumulative quota and crash-left temp cleanup.
+- Source/test inspection only; no tests run, no live LAN/Android tests and no source code changes. Continue to the Windows Chat/Voice request-path audit after documenting this stage.
