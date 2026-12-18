@@ -148,6 +148,41 @@ class KeyRotationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "valid authenticated VICE backup"):
             key_rotation._verify_authenticated_backup(backup, backup_pass)
 
+    def test_stage_acl_failure_aborts_before_recovery_export_and_cleans_stage(self):
+        backup_pass = "a separate backup passphrase"
+        recovery_pass = "a different recovery passphrase"
+        backup = self.root / "before-acl-failure.vicebackup"
+        backup.write_bytes(make_authenticated_vice_backup(backup_pass))
+        recovery = self.root / "must-not-be-created.vicekey"
+        original_database = self.db.read_bytes()
+
+        def fake_connect(path, key):
+            path = Path(path).resolve()
+            if path == self.db.resolve() and key == self.old_key:
+                return FakeConnection(path)
+            raise AssertionError("SQLCipher must not open the stage before its ACL is applied")
+
+        def fail_stage_acl(path, is_directory=False):
+            if Path(path).resolve() == self.stage.resolve():
+                raise RuntimeError("staging ACL hardening failed")
+            return True
+
+        with patch.object(key_rotation.secrets, "token_bytes", return_value=self.new_key), \
+             patch.object(key_rotation, "connect_encrypted", side_effect=fake_connect), \
+             patch.object(key_rotation, "_table_counts", return_value={"messages": 1}), \
+             patch.object(key_rotation, "secure_current_user_acl", side_effect=fail_stage_acl):
+            with self.assertRaisesRegex(RuntimeError, "staging ACL hardening failed"):
+                key_rotation.rotate_encrypted_database_key(
+                    self.db, backup, backup_pass, recovery, recovery_pass,
+                    self.key_path, self.protector
+                )
+
+        self.assertEqual(self.db.read_bytes(), original_database)
+        self.assertFalse(self.stage.exists())
+        self.assertFalse(recovery.exists())
+        self.assertFalse(self.journal.exists())
+        self.assertEqual(self.backend.unprotect(self.key_path.read_bytes()), self.old_key)
+
     def test_rotation_uses_staged_copy_and_updates_key_after_validation(self):
         backup_pass = "a separate backup passphrase"
         recovery_pass = "a different recovery passphrase"
