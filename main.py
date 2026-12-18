@@ -3161,7 +3161,7 @@ class ViceApp:
             try:
                 self._append("Vice", format_diagnostics(run_diagnostics()))
             except Exception as exc:
-                self._append("Vice", f"Diagnostics could not complete: {exc}")
+                self._append("Vice", "Diagnostics could not complete. Check local VICE setup and try again.")
         elif command == "/dbsecurity":
             try:
                 enabled = database_encryption_enabled()
