@@ -1215,11 +1215,13 @@ The three supplemental Chat/Voice audit labels (CHATVOICE-01/02/03) are sub-find
 - Source commit: \`d5f8b74e7fa60b7e0113064440051461a347978b\`
 - Status: **CI-VALIDATED — Run #2099 passed 13/13 jobs on exact SHA `08857e1269ccb975a0e1baff92630cee15f775f9`**. The 1,434-test packaged-source suite and clean Windows installer/package smoke passed.
 
-### VOICE-008 — truthful capture-state UI remains open
+### VOICE-008 — closed by exact-HEAD CI
 
-The supplied UI sets the orb/status to “Listening” before the capture worker receives its first audio frame. The first-frame callback currently updates the shared lifecycle state but does not send a corresponding UI-ready signal. The wake-word control also shows ON during startup, before live capture is established.
+Run #2113 passed **13/13 jobs** on exact source/test SHA f8d341c13770627755fc6af091f5e4156e19b0b7. All eight Linux/Windows Python 3.11–3.14 matrices passed with **1,442 tests per matrix**. Android build, Linux/Windows dependency audits and SBOM, Windows 3.14 core compatibility, and Windows clean-install/package smoke also passed.
 
-Next: complete the UI state-flow/caller audit and add explicit starting/live/error/stopped transitions driven by actual first-frame and worker state. Do not equate thread existence or stream-open with live audio.
+The supplied UI now distinguishes Starting, live Listening (only after the first accepted frame), Reconnecting, Error and Stopped. Chat dictation follows the same lifecycle. Wake-word ON is driven by the worker's actual listening status, not by thread creation or message text. Physical endpoint switching/unplug/replug and long-session acceptance remain separate hardware checks.
+
+Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50387586669
 
 ### Scope and count
 
@@ -1236,7 +1238,7 @@ This is a supplemental voice audit checkpoint, not a new top-level catalogue req
 - Piper source correction and fake-Piper regression are validated. The punctuation expectation and Windows socket-close assertion were corrected as test portability issues; no pairing-server product behavior was changed.
 - Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50383938174
 
-### VOICE-008 — implementation committed; exact-HEAD validation pending
+### VOICE-008 — implementation and CI validation closed (Run #2113)
 
 The supplied workspace now distinguishes startup from real live capture:
 
@@ -1252,11 +1254,29 @@ Implementation commits:
 - `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d` and `8075ac40a58e2414e81808bc3386f5a82a339ecf` — supplied UI voice/chat/wake-word state transitions.
 - `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, `72eb600f7040e8a64312c01b78ca8a53a7fd930e`, `f99529e44ee77e71adaf9ae6264b50856fc299ab`, `cc7db8d80d38c1ffaf90bfc026c0d876f447e992`, `818b7262b51782052c94f2fc44b3acfe4c29ec6e`, and `f8d341c13770627755fc6af091f5e4156e19b0b7` — endpoint recovery, lifecycle error/stop handling, wake-word status and UI contract regression coverage.
 
-Current source/test HEAD: `f8d341c13770627755fc6af091f5e4156e19b0b7`. Run #2113 is validating this exact HEAD; VOICE-008 remains open until all 13 jobs pass. Physical HP Victus microphone switching, unplug/replug and long-session acceptance remain separate and unclaimed. No live audio was captured and no user configuration or model was changed.
+VOICE-008 exact source/test SHA: f8d341c13770627755fc6af091f5e4156e19b0b7; Run #2113 passed 13/13 jobs. Physical HP Victus microphone switching, headset unplug/replug, long-session and shutdown/recovery acceptance remain untested. No live audio was captured and no user configuration or model was changed.
 
 
-### VOICE-008 validation update
+### VOICE-008 validation closeout
 
-- Run #2113 is in progress on exact source/test HEAD `f8d341c13770627755fc6af091f5e4156e19b0b7`.
-- The first attempt exposed two stale static-contract expectations and one test-harness completion-signal hookup; those tests were corrected. Linux Python 3.11–3.14 now pass with **1,442 tests** on each matrix. Windows matrices, Windows dependency audit and clean-install/package smoke remain to be verified by Run #2113.
-- Do not close VOICE-008 until the exact run reaches 13/13.
+- Run #2113 passed **13/13 jobs** on exact SHA f8d341c13770627755fc6af091f5e4156e19b0b7.
+- All eight Linux/Windows Python 3.11–3.14 matrices passed with 1,442 tests each. Android, both dependency audits/SBOMs, Windows 3.14 core compatibility, and clean-install/package smoke passed.
+- Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50387586669
+
+### VOICE-009 — TTS interruption, queue ordering and completion ownership
+
+- Added a queue lock so a new utterance submitted concurrently with Stop Speech is ordered after the cancellation barrier, not silently drained by the in-progress stop.
+- Each queued utterance carries its own completion callback. A cancelled utterance's late callback cannot mark a replacement utterance finished; the supplied UI uses a generation token and Qt signal to ignore stale worker completion without blocking engine shutdown.
+- Piper synthesis failure no longer reports completion before Windows fallback speech has run. Windows TTS clears its speaking event even when no completion callback is configured.
+- Regression tests cover concurrent stop/speak, replaced utterance callback ownership, stale UI completion and failed-synthesis WAV cleanup.
+- Run #2123 passed **13/13 jobs** on exact SHA 9b27a73a8140b2547104b454253c80a09b4563d7, with 1,446 tests per Python matrix and successful Windows clean-install/package smoke.
+- Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50391315985
+
+### VOICE-010 — stale audio residue and unsupported-language fallback
+
+- Added vice/audio_temp.py to delete only VICE-prefixed regular WAV files older than 24 hours in the exact expected temp directory. It leaves fresh files, unrelated files, directories, symlinks and (on POSIX) files owned by other users untouched.
+- Piper WAVs now use the vice-tts- prefix; ASR WAVs use vice-asr-. The helper is called before the next Piper worker start or ASR audio write. Normal finally cleanup remains in place; stale cleanup handles crash/forced-termination residue on the next use.
+- If Qwen3-ASR returns a usable transcript but detects a language outside its supported catalogue (for example Marathi), Auto now routes the utterance to Faster-Whisper with the detected language hint instead of accepting unsupported Qwen output. Explicit Qwen selection fails with an actionable error. Marathi language-name normalization was added.
+- Piper fallback requeue is serialized with Stop Speech so a failed utterance cannot be resurrected behind the stop barrier.
+- Regression tests cover safe stale-file selection, ASR temp cleanup, Piper temp cleanup, unsupported Qwen-language fallback and fallback/stop ordering.
+- Latest source/test SHA: 89915d7f9888edc85b032e65f4264b506f7a8479. Run #2129 is pending exact-HEAD validation. Do not close VOICE-010 until it passes.
