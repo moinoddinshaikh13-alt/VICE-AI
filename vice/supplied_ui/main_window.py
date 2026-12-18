@@ -4504,12 +4504,15 @@ class ViceMainWindow(QMainWindow):
                 self.response_mode = mode
                 self.think_mode = mode == "think"
                 self.think_btn.setChecked(self.think_mode)
+                # Keep voice mode routing aligned with the configured local model
+                # aliases. Never display hard-coded model names that may not be installed.
+                config = load_config()
                 if mode == "think":
-                    target = "qwen3:4b"
+                    target = str(config.get("reasoning_model", config.get("model", self.ollama.active_model)))
                 elif mode == "quick":
-                    target = str(load_config().get("fast_model", self.ollama.active_model))
+                    target = str(config.get("fast_model", config.get("model", self.ollama.active_model)))
                 else:
-                    target = "qwen3:4b-instruct-2507-q4_K_M"
+                    target = str(config.get("model", self.ollama.active_model))
                 index = self.model_combo.findText(target)
                 if index >= 0:
                     self.model_combo.setCurrentIndex(index)

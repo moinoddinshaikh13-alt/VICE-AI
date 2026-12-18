@@ -51,4 +51,10 @@ jobs:
           tests.test_emergency_stop_coordinator
           tests.test_shared_policy_stop
           tests.test_task_planner_extended
+          tests.test_action_feedback
+          tests.test_capabilities
+          tests.test_model_router
+          tests.test_ollama_model_inventory
+          tests.test_runtime_context
+          tests.test_runtime_context_integration
           -v

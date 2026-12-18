@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from vice.model_router import (
     is_complex_request, response_mode_for_think_toggle,
@@ -86,6 +87,16 @@ class ModelRouterTests(unittest.TestCase):
         client = FakeClient({"fast:1b", "reason:7b"})
         request = "Create a plan to investigate, compare and optimize these three services step by step"
         self.assertEqual(select_model_for_request(request, self.config, client), "reason:7b")
+
+    def test_voice_mode_model_display_uses_configured_aliases_not_hardcoded_qwen_names(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "main_window.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('config.get("reasoning_model"', source)
+        self.assertIn('config.get("fast_model"', source)
+        self.assertNotIn('target = "qwen3:4b"', source)
+        self.assertNotIn('target = "qwen3:4b-instruct-2507-q4_K_M"', source)
 
 
 if __name__ == "__main__":

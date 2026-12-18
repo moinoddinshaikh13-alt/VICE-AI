@@ -3,6 +3,7 @@ from pathlib import Path
 import unittest
 
 from vice.capabilities import (
+    CAPABILITY_REGISTRY,
     build_runtime_capability_context,
     resolve_capability_query,
 )
@@ -102,7 +103,8 @@ class RuntimeCapabilityTests(unittest.TestCase):
             with self.subTest(question=question):
                 answer = resolve_capability_query(question, context)
                 self.assertIsNotNone(answer)
-                self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+                self.assertNotIn("RUNTIME CAPABILITY FACTS", answer)
+                self.assertLess(len(answer), 1800)
 
     def test_pyside6_capability_context_describes_real_voice_and_browser_workspaces(self):
         context = build_runtime_capability_context({}, desktop_ui=True, supplied_ui=True)
@@ -157,7 +159,8 @@ class RuntimeCapabilityTests(unittest.TestCase):
             with self.subTest(question=question):
                 answer = resolve_capability_query(question, context)
                 self.assertIsNotNone(answer)
-                self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+                self.assertNotIn("RUNTIME CAPABILITY FACTS", answer)
+                self.assertLess(len(answer), 1800)
 
     def test_chat_surface_does_not_deny_workspace_capabilities(self):
         source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/vice_backend.py").read_text(encoding="utf-8")
@@ -179,6 +182,79 @@ class RuntimeCapabilityTests(unittest.TestCase):
         ):
             with self.subTest(question=question):
                 self.assertIsNone(resolve_capability_query(question, "facts"))
+
+
+    def test_specific_capability_question_returns_only_relevant_runtime_facts(self):
+        context = build_runtime_capability_context(
+            {"search_roots": ["C:/Users/Test/Documents"]},
+            wake_enabled=True, wake_listener_alive=True, wake_listener_listening=True,
+            desktop_ui=True, supplied_ui=True,
+        )
+        answer = resolve_capability_query("Can you access my files?", context)
+        self.assertIn("configured roots", answer)
+        self.assertIn("C:/Users/Test/Documents", answer)
+        self.assertNotIn("Microphone input:", answer)
+        self.assertNotIn("Browser:", answer)
+
+    def test_microphone_question_is_scoped_to_live_capture_state(self):
+        context = build_runtime_capability_context(
+            {}, wake_enabled=True, wake_listener_alive=True, wake_listener_listening=True,
+            supplied_ui=True,
+        )
+        answer = resolve_capability_query("Are you listening?", context)
+        self.assertIn("Microphone input:", answer)
+        self.assertIn("actively capturing", answer)
+        self.assertNotIn("File access:", answer)
+        self.assertNotIn("Applications:", answer)
+
+    def test_external_phone_and_account_access_is_not_invented(self):
+        context = build_runtime_capability_context({})
+        answer = resolve_capability_query("Can you access my phone notifications and contacts?", context)
+        self.assertIn("connected phone or external-account integration", answer)
+        self.assertIn("do not claim access", answer.casefold())
+
+    def test_model_identity_question_reports_configured_routing_not_loaded_state(self):
+        context = build_runtime_capability_context({
+            "model": "base-local", "fast_model": "fast-local", "reasoning_model": "reason-local"
+        })
+        answer = resolve_capability_query("Which model are you using?", context)
+        self.assertIn("configured model base-local", answer)
+        self.assertIn("Quick uses configured fast model fast-local", answer)
+        self.assertIn("Think uses configured reasoning model reason-local", answer)
+        self.assertIn("does not load or download models", answer)
+
+    def test_capability_context_separates_support_readiness_permission_and_completion(self):
+        context = build_runtime_capability_context({})
+        self.assertIn("product support, current-interface exposure", context)
+        self.assertIn("service connectivity/readiness, policy permission", context)
+        self.assertIn("verified completion are separate states", context)
+        self.assertNotIn("file-modifying actions require explicit approval", context)
+        self.assertIn("routine bounded local changes do not receive redundant confirmation", context)
+
+    def test_general_capability_answer_is_concise_and_does_not_dump_runtime_diagnostics(self):
+        context = build_runtime_capability_context({})
+        answer = resolve_capability_query("What can you do?", context)
+        self.assertIn("installed Windows apps", answer)
+        self.assertIn("bounded file work", answer)
+        self.assertIn("Sensitive, destructive", answer)
+        self.assertNotIn("RUNTIME CAPABILITY FACTS", answer)
+        self.assertLess(len(answer), 1600)
+
+
+    def test_registry_summaries_are_shared_with_the_runtime_capability_context(self):
+        context = build_runtime_capability_context({})
+        self.assertTrue(CAPABILITY_REGISTRY)
+        for item in CAPABILITY_REGISTRY.values():
+            self.assertIn(item["summary"], context)
+
+    def test_registry_task_operations_match_the_validated_task_planner_allowlist(self):
+        from vice.task_planner import SUPPORTED
+        for capability, item in CAPABILITY_REGISTRY.items():
+            with self.subTest(capability=capability):
+                self.assertTrue(isinstance(item["interfaces"], tuple))
+                self.assertTrue(isinstance(item["task_operations"], tuple))
+                for operation in item["task_operations"]:
+                    self.assertIn(operation, SUPPORTED)
 
 
 if __name__ == "__main__":

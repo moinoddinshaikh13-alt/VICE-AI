@@ -3,6 +3,81 @@ from __future__ import annotations
 
 import re
 
+# Single source of truth for capability-question routing and concise user-facing
+# summaries. Runtime-specific readiness is added from the live fact snapshot below.
+CAPABILITY_REGISTRY = {
+    "applications": {
+        "keywords": ("app", "apps", "application", "applications", "program", "programs", "launch"),
+        "prefixes": ("- Applications:",),
+        "interfaces": ("chat", "voice", "supplied_ui"),
+        "task_operations": ("open_app", "window_action"),
+        "summary": "Discover installed Windows applications, resolve a unique match, launch it, and control verified windows.",
+    },
+    "files": {
+        "keywords": ("file", "files", "folder", "folders", "document", "documents", "pdf", "desktop"),
+        "prefixes": ("- File access:", "- Desktop folders:", "- File actions:"),
+        "interfaces": ("chat", "voice", "supplied_ui"),
+        "task_operations": ("search_files", "read_file", "summarize_file", "copy_file", "move_file", "rename_file", "create_folder", "recycle_file"),
+        "summary": "Search and read files and perform bounded file operations only within configured or explicitly approved locations.",
+    },
+    "browser": {
+        "keywords": ("browser", "internet", "website", "websites", "web", "webpage", "web page", "browse", "browsing"),
+        "prefixes": ("- Browser:", "- Browser workspace worker:"),
+        "interfaces": ("chat", "voice", "browser_workspace"),
+        "task_operations": ("open_url", "read_public_webpage"),
+        "summary": "Use the isolated browser workspace for supported public-page navigation and inspection; state-changing interactions are approval-gated.",
+    },
+    "voice": {
+        "keywords": ("voice", "microphone", "mic", "listen", "listening", "wake word", "push to talk", "push-to-talk"),
+        "prefixes": ("- Microphone input:", "- Voice controls:"),
+        "interfaces": ("supplied_ui", "wake_word", "push_to_talk"),
+        "task_operations": (),
+        "summary": "Use opt-in local wake-word and push-to-talk controls; live capture is reported only when the audio stream is confirmed.",
+    },
+    "reminders": {
+        "keywords": ("reminder", "reminders", "alarm", "timer"),
+        "prefixes": ("- Reminders:", "- Local reminders:"),
+        "interfaces": ("chat", "voice", "supplied_ui"),
+        "task_operations": (),
+        "summary": "Save and manage local reminders; background delivery depends on the configured scheduler and whether VICE is running.",
+    },
+    "notifications": {
+        "keywords": ("notification", "notifications", "toast"),
+        "prefixes": ("- Windows notifications:", "- Reminders:", "- Local reminders:"),
+        "interfaces": ("supplied_ui",),
+        "task_operations": (),
+        "summary": "Show in-app notifications and, when enabled, Windows toast notifications.",
+    },
+    "system": {
+        "keywords": ("volume", "brightness", "media", "wifi", "wi-fi", "bluetooth", "system control", "computer", "pc", "laptop"),
+        "prefixes": ("- System controls:", "- Windows action broker:"),
+        "interfaces": ("chat", "voice", "supplied_ui"),
+        "task_operations": ("system_volume", "system_brightness", "media_key", "window_action"),
+        "summary": "Control supported Windows volume, brightness, media and bounded desktop functions through policy-checked adapters.",
+    },
+    "screen": {
+        "keywords": ("screen", "screenshot", "ocr", "see my screen", "watch my screen"),
+        "prefixes": ("- Screen inspection:",),
+        "interfaces": ("chat", "voice", "supplied_ui"),
+        "task_operations": ("capture_screenshot", "ocr_image"),
+        "summary": "VICE does not continuously watch the screen; screenshot capture and local image OCR are separate, approval-gated actions.",
+    },
+    "models": {
+        "keywords": ("model", "models", "ollama", "qwen", "think", "quick", "auto", "reasoning"),
+        "prefixes": ("- Local model routing:", "- Local Ollama inference:"),
+        "interfaces": ("chat", "voice", "settings"),
+        "task_operations": (),
+        "summary": "Use installed local Ollama models with explicit Quick, Auto and Think routing; model discovery does not download or load models.",
+    },
+    "integrations": {
+        "keywords": ("phone", "sms", "text message", "call", "calls", "contacts", "email", "whatsapp", "cloud account", "connector", "connectors"),
+        "prefixes": ("- External integrations:", "- Connectors and Android companion:"),
+        "interfaces": (),
+        "task_operations": (),
+        "summary": "Do not assume phone or external-account access; integrations are available only when a real connection and authorization are confirmed.",
+    },
+}
+
 
 _CAPABILITY_QUESTION = re.compile(
     r"\b(?:what can you do|what are your capabilities|what can vice do|"
@@ -11,6 +86,9 @@ _CAPABILITY_QUESTION = re.compile(
     r"what do you support|what is vice capable of|what are you able to do|"
     r"do you use (?:the )?(?:microphone|mic)|"
     r"are you using (?:(?:the|my) )?(?:microphone|mic)|are you listening|"
+    r"what (?:model|models) (?:are you using|do you use)|which model|"
+    r"are you using (?:qwen|ollama)|"
+    r"(?:do you have access to|can you access) (?:my )?(?:phone|contacts|calls|sms|email|whatsapp)|"
     r"is (?:the )?wake word (?:on|active)|"
     r"do you have access to (?:(?:my|any|the) )?(?:system )?(?:files|desktop|computer)|"
     r"can you access (?:(?:my|any|the) )?(?:system )?(?:files|desktop|computer)|"
@@ -119,8 +197,14 @@ def build_runtime_capability_context(
             "actions require explicit approval.\n"
         )
 
+    registry_summary = "\n".join(
+        f"- {key}: {item['summary']} Interfaces: {', '.join(item['interfaces']) or 'none currently exposed'}."
+        for key, item in CAPABILITY_REGISTRY.items()
+    )
     return (
         "RUNTIME CAPABILITY FACTS — authoritative application state; never contradict these facts.\n"
+        "SUPPORTED CAPABILITY REGISTRY (product scope; runtime readiness follows):\n"
+        f"{registry_summary}\n"
         f"- Local language model: Ollama model {str(cfg.get('model') or 'configured local model')}; "
         "model responses do not themselves execute computer actions.\n"
         f"- Microphone input: wake-word state is {wake_state} {input_state} "
@@ -128,15 +212,24 @@ def build_runtime_capability_context(
         f"- File access: bounded to configured roots for supported file search/read/change actions: {root_text} "
         "This is not unrestricted access to every system file.\n"
         "- Desktop folders: VICE can propose creating a new folder in the actual Windows Desktop known-folder "
-        "location when the user explicitly requests Desktop; approval is required. Other file operations "
-        "remain constrained to configured roots.\n"
-        "- Applications: VICE can discover installed applications and propose launching a discovered app. "
-        "Launches go through the action policy; a launch request is not proof that a window appeared.\n"
+        "location when the user explicitly requests Desktop, subject to path validation and the same "
+        "risk-based policy; other file operations remain constrained to configured roots.\n"
+        "- Applications: VICE can discover installed applications, resolve a unique match, and launch a discovered app. "
+        "Ordinary explicit local launches and verified window controls do not receive redundant confirmation; "
+        "a launch request is not proof that a window appeared.\n"
         "- File actions: supported operations include bounded search/read, create folder, copy, move, rename "
-        "and Recycle Bin actions. Policy checks and path validation always apply; file-modifying actions require explicit approval.\n"
+        "and Recycle Bin actions. Configured-root/path validation and no-overwrite rules always apply; "
+        "explicitly requested routine bounded local changes do not receive redundant confirmation, while "
+        "Recycle Bin, destructive or sensitive actions remain approval-gated.\n"
         "- Reminders: VICE can save confirmed one-time reminders from clear natural-language times "
         "or the /remind command. Ordinary reminders are checked while the foreground VICE application is running. "
         f"{reminder_background} {notifications}\n"
+        "- Windows notifications: in-app notifications are available while VICE is open; Windows toast delivery follows the setting above.\n"
+        "- System controls: supported Windows volume, brightness and media controls are available through bounded adapters and the shared action policy.\n"
+        "- Screen inspection: VICE does not continuously watch the screen; screenshot capture and local OCR are explicit, approval-gated actions.\n"
+        "- External integrations: this desktop session does not report a connected phone or external-account integration. Do not claim access to phone notifications, contacts, calls, SMS, email or cloud accounts unless a real authorized connection is confirmed.\n"
+        f"- Local model routing: configured model {str(cfg.get('model') or 'unknown')}; Quick uses configured fast model {str(cfg.get('fast_model') or 'default')}; Think uses configured reasoning model {str(cfg.get('reasoning_model') or 'default')}; Auto selects according to request complexity and installed models. Model discovery does not load or download models.\n"
+        "- Capability state: product support, current-interface exposure, service connectivity/readiness, policy permission, and verified completion are separate states. Unknown or stale state is never treated as available or complete.\n"
         f"{browser_facts}"
         f"{voice_ui_fact}"
         f"- Emergency Stop: {emergency}\n"
@@ -145,12 +238,62 @@ def build_runtime_capability_context(
     )
 
 
+def _matching_capability_categories(text: str) -> list[str]:
+    normalized = " ".join(str(text or "").casefold().split())
+    selected = []
+    for key, item in CAPABILITY_REGISTRY.items():
+        if any(
+            re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", normalized)
+            for word in item["keywords"]
+        ):
+            selected.append(key)
+    if re.search(r"\b(?:pc|computer|desktop)\b", normalized):
+        for key in ("applications", "files", "system"):
+            if key not in selected:
+                selected.append(key)
+    return selected
+
+
 def resolve_capability_query(request: str, capability_context: str) -> str | None:
-    """Answer direct capability/microphone questions from application facts, not model guesses."""
+    """Answer capability questions concisely from the authoritative runtime snapshot."""
     text = str(request or "").strip()
     if not text or len(text) > 500 or not _CAPABILITY_QUESTION.search(text):
         return None
-    return (
-        "Here is VICE's current capability and device-state information:\n\n"
-        + str(capability_context or "").strip()
-    )
+
+    context_lines = [line.strip() for line in str(capability_context or "").splitlines() if line.strip()]
+    categories = _matching_capability_categories(text)
+    broad_question = bool(re.search(
+        r"\b(?:what can you do|what can vice do|what are your capabilities|what features|"
+        r"how can you help me|what do you support|what functions are available|"
+        r"tum kya kar sakte ho|aap kya kar sakte ho|kya kya kar sakte ho)\b",
+        text, re.I,
+    ))
+
+    if broad_question or not categories:
+        summaries = [CAPABILITY_REGISTRY[key]["summary"] for key in (
+            "applications", "files", "browser", "voice", "reminders", "system"
+        )]
+        return (
+            "I can help with conversation and coding, installed Windows apps, bounded file work, "
+            "the isolated browser workspace, opt-in voice controls, local reminders, and supported "
+            "Windows controls.\n\n"
+            + "\n".join(f"- {item}" for item in summaries)
+            + "\n\nSensitive, destructive, privacy-impacting or external actions remain approval-gated. "
+            "I report completion only when the relevant result is verified."
+        )
+
+    selected_lines = []
+    summaries = []
+    for key in categories:
+        item = CAPABILITY_REGISTRY[key]
+        summaries.append(item["summary"])
+        for line in context_lines:
+            if any(line.startswith(prefix) for prefix in item["prefixes"]) and line not in selected_lines:
+                selected_lines.append(line)
+    answer = " ".join(summaries)
+    if selected_lines:
+        answer += "\n\n" + "\n".join(selected_lines)
+    else:
+        answer += "\n\nThe live runtime details for this capability were not supplied, so its current readiness is unknown."
+    answer += "\n\nCapability does not imply permission or successful completion; VICE checks policy and verifies results separately."
+    return answer

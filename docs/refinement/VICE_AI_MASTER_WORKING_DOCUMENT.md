@@ -1201,3 +1201,13 @@ CI is to use three tiers: fast push checks for quick feedback; preserved compreh
 Non-negotiable invariants remain: preserve architecture and existing functionality; routine explicitly requested window controls must not require redundant approval; approvals are reserved for genuinely sensitive, destructive, privacy/security-impacting, privileged, externally consequential, or ambiguous actions; never replay uncertain side effects automatically; no model downloads, live audio capture, live user DB/config changes, branch merges, or main updates without explicit authorization.
 
 The detailed authoritative procedure and session handoff are in [CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md](CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md). Current validated checkpoint: Run #2130 passed 13/13 jobs on exact source/test SHA fe6a88205ed650358955ef4335b48532bb3732d9; VOICE-010 is source/CI validated, while physical voice acceptance remains pending.
+
+---
+
+## 2026-12-19 — CI tier split and Category 04 capability-awareness batch
+
+CI is now tiered on the refinement branch: fast push validation is handled by fast-validation.yml, while the existing comprehensive matrix/security/Android/package workflow is preserved for PR/release review and manual dispatch. Fast workflow Run #1 passed 135 targeted tests on exact workflow SHA b75da8023bed63810d71dbd73cad29312aaaa18f. The full workflow remains manually runnable and was not weakened.
+
+Category 04 is undergoing one coherent implementation batch. The capability registry now defines concise product summaries, interface exposure and task-operation mappings; the same registry feeds runtime context and deterministic capability answers. Capability questions are scoped to relevant live facts rather than returning the entire diagnostics block. Runtime wording distinguishes support, interface exposure, readiness, policy permission and verified completion; it states current desktop external integrations are not connected unless a real authorized connection is confirmed. Voice mode model display uses configured model aliases rather than hard-coded Qwen names. The category spec and tracker record source changes as CI pending; do not mark complete until exact commit CI passes.
+
+See docs/refinement/CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md for the approved category-level commit and CI process, and docs/refinement/problems/04-capability-awareness.md for per-ID evidence/status.
