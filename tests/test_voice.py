@@ -926,6 +926,82 @@ class SpeechControllerStopTests(unittest.TestCase):
                 release_purge.set()
                 controller.shutdown()
 
+    def test_replaced_utterance_keeps_its_own_completion_callback(self):
+        import sys
+        import tempfile
+        import threading
+        from pathlib import Path
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import patch
+        from vice.voice import SpeechController
+
+        loaded = threading.Event()
+        first_synthesis_started = threading.Event()
+        release_first_synthesis = threading.Event()
+        old_finished = threading.Event()
+        new_finished = threading.Event()
+        spoken = []
+
+        class FakeVoice:
+            def synthesize_wav(self, text, wav_file, syn_config=None):
+                spoken.append(text)
+                if text.startswith("first"):
+                    first_synthesis_started.set()
+                    release_first_synthesis.wait(2)
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(16000)
+                wav_file.writeframes(b"\\x00\\x00" * 1600)
+
+        piper = ModuleType("piper")
+        piper.PiperVoice = SimpleNamespace(
+            load=lambda _path: (loaded.set() or FakeVoice())
+        )
+        piper.SynthesisConfig = lambda **kwargs: kwargs
+        winsound = ModuleType("winsound")
+        winsound.SND_FILENAME = 1
+        winsound.SND_ASYNC = 2
+        winsound.SND_PURGE = 4
+        winsound.PlaySound = lambda *_args: None
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "test-voice.onnx").write_bytes(b"model")
+            (model_dir / "test-voice.onnx.json").write_text("{}", encoding="utf-8")
+            controller = SpeechController(
+                engine_mode="piper",
+                piper_voice_id="test-voice",
+                piper_models_dir=model_dir,
+                on_finished=old_finished.set,
+            )
+            try:
+                with patch.dict(sys.modules, {"piper": piper, "winsound": winsound}):
+                    controller.speak("first response")
+                    self.assertTrue(loaded.wait(2), "Piper worker did not initialize")
+                    self.assertTrue(
+                        first_synthesis_started.wait(2),
+                        "First utterance did not enter synthesis",
+                    )
+                    controller.stop()
+                    controller._on_finished = new_finished.set
+                    controller.speak("replacement response")
+                    release_first_synthesis.set()
+
+                    self.assertTrue(
+                        old_finished.wait(2),
+                        "Cancelled utterance did not finish its own completion callback",
+                    )
+                    self.assertTrue(
+                        new_finished.wait(2),
+                        "Replacement utterance did not finish its own completion callback",
+                    )
+                    self.assertEqual(
+                        spoken, ["first response.", "replacement response."]
+                    )
+            finally:
+                release_first_synthesis.set()
+                controller.shutdown()
+
     def test_piper_temporary_wav_is_removed_when_synthesis_raises(self):
         import sys
         import tempfile
