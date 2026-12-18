@@ -253,6 +253,50 @@ class KeyRotationTests(unittest.TestCase):
         self.assertFalse(self.journal.exists())
         self.assertEqual(self.backend.unprotect(self.key_path.read_bytes()), self.old_key)
 
+    def test_pre_journal_failure_removes_only_the_recovery_file_created_by_this_rotation(self):
+        backup_pass = "a separate backup passphrase"
+        recovery_pass = "a different recovery passphrase"
+        backup = self.root / "before-journal-failure.vicebackup"
+        backup.write_bytes(make_authenticated_vice_backup(backup_pass))
+        recovery = self.root / "pre-journal-failure.vicekey"
+        stage_old_calls = 0
+
+        def fake_connect(path, key):
+            nonlocal stage_old_calls
+            path = Path(path).resolve()
+            if path == self.db.resolve() and key == self.old_key:
+                return FakeConnection(path)
+            if path == self.stage.resolve() and key == self.new_key:
+                return FakeConnection(path)
+            if path == self.stage.resolve() and key == self.old_key:
+                stage_old_calls += 1
+                if stage_old_calls == 1:
+                    return FakeConnection(path, b"encrypted-with-new-key")
+                raise ValueError("old key rejected")
+            raise ValueError("wrong key")
+
+        def create_recovery_file(_key, destination, _passphrase):
+            target = Path(destination)
+            target.write_bytes(b"new recovery envelope created by this rotation")
+            return target
+
+        with patch.object(key_rotation.secrets, "token_bytes", return_value=self.new_key), \
+             patch.object(key_rotation, "connect_encrypted", side_effect=fake_connect), \
+             patch.object(key_rotation, "_table_counts", return_value={"messages": 2}), \
+             patch.object(key_rotation, "secure_current_user_acl", return_value=True), \
+             patch.object(key_rotation, "export_recovery_file", side_effect=create_recovery_file), \
+             patch.object(key_rotation, "_write_journal", side_effect=OSError("journal write failed")):
+            with self.assertRaisesRegex(OSError, "journal write failed"):
+                key_rotation.rotate_encrypted_database_key(
+                    self.db, backup, backup_pass, recovery, recovery_pass,
+                    self.key_path, self.protector
+                )
+
+        self.assertFalse(recovery.exists())
+        self.assertFalse(self.stage.exists())
+        self.assertFalse(self.journal.exists())
+        self.assertEqual(self.backend.unprotect(self.key_path.read_bytes()), self.old_key)
+
     def test_rotation_uses_staged_copy_and_updates_key_after_validation(self):
         backup_pass = "a separate backup passphrase"
         recovery_pass = "a different recovery passphrase"
