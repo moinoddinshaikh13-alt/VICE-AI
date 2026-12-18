@@ -473,6 +473,31 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             {"operation": "open_app", "target": "Notepad", "status": "completed"}
         ]))
 
+    def test_task_plan_interruption_persists_uncertain_side_effects_and_cancelled_reads(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+        for operation, expected in (("copy_file", "uncertain"), ("read_file", "cancelled")):
+            broker = WindowsActionBroker()
+            broker._task_step_kinds = {"action-1": operation}
+            broker._task_step_actions = {"action-1": operation}
+            broker._task_step_destinations = {}
+            broker._policy._pending["action-1"] = SimpleNamespace(target="C:/Docs/item.txt")
+            saved = {}
+            broker._save_action_state = lambda _conversation_id, updates: saved.update(updates)
+            with patch.object(broker, "execute_task_proposal", side_effect=InterruptedError("stopped")):
+                result = broker.execute_task_plan(
+                    ["action-1"], cancel_event=__import__("threading").Event(),
+                    conversation_id=7,
+                )
+            self.assertEqual(saved["last_plan"][0]["status"], expected)
+            if expected == "uncertain":
+                self.assertIn("Inspect the target", result)
+                self.assertIn("will not automatically repeat", result)
+            else:
+                self.assertIn("was cancelled", result)
+
     def test_planner_retries_once_after_malformed_structured_response(self):
         class SequencedClient:
             def __init__(self):
