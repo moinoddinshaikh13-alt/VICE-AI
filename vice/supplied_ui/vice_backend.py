@@ -922,7 +922,10 @@ class WindowsActionBroker:
                 )
                 break
             except InterruptedError as exc:
-                operation = str(kind_map.get(action_id, "")).casefold()
+                operation = str(
+                    plan_state_by_action.get(action_id, {}).get("operation")
+                    or kind_map.get(action_id, "")
+                ).casefold()
                 may_have_side_effect = operation not in {
                     "search_files", "read_file", "summarize_file",
                     "read_public_webpage", "ocr_image",
@@ -941,11 +944,7 @@ class WindowsActionBroker:
                     )
                 else:
                     results.append(
-                        build_action_failure(
-                            "cancelled",
-                            detail=f"Plan step {index + 1} was cancelled before any change was reported.",
-                            suggestion="No automatic retry was performed.",
-                        )
+                        f"Plan step {index + 1} was cancelled. No change was reported, and no automatic retry was performed."
                     )
                 break
             except Exception as exc:
@@ -1622,7 +1621,17 @@ class WindowsActionBroker:
             request = pending_request
             self._save_action_state(conversation_id, {"pending_question": None})
 
-        if looks_like_action_request(request):
+        repeat_request = bool(re.fullmatch(
+            r"(?:please\s+)?(?:do\s+(?:that|it)(?:\s+again)?|repeat(?:\s+(?:that|it|the last plan))?|run\s+the\s+last\s+plan|again)[.!? ]*",
+            request, re.I,
+        ))
+        if repeat_request and last_plan_has_uncertain_outcome(pending_state.get("last_plan")):
+            return (
+                "The previous task has an uncertain or unknown result. Please inspect the affected app, file or setting first. I won't repeat or replay that task automatically; make a fresh explicit request once you've checked its current state.",
+                "Previous task needs inspection",
+            )
+
+        if looks_like_action_request(request) or repeat_request:
             # The action detector normalizes Hinglish aliases for classification,
             # but the planner must receive that same normalized command. Otherwise
             # phrases such as "Notepad chhota karo" depend on an LLM guessing the
@@ -1686,16 +1695,7 @@ class WindowsActionBroker:
             # Verb-led language is not automatically a computer action:
             # "create a poem" and "make me laugh" remain normal conversation.
             try:
-                action_state = self._load_action_state(conversation_id)
-                repeat_request = bool(re.fullmatch(
-                    r"(?:please\\s+)?(?:do\\s+(?:that|it)(?:\\s+again)?|repeat(?:\\s+(?:that|it|the last plan))?|run\\s+the\\s+last\\s+plan|again)[.!? ]*",
-                    request, re.I,
-                ))
-                if repeat_request and last_plan_has_uncertain_outcome(action_state.get("last_plan")):
-                    return (
-                        "The previous task has an uncertain or unknown result. Please inspect the affected app, file or setting first. I won't repeat or replay that task automatically; make a fresh explicit request once you've checked its current state.",
-                        "Previous task needs inspection",
-                    )
+                action_state = pending_state
                 resolved_request, reference_resolved = resolve_action_reference(
                     request, history, action_state=action_state
                 )
