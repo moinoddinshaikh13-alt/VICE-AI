@@ -1100,3 +1100,25 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 - Confirmed loopback default, explicit LAN opt-in warning, TLS 1.2 minimum, Android SHA-256 certificate pin, HMAC + timestamp + nonce, persistent replay prevention, pairing attempt limits, 8-worker production bound, per-device chat throttle, device-scoped expiring app-launch approvals, authenticated file transfer and server-side revoked-device rejection.
 - Gaps: non-chat routes lack per-device rate/quota limits; production bounded server and graceful shutdown are not tested; malformed HTTP/body cases lack integration coverage; some endpoints return raw exception details; cert rotation is not tested and does not revoke paired-device tokens; Android local unpair does not revoke server-side device; no end-to-end pin-mismatch/re-pair/revoke tests; Windows Firewall/LAN behavior unverified; upload storage lacks cumulative quota and crash-left temp cleanup.
 - Source/test inspection only; no tests run, no live LAN/Android tests and no source code changes. Continue to the Windows Chat/Voice request-path audit after documenting this stage.
+
+
+## Chat/Voice cancellation audit — 2026-12-18
+
+- Audit report: `docs/refinement/audits/2026-12-18-windows-data-flow-storage-audit-phase2.md` §10.
+- Master continuity record: `docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md`, “Chat/Voice cancellation audit checkpoint”.
+- Source files inspected: `vice/supplied_ui/vice_backend.py`, `vice/task_planner.py`, `vice/ai.py`, `vice/agent.py`, `vice/cancellation.py`, and current planner/pairing tests.
+- Confirmed safeguards: shared Chat/Voice broker; response-stream cancellation; checks before execution steps and before action start; combined request/Emergency Stop event for approved execution; pending-plan rejection on cancellation; uncertain state on explicit verification failure.
+- **CHATVOICE-01 P0 — OPEN:** structured task-planning `chat_json` call does not receive Stop cancellation; no cancellation recheck before plan preparation.
+- **CHATVOICE-02 P1 — OPEN:** generic exception handling can label interruption after a possible side effect as failed rather than uncertain.
+- **CHATVOICE-03 P1 — OPEN:** uncertain status is persisted in some failure paths but filtered out of the planner's bounded prior-plan context; preserve it as untrusted context and prohibit automatic replay.
+- No application source or tests changed in this audit/documentation update. The three items are not counted as fixed.
+
+### Next implementation batch (ordered)
+
+1. Make structured planning cancellation-aware, close/abort the active request on Stop, and recheck cancellation immediately before preparing/surfacing a plan.
+2. Distinguish cancellation before side effects from interruption after a possible side effect; verify resulting state or persist/report uncertain and require inspection before a fresh request.
+3. Preserve uncertain status in bounded untrusted follow-up context; ensure repeat-last-plan never replays an uncertain/unknown step.
+4. Add race, blocked-request, pre/post-side-effect interruption and no-auto-retry regression tests.
+5. Run focused tests, full local regression where available, and exact-HEAD CI. Do not change approval policy, branch architecture, model settings, or live data.
+
+After this batch, resume the voice-capture lifecycle audit. The preceding docs HEAD `24a86e110140bbfbfc079c42cfbb1652a8468992` was validated by GitHub Actions Run #2012 (12/12 jobs passed). The new audit/master/tracker documentation commits must be validated on their own final HEAD before claiming current-HEAD CI success.
