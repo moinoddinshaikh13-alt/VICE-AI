@@ -190,9 +190,19 @@ class OllamaManager:
         )
 
     def discover_models(self):
+        """Return server reachability and installed models without inventing entries."""
+        inventory_reader = getattr(self._client, "model_inventory", None)
+        if callable(inventory_reader):
+            inventory = inventory_reader()
+            if not isinstance(inventory, dict):
+                return False, []
+            return bool(inventory.get("reachable")), sorted(
+                {str(name).strip() for name in inventory.get("models", []) if str(name).strip()}
+            )
+        # Compatibility for older test doubles or adapters. The production
+        # OllamaClient exposes model_inventory(), which distinguishes an empty
+        # inventory from an unreachable server.
         models = sorted(self._client.available_models())
-        if self.active_model and self.active_model not in models:
-            models.insert(0, self.active_model)
         return bool(models), models
 
     def switch_model(self, new_model: str):
