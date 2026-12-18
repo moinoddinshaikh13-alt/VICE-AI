@@ -52,7 +52,7 @@ class FasterWhisperOfflineModelTests(unittest.TestCase):
             "faster_whisper": SimpleNamespace(WhisperModel=constructor),
         }):
             with self.assertRaisesRegex(VoiceUnavailable, "will not download speech models automatically"):
-                voice_module._get_whisper_model("small", "cpu", "int8")
+                voice_module._get_whisper_model("small", "auto", "int8_float16")
         snapshot.assert_called_once_with(
             repo_id="Systran/faster-whisper-small", local_files_only=True
         )
