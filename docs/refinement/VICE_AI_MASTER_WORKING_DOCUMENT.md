@@ -1149,7 +1149,7 @@ The ordered next workstream is the voice-capture lifecycle audit. The complete m
 - Windows Core Audio endpoint identity mapping, WASAPI matching and endpoint-change notifications are implemented and tested. Physical endpoint switching, headset unplug/replug and long-session acceptance on the HP Victus remain pending.
 - The historical Sherpa bytes-like buffer failure is already corrected in current source: wake-word capture normalizes each result with \`bytes(data)\` before the NumPy and array conversions. A regression fixture deliberately returns a bytes-coercible object without the buffer protocol. Run #2092 includes this source/test and passed. Do not repeat this fix.
 - Wake-word recovery is bounded and does not report listening until a valid audio frame reaches the detector. Speech capture shares the same ownership coordinator and uses bounded reads, cancellation and endpoint-change recovery.
-- The initial checkpoint identified misleading startup/live UI states. VOICE-008 is now implemented in source: speech and chat indicators wait for the first accepted audio frame; confirmed endpoint recovery is surfaced; wake-word ON is derived from the worker's actual listening status. Exact-HEAD CI for these latest UI changes remains pending.
+- VOICE-008 is closed by Run #2113: 13/13 jobs passed on exact SHA f8d341c13770627755fc6af091f5e4156e19b0b7. The orb/chat indicators wait for the first accepted audio frame, reconnecting is distinct from live capture, errors are preserved, and wake-word ON reflects actual worker listening status. Physical endpoint switch/unplug/replug acceptance remains pending.
 
 ### VOICE-006 — TTS Stop Speech correction
 
@@ -1162,9 +1162,9 @@ A confirmed Piper-specific bug was found: Stop Speech while Piper is idle could 
 
 ### Next steps
 
-1. Run and inspect exact-HEAD CI for the VOICE-008 implementation and new regression tests.
-2. Continue TTS interruption/overlap and temporary-WAV crash-cleanup review, then ASR provider/language benchmarks and long-session/shutdown testing.
-3. Keep physical HP Victus/Poco microphone acceptance separate from source and CI results.
+1. Complete exact-HEAD CI for the stale-audio cleanup and unsupported-Qwen-language fallback changes.
+2. Continue ASR provider/language benchmarking, long-session worker recovery and TTS engine-error handling; distinguish source/CI validation from physical acceptance.
+3. Run physical HP Victus microphone endpoint-switch, unplug/replug, sustained-capture and shutdown/recovery acceptance when the machine is available.
 
 No model was downloaded, no live audio was captured, no user configuration or database was changed, and no hardware acceptance is claimed. The detailed initial findings are in the Phase 2 audit §15. The 118-item catalogue count is unchanged; supplemental voice findings must not be double-counted.
 
@@ -1175,11 +1175,17 @@ VOICE-006 is closed: Run #2099 passed 13/13 jobs on exact SHA `08857e1269ccb975a
 
 VOICE-008 implementation is committed on the refinement branch. `listen_once()` reports confirmed endpoint recovery; the speech worker reports first-frame live state and recovery transitions; Voice orb/mic and chat dictation no longer claim live capture during startup; wake-word ON is driven by the worker's actual listener status. Regression tests cover no-first-frame startup, reconnect/live transitions, error preservation, chat dictation and wake-word states.
 
-Latest source/test HEAD at this checkpoint is `f8d341c13770627755fc6af091f5e4156e19b0b7`. Run #2113 is validating this exact SHA. The four Linux Python matrices have passed with 1,442 tests each; Windows matrices, Windows dependency audit and clean-install/package smoke are still pending. Physical microphone endpoint switching, unplug/replug and long-session acceptance are not claimed. No live audio was captured, no model was downloaded, and no user configuration or database was changed.
+VOICE-008 validation: Run #2113 passed 13/13 jobs on exact SHA f8d341c13770627755fc6af091f5e4156e19b0b7. TTS interruption/queue-ordering and per-utterance completion corrections then passed Run #2123 (13/13) on exact SHA 9b27a73a8140b2547104b454253c80a09b4563d7, with 1,446 tests per Python matrix and successful Windows clean-install/package smoke. Latest source/test SHA is 89915d7f9888edc85b032e65f4264b506f7a8479; Run #2129 is pending for stale temp audio cleanup, ASR unsupported-language routing and fallback requeue serialization. Physical microphone switching/unplug/replug and long-session acceptance are not claimed. No live audio was captured, no model was downloaded, and no user configuration or database was changed.
 
 
-## 2026-12-19 — VOICE-008 exact-HEAD validation update
+## 2026-12-19 — VOICE-008 exact-HEAD validation closeout
 
-The first Run #2112 attempt found three test-only failures: two static source-contract assertions still described the previous worker/status implementation, and the voice-stop unit test had not connected its fake completion signal. These were corrected in the follow-up commit.
+Run #2113 passed 13/13 jobs on exact source/test SHA f8d341c13770627755fc6af091f5e4156e19b0b7. All eight Linux/Windows Python 3.11–3.14 matrices passed with 1,442 tests each; Android build, dependency audits/SBOM, Windows 3.14 core compatibility and clean-install/package smoke passed. VOICE-008 is closed for source/CI validation; physical endpoint switching and long-session acceptance remain pending.
 
-Run #2113 is now running against exact source/test HEAD `f8d341c13770627755fc6af091f5e4156e19b0b7`. Linux Python 3.11, 3.12, 3.13 and 3.14 have passed with 1,442 tests each, including the supplied-workspace worker/UI lifecycle tests. Android and Linux dependency audit/SBOM have also passed. Windows Python matrices, Windows dependency audit and the final clean-install/package smoke are still pending. VOICE-008 is not closed yet.
+## 2026-12-19 — TTS queue/interruption validation closeout
+
+Run #2123 passed 13/13 jobs on exact source/test SHA 9b27a73a8140b2547104b454253c80a09b4563d7. The eight Python matrices passed with 1,446 tests each. New tests prove concurrent Stop Speech queue ordering, utterance-scoped completion callbacks, stale UI completion suppression and Piper temporary-WAV cleanup on synthesis failure. Windows clean-install/package smoke passed with 1,446 packaged-source tests and Phase 1 package/checksum upload.
+
+## 2026-12-19 — Stale audio and ASR language routing implementation checkpoint
+
+Latest source/test SHA: 89915d7f9888edc85b032e65f4264b506f7a8479. Run #2129 is pending exact-HEAD CI. This change adds 24-hour cleanup for only VICE-prefixed regular ASR/Piper WAVs, keeps normal finally cleanup, serializes Piper fallback requeue with Stop Speech, and routes Qwen output detected as unsupported (e.g. Marathi) to Faster-Whisper with the detected language hint. Regression tests cover these behaviors. Do not mark this checkpoint closed until Run #2129 passes 13/13.
