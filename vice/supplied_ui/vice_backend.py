@@ -1381,6 +1381,17 @@ class WindowsActionBroker:
                     "RUNTIME CAPABILITY FACTS: live readiness is unknown. "
                     "Do not infer device or worker state."
                 )
+        # The broker policy is authoritative and may be newer than any supplied
+        # runtime snapshot. Never let stale or incomplete facts hide Emergency Stop.
+        capability_lines = [
+            line for line in str(capability_context or "").splitlines()
+            if not line.strip().startswith("- Emergency Stop:")
+        ]
+        emergency_state = (
+            "- Emergency Stop: ACTIVE; new approved actions are blocked."
+            if self.stopped else "- Emergency Stop: not active."
+        )
+        capability_context = "\n".join(capability_lines + [emergency_state])
         capability_answer = resolve_capability_query(request, capability_context)
         if capability_answer is not None:
             return capability_answer, "Capability information"
