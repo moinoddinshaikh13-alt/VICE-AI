@@ -250,7 +250,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
             ([("Content-Length", "+1")], b"x"),
             ([("Content-Length", "4")], b"abc"),
             ([("Content-Length", "1"), ("Content-Length", "1")], b"x"),
-            ([("Transfer-Encoding", "chunked")], b"0\\r\\n\\r\\n"),
+            ([("Transfer-Encoding", "chunked")], b"0\r\n\r\n"),
         ]
         for headers, body in malformed:
             with self.subTest(headers=headers):
@@ -861,14 +861,14 @@ class BoundedCompanionServerLoadTests(unittest.TestCase):
             for _ in range(2):
                 client = socket.create_connection(server.server_address, timeout=3)
                 client.settimeout(3)
-                client.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+                client.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                 sockets.append(client)
             self.assertTrue(all_entered.wait(3), "both worker slots should become occupied")
 
             excess = socket.create_connection(server.server_address, timeout=3)
             excess.settimeout(3)
             try:
-                excess.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+                excess.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
                 self.assertEqual(
                     excess.recv(1), b"",
                     "an excess connection must be closed rather than spawning an unbounded worker",
