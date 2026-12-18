@@ -189,21 +189,52 @@ class OllamaManager:
             num_ctx=self.config.get("num_ctx", 8192),
         )
 
-    def discover_models(self):
-        """Return server reachability and installed models without inventing entries."""
+    def discover_model_state(self):
+        """Inspect installed/configured/loaded state without loading or pulling models."""
         inventory_reader = getattr(self._client, "model_inventory", None)
         if callable(inventory_reader):
             inventory = inventory_reader()
             if not isinstance(inventory, dict):
-                return False, []
-            return bool(inventory.get("reachable")), sorted(
+                inventory = {"reachable": False, "models": []}
+            reachable = bool(inventory.get("reachable"))
+            installed = sorted(
                 {str(name).strip() for name in inventory.get("models", []) if str(name).strip()}
             )
-        # Compatibility for older test doubles or adapters. The production
-        # OllamaClient exposes model_inventory(), which distinguishes an empty
-        # inventory from an unreachable server.
-        models = sorted(self._client.available_models())
-        return bool(models), models
+        else:
+            installed = sorted(self._client.available_models())
+            reachable = bool(installed)
+        configured = str(self.active_model or "").strip()
+        configured_installed = bool(
+            reachable and configured and configured.casefold() in {name.casefold() for name in installed}
+        )
+        loaded = None
+        if reachable:
+            try:
+                loaded_reader = getattr(self._client, "loaded_models", None)
+                loaded = sorted(set(loaded_reader())) if callable(loaded_reader) else None
+            except Exception:
+                # /api/ps is a separate observation; failure must not erase a
+                # successful /api/tags inventory or imply that no model is loaded.
+                loaded = None
+        return {
+            "reachable": reachable,
+            "installed_models": installed,
+            "configured_model": configured,
+            "configured_model_installed": configured_installed,
+            "loaded_models": loaded,
+            # Discovery deliberately does not issue inference or load a model.
+            # Readiness is verified only by an actual successful inference.
+            "inference_readiness": (
+                "unavailable" if not reachable
+                else "not_installed" if not configured_installed
+                else "not_probed"
+            ),
+        }
+
+    def discover_models(self):
+        """Backward-compatible tuple of reachability and actual installed names."""
+        state = self.discover_model_state()
+        return bool(state["reachable"]), list(state["installed_models"])
 
     def switch_model(self, new_model: str):
         value = str(new_model or "").strip()
