@@ -1115,3 +1115,8 @@ Preserve the accepted sensitive-only approval policy. Explicit routine open/clos
 The companion server now enforces authenticated per-device request limits (general, action, transfer-download and upload classes) while preserving the stricter chat-specific pacing. Unpair clears the device's rate-limit state. Phone uploads have a shared 512 MiB storage cap; the quota check and exclusive publication are serialized, and quota exhaustion returns HTTP 507 without deleting or overwriting existing files. Focused tests cover these boundaries.
 
 The Android companion build is now included in CI, so Kotlin UI/client changes are compiled alongside Python regression tests. Remaining companion acceptance is certificate rotation/re-pair, overload and in-flight shutdown stress, plus physical Windows Firewall/LAN behavior. No user uploads are automatically deleted.
+
+
+## 2026-12-19 — Companion TLS rotation hardening
+
+The explicit certificate-rotation command previously deleted the active certificate/key before a replacement existed. It now generates and validates a staged pair, applies the existing private-key ACL, publishes with rollback backups, and restores the previous pair if normal publication or validation fails. Partial pairs are refused. The new fingerprint is printed with a warning that Android's strict exact-certificate pin will reject it until the user verifies and explicitly re-pairs. Tests cover rotation, partial-pair refusal and publication rollback. Exact-HEAD CI and physical Android pin mismatch/re-pair acceptance remain pending.
