@@ -1132,3 +1132,8 @@ Added a bounded-worker saturation/recovery integration test for the companion HT
 The 11 category files contain 118 unique top-level problem IDs. Current explicit statuses: 113 RECORDED (not yet individually reconciled against later source commits; not proof of confirmed defects), 2 PARTIALLY IMPLEMENTED / CI-VALIDATED (ACT-001, ACT-008), and 3 IMPLEMENTED / CI-VALIDATED (ACT-003, CAP-001, DESK-006). CAP-001 model inventory and DESK-006 Gaming launch lifecycle are now marked implemented based on current source, focused regressions and Run #2077. Real Ollama/game-launch and physical HP Victus acceptance remain separate.
 
 CHATVOICE-01/02/03 are supplemental sub-findings mapped to existing catalogue requirements, not additional top-level IDs. Do not inflate the 118 total or double-count overlapping storage/companion findings. Run #2077 passed 13/13 jobs on exact SHA `abf5704f1b97c0b7196bb208f789ed6e8088c0b6`; later TLS rotation/pin/overload changes still require exact-HEAD CI.
+
+
+## 2026-12-19 — SQLCipher recovery-envelope lifecycle follow-up
+
+The rotation journal now records the exact recovery envelope path and SHA-256 identity (v2, with v1 recovery compatibility). If recovery determines the database never switched to the new key, VICE removes only the unchanged envelope created by that rotation; a modified/replaced file is preserved. Normal pre-journal exceptions clean the same known file. When the new key is active, the recovery envelope remains. A narrow hard-crash window before the identity is journaled remains documented; unknown artifacts are never automatically deleted.

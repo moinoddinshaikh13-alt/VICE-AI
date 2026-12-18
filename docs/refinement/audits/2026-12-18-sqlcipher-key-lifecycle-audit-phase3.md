@@ -119,3 +119,10 @@ No code changes are recommended in this audit report itself. The source supports
 The key-rotation path now applies `secure_current_user_acl(stage, is_directory=False)` immediately after copying the encrypted live database and before SQLCipher opens/rekeys the stage. On Windows, ACL failure aborts before recovery export, journal creation or live-database replacement; the existing pre-journal cleanup removes the stage. A focused regression assertion verifies that the staging database receives the file ACL.
 
 This is a source-level correction only: no live database/key rotation was run. The separate orphan-recovery-file cleanup path and effective/inherited ACL verification on the HP Victus remain open. Exact-HEAD CI for this follow-up is pending.
+
+
+## 7. Follow-up remediation — orphan recovery-envelope cleanup
+
+The rotation journal now uses a backward-compatible v2 format that records the absolute path and SHA-256 identity of the exact recovery envelope created by the rotation. A v1 journal remains readable. If recovery proves the live database still uses the old key, VICE removes the new-key recovery envelope only when it is still a regular, non-symlink file with the exact recorded digest; a changed/replaced file is preserved. If recovery proves the new key is active, the recovery envelope is retained.
+
+Normal exceptions before the journal is committed also clean the newly-created recovery envelope using the same identity check. The stage ACL correction remains in place. Tests cover old-key orphan cleanup and preservation of a file changed after journaling. A hard process/power loss in the tiny interval after exporting the recovery envelope but before its identity is journaled can still leave an orphan; the recovery report must continue to preserve unknown artifacts rather than guess or delete user files. Exact-HEAD CI and real Windows/DPAPI acceptance remain pending.

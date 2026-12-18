@@ -9,6 +9,7 @@ which key matches the database and finalizes the protected key file.
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -21,7 +22,8 @@ from .key_store import default_key_path, _default_protector
 from .sqlcipher_backend import connect_encrypted, _table_counts
 from .windows_acl import secure_current_user_acl
 
-_FORMAT = "vice-key-rotation-v1"
+_FORMAT = "vice-key-rotation-v2"
+_LEGACY_FORMAT = "vice-key-rotation-v1"
 
 
 def _key_paths(database_path, key_path=None):
@@ -106,7 +108,47 @@ def _atomic_store_key(key_path: Path, key: bytes, protect):
         temp.unlink(missing_ok=True)
 
 
-def _write_journal(journal: Path, old_key: bytes, new_key: bytes, protect):
+def _recovery_file_record(path):
+    """Capture an identity for a VICE-created recovery file without trusting its path later."""
+    target = Path(path).expanduser()
+    if target.is_symlink() or not target.is_file():
+        raise ValueError("New VICE recovery file is missing or is not a regular file.")
+    size = target.stat().st_size
+    if size <= 0 or size > 64 * 1024:
+        raise ValueError("New VICE recovery file has an invalid size.")
+    return {
+        "path": str(target.resolve(strict=True)),
+        "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+    }
+
+
+def _remove_recovery_file_if_unchanged(record):
+    """Delete only the exact recovery envelope created by this rotation."""
+    if not isinstance(record, dict) or set(record) != {"path", "sha256"}:
+        return False
+    path_text, digest = record.get("path"), record.get("sha256")
+    if not isinstance(path_text, str) or not path_text or not isinstance(digest, str):
+        return False
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        return False
+    target = Path(path_text)
+    try:
+        if target.is_symlink() or not target.is_file():
+            return False
+        size = target.stat().st_size
+        if size <= 0 or size > 64 * 1024:
+            return False
+        if not secrets.compare_digest(hashlib.sha256(target.read_bytes()).hexdigest(), digest):
+            return False
+        target.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _write_journal(
+    journal: Path, old_key: bytes, new_key: bytes, protect, recovery_file_record=None
+):
     if journal.exists() or journal.is_symlink():
         raise FileExistsError("A previous key-rotation journal exists. Resolve it before starting another rotation.")
     old_blob = protect(old_key)
@@ -115,6 +157,7 @@ def _write_journal(journal: Path, old_key: bytes, new_key: bytes, protect):
         "format": _FORMAT,
         "old_key": base64.b64encode(old_blob).decode("ascii"),
         "new_key": base64.b64encode(new_blob).decode("ascii"),
+        "recovery_file": recovery_file_record,
     }
     raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     journal.parent.mkdir(parents=True, exist_ok=True)
@@ -149,9 +192,29 @@ def recover_pending_key_rotation(database_path, key_path=None, protector=None):
 
     try:
         payload = json.loads(journal.read_text(encoding="utf-8"))
-        if not isinstance(payload, dict) or set(payload) != {"format", "old_key", "new_key"}:
+        if not isinstance(payload, dict):
             raise ValueError("Unsupported key-rotation journal structure.")
-        if payload["format"] != _FORMAT:
+        journal_format = payload.get("format")
+        if journal_format == _LEGACY_FORMAT:
+            if set(payload) != {"format", "old_key", "new_key"}:
+                raise ValueError("Unsupported legacy key-rotation journal structure.")
+            recovery_file_record = None
+        elif journal_format == _FORMAT:
+            if set(payload) != {"format", "old_key", "new_key", "recovery_file"}:
+                raise ValueError("Unsupported key-rotation journal structure.")
+            recovery_file_record = payload["recovery_file"]
+            if recovery_file_record is not None:
+                if (
+                    not isinstance(recovery_file_record, dict)
+                    or set(recovery_file_record) != {"path", "sha256"}
+                    or not isinstance(recovery_file_record.get("path"), str)
+                    or not Path(recovery_file_record["path"]).is_absolute()
+                    or not isinstance(recovery_file_record.get("sha256"), str)
+                    or len(recovery_file_record["sha256"]) != 64
+                    or any(ch not in "0123456789abcdef" for ch in recovery_file_record["sha256"])
+                ):
+                    raise ValueError("Key-rotation recovery-file identity is invalid.")
+        else:
             raise ValueError("Unsupported key-rotation journal version.")
         old_blob = base64.b64decode(payload["old_key"], validate=True)
         new_blob = base64.b64decode(payload["new_key"], validate=True)
@@ -199,6 +262,10 @@ def recover_pending_key_rotation(database_path, key_path=None, protector=None):
 
     selected = new_key if new_valid else old_key
     _atomic_store_key(key_file, selected, protect)
+    if old_valid and recovery_file_record is not None:
+        # The database never switched, so this new-key recovery envelope is
+        # orphaned. Delete it only when it is still the exact file VICE created.
+        _remove_recovery_file_if_unchanged(recovery_file_record)
     if stage.is_file() and not stage.is_symlink():
         stage.unlink(missing_ok=True)
     journal.unlink(missing_ok=True)
@@ -260,6 +327,7 @@ def _rotate_encrypted_database_key_locked(
             sidecar.unlink(missing_ok=True)
 
     journal_written = False
+    recovery_file_record = None
     try:
         shutil.copy2(database, stage)
         # The staging database contains the same sensitive records as the live DB.
@@ -283,7 +351,11 @@ def _rotate_encrypted_database_key_locked(
             raise ValueError("Staging database still opens with the old key after rekey.")
 
         recovery_file = export_recovery_file(new_key, recovery_path, recovery_passphrase)
-        _write_journal(journal, old_key, new_key, protect)
+        recovery_file_record = _recovery_file_record(recovery_file)
+        _write_journal(
+            journal, old_key, new_key, protect,
+            recovery_file_record=recovery_file_record,
+        )
         journal_written = True
         os.replace(stage, database)
         _open_and_check(database, new_key)
@@ -298,6 +370,8 @@ def _rotate_encrypted_database_key_locked(
             "rotation": "completed",
         }
     finally:
+        if not journal_written and recovery_file_record is not None:
+            _remove_recovery_file_if_unchanged(recovery_file_record)
         if not journal_written and stage.exists() and not stage.is_symlink():
             stage.unlink(missing_ok=True)
 

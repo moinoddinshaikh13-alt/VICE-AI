@@ -1180,3 +1180,11 @@ The 11 category files contain **118 unique problem IDs**. Their current explicit
 The three supplemental Chat/Voice audit labels (CHATVOICE-01/02/03) are sub-findings mapped to existing action-planning/reliability requirements, not three extra top-level catalogue entries. Do not add them to 118 as independent requirements or double-count them. The storage/companion audit findings are also tracked as workstream findings and must be mapped to existing catalogue requirements where overlap exists.
 
 **Latest verified CI at this reconciliation:** Run #2077 passed all 13 jobs on exact HEAD `abf5704f1b97c0b7196bb208f789ed6e8088c0b6`, including Android assembleDebug, all Linux/Windows Python 3.11–3.14 lanes, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke. Subsequent TLS rotation and pin/overload test changes are tracked separately and require exact-HEAD CI before closure.
+
+
+## 2026-12-19 — SQLCipher rotation recovery-envelope cleanup
+
+- Rotation journal v2 records the path and SHA-256 identity of the newly created recovery envelope; v1 journals remain supported.
+- If database recovery selects the old key, VICE removes the recovery envelope only when it is still the exact regular non-symlink file created by this rotation. If the file was replaced/modified, it is preserved.
+- Normal pre-journal exceptions also clean the exact newly created envelope. New-key recovery retains the recovery file.
+- Regression tests cover orphan cleanup and preserving a changed file. A hard crash between recovery-file creation and journaling its identity remains a narrow documented orphan window; never delete an unknown recovery artifact automatically.
