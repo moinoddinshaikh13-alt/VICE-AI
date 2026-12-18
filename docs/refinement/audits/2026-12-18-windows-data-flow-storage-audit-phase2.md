@@ -462,3 +462,44 @@ This is a source-level correction. Physical Android pin-mismatch/re-pair accepta
 - Added a bounded-worker integration test that occupies both slots of a two-worker companion server, verifies a third connection is closed instead of spawning another worker, releases the first two requests, and verifies the worker semaphore returns to capacity.
 - Extracted Android certificate fingerprint normalization/comparison into a small internal helper used by the actual X509 trust manager. Android unit tests now verify exact-pin acceptance (including colon-separated display format), reject a different fingerprint after certificate rotation, and reject malformed pins.
 - These tests improve automated coverage but do not replace physical Android-to-PC pin mismatch/re-pair, LAN overload, slow-client and Windows Firewall acceptance. Exact-HEAD CI pending.
+
+
+## 15. Voice-capture lifecycle audit — initial source reconciliation (2026-12-19)
+
+The next ordered audit was started against the current refinement branch. This is an initial source/test pass, not physical microphone acceptance or a complete voice audit.
+
+### Controls confirmed in current source
+
+- \`vice/microphone_capture.py\` provides one in-process exclusive capture owner. Wake-word capture and speech/dictation capture acquire and release the same coordinator; cancellation while waiting does not take the lock. \`tests/test_microphone_capture.py\` covers exclusivity, cancellable waiting and owner-only release.
+- \`vice/core_audio.py\` resolves Windows capture endpoints through Core Audio identity, maps to WASAPI/PortAudio endpoints, and registers endpoint-change notifications. \`tests/test_core_audio.py\` covers default endpoint resolution, identity mapping, ambiguity rejection and notification cleanup. The wake-word listener resolves again on each stream open and reopens after default-device changes.
+- \`vice/wakeword.py\` normalizes the capture result with \`bytes(data)\` before NumPy and \`array.frombytes\` conversion. \`tests/test_wakeword.py\` includes a byte-coercible wrapper without the buffer protocol, confirming the previously reported bytes-like boundary is already corrected in current source. Run #2092 passed 13/13 on exact HEAD \`ac11fb76df88d2c6d71606981d3a6f767c424bcc\`, which includes this source/test path. Do not duplicate this correction.
+- Wake-word recovery is bounded to three retries, checks for actual audio frames before announcing readiness, and has tests for default-device change, silent stream, retry exhaustion and exact wake phrase matching.
+- \`listen_once()\` uses the same capture coordinator, bounded read watchdog, cancellation event, endpoint-change retry and a finally path that closes the monitor and releases capture ownership before ASR begins.
+- Local ASR selection is explicit; Faster-Whisper cache resolution is local-only, and the current Windows Auto policy does not enable Parakeet by default pending device acceptance.
+- The canonical supplied UI waits for capture workers during shutdown and refuses to destroy the window if a worker does not stop within its timeout.
+
+### New confirmed defect — TTS idle-stop queue barrier
+
+\`SpeechController.stop()\` sets \`_stop_requested\` and drains the queue. If Piper is selected and the worker is idle waiting on an empty queue, the next newly enqueued utterance can be consumed while the stale stop flag is still set and discarded. The Windows TTS loop clears the flag before reading its next item, so this behavior differs between the two engines.
+
+Correction started:
+- Piper/Windows TTS queue now receives a \`None\` barrier after pending items are drained. The Piper worker consumes the barrier and clears the cancellation flag before it can consume a later fresh utterance; the Windows worker safely ignores the marker.
+- Added \`test_idle_stop_does_not_discard_the_next_piper_utterance\` with a fake local Piper worker, without downloading or loading a real voice model.
+- Source commit: \`d5f8b74e7fa60b7e0113064440051461a347978b\`.
+- Regression-test commit: \`ade7c3218685d4d0e019ed957f82f10f1e268471\`.
+- Exact-HEAD CI for the combined source/test change is pending; do not mark VOICE-006 closed until it passes.
+
+### Additional confirmed gap — truthful capture-state presentation
+
+\`ViceMainWindow._start_voice_capture_now()\` currently changes the orb and status label to “Listening” before the capture worker has opened the stream or received its first frame. \`SpeechCaptureWorker\` updates the shared lifecycle state only when \`listen_once()\` receives its first-frame callback; that callback does not currently drive a corresponding UI-ready signal. This does not meet VOICE-008's requirement to distinguish startup from live audio capture. The wake-word button also displays ON while the listener is still starting; a separate live-listening status is emitted only after the first accepted frame.
+
+Keep VOICE-008 open. Next inspect the full supplied-UI voice state flow and tests, then add a UI signal/state transition that reports “starting” until a real first frame arrives, and accurately reports error/stop/device recovery. Do not claim listening from thread existence or successful stream-open alone.
+
+### Disposition and acceptance boundary
+
+- Shared capture ownership and Core Audio identity mapping are present and automatically tested; physical Windows endpoint switch/unplug/replug acceptance remains pending.
+- The previously reported wake-word bytes-like mismatch is already fixed and covered; do not count it as a new correction.
+- The Piper idle-stop defect has a source correction and regression test; exact-HEAD CI is pending.
+- VOICE-008 remains an open UI-state correctness issue.
+- TTS engine interruption, overlapping utterances, temporary WAV crash cleanup, full ASR quality/language benchmarking, long-session recovery and HP Victus/Poco acceptance remain to be audited.
+- No model was downloaded, no live user audio was captured, no user configuration/default was changed, and no hardware test was performed.
