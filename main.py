@@ -2465,9 +2465,12 @@ class ViceApp:
                     status="failed",
                 )
                 return
+            desktop_input = step.operation in {"desktop_type_text", "desktop_hotkey"}
+            authorization_target = active_window_title() if desktop_input else step.target
+            authorization_action = step.target if desktop_input else getattr(step, "destination", "")
             explicitly_requested = is_explicitly_requested(
-                self.pending_user_request, step.operation, step.target,
-                action=getattr(step, "destination", ""),
+                self.pending_user_request, step.operation, authorization_target,
+                action=authorization_action,
             )
             self._last_action_result = None
             self._last_action_error = ""
@@ -2634,7 +2637,8 @@ class ViceApp:
                 proposal = self.broker.propose_desktop_type(step.target)
                 result = self._approve_and_execute(
                     proposal, "Type into focused window",
-                    f"Type this exact text into the currently focused window ({active_window_title()}):\\n{step.target}\\nVICE will not press Enter. After approving, switch to this exact window within 15 seconds; VICE waits for it to regain focus."
+                    f"Type this exact text into the currently focused window ({active_window_title()}):\\n{step.target}\\nVICE will not press Enter. After approving, switch to this exact window within 15 seconds; VICE waits for it to regain focus.",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None: return False
                 self._append("Vice", result)
@@ -2644,7 +2648,8 @@ class ViceApp:
                 proposal = self.broker.propose_desktop_hotkey(step.target.split("+"))
                 result = self._approve_and_execute(
                     proposal, "Send approved Windows shortcut",
-                    f"Send {step.target} to the approved window ({active_window_title()}). After approval, switch back to that window within 15 seconds."
+                    f"Send {step.target} to the approved window ({active_window_title()}). After approval, switch back to that window within 15 seconds.",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None: return False
                 self._append("Vice", result)

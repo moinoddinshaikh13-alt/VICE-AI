@@ -806,3 +806,6 @@ The legacy Tkinter command surface now passes explicit-user-intent provenance fo
 ### Desktop input risk refinement
 
 Ordinary text entry and allowlisted keyboard shortcuts no longer require blanket confirmation when the user explicitly names the exact currently active local application, the exact text/shortcut, and the operation is not sensitive. Sensitive content and external/privileged targets (browsers, mail/chat, payment/banking, terminals/command shells) remain approval-gated; Enter and shortcuts outside the safe direct allowlist remain gated. The one-step-only task planner rule, active HWND/PID binding, focus revalidation and bounded keyboard allowlist remain intact.
+
+
+The legacy task planner also now evaluates desktop typing/shortcut intent against the active window title and exact input before deciding whether an approval is needed. It follows the same local-target/sensitive-content boundary as the supplied UI.
