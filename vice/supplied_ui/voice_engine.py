@@ -230,6 +230,7 @@ class TTSSpeaker(QObject):
     speaking_started = Signal()
     speaking_finished = Signal()
     amplitudeChanged = Signal(float)
+    controller_finished = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -245,8 +246,12 @@ class TTSSpeaker(QObject):
             style=cfg.get("voice_style", "natural"),
         )
         self._speaking = False
+        self._speech_generation = 0
         self._lock = threading.RLock()
         self._base_rate = max(100, min(240, int(cfg.get("voice_rate", 175))))
+        # Worker completion is delivered through a Qt signal. The worker must
+        # never block on this object's lock while shutdown/update_settings joins it.
+        self.controller_finished.connect(self._on_finished)
 
     @property
     def error(self):
@@ -257,6 +262,8 @@ class TTSSpeaker(QObject):
         if not value:
             return
         with self._lock:
+            self._speech_generation += 1
+            generation = self._speech_generation
             if self._speaking:
                 self._controller.stop()
             target_rate = max(100, min(240, int(self._base_rate * float(rate))))
@@ -266,7 +273,9 @@ class TTSSpeaker(QObject):
             _lifecycle_transition("SPEAKING")
             self.speaking_started.emit()
             self.amplitudeChanged.emit(0.22)
-            self._controller._on_finished = self._on_finished
+            self._controller._on_finished = (
+                lambda token=generation: self.controller_finished.emit(token)
+            )
             self._controller.speak(value)
 
     def speak_response(self, text, rate=1.0, *, action_note="", user_request=""):
@@ -302,8 +311,10 @@ class TTSSpeaker(QObject):
             self._base_rate = base_rate
         return True
 
-    def _on_finished(self):
+    def _on_finished(self, generation=None):
         with self._lock:
+            if generation is not None and generation != self._speech_generation:
+                return
             if self._speaking:
                 self._speaking = False
                 _lifecycle_transition("READY")
@@ -311,9 +322,15 @@ class TTSSpeaker(QObject):
                 self.speaking_finished.emit()
 
     def stop(self):
-        self._controller.stop()
-        self._on_finished()
+        with self._lock:
+            self._speech_generation += 1
+            generation = self._speech_generation
+            self._controller.stop()
+            self._on_finished(generation)
 
     def shutdown(self):
-        self._controller.shutdown()
-        self._on_finished()
+        with self._lock:
+            self._speech_generation += 1
+            generation = self._speech_generation
+            self._controller.shutdown()
+            self._on_finished(generation)
