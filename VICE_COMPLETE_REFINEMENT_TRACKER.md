@@ -1280,3 +1280,13 @@ VOICE-008 exact source/test SHA: f8d341c13770627755fc6af091f5e4156e19b0b7; Run #
 - Piper fallback requeue is serialized with Stop Speech so a failed utterance cannot be resurrected behind the stop barrier.
 - Regression tests cover safe stale-file selection, ASR temp cleanup, Piper temp cleanup, unsupported Qwen-language fallback and fallback/stop ordering.
 - Run #2129 on SHA 89915d7f9888edc85b032e65f4264b506f7a8479 exposed one test-only mock assertion omission (the transcriber argument was missing from the expected call); implementation routing was correct. The assertion is fixed. Latest source/test SHA: fe6a88205ed650358955ef4335b48532bb3732d9. Run #2130 is queued for exact-HEAD validation. Do not close VOICE-010 until it passes.
+
+## 2026-12-19 — Category-batched execution approved
+
+The user approved category-level batching for all remaining refinement work. Default: reconcile and implement all compatible corrections in one category, add its regression tests, run focused/category validation, review the full diff, and make one category-level commit. Split only for documented dependencies/conflicts, urgent high-severity fixes, or a safety/validation constraint. Do not combine unrelated categories. The 118 catalogue IDs across 11 categories are not a remaining-defect count; the 110 previously recorded items must be individually reconciled against current source and commit/test evidence before being treated as defects.
+
+CI is being reorganized into fast push checks, preserved full validation on PR/manual dispatch, and exact-SHA release acceptance. Never remove or weaken the full suite, platform matrix, security checks, Android build, or package smoke. Targeted checks are not full validation. Safe cancellation applies to superseded push/PR runs; independent manual release runs must remain independent. Documentation-only changes may skip code tests only when appropriate documentation/release validation remains.
+
+Authoritative procedure and next-chat handoff: [Category-Batched Implementation & CI Protocol](docs/refinement/CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md). Master decisions are recorded in [VICE_AI_MASTER_WORKING_DOCUMENT.md](docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md).
+
+Latest verified baseline: Run #2130 passed 13/13 jobs on exact source/test SHA fe6a88205ed650358955ef4335b48532bb3732d9. VOICE-010 stale audio cleanup and unsupported-Qwen-language routing are source/CI validated. Physical voice acceptance remains pending. Before the next source change, resolve the live branch HEAD and select the next category from its actual open/dependency status; do not assume all recorded items remain unfixed.
