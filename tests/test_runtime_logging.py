@@ -15,7 +15,7 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
             "vice.test", logging.INFO, __file__, 1,
             "password=hunter2 token:abc123 Authorization=Bearer xyz "
             "https://alice:secret@example.test/path?access_token=private "
-            r"C:\\Users\\Alice\\Documents\\private.txt "
+            r"C:\Users\Alice\Documents\private.txt "
             "/home/alice/private/file.txt",
             (), None,
         )
