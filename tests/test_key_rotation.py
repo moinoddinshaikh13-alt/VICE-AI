@@ -153,6 +153,41 @@ class KeyRotationTests(unittest.TestCase):
         self.assertEqual(result, "restored-old-key")
         self.assertEqual(recovery.read_bytes(), b"user replaced this file")
 
+    def test_new_key_recovery_keeps_its_matching_recovery_envelope(self):
+        recovery = self.root / "active-new-key.vicekey"
+        recovery.write_bytes(b"VICE recovery envelope for new key")
+        record = key_rotation._recovery_file_record(recovery)
+        key_rotation._write_journal(
+            self.journal, self.old_key, self.new_key, self.backend.protect,
+            recovery_file_record=record,
+        )
+        with patch.object(key_rotation, "connect_encrypted", side_effect=lambda path, key: (
+            FakeConnection(path) if key == self.new_key else (_ for _ in ()).throw(ValueError("wrong key"))
+        )), patch.object(key_rotation, "_table_counts", return_value={"messages": 2}):
+            result = key_rotation.recover_pending_key_rotation(
+                self.db, self.key_path, self.protector
+            )
+        self.assertEqual(result, "completed-new-key")
+        self.assertTrue(recovery.is_file())
+        self.assertEqual(self.backend.unprotect(self.key_path.read_bytes()), self.new_key)
+
+    def test_recovery_reads_legacy_v1_journal(self):
+        import base64
+        payload = {
+            "format": key_rotation._LEGACY_FORMAT,
+            "old_key": base64.b64encode(self.backend.protect(self.old_key)).decode("ascii"),
+            "new_key": base64.b64encode(self.backend.protect(self.new_key)).decode("ascii"),
+        }
+        self.journal.write_text(json.dumps(payload), encoding="utf-8")
+        with patch.object(key_rotation, "connect_encrypted", side_effect=lambda path, key: (
+            FakeConnection(path) if key == self.old_key else (_ for _ in ()).throw(ValueError("wrong key"))
+        )), patch.object(key_rotation, "_table_counts", return_value={"messages": 2}):
+            result = key_rotation.recover_pending_key_rotation(
+                self.db, self.key_path, self.protector
+            )
+        self.assertEqual(result, "restored-old-key")
+        self.assertFalse(self.journal.exists())
+
     def test_recovery_fails_closed_if_neither_key_opens_database(self):
         key_rotation._write_journal(
             self.journal, self.old_key, self.new_key, self.backend.protect

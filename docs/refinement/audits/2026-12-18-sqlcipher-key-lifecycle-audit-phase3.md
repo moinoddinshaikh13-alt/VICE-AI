@@ -126,3 +126,8 @@ This is a source-level correction only: no live database/key rotation was run. T
 The rotation journal now uses a backward-compatible v2 format that records the absolute path and SHA-256 identity of the exact recovery envelope created by the rotation. A v1 journal remains readable. If recovery proves the live database still uses the old key, VICE removes the new-key recovery envelope only when it is still a regular, non-symlink file with the exact recorded digest; a changed/replaced file is preserved. If recovery proves the new key is active, the recovery envelope is retained.
 
 Normal exceptions before the journal is committed also clean the newly-created recovery envelope using the same identity check. The stage ACL correction remains in place. Tests cover old-key orphan cleanup and preservation of a file changed after journaling. A hard process/power loss in the tiny interval after exporting the recovery envelope but before its identity is journaled can still leave an orphan; the recovery report must continue to preserve unknown artifacts rather than guess or delete user files. Exact-HEAD CI and real Windows/DPAPI acceptance remain pending.
+
+
+## 8. Additional rotation recovery compatibility tests
+
+Added regression coverage that a successful new-key recovery retains the matching recovery envelope and that existing v1 journals remain recoverable after the journal format moved to v2. The v2 orphan cleanup tests also verify that a file modified after journaling is not deleted. Exact-HEAD CI pending.

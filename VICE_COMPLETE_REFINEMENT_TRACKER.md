@@ -1188,3 +1188,6 @@ The three supplemental Chat/Voice audit labels (CHATVOICE-01/02/03) are sub-find
 - If database recovery selects the old key, VICE removes the recovery envelope only when it is still the exact regular non-symlink file created by this rotation. If the file was replaced/modified, it is preserved.
 - Normal pre-journal exceptions also clean the exact newly created envelope. New-key recovery retains the recovery file.
 - Regression tests cover orphan cleanup and preserving a changed file. A hard crash between recovery-file creation and journaling its identity remains a narrow documented orphan window; never delete an unknown recovery artifact automatically.
+
+
+- Additional tests verify v2 new-key recovery retains its recovery envelope and legacy v1 journals still recover correctly. Changed recovery files remain preserved. Exact-HEAD CI pending.
