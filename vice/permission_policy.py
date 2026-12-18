@@ -64,10 +64,10 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         if requested_action not in SAFE_DIRECT_WINDOW_ACTIONS:
             return False
         action_verbs = {
-            "minimize": r"\bminimi[sz]e\\b",
-            "maximize": r"\bmaximi[sz]e\\b",
-            "restore": r"\b(?:restore|unminimize|show|bring back)\\b",
-            "activate": r"\b(?:activate|focus|switch to|bring up)\\b",
+            "minimize": r"\bminimi[sz]e\b",
+            "maximize": r"\bmaximi[sz]e\b",
+            "restore": r"\b(?:restore|unminimize|show|bring back)\b",
+            "activate": r"\b(?:activate|focus|switch to|bring up)\b",
         }
         window_verbs = re.compile(action_verbs[requested_action], re.I)
         target_values = {value}
