@@ -1653,11 +1653,10 @@ class WindowsActionBroker:
                     f"I've prepared {len(prepared)} requested action{'s' if len(prepared) != 1 else ''} for review.",
                     "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
                 )
-            if interpreted.kind == "unsupported":
-                return (
-                    build_action_failure("unsupported"),
-                    "Action not executed",
-                )
+            # An unsupported planner result means no safe executable plan was
+            # produced; it does not prove the underlying capability is unavailable.
+            # Fall through to ordinary conversation so VICE can explain the limit
+            # or ask for missing details. No action proposal is created here.
         if hasattr(ollama, "respond"):
             response_args = {
                 "request": request,

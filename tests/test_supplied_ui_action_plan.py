@@ -154,6 +154,33 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("1 requested action for review", reply)
         self.assertTrue(note.startswith("TASK_PLAN:"))
 
+    def test_unsupported_planner_result_falls_back_to_conversation_without_action(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False)
+        broker._task_step_kinds = {}
+        planner = Mock()
+        planner.interpret.return_value = InterpretedRequest(
+            "unsupported", (), "This request cannot be mapped to a safe supported action."
+        )
+        ollama = Mock(_client=Mock())
+        ollama.respond.return_value = "I can't perform that operation directly, but I can explain the safe options."
+        with patch("vice.local_intents.resolve_local_query", return_value=None), \\
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \\
+             patch("vice.task_planner.looks_like_action_request", return_value=True), \\
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \\
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \\
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \\
+             patch.object(broker, "prepare_task_plan") as prepare:
+            reply, note = broker.process_request(
+                "install Steam", ollama, [], conversation_id="12", mode="auto"
+            )
+
+        self.assertEqual(reply, ollama.respond.return_value)
+        self.assertEqual(note, "")
+        ollama.respond.assert_called_once()
+        self.assertEqual(ollama.respond.call_args.kwargs["request"], "install Steam")
+        prepare.assert_not_called()
+
     def test_direct_app_launch_uses_shared_request_provenance_before_skipping_confirmation(self):
         source = (
             Path(__file__).resolve().parents[1]
