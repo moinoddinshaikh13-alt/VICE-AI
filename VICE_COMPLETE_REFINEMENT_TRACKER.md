@@ -994,3 +994,14 @@ Detailed report: `docs/refinement/research/2026-12-18-reference-projects-current
 **Verification:** Source and regression expectations were inspected after the edit. A fresh focused test run and CI for the updated HEAD are still pending; do not call this correction CI-validated until the new run passes. No model, runtime database, user configuration, or main branch was changed.
 
 **Latest pre-correction CI failure review:** The previous run on `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6` is not evidence for these new commits. Its failures include Windows test errors in key rotation/SQLCipher cleanup, a batch-file path assertion, Windows long-path alias mismatch in encrypted-backup tests, a Python-version dependency-range conflict involving Pillow 13.0.0, and an Android Java/Kotlin JVM target mismatch reported by Gradle. These are separate items requiring source-level reproduction and careful correction; they must not be hidden by changing or weakening tests. Linux Python 3.12/3.13/3.14 regression jobs passed on that older commit.
+
+
+## P0 source re-check — avoid duplicate implementation (2026-12-18)
+
+A fresh read of the current branch source confirms that two P0 corrections previously listed as planned are already implemented in this branch:
+
+- **Quick / Auto / Think:** `vice/supplied_ui/main_window.py` initializes the Think-off state as `quick` and `_toggle_think()` uses `response_mode_for_think_toggle()`; `vice/model_router.py` keeps Quick deterministic, Think explicit, and Auto adaptive. `tests/test_model_router.py` covers these mode semantics. Do not reimplement this work.
+- **Truthful model discovery:** `OllamaManager.discover_model_state()` in `vice/supplied_ui/vice_backend.py` reports reachability, actual installed models, configured model, whether it is installed, loaded models when observable, and an inference-readiness state. It does not add a configured-but-missing model to the installed inventory. Further acceptance depends on the current CI run and target-device testing.
+- **Gaming launch verification:** `WindowsActionBroker.launch_game()` requires a structured `ActionExecutionResult` and returns failure for accepted-but-unverified launches. `ViceMainWindow._prepare_and_launch_game()` proceeds only when the broker reports success; failure attempts model recovery. The UI workflow still needs regression/CI and target-device acceptance.
+
+These are source-audit findings, not new changes in this session. The remaining work is to verify the exact current tests/CI and physical-device behavior, then update the catalogue status without treating source presence as completion.
