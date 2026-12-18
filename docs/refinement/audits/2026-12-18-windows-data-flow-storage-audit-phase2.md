@@ -525,9 +525,9 @@ The supplied workspace now receives explicit capture lifecycle signals:
 
 Regression coverage added/extended:
 - `tests/test_voice.py::test_push_to_talk_reopens_stream_after_default_endpoint_change` now verifies the recovery callback.
-- New `tests/test_supplied_ui_voice_state.py` covers worker first-frame gating, lifecycle transitions, reconnect notification, voice orb/mic state, chat dictation state, and wake-word state transitions including a “not listening” message.
-- Source/test commits: `b9dc6bf73db173f9604fe45d8c18878871aad16a`, `0fcc751bc8e393ac093e85024f30e61748ecf6b2`, `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d`, `8075ac40a58e2414e81808bc3386f5a82a339ecf`, `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, `dde7c001be788fce2f756e59f517ea72373d5296`.
-- Latest source/test HEAD: `dde7c001be788fce2f756e59f517ea72373d5296`. Exact-HEAD CI is pending for this newer change set.
+- New `tests/test_supplied_ui_voice_state.py` covers worker first-frame gating, reconnect-to-error lifecycle, reconnect notification, voice orb/mic state, explicit voice/chat stop state, chat dictation state, wake-word STARTING/ON/RECONNECTING/STOPPING/OFF transitions and a “not listening” message. Static source-contract tests were updated to assert the new first-frame and listener-status contract.
+- Source/test commits: `b9dc6bf73db173f9604fe45d8c18878871aad16a`, `0fcc751bc8e393ac093e85024f30e61748ecf6b2`, `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d`, `8075ac40a58e2414e81808bc3386f5a82a339ecf`, `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, `72eb600f7040e8a64312c01b78ca8a53a7fd930e`, `4315d70ba2fec29ec0f645b1a67d99a8ca2340bf`, `f99529e44ee77e71adaf9ae6264b50856fc299ab`, `cc7db8d80d38c1ffaf90bfc026c0d876f447e992`, `818b7262b51782052c94f2fc44b3acfe4c29ec6e`, `f8d341c13770627755fc6af091f5e4156e19b0b7`.
+- Latest source/test HEAD: `f8d341c13770627755fc6af091f5e4156e19b0b7`. Run #2113 is validating this exact change set; VOICE-008 remains open until 13/13 jobs pass.
 
 ### Acceptance boundary
 

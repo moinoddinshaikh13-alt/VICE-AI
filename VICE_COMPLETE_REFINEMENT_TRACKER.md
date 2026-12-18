@@ -1250,6 +1250,13 @@ Implementation commits:
 - `b9dc6bf73db173f9604fe45d8c18878871aad16a` — Core Audio reconnect callback in speech capture.
 - `0fcc751bc8e393ac093e85024f30e61748ecf6b2` — worker lifecycle signals and first-frame gating.
 - `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d` and `8075ac40a58e2414e81808bc3386f5a82a339ecf` — supplied UI voice/chat/wake-word state transitions.
-- `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, and `dde7c001be788fce2f756e59f517ea72373d5296` — endpoint recovery and UI lifecycle regression coverage.
+- `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, `72eb600f7040e8a64312c01b78ca8a53a7fd930e`, `f99529e44ee77e71adaf9ae6264b50856fc299ab`, `cc7db8d80d38c1ffaf90bfc026c0d876f447e992`, `818b7262b51782052c94f2fc44b3acfe4c29ec6e`, and `f8d341c13770627755fc6af091f5e4156e19b0b7` — endpoint recovery, lifecycle error/stop handling, wake-word status and UI contract regression coverage.
 
-Current branch HEAD at this checkpoint: `dde7c001be788fce2f756e59f517ea72373d5296`. CI for VOICE-008 is pending on this newer HEAD. Physical HP Victus microphone switching, unplug/replug and long-session acceptance remain separate and unclaimed. No live audio was captured and no user configuration or model was changed.
+Current source/test HEAD: `f8d341c13770627755fc6af091f5e4156e19b0b7`. Run #2113 is validating this exact HEAD; VOICE-008 remains open until all 13 jobs pass. Physical HP Victus microphone switching, unplug/replug and long-session acceptance remain separate and unclaimed. No live audio was captured and no user configuration or model was changed.
+
+
+### VOICE-008 validation update
+
+- Run #2113 is in progress on exact source/test HEAD `f8d341c13770627755fc6af091f5e4156e19b0b7`.
+- The first attempt exposed two stale static-contract expectations and one test-harness completion-signal hookup; those tests were corrected. Linux Python 3.11–3.14 now pass with **1,442 tests** on each matrix. Windows matrices, Windows dependency audit and clean-install/package smoke remain to be verified by Run #2113.
+- Do not close VOICE-008 until the exact run reaches 13/13.
