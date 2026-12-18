@@ -1042,3 +1042,14 @@ The detailed governing rule and evidence limits are in `docs/refinement/VICE_AI_
 ### Next bounded work item
 
 Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/ACL audit before changing logging behavior. Map the actual logging module and every callsite first; redact secrets/private content at source, preserve actionable diagnostics, and add tests. Do not change log retention defaults or migrate log locations without explicit review.
+
+
+## DATA-11 — runtime logging privacy correction (2026-12-18)
+
+- Located the actual logger at `vice/runtime_logging.py`; earlier guessed logger paths were not present. The application configures a named `vice` logger with a local rotating handler at `logs/vice-runtime.log`.
+- Audited the active runtime logging callsites in `main.py`, `vice/voice.py` and `vice/pyside6_app.py`. The top-level uncaught-exception hook already omitted exception messages and locals. Voice warnings interpolate exception strings, and PySide6 `logger.exception` calls could previously emit exception messages/traceback details.
+- Added a privacy formatter that sanitizes rendered messages for common credential fields, bearer tokens, URL credentials/query strings and user/local filesystem paths. Exception output retains the exception class but omits exception messages and traceback details. Formatting uses a copied record so other handlers are not mutated.
+- Added focused tests for secret/path redaction, exception-message suppression, record immutability and unchanged rotation settings.
+- Preserved the existing log location and retention: 1,000,000-byte rotation threshold, three backups. No retention or storage migration was made.
+- Evidence limitation: source confirms rotation configuration, not effective Windows ACLs on the user's machine or actual deployed folder inheritance. Physical HP Victus ACL/permissions acceptance remains pending. Diagnostics report generation is a separate user-visible surface and was not changed in this runtime-logging patch.
+- Implementation commits: `6be748325a4886b2791f3dda8f1295a23c4d10e1` (logger) and `c4eddb4dbc577077ac49c8a15e28cbc1c8019198` (tests). CI validation pending; do not mark DATA-11 complete until the focused tests and exact-HEAD CI pass.
