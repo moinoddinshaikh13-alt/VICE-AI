@@ -147,9 +147,9 @@ def _get_whisper_model(model_size="small", device="auto", compute_type="int8_flo
             cached = _WHISPER_MODELS.get(key)
             if cached is not None:
                 return cached, actual_device
+            if model_path is None:
+                model_path = _resolve_cached_whisper_model(model_size)
             try:
-                if model_path is None:
-                    model_path = _resolve_cached_whisper_model(model_size)
                 model = WhisperModel(
                     model_path, device=actual_device,
                     compute_type=actual_compute,
