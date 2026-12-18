@@ -88,7 +88,7 @@ def _resolve_cached_whisper_model(model_reference):
     candidate = Path(reference).expanduser()
     if candidate.is_dir():
         model_path = candidate.resolve()
-    elif candidate.exists() or any(separator in reference for separator in ("/", "\\\\")):
+    elif candidate.exists() or "/" in reference or chr(92) in reference:
         raise VoiceUnavailable(
             f"Faster-Whisper model path does not exist or is not a directory: {reference}"
         )
@@ -126,7 +126,7 @@ def _get_whisper_model(model_size="small", device="auto", compute_type="int8_flo
     """Load a locally cached Faster-Whisper model; automatically fall back from CUDA to CPU."""
     from faster_whisper import WhisperModel
 
-    model_path = _resolve_cached_whisper_model(model_size)
+    model_path = None
     requested_device = str(device or "auto").lower()
     attempts = []
     if requested_device in {"auto", "cuda", "gpu"}:
@@ -148,6 +148,8 @@ def _get_whisper_model(model_size="small", device="auto", compute_type="int8_flo
             if cached is not None:
                 return cached, actual_device
             try:
+                if model_path is None:
+                    model_path = _resolve_cached_whisper_model(model_size)
                 model = WhisperModel(
                     model_path, device=actual_device,
                     compute_type=actual_compute,
