@@ -29,6 +29,8 @@ Modes should configure the environment and coordinate real capabilities, not mer
 
 **Acceptance:** Every step, failure path and rollback tested. Do not close VICE on unverified launch.
 
+**Implementation update (2026-12-18):** Gaming Mode now proceeds to its existing close/minimize transition only after a verified window-level launch result. An unverified handoff returns a non-success outcome, so the UI keeps VICE open and follows its existing recovery path. Automated tests cover this contract; full mode workflow and physical HP Victus acceptance remain pending. Commit: 40ec5843e1c32ca5b5973fe61f8013f1810f1c04.
+
 ## MODE-004 — Work Mode
 **Priority:** P1 · **Status:** RECORDED
 

@@ -87,6 +87,8 @@ VICE must remain stable during long sessions, interruptions, device changes, sle
 
 **Acceptance:** Documentation cross-check and tracker/source/manifest consistency tests.
 
+**Implementation update (2026-12-18):** The user-facing workflow recovery command now consumes the actual recovery assessment fields: disposition, workflow status, completed/failed/uncertain/unknown steps and automatic-retry policy. It no longer reads nonexistent recoverable/reason fields. It explains whether inspection or a fresh request is required and explicitly states that no retry was executed. Source/test commit: e3c6ec292c3b4320f29e5fa6c6520805c237289a; exact-HEAD CI validation was pending at this documentation checkpoint.
+
 ## REL-012 — Preserve UI and voice-control responsiveness during prolonged sessions
 **Priority:** P0 · **Status:** RECORDED
 

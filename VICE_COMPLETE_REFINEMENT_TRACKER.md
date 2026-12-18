@@ -628,3 +628,31 @@ Regression evidence on corrected commit `a002aa47e220b942cbe5552d599eb3f7f8a1266
 - Artifact SHA-256: `4f103602f8ba6e4bc85fab45b17add9532fecf933ecd9c9251aecdf078131565`.
 
 **Not claimed:** physical HP Victus/Poco device acceptance, actual power-loss recovery acceptance, or security certification. No live database migration, encryption-default change, key rotation, model change, permission change or device action occurred. Internal encrypted recovery archives contain pairing state; retention/cleanup policy remains a follow-up.
+
+
+---
+
+## Implementation update — action verification and workflow recovery (2026-12-18)
+
+### Batch 1 — application/Gaming Mode launch outcomes
+
+- Commit: 40ec5843e1c32ca5b5973fe61f8013f1810f1c04.
+- Change: Added string-compatible typed application-launch outcomes. Direct launch and Gaming Mode now require completed_verified; accepted_unverified is not reported as success. Multi-step plans preserve an uncertain state and stop later steps.
+- Tests: Added executor, direct app launch, game launch, multi-step plan and recovery-classification regressions.
+- Validation: Run #1902 passed Linux Python 3.11–3.14 and Windows Python 3.11–3.14 regression/security matrices; Linux and Windows dependency audit/SBOM jobs passed. Full suites reported 1,336 tests per matrix. Windows clean-install/Phase 1 package smoke was still running at this checkpoint.
+- Status: Regression matrices passed; package smoke pending; physical HP Victus acceptance pending. ACT-006/ACT-007 and MODE-003 remain only partially addressed.
+
+### Batch 2 — truthful workflow recovery assessment
+
+- Commit: e3c6ec292c3b4320f29e5fa6c6520805c237289a.
+- Change: Recovery command now reports actual disposition, status, step counts and safe next guidance; removed reliance on nonexistent recoverable/reason fields.
+- Tests: Added command-level coverage for uncertain and failed workflows.
+- Status: Exact-HEAD CI validation pending. Do not mark complete until the latest branch SHA passes.
+
+### Current work discipline
+
+- Continue on feature/vice-complete-refinement; do not integrate unrelated branches.
+- Keep one bounded implementation issue active at a time. Run focused tests, full regression, Windows/Android compatibility checks where relevant, then update this tracker and the master working document.
+- Preserve the existing architecture unless source evidence justifies a refactor. Keep the string-compatible result boundary for legacy consumers.
+- No live database/key migration, encryption-default change, model download/switch, broad permission/network change, paid service, merge or release without its separate approval.
+- Next: finish package smoke and exact-HEAD validation, then proceed to the next verified issue.

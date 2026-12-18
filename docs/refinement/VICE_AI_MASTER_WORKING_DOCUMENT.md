@@ -612,3 +612,45 @@ This removes the intentional plaintext SQLite staging file from the encrypted-da
 - Power-loss/crash injection during the full restore swap is not yet a physical-device acceptance test.
 - Internal encrypted recovery archives contain pairing state and currently need a separately designed retention/cleanup policy; do not manually delete one while a restore/recovery is unresolved.
 - Live database migration, changing encryption defaults, key rotation, broad permission/network changes, Android changes, merges/releases and deployment remain separately approval-gated.
+
+
+---
+
+## 21. Implementation progress — truthful action outcomes and recovery reporting (2026-12-18)
+
+Working branch: feature/vice-complete-refinement
+Latest implementation commit at this checkpoint: e3c6ec292c3b4320f29e5fa6c6520805c237289a
+
+### Batch 1 — application and Gaming Mode launch verification
+
+- Added a string-compatible ActionExecutionResult for application launches, with explicit completed_verified and accepted_unverified states. Legacy string consumers remain compatible.
+- The supplied UI direct application-launch path now fails closed if the executor does not provide a structured result. An accepted-but-unverified launch is described as attempted but unverified, not as opened.
+- Gaming Mode proceeds to its existing close/minimize transition only after a verified window-level result. An unverified handoff leaves VICE available and follows the existing recovery path.
+- Multi-step plans record an unverified launch as uncertain, stop subsequent steps and do not mark the plan step completed. Workflow recovery classifies uncertain as inspect-before-retry and never automatically replays it.
+- Regression coverage includes verified/unverified executor outcomes, direct launch, Gaming Mode, multi-step stopping and conservative recovery classification.
+- Implementation commit: 40ec5843e1c32ca5b5973fe61f8013f1810f1c04.
+- Exact-SHA validation run #1902: all four Linux Python versions and all Windows regression/security matrices passed; dependency lock/audit/SBOM jobs passed. Each full suite reported 1,336 tests. The Windows clean-install/Phase 1 package smoke was still in progress at this checkpoint.
+- Scope limitation: this implements application-launch postcondition reporting only. Other operation families still need their own evidence-backed result contracts. Physical HP Victus acceptance remains pending.
+
+### Batch 2 — workflow recovery response contract
+
+- Fixed the recovery command to use the real assess_workflow_recovery fields: disposition, workflow status, completed, failed, uncertain, unknown and automatic-retry policy.
+- Replaced the misleading always-negative Recoverable response with disposition-specific guidance and accurate step counts.
+- The response explicitly states that no retry or action was executed. Uncertain actions require inspection; failed/cancelled work requires a fresh request.
+- Added command-level regression tests for inspect-before-retry and fresh-request-required cases.
+- Implementation commit: e3c6ec292c3b4320f29e5fa6c6520805c237289a.
+- Exact-HEAD validation was pending at this checkpoint. Do not mark this batch complete until the latest branch SHA passes.
+
+### Safety and scope confirmation
+
+- No live Windows database, Android storage, configuration defaults, encryption keys or user data were changed.
+- No Android source, permissions, network exposure, models or dependencies were changed.
+- No model was downloaded or switched. No branch was merged and no release was published.
+- No physical-device or security-certification claim is made.
+
+### Next gate
+
+1. Finish run #1902 Windows clean-install and package smoke.
+2. Validate the latest branch containing Batch 2; resolve any failures before proceeding.
+3. Update the tracker with exact-SHA evidence.
+4. Continue with the next independently verified P0/P1 issue. Do not broaden the launch-result contract to unrelated operations without tracing their executor and postcondition semantics.
