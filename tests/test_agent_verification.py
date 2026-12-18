@@ -31,6 +31,44 @@ class ApprovedFileOperationVerificationTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(destination.read_bytes()).digest(),
                              hashlib.sha256(source.read_bytes()).digest())
 
+    def test_cancellation_before_copy_is_known_not_to_have_changed_destination(self):
+        import threading
+        with tempfile.TemporaryDirectory() as directory, patch("vice.database.log_event"):
+            root = Path(directory)
+            source = root / "source.txt"
+            destination = root / "copy.txt"
+            source.write_text("source", encoding="utf-8")
+            event = threading.Event()
+            event.set()
+            with self.assertRaises(InterruptedError) as raised:
+                execute_approved(
+                    self.proposal("copy_file", source, source, destination),
+                    cancel_event=event,
+                )
+            self.assertFalse(getattr(raised.exception, "may_have_side_effect", False))
+            self.assertFalse(destination.exists())
+
+    def test_cancellation_after_copy_is_marked_as_potential_side_effect(self):
+        import threading
+        with tempfile.TemporaryDirectory() as directory, patch("vice.database.log_event"):
+            root = Path(directory)
+            source = root / "source.txt"
+            destination = root / "copy.txt"
+            source.write_text("source", encoding="utf-8")
+            event = threading.Event()
+            original_copy = __import__("shutil").copy2
+            def copy_then_stop(src, dst):
+                original_copy(src, dst)
+                event.set()
+            with patch("vice.agent.shutil.copy2", side_effect=copy_then_stop):
+                with self.assertRaises(InterruptedError) as raised:
+                    execute_approved(
+                        self.proposal("copy_file", source, source, destination),
+                        cancel_event=event,
+                    )
+            self.assertTrue(getattr(raised.exception, "may_have_side_effect", False))
+            self.assertEqual(destination.read_text(encoding="utf-8"), "source")
+
     def test_copy_refuses_existing_destination_without_overwrite(self):
         with tempfile.TemporaryDirectory() as directory, patch("vice.database.log_event"):
             root = Path(directory)
