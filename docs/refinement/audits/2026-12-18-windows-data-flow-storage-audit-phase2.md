@@ -576,4 +576,4 @@ Regression tests added:
 - test_auto_routes_qwen_output_in_unsupported_language_to_faster_whisper
 - test_explicit_qwen_rejects_unsupported_detected_language
 
-Latest source/test SHA: 89915d7f9888edc85b032e65f4264b506f7a8479. Run #2129 is pending exact-HEAD CI. VOICE-010 remains open until the exact run passes 13/13. No real ASR/TTS model was downloaded or benchmarked; physical HP Victus endpoint, sustained-capture and shutdown acceptance remain separate hardware tests.
+Run #2129 on SHA 89915d7f9888edc85b032e65f4264b506f7a8479 exposed one test-only mock assertion omission: the expected Faster-Whisper adapter call omitted its leading transcriber argument (None). The implementation routed the detected Marathi language correctly; the assertion is fixed. Latest source/test SHA: fe6a88205ed650358955ef4335b48532bb3732d9. Run #2130 is queued for exact-HEAD CI. VOICE-010 remains open until 13/13 pass. No real ASR/TTS model was downloaded or benchmarked; physical HP Victus endpoint, sustained-capture and shutdown acceptance remain separate hardware tests.
