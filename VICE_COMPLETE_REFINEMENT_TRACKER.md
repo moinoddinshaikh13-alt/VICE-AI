@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Comprehensive source-level Windows + Android audit is COMPLETE; staged implementation is AUTHORIZED and IN PROGRESS; operational acceptance remains PENDING.  
+**Status:** Comprehensive source-level Windows + Android audit is COMPLETE; ACT-003 window-action approval hardening is IMPLEMENTED and CI-VALIDATED; remaining refinement continues and operational acceptance remains PENDING.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -691,3 +691,42 @@ Regression evidence on corrected commit `a002aa47e220b942cbe5552d599eb3f7f8a1266
 ### Next bounded issue
 
 Proceed to ACT-003 (risk-based approval) only after a fresh source-level review of the current approval policy, all callers and tests. Preserve explicit approval for destructive, external, privacy-sensitive, ambiguous and other high-impact actions; do not weaken Emergency Stop or action provenance.
+
+## ACT-003 — Risk-based window-action approval hardening (2026-12-18)
+
+**Status:** IMPLEMENTED and CI-VALIDATED on source/test commit `d90b7c6d5adf82192d331aa3bf52568630112db3`. Physical HP Victus acceptance remains PENDING.
+
+### Confirmed defect and decision
+
+The shared approval policy could treat an explicitly requested `close` like a low-impact window-state change. A missing or unknown window-action verb could also fall back to generic window-action matching. The legacy Tkinter and PySide6 approval paths did not consistently pass the actual action verb into the confirmation decision.
+
+The policy is now fail-closed for window actions:
+- Only `minimize`, `maximize`, `restore` and `activate` may skip a second confirmation, and only when the current request explicitly matches both the action and exact target.
+- `close` always requires confirmation, even when explicitly requested. The confirmation explains the possible unsaved-work prompt and states that VICE sends a normal close request rather than force-terminating the app.
+- Missing, unknown or mismatched verbs/actions and mismatched targets require confirmation.
+- Inferred plan actions remain gated. Emergency Stop behavior was not changed.
+
+### Files changed
+
+- `vice/permission_policy.py` — safe direct-action allowlist, strict verb matching, action-aware confirmation and close-specific reason.
+- `main.py` — forwards the planned action and slash-command action to the shared policy.
+- `vice/pyside6_app.py` — forwards the step action to the same policy and close-specific reason.
+- `vice/supplied_ui/vice_backend.py` — makes `/permissions` accurately describe the conditional window-action rule.
+- `tests/test_permission_policy.py` — exact-target/verb, close, missing/unknown action and confirmation-reason regressions.
+- `tests/test_action_feedback.py` — close approval and safe low-risk plan voice-feedback regressions.
+- `tests/test_supplied_ui_action_plan.py` — contract test that all desktop approval callers forward the action verb.
+
+### Validation evidence
+
+- Commit: `d90b7c6d5adf82192d331aa3bf52568630112db3`.
+- GitHub Actions run [#1916](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50288693952): **12/12 jobs succeeded**.
+- All eight Linux/Windows Python 3.11–3.14 regression matrices passed **1,343 tests each**. Windows Python 3.14 core compatibility also passed **1,343 tests**.
+- The Windows clean-install/Phase 1 package job passed: clean install/import/config smoke, supplied-workspace imports, the neural-orb UI lifecycle smoke and the full **1,343-test** package regression suite.
+- Linux and Windows dependency audit/SBOM jobs passed.
+- Phase 1 package artifact: `vice-phase1-test-package-d90b7c6d5adf82192d331aa3bf52568630112db3`, ID `17223123075`, size 1,977,971 bytes, SHA-256 `b008f69f5a927699ff464193b18a9527a566a4a997204eeb0d56dc6a2fab4978`, expires 2027-03-18.
+- Windows dependency audit artifact: ID `17222769780`, SHA-256 `645c9a786635164dc582294975292d52618c43503eb40036922fdbb0b50be0e7`.
+- Linux dependency audit artifact: ID `17222388659`, SHA-256 `5b074e4f1233066ef3235cff00820bd016da1d6a58b98f317977ee303b4343d7`.
+
+### Acceptance boundary and remaining work
+
+CI and the disposable clean-install runner do not replace physical acceptance. On the HP Victus, still verify explicit close prompts, unsaved-document behavior, exact-target minimize/maximize/restore/focus, inferred multi-step actions and Emergency Stop with real applications. No merge, release, model download, runtime-setting change or physical-device test was performed in this batch.

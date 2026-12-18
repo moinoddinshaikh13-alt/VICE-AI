@@ -691,3 +691,42 @@ No live database, encryption/key state, Android source/storage, model selection/
 ### Next bounded issue
 
 The next candidate is ACT-003 (risk-based approval). Before changing it, inspect the current permission/approval policy, every caller, provenance handling and existing tests. Maintain explicit approval for destructive, external, privacy-sensitive, ambiguous and high-impact operations; Emergency Stop and current-request authorization remain hard boundaries.
+
+## 23. ACT-003 — Risk-based window-action approval hardening (2026-12-18)
+
+**Decision:** Implement a narrow, shared, fail-closed approval rule for window actions. Do not treat every explicitly requested window action as equally low risk.
+
+### Confirmed behavior and implementation
+
+The previous policy could skip confirmation for an explicitly requested window close and could use generic window-action matching when the action verb was absent or unrecognized. The legacy Tkinter and PySide6 paths also needed to forward the actual action verb to the shared confirmation decision.
+
+The shared policy now allows the second dialog to be skipped only for explicit, exact-target `minimize`, `maximize`, `restore` and `activate` actions. Closing a window always requires confirmation because it can interrupt work or invoke an unsaved-changes prompt. Missing/unknown verbs, action mismatches, target mismatches and inferred plan actions remain gated. The close prompt describes the risk and confirms that VICE uses a normal close request, not force termination.
+
+The legacy Tkinter path, PySide6 path and supplied UI now pass action context into the shared policy. The read-only `/permissions` output explains the special window-action rule. Emergency Stop was left unchanged.
+
+### Source and regression changes
+
+Changed files:
+- `vice/permission_policy.py`
+- `main.py`
+- `vice/pyside6_app.py`
+- `vice/supplied_ui/vice_backend.py`
+- `tests/test_permission_policy.py`
+- `tests/test_action_feedback.py`
+- `tests/test_supplied_ui_action_plan.py`
+
+Regression coverage includes explicit low-risk actions, close always requiring confirmation, missing/unknown verbs, mismatched action and target, close-specific confirmation wording, voice feedback, and a cross-interface contract that all desktop approval callers forward the action verb.
+
+### Exact validation
+
+- Source/test commit: `d90b7c6d5adf82192d331aa3bf52568630112db3`.
+- Validation run [#1916](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50288693952): all 12 jobs succeeded.
+- Eight Linux/Windows Python 3.11–3.14 regression matrices: 1,343 tests passed in each matrix.
+- Windows Python 3.14 core compatibility: 1,343 tests passed.
+- Windows clean-install and Phase 1 package smoke: passed, including supplied workspace import, neural-orb UI lifecycle smoke and 1,343 package regression tests.
+- Linux and Windows dependency audits and CycloneDX SBOM jobs: passed.
+- Package artifact ID `17223123075`, SHA-256 `b008f69f5a927699ff464193b18a9527a566a4a997204eeb0d56dc6a2fab4978`.
+
+### Acceptance boundary
+
+This is source and CI validation, not a claim of physical-device acceptance. Real HP Victus checks remain pending for close/unsaved-document prompts, low-risk window actions, inferred plan gating and Emergency Stop. No branch merge, PR merge, release, model download, runtime-setting change or physical-device test was performed.
