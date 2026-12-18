@@ -211,6 +211,19 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("explicitly_requested=True", legacy)
 
 
+    def test_all_desktop_window_approval_callers_forward_the_action_verb(self):
+        root = Path(__file__).resolve().parents[1]
+        legacy = (root / "main.py").read_text(encoding="utf-8")
+        pyside = (root / "vice" / "pyside6_app.py").read_text(encoding="utf-8")
+        supplied = (root / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+
+        self.assertIn('action=getattr(step, "destination", "")', legacy)
+        self.assertIn("action=action.lower()", legacy)
+        self.assertIn("explicitly_requested=explicitly_requested, action=action", legacy)
+        self.assertIn('action=getattr(step, "destination", "")', pyside)
+        self.assertIn("requires_confirmation_for_request(", supplied)
+        self.assertIn("latest_user_request, operation, target, action=action", supplied)
+
     def test_direct_app_launch_is_blocked_without_explicit_ui_approval(self):
         with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
             "Notepad": ["notepad.exe"],
