@@ -14,10 +14,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
 from pathlib import Path
 
-# Keep rate-limit accounting independent from test/application clocks that may
-# be replaced to exercise chat pacing and timeout behavior.
-_RATE_LIMIT_MONOTONIC = time.monotonic
-
 from . import database
 from .pairing import PairingManager, new_device_credentials, token_hash, verify_signature
 from .policy import PolicyBroker
@@ -29,6 +25,10 @@ from .config import load_config
 from .ai import OllamaClient
 from .memory import search_memories, search_memories_semantic
 from .model_router import select_model_for_request
+
+# Keep rate-limit accounting independent from test/application clocks that may
+# be replaced to exercise chat pacing and timeout behavior.
+_RATE_LIMIT_MONOTONIC = time.monotonic
 
 MAX_BODY = 25 * 1024 * 1024
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
