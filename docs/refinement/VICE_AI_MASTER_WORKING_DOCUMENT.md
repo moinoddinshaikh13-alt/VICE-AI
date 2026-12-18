@@ -802,3 +802,6 @@ The desktop-input destination classifier also treats cloud document/storage appl
 
 
 Browser element clicks now distinguish verified allowlisted anchor navigation from buttons/state-changing controls. Safe links navigate directly after URL and domain checks; controls without a validated link destination remain approval-gated.
+
+
+For bounded file copy/move/rename, both source and destination must be grounded in the same explicit user-request clause before skipping confirmation. A model-inferred or context-carried destination is not authorization.

@@ -272,6 +272,19 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
                 continue
             return True
         if any(pattern.search(text) for pattern in target_patterns):
+            if operation_name in {"copy_file", "move_file", "rename_file"}:
+                destination = str(action or "").strip()
+                if not destination:
+                    continue
+                destination_name = re.split(r"[\\/]", destination)[-1]
+                destination_stem = re.sub(r"\.[^.]+$", "", destination_name)
+                destination_candidates = {destination, destination_name, destination_stem}
+                destination_patterns = [
+                    re.compile(r"(?<![a-z0-9])" + re.escape(candidate.casefold()) + r"(?![a-z0-9])", re.I)
+                    for candidate in destination_candidates if candidate
+                ]
+                if not any(pattern.search(text) for pattern in destination_patterns):
+                    continue
             if operation_name in {"system_volume", "system_brightness"}:
                 amount = re.search(r"\b(\d{1,3})\s*%?\b", value)
                 if amount and not re.search(r"(?<!\d)" + re.escape(amount.group(1)) + r"(?!\d)", text):

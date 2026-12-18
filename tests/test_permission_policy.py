@@ -271,9 +271,9 @@ class PermissionPolicyTests(unittest.TestCase):
 
     def test_explicit_routine_local_actions_and_controls_do_not_prompt(self):
         cases = (
-            ("copy notes.txt to backup", "copy_file", "C:/Docs/notes.txt"),
-            ("move notes.txt to Archive", "move_file", "C:/Docs/notes.txt"),
-            ("rename notes.txt to old.txt", "rename_file", "C:/Docs/notes.txt"),
+            ("copy notes.txt to backup", "copy_file", "C:/Docs/notes.txt", "C:/Docs/backup"),
+            ("move notes.txt to Archive", "move_file", "C:/Docs/notes.txt", "C:/Docs/Archive"),
+            ("rename notes.txt to old.txt", "rename_file", "C:/Docs/notes.txt", "old.txt"),
             ("create folder Projects", "create_folder", "C:/Docs/Projects"),
             ("set volume to 35%", "system_volume", "Windows master volume 35%"),
             ("set brightness to 70%", "system_brightness", "Primary display brightness 70%"),
@@ -282,10 +282,29 @@ class PermissionPolicyTests(unittest.TestCase):
             ("go back", "browser_history", "https://example.com"),
             ("close browser", "browser_close", "VICE isolated browser session"),
         )
-        for request, operation, target in cases:
+        for request, operation, target, destination in cases:
             with self.subTest(operation=operation, request=request):
-                self.assertTrue(is_explicitly_requested(request, operation, target))
-                self.assertFalse(requires_confirmation_for_request(request, operation, target))
+                self.assertTrue(is_explicitly_requested(
+                    request, operation, target, action=destination
+                ))
+                self.assertFalse(requires_confirmation_for_request(
+                    request, operation, target, action=destination
+                ))
+
+
+    def test_local_file_mutations_require_both_source_and_destination_in_request(self):
+        self.assertTrue(requires_confirmation_for_request(
+            "move notes.txt to Archive", "move_file",
+            "C:/Docs/notes.txt", action="C:/Docs/Downloads"
+        ))
+        self.assertTrue(requires_confirmation_for_request(
+            "move notes.txt to Archive", "move_file",
+            "C:/Docs/notes.txt", action=""
+        ))
+        self.assertTrue(requires_confirmation_for_request(
+            "rename notes.txt to old.txt", "rename_file",
+            "C:/Docs/notes.txt", action="new.txt"
+        ))
 
     def test_sensitive_operations_still_require_confirmation_when_explicit(self):
         for operation in (

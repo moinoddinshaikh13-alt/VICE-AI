@@ -818,3 +818,6 @@ The desktop-input sensitive-target matcher also covers cloud document/storage ap
 
 
 Browser workspace approval is now risk-aware at the element level: a verified, allowlisted anchor link is treated as ordinary navigation and executes directly; buttons and controls without a validated link destination still require approval because they may submit or mutate external state.
+
+
+Bounded copy/move/rename actions now require both the source and destination to be explicitly present in the same user-request clause before the confirmation can be skipped. A destination inferred only by the model or carried from conversation context remains approval-gated.
