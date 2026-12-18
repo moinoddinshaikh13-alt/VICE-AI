@@ -79,10 +79,54 @@ def _prepare_cuda_dll_search():
                 pass
 
 
+def _resolve_cached_whisper_model(model_reference):
+    """Resolve a Faster-Whisper model from disk/cache without permitting network access."""
+    reference = str(model_reference or "small").strip()
+    if not reference:
+        raise VoiceUnavailable("No Faster-Whisper model was selected.")
+
+    candidate = Path(reference).expanduser()
+    if candidate.is_dir():
+        model_path = candidate.resolve()
+    elif candidate.exists() or any(separator in reference for separator in ("/", "\\\\")):
+        raise VoiceUnavailable(
+            f"Faster-Whisper model path does not exist or is not a directory: {reference}"
+        )
+    else:
+        # Only model aliases are converted to the upstream Systran repository.
+        # snapshot_download(local_files_only=True) is deliberately used so even
+        # a cache miss cannot initiate a network request.
+        repo_id = f"Systran/faster-whisper-{reference}"
+        try:
+            from huggingface_hub import snapshot_download
+        except ImportError as exc:
+            raise VoiceUnavailable(
+                "Faster-Whisper's local model cache cannot be checked because "
+                "huggingface_hub is unavailable. Install the optional voice dependencies."
+            ) from exc
+        try:
+            cached_path = snapshot_download(repo_id=repo_id, local_files_only=True)
+        except Exception as exc:
+            raise VoiceUnavailable(
+                f"Faster-Whisper model '{reference}' is not available in the local cache. "
+                "VICE will not download speech models automatically. Use the explicit "
+                "ASR model setup workflow, then retry."
+            ) from exc
+        model_path = Path(cached_path).expanduser().resolve()
+
+    if not model_path.is_dir() or not (model_path / "model.bin").is_file() or not (model_path / "config.json").is_file():
+        raise VoiceUnavailable(
+            f"Faster-Whisper model '{reference}' is incomplete in local storage; "
+            "VICE will not download missing files automatically."
+        )
+    return str(model_path)
+
+
 def _get_whisper_model(model_size="small", device="auto", compute_type="int8_float16"):
-    """Load and cache Faster-Whisper; automatically fall back from CUDA to CPU."""
+    """Load a locally cached Faster-Whisper model; automatically fall back from CUDA to CPU."""
     from faster_whisper import WhisperModel
 
+    model_path = _resolve_cached_whisper_model(model_size)
     requested_device = str(device or "auto").lower()
     attempts = []
     if requested_device in {"auto", "cuda", "gpu"}:
@@ -105,7 +149,7 @@ def _get_whisper_model(model_size="small", device="auto", compute_type="int8_flo
                 return cached, actual_device
             try:
                 model = WhisperModel(
-                    str(model_size), device=actual_device,
+                    model_path, device=actual_device,
                     compute_type=actual_compute,
                     cpu_threads=max(2, min(os.cpu_count() or 4, 8)) if actual_device == "cpu" else 0,
                 )
