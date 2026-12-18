@@ -790,3 +790,8 @@ Implementation files:
 - The browser workspace's Open/Navigate, Back/Forward/Reload and Close Session buttons are themselves explicit user actions. They now consume their bounded one-use PolicyBroker proposals immediately after validation instead of presenting a second approval dialog. Domain allowlisting, page clicks, form entry, sensitive search queries, session persistence and profile deletion remain gated. Ordinary public search queries execute directly; queries containing credentials, account/medical identifiers, contact details or similar sensitive content still require approval.
 - Selecting a file and pressing Read Selected Document is the explicit authorization for a bounded local read. The document workspace now consumes its one-use, configured-root-validated read proposal immediately and hides the redundant Approve/Reject controls. Emergency Stop still clears loaded document content and blocks further reads.
 - Browser/document service tests now cover the direct-action and sensitive-action boundaries. Exact-HEAD CI remains pending.
+
+
+### Legacy command surface alignment
+
+The legacy Tkinter command surface now passes explicit-user-intent provenance for direct volume/brightness commands, bounded file copy/move/rename/folder operations, selected-file preview and local file summarization. Sensitive operations such as Recycle Bin moves, desktop typing/shortcuts and external submissions remain approval-gated. The canonical supplied UI remains the normal startup path.

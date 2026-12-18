@@ -2582,7 +2582,8 @@ class ViceApp:
                 label = "Copy file" if operation == "copy_file" else "Move file"
                 result = self._approve_and_execute(
                     proposal, label,
-                    f"{label}:\nFROM: {proposal.parameters[0]}\nTO: {proposal.parameters[1]}\n\nVICE will not overwrite an existing destination."
+                    f"{label}:\nFROM: {proposal.parameters[0]}\nTO: {proposal.parameters[1]}\n\nVICE will not overwrite an existing destination.",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None:
                     return False
@@ -2600,7 +2601,10 @@ class ViceApp:
                 if "desktop" in self.pending_user_request.casefold():
                     folder_roots.append(str(get_desktop_path()))
                 proposal = self.broker.propose_create_folder(folder_target, folder_roots)
-                result = self._approve_and_execute(proposal, "Create folder", f"Create this folder:\\n{proposal.target}")
+                result = self._approve_and_execute(
+                    proposal, "Create folder", f"Create this folder:\\n{proposal.target}",
+                    explicitly_requested=explicitly_requested
+                )
                 if result is None: return False
                 self._append("Vice", result)
                 return True
@@ -2609,7 +2613,8 @@ class ViceApp:
                 proposal = self.broker.propose_rename_file(step.target, step.destination, self.cfg["search_roots"])
                 result = self._approve_and_execute(
                     proposal, "Rename file",
-                    f"Rename file:\\nFROM: {proposal.parameters[0]}\\nTO: {proposal.parameters[1]}\\nNo overwrite."
+                    f"Rename file:\\nFROM: {proposal.parameters[0]}\\nTO: {proposal.parameters[1]}\\nNo overwrite.",
+                    explicitly_requested=explicitly_requested
                 )
                 if result is None: return False
                 self._append("Vice", result)
@@ -3742,7 +3747,8 @@ class ViceApp:
                     proposal, "Preview local file",
                     f"Read this supported local file for a bounded preview?\\n\\n{metadata['path']}\\n"
                     f"Type: {metadata['extension']}\\nSize: {metadata['size_bytes']} bytes\\n"
-                    f"Modified: {metadata['modified']}\\n\\nContent is processed locally."
+                    f"Modified: {metadata['modified']}\\n\\nContent is processed locally.",
+                    explicitly_requested=True
                 )
                 if content is not None:
                     self._append("Vice", f"FILE PREVIEW\\nName: {metadata['name']}\\n"
@@ -4018,7 +4024,10 @@ class ViceApp:
             try:
                 value = int(arg.strip())
                 proposal = self.broker.propose_system_volume(value)
-                result = self._approve_and_execute(proposal, "Change system volume", f"Set Windows master volume to {value}%.")
+                result = self._approve_and_execute(
+                    proposal, "Change system volume", f"Set Windows master volume to {value}%.",
+                    explicitly_requested=True
+                )
                 if result: self._append("Vice", result)
             except Exception as exc:
                 self._append("Vice", f"Volume change not prepared: {exc}\nUsage: /volume 0-100")
@@ -4026,7 +4035,10 @@ class ViceApp:
             try:
                 value = int(arg.strip())
                 proposal = self.broker.propose_system_brightness(value)
-                result = self._approve_and_execute(proposal, "Change display brightness", f"Set primary display brightness to {value}%.")
+                result = self._approve_and_execute(
+                    proposal, "Change display brightness", f"Set primary display brightness to {value}%.",
+                    explicitly_requested=True
+                )
                 if result: self._append("Vice", result)
             except Exception as exc:
                 self._append("Vice", f"Brightness change not prepared: {exc}\nUsage: /brightness 0-100")
@@ -4646,7 +4658,8 @@ New in 0.19.0:
             )
             content = self._approve_and_execute(
                 proposal, "Read document for local summary",
-                f"Read this file and send its text to your local Ollama model for summarization:\n{proposal.target}\n\nMaximum size: 1 MB. No cloud service is used by this build."
+                f"Read this file and send its text to your local Ollama model for summarization:\n{proposal.target}\n\nMaximum size: 1 MB. No cloud service is used by this build.",
+                explicitly_requested=True
             )
             if content is None:
                 return False
@@ -4725,7 +4738,8 @@ New in 0.19.0:
             label = "Copy" if operation == "copy_file" else "Move"
             result = self._approve_and_execute(
                 proposal, label,
-                f"{label} file:\nFROM: {proposal.parameters[0]}\nTO: {proposal.parameters[1]}\n\nExisting destinations are never overwritten."
+                f"{label} file:\nFROM: {proposal.parameters[0]}\nTO: {proposal.parameters[1]}\n\nExisting destinations are never overwritten.",
+                explicitly_requested=True
             )
             if result:
                 self._append("Vice", result)
@@ -5297,7 +5311,10 @@ New in 0.19.0:
     def _windows_folder(self, path_text):
         try:
             proposal = self.broker.propose_create_folder(path_text.strip().strip('"'), self.cfg["search_roots"])
-            result = self._approve_and_execute(proposal, "Create folder", f"Create folder:\\n{proposal.target}")
+            result = self._approve_and_execute(
+                proposal, "Create folder", f"Create folder:\\n{proposal.target}",
+                explicitly_requested=True
+            )
             if result: self._append("Vice", result)
         except Exception as exc:
             self._append("Vice", f"Folder not prepared: {exc}")
@@ -5311,7 +5328,8 @@ New in 0.19.0:
             proposal = self.broker.propose_rename_file(source, name, self.cfg["search_roots"])
             result = self._approve_and_execute(
                 proposal, "Rename file",
-                f"Rename file:\\nFROM: {proposal.parameters[0]}\\nTO: {proposal.parameters[1]}\\nNo overwrite."
+                f"Rename file:\\nFROM: {proposal.parameters[0]}\\nTO: {proposal.parameters[1]}\\nNo overwrite.",
+                explicitly_requested=True
             )
             if result: self._append("Vice", result)
         except Exception as exc:
