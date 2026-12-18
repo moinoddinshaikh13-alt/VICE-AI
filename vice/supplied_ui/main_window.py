@@ -3592,28 +3592,47 @@ class ViceMainWindow(QMainWindow):
         if worker is not None and self._background_workers.get(job_id) is not worker:
             return
         if job_id == "models":
-            connected, models = result
+            if isinstance(result, dict):
+                state = result
+                connected = bool(state.get("reachable"))
+                models = list(state.get("installed_models") or [])
+                configured_model = str(state.get("configured_model") or "").strip()
+                loaded_models = state.get("loaded_models")
+                inference_state = str(state.get("inference_readiness") or "unknown")
+            else:
+                # Compatibility with a legacy worker result.
+                connected, models = result
+                configured_model = str(getattr(self.ollama, "active_model", "") or "").strip()
+                loaded_models = None
+                inference_state = "unknown"
             self.model_combo.blockSignals(True)
             self.model_combo.clear()
-            self.model_combo.addItems(list(models or []))
-            index = self.model_combo.findText(self.ollama.active_model)
+            self.model_combo.addItems(models)
+            index = self.model_combo.findText(configured_model)
             if index >= 0:
                 self.model_combo.setCurrentIndex(index)
             self.model_combo.blockSignals(False)
-            configured_model = str(getattr(self.ollama, "active_model", "") or "").strip()
-            configured_missing = bool(configured_model and configured_model not in set(models or []))
+            configured_missing = bool(
+                configured_model and configured_model.casefold() not in {name.casefold() for name in models}
+            )
             if not connected:
-                status = "Ollama unreachable · installed-model inventory unavailable"
+                status = "Ollama unreachable · installed/loaded inventory unavailable"
                 if configured_model:
                     status += f" · configured: {configured_model} (not verified)"
-            elif not models:
-                status = "Ollama connected · no models installed"
-                if configured_model:
-                    status += f" · configured model {configured_model} is not installed"
             else:
                 status = f"Local Ollama connected · {len(models)} installed model(s)"
+                if not models:
+                    status += " · no models installed"
                 if configured_missing:
                     status += f" · configured model {configured_model} is not installed"
+                if loaded_models is None:
+                    status += " · loaded-model status unavailable"
+                else:
+                    status += f" · {len(loaded_models)} currently loaded"
+                if inference_state == "not_probed":
+                    status += " · inference readiness not yet verified"
+                elif inference_state == "not_installed":
+                    status += " · inference unavailable: configured model missing"
             self.model_status_lbl.setText(status)
             self._model_discovery_result_handled = True
         elif job_id == "gaming_launch":
@@ -3746,7 +3765,7 @@ class ViceMainWindow(QMainWindow):
         self.think_btn.setEnabled(False)
         self.model_refresh_btn.setEnabled(False)
         self.model_status_lbl.setText("Checking local Ollama in the background…")
-        if not self._start_background_job("models", lambda: OllamaManager().discover_models()):
+        if not self._start_background_job("models", lambda: OllamaManager().discover_model_state()):
             self._model_discovery_pending = False
             self._model_discovery_result_handled = False
             self.model_combo.setEnabled(True)
