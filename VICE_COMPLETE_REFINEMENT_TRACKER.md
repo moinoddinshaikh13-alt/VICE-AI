@@ -836,3 +836,6 @@ The legacy task executor now recomputes desktop-input authorization against the 
 
 
 A final static review corrected the routine-action test matrix so all cases carry an explicit destination/action slot; file mutations use it for source-and-destination verification, while unrelated low-risk actions pass an empty slot.
+
+
+The legacy action-plan source contract was updated to assert the new target-aware desktop input provenance rather than the superseded destination-only argument.

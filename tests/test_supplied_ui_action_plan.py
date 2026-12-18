@@ -240,7 +240,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         pyside = (root / "vice" / "pyside6_app.py").read_text(encoding="utf-8")
         supplied = (root / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
 
-        self.assertIn('action=getattr(step, "destination", "")', legacy)
+        self.assertIn("action=authorization_action", legacy)
+        self.assertIn("authorization_target = active_window_title() if desktop_input else step.target", legacy)
         self.assertIn("action=action.lower()", legacy)
         self.assertIn("explicitly_requested=explicitly_requested, action=action", legacy)
         self.assertIn("action=authorization_action", pyside)

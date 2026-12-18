@@ -820,3 +820,6 @@ The legacy desktop-input executor rechecks the exact current request against the
 
 
 The routine-action regression matrix uses a consistent four-field shape so file operations can assert explicit source and destination while other safe actions carry no separate destination field.
+
+
+Legacy action-plan regression assertions now verify the active-window authorization target and exact input action, matching the revised desktop-input policy.
