@@ -70,6 +70,7 @@ class EncryptedBackupTests(unittest.TestCase):
 
     def test_restore_rolls_back_from_encrypted_archive_without_plaintext_rollback_file(self):
         target = create_encrypted_backup(self.base / "rollback.vicebackup", self.passphrase)
+        database.save_paired_device("rollback-phone", "Rollback phone", "rollback-token-hash")
         original_initialize = database.initialize
         initialize_calls = 0
         captured = {}
@@ -93,6 +94,7 @@ class EncryptedBackupTests(unittest.TestCase):
                     restore_encrypted_backup(target, self.passphrase)
 
         self.assertEqual(database.recent_messages(10)[-1]["content"], "current secret")
+        self.assertIsNotNone(database.get_paired_device("rollback-phone"))
         self.assertTrue(captured["path"].is_file())
         self.assertTrue(inspect_encrypted_backup(captured["path"])["encrypted"])
         self.assertFalse(self.db.with_name(self.db.name + ".encrypted-restore-stage.tmp").exists())
