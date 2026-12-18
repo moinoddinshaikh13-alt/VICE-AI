@@ -513,7 +513,7 @@ Run #2099 passed **13/13 jobs** on exact source/test SHA `08857e1269ccb975a0e1ba
 
 This run validates the Piper queue-barrier correction and fake-Piper regression. It also includes two test-only portability corrections: normalized speech output includes a trailing period, and Windows may signal an immediate rejected-socket close with `ConnectionAbortedError`/`ConnectionResetError` rather than POSIX EOF. The bounded-server implementation was not changed for that test failure.
 
-### VOICE-008 — truthful microphone state presentation implemented; CI pending
+### VOICE-008 — truthful microphone state presentation validated and closed by Run #2113
 
 The supplied workspace now receives explicit capture lifecycle signals:
 
@@ -527,8 +527,53 @@ Regression coverage added/extended:
 - `tests/test_voice.py::test_push_to_talk_reopens_stream_after_default_endpoint_change` now verifies the recovery callback.
 - New `tests/test_supplied_ui_voice_state.py` covers worker first-frame gating, reconnect-to-error lifecycle, reconnect notification, voice orb/mic state, explicit voice/chat stop state, chat dictation state, wake-word STARTING/ON/RECONNECTING/STOPPING/OFF transitions and a “not listening” message. Static source-contract tests were updated to assert the new first-frame and listener-status contract.
 - Source/test commits: `b9dc6bf73db173f9604fe45d8c18878871aad16a`, `0fcc751bc8e393ac093e85024f30e61748ecf6b2`, `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d`, `8075ac40a58e2414e81808bc3386f5a82a339ecf`, `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, `72eb600f7040e8a64312c01b78ca8a53a7fd930e`, `4315d70ba2fec29ec0f645b1a67d99a8ca2340bf`, `f99529e44ee77e71adaf9ae6264b50856fc299ab`, `cc7db8d80d38c1ffaf90bfc026c0d876f447e992`, `818b7262b51782052c94f2fc44b3acfe4c29ec6e`, `f8d341c13770627755fc6af091f5e4156e19b0b7`.
-- Latest source/test HEAD: `f8d341c13770627755fc6af091f5e4156e19b0b7`. Run #2113 is validating this exact change set; VOICE-008 remains open until 13/13 jobs pass.
+- Exact source/test SHA: f8d341c13770627755fc6af091f5e4156e19b0b7. Run #2113 passed 13/13 jobs, all eight Python matrices at 1,442 tests each, plus Android, dependency audits/SBOM, Windows 3.14 core compatibility and clean-install/package smoke. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50387586669.
 
 ### Acceptance boundary
 
-VOICE-008 is source-implemented but not closed until exact-HEAD CI passes. Physical HP Victus microphone endpoint switching, headset unplug/replug, sustained capture and shutdown/recovery acceptance remain untested. No live user audio was captured, no ASR/TTS model was downloaded, and no user configuration or database was changed.
+VOICE-008 is source-implemented and CI-validated by Run #2113 (13/13). Physical HP Victus microphone endpoint switching, headset unplug/replug, sustained capture and shutdown/recovery acceptance remain untested. No live user audio was captured, no ASR/TTS model was downloaded, and no user configuration or database was changed.
+
+## 17. TTS interruption, queue ordering and completion ownership (2026-12-19)
+
+The next TTS audit found a concurrency defect beyond the idle-stop bug. A response submitted while Stop Speech was flushing the queue could be drained by that stop operation. In addition, the shared _on_finished callback could be replaced while an older Piper utterance was still synthesizing; its late callback could incorrectly mark the replacement utterance finished.
+
+Corrections:
+- SpeechController serializes producer enqueue and stop flush/barrier insertion with a queue lock. A response either enters before the stop and is cancelled, or enters after the barrier and remains eligible.
+- Every queued utterance carries the completion callback that belongs to it. Piper and Windows workers call that callback for the matching utterance; Piper synthesis failure defers completion until Windows fallback completes.
+- TTSSpeaker uses a monotonically increasing generation and a Qt signal for worker completion. A stale completion is ignored, and worker shutdown does not block waiting for a UI lock held by the caller.
+- Windows TTS clears its speaking event when the engine becomes idle even if no callback was configured.
+
+Regression coverage:
+- test_speak_started_during_stop_is_ordered_after_the_stop_barrier
+- test_replaced_utterance_keeps_its_own_completion_callback
+- test_stale_completion_cannot_end_replacement_utterance
+- test_piper_temporary_wav_is_removed_when_synthesis_raises
+
+Run #2123 passed 13/13 jobs on exact SHA 9b27a73a8140b2547104b454253c80a09b4563d7. The eight Linux/Windows Python 3.11–3.14 matrices passed with 1,446 tests each; Windows clean-install/package smoke passed with 1,446 packaged-source tests and artifact upload. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50391315985.
+
+## 18. Stale audio residue and unsupported Qwen language fallback (2026-12-19)
+
+### Crash-residue cleanup
+
+Normal Piper and ASR WAV paths already remove their temporary files in finally, but process termination can bypass Python cleanup. Added vice/audio_temp.py::cleanup_stale_audio_files:
+- Scans only the exact caller-supplied directory and a fixed VICE-owned filename prefix.
+- Deletes only regular files older than 24 hours.
+- Leaves fresh files, unrelated files, directories, symlinks and (on POSIX) files owned by another user untouched.
+- Piper uses the vice-tts- prefix in the OS temp directory; ASR uses vice-asr- under %LOCALAPPDATA%/ViceAI/temp. Cleanup runs before the next Piper worker start or ASR audio write. A crash residue is removed on the next use after it ages beyond the 24-hour safety window; no broad temp-directory purge occurs.
+
+### ASR language routing
+
+Qwen3-ASR does not list Marathi (mr) in its supported language catalogue. Auto previously accepted any usable Qwen transcript even if Qwen identified a language outside that catalogue. Auto now routes that result to Faster-Whisper and supplies the detected language as a hint. Explicit Qwen selection returns an actionable unsupported-language error. The language-name normalizer maps Marathi to mr.
+
+### Piper fallback ordering
+
+Piper's failure fallback now reacquires the same queue lock used by Stop Speech and checks cancellation/shutdown flags before requeueing. This prevents a failed old utterance from being resurrected behind the stop barrier.
+
+Regression tests added:
+- tests/test_audio_temp.py — safe age/prefix/regular-file cleanup and unsafe path guard.
+- test_audio_wav_writer_cleans_only_stale_vice_asr_temp_files
+- test_piper_startup_cleans_only_stale_vice_tts_wavs
+- test_auto_routes_qwen_output_in_unsupported_language_to_faster_whisper
+- test_explicit_qwen_rejects_unsupported_detected_language
+
+Latest source/test SHA: 89915d7f9888edc85b032e65f4264b506f7a8479. Run #2129 is pending exact-HEAD CI. VOICE-010 remains open until the exact run passes 13/13. No real ASR/TTS model was downloaded or benchmarked; physical HP Victus endpoint, sustained-capture and shutdown acceptance remain separate hardware tests.
