@@ -13,24 +13,24 @@ from .config import ROOT
 
 
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)\\b(password|passwd|token|api[_-]?key|secret|authorization|cookie)"
-    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+    r"(?i)\b(password|passwd|token|api[_-]?key|secret|authorization|cookie)"
+    r"(\s*[:=]\s*)([^\s,;]+)"
 )
-_BEARER = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+")
-_URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\\s]+:[^/@\\s]+@")
-_URL_QUERY = re.compile(r"(https?://[^\\s?#]+)\\?[^\\s#]*")
-_WINDOWS_USER_PATH = re.compile(r"(?i)\\b[A-Z]:\\\\Users\\\\[^\\\\/\\s]+")
-_POSIX_USER_PATH = re.compile(r"(?<![\\w])/(?:home|Users)/[^/\\s]+")
-_PRIVATE_PATH = re.compile(r"(?i)\\b[A-Z]:\\\\(?:[^\\s:]+\\\\)+[^\\s:]*")
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+_URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
+_URL_QUERY = re.compile(r"(https?://[^\s?#]+)\?[^\s#]*")
+_WINDOWS_USER_PATH = re.compile(r"(?i)\b[A-Z]:\\Users\\[^\\/ \t]+")
+_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^/\s]+")
+_PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\(?:[^\s:]+\\)+[^\s:]*")
 
 
 def _redact_message(value):
     """Remove common secret-bearing fields and personal machine paths."""
     text = str(value)
     text = _BEARER.sub("Bearer [REDACTED]", text)
-    text = _SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", text)
-    text = _URL_CREDENTIALS.sub(r"\\1[REDACTED]@", text)
-    text = _URL_QUERY.sub(r"\\1?[REDACTED]", text)
+    text = _SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", text)
+    text = _URL_CREDENTIALS.sub(r"\1[REDACTED]@", text)
+    text = _URL_QUERY.sub(r"\1?[REDACTED]", text)
     text = _WINDOWS_USER_PATH.sub("[USER-PATH]", text)
     text = _POSIX_USER_PATH.sub("[USER-PATH]", text)
     text = _PRIVATE_PATH.sub("[LOCAL-PATH]", text)
