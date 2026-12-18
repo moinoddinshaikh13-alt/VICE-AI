@@ -1211,3 +1211,11 @@ CI is now tiered on the refinement branch: fast push validation is handled by fa
 Category 04 is undergoing one coherent implementation batch. The capability registry now defines concise product summaries, interface exposure and task-operation mappings; the same registry feeds runtime context and deterministic capability answers. Capability questions are scoped to relevant live facts rather than returning the entire diagnostics block. Runtime wording distinguishes support, interface exposure, readiness, policy permission and verified completion; it states current desktop external integrations are not connected unless a real authorized connection is confirmed. Voice mode model display uses configured model aliases rather than hard-coded Qwen names. The category spec and tracker record source changes as CI pending; do not mark complete until exact commit CI passes.
 
 See docs/refinement/CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md for the approved category-level commit and CI process, and docs/refinement/problems/04-capability-awareness.md for per-ID evidence/status.
+
+---
+
+## 2026-12-19 — Category 04 fast-CI validation closeout
+
+Category 04 source implementation is committed as 6a36942fe1c1d2a5b93bc6ca4517fd729fe66f01. Fast validation Run #4 passed on workflow/source tree SHA 6e0d8bf1a1d4937dcbe12d22eaa80b0c9af4adf1 with 222 focused tests in 0.952 seconds: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50400793635. This closes Category 04 for source implementation and fast-CI validation only. Full multi-platform/release validation and physical HP Victus acceptance remain pending.
+
+The next category to reconcile is Category 05 — Action Planning, Execution and Safety. Do not rewrite existing approval/provenance/feedback protections that are already present. Audit ACT-001…ACT-010 against current source/tests; likely work includes a structured outcome schema, explicit clarification outcome, alignment of the planner prompt with the accepted sensitive-only approval policy, and closing operation-verification/result-typing gaps.
