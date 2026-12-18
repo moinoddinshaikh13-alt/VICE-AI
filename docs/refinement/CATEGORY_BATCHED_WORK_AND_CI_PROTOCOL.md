@@ -71,3 +71,5 @@ The 118 count is the catalogue size, not a remaining-defect count. Never claim t
 Category 05 is now in a single implementation batch. The new ACT-002 work adds tuple-compatible typed RequestOutcome metadata at the broker/UI boundary and deterministic Chat/Voice status handling; fast validation is pending.
 
 Release-manifest synchronization remains a release gate; category-level source commits do not claim the checked-in manifest is current. Regenerate/verify the manifest at the package/release milestone after the full source set is settled.
+
+Category 04 received a narrow follow-up after the expanded Category 05 fast suite found a capability-answer omission: the current Emergency Stop state is now surfaced concisely without raw runtime diagnostics. This follow-up is included in the next exact fast-CI run; keep Category 04's final closeout pending until it passes.

@@ -254,6 +254,19 @@ def _matching_capability_categories(text: str) -> list[str]:
     return selected
 
 
+def _current_action_state_summary(context_lines):
+    """Convert the authoritative emergency-stop fact into concise user-facing status."""
+    raw = next((line for line in context_lines if line.startswith("- Emergency Stop:")), "")
+    if not raw:
+        return ""
+    status = raw.split(":", 1)[1].strip().casefold()
+    if status.startswith("active"):
+        return "Current action state: Emergency Stop is active; new approved actions are blocked until resumed."
+    if status.startswith("not active"):
+        return "Current action state: Emergency Stop is not active."
+    return "Current action state: Emergency Stop status is unknown."
+
+
 def resolve_capability_query(request: str, capability_context: str) -> str | None:
     """Answer capability questions concisely from the authoritative runtime snapshot."""
     text = str(request or "").strip()
@@ -273,14 +286,20 @@ def resolve_capability_query(request: str, capability_context: str) -> str | Non
         summaries = [CAPABILITY_REGISTRY[key]["summary"] for key in (
             "applications", "files", "browser", "voice", "reminders", "system"
         )]
-        return (
+        answer = (
             "I can help with conversation and coding, installed Windows apps, bounded file work, "
             "the isolated browser workspace, opt-in voice controls, local reminders, and supported "
             "Windows controls.\n\n"
             + "\n".join(f"- {item}" for item in summaries)
-            + "\n\nSensitive, destructive, privacy-impacting or external actions remain approval-gated. "
+        )
+        action_state = _current_action_state_summary(context_lines)
+        if action_state:
+            answer += "\n\n" + action_state
+        answer += (
+            "\n\nSensitive, destructive, privacy-impacting or external actions remain approval-gated. "
             "I report completion only when the relevant result is verified."
         )
+        return answer
 
     selected_lines = []
     summaries = []
@@ -295,5 +314,8 @@ def resolve_capability_query(request: str, capability_context: str) -> str | Non
         answer += "\n\n" + "\n".join(selected_lines)
     else:
         answer += "\n\nThe live runtime details for this capability were not supplied, so its current readiness is unknown."
+    action_state = _current_action_state_summary(context_lines)
+    if action_state:
+        answer += "\n\n" + action_state
     answer += "\n\nCapability does not imply permission or successful completion; VICE checks policy and verifies results separately."
     return answer

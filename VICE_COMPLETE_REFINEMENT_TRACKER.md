@@ -1323,3 +1323,8 @@ The planner and action-policy corrections for Category 05 were already present i
 
 
 Release gate note: Category 05 adds `vice/request_outcome.py`; the checked-in `VICE_RELEASE_MANIFEST.json` still requires regeneration/verification at the next release-package milestone. No manifest-integrity pass is claimed by this category's fast CI.
+
+
+## 2026-12-19 — Category 04 emergency-stop capability status follow-up
+
+The expanded fast suite found that broad capability answers could omit the current Emergency Stop state. The capability resolver now includes a concise authoritative status line (active: new approved actions are blocked until resumed; inactive: not active) without exposing the full runtime diagnostics. Targeted capability answers include the same state. This is a narrow Category 04 follow-up discovered by Category 05's expanded fast suite; exact CI pending.

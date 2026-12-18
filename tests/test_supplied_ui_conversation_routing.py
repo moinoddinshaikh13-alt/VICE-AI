@@ -716,8 +716,11 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 "Tum kya kar sakte ho?", None, [], runtime_facts=""
             )
         self.assertEqual(note, "Capability information")
-        self.assertIn("RUNTIME CAPABILITY FACTS", answer)
-        self.assertNotIn("Emergency Stop is active. Resume actions", answer)
+        self.assertNotIn("RUNTIME CAPABILITY FACTS", answer)
+        self.assertIn(
+            "Current action state: Emergency Stop is active; new approved actions are blocked until resumed.",
+            answer,
+        )
 
     def test_action_request_is_not_intercepted_as_capability_question(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)

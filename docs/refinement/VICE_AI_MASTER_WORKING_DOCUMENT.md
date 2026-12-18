@@ -1237,3 +1237,10 @@ The existing planner already distinguished chat, answer, plan, clarification and
 
 
 Release gate note: the new `vice/request_outcome.py` source module must be included in the next checked-in release-manifest regeneration and package hash verification. The current Category 05 fast-CI run does not validate manifest synchronization.
+
+
+---
+
+## 2026-12-19 — Capability answer Emergency Stop state
+
+The expanded fast suite exposed that a broad capability answer could omit the live Emergency Stop state. The capability resolver now includes a concise user-facing action-state line for both broad and targeted capability questions, without dumping raw runtime diagnostics. An active stop explicitly says new approved actions are blocked until resumed. This is a narrow Category 04 follow-up; exact fast CI pending.

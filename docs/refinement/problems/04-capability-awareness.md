@@ -1,6 +1,6 @@
 # Category 04 — Capability Awareness and Runtime Truth
 
-**Status:** SOURCE IMPLEMENTED — FAST CI PASSED; full matrix and hardware/runtime acceptance remain pending  
+**Status:** SOURCE IMPLEMENTED — FAST CI PASSED; emergency-stop status follow-up pending exact fast CI; full matrix and hardware/runtime acceptance remain pending  
 **Priority range:** P0–P1  
 **Problem IDs:** CAP-001…CAP-008
 
@@ -85,3 +85,8 @@ VICE should know what the installed application actually supports, what this int
 - Fast workflow validation: Run #4 passed on workflow/source tree SHA 6e0d8bf1a1d4937dcbe12d22eaa80b0c9af4adf1; 222 focused tests passed in 0.952 seconds after dependencies were installed.
 - Run #4: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50400793635
 - This closes Category 04 for source implementation and fast-CI validation. Comprehensive multi-platform CI and physical HP Victus acceptance remain separate release/operational gates; no model download, inference benchmark or hardware test was performed.
+
+
+## Cross-category fast-suite regression — 2026-12-19
+
+The expanded fast suite exposed that a broad capability answer could omit the current Emergency Stop state. The concise capability summary now surfaces the authoritative stop-state fact without dumping the full runtime diagnostic block. When active, it explicitly says new approved actions are blocked until resumed; when inactive, it reports that state. Targeted capability answers also include the same global action-state summary. The integration test now asserts this user-relevant state and rejects raw runtime-fact dumps. This is a narrow Category 04 follow-up discovered while validating Category 05; exact fast CI is pending.
