@@ -821,3 +821,6 @@ Browser workspace approval is now risk-aware at the element level: a verified, a
 
 
 Bounded copy/move/rename actions now require both the source and destination to be explicitly present in the same user-request clause before the confirmation can be skipped. A destination inferred only by the model or carried from conversation context remains approval-gated.
+
+
+Verified anchor navigation is additionally screened for consequential link labels/paths (delete, sign-out, purchase, payment, submit, download, export, reset, permission changes and similar actions). Those links remain approval-gated even when their URL is allowlisted.

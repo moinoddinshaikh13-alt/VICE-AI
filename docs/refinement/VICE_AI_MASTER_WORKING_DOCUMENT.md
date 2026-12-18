@@ -805,3 +805,6 @@ Browser element clicks now distinguish verified allowlisted anchor navigation fr
 
 
 For bounded file copy/move/rename, both source and destination must be grounded in the same explicit user-request clause before skipping confirmation. A model-inferred or context-carried destination is not authorization.
+
+
+Verified anchor links are only auto-executed when their label and destination do not indicate a consequential action (delete, sign-out, purchase/payment, submission, download/export, reset or permission change). Those links remain approval-gated even on an allowlisted domain.

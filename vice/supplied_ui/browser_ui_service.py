@@ -27,6 +27,12 @@ _SENSITIVE_SEARCH_TEXT = re.compile(
     r"(?<!\d)(?:\+?\d[\d ().-]{8,}\d)(?!\d)",
     re.IGNORECASE,
 )
+_SENSITIVE_LINK_ACTION = re.compile(
+    r"\b(?:delete|remove|logout|log out|sign out|unsubscribe|purchase|buy|pay|"
+    r"checkout|confirm|submit|cancel|authorize|connect|download|export|reset|"
+    r"enable|disable|revoke)\b",
+    re.IGNORECASE,
+)
 
 from vice import database
 from vice.browser_automation import BrowserAutomation
@@ -92,10 +98,11 @@ class BrowserWorkspaceService:
     def propose_click(self, element_id):
         browser = self._ensure_browser()
         proposal = self.policy.propose_browser_click(str(element_id), browser)
+        label = proposal.parameters[2] if len(proposal.parameters) > 2 else ""
         href = proposal.parameters[3] if len(proposal.parameters) > 3 else ""
-        # A verified, allowlisted anchor is navigation, not a form submission.
-        # Buttons and other state-changing controls still require approval.
-        if href:
+        # A verified, allowlisted informational link is ordinary navigation.
+        # Sensitive destinations/actions and controls remain approval-gated.
+        if href and not _SENSITIVE_LINK_ACTION.search(f"{label} {href}"):
             return self._execute_direct(proposal)
         return self._remember(proposal)
 

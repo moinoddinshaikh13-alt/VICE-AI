@@ -50,6 +50,8 @@ class FakeBrowser:
             return {"click_allowed": True, "label": "About", "href": "https://example.com/about"}
         if element_id == "submit-button":
             return {"click_allowed": True, "label": "Submit", "href": ""}
+        if element_id == "danger-link":
+            return {"click_allowed": True, "label": "Delete account", "href": "https://example.com/account/delete"}
         return {"search_allowed": True, "label": "Search"}
 
     def click(self, element_id, label, href):
@@ -148,6 +150,15 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
             [("safe-link", "About", "https://example.com/about")],
         )
         self.assertEqual(self.service.policy.pending_actions(), [])
+
+
+    def test_sensitive_anchor_action_still_requires_approval(self):
+        self.service.propose_navigate("https://example.com/")
+        proposal = self.service.propose_click("danger-link")
+        self.assertIn("action_id", proposal)
+        self.assertNotIn("auto_executed", proposal)
+        self.assertEqual(self.service.browser.clicks, [])
+        self.service.reject(proposal["action_id"])
 
     def test_state_changing_browser_button_click_remains_approval_gated(self):
         self.service.propose_navigate("https://example.com/")
