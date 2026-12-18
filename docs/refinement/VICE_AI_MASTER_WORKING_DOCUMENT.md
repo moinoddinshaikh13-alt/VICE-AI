@@ -900,3 +900,20 @@ The supplied UI presents installed and loaded counts, configured-model mismatch,
 - Earlier privacy, encrypted restore, Data Protection, action-outcome, workflow recovery, unsupported-planner and initial approval batches retain their own exact-SHA evidence recorded above.
 
 CI validates automated source behavior and disposable Windows packaging only. HP Victus physical acceptance and Poco X6 Pro/Android acceptance remain outstanding. No live user DB, configuration, key, model installation, Android device, branch merge or release was performed by this validation.
+
+
+## VOICE-01 implementation — Faster-Whisper cache-only loading (2026-12-18)
+
+The source audit identified that constructing Faster-Whisper directly from a model alias could cause upstream model resolution to download weights on first use. This was especially important because Auto ASR can reach Faster-Whisper when Qwen3-ASR or Parakeet is unavailable.
+
+The existing Faster-Whisper loader now resolves aliases through Hugging Face Hub using `local_files_only=True`. It passes the resolved local snapshot directory to `WhisperModel`, and rejects a missing/incomplete cache or invalid local directory with an actionable error. A cache miss cannot initiate a network request. The existing in-memory recognizer cache, CUDA-to-CPU fallback, Qwen/Parakeet selection and shared voice capture path are preserved.
+
+Regression tests cover:
+- Cached alias resolution with local-only lookup.
+- Cache miss refusing to construct Faster-Whisper.
+- Explicit local model directory resolution without Hub lookup.
+- Incomplete local model directory rejection.
+
+Changed files: `vice/voice.py`, `tests/test_voice.py`.
+
+Implementation commits: `ef683ea6`, `99133500`, `b500b184`, `107b73c5`. Tracker synchronization commit: `1950bdbb`. Exact latest-HEAD CI is pending. No model download/install, model switch, runtime configuration change, live database operation, branch merge or release was performed. HP Victus microphone/ASR acceptance remains pending.
