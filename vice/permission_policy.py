@@ -27,7 +27,9 @@ _SENSITIVE_INPUT_PATTERN = re.compile(
 _SENSITIVE_INPUT_TARGET = re.compile(
     r"\b(?:chrome|edge|firefox|brave|opera|browser|gmail|outlook|mail|"
     r"whatsapp|telegram|discord|slack|messenger|teams|signal|bank|banking|"
-    r"payment|checkout|terminal|powershell|command prompt|cmd)\b",
+    r"payment|paypal|checkout|terminal|powershell|command prompt|cmd|"
+    r"google docs|google sheets|notion|onedrive|sharepoint|dropbox|"
+    r"1password|bitwarden|lastpass|keepass)\b",
     re.IGNORECASE,
 )
 

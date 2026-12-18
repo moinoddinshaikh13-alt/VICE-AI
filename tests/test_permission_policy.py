@@ -137,6 +137,7 @@ class PermissionPolicyTests(unittest.TestCase):
         cases = (
             ("type my password into Notepad", "desktop_type_text", "Untitled - Notepad", "my password"),
             ("type hello into Chrome", "desktop_type_text", "Google Chrome", "hello"),
+            ("type hello into Google Docs", "desktop_type_text", "Untitled - Google Docs", "hello"),
             ("press Ctrl+V in Gmail", "desktop_hotkey", "Gmail - Inbox", "Ctrl+V"),
             ("press Enter in Notepad", "desktop_hotkey", "Untitled - Notepad", "Enter"),
         )

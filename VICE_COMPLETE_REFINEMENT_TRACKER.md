@@ -812,3 +812,6 @@ The legacy task planner also now evaluates desktop typing/shortcut intent agains
 
 
 Desktop input contract tests now verify that the action planner exposes the exact text or shortcut separately from the active window title, allowing the shared risk policy to verify both before bypassing confirmation.
+
+
+The desktop-input sensitive-target matcher also covers cloud document/storage apps and password managers (Google Docs/Sheets, Notion, OneDrive, SharePoint, Dropbox, 1Password, Bitwarden, LastPass and KeePass) in addition to browsers, messaging, banking, payment and terminal targets.

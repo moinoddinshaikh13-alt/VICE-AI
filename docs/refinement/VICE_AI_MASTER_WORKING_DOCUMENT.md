@@ -796,3 +796,6 @@ The legacy task planner's desktop input path now checks the exact active window 
 
 
 The supplied UI action-plan contract now verifies that desktop text/shortcut metadata carries the exact input separately from the active window title, so approval classification can validate both the destination and content.
+
+
+The desktop-input destination classifier also treats cloud document/storage applications and password managers as sensitive destinations, in addition to browsers, mail/chat, banking/payment and command shells.
