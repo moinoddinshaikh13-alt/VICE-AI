@@ -898,3 +898,32 @@ The supplied UI presents installed and loaded counts, configured-model mismatch,
 - All eight Linux/Windows Python 3.11–3.14 regression matrices, Windows Python 3.14 core compatibility, Linux/Windows dependency audit and SBOM, and Windows clean-install/Phase 1 package smoke completed successfully.
 - Phase 1 package artifact ID: `17226247482`.
 - This CI result validates the committed source and package smoke; physical HP Victus acceptance remains pending.
+
+
+## Exact-HEAD validation closeout — Run #1951 (2026-12-18)
+
+**Validated commit:** `94f718bf76bebbdd7c3b1e9d1123b6a3856b9565`  
+**Branch:** `feature/vice-complete-refinement`  
+**GitHub Actions run:** [#1951](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50303495436)  
+**Result:** 12/12 jobs successful.
+
+### Regression evidence
+- Linux Python 3.11, 3.12, 3.13 and 3.14: **1,370 tests passed in each matrix**.
+- Windows Python 3.11, 3.12, 3.13 and 3.14 SQLCipher/DPAPI/ACL matrices: **1,370 tests passed in each matrix**.
+- Windows Python 3.14 core compatibility: passed.
+- Windows clean-install Phase 1 package smoke: passed, including installer execution, imports, neural-orb lifecycle test and packaged-source regression suite (**1,370 tests**).
+- Linux and Windows dependency audits and CycloneDX SBOM generation: passed.
+
+### Package evidence
+- Phase 1 package artifact ID: `17230482510`.
+- Size: `1,996,172` bytes.
+- Uploaded artifact SHA-256: `05a33bb5efd5754d88643364c8ac74d9fa48315d798e1c78d8c3f579e32636fd`.
+- [Download/view package artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50303495436/artifacts/17230482510).
+
+### Work-item status updated by this exact-HEAD run
+- Truthful Ollama model inventory and five-part model-state distinction: **CI-validated**.
+- Sensitive-only approval policy refinement and aligned UI/workspace/legacy/voice paths: **CI-validated**.
+- Quick/Auto/Think correction: separately exact-commit validated by run #1918; retained.
+- Earlier privacy, encrypted restore, Data Protection, action-outcome, workflow recovery, unsupported-planner and initial approval batches retain their own exact-SHA evidence recorded above.
+
+CI validates automated source behavior and disposable Windows packaging only. HP Victus physical acceptance and Poco X6 Pro/Android acceptance remain outstanding. No live user DB, configuration, key, model installation, Android device, branch merge or release was performed by this validation.
