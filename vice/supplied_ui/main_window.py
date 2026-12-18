@@ -5322,8 +5322,9 @@ class ViceMainWindow(QMainWindow):
     def _on_wakeword_status(self, message):
         value = str(message)
         normalized = value.casefold()
-        if "ready" in normalized:
-            self._notify_event("Wake-word listener ready", value, "success", "voice")
+        if "ready" in normalized or "listening" in normalized:
+            title = "Wake-word listener listening" if "listening" in normalized else "Wake-word listener ready"
+            self._notify_event(title, value, "success", "voice")
         elif "reconnect" in normalized:
             self._notify_event("Wake-word listener reconnecting", value, "warning", "voice")
         else:
