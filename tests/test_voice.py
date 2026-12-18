@@ -839,5 +839,149 @@ class SpeechControllerStopTests(unittest.TestCase):
                 controller.shutdown()
 
 
+    def test_speak_started_during_stop_is_ordered_after_the_stop_barrier(self):
+        import sys
+        import tempfile
+        import threading
+        from pathlib import Path
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import patch
+        from vice.voice import SpeechController
+
+        loaded = threading.Event()
+        synthesized = threading.Event()
+        spoken = []
+        purge_entered = threading.Event()
+        release_purge = threading.Event()
+        purge_claimed = threading.Event()
+        speaker_done = threading.Event()
+
+        class FakeVoice:
+            def synthesize_wav(self, text, wav_file, syn_config=None):
+                spoken.append(text)
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(16000)
+                wav_file.writeframes(b"\\x00\\x00" * 1600)
+                synthesized.set()
+
+        def play_sound(sound, *_args):
+            if sound is None and not purge_claimed.is_set():
+                purge_claimed.set()
+                purge_entered.set()
+                release_purge.wait(2)
+
+        piper = ModuleType("piper")
+        piper.PiperVoice = SimpleNamespace(
+            load=lambda _path: (loaded.set() or FakeVoice())
+        )
+        piper.SynthesisConfig = lambda **kwargs: kwargs
+        winsound = ModuleType("winsound")
+        winsound.SND_FILENAME = 1
+        winsound.SND_ASYNC = 2
+        winsound.SND_PURGE = 4
+        winsound.PlaySound = play_sound
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "test-voice.onnx").write_bytes(b"model")
+            (model_dir / "test-voice.onnx.json").write_text("{}", encoding="utf-8")
+            controller = SpeechController(
+                engine_mode="piper",
+                piper_voice_id="test-voice",
+                piper_models_dir=model_dir,
+            )
+
+            def submit_after_stop_begins():
+                controller.speak("the response after stop")
+                speaker_done.set()
+
+            try:
+                with patch.dict(sys.modules, {"piper": piper, "winsound": winsound}):
+                    controller._ensure_worker()
+                    self.assertTrue(loaded.wait(2), "Piper worker did not initialize")
+                    stopper = threading.Thread(target=controller.stop)
+                    stopper.start()
+                    self.assertTrue(purge_entered.wait(2), "Stop did not reach audio purge")
+
+                    speaker = threading.Thread(target=submit_after_stop_begins)
+                    speaker.start()
+                    self.assertFalse(
+                        speaker_done.wait(0.05),
+                        "A concurrent speak() bypassed the Stop Speech queue lock",
+                    )
+
+                    release_purge.set()
+                    stopper.join(2)
+                    speaker.join(2)
+                    self.assertFalse(stopper.is_alive(), "Stop Speech did not finish")
+                    self.assertFalse(speaker.is_alive(), "Concurrent speak() did not finish")
+                    self.assertTrue(speaker_done.is_set())
+                    self.assertTrue(
+                        synthesized.wait(2),
+                        "The response submitted after Stop Speech was discarded",
+                    )
+                    self.assertEqual(spoken, ["the response after stop."])
+            finally:
+                release_purge.set()
+                controller.shutdown()
+
+    def test_piper_temporary_wav_is_removed_when_synthesis_raises(self):
+        import sys
+        import tempfile
+        from pathlib import Path
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import patch
+        from vice.voice import SpeechController
+
+        created_paths = []
+        real_named_temporary_file = tempfile.NamedTemporaryFile
+
+        def tracked_temporary_file(*args, **kwargs):
+            handle = real_named_temporary_file(*args, **kwargs)
+            created_paths.append(Path(handle.name))
+            return handle
+
+        class FailingVoice:
+            def synthesize_wav(self, _text, wav_file, syn_config=None):
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(16000)
+                wav_file.writeframes(b"\\x00\\x00" * 100)
+                raise RuntimeError("simulated Piper synthesis failure")
+
+        piper = ModuleType("piper")
+        piper.PiperVoice = SimpleNamespace(load=lambda _path: FailingVoice())
+        piper.SynthesisConfig = lambda **kwargs: kwargs
+        winsound = ModuleType("winsound")
+        winsound.SND_FILENAME = 1
+        winsound.SND_ASYNC = 2
+        winsound.SND_PURGE = 4
+        winsound.PlaySound = lambda *_args: None
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "test-voice.onnx").write_bytes(b"model")
+            (model_dir / "test-voice.onnx.json").write_text("{}", encoding="utf-8")
+            controller = SpeechController(
+                engine_mode="piper",
+                piper_voice_id="test-voice",
+                piper_models_dir=model_dir,
+            )
+            controller._queue.put_nowait("force a synthesis failure")
+            try:
+                with patch.dict(sys.modules, {"piper": piper, "winsound": winsound}), patch.object(
+                    tempfile, "NamedTemporaryFile", side_effect=tracked_temporary_file
+                ):
+                    self.assertFalse(controller._run_piper())
+                self.assertEqual(len(created_paths), 1)
+                self.assertFalse(
+                    created_paths[0].exists(),
+                    "A failed Piper synthesis left its temporary WAV behind",
+                )
+            finally:
+                controller.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()
