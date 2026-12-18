@@ -1,10 +1,9 @@
 import unittest
-from types import SimpleNamespace
-
-from vice.agent import ActionExecutionResult
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+from vice.agent import ActionExecutionResult
 
 from vice.supplied_ui.vice_backend import WindowsActionBroker, recover_gaming_mode_checkpoint
 

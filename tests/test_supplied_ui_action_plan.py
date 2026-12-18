@@ -211,7 +211,6 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         persist.assert_called_once()
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
-    def test_chat_and_voice_share_concise_action_outcomes_and_safe_errors(self):
     def test_unverified_direct_app_launch_is_not_reported_as_success(self):
         execution = ActionExecutionResult(
             ActionExecutionResult.ACCEPTED_UNVERIFIED,
@@ -255,6 +254,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         saved_plan = self.broker._save_action_state.call_args.args[1]["last_plan"]
         self.assertEqual(saved_plan[0]["status"], "uncertain")
 
+    def test_chat_and_voice_share_concise_action_outcomes_and_safe_errors(self):
         source = (
             Path(__file__).resolve().parents[1]
             / "vice" / "supplied_ui" / "main_window.py"
