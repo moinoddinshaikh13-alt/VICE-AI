@@ -19,10 +19,11 @@ permissions:
   contents: read
 
 concurrency:
-  # Use the source-branch ref for both PR and manual runs. Keep one active run
-  # and only the newest pending run; superseded pending runs are not test failures.
+  # Use the source-branch ref for both PR and manual runs. A newer commit
+  # supersedes the old source state, so cancel its active validation and run
+  # the latest HEAD instead of leaving stale platform jobs ahead in the queue.
   group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   linux-python-tests:

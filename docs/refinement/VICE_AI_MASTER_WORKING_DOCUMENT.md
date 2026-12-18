@@ -823,3 +823,6 @@ The routine-action regression matrix uses a consistent four-field shape so file 
 
 
 Legacy action-plan regression assertions now verify the active-window authorization target and exact input action, matching the revised desktop-input policy.
+
+
+The validation workflow uses cancel-in-progress for the same branch/ref: a newer commit supersedes older source state, cancels stale CI and validates the latest HEAD. This avoids a long-running package smoke test for an obsolete commit blocking current validation.

@@ -839,3 +839,8 @@ A final static review corrected the routine-action test matrix so all cases carr
 
 
 The legacy action-plan source contract was updated to assert the new target-aware desktop input provenance rather than the superseded destination-only argument.
+
+
+### Validation queue correction
+
+The refinement-branch workflow now cancels an in-progress run when a newer commit arrives on the same ref. This prevents a superseded Windows package/installer job from holding the only active slot while the current HEAD waits pending. The latest commit still receives the complete matrix; cancelled older-SHA runs are not treated as validation failures.
