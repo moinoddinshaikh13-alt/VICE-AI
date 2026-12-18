@@ -206,7 +206,7 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(requires_confirmation_for_request(
                     f"{action} VICE", "window_action", "VICE AI — Voice Workspace", action=action
                 ))
-        self.assertFalse(requires_confirmation_for_request(
+        self.assertTrue(requires_confirmation_for_request(
             "close VICE", "window_action", "VICE AI", action="close"
         ))
         self.assertTrue(requires_confirmation_for_request(
