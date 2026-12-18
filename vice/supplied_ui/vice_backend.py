@@ -1737,13 +1737,17 @@ class WindowsActionBroker:
                     if hasattr(ollama, "_active_response"):
                         ollama._active_response = response
                 try:
+                    planner_kwargs = {
+                        "context": history,
+                        "pending_actions": pending_actions,
+                        "last_plan": action_state.get("last_plan"),
+                    }
+                    if cancel_event is not None:
+                        planner_kwargs["cancel_event"] = cancel_event
+                        if hasattr(ollama, "_active_response"):
+                            planner_kwargs["on_response"] = _track_planner_response
                     interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
-                        resolved_request,
-                        context=history,
-                        pending_actions=pending_actions,
-                        last_plan=action_state.get("last_plan"),
-                        cancel_event=cancel_event,
-                        on_response=_track_planner_response if cancel_event is not None else None,
+                        resolved_request, **planner_kwargs
                     )
                 finally:
                     if hasattr(ollama, "_active_response"):
