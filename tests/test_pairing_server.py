@@ -865,8 +865,14 @@ class BoundedCompanionServerLoadTests(unittest.TestCase):
             excess.settimeout(3)
             try:
                 excess.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                try:
+                    rejected_data = excess.recv(1)
+                except (ConnectionAbortedError, ConnectionResetError):
+                    # Windows may report an immediate server-side close as a reset;
+                    # POSIX commonly reports the same rejection as EOF (b"").
+                    rejected_data = b""
                 self.assertEqual(
-                    excess.recv(1), b"",
+                    rejected_data, b"",
                     "an excess connection must be closed rather than spawning an unbounded worker",
                 )
             finally:
