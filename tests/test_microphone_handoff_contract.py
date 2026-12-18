@@ -22,7 +22,9 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         speech_worker = capture_worker.split("class SpeechCaptureWorker", 1)[1].split(
             "class WakeWordWorker", 1
         )[0]
-        self.assertIn('on_stream_ready=lambda: _lifecycle_transition("LISTENING")', speech_worker)
+        self.assertIn("on_stream_ready=self._on_stream_ready", speech_worker)
+        self.assertIn("on_stream_reconnecting=self._on_stream_reconnecting", speech_worker)
+        self.assertIn("self.listening_started.emit(self)", speech_worker)
         self.assertNotIn('_lifecycle_transition("LISTENING")\n            text = listen_once', speech_worker)
         self.assertIn('if get_voice_lifecycle().state != "ERROR":', speech_worker)
         self.assertIn("threading.Lock()", coordinator)
@@ -44,14 +46,14 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn("Wake-word listener reconnecting:", engine)
         self.assertIn('self.status_error.emit("Wake-word listener listening · say VICE")', engine)
-        self.assertIn('if "ready" in normalized or "listening" in normalized:', window)
+        self.assertIn('if worker_status.get("listening") or state == "LISTENING":', window)
         self.assertIn('reconnect_state = {"announced": False}', engine)
         self.assertIn("if reconnect_state[\"announced\"]:", engine)
         self.assertIn('reconnect_state["announced"] = False', engine)
         status_handler = window.split("    def _on_wakeword_status(", 1)[1].split(
             "    @Slot()", 1
         )[0]
-        self.assertIn('elif "reconnect" in normalized:', status_handler)
+        self.assertIn('elif "reconnect" in normalized or state in {"RECOVERING", "INTERRUPTED"}:', status_handler)
         self.assertIn('self._notify_event("Wake-word listener reconnecting"', status_handler)
 
 

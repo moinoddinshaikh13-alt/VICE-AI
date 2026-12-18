@@ -341,6 +341,7 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         worker = _FakeSpeechWorker()
         worker.running = True
         window.speech_worker = worker
+        worker.finished_listening.connect(window._on_speech_capture_done)
         with patch(
             "vice.supplied_ui.main_window.make_mic_icon",
             side_effect=lambda color, active: (color, active),
