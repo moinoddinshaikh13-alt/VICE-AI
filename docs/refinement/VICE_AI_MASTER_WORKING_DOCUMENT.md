@@ -817,3 +817,6 @@ Voice-facing plan feedback consumes the same explicit input/shortcut metadata as
 
 
 The legacy desktop-input executor rechecks the exact current request against the active window title captured in the one-use proposal, closing the race where focus could change between the initial provenance check and proposal creation.
+
+
+The routine-action regression matrix uses a consistent four-field shape so file operations can assert explicit source and destination while other safe actions carry no separate destination field.

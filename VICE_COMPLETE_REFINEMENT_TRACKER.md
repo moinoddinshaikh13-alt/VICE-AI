@@ -833,3 +833,6 @@ Voice feedback now reads the exact text/shortcut fields from task-plan metadata,
 
 
 The legacy task executor now recomputes desktop-input authorization against the actual one-use proposal target after the broker captures the active window identity. This closes a focus-change race between the initial intent check and proposal creation.
+
+
+A final static review corrected the routine-action test matrix so all cases carry an explicit destination/action slot; file mutations use it for source-and-destination verification, while unrelated low-risk actions pass an empty slot.

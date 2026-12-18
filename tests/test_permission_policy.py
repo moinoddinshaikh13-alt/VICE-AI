@@ -274,13 +274,13 @@ class PermissionPolicyTests(unittest.TestCase):
             ("copy notes.txt to backup", "copy_file", "C:/Docs/notes.txt", "C:/Docs/backup"),
             ("move notes.txt to Archive", "move_file", "C:/Docs/notes.txt", "C:/Docs/Archive"),
             ("rename notes.txt to old.txt", "rename_file", "C:/Docs/notes.txt", "old.txt"),
-            ("create folder Projects", "create_folder", "C:/Docs/Projects"),
-            ("set volume to 35%", "system_volume", "Windows master volume 35%"),
-            ("set brightness to 70%", "system_brightness", "Primary display brightness 70%"),
-            ("pause music", "media_key", "Windows media action play_pause"),
-            ("open https://example.com", "browser_navigate", "https://example.com"),
-            ("go back", "browser_history", "https://example.com"),
-            ("close browser", "browser_close", "VICE isolated browser session"),
+            ("create folder Projects", "create_folder", "C:/Docs/Projects", ""),
+            ("set volume to 35%", "system_volume", "Windows master volume 35%", ""),
+            ("set brightness to 70%", "system_brightness", "Primary display brightness 70%", ""),
+            ("pause music", "media_key", "Windows media action play_pause", ""),
+            ("open https://example.com", "browser_navigate", "https://example.com", ""),
+            ("go back", "browser_history", "https://example.com", ""),
+            ("close browser", "browser_close", "VICE isolated browser session", ""),
         )
         for request, operation, target, destination in cases:
             with self.subTest(operation=operation, request=request):
