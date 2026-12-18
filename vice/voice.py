@@ -1096,6 +1096,10 @@ class SpeechController:
             piper_models_dir = default_voice_directory()
         self.piper_models_dir = Path(piper_models_dir).expanduser()
         self._queue = queue.Queue(maxsize=4)
+        # Serialize producer enqueue with Stop Speech queue flushing/barrier
+        # insertion. A response submitted after stop() returns must never be
+        # swept away by a stop operation that was already in progress.
+        self._queue_lock = threading.Lock()
         self._thread = None
         self._shutdown = threading.Event()
         self._stop_requested = threading.Event()
@@ -1111,15 +1115,16 @@ class SpeechController:
             return
         value = value[:4000]
         self._ensure_worker()
-        while True:
-            try:
-                self._queue.put_nowait(value)
-                break
-            except queue.Full:
+        with self._queue_lock:
+            while True:
                 try:
-                    self._queue.get_nowait()
-                except queue.Empty:
+                    self._queue.put_nowait(value)
                     break
+                except queue.Full:
+                    try:
+                        self._queue.get_nowait()
+                    except queue.Empty:
+                        break
 
     def _ensure_worker(self):
         with self._lock:
@@ -1293,25 +1298,26 @@ class SpeechController:
         self._error = None
 
     def stop(self):
-        self._stop_requested.set()
-        if self.engine_mode in {"auto", "piper"}:
-            try:
-                import winsound
-                winsound.PlaySound(None, winsound.SND_PURGE)
-            except (ImportError, RuntimeError):
-                pass
-        while True:
-            try:
-                self._queue.get_nowait()
-            except queue.Empty:
-                break
-        # Wake a Piper worker blocked on an empty queue and make cancellation
-        # ordering explicit: any new utterance is queued after this barrier.
-        # The Windows TTS loop safely ignores the same None marker.
-        try:
+        # Make queue flushing and the barrier atomic relative to speak(). A
+        # concurrent response either enters before this stop and is cancelled,
+        # or enters after the barrier and remains eligible for playback.
+        with self._queue_lock:
+            self._stop_requested.set()
+            if self.engine_mode in {"auto", "piper"}:
+                try:
+                    import winsound
+                    winsound.PlaySound(None, winsound.SND_PURGE)
+                except (ImportError, RuntimeError):
+                    pass
+            while True:
+                try:
+                    self._queue.get_nowait()
+                except queue.Empty:
+                    break
+            # Wake a Piper worker blocked on an empty queue and make cancellation
+            # ordering explicit: new utterances are queued after this barrier.
+            # The Windows TTS loop safely ignores the same None marker.
             self._queue.put_nowait(None)
-        except queue.Full:
-            pass
         deadline = time.monotonic() + 0.5
         while self._speaking.is_set() and time.monotonic() < deadline:
             time.sleep(0.01)
