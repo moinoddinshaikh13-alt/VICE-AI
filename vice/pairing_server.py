@@ -14,6 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import BoundedSemaphore
 from pathlib import Path
 
+# Keep rate-limit accounting independent from test/application clocks that may
+# be replaced to exercise chat pacing and timeout behavior.
+_RATE_LIMIT_MONOTONIC = time.monotonic
+
 from . import database
 from .pairing import PairingManager, new_device_credentials, token_hash, verify_signature
 from .policy import PolicyBroker
@@ -140,7 +144,7 @@ class VicePairingServer:
             category, limit, window = "general", MAX_GENERAL_REQUESTS_PER_MINUTE, 60
         device_key = str(device_id)
         key = (device_key, category)
-        now = time.monotonic()
+        now = _RATE_LIMIT_MONOTONIC()
         with self.request_rate_lock:
             for old_key, events in list(self.request_rate_windows.items()):
                 if old_key[0] != device_key:
