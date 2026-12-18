@@ -164,12 +164,12 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         )
         ollama = Mock(_client=Mock())
         ollama.respond.return_value = "I can't perform that operation directly, but I can explain the safe options."
-        with patch("vice.local_intents.resolve_local_query", return_value=None), \\
-             patch("vice.natural_reminders.is_reminder_request", return_value=False), \\
-             patch("vice.task_planner.looks_like_action_request", return_value=True), \\
-             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \\
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \\
-             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \\
+        with patch("vice.local_intents.resolve_local_query", return_value=None), \
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \
+             patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan") as prepare:
             reply, note = broker.process_request(
                 "install Steam", ollama, [], conversation_id="12", mode="auto"
