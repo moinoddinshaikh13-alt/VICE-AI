@@ -1,6 +1,9 @@
 import unittest
 
-from vice.model_router import is_complex_request, select_model_for_request, should_use_think
+from vice.model_router import (
+    is_complex_request, response_mode_for_think_toggle,
+    select_model_for_request, should_use_think,
+)
 
 
 class FakeClient:
@@ -49,6 +52,10 @@ class ModelRouterTests(unittest.TestCase):
         client = FakeClient({"fast:1b", "reason:7b"})
         self.assertEqual(select_model_for_request("What is 2 + 2?", self.config, client, mode="think"), "reason:7b")
         self.assertTrue(should_use_think("What is 2 + 2?", "think"))
+
+    def test_think_toggle_maps_off_to_quick_and_on_to_think(self):
+        self.assertEqual(response_mode_for_think_toggle(False), "quick")
+        self.assertEqual(response_mode_for_think_toggle(True), "think")
 
     def test_quick_mode_never_selects_reasoning_model_for_complex_request(self):
         client = FakeClient({"fast:1b", "reason:7b"})

@@ -730,3 +730,18 @@ Regression coverage includes explicit low-risk actions, close always requiring c
 ### Acceptance boundary
 
 This is source and CI validation, not a claim of physical-device acceptance. Real HP Victus checks remain pending for close/unsaved-document prompts, low-risk window actions, inferred plan gating and Emergency Stop. No branch merge, PR merge, release, model download, runtime-setting change or physical-device test was performed.
+
+
+## 2026-12-18 implementation checkpoint — Quick/Auto/Think mode consistency
+
+The next confirmed P0 issue after ACT-003 is the mismatch between the canonical supplied UI's unchecked Think toggle and its Auto response mode. Auto may intentionally enable extended thinking for complex requests, so the toggle's OFF state was not a guarantee that Ollama would receive `think=false`.
+
+A bounded correction has been prepared on `feature/vice-complete-refinement`:
+- The shared model router exposes an explicit Think-toggle mapping: ON → Think; OFF → Quick.
+- The supplied UI starts in Quick while its Think toggle is unchecked.
+- Failed model-switch recovery returns to Quick.
+- Explicit Auto remains available through the existing voice response-mode command.
+- Toggle model selection reads the configured `reasoning_model` and `fast_model` values rather than hardcoded model names.
+- Focused regression tests cover the mapping and supplied-UI state contract.
+
+**Validation status at this checkpoint:** implementation and tests are committed; exact-HEAD CI and package validation must pass before marking the issue CI-validated. Physical HP Victus model/payload acceptance remains pending. No model was downloaded, no user configuration/database was changed, and no branch was merged.

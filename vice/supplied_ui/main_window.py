@@ -71,6 +71,7 @@ from vice.capabilities import build_runtime_capability_context
 from vice.runtime_context import build_runtime_capability_facts
 from vice.config import database_encryption_enabled, load_config, save_config_updates
 from vice.automation import due_reminders, due_recurring_reminders
+from vice.model_router import response_mode_for_think_toggle
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
     "Liquid Obsidian": {
@@ -757,7 +758,9 @@ class ViceMainWindow(QMainWindow):
         self.sidebar_collapsed = False
         self.chats_expanded = False
         self.think_mode = False
-        self.response_mode = "auto"
+        # The Think toggle is off at startup, so use deterministic Quick mode.
+        # Auto remains available as a separate, explicit response-mode choice.
+        self.response_mode = "quick"
         self.chats: List[Dict] = load_chats()
         if not self.chats:
             new_id = create_chat()
@@ -3556,7 +3559,7 @@ class ViceMainWindow(QMainWindow):
                     ok, message = False, "Model switch stopped before completion."
                 if not ok:
                     self.think_mode = False
-                    self.response_mode = "auto"
+                    self.response_mode = "quick"
                     self.think_btn.setChecked(False)
                     self.model_combo.blockSignals(True)
                     index = self.model_combo.findText(self.ollama.active_model)
@@ -3802,8 +3805,10 @@ class ViceMainWindow(QMainWindow):
 
     def _toggle_think(self):
         self.think_mode = self.think_btn.isChecked()
-        self.response_mode = "think" if self.think_mode else "auto"
-        target = "qwen3:4b" if self.think_mode else "qwen3:4b-instruct-2507-q4_K_M"
+        self.response_mode = response_mode_for_think_toggle(self.think_mode)
+        config = load_config()
+        model_key = "reasoning_model" if self.think_mode else "fast_model"
+        target = str(config.get(model_key, self.ollama.active_model)).strip()
         idx = self.model_combo.findText(target)
         if idx >= 0:
             self.model_combo.setCurrentIndex(idx)

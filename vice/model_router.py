@@ -32,6 +32,11 @@ def should_use_think(request: str, mode: str = "auto") -> bool:
     return is_complex_request(request)
 
 
+def response_mode_for_think_toggle(enabled: bool) -> str:
+    """Map the binary Think control to an explicit non-adaptive mode."""
+    return "think" if bool(enabled) else "quick"
+
+
 def select_model_for_request(
     request: str, config: dict, client, think_enabled: bool = False, mode: str | None = None
 ) -> str:

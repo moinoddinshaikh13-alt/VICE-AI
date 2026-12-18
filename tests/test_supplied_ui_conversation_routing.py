@@ -729,6 +729,18 @@ class SharedConversationRoutingTests(unittest.TestCase):
 
 
 class ApprovedUIRoutingContractTests(unittest.TestCase):
+    def test_think_toggle_off_is_quick_and_auto_remains_an_explicit_mode(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        self.assertIn('self.response_mode = "quick"', source)
+        toggle = source.split("    def _toggle_think(self):", 1)[1].split("\n    def ", 1)[0]
+        self.assertIn("response_mode_for_think_toggle(self.think_mode)", toggle)
+        self.assertIn('model_key = "reasoning_model" if self.think_mode else "fast_model"', toggle)
+        failed_switch = source.split('elif job_id == "switch_model":', 1)[1].split('\n        elif ', 1)[0]
+        self.assertIn('self.response_mode = "quick"', failed_switch)
+        voice_mode = source.split('elif note.startswith("VOICE_MODE:"):', 1)[1].split('\n        elif ', 1)[0]
+        self.assertIn('if mode in {"quick", "auto", "think"}:', voice_mode)
+        self.assertIn("self.response_mode = mode", voice_mode)
+
     def test_chat_and_voice_present_concise_action_feedback_without_internal_routing(self):
         source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
         chat = source.split("    def _on_chat_reply(", 1)[1].split("\n    def ", 1)[0]

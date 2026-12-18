@@ -730,3 +730,31 @@ The policy is now fail-closed for window actions:
 ### Acceptance boundary and remaining work
 
 CI and the disposable clean-install runner do not replace physical acceptance. On the HP Victus, still verify explicit close prompts, unsaved-document behavior, exact-target minimize/maximize/restore/focus, inferred multi-step actions and Emergency Stop with real applications. No merge, release, model download, runtime-setting change or physical-device test was performed in this batch.
+
+
+## P0 — Quick/Auto/Think UI-state consistency (2026-12-18)
+
+**Status: IMPLEMENTED; exact-HEAD CI validation pending.**
+
+### Confirmed root cause
+
+The canonical supplied UI initialized with Think unchecked but set `response_mode="auto"`. Its Think toggle also mapped the unchecked state back to Auto. Auto intentionally enables extended thinking for complex requests, so turning Think off did not guarantee that Ollama received `think=false`. A failed model switch repeated the same incorrect reset. The shared router and Ollama payload already supported distinct Quick, Auto and Think behavior; the defect was in UI state mapping.
+
+### Bounded correction
+
+- Added `response_mode_for_think_toggle()` to the shared model router. Checked maps to Think; unchecked maps to Quick.
+- The supplied UI now starts in Quick because its Think toggle starts unchecked.
+- Turning Think off selects Quick, which never enables extended thinking, even for complex prompts.
+- Failed model-switch recovery also returns to Quick.
+- Explicit `VOICE_MODE:auto` remains a distinct supported choice; Auto can still select reasoning for complex requests.
+- Toggle model selection now uses configured `reasoning_model` and `fast_model` names instead of hardcoded Qwen model identifiers. No model is downloaded, and the existing configured models are preserved.
+
+### Regression coverage
+
+- Pure model-router test covers both toggle states.
+- Existing router tests continue to cover Quick, Auto and Think model/payload decisions.
+- Supplied-UI contract test checks startup mode, toggle mapping, failed-switch fallback and preservation of the explicit Auto voice command.
+
+### Validation gate
+
+Run focused router/UI tests, then the full Linux/Windows Python 3.11–3.14 matrix, dependency audits/SBOM and Windows clean-install/package smoke on the exact implementation HEAD. Record exact test counts and package digest only after CI completes. HP Victus runtime acceptance remains separate and pending.
