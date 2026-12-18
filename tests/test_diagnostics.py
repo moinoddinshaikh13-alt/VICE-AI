@@ -185,8 +185,9 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         configuration = next(item for item in results if item["check"] == "Configuration")
         database = next(item for item in results if item["check"] == "Local database")
         self.assertEqual(configuration["status"], "NEEDS ATTENTION")
-        self.assertIn("JSON object", configuration["detail"])
+        self.assertIn("valid JSON settings", configuration["detail"])
         self.assertEqual(database["status"], "NEEDS ATTENTION")
+        self.assertNotIn(str(root), database["detail"])
         urlopen.assert_not_called()
 
     def test_ollama_endpoint_requires_an_exact_loopback_host(self):
@@ -233,6 +234,33 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         by_name = {item["check"]: item for item in converted}
         self.assertEqual(by_name["Voice · Optional engine"]["status"], "OPTIONAL")
         self.assertEqual(by_name["Voice · Required input"]["status"], "NEEDS ATTENTION")
+
+    def test_report_redacts_paths_credentials_and_exception_payloads(self):
+        from vice.diagnostics import _check
+        report = format_diagnostics([
+            _check("Local database", False, r"Could not open C:\\Users\\Alice\\ViceAI\\vice.db token=private-secret"),
+            _check("Configuration", False, "password=hunter2 at /home/alice/config.json"),
+        ])
+        for secret in ("Alice", "vice.db", "private-secret", "hunter2", "/home/alice"):
+            self.assertNotIn(secret, report)
+        self.assertIn("[LOCAL-PATH]", report)
+        self.assertIn("[USER-PATH]", report)
+        self.assertIn("[REDACTED]", report)
+
+    def test_voice_report_details_do_not_expose_device_names_or_model_paths(self):
+        from vice.diagnostics import _voice_report_detail
+        microphone = _voice_report_detail({
+            "check": "Microphone device", "ready": True,
+            "detail": "Configured input: Alice private headset."
+        })
+        wake = _voice_report_detail({
+            "check": "Wake-word detector", "ready": False,
+            "detail": r"Model missing at C:\\Users\\Alice\\models\\wake.onnx"
+        })
+        self.assertNotIn("Alice", microphone + wake)
+        self.assertNotIn("wake.onnx", wake)
+        self.assertIn("usable input device", microphone)
+        self.assertIn("not ready", wake)
 
 
 if __name__ == "__main__":
