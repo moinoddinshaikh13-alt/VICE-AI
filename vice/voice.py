@@ -1138,6 +1138,13 @@ class SpeechController:
                     continue
                 if self._shutdown.is_set():
                     break
+                # Stop Speech inserts a queue barrier after flushing pending
+                # utterances. Consume it before the next fresh utterance so an
+                # idle stop cannot leave a stale cancellation flag that drops
+                # the next response.
+                if item is None:
+                    self._stop_requested.clear()
+                    continue
                 pending_item = item
                 if self._stop_requested.is_set():
                     self._stop_requested.clear()
@@ -1281,6 +1288,13 @@ class SpeechController:
                 self._queue.get_nowait()
             except queue.Empty:
                 break
+        # Wake a Piper worker blocked on an empty queue and make cancellation
+        # ordering explicit: any new utterance is queued after this barrier.
+        # The Windows TTS loop safely ignores the same None marker.
+        try:
+            self._queue.put_nowait(None)
+        except queue.Full:
+            pass
         deadline = time.monotonic() + 0.5
         while self._speaking.is_set() and time.monotonic() < deadline:
             time.sleep(0.01)
