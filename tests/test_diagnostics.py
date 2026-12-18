@@ -263,5 +263,37 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         self.assertIn("not ready", wake)
 
 
+    def test_runtime_failure_details_are_not_returned_in_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "config.json"
+            config_path.write_text(json.dumps({
+                "ollama_base_url": "http://127.0.0.1:11434",
+                "model": "local-test-model",
+                "system_prompt": "Test assistant",
+                "search_roots": [],
+            }), encoding="utf-8")
+            voice = {"checks": [], "listen": False, "wake_word": False, "speak": False}
+            with (
+                patch("vice.diagnostics.CONFIG_PATH", config_path),
+                patch("vice.diagnostics.ROOT", root),
+                patch.dict("os.environ", {"LOCALAPPDATA": str(root)}),
+                patch("vice.diagnostics.inspect_voice_setup", return_value=voice),
+                patch("vice.diagnostics.sys.platform", "win32"),
+                patch("vice.diagnostics.importlib.util.find_spec", return_value=object()),
+                patch("vice.diagnostics.shutil.which", return_value=None),
+                patch("vice.diagnostics.database.connect_database",
+                      side_effect=RuntimeError("C:\\Users\\Alice\\vice.db token=db-private")),
+                patch("vice.diagnostics.urllib.request.urlopen",
+                      side_effect=RuntimeError("password=ollama-private /home/alice/private")),
+            ):
+                report = format_diagnostics(run_diagnostics())
+
+        for secret in ("Alice", "db-private", "ollama-private", "/home/alice", "password="):
+            self.assertNotIn(secret, report)
+        self.assertIn("Local connection failed", report)
+        self.assertIn("Could not inspect the local database", report)
+
+
 if __name__ == "__main__":
     unittest.main()
