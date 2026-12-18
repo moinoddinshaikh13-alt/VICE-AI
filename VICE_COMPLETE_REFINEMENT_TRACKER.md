@@ -978,3 +978,19 @@ Detailed report: `docs/refinement/research/2026-12-18-reference-projects-current
 **Do not duplicate/rebuild:** wake-word detector, microphone manager, ASR provider stack, cancellation manager, command router, application alias system, scheduler or assistant architecture. Retain Sherpa KWS and Core Audio; benchmark wake behavior rather than replacing it. Measure remaining deterministic fast-path gaps before adding routing.
 
 **No external code was integrated.** No Roamies/OpenUltron source, Tauri/Rust/Node stack, Pilot agent, model, dependency, app code, tests, runtime configuration or database schema was added or changed by this comparison. No model download, microphone/screen capture, branch merge or main-branch change occurred.
+
+
+## Latest correction — risk-based window approval (2026-12-18)
+
+**User-confirmed expected behaviour:** Minimize, maximize, restore and focus/activate an explicitly named window must not show a redundant second confirmation. Closing an application (including Notepad) must require confirmation. Missing/unknown action verbs, unknown actions, inferred actions and wrong targets must not inherit authorization from a different request clause or target.
+
+**Source correction implemented on `feature/vice-complete-refinement`:**
+- Removed `close` from `SAFE_DIRECT_WINDOW_ACTIONS` in `vice/permission_policy.py`. Explicit close requests now still require confirmation; the normal graceful close path remains unchanged.
+- Updated `tests/test_permission_policy.py` to assert that minimize/maximize/restore/activate can skip the redundant dialog only with exact request/target/action provenance, while explicit close requests (including closing VICE itself) require confirmation.
+- Existing clause-level provenance, sensitive-input checks, and PolicyBroker authorization remain in place.
+
+**Commits:** `c48ae76eef92290a5b0526bf9bc00293f02a1e78` (policy), `986f1dc444c8ef9b10660143999ee4d37261ffcd` (tests), `85bc2c975f2aa1fdf7bd585936d5f822a82e22a6` (test expectation correction).
+
+**Verification:** Source and regression expectations were inspected after the edit. A fresh focused test run and CI for the updated HEAD are still pending; do not call this correction CI-validated until the new run passes. No model, runtime database, user configuration, or main branch was changed.
+
+**Latest pre-correction CI failure review:** The previous run on `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6` is not evidence for these new commits. Its failures include Windows test errors in key rotation/SQLCipher cleanup, a batch-file path assertion, Windows long-path alias mismatch in encrypted-backup tests, a Python-version dependency-range conflict involving Pillow 13.0.0, and an Android Java/Kotlin JVM target mismatch reported by Gradle. These are separate items requiring source-level reproduction and careful correction; they must not be hidden by changing or weakening tests. Linux Python 3.12/3.13/3.14 regression jobs passed on that older commit.
