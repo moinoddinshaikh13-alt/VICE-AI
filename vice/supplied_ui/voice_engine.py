@@ -87,7 +87,6 @@ class SpeechCaptureWorker(QThread):
             model_path = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
             if not model_path.is_absolute():
                 model_path = Path(__file__).resolve().parents[2] / model_path
-            _lifecycle_transition("LISTENING")
             text = listen_once(
                 str(model_path),
                 seconds=max(3, min(int(cfg.get("voice_max_capture_seconds", 30)), 60)),
@@ -101,6 +100,7 @@ class SpeechCaptureWorker(QThread):
                 start_timeout_seconds=max(2.0, min(float(cfg.get("voice_start_timeout_seconds", 8)), 15.0)),
                 input_device=self.device_index if self.device_index is not None else cfg.get("voice_input_device", "default"),
                 cancel_event=self._cancel,
+                on_stream_ready=lambda: _lifecycle_transition("LISTENING"),
                 on_audio_spectrum=lambda rms, bass, mid, treble: MicrophoneAnalyzer.publish((rms, bass, mid, treble)),
             )
             if not self._cancel.is_set() and text:
@@ -110,7 +110,8 @@ class SpeechCaptureWorker(QThread):
             if not self._cancel.is_set():
                 self.error.emit(str(exc))
         finally:
-            _lifecycle_transition("READY")
+            if get_voice_lifecycle().state != "ERROR":
+                _lifecycle_transition("READY")
             self.finished_listening.emit()
 
 
@@ -174,14 +175,15 @@ class WakeWordWorker(QThread):
             def on_ready():
                 # A successful stream reopen ends the previous recovery episode.
                 reconnect_state["announced"] = False
-                _lifecycle_transition("READY")
-                self.status_error.emit("Wake-word listener ready · say VICE")
+                _lifecycle_transition("LISTENING")
+                self.status_error.emit("Wake-word listener listening · say VICE")
 
             def on_reconnecting(message):
                 # Avoid stacking a toast/status update for every backoff retry.
                 if reconnect_state["announced"]:
                     return
                 reconnect_state["announced"] = True
+                _lifecycle_transition("INTERRUPTED")
                 self.status_error.emit(
                     f"Wake-word listener reconnecting: {message}"
                 )
