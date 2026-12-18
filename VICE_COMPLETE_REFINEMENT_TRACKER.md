@@ -1082,3 +1082,13 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 - The passing run includes logger redaction corrections, diagnostics report privacy and safe exception fallbacks, plus the runtime failure test fixture correction. Run #2003's lone failure was test setup: the local DB file was absent, so the intended DB failure branch did not execute. The fixture now creates it; no privacy assertion was relaxed.
 - Preserved log path and rotation (1,000,000-byte threshold; three backups). No retention/storage migration, model download, live DB/config change, merge or main update.
 - **Still required:** verify effective/inherited ACLs and permissions for the actual runtime log directory on the HP Victus. CI ACL jobs do not substitute for this physical check.
+
+
+## Windows data-flow/storage audit — follow-up closeout (2026-12-18)
+
+- Source mapping advanced through SQLCipher migration/key rotation/recovery, browser persistence, config atomic writes, document/productivity exports, user-data transfer, companion file transfers, database deletion categories, storage inventory/deletion and Windows ACL callsites.
+- Findings and source evidence are recorded in `docs/refinement/audits/2026-12-18-windows-data-flow-storage-audit-phase2.md` §8.
+- Confirmed gaps: user-data JSON export can overwrite; calendar/email exports use check-then-write; user-data import is not transactionally atomic; browser settings and phone upload can leave temp artifacts after a crash; recovery archive names are not fully covered by inventory/deletion; inventory omits transfer/export/temp/recovery paths; explicit ACL hardening is limited to DPAPI key and TLS material in reviewed paths.
+- Confirmed positive controls: encrypted backups use Scrypt + AES-GCM and exclusive creation; legacy plaintext backup requires explicit opt-in + warning; restore requires confirmation and creates encrypted pre-restore protection; upload publication avoids overwrite; DB deletion includes action state, task workflows and paired-device nonces.
+- The earlier action-state deletion gap and encrypted restore plaintext-stage concern are superseded by prior fixes; see the audit report for evidence and corrected disposition.
+- Windows storage source audit is sufficiently mapped to advance to the companion-server end-to-end audit. Physical HP Victus ACL and power-loss acceptance remain pending. No application source/tests, live DB/config/key, or branch/main state was changed.
