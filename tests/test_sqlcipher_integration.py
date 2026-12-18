@@ -231,6 +231,9 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                 # restore from the encrypted pre-restore archive without a plaintext
                 # rollback file or a plaintext SQLCipher staging file.
                 vice_database.add_message("user", "later data before rollback")
+                vice_database.save_paired_device(
+                    "rollback-device", "Rollback phone", "rollback-token-hash"
+                )
                 original_initialize = vice_database.initialize
                 initialize_calls = 0
 
@@ -258,6 +261,10 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                 self.assertFalse(live_db.with_name(live_db.name + ".encrypted-restore-stage.tmp").exists())
                 self.assertFalse(live_db.with_name(live_db.name + ".encrypted-restore-rollback.tmp").exists())
                 self.assertFalse(list(root.glob("vice.db.encrypted-rollback-*.tmp")))
+                self.assertEqual(
+                    [item["device_id"] for item in vice_database.list_paired_devices()],
+                    ["rollback-device"],
+                )
 
 
     def test_interrupted_rotation_after_database_swap_recovers_new_key(self):
