@@ -828,7 +828,7 @@ class SpeechControllerStopTests(unittest.TestCase):
                         synthesized.wait(2),
                         "The first utterance after an idle stop was discarded",
                     )
-                    self.assertEqual(spoken, ["the next response must be spoken"])
+                    self.assertEqual(spoken, ["the next response must be spoken."])
             finally:
                 controller.shutdown()
 
