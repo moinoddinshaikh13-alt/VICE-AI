@@ -446,3 +446,12 @@ Run #2072 platform matrices and dependency audits passed, but its final package-
 The companion server now applies authenticated per-device sliding-window limits: 120 general requests/minute, 30 action requests/minute, 60 transfer downloads/minute, and 20 uploads/hour. The existing stricter chat-specific pacing remains in force. Unpair removes the revoked device's in-memory rate windows. Rejected requests return HTTP 429 before route execution.
 
 Phone uploads now share a 512 MiB transfer-folder cap. The quota check and exclusive temp-file/fsync/hard-link publication run under one lock so concurrent uploads cannot overcommit the limit. A quota rejection returns HTTP 507 and preserves all existing user files; VICE never auto-deletes uploads. Focused tests cover per-device/route-class limits, cleanup on unpair, and quota refusal without overwriting or deleting prior transfers. Exact-HEAD CI is pending.
+
+
+## 13. Companion TLS rotation and pin lifecycle hardening (2026-12-19)
+
+The explicit `--rotate-certificate` path previously unlinked the active certificate and private key before generating a replacement. It now uses `rotate_certificate()`: generate a fresh pair under unique same-directory staging names, apply the existing key ACL, validate the staged pair with the TLS stack, move the prior pair to rollback names, publish the new key/certificate, and validate the active pair. Ordinary publication/validation errors restore the prior pair; if rollback itself fails, backup files are retained and their paths are reported. A partial existing pair is refused without deleting either file.
+
+Rotation necessarily changes the SHA-256 certificate fingerprint. Existing Android pins therefore reject the rotated certificate by design; the operator must verify the new fingerprint out-of-band and explicitly pair again. The command now prints this warning and new fingerprint. Automated regression tests cover fingerprint change, partial-pair refusal and rollback after simulated publication failure.
+
+This is a source-level correction. Physical Android pin-mismatch/re-pair acceptance and Windows ACL verification remain required; do not mark them complete from mocked/unit tests alone.
