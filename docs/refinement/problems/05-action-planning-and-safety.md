@@ -109,3 +109,15 @@ Regression coverage added for typed clarification/answer outcomes, no-action cla
 ## Category 05 operation-verification completion update (2026-12-19)
 
 Operation outcomes now preserve the distinction between verified completion and accepted-but-unverified side effects. Volume and brightness use read-back checks; window controls verify the requested window state/identity; file mutations verify path/content/hash postconditions; screenshots verify the saved file; application launch verifies a matching window; and browser navigation/search/history return refreshed page state. Desktop typing/hotkeys, browser clicks/typing and default-browser open requests are explicitly recorded as `accepted_unverified`, causing the task plan to stop, mark the step uncertain and reject remaining steps rather than claim success or replay it. Isolated browser close is verified by checking that page, context, browser and proxy references were cleared. Media-key actions already use the same unverified outcome. Regression tests cover these status boundaries and uncertain-plan handling. Fast CI is pending on the consolidated Category 05 commit; physical Windows/browser acceptance remains separate.
+
+
+## 2026-12-19 — ACT-002 typed request-outcome integration (fast CI pending)
+
+The existing planner already distinguishes chat, answer, plan, clarification and unsupported proposals; the backend already returns explicit clarification and cancellation notes. The remaining gap was that the shared broker/UI boundary still exposed only an untyped pair of strings.
+
+Added `vice/request_outcome.py`: `RequestOutcome` carries a stable `kind` and `reason_code` for chat, answer, action_plan, clarification, unsupported_capability, policy_blocked, unavailable_service, cancelled and error. It subclasses tuple and retains the legacy two-value `(message, action_note)` interface, so existing callers and tests remain compatible. `WindowsActionBroker.process_request` wraps the legacy result; Chat/Voice workers preserve the typed object through success and failure dispatch; the UI stores it and shows deterministic status for non-chat outcomes. An unsupported planner result that falls through to normal conversation is deliberately not promoted to a confirmed unsupported-capability fact.
+
+Tests cover tuple compatibility, legacy-note classification, unsupported-planner non-overclaim, exception mapping, broker wrapping and UI propagation. The fast validation workflow now includes `tests.test_request_outcomes`, the shared action-plan routing suite and conversation-routing suite. Exact category commit and fast-CI result will be added at closeout. No approval policy was broadened.
+
+
+**Release-manifest boundary:** this category adds `vice/request_outcome.py`. The checked-in `VICE_RELEASE_MANIFEST.json` is not claimed synchronized in this batch; regenerate and verify it at the release-package milestone, then record the new payload count and hashes. The package builder must include and hash the new module.

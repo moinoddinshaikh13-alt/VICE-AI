@@ -247,7 +247,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("action=authorization_action", pyside)
         self.assertIn("authorization_target = proposal.target if desktop_input else step.target", pyside)
         self.assertIn("requires_confirmation_for_request(", supplied)
-        self.assertIn("latest_user_request, operation, target, action=action", supplied)
+        self.assertIn('authorization_request = str(item.get("authorization_request") or latest_user_request)', supplied)
+        self.assertIn("authorization_request, operation, target, action=action", supplied)
 
     def test_direct_app_launch_is_blocked_without_explicit_ui_approval(self):
         with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={

@@ -1,0 +1,82 @@
+import unittest
+from pathlib import Path
+
+from vice.request_outcome import RequestOutcome
+from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+
+class RequestOutcomeTests(unittest.TestCase):
+    def test_request_outcome_preserves_legacy_two_value_tuple_contract(self):
+        outcome = RequestOutcome("answer", "Volume is 40%.", "System controls")
+        self.assertIsInstance(outcome, tuple)
+        self.assertEqual(len(outcome), 2)
+        reply, note = outcome
+        self.assertEqual((reply, note), ("Volume is 40%.", "System controls"))
+        self.assertEqual(outcome.kind, "answer")
+        self.assertEqual(outcome.message, reply)
+        self.assertEqual(outcome.action_note, note)
+
+    def test_legacy_broker_notes_map_to_explicit_request_outcome_kinds(self):
+        cases = (
+            ("Hello there.", "", "chat"),
+            ("Here is the current setting.", "System controls", "answer"),
+            ("Prepared actions.", "TASK_PLAN:[{}]", "action_plan"),
+            ("Opening Notepad.", "APP_LAUNCH:Notepad", "action_plan"),
+            ("Which file should I use?", "CLARIFICATION_REQUIRED", "clarification"),
+            ("This command is unsupported.", "Unknown command", "unsupported_capability"),
+            ("VICE blocked this under policy.", "Action not executed", "policy_blocked"),
+            ("Notification service unavailable.", "Notification status unavailable", "unavailable_service"),
+            ("The request was cancelled.", "TASK_CANCELLED", "cancelled"),
+            ("The operation failed.", "Reminder not saved", "error"),
+        )
+        for message, note, expected in cases:
+            with self.subTest(note=note, expected=expected):
+                self.assertEqual(RequestOutcome.from_legacy(message, note).kind, expected)
+
+    def test_unconfirmed_planner_unsupported_result_is_not_promoted_to_capability_fact(self):
+        # An unsupported planner result falls back to ordinary conversation; it
+        # is not proof that the product capability itself is unavailable.
+        outcome = RequestOutcome.from_legacy("Let me explain what I can do.", "")
+        self.assertEqual(outcome.kind, "chat")
+
+    def test_reason_code_is_stable_and_machine_readable(self):
+        outcome = RequestOutcome.from_legacy("Which app?", "Application name needs clarification")
+        self.assertEqual(outcome.kind, "clarification")
+        self.assertEqual(outcome.reason_code, "application_name_needs_clarification")
+        self.assertEqual(outcome.as_dict(), {
+            "kind": "clarification",
+            "message": "Which app?",
+            "action_note": "Application name needs clarification",
+            "reason_code": "application_name_needs_clarification",
+        })
+
+    def test_worker_exception_maps_to_typed_error_or_cancellation(self):
+        self.assertEqual(RequestOutcome.from_exception(InterruptedError("cancelled")).kind, "cancelled")
+        self.assertEqual(RequestOutcome.from_exception(ConnectionError("connection refused")).kind, "unavailable_service")
+        self.assertEqual(RequestOutcome.from_exception(PermissionError("policy denied")).kind, "policy_blocked")
+        self.assertEqual(RequestOutcome.from_exception(ValueError("invalid result")).kind, "error")
+
+    def test_broker_public_api_wraps_legacy_result_without_breaking_unpacking(self):
+        broker = object.__new__(WindowsActionBroker)
+        broker._process_request_legacy = lambda *args, **kwargs: (
+            "The current capability details are available.",
+            "Capability information",
+        )
+        outcome = broker.process_request("what can you do?", None, [])
+        self.assertIsInstance(outcome, RequestOutcome)
+        self.assertEqual(outcome.kind, "answer")
+        self.assertEqual(tuple(outcome), (
+            "The current capability details are available.",
+            "Capability information",
+        ))
+
+    def test_ui_worker_preserves_and_routes_typed_request_outcomes(self):
+        source = (Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        self.assertIn("preserve_request_outcome=True", source)
+        self.assertIn("callback(reply, action_note, outcome)", source)
+        self.assertIn("callback(error, outcome)", source)
+        self.assertIn("def _apply_request_outcome_status", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

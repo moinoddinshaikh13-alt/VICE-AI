@@ -1227,3 +1227,13 @@ Category 05 source/test changes are being committed as one category-level batch.
 
 
 Category 05 verification audit extension (2026-12-19): all action families now either have a source-level postcondition check or return an explicit accepted-but-unverified result. In particular, desktop typing/hotkeys, browser click/type and default-browser open are no longer reported as completed merely because the adapter returned. They create an uncertain checkpoint and stop the remaining plan. Browser close verifies that runtime resources were cleared. New regression coverage is included in `tests/test_verified_action_results.py`; fast CI is pending on the consolidated Category 05 commit.
+
+
+---
+
+## 2026-12-19 — ACT-002 typed request outcomes
+
+The existing planner already distinguished chat, answer, plan, clarification and unsupported proposals, and the backend already emitted explicit clarification/cancellation notes. The remaining gap was the untyped broker-to-UI boundary. Added a tuple-compatible `RequestOutcome` with stable kind/reason metadata for chat, answer, action_plan, clarification, unsupported_capability, policy_blocked, unavailable_service, cancelled and error. The shared broker wraps legacy results, Chat/Voice workers preserve the typed result through completion/failure callbacks, and the UI records it and displays deterministic status for non-chat outcomes. Existing two-value tuple consumers remain compatible. A planner unsupported result that falls through to ordinary conversation is not promoted to a confirmed capability limitation. Fast CI pending.
+
+
+Release gate note: the new `vice/request_outcome.py` source module must be included in the next checked-in release-manifest regeneration and package hash verification. The current Category 05 fast-CI run does not validate manifest synchronization.

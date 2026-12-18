@@ -1315,3 +1315,11 @@ Next category for reconciliation: Category 05 — Action Planning, Execution and
 
 
 - Category 05 verification extension: postcondition/read-back checks are retained for volume, brightness, window identity, file mutations, screenshot files, app launch and browser navigation. Desktop typing/hotkeys, browser click/type and default-browser open are now explicitly `accepted_unverified`; plans stop and mark uncertain rather than claiming completion. Browser close verifies runtime resource cleanup. Added focused regression coverage; fast CI pending.
+
+
+## 2026-12-19 — ACT-002 typed outcome integration
+
+The planner and action-policy corrections for Category 05 were already present in source; the remaining confirmed gap was the untyped Chat/Voice broker/UI result boundary. A new tuple-compatible `RequestOutcome` now carries typed status/reason metadata without breaking existing two-value unpacking. The broker wraps legacy results; Chat/Voice workers preserve the outcome through completion/failure callbacks; the UI records it and shows deterministic status for clarification, unsupported capability, policy block, unavailable service, cancellation and error. An unconfirmed planner-unsupported result that falls through to ordinary conversation remains classified as chat, not a false capability claim. Focused tests and fast workflow coverage are added. CI pending.
+
+
+Release gate note: Category 05 adds `vice/request_outcome.py`; the checked-in `VICE_RELEASE_MANIFEST.json` still requires regeneration/verification at the next release-package milestone. No manifest-integrity pass is claimed by this category's fast CI.

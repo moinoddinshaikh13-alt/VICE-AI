@@ -185,7 +185,7 @@ class VerifiedActionResultTests(unittest.TestCase):
         click = SimpleNamespace(
             action_id="click-1", operation="browser_click",
             target="https://example.com",
-            parameters=("v1", "Open menu", ""),
+            parameters=("click", "v1", "Open menu", ""),
         )
         with patch("vice.agent.database.log_event"):
             click_result = execute_approved(click, browser=browser)

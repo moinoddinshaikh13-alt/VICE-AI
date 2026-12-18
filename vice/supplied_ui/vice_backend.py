@@ -41,6 +41,7 @@ from vice.automation import (
 from vice.conversation_context import build_conversation_context, sanitize_conversation_summary
 from vice.model_router import select_model_for_request, should_use_think
 from vice.action_feedback import build_action_failure, build_action_outcome
+from vice.request_outcome import RequestOutcome
 from vice.workflow_store import (
     list_workflows, get_workflow, list_workflow_definitions,
     create_workflow_definition, get_workflow_definition, set_workflow_schedule,
@@ -1274,6 +1275,30 @@ class WindowsActionBroker:
         return "Unsupported workflow command. Nothing was changed.", "Unsupported workflow command"
 
     def process_request(
+        self, text, ollama, history, *, conversation_id=None, mode="auto",
+        reminder_callback=None, on_mode_cb=None, on_chunk=None, cancel_event=None,
+        runtime_facts=None,
+    ):
+        """Return a typed outcome while preserving the legacy two-value tuple API."""
+        result = self._process_request_legacy(
+            text, ollama, history,
+            conversation_id=conversation_id, mode=mode,
+            reminder_callback=reminder_callback, on_mode_cb=on_mode_cb,
+            on_chunk=on_chunk, cancel_event=cancel_event,
+            runtime_facts=runtime_facts,
+        )
+        if isinstance(result, RequestOutcome):
+            return result
+        if isinstance(result, (tuple, list)) and len(result) == 2:
+            return RequestOutcome.from_legacy(result[0], result[1])
+        return RequestOutcome(
+            "error",
+            "VICE returned an invalid request result. No action was executed.",
+            "REQUEST_ERROR",
+            reason_code="invalid_result",
+        )
+
+    def _process_request_legacy(
         self, text, ollama, history, *, conversation_id=None, mode="auto",
         reminder_callback=None, on_mode_cb=None, on_chunk=None, cancel_event=None,
         runtime_facts=None,

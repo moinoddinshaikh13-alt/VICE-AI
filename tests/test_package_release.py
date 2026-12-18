@@ -69,6 +69,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("launch_vice.py", names)
                 self.assertIn("vice/supplied_ui/main_window.py", names)
                 self.assertIn("vice/supplied_ui/vice_backend.py", names)
+                self.assertIn("vice/request_outcome.py", names)
                 self.assertIn("tests/test_supplied_ui_navigation_contract.py", names)
                 self.assertIn("tests/test_supplied_ui_skills_contract.py", names)
                 self.assertIn("tests/test_browser_workspace_service.py", names)

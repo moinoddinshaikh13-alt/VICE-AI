@@ -501,11 +501,13 @@ class InferenceWorker(QThread):
     dispatch_completed = Signal(object, str, str)
     dispatch_failed = Signal(object, str)
 
-    def __init__(self, fn, parent=None, generation=None, cancel_event=None):
+    def __init__(self, fn, parent=None, generation=None, cancel_event=None, preserve_request_outcome=False):
         super().__init__(parent)
         self.fn = fn
         self.generation = generation
         self.cancel_event = cancel_event or threading.Event()
+        self.preserve_request_outcome = bool(preserve_request_outcome)
+        self.request_outcome = None
         self._ui_completed_callback = None
         self._ui_failed_callback = None
 
@@ -517,15 +519,22 @@ class InferenceWorker(QThread):
             if self.cancel_event.is_set():
                 raise InterruptedError("Inference cancelled before it started.")
             if self.generation is None:
-                reply, action_note = self.fn()
+                result = self.fn()
             else:
-                reply, action_note = self.fn(
+                result = self.fn(
                     lambda chunk: self.streamed.emit(self.generation, str(chunk))
                 )
+            if self.preserve_request_outcome:
+                from vice.request_outcome import RequestOutcome
+                self.request_outcome = result if isinstance(result, RequestOutcome) else None
+            reply, action_note = result
             self.completed.emit(reply, action_note or "")
             self.dispatch_completed.emit(self, str(reply or ""), str(action_note or ""))
         except Exception as exc:
             message = str(exc)
+            if self.preserve_request_outcome:
+                from vice.request_outcome import RequestOutcome
+                self.request_outcome = RequestOutcome.from_exception(exc)
             self.failed.emit(message)
             self.dispatch_failed.emit(self, message)
 
@@ -3483,7 +3492,11 @@ class ViceMainWindow(QMainWindow):
         if callback is None:
             return
         try:
-            callback(reply, action_note)
+            outcome = getattr(worker, "request_outcome", None)
+            if outcome is not None:
+                callback(reply, action_note, outcome)
+            else:
+                callback(reply, action_note)
         except Exception as exc:
             self._notify_event("UI result update failed", safe_user_error(exc), "error", "system")
             self.statusBar().showMessage(
@@ -3498,7 +3511,11 @@ class ViceMainWindow(QMainWindow):
         if callback is None:
             return
         try:
-            callback(error)
+            outcome = getattr(worker, "request_outcome", None)
+            if outcome is not None:
+                callback(error, outcome)
+            else:
+                callback(error)
         except Exception as exc:
             self._notify_event("UI error handling failed", safe_user_error(exc), "error", "system")
             self.statusBar().showMessage(
@@ -4094,21 +4111,22 @@ class ViceMainWindow(QMainWindow):
             )
 
         worker = InferenceWorker(
-            _work, self, generation=request_generation, cancel_event=cancel_event
+            _work, self, generation=request_generation, cancel_event=cancel_event,
+            preserve_request_outcome=True,
         )
         worker.streamed.connect(self._on_stream_chunk)
         worker.mode_changed.connect(self._sync_mode_ui)
         self.active_inference = self._register_inference_worker(
             worker,
-            on_completed=lambda reply, note: (
-                self._finish_voice_request(text, reply, note, chat_obj)
+            on_completed=lambda reply, note, outcome=None: (
+                self._finish_voice_request(text, reply, note, chat_obj, outcome=outcome)
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     chat_obj, "voice", "This request was cancelled by Emergency Stop. No action was taken."
                 )
             ),
-            on_failed=lambda error: self._handle_request_worker_failure(
-                chat_obj, "voice", request_generation, error
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                chat_obj, "voice", request_generation, error, outcome=outcome
             ),
         )
         worker.start()
@@ -4918,33 +4936,52 @@ class ViceMainWindow(QMainWindow):
             )
 
         worker = InferenceWorker(
-            _work, self, generation=request_generation, cancel_event=cancel_event
+            _work, self, generation=request_generation, cancel_event=cancel_event,
+            preserve_request_outcome=True,
         )
         worker.streamed.connect(self._on_stream_chunk)
         self.active_inference = self._register_inference_worker(
             worker,
-            on_completed=lambda reply, note: (
-                self._finish_chat_request(c, reply, note)
+            on_completed=lambda reply, note, outcome=None: (
+                self._finish_chat_request(c, reply, note, outcome=outcome)
                 if request_generation == self._request_generation
                 else self._record_request_action_result(
                     c, "chat", "This request was cancelled by Emergency Stop. No action was taken."
                 )
             ),
-            on_failed=lambda error: self._handle_request_worker_failure(
-                c, "chat", request_generation, error
+            on_failed=lambda error, outcome=None: self._handle_request_worker_failure(
+                c, "chat", request_generation, error, outcome=outcome
             ),
         )
         worker.start()
 
-    def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = ""):
+    def _apply_request_outcome_status(self, outcome=None):
+        if outcome is None:
+            return
+        self.last_request_outcome = outcome
+        messages = {
+            "clarification": "VICE needs one more detail before it can prepare an action.",
+            "unsupported_capability": "VICE cannot perform that capability in this interface.",
+            "policy_blocked": "VICE blocked the action under its safety policy.",
+            "unavailable_service": "A required local service is currently unavailable.",
+            "cancelled": "The request was cancelled; no further steps were run.",
+            "error": "VICE could not complete the request.",
+        }
+        message = messages.get(str(getattr(outcome, "kind", "") or ""))
+        if message:
+            self.statusBar().showMessage(message, 5000)
+
+    def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = "", *, outcome=None):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
         self._active_stream_label = None
+        self._apply_request_outcome_status(outcome)
         self._on_chat_reply(chat_obj, reply, action_note)
 
-    def _finish_voice_request(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+    def _finish_voice_request(self, prompt: str, reply: str, action_note: str, chat_obj=None, *, outcome=None):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
+        self._apply_request_outcome_status(outcome)
         self._on_voice_done(prompt, reply, action_note, chat_obj)
 
     def _chat_still_exists(self, chat_obj):
@@ -4990,7 +5027,8 @@ class ViceMainWindow(QMainWindow):
         elif str(action_note).startswith("TASK_PLAN:"):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "chat")
 
-    def _handle_request_worker_failure(self, chat_obj: Dict, surface: str, generation: int, error: str):
+    def _handle_request_worker_failure(self, chat_obj: Dict, surface: str, generation: int, error: str, *, outcome=None):
+        self._apply_request_outcome_status(outcome)
         if generation == self._request_generation:
             self._set_generation_controls(False)
             self._active_generation_cancel = None

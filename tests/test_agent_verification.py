@@ -307,5 +307,50 @@ class ApprovedDesktopInspectionTests(unittest.TestCase):
             self.assertEqual(result, "Recognized text")
 
 
+
+class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
+    def proposal(self, operation, target, parameters):
+        return ActionProposal(
+            action_id="desktop-input-test",
+            operation=operation,
+            target=target,
+            parameters=tuple(parameters),
+            fingerprint="desktop-input-fingerprint",
+            expires_at=0,
+        )
+
+    def test_desktop_text_input_is_accepted_but_not_reported_as_verified(self):
+        proposal = self.proposal(
+            "desktop_type_text", "Untitled - Notepad",
+            ("hello", "Untitled - Notepad", "123", "456"),
+        )
+        with patch("vice.windows_control.type_text",
+                   return_value="Typed 5 characters into the currently focused window."), \
+             patch("vice.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("not independently read back", result)
+        log_event.assert_called_once()
+        self.assertEqual(log_event.call_args.args[:2], ("desktop-input-test", "unverified"))
+
+    def test_desktop_hotkey_is_accepted_but_not_reported_as_verified(self):
+        proposal = self.proposal(
+            "desktop_hotkey", "Untitled - Notepad",
+            ("ctrl", "s", "__WINDOW__", "Untitled - Notepad", "__IDENTITY__", "123", "456"),
+        )
+        with patch("vice.windows_control.press_hotkey",
+                   return_value="Sent approved keyboard shortcut: ctrl+s"), \
+             patch("vice.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("not independently verified", result)
+        log_event.assert_called_once()
+        self.assertEqual(log_event.call_args.args[:2], ("desktop-input-test", "unverified"))
+
+
 if __name__ == "__main__":
     unittest.main()

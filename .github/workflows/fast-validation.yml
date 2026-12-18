@@ -61,4 +61,6 @@ jobs:
           tests.test_ollama_model_inventory
           tests.test_runtime_context
           tests.test_runtime_context_integration
+          tests.test_request_outcomes
+          tests.test_supplied_ui_conversation_routing
           -v
