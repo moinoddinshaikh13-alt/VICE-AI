@@ -19,8 +19,7 @@ _SECRET_ASSIGNMENT = re.compile(
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 _URL_QUERY = re.compile(r"(https?://[^\s?#]+)\?[^\s#]*")
-_WINDOWS_USER_PATH = re.compile(r"(?i)\b[A-Z]:\\Users\\[^\\/ \t]+")
-_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^/\s]+")
+_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^\s]+")
 _PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\(?:[^\s:]+\\)+[^\s:]*")
 
 
