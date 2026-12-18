@@ -4,7 +4,7 @@ from array import array
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from vice import voice as voice_module
 from vice.voice import (
