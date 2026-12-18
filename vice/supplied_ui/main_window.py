@@ -5382,23 +5382,20 @@ class ViceMainWindow(QMainWindow):
     def _on_wakeword_status(self, message):
         value = str(message)
         normalized = value.casefold()
-        if "listening" in normalized:
+        worker_status = (
+            self.wake_worker.listener_status
+            if self.wake_worker is not None else {}
+        )
+        state = str(worker_status.get("state", "")).upper()
+        if worker_status.get("listening") or state == "LISTENING":
             self._set_wake_button_state(True)
-            title = "Wake-word listener listening"
-            self._notify_event(title, value, "success", "voice")
-        elif "ready" in normalized:
-            listener_status = (
-                self.wake_worker.listener_status
-                if self.wake_worker is not None else {}
-            )
-            if listener_status.get("listening"):
-                self._set_wake_button_state(True)
-            else:
-                self._set_wake_button_state(False, state="starting")
-            self._notify_event("Wake-word listener starting", value, "info", "voice")
-        elif "reconnect" in normalized:
+            self._notify_event("Wake-word listener listening", value, "success", "voice")
+        elif "reconnect" in normalized or state in {"RECOVERING", "INTERRUPTED"}:
             self._set_wake_button_state(False, state="reconnecting")
             self._notify_event("Wake-word listener reconnecting", value, "warning", "voice")
+        elif "starting" in normalized or "ready" in normalized or state == "STARTING":
+            self._set_wake_button_state(False, state="starting")
+            self._notify_event("Wake-word listener starting", value, "info", "voice")
         else:
             self._set_wake_button_state(False)
             self._notify_event("Wake-word listener error", value, "error", "voice")
