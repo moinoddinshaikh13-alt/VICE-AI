@@ -87,7 +87,7 @@ class BrowserPolicyTests(unittest.TestCase):
             profile = Path(temp) / "browser-profile"
             profile.mkdir()
             old = Path(temp) / "browser_settings.tmp"
-            stale = Path(temp) / ".browser_settings-" + Path("a" * 32 + ".tmp")
+            stale = Path(temp) / (".browser_settings-" + "a" * 32 + ".tmp")
             recent = Path(temp) / (".browser_settings-" + "b" * 32 + ".tmp")
             unrelated = Path(temp) / "other.tmp"
             for item in (old, stale, recent, unrelated):
