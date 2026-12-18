@@ -1000,3 +1000,18 @@ Restored the exact policy and regression-test file contents from the finalized a
 - `tests/test_permission_policy.py` again verifies explicit `close Chrome`, `close Notepad` and `close VICE` do not trigger a redundant approval, while wrong-target and mismatched-action cases remain gated.
 
 Restoration commits: `75d609348bcfeebbd7e6a4488a8f0edba7c00a0b` (policy), `94a8fc101519e92e09eab6f81f941e233e343f6b` (tests). The prior incorrect close-confirmation commits are superseded and must not be treated as the intended policy. Fresh focused tests and CI on the corrected HEAD remain pending.
+
+
+## Approval boundary — durable clarification (2026-12-18)
+
+**Governing rule:** Do not require approval for routine, explicitly requested, bounded and target-verified computer operations. Require action-specific approval for genuinely harmful, destructive, sensitive, privacy/security-impacting, privileged or externally consequential operations.
+
+- **Direct, no redundant prompt:** open/launch, close, minimize, maximize, restore, focus/activate/switch ordinary windows; normal browser navigation; normal save to a safe destination; local search/read/preview; folder creation; bounded copy/move/rename with explicit source/destination and no overwrite; routine reversible media/settings controls; clearly understood routine non-security prompts.
+- **Approval required:** permanent/bulk deletion, wipe/reset/format/uninstall, destructive overwrite/replacement, discarding unsaved work, sensitive data access/disclosure/export, permission/security/privacy changes, privilege elevation, installation or execution of untrusted content, camera/mic/screen sharing or meeting joins, external messages/submissions/uploads/purchases/payments, and broad or hard-to-reverse system changes.
+- **Important distinctions:** “Save” does not authorize overwrite, deletion, upload or sharing. “Accept/Allow/Yes” is not automatically safe; inspect the consequence (permissions, privilege, installation, external commitment, etc.). “Clean up” does not authorize permanent or bulk deletion. A normal move to Recycle Bin may be treated as reversible only for an exact, explicitly requested item; permanent/bulk deletion stays gated.
+- **Ambiguous/inferred/mismatched action or target:** clarify or block. Never infer a destructive action from context, and never let approval for one target/action authorize another.
+- **Mixed plans:** execute harmless verified steps directly and request approval only for risky steps. Confirmation text must name the exact action, target and consequence.
+- **Tests required:** paired tests for direct ordinary window controls and normal save versus gated permanent/bulk delete, overwrite, security/permission prompts, privilege elevation, sensitive disclosure and external submission. Cover shared broker, supplied UI, voice, legacy UI and Android surfaces where applicable.
+- This is a durable clarification of the accepted sensitive-only risk policy. It does not change the finalized decision that explicit ordinary close/minimize/maximize/restore/focus operations do not require redundant approval. Future changes to this boundary require explicit user authorization.
+
+Full governing explanation and decision procedure: docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md, section “Durable approval boundary — ordinary controls vs harmful/consequential actions”.
