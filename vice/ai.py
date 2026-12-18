@@ -393,42 +393,93 @@ class OllamaClient:
             raise OllamaError("Ollama completed the stream without returning an answer.")
         return answer
 
-    def chat_json(self, messages, system_prompt):
-        """Ask the local Ollama model for JSON. The caller must validate every field."""
+    def chat_json(self, messages, system_prompt, *, cancel_event=None, on_response=None):
+        """Ask the local Ollama model for JSON, optionally using a cancellable stream."""
+        import json
+
         payload = {
             "model": self.model,
-            "stream": False,
+            "stream": cancel_event is not None,
             "keep_alive": "10m",
             "format": "json",
             "options": {"temperature": 0},
             "messages": [{"role": "system", "content": system_prompt}] + messages
         }
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Structured task planning was cancelled before the request started.")
+
+        response = None
         try:
             response = self.session.post(
-                self.base_url + "/api/chat", json=payload, timeout=self.timeout
+                self.base_url + "/api/chat", json=payload, timeout=self.timeout,
+                **({"stream": True} if cancel_event is not None else {}),
             )
+            if on_response is not None:
+                on_response(response)
             response.raise_for_status()
-            data = response.json()
-            content = data["message"]["content"]
+
+            if cancel_event is None:
+                data = response.json()
+                content = data["message"]["content"]
+            else:
+                parts = []
+                completed = False
+                for line in response.iter_lines(decode_unicode=True):
+                    if cancel_event.is_set():
+                        raise InterruptedError("Structured task planning was stopped.")
+                    if not line:
+                        continue
+                    try:
+                        item = json.loads(line)
+                    except (TypeError, ValueError):
+                        continue
+                    if item.get("error"):
+                        raise OllamaError("Ollama reported an error during structured task planning.")
+                    message = item.get("message") or {}
+                    chunk = message.get("content") or ""
+                    if chunk:
+                        parts.append(chunk)
+                    if item.get("done"):
+                        completed = True
+                        break
+                if cancel_event.is_set():
+                    raise InterruptedError("Structured task planning was stopped.")
+                if not completed:
+                    raise OllamaError("Ollama ended structured task planning before completion.")
+                content = "".join(parts)
+
             if not isinstance(content, str):
                 raise ValueError("Structured response content must be text.")
-            # Some reasoning models wrap the final JSON in think tags or markdown.
             content = re.sub(r"<think>.*?</think>", "", content, flags=re.I | re.S).strip()
             fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, flags=re.I | re.S)
             if fenced:
                 content = fenced.group(1).strip()
-            import json
             parsed = json.loads(content)
             if not isinstance(parsed, dict):
                 raise ValueError("JSON response must be an object.")
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Structured task planning was stopped.")
             return parsed
         except requests.RequestException as exc:
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Structured task planning was stopped.") from exc
             raise OllamaError(
                 "Could not reach Ollama for structured task planning. "
                 f"Technical detail: {exc}"
             ) from exc
         except (KeyError, ValueError, TypeError) as exc:
             raise OllamaError("Ollama returned invalid structured JSON.") from exc
+        finally:
+            if on_response is not None:
+                try:
+                    on_response(None)
+                except Exception:
+                    pass
+            if response is not None:
+                try:
+                    response.close()
+                except Exception:
+                    pass
 
     def chat_with_image(self, image_bytes, prompt, model=None):
         """Send one bounded local image to a local Ollama vision-capable model."""
