@@ -814,3 +814,6 @@ The supplied UI action-plan metadata explicitly carries the original task-step t
 
 
 Voice-facing plan feedback consumes the same explicit input/shortcut metadata as the UI. This keeps spoken approval notices consistent with the shared sensitive-only desktop-input policy.
+
+
+The legacy desktop-input executor rechecks the exact current request against the active window title captured in the one-use proposal, closing the race where focus could change between the initial provenance check and proposal creation.

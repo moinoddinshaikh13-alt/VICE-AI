@@ -2635,6 +2635,10 @@ class ViceApp:
 
             if step.operation == "desktop_type_text":
                 proposal = self.broker.propose_desktop_type(step.target)
+                explicitly_requested = is_explicitly_requested(
+                    self.pending_user_request, step.operation, proposal.target,
+                    action=step.target,
+                )
                 result = self._approve_and_execute(
                     proposal, "Type into focused window",
                     f"Type this exact text into the currently focused window ({active_window_title()}):\\n{step.target}\\nVICE will not press Enter. After approving, switch to this exact window within 15 seconds; VICE waits for it to regain focus.",
@@ -2646,6 +2650,10 @@ class ViceApp:
 
             if step.operation == "desktop_hotkey":
                 proposal = self.broker.propose_desktop_hotkey(step.target.split("+"))
+                explicitly_requested = is_explicitly_requested(
+                    self.pending_user_request, step.operation, proposal.target,
+                    action=step.target,
+                )
                 result = self._approve_and_execute(
                     proposal, "Send approved Windows shortcut",
                     f"Send {step.target} to the approved window ({active_window_title()}). After approval, switch back to that window within 15 seconds.",

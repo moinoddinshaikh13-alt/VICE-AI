@@ -73,6 +73,15 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(self.broker._task_step_kinds, {})
 
 
+
+    def test_legacy_desktop_input_rechecks_authorization_against_proposal_target(self):
+        source = Path("main.py").read_text(encoding="utf-8")
+        self.assertIn(
+            "self.pending_user_request, step.operation, proposal.target,",
+            source,
+        )
+        self.assertIn("action=step.target,", source)
+
     def test_desktop_input_proposals_expose_exact_input_for_risk_classification(self):
         identity = {"title": "Untitled - Notepad", "hwnd": 123, "pid": 456}
         with patch("vice.windows_control.active_window_identity", return_value=identity):

@@ -830,3 +830,6 @@ A source review caught and corrected a metadata wiring issue before validation: 
 
 
 Voice feedback now reads the exact text/shortcut fields from task-plan metadata, so it applies the same desktop-input sensitivity decision as the UI instead of incorrectly announcing approval for a safe local action.
+
+
+The legacy task executor now recomputes desktop-input authorization against the actual one-use proposal target after the broker captures the active window identity. This closes a focus-change race between the initial intent check and proposal creation.
