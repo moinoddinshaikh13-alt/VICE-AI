@@ -826,3 +826,6 @@ Legacy action-plan regression assertions now verify the active-window authorizat
 
 
 The validation workflow uses cancel-in-progress for the same branch/ref: a newer commit supersedes older source state, cancels stale CI and validates the latest HEAD. This avoids a long-running package smoke test for an obsolete commit blocking current validation.
+
+
+The read-only permission-policy report now describes the actual sensitive-only behavior: exact-target ordinary window actions, safe local desktop input, explicit bounded file operations and conditional browser navigation/search can proceed without an extra VICE prompt; sensitive or ambiguous actions remain gated. This was a display-text-only correction.

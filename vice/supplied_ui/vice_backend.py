@@ -1235,13 +1235,17 @@ class WindowsActionBroker:
 
         if permissions_command:
             from vice.permission_policy import CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS
-            direct = ", ".join(sorted(DIRECT_USER_ACTIONS - {"window_action"}))
+            direct = ", ".join(sorted(DIRECT_USER_ACTIONS))
             confirmed = ", ".join(sorted(CONFIRMATION_REQUIRED))
             lines = [
                 "VICE approval policy (read-only):",
-                f"Direct user-requested actions may skip a second dialog only for explicit targets: {direct}.",
-                f"These operation types require approval: {confirmed}.",
-                "Window actions: minimize, maximize, restore and activate may skip the second dialog only when the current request explicitly matches the action and target; close and missing or unknown verbs always require confirmation.",
+                "Explicit, bounded low-impact actions do not need an extra VICE confirmation when the action, target and parameters are verified against the current request.",
+                f"Low-risk action classes: {direct}.",
+                f"Operations requiring approval by default: {confirmed}.",
+                "Browser exception: non-sensitive searches and verified allowlisted informational links may run directly; sensitive queries, buttons, form entry, downloads/uploads, domain allowlisting and session/profile changes require approval.",
+                "Desktop input exception: safe allowlisted text/shortcuts into an exact local non-sensitive app may run directly; sensitive content and external/privileged targets require approval.",
+                "File-operation rule: copy/move/rename require an explicit source and destination and never overwrite; ambiguous or model-inferred paths require approval.",
+                "Window actions: close, minimize, maximize, restore and activate do not need an extra VICE confirmation only when the requested verb and exact verified target match; missing/unknown verbs or ambiguous targets require clarification or approval.",
                 "Emergency Stop overrides all action permissions. Supported file deletion moves items to the Recycle Bin; permanent deletion is not supported.",
             ]
             return "\n".join(lines), "Permission policy"

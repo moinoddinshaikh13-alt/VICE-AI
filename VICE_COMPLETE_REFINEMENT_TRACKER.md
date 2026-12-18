@@ -844,3 +844,6 @@ The legacy action-plan source contract was updated to assert the new target-awar
 ### Validation queue correction
 
 The refinement-branch workflow now cancels an in-progress run when a newer commit arrives on the same ref. This prevents a superseded Windows package/installer job from holding the only active slot while the current HEAD waits pending. The latest commit still receives the complete matrix; cancelled older-SHA runs are not treated as validation failures.
+
+
+The read-only `/permissions` response was updated to match the implemented sensitive-only policy, including the exact-target window, local desktop-input, bounded file-operation and conditional browser exceptions. This is a display-text correction only; it does not alter authorization decisions.
