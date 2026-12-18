@@ -13,6 +13,69 @@ from vice.voice import (
 )
 
 
+class FasterWhisperOfflineModelTests(unittest.TestCase):
+    def setUp(self):
+        voice_module._WHISPER_MODELS.clear()
+        self.addCleanup(voice_module._WHISPER_MODELS.clear)
+
+    @staticmethod
+    def _complete_model_dir(root):
+        model_dir = Path(root)
+        (model_dir / "model.bin").write_bytes(b"model")
+        (model_dir / "config.json").write_text("{}", encoding="utf-8")
+        return model_dir
+
+    def test_model_alias_resolves_from_huggingface_cache_in_local_only_mode(self):
+        import sys
+        with tempfile.TemporaryDirectory() as root:
+            model_dir = self._complete_model_dir(root)
+            snapshot = Mock(return_value=str(model_dir))
+            constructor = Mock(return_value=object())
+            with patch.dict(sys.modules, {
+                "huggingface_hub": SimpleNamespace(snapshot_download=snapshot),
+                "faster_whisper": SimpleNamespace(WhisperModel=constructor),
+            }):
+                model, device = voice_module._get_whisper_model("small", "cpu", "int8")
+            self.assertEqual(device, "cpu")
+            self.assertIs(model, constructor.return_value)
+            snapshot.assert_called_once_with(
+                repo_id="Systran/faster-whisper-small", local_files_only=True
+            )
+            self.assertEqual(constructor.call_args.args[0], str(model_dir.resolve()))
+
+    def test_missing_cached_model_fails_without_constructing_or_downloading(self):
+        import sys
+        snapshot = Mock(side_effect=RuntimeError("cache miss"))
+        constructor = Mock()
+        with patch.dict(sys.modules, {
+            "huggingface_hub": SimpleNamespace(snapshot_download=snapshot),
+            "faster_whisper": SimpleNamespace(WhisperModel=constructor),
+        }):
+            with self.assertRaisesRegex(VoiceUnavailable, "will not download speech models automatically"):
+                voice_module._get_whisper_model("small", "cpu", "int8")
+        snapshot.assert_called_once_with(
+            repo_id="Systran/faster-whisper-small", local_files_only=True
+        )
+        constructor.assert_not_called()
+
+    def test_explicit_local_model_directory_does_not_query_huggingface(self):
+        import sys
+        with tempfile.TemporaryDirectory() as root:
+            model_dir = self._complete_model_dir(root)
+            constructor = Mock(return_value=object())
+            with patch.dict(sys.modules, {
+                "faster_whisper": SimpleNamespace(WhisperModel=constructor),
+            }):
+                resolved = voice_module._resolve_cached_whisper_model(str(model_dir))
+            self.assertEqual(resolved, str(model_dir.resolve()))
+            constructor.assert_not_called()
+
+    def test_incomplete_local_model_directory_is_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaisesRegex(VoiceUnavailable, "is incomplete in local storage"):
+                voice_module._resolve_cached_whisper_model(root)
+
+
 class VoiceReadinessTests(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "NumPy is optional")
     def test_existing_capture_frame_produces_real_fft_bands_for_orb(self):
