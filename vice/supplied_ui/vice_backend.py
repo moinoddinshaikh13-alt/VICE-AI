@@ -803,7 +803,7 @@ class WindowsActionBroker:
         try:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
-                raise PermissionError("Emergency Stop was activated before the approved action began.")
+                raise InterruptedError("The approved action was stopped before execution began.")
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("The approved task was cancelled before the action began.")
             class _CombinedCancelEvent:
@@ -891,10 +891,16 @@ class WindowsActionBroker:
             plan_state_by_action[action_id] = state_entry
         for index, action_id in enumerate(ids):
             if self.stopped:
+                for remaining_id in ids[index:]:
+                    if remaining_id in plan_state_by_action:
+                        plan_state_by_action[remaining_id]["status"] = "cancelled"
                 self.reject_task_plan(ids[index:])
                 results.append("Emergency Stop activated. Remaining steps were not executed.")
                 break
             if cancel_event is not None and cancel_event.is_set():
+                for remaining_id in ids[index:]:
+                    if remaining_id in plan_state_by_action:
+                        plan_state_by_action[remaining_id]["status"] = "cancelled"
                 self.reject_task_plan(ids[index:])
                 results.append("Task cancellation received. Remaining steps were rejected and not executed.")
                 break
@@ -915,6 +921,9 @@ class WindowsActionBroker:
             except ActionVerificationError as exc:
                 if action_id in plan_state_by_action:
                     plan_state_by_action[action_id]["status"] = "uncertain"
+                for remaining_id in ids[index + 1:]:
+                    if remaining_id in plan_state_by_action:
+                        plan_state_by_action[remaining_id]["status"] = "rejected"
                 self.reject_task_plan(ids[index + 1:])
                 results.append(
                     build_action_failure(
@@ -934,6 +943,9 @@ class WindowsActionBroker:
                 outcome = "uncertain" if may_have_side_effect else "cancelled"
                 if action_id in plan_state_by_action:
                     plan_state_by_action[action_id]["status"] = outcome
+                for remaining_id in ids[index + 1:]:
+                    if remaining_id in plan_state_by_action:
+                        plan_state_by_action[remaining_id]["status"] = "rejected"
                 self.reject_task_plan(ids[index + 1:])
                 if may_have_side_effect:
                     results.append(
@@ -951,6 +963,9 @@ class WindowsActionBroker:
             except Exception as exc:
                 if action_id in plan_state_by_action:
                     plan_state_by_action[action_id]["status"] = "failed"
+                for remaining_id in ids[index + 1:]:
+                    if remaining_id in plan_state_by_action:
+                        plan_state_by_action[remaining_id]["status"] = "rejected"
                 self.reject_task_plan(ids[index + 1:])
                 results.append(
                     build_action_failure(
