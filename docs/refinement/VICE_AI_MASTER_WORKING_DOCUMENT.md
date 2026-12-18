@@ -1137,3 +1137,34 @@ CHATVOICE-01/02/03 are supplemental sub-findings mapped to existing catalogue re
 ## 2026-12-19 — SQLCipher recovery-envelope lifecycle follow-up
 
 The rotation journal now records the exact recovery envelope path and SHA-256 identity (v2, with v1 recovery compatibility). If recovery determines the database never switched to the new key, VICE removes only the unchanged envelope created by that rotation; a modified/replaced file is preserved. Normal pre-journal exceptions clean the same known file. When the new key is active, the recovery envelope remains. A narrow hard-crash window before the identity is journaled remains documented; unknown artifacts are never automatically deleted.
+
+
+## 2026-12-19 — Voice-capture lifecycle audit checkpoint
+
+The ordered next workstream is the voice-capture lifecycle audit. The complete master document and tracker were re-read, the current branch HEAD was resolved, and Run #2092 was verified at 13/13 successful jobs on exact SHA \`ac11fb76df88d2c6d71606981d3a6f767c424bcc\`.
+
+### Source reconciliation
+
+- One shared in-process microphone owner is used by wake-word and speech/dictation capture. Ownership, cancellation while waiting and owner-only release have focused tests.
+- Windows Core Audio endpoint identity mapping, WASAPI matching and endpoint-change notifications are implemented and tested. Physical endpoint switching, headset unplug/replug and long-session acceptance on the HP Victus remain pending.
+- The historical Sherpa bytes-like buffer failure is already corrected in current source: wake-word capture normalizes each result with \`bytes(data)\` before the NumPy and array conversions. A regression fixture deliberately returns a bytes-coercible object without the buffer protocol. Run #2092 includes this source/test and passed. Do not repeat this fix.
+- Wake-word recovery is bounded and does not report listening until a valid audio frame reaches the detector. Speech capture shares the same ownership coordinator and uses bounded reads, cancellation and endpoint-change recovery.
+- Current UI state is not fully truthful yet: the supplied UI says “Listening” before the first real speech-capture frame. The first-frame callback updates the shared lifecycle state but does not update the UI through a dedicated ready signal. The wake-word button also shows ON during startup. VOICE-008 remains open.
+
+### VOICE-006 — TTS Stop Speech correction
+
+A confirmed Piper-specific bug was found: Stop Speech while Piper is idle could leave a stale cancellation flag that caused the next fresh utterance to be discarded. The correction adds a queue barrier after pending utterances are flushed. Piper consumes it and clears the stop marker before later speech; the Windows engine safely ignores the same marker.
+
+- Regression test: \`tests/test_voice.py::SpeechControllerStopTests.test_idle_stop_does_not_discard_the_next_piper_utterance\`.
+- Test commit: \`ade7c3218685d4d0e019ed957f82f10f1e268471\`.
+- Source commit: \`d5f8b74e7fa60b7e0113064440051461a347978b\`.
+- Exact-HEAD CI is pending on the combined change; VOICE-006 is not yet closed.
+
+### Next steps
+
+1. Verify exact-HEAD CI for the Piper queue correction and its regression.
+2. Complete the supplied UI voice-state audit and correct startup/live/error/stopped presentation using actual first-frame and worker-state signals.
+3. Continue TTS interruption/overlap and temporary-WAV crash-cleanup review, then ASR provider/language benchmarks and device-recovery/shutdown testing.
+4. Keep physical HP Victus/Poco acceptance separate from source and CI results.
+
+No model was downloaded, no live audio was captured, no user configuration or database was changed, and no hardware acceptance is claimed. The detailed initial findings are in the Phase 2 audit §15. The 118-item catalogue count is unchanged; supplemental voice findings must not be double-counted.
