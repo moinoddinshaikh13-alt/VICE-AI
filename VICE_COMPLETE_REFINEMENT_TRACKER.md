@@ -1191,3 +1191,36 @@ The three supplemental Chat/Voice audit labels (CHATVOICE-01/02/03) are sub-find
 
 
 - Additional tests verify v2 new-key recovery retains its recovery envelope and legacy v1 journals still recover correctly. Changed recovery files remain preserved. Exact-HEAD CI pending.
+
+
+## 2026-12-19 — Voice-capture lifecycle audit started
+
+**Verified starting point:** branch \`feature/vice-complete-refinement\`; prior exact HEAD \`ac11fb76df88d2c6d71606981d3a6f767c424bcc\`; Run #2092 passed 13/13 jobs on that exact SHA. The later TTS source/test commits and this documentation update require validation on their new exact HEAD.
+
+### Reconciled source findings
+
+- Shared exclusive microphone ownership exists in \`vice/microphone_capture.py\` and is used by wake-word and speech capture. Unit tests cover exclusivity, cancellable waiting and owner-only release.
+- Core Audio endpoint identity resolution, WASAPI mapping and endpoint-change notification handling exist with focused tests. Physical Windows endpoint change/unplug/replug acceptance remains open.
+- The reported Sherpa bytes-like boundary issue is already corrected in \`vice/wakeword.py\`: captured frames are normalized through \`bytes(data)\` before NumPy/array conversion. A byte-coercible non-buffer-protocol fixture exists in \`tests/test_wakeword.py\`; Run #2092 passed on a HEAD containing this code/test. Do not duplicate or count it as a new correction.
+- Wake-word retry count is bounded, and the listener does not announce readiness until a valid audio frame reaches the detector. Existing tests cover silent streams, endpoint changes and retry exhaustion.
+- Speech capture uses the shared capture owner, bounded read watchdog, cancellation and Core Audio endpoint-change recovery; capture resources are released before ASR processing.
+
+### VOICE-006 — Piper Stop Speech idle-state defect
+
+**Root cause:** Piper's worker could remain blocked on an empty queue after Stop Speech set the cancellation event. The first later utterance could then be consumed under the stale event and discarded. The Windows TTS loop had a different flag-consumption order.
+
+**Correction:** Added a queue barrier after pending utterances are drained. Piper consumes the barrier and clears the cancellation marker before reading a fresh utterance; Windows TTS safely ignores the marker. Added a fake-Piper regression test proving an idle stop does not discard the next utterance.
+
+- Test commit: \`ade7c3218685d4d0e019ed957f82f10f1e268471\`
+- Source commit: \`d5f8b74e7fa60b7e0113064440051461a347978b\`
+- Status: **SOURCE + REGRESSION TEST IMPLEMENTED; EXACT-HEAD CI PENDING**. Do not mark closed until the exact-HEAD run passes.
+
+### VOICE-008 — truthful capture-state UI remains open
+
+The supplied UI sets the orb/status to “Listening” before the capture worker receives its first audio frame. The first-frame callback currently updates the shared lifecycle state but does not send a corresponding UI-ready signal. The wake-word control also shows ON during startup, before live capture is established.
+
+Next: complete the UI state-flow/caller audit and add explicit starting/live/error/stopped transitions driven by actual first-frame and worker state. Do not equate thread existence or stream-open with live audio.
+
+### Scope and count
+
+This is a supplemental voice audit checkpoint, not a new top-level catalogue requirement. The 118-item catalogue count remains unchanged; do not add overlapping sub-findings to the total. No live microphone/audio capture, model download, configuration change or hardware test was performed. See Phase 2 audit §15 for the detailed evidence and remaining voice-audit sequence.
