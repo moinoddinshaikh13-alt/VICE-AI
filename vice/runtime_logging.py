@@ -31,9 +31,10 @@ def _redact_message(value):
     text = _SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", text)
     text = _URL_CREDENTIALS.sub(r"\1[REDACTED]@", text)
     text = _URL_QUERY.sub(r"\1?[REDACTED]", text)
-    text = _WINDOWS_USER_PATH.sub("[USER-PATH]", text)
-    text = _POSIX_USER_PATH.sub("[USER-PATH]", text)
+    # Consume the complete drive-qualified path before any narrower user-path
+    # matcher can replace only its prefix and leak the remaining filename.
     text = _PRIVATE_PATH.sub("[LOCAL-PATH]", text)
+    text = _POSIX_USER_PATH.sub("[USER-PATH]", text)
     return text
 
 
