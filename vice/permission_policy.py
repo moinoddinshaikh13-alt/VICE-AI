@@ -6,21 +6,28 @@ the user's own current request. PolicyBroker remains mandatory for every action.
 """
 import re
 
-DIRECT_USER_ACTIONS = frozenset({
-    "open_app", "open_application", "search_files", "read_file",
-    "browser_open_url", "browser_read_page", "window_action",
+# Ordinary, bounded local operations are low impact when the current user
+# request explicitly names the operation and target. Closing uses the normal
+# application close path; any unsaved-work prompt remains owned by that app.
+SAFE_DIRECT_WINDOW_ACTIONS = frozenset({
+    "minimize", "maximize", "restore", "activate", "close",
 })
 
-# These window-state changes are low impact. Closing a window can discard
-# unsaved work, so it always remains behind an explicit confirmation.
-SAFE_DIRECT_WINDOW_ACTIONS = frozenset({"minimize", "maximize", "restore", "activate"})
+DIRECT_USER_ACTIONS = frozenset({
+    "open_app", "open_application", "search_files", "read_file", "summarize_file",
+    "copy_file", "move_file", "rename_file", "create_folder",
+    "open_url", "browser_open_url", "browser_read_page", "read_public_webpage",
+    "browser_navigate", "browser_history", "browser_close",
+    "system_volume", "system_brightness", "media_key", "window_action",
+})
 
+# Additional approval is reserved for sensitive, destructive, externally
+# consequential, privileged, or otherwise high-impact operations.
 CONFIRMATION_REQUIRED = frozenset({
-    "copy_file", "move_file", "rename_file", "recycle_file", "create_folder", "capture_screenshot", "ocr_image",
-    "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
-    "media_key", "browser_navigate", "browser_click", "browser_type",
-    "browser_search", "browser_history", "browser_allow_domain",
-    "browser_session_persistence", "browser_session_clear", "browser_close",
+    "recycle_file", "capture_screenshot", "ocr_image",
+    "desktop_type_text", "desktop_hotkey",
+    "browser_click", "browser_type", "browser_search", "browser_allow_domain",
+    "browser_session_persistence", "browser_session_clear",
     "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",
     "send_email", "send_message", "submit_form", "make_payment",
     "install_software", "delete_file", "browser_download", "browser_upload",
@@ -64,6 +71,7 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         if requested_action not in SAFE_DIRECT_WINDOW_ACTIONS:
             return False
         action_verbs = {
+            "close": r"\b(?:close|quit|exit|dismiss|band\s+karo)\b",
             "minimize": r"\bminimi[sz]e\b",
             "maximize": r"\bmaximi[sz]e\b",
             "restore": r"\b(?:restore|unminimize|show|bring back)\b",
@@ -109,34 +117,98 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
                 return True
         return False
 
-    verbs = {
+    operation_verbs = {
         "search_files": r"\b(?:find|search(?:\s+for)?|locate)\b",
         "read_file": r"\bread\b",
+        "summarize_file": r"\b(?:summari[sz]e|analy[sz]e|read)\b",
+        "copy_file": r"\b(?:copy|duplicate)\b",
+        "move_file": r"\b(?:move|transfer)\b",
+        "rename_file": r"\brename\b",
+        "create_folder": r"\b(?:create|make)\b",
         "open_url": r"\b(?:open|visit|go to|navigate to)\b",
         "browser_open_url": r"\b(?:open|visit|go to|navigate to)\b",
+        "browser_navigate": r"\b(?:open|visit|go to|navigate to|reload|refresh)\b",
         "read_public_webpage": r"\b(?:read|fetch)\b",
         "browser_read_page": r"\b(?:read|fetch)\b",
-    }.get(operation_name)
+        "browser_history": r"\b(?:back|forward|reload|refresh)\b",
+        "browser_close": r"\b(?:close|exit)\b",
+        "system_volume": r"\b(?:volume|mute|unmute)\b",
+        "system_brightness": r"\bbrightness\b",
+    }
+    if operation_name == "media_key":
+        action_name = value.rsplit(" ", 1)[-1].replace("-", "_")
+        media_verbs = {
+            "play_pause": r"\b(?:play|pause|resume|toggle)\b",
+            "next_track": r"\b(?:next|skip)\b",
+            "previous_track": r"\b(?:previous|prev)\b",
+            "stop_media": r"\bstop\b",
+            "volume_mute": r"\b(?:mute|unmute)\b",
+            "volume_down": r"\b(?:volume down|lower volume)\b",
+            "volume_up": r"\b(?:volume up|raise volume)\b",
+        }
+        verbs = media_verbs.get(action_name)
+        target_required = False
+    else:
+        verbs = operation_verbs.get(operation_name)
+        target_required = operation_name not in {"browser_history", "browser_close"}
     if not verbs:
         return False
 
-    target_pattern = re.compile(
-        r"(?<![a-z0-9])" + re.escape(value) + r"(?![a-z0-9])",
-        re.I,
-    )
+    target_values = {value}
+    if operation_name in {
+        "copy_file", "move_file", "rename_file", "create_folder", "read_file",
+        "summarize_file",
+    }:
+        basename = re.split(r"[\\/]", value)[-1]
+        if basename:
+            target_values.add(basename)
+            stem = re.sub(r"\.[^.]+$", "", basename)
+            if stem:
+                target_values.add(stem)
+    elif operation_name in {"open_url", "browser_open_url", "browser_navigate"}:
+        host = re.search(r"(?:https?://)?([^/\s]+)", value, re.I)
+        if host:
+            target_values.add(host.group(1).lower().removeprefix("www."))
+    elif operation_name in {"system_volume", "system_brightness"}:
+        amount = re.search(r"\b(\d{1,3})\s*%?\b", value)
+        if amount:
+            target_values.add(amount.group(1))
+    elif operation_name == "browser_close":
+        target_values.add("browser")
+
+    target_patterns = [
+        re.compile(r"(?<![a-z0-9])" + re.escape(candidate) + r"(?![a-z0-9])", re.I)
+        for candidate in target_values if candidate
+    ]
     for clause in clauses:
         if explanatory_or_negative.search(clause):
             continue
         text = " ".join(normalize_action_verb(clause).casefold().split())
-        if target_pattern.search(text) and re.search(verbs, text, re.I):
+        if not re.search(verbs, text, re.I):
+            continue
+        if not target_required:
+            if operation_name in {"system_volume", "system_brightness"}:
+                amount = re.search(r"\b(\d{1,3})\s*%?\b", value)
+                if amount and re.search(r"(?<!\d)" + re.escape(amount.group(1)) + r"(?!\d)", text):
+                    return True
+                if operation_name == "system_volume" and re.search(r"\b(?:mute|unmute)\b", text):
+                    return True
+                continue
             return True
+        if any(pattern.search(text) for pattern in target_patterns):
+            if operation_name in {"system_volume", "system_brightness"}:
+                amount = re.search(r"\b(\d{1,3})\s*%?\b", value)
+                if amount and not re.search(r"(?<!\d)" + re.escape(amount.group(1)) + r"(?!\d)", text):
+                    continue
+            return True
+    return False
     return False
 
 
 def requires_confirmation(
     operation: str, *, explicitly_requested: bool = False, action: str = ""
 ) -> bool:
-    """Skip only the second dialog for explicitly requested low-impact actions."""
+    """Require approval for sensitive actions, not ordinary explicit PC operations."""
     name = str(operation or "").strip().lower()
     if name == "window_action":
         requested_action = str(action or "").strip().lower()
@@ -207,12 +279,13 @@ def confirmation_reason(operation: str, *, action: str = "") -> str:
                        "This action needs an additional safety check.")
 
 
-# Low-impact, non-mutating steps can be approved together as one coherent plan.
-# Any mutation, desktop input, external submission, or unknown operation stays
-# on the per-step confirmation path.
+# Explicit routine operations can be grouped without a confirmation dialog.
+# The UI still checks each step's provenance; this set never authorizes inference.
 LOW_RISK_PLAN_OPERATIONS = frozenset({
     "open_app", "search_files", "read_file", "summarize_file",
-    "open_url", "read_public_webpage",
+    "copy_file", "move_file", "rename_file", "create_folder",
+    "open_url", "read_public_webpage", "window_action",
+    "system_volume", "system_brightness", "media_key",
 })
 
 

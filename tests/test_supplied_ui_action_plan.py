@@ -201,7 +201,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("def _confirm_task_plan(", source)
         self.assertIn("Approve this exact one-use action as part of the plan?", source)
-        self.assertIn("Nothing will execute until every step has been approved.", source)
+        self.assertIn("Nothing will execute until every sensitive step has been approved.", source)
         self.assertIn("self.broker.execute_task_plan(", source)
         self.assertIn("cancel_event=task_cancel_event", source)
         self.assertIn("requires_confirmation_for_request(", source)

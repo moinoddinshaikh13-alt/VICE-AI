@@ -15,13 +15,13 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(requires_confirmation(operation, explicitly_requested=True))
                 self.assertTrue(requires_confirmation(operation))
         self.assertTrue(requires_confirmation("window_action", explicitly_requested=True))
-        for action in ("minimize", "maximize", "restore", "activate"):
+        for action in ("minimize", "maximize", "restore", "activate", "close"):
             with self.subTest(action=action):
                 self.assertFalse(requires_confirmation(
                     "window_action", explicitly_requested=True, action=action
                 ))
         self.assertTrue(requires_confirmation(
-            "window_action", explicitly_requested=True, action="close"
+            "window_action", explicitly_requested=True, action="unknown"
         ))
 
     def test_state_changing_and_external_actions_always_require_confirmation(self):
@@ -145,8 +145,6 @@ class PermissionPolicyTests(unittest.TestCase):
                     requires_confirmation_for_request(request, "window_action", target, action="minimize")
                 )
         for request, target, action in (
-            ("close Untitled - Notepad", "Untitled - Notepad", "close"),
-            ("Notepad band karo", "Untitled - Notepad", "close"),
             ("minimize Chrome", "Chrome", ""),
             ("minimize Chrome", "Chrome", "unknown"),
             ("close Chrome", "Chrome", "minimize"),
@@ -166,7 +164,7 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(requires_confirmation_for_request(
                     f"{action} VICE", "window_action", "VICE AI — Voice Workspace", action=action
                 ))
-        self.assertTrue(requires_confirmation_for_request(
+        self.assertFalse(requires_confirmation_for_request(
             "close VICE", "window_action", "VICE AI", action="close"
         ))
         self.assertTrue(requires_confirmation_for_request(
@@ -183,7 +181,7 @@ class PermissionPolicyTests(unittest.TestCase):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (
             ("minimize Chrome", "minimize", False),
-            ("close Chrome", "close", True),
+            ("close Chrome", "close", False),
             ("restore Chrome", "restore", False),
             ("minimize Chrome", "close", True),
             ("close Chrome", "minimize", True),
@@ -207,8 +205,12 @@ class PermissionPolicyTests(unittest.TestCase):
         self.assertFalse(task_plan_requires_per_step_approval(
             ["open_app", "search_files", "read_file", "open_url"]
         ))
+        self.assertFalse(task_plan_requires_per_step_approval(
+            ["open_app", "read_file", "copy_file", "move_file", "rename_file",
+             "create_folder", "window_action", "system_volume", "media_key"]
+        ))
         for operations in (
-            ["read_file", "move_file"],
+            ["read_file", "recycle_file"],
             ["open_app", "desktop_type_text"],
             ["read_file", "submit_form"],
             ["unknown_operation"],
@@ -218,12 +220,51 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(task_plan_requires_per_step_approval(operations))
 
 
-    def test_window_close_confirmation_explains_unsaved_work_risk(self):
-        from vice.permission_policy import confirmation_reason
-        reason = confirmation_reason("window_action", action="close").casefold()
-        self.assertIn("unsaved", reason)
-        self.assertIn("normal close request", reason)
-        self.assertIn("force-terminate", reason)
+    def test_explicit_window_close_does_not_add_a_redundant_confirmation(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        self.assertFalse(requires_confirmation_for_request(
+            "close Notepad", "window_action", "Untitled - Notepad", action="close"
+        ))
+        self.assertTrue(requires_confirmation_for_request(
+            "close Notepad", "window_action", "Task Manager", action="close"
+        ))
+
+
+    def test_explicit_routine_local_actions_and_controls_do_not_prompt(self):
+        cases = (
+            ("copy notes.txt to backup", "copy_file", "C:/Docs/notes.txt"),
+            ("move notes.txt to Archive", "move_file", "C:/Docs/notes.txt"),
+            ("rename notes.txt to old.txt", "rename_file", "C:/Docs/notes.txt"),
+            ("create folder Projects", "create_folder", "C:/Docs/Projects"),
+            ("set volume to 35%", "system_volume", "Windows master volume 35%"),
+            ("set brightness to 70%", "system_brightness", "Primary display brightness 70%"),
+            ("pause music", "media_key", "Windows media action play_pause"),
+            ("open https://example.com", "browser_navigate", "https://example.com"),
+            ("go back", "browser_history", "https://example.com"),
+            ("close browser", "browser_close", "VICE isolated browser session"),
+        )
+        for request, operation, target in cases:
+            with self.subTest(operation=operation, request=request):
+                self.assertTrue(is_explicitly_requested(request, operation, target))
+                self.assertFalse(requires_confirmation_for_request(request, operation, target))
+
+    def test_sensitive_operations_still_require_confirmation_when_explicit(self):
+        for operation in (
+            "capture_screenshot", "ocr_image", "recycle_file", "delete_file",
+            "browser_click", "browser_type", "browser_upload", "send_email",
+            "send_message", "submit_form", "make_payment", "enable_camera",
+            "enable_microphone", "share_screen", "install_software",
+        ):
+            with self.subTest(operation=operation):
+                self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
+
+    def test_routine_actions_require_confirmation_when_not_grounded_in_request(self):
+        self.assertTrue(requires_confirmation_for_request(
+            "tell me about moving files", "move_file", "C:/Docs/notes.txt"
+        ))
+        self.assertTrue(requires_confirmation_for_request(
+            "increase volume", "system_volume", "Windows master volume 35%"
+        ))
 
     def test_screenshot_and_ocr_always_require_specific_explicit_approval(self):
         for operation in ("capture_screenshot", "ocr_image"):

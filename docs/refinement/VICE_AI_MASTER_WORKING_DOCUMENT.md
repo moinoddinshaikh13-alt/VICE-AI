@@ -102,13 +102,19 @@ Refine the existing assistant to support:
 - Standard, Gaming, Work, Study, Coding and Relax workflows with shared assistant identity/context.
 - UI refinement, Floating Orb, notifications, app-launch transitions and consistent state presentation.
 
-### Approval policy clarification
-The user has repeatedly objected to unnecessary approvals for ordinary operations such as minimizing, restoring or closing a normal application. Do not classify every desktop operation as high risk. Build and test a risk matrix:
-- Low risk: harmless, reversible local UI actions (e.g. minimize/restore/focus) should normally execute without high-risk approval.
-- Medium risk: bounded operations that alter local state may require contextual confirmation or the existing policy's proportionate approval.
-- High risk: destructive actions, sensitive data access/disclosure, credential/security changes, broad file mutations, external communications, remote privileged actions or irreversible actions require explicit approval and, where appropriate, MFA/re-authentication.
-- Ambiguous target or uncertain postcondition: clarify or fail safely; do not treat user context as authorization.
-The exact policy must be grounded in existing policy code, tests and a reviewed threat model. Do not weaken approval checks globally to fix a single nuisance prompt.
+### Approval policy clarification — governing decision
+
+The user explicitly requires confirmation **only for sensitive or consequential work**, not as a routine step for ordinary PC operations. Do not add blanket approval dialogs for all plans or ordinary state changes.
+
+- No extra confirmation for routine, bounded, explicitly requested local operations: launching/closing/minimizing/restoring/focusing ordinary applications; file search/read; bounded copy/move/rename/folder creation without overwrite; normal volume/brightness/media controls; and ordinary browser navigation/history.
+- Closing a normal application uses its standard close request. Any unsaved-work prompt is handled by that application; VICE must not add a duplicate confirmation.
+- Confirmation is required for sensitive data disclosure, external communications/submissions/payments, destructive or broad-impact data/system changes, credentials/security/permission changes, camera/microphone/screen sharing/meeting joins, browser actions that may commit external state, sensitive desktop capture/OCR, privileged installation, and unknown/ambiguous operations.
+- Routine actions skip confirmation only when their operation and target are grounded in the user's current request and pass existing deterministic validation. Model inference or conversation history is not authorization.
+- Evaluate mixed plans step by step: routine steps run without prompts; only sensitive or ungrounded steps prompt. Do not make the user approve an entire harmless plan.
+- Preserve Emergency Stop, one-use action-bound proposals, target identity checks, configured file roots, no-overwrite behavior, external URL validation and truthful postcondition reporting.
+- If the risk classification or target is genuinely uncertain, clarify or fail safely rather than prompting for every action by default.
+
+This decision supersedes the earlier narrow ACT-003 rule that required confirmation for normal window close and the old medium-risk wording that allowed broad routine prompts. See the 2026-12-18 ACT-003 correction addendum below. Do not weaken approval checks globally to fix a single nuisance prompt.
 
 ### Known Windows refinement candidates from source audit
 - Quick/Auto/Think: Think OFF currently maps to Auto, which may still reason. Separate the three states and add tests.
@@ -745,3 +751,21 @@ A bounded correction has been prepared on `feature/vice-complete-refinement`:
 - Focused regression tests cover the mapping and supplied-UI state contract.
 
 **Validation status at this checkpoint:** implementation and tests are committed; exact-HEAD CI and package validation must pass before marking the issue CI-validated. Physical HP Victus model/payload acceptance remains pending. No model was downloaded, no user configuration/database was changed, and no branch was merged.
+
+
+## ACT-003 correction addendum — sensitive-work approval boundary (2026-12-18)
+
+The user clarified that VICE must ask for confirmation only for sensitive or consequential work. The earlier narrow window-action exception was insufficient because the UI still showed a blanket approval dialog for otherwise low-impact plans and the shared policy classified many routine controls/local operations as confirmation-required.
+
+The corrected shared policy and supplied UI now follow these rules:
+1. Every plan step is checked against the actual current user request. A model-generated or inferred action cannot borrow authorization from another clause.
+2. Explicit routine local operations execute without an extra approval dialog, including normal application close and bounded local file operations that already enforce configured roots, no-overwrite behavior and exact targets.
+3. Mixed plans ask only about sensitive or ungrounded steps; no whole-plan approval dialog is shown for ordinary work.
+4. Sensitive operations remain gated: destructive/recycle actions, privacy-sensitive desktop capture/OCR, potentially externally visible desktop input, browser clicks/form entry/uploads/downloads and trust/persistence changes, meetings/camera/microphone/screen sharing, external messages/email/submissions/payments, privileged software installation, and unknown actions.
+5. Emergency Stop, one-use proposal fingerprints/expiry, deterministic validation and truthful result verification remain unchanged.
+
+Source/test changes:
+- `vice/permission_policy.py`
+- `vice/supplied_ui/main_window.py`
+- `tests/test_permission_policy.py`
+- CI and exact-SHA package validation are pending; physical Windows/Android acceptance remains pending.

@@ -758,3 +758,21 @@ The canonical supplied UI initialized with Think unchecked but set `response_mod
 ### Validation gate
 
 Run focused router/UI tests, then the full Linux/Windows Python 3.11–3.14 matrix, dependency audits/SBOM and Windows clean-install/package smoke on the exact implementation HEAD. Record exact test counts and package digest only after CI completes. HP Victus runtime acceptance remains separate and pending.
+
+
+## 2026-12-18 — ACT-003 approval policy correction: sensitive work only
+
+The earlier ACT-003 narrow window exception did not fully implement the user's product requirement. It left a blanket task-plan approval for routine low-impact plans and retained prompts for ordinary bounded local actions. This correction supersedes that narrow approval behavior.
+
+Decision:
+- Routine, explicitly requested and bounded local operations proceed without an extra confirmation: app launch; normal window close/minimize/maximize/restore/focus; file search/read and bounded copy/move/rename/folder creation without overwrite; ordinary volume/brightness/media controls; and ordinary explicit browser navigation/history.
+- Closing a normal application uses its normal close request. Any unsaved-work prompt remains owned by that application; VICE does not add a redundant approval dialog.
+- Sensitive, destructive, privacy-impacting, externally consequential, privileged, or ambiguous actions still require approval. Examples include recycle/delete, desktop capture/OCR, desktop typing/shortcuts where the active target can receive unintended or externally visible input, browser clicks/form entry/uploads/downloads, camera/microphone/screen sharing/meeting joins, messages/email/form submission/payment, software installation, browser trust/persistence changes, and unknown operations.
+- Every planned step is evaluated independently against the current user request. A routine step does not inherit approval from another clause or from model output. A sensitive step still gets its own approval. Ambiguous target/provenance fails closed.
+- Emergency Stop, one-use action-bound PolicyBroker proposals, target validation, configured-root restrictions, no-overwrite behavior and postcondition checks remain mandatory.
+
+Implementation files:
+- `vice/permission_policy.py`: expand explicitly requested low-risk operation set, include normal window close, preserve fail-closed behavior for sensitive/unknown operations, and ground low-risk actions in the actual request.
+- `vice/supplied_ui/main_window.py`: remove the blanket approval dialog for an all-low-impact plan; evaluate every step and prompt only for sensitive or ungrounded actions.
+- `tests/test_permission_policy.py` and `tests/test_supplied_ui_action_plan.py`: regression coverage for routine operations, sensitive operations, exact target/provenance, and normal window close.
+- CI validation is pending for the exact implementation SHA. Physical Windows acceptance remains pending.

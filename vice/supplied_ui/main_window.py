@@ -4959,64 +4959,41 @@ class ViceMainWindow(QMainWindow):
                 chat_obj, surface, "The task plan was missing an approval token. No action was taken."
             )
             return
-        from vice.permission_policy import task_plan_requires_per_step_approval
-        operations = [str(item.get("operation") or "") for item in plan]
-        if not task_plan_requires_per_step_approval(operations):
+        from vice.permission_policy import requires_confirmation_for_request
+        # Evaluate every step independently. Routine, explicitly requested
+        # operations proceed without a dialog; only sensitive or ungrounded
+        # steps interrupt the user for approval.
+        for index, item in enumerate(plan):
             if self.broker.stopped:
                 self.broker.reject_task_plan(action_ids)
                 self._record_request_action_result(
                     chat_obj, surface, "Emergency Stop is active. The task plan was cancelled."
                 )
                 return
-            previews = []
-            for index, item in enumerate(plan, start=1):
-                preview = str(item.get("preview") or item.get("target") or item.get("operation") or "Requested action")
-                remaining = item.get("expires_in_seconds")
-                expiry = f" (expires in about {int(remaining)}s)" if remaining else ""
-                previews.append(f"{index}. {preview}{expiry}")
+            operation = str(item.get("operation") or "")
+            target = str(item.get("target") or "")
+            action = str(item.get("action") or item.get("destination") or "")
+            if not requires_confirmation_for_request(
+                latest_user_request, operation, target, action=action
+            ):
+                continue
+            preview = str(item.get("preview") or target or operation or "Requested action")
+            remaining = item.get("expires_in_seconds")
+            expiry = f"\n\nThis proposal expires in about {int(remaining)} seconds." if remaining else ""
             answer = self._ask_for_action_approval(
-                "Approve task plan",
-                "Review the complete low-impact task plan below. Nothing will execute "
-                "unless you approve the entire plan:\n\n" + "\n".join(previews)
+                f"Approve sensitive task step {index + 1} of {len(plan)}",
+                f"{preview}\n\nApprove this exact one-use action as part of the plan? "
+                "This step may affect sensitive data, external services, or important system state. "
+                "Nothing will execute until every sensitive step has been approved."
+                + expiry
             )
             if answer != QMessageBox.StandardButton.Yes:
                 self.broker.reject_task_plan(action_ids)
                 self._record_request_action_result(
-                    chat_obj, surface, "Task plan declined. No plan steps were executed."
+                    chat_obj, surface,
+                    f"Task plan cancelled at step {index + 1}. No plan steps were executed.",
                 )
                 return
-        else:
-            from vice.permission_policy import requires_confirmation_for_request
-            for index, item in enumerate(plan):
-                if self.broker.stopped:
-                    self.broker.reject_task_plan(action_ids)
-                    self._record_request_action_result(
-                        chat_obj, surface, "Emergency Stop is active. The task plan was cancelled."
-                    )
-                    return
-                operation = str(item.get("operation") or "")
-                target = str(item.get("target") or "")
-                action = str(item.get("action") or item.get("destination") or "")
-                if not requires_confirmation_for_request(
-                    latest_user_request, operation, target, action=action
-                ):
-                    continue
-                preview = str(item.get("preview") or target or operation or "Requested action")
-                remaining = item.get("expires_in_seconds")
-                expiry = f"\n\nThis proposal expires in about {int(remaining)} seconds." if remaining else ""
-                answer = self._ask_for_action_approval(
-                f"Approve task step {index + 1} of {len(plan)}",
-                f"{preview}\n\nApprove this exact one-use action as part of the plan? "
-                "Nothing will execute until every step has been approved."
-                + expiry
-            )
-                if answer != QMessageBox.StandardButton.Yes:
-                    self.broker.reject_task_plan(action_ids)
-                    self._record_request_action_result(
-                        chat_obj, surface,
-                        f"Task plan cancelled at step {index + 1}. No plan steps were executed.",
-                    )
-                    return
 
         if self.broker.stopped:
             self.broker.reject_task_plan(action_ids)
