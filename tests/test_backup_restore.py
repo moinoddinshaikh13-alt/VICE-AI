@@ -136,8 +136,8 @@ class BackupRestoreTests(unittest.TestCase):
 
         with patch("vice.encrypted_backup.create_encrypted_backup", side_effect=capture_pre_restore):
             with patch("vice.backup.database.initialize", side_effect=fail_once_then_initialize):
-            with self.assertRaisesRegex(RuntimeError, "simulated reinitialize failure"):
-                restore_backup(target, pre_restore_passphrase="pre-restore passphrase 123")
+                with self.assertRaisesRegex(RuntimeError, "simulated reinitialize failure"):
+                    restore_backup(target, pre_restore_passphrase="pre-restore passphrase 123")
 
         self.assertEqual(database.recent_messages(5)[-1]["content"], "current data")
         self.assertTrue(captured["path"].is_file())
