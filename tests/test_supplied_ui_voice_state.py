@@ -106,6 +106,10 @@ class _StatusBar:
         self.messages.append(str(message))
 
 
+class _Broker:
+    stopped = False
+
+
 class _FakeSpeechWorker:
     def __init__(self, *_args, **_kwargs):
         self.transcribed = _Signal()
@@ -165,7 +169,9 @@ class _FakeWindow:
         self.speech_worker = None
         self.chat_speech_worker = None
         self.wake_worker = None
+        self.broker = _Broker()
         self._status_bar = _StatusBar()
+        self._cancel_microphone_handoff = lambda: None
         self.events = []
         self.commands = []
         self._execute_voice_command = self.commands.append
@@ -330,6 +336,26 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             worker.finished_listening.emit()
             self.assertEqual(window.voice_status_lbl.text(), "Microphone unavailable")
 
+    def test_voice_stop_reports_stopping_then_returns_to_ready(self):
+        window = _FakeWindow()
+        worker = _FakeSpeechWorker()
+        worker.running = True
+        window.speech_worker = worker
+        with patch(
+            "vice.supplied_ui.main_window.make_mic_icon",
+            side_effect=lambda color, active: (color, active),
+        ):
+            ViceMainWindow._toggle_voice_mic(window)
+            self.assertTrue(worker.cancelled)
+            self.assertEqual(window.voice_status_lbl.text(), "Stopping microphone capture…")
+            self.assertEqual(window.orb.state, "idle")
+
+            worker.running = False
+            worker.finished_listening.emit()
+            self.assertEqual(
+                window.voice_status_lbl.text(), "Ready · Click orb or speak a command"
+            )
+
     def test_chat_dictation_waits_for_first_frame_and_reports_recovery(self):
         window = _FakeWindow()
         with patch(
@@ -357,6 +383,31 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             worker.finished_listening.emit()
             self.assertEqual(window.chat_mic_btn.tooltip, "Dictate a message")
             self.assertTrue(window.chat_mic_btn.enabled)
+
+    def test_wake_word_stop_reports_stopping_until_worker_finishes(self):
+        window = _FakeWindow()
+        worker = _FakeWakeWorker()
+        worker.running = True
+        window.wake_worker = worker
+        callbacks = []
+
+        with patch(
+            "vice.supplied_ui.main_window.QTimer.singleShot",
+            side_effect=lambda _delay, _parent, callback: callbacks.append(callback),
+        ):
+            ViceMainWindow._request_wake_word_stop(window)
+            self.assertEqual(window.wake_btn.objectName(), "WakeStopping")
+            self.assertFalse(window.wake_btn.enabled)
+            self.assertEqual(
+                window.voice_status_lbl.text(),
+                "Stopping wake-word listener and releasing the Windows microphone…",
+            )
+            self.assertEqual(len(callbacks), 1)
+            callbacks[0]()
+
+        self.assertEqual(window.wake_btn.objectName(), "WakeOff")
+        self.assertTrue(window.wake_btn.enabled)
+        self.assertIsNone(window.wake_worker)
 
     def test_wake_word_button_distinguishes_starting_live_reconnecting_and_stopped(self):
         window = _FakeWindow()
