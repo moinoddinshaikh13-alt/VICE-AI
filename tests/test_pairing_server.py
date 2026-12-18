@@ -821,10 +821,6 @@ class CompanionBindDefaultsTests(unittest.TestCase):
         start.assert_called_once_with()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class BoundedCompanionServerLoadTests(unittest.TestCase):
     def test_worker_limit_rejects_excess_connections_and_recovers_slots(self):
         from http.server import BaseHTTPRequestHandler
@@ -891,3 +887,6 @@ class BoundedCompanionServerLoadTests(unittest.TestCase):
             server_thread.join(timeout=3)
         self.assertFalse(server_thread.is_alive())
         self.assertEqual(server._worker_slots._value, server.max_workers)
+
+if __name__ == "__main__":
+    unittest.main()
