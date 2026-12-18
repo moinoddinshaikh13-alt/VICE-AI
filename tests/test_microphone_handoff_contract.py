@@ -18,6 +18,13 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         self.assertIn('self._request_microphone_handoff("chat")', window)
         self.assertIn('self._request_microphone_handoff("wake")', window)
         self.assertIn("self._cancel_microphone_handoff()", window)
+        capture_worker = window_engine = (ROOT / "vice/supplied_ui/voice_engine.py").read_text(encoding="utf-8")
+        speech_worker = capture_worker.split("class SpeechCaptureWorker", 1)[1].split(
+            "class WakeWordWorker", 1
+        )[0]
+        self.assertIn('on_stream_ready=lambda: _lifecycle_transition("LISTENING")', speech_worker)
+        self.assertNotIn('_lifecycle_transition("LISTENING")\n            text = listen_once', speech_worker)
+        self.assertIn('if get_voice_lifecycle().state != "ERROR":', speech_worker)
         self.assertIn("threading.Lock()", coordinator)
         self.assertIn("cancel_event", coordinator)
         self.assertIn("release_microphone_capture", voice)
