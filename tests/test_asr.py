@@ -224,7 +224,7 @@ class ASRRoutingTests(unittest.TestCase):
         self.assertEqual(result.engine, "faster-whisper")
         parakeet.assert_not_called()
         faster.assert_called_once_with(
-            self.audio, model_size="small", language="mr",
+            None, self.audio, model_size="small", language="mr",
             initial_prompt="", device="auto", compute_type="int8_float16",
         )
 
