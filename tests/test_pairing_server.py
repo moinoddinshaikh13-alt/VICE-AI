@@ -453,6 +453,36 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(existing.read_bytes(), b"123456")
         self.assertEqual([item.name for item in folder.iterdir()], ["existing-transfer.bin"])
 
+    def test_authenticated_rate_limit_returns_http_429(self):
+        device_id, token = self.pair_device()
+        headers = self.auth_headers("GET", "/v1/ping", b"", device_id, token)
+        with patch.object(self.owner, "_consume_request_rate_limit", return_value=False):
+            status, result = self.request("GET", "/v1/ping", headers=headers)
+        self.assertEqual(status, 429)
+        self.assertEqual(result["error"], "rate_limited")
+
+    def test_upload_quota_returns_http_507_and_preserves_existing_transfer(self):
+        device_id, token = self.pair_device()
+        folder = self.owner.upload_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        existing = folder / "existing-transfer.bin"
+        existing.write_bytes(b"123456")
+        body = b"abc"
+        headers = self.auth_headers(
+            "POST", "/v1/transfers/upload", body, device_id, token,
+            {
+                "Content-Type":"application/octet-stream",
+                "X-Vice-SHA256":hashlib.sha256(body).hexdigest(),
+                "X-Vice-Filename":"incoming.txt",
+            },
+        )
+        with patch("vice.pairing_server.MAX_UPLOAD_STORAGE_BYTES", 8):
+            status, result = self.request("POST", "/v1/transfers/upload", body, headers)
+        self.assertEqual(status, 507)
+        self.assertEqual(result["error"], "upload_storage_quota_exceeded")
+        self.assertEqual(existing.read_bytes(), b"123456")
+        self.assertEqual([item.name for item in folder.iterdir()], ["existing-transfer.bin"])
+
     def test_app_launch_requires_explicit_phone_approval(self):
         device_id, token = self.pair_device()
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
