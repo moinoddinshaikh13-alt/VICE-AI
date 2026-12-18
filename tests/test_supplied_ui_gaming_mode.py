@@ -62,7 +62,18 @@ class SuppliedGamingModeTests(unittest.TestCase):
 
 class GamingModeUiContractTests(unittest.TestCase):
     def test_unverified_game_launch_is_not_reported_as_success(self):
-        broker = WindowsActionBroker()
+        import threading
+
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._cancel_event = threading.Event()
+        broker._policy = SimpleNamespace(
+            emergency_stopped=False,
+            propose_open=lambda name, command: SimpleNamespace(
+                action_id="test-action", fingerprint="test-fingerprint"
+            ),
+            approve=lambda action_id, fingerprint: SimpleNamespace(action_id=action_id),
+            pending_actions=lambda: [],
+        )
         game = {
             "id": "test-game",
             "name": "Test Game",

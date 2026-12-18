@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from vice.agent import ActionExecutionResult
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 from vice.supplied_ui.game_library import (
     game_icon_source, game_launch_identity, is_supported_game_label,
@@ -67,7 +68,12 @@ class SuppliedGameLibraryTests(unittest.TestCase):
         command = ["explorer.exe", "shell:AppsFolder" + chr(92) + "Publisher.Game!App"]
         with patch.object(broker, "discover_games", return_value=[
             {"id": "example game", "name": "Example Game", "command": command}
-        ]), patch("vice.supplied_ui.vice_backend.execute_approved", return_value="launched"):
+        ]), patch(
+            "vice.supplied_ui.vice_backend.execute_approved",
+            return_value=ActionExecutionResult(
+                ActionExecutionResult.COMPLETED_VERIFIED, "launched"
+            ),
+        ):
             ok, message = broker.launch_game("example game", approved=True)
         self.assertTrue(ok)
         self.assertEqual(captured["name"], "Example Game")
