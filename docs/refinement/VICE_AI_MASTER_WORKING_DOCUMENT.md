@@ -955,3 +955,56 @@ The previous working-session update incorrectly reinstated an older narrow rule 
 Restored `vice/permission_policy.py` and `tests/test_permission_policy.py` exactly to their contents at the finalized accepted baseline commit `244a8d83f489dd196263d9416b6e2e71f02b8ae5`. The safe direct window action set again includes `close`; tests again assert explicit close Chrome/Notepad/VICE skips the redundant approval, while mismatched action and target cases remain gated.
 
 Restoration commits: `75d609348bcfeebbd7e6a4488a8f0edba7c00a0b` and `94a8fc101519e92e09eab6f81f941e233e343f6b`. Earlier commits that made every close require confirmation were incorrect and are superseded. Fresh focused tests and CI on the corrected HEAD remain pending.
+
+
+## Durable approval boundary — ordinary controls vs harmful/consequential actions (2026-12-18)
+
+**This section is a governing clarification. Read it together with the risk-based authorization policy above. It exists specifically to prevent future sessions from confusing normal computer use with dangerous actions. Do not replace it with a blanket “confirm all actions” rule.**
+
+### A. Routine actions: execute directly when explicitly requested and target-verified
+
+The following are ordinary operations and must not receive a redundant VICE approval prompt merely because they change application state:
+
+- Open/launch, close, minimize, maximize, restore, focus, activate, or switch an ordinary application/window (including Chrome, Notepad and VICE).
+- Normal window management and navigation; ordinary browser back/forward/reload and navigation to a verified destination.
+- Save a file/document normally to the explicitly requested destination when this does not overwrite or destroy existing data.
+- Create a folder; search, list, preview or read a user-selected/local file within configured boundaries.
+- Bounded copy, move or rename when the source and destination are explicit, validated, and the operation does not overwrite or destroy existing data.
+- Routine, reversible settings and media controls (volume, brightness, play/pause, etc.).
+- Accept a clearly identified, routine, non-security, non-destructive prompt when acceptance is the explicit requested step and its consequence is understood.
+
+For these actions, user intent must be explicit enough to identify the operation and exact target. The executor must still enforce allowlists, target identity, path/root restrictions, postcondition checks and cancellation. “No extra approval” never means “skip validation.”
+
+### B. Approval required: harmful, destructive, sensitive or consequential actions
+
+Require a clear, action-specific confirmation before proceeding with actions such as:
+
+- Delete, permanently delete, empty Recycle Bin, bulk-delete, wipe, reset, format, uninstall, or remove data where recovery is unavailable, uncertain, or materially costly. A routine move to Recycle Bin may be treated as reversible only when the exact item is identified and the user explicitly requested it; permanent/bulk deletion remains gated.
+- Overwrite or replace an existing file/document, discard unsaved work, replace a backup, or perform a save that destroys prior contents. A normal save to a new/known-safe destination is routine; destructive overwrite is not.
+- Accept a prompt that grants permissions, elevates privileges, installs/runs software, disables protections, changes security/privacy settings, exposes data, shares screen/audio/video, or authorizes an external or financial consequence. Never infer that “click Accept/Allow/Yes” is harmless from the button label alone.
+- Send messages/emails, publish, submit forms, make purchases/payments, book/commit transactions, upload/share files, or otherwise communicate/commit state outside the local device.
+- Read, export, reveal, or transmit sensitive/private data; access credentials, password stores, financial/medical/private records, or protected account content.
+- Change authentication, keys, firewall, encryption, permissions, device pairing, microphone/camera access, or other security/privacy controls.
+- Run privileged commands, execute untrusted downloads/scripts/macros, install drivers/packages, or make broad system changes.
+- Capture or transmit screen/audio/video or join a call/meeting when privacy or other participants may be affected.
+
+The confirmation must describe the actual operation, target, and material consequence in plain language. Do not use a generic “Approve task?” prompt that hides destructive sub-actions. For multi-step plans, gate only the risky step(s), not the harmless steps.
+
+### C. Ambiguity, inference and mismatched targets
+
+- Missing/unknown action verbs, unclear targets, inferred destinations, conflicting instructions, or a mismatch between the requested and proposed action must be clarified or safely blocked.
+- A user request to “save” does not authorize overwrite, deletion, upload or sharing. A request to “accept” does not authorize privilege elevation, permission grants, purchases or external commitments. A request to “clean up” does not authorize permanent/bulk deletion.
+- Authorization is specific to the stated action and target. Approval for one operation must never authorize a different operation, a broader scope, or a later step.
+- Conversation history, model inference, a button label, or a tool's proposed plan is not authorization for a consequential action.
+
+### D. Required decision procedure and regression coverage
+
+Before execution, classify each step by its actual effect (not merely its verb or UI label), reversibility, data sensitivity, external impact, privilege level and target certainty. Then:
+1. If routine, explicitly requested, bounded and target-verified: execute without redundant approval.
+2. If destructive, sensitive, privacy/security-impacting, privileged or externally consequential: request action-specific approval.
+3. If ambiguous or target-mismatched: clarify or block; do not silently guess and do not treat a generic approval as a fix.
+4. Verify the postcondition and report completed/failed/cancelled/unverified truthfully.
+
+Every policy change must include paired positive and negative tests: ordinary open/close/minimize/maximize/restore/focus/switch and normal save should not prompt; permanent/bulk deletion, destructive overwrite, permission/security prompts, privilege elevation, sensitive disclosure and external submission must prompt. Also test that ambiguous verbs, inferred targets and mismatched action/target pairs cannot bypass approval. Run these tests across every execution surface that can trigger the action (shared broker, supplied UI, voice, legacy UI and Android companion where applicable). Do not update only one surface or only the documentation.
+
+**Supersession rule:** This clarification expands the examples and test obligations of the accepted risk-based policy; it does not reverse the accepted rule that ordinary window close/minimize/restore/focus actions are direct and do not require redundant confirmation. The user must explicitly authorize any future change to this boundary. When uncertain, preserve the boundary and ask one focused clarification rather than broadening approval prompts.
