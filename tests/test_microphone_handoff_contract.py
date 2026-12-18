@@ -43,6 +43,8 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         engine = (ROOT / "vice/supplied_ui/voice_engine.py").read_text(encoding="utf-8")
         window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         self.assertIn("Wake-word listener reconnecting:", engine)
+        self.assertIn('self.status_error.emit("Wake-word listener listening · say VICE")', engine)
+        self.assertIn('if "ready" in normalized or "listening" in normalized:', window)
         self.assertIn('reconnect_state = {"announced": False}', engine)
         self.assertIn("if reconnect_state[\"announced\"]:", engine)
         self.assertIn('reconnect_state["announced"] = False', engine)
