@@ -1,0 +1,90 @@
+import io
+import logging
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from vice.runtime_logging import _PrivacyFormatter, configure_logging
+
+
+class RuntimeLoggingPrivacyTests(unittest.TestCase):
+    def test_redacts_credentials_urls_and_machine_paths(self):
+        formatter = _PrivacyFormatter("%(message)s")
+        record = logging.LogRecord(
+            "vice.test", logging.INFO, __file__, 1,
+            "password=hunter2 token:abc123 Authorization=Bearer xyz "
+            "https://alice:secret@example.test/path?access_token=private "
+            r"C:\\Users\\Alice\\Documents\\private.txt "
+            "/home/alice/private/file.txt",
+            (), None,
+        )
+
+        rendered = formatter.format(record)
+
+        for secret in ("hunter2", "abc123", "xyz", "alice:secret", "private.txt"):
+            self.assertNotIn(secret, rendered)
+        self.assertIn("password=[REDACTED]", rendered)
+        self.assertIn("Bearer [REDACTED]", rendered)
+        self.assertIn("[USER-PATH]", rendered)
+        self.assertNotIn("Alice", rendered)
+        self.assertNotIn("/home/alice", rendered)
+
+    def test_exception_message_and_traceback_details_are_not_written(self):
+        stream = io.StringIO()
+        handler = logging.StreamHandler(stream)
+        handler.setFormatter(_PrivacyFormatter("%(message)s"))
+        logger = logging.getLogger("vice.runtime_logging_test")
+        logger.handlers.clear()
+        logger.propagate = False
+        logger.setLevel(logging.INFO)
+        logger.addHandler(handler)
+        try:
+            try:
+                raise RuntimeError("token=top-secret private transcript")
+            except RuntimeError:
+                logger.exception("Voice operation failed")
+        finally:
+            logger.removeHandler(handler)
+            handler.close()
+
+        rendered = stream.getvalue()
+        self.assertIn("Voice operation failed", rendered)
+        self.assertIn("RuntimeError: [exception details redacted]", rendered)
+        self.assertNotIn("top-secret", rendered)
+        self.assertNotIn("private transcript", rendered)
+        self.assertNotIn("Traceback", rendered)
+
+    def test_formatter_does_not_mutate_original_record(self):
+        formatter = _PrivacyFormatter("%(message)s")
+        record = logging.LogRecord(
+            "vice.test", logging.INFO, __file__, 1,
+            "api_key=original-secret", (), None,
+        )
+
+        formatter.format(record)
+
+        self.assertEqual(record.getMessage(), "api_key=original-secret")
+
+    def test_rotation_retention_and_path_remain_unchanged(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("vice.runtime_logging.ROOT", Path(directory)):
+                logger = configure_logging()
+                try:
+                    self.assertEqual(len(logger.handlers), 1)
+                    handler = logger.handlers[0]
+                    self.assertEqual(handler.maxBytes, 1_000_000)
+                    self.assertEqual(handler.backupCount, 3)
+                    self.assertEqual(
+                        Path(handler.baseFilename),
+                        Path(directory) / "logs" / "vice-runtime.log",
+                    )
+                    self.assertIsInstance(handler.formatter, _PrivacyFormatter)
+                finally:
+                    for handler in list(logger.handlers):
+                        logger.removeHandler(handler)
+                        handler.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
