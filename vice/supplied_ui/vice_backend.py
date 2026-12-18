@@ -1749,6 +1749,12 @@ class WindowsActionBroker:
                     prepared = self.prepare_task_plan(
                         interpreted.steps, cancel_event=cancel_event
                     )
+                    if cancel_event is not None and cancel_event.is_set():
+                        self.reject_task_plan([
+                            str(item.get("action_id"))
+                            for item in prepared if isinstance(item, dict) and item.get("action_id")
+                        ])
+                        return "Task planning was stopped. No actions were left awaiting approval.", "TASK_CANCELLED"
                 except InterruptedError:
                     return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
                 except Exception as exc:
