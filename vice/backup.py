@@ -218,7 +218,11 @@ def restore_backup(path_text, *, pre_restore_passphrase=None):
         _restore_database_from_encrypted_pre_restore,
     )
     with database.database_exclusive():
-        pre_restore_backup = create_encrypted_backup(None, pre_restore_passphrase)
+        pre_restore_backup = create_encrypted_backup(
+            ROOT / "recovery" / f"vice-legacy-restore-recovery-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
+            pre_restore_passphrase,
+            _include_pairing_for_recovery=True,
+        )
         try:
             _replace_plaintext_database_from_bytes(
                 db_bytes, live_db, remove_pairing=True
