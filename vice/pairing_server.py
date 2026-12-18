@@ -396,6 +396,13 @@ class VicePairingServer:
                             self._send(200, {"ok":True,"message":"Companion emergency stop cleared."})
                     except (ValueError, KeyError, TypeError) as exc:
                         self._send(400, {"error":"invalid_request","detail":str(exc)[:200]})
+                    except PermissionError as exc:
+                        detail = (
+                            "Approval expired or is no longer available. Propose the action again."
+                            if "expir" in str(exc).casefold()
+                            else "The action is not permitted or is no longer available. Check VICE on the PC."
+                        )
+                        self._send(409, {"error":"action_failed","detail":detail})
                     except Exception:
                         self._send(409, {"error":"action_failed","detail":"The action could not be completed. Check VICE on the PC for the local result."})
                     return
