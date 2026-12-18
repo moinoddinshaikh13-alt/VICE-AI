@@ -43,6 +43,10 @@ class ChatSessionLimitError(RuntimeError):
     """All in-memory paired-phone chat sessions are active or recently used."""
 
 
+class DeviceRevokedError(PermissionError):
+    """A paired device was revoked while its request was in flight."""
+
+
 UPLOAD_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 UPLOAD_TEMP_RE = re.compile(r"\.[0-9a-f]{32}\.uploading\Z")
 
@@ -84,6 +88,8 @@ class VicePairingServer:
         self.broker = PolicyBroker()
         self.pending_actions = {}
         self.action_lock = threading.RLock()
+        self.device_action_locks = {}
+        self.device_action_locks_lock = threading.Lock()
         self.upload_dir = Path(upload_dir) if upload_dir else self._default_upload_dir()
         self.share_dir = self.upload_dir.parent / "ViceShare"
         self.shared_files = {}
@@ -96,6 +102,17 @@ class VicePairingServer:
         self.chat_sessions_lock = threading.Lock()
         self.chat_rate_lock = threading.Lock()
         self.chat_last_request = {}
+        self.revoked_devices = set()
+
+    def _device_action_lock(self, device_id):
+        """Serialize proposal, approval and revocation for one paired phone."""
+        key = str(device_id)
+        with self.device_action_locks_lock:
+            lock = self.device_action_locks.get(key)
+            if lock is None:
+                lock = threading.RLock()
+                self.device_action_locks[key] = lock
+            return lock
 
     def _cancel_pending_actions(self):
         """Reject every outstanding companion action when the service stops."""
@@ -131,6 +148,8 @@ class VicePairingServer:
         key = str(device_id)
         now = time.monotonic()
         with self.chat_sessions_lock:
+            if key in self.revoked_devices:
+                raise DeviceRevokedError("This paired phone has been revoked.")
             expired = []
             for session_key, last_used in list(self.chat_session_last_used.items()):
                 session_lock = self.chat_session_locks.get(session_key)
@@ -235,6 +254,10 @@ class VicePairingServer:
 
             def _authenticate(self, body=b""):
                 device_id = self.headers.get("X-Vice-Device", "")
+                with owner.chat_sessions_lock:
+                    if device_id in owner.revoked_devices:
+                        self._send(401, {"error":"authentication_failed"})
+                        return None
                 timestamp_text = self.headers.get("X-Vice-Timestamp", "")
                 nonce = self.headers.get("X-Vice-Nonce", "")
                 signature = self.headers.get("X-Vice-Signature", "")
@@ -372,40 +395,50 @@ class VicePairingServer:
                         return
 
                     device_id = device["device_id"]
-                    try:
-                        revoked = database.revoke_paired_device(device_id)
-                    except Exception:
-                        logger.exception("Could not revoke paired phone on the VICE PC.")
-                        self._send(500, {
-                            "error":"unpair_failed",
-                            "detail":"The PC could not revoke this pairing. Phone credentials were not cleared.",
-                        })
-                        return
-                    if not revoked:
-                        self._send(409, {"error":"unpair_failed","detail":"This phone is no longer paired to this PC."})
-                        return
-
-                    # Remove any unapproved actions and phone-only conversation state.
-                    with owner.action_lock:
-                        pending_ids = [
-                            action_id for action_id, item in owner.pending_actions.items()
-                            if item.get("device_id") == device_id
-                        ]
-                        for action_id in pending_ids:
-                            owner.pending_actions.pop(action_id, None)
-                    for action_id in pending_ids:
+                    # Serialize revocation against this phone's in-flight proposal/approval.
+                    # Once this route succeeds, no action from this device can still start.
+                    with owner._device_action_lock(device_id):
+                        with owner.chat_sessions_lock:
+                            owner.revoked_devices.add(device_id)
                         try:
-                            owner.broker.reject(action_id)
+                            revoked = database.revoke_paired_device(device_id)
                         except Exception:
-                            logger.debug("Pending action was already unavailable during phone unpair.", exc_info=True)
+                            with owner.chat_sessions_lock:
+                                owner.revoked_devices.discard(device_id)
+                            logger.exception("Could not revoke paired phone on the VICE PC.")
+                            self._send(500, {
+                                "error":"unpair_failed",
+                                "detail":"The PC could not revoke this pairing. Phone credentials were not cleared.",
+                            })
+                            return
+                        if not revoked:
+                            with owner.chat_sessions_lock:
+                                owner.revoked_devices.discard(device_id)
+                            self._send(409, {"error":"unpair_failed","detail":"This phone is no longer paired to this PC."})
+                            return
 
+                        with owner.action_lock:
+                            pending_ids = [
+                                action_id for action_id, item in owner.pending_actions.items()
+                                if item.get("device_id") == device_id
+                            ]
+                            for action_id in pending_ids:
+                                owner.pending_actions.pop(action_id, None)
+                        for action_id in pending_ids:
+                            try:
+                                owner.broker.reject(action_id)
+                            except Exception:
+                                logger.debug("Pending action was already unavailable during phone unpair.", exc_info=True)
+
+                    # An in-flight chat may finish locally, but its response is suppressed.
                     with owner.chat_sessions_lock:
                         session_lock = owner.chat_session_locks.get(device_id)
                         session = owner.chat_sessions.pop(device_id, None)
                         if session is not None and not (session_lock and session_lock.locked()):
                             session.clear()
-                        owner.chat_session_locks.pop(device_id, None)
-                        owner.chat_session_last_used.pop(device_id, None)
+                        if not (session_lock and session_lock.locked()):
+                            owner.chat_session_locks.pop(device_id, None)
+                            owner.chat_session_last_used.pop(device_id, None)
                     with owner.chat_rate_lock:
                         owner.chat_last_request.pop(device_id, None)
 
@@ -463,7 +496,20 @@ class VicePairingServer:
                             answer = client.chat(list(history), system_prompt)
                             history.append({"role": "assistant", "content": answer})
                             history[:] = history[-24:]
+                        with owner.chat_sessions_lock:
+                            revoked_during_chat = device["device_id"] in owner.revoked_devices
+                            if revoked_during_chat:
+                                history.clear()
+                                if owner.chat_session_locks.get(device["device_id"]) is device_chat_lock:
+                                    owner.chat_sessions.pop(device["device_id"], None)
+                                    owner.chat_session_locks.pop(device["device_id"], None)
+                                    owner.chat_session_last_used.pop(device["device_id"], None)
+                        if revoked_during_chat:
+                            self._send(401, {"error":"authentication_failed"})
+                            return
                         self._send(200, {"answer":answer, "local_model":True, "actions_executed":False})
+                    except DeviceRevokedError:
+                        self._send(401, {"error":"authentication_failed"})
                     except ChatSessionLimitError:
                         self._send(429, {
                             "error":"chat_session_limit",
@@ -549,17 +595,21 @@ class VicePairingServer:
                 key = app_name.strip().lower()
                 if key not in apps:
                     raise ValueError("App is not in the current Windows allowlist. Refresh the app list.")
-                proposal = owner.broker.propose_open(key, apps[key])
-                with owner.action_lock:
-                    now = time.monotonic()
-                    expired = [key for key, item in owner.pending_actions.items() if item["expires_at"] <= now]
-                    for key in expired:
-                        owner.pending_actions.pop(key, None)
-                        owner.broker.reject(key)
-                    owner.pending_actions[proposal.action_id] = {
-                        "device_id": device["device_id"],
-                        "expires_at": now + 60.0
-                    }
+                with owner._device_action_lock(device["device_id"]):
+                    current_device = database.get_paired_device(device["device_id"])
+                    if not current_device or current_device["revoked_at"]:
+                        raise PermissionError("This paired phone has been revoked.")
+                    proposal = owner.broker.propose_open(key, apps[key])
+                    with owner.action_lock:
+                        now = time.monotonic()
+                        expired = [key for key, item in owner.pending_actions.items() if item["expires_at"] <= now]
+                        for key in expired:
+                            owner.pending_actions.pop(key, None)
+                            owner.broker.reject(key)
+                        owner.pending_actions[proposal.action_id] = {
+                            "device_id": device["device_id"],
+                            "expires_at": now + 60.0
+                        }
                 self._send(200, {
                     "action_id":proposal.action_id,
                     "fingerprint":proposal.fingerprint,
@@ -574,29 +624,37 @@ class VicePairingServer:
                 fingerprint = payload.get("fingerprint")
                 if not isinstance(action_id, str) or not isinstance(fingerprint, str):
                     raise ValueError("action_id and fingerprint are required.")
-                with owner.action_lock:
-                    pending = owner.pending_actions.get(action_id)
-                    if not pending or pending["device_id"] != device["device_id"]:
-                        raise PermissionError("This action does not belong to this paired device or has expired.")
-                    owner.pending_actions.pop(action_id, None)
-                    if time.monotonic() >= pending["expires_at"]:
-                        owner.broker.reject(action_id)
-                        raise PermissionError("Action expired. Request it again.")
-                proposal = owner.broker.approve(action_id, fingerprint)
-                result = execute_approved(proposal)
-                self._send(200, {"ok":True,"result":result})
+                with owner._device_action_lock(device["device_id"]):
+                    current_device = database.get_paired_device(device["device_id"])
+                    if not current_device or current_device["revoked_at"]:
+                        raise PermissionError("This paired phone has been revoked.")
+                    with owner.action_lock:
+                        pending = owner.pending_actions.get(action_id)
+                        if not pending or pending["device_id"] != device["device_id"]:
+                            raise PermissionError("This action does not belong to this paired device or has expired.")
+                        owner.pending_actions.pop(action_id, None)
+                        if time.monotonic() >= pending["expires_at"]:
+                            owner.broker.reject(action_id)
+                            raise PermissionError("Action expired. Request it again.")
+                    proposal = owner.broker.approve(action_id, fingerprint)
+                    result = execute_approved(proposal)
+                    self._send(200, {"ok":True,"result":result})
 
             def _reject_action(self, device, payload):
                 action_id = payload.get("action_id")
                 if not isinstance(action_id, str):
                     raise ValueError("action_id is required.")
-                with owner.action_lock:
-                    pending = owner.pending_actions.get(action_id)
-                    if not pending or pending["device_id"] != device["device_id"]:
-                        raise PermissionError("This action does not belong to this paired device.")
-                    owner.pending_actions.pop(action_id, None)
-                owner.broker.reject(action_id)
-                self._send(200, {"ok":True,"message":"Action rejected. Nothing was executed."})
+                with owner._device_action_lock(device["device_id"]):
+                    current_device = database.get_paired_device(device["device_id"])
+                    if not current_device or current_device["revoked_at"]:
+                        raise PermissionError("This paired phone has been revoked.")
+                    with owner.action_lock:
+                        pending = owner.pending_actions.get(action_id)
+                        if not pending or pending["device_id"] != device["device_id"]:
+                            raise PermissionError("This action does not belong to this paired device.")
+                        owner.pending_actions.pop(action_id, None)
+                    owner.broker.reject(action_id)
+                    self._send(200, {"ok":True,"message":"Action rejected. Nothing was executed."})
 
             def _save_upload(self, device, body):
                 if not body:

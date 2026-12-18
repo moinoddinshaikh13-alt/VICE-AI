@@ -262,6 +262,9 @@ def _rotate_encrypted_database_key_locked(
     journal_written = False
     try:
         shutil.copy2(database, stage)
+        # The staging database contains the same sensitive records as the live DB.
+        # Apply the restrictive ACL before SQLCipher opens or rekeys the copy.
+        secure_current_user_acl(stage, is_directory=False)
         staged = connect_encrypted(stage, old_key)
         try:
             staged.execute(f'''PRAGMA rekey = "x'{new_key.hex()}'"''')

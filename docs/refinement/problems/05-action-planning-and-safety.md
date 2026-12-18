@@ -27,11 +27,13 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Acceptance:** Every outcome has a typed schema and deterministic UI handling.
 
 ## ACT-003 — Risk-based approval
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** IMPLEMENTED / CI-VALIDATED; physical HP Victus acceptance pending
 
-**Expected:** Simple explicitly requested low-risk actions such as opening/minimizing/restoring a known window should not trigger redundant approval dialogs. High-impact, destructive, external, privacy-sensitive and ambiguous actions must still require approval. Emergency Stop always overrides.
+**Expected:** Routine, explicitly requested and target-verified local operations—including app open/close, window minimize/maximize/restore/focus, normal browser navigation, safe bounded file operations and routine reversible controls—must not trigger redundant confirmation. Sensitive, destructive, privacy/security-impacting, privileged, externally consequential and ambiguous actions remain gated. Emergency Stop always overrides.
 
 **Acceptance:** Permission matrix and provenance tests for direct, inferred, ambiguous, compound and corrected requests.
+
+**Implementation update (2026-12-19):** The accepted sensitive-only policy is implemented in the shared permission policy and supplied UI. Explicit ordinary window close is direct; an unsaved-work dialog remains owned by the application. Unknown/missing verbs, mismatched targets and inferred actions do not inherit authorization. Sensitive steps in mixed plans are approved individually. Exact regression and clean-install evidence is recorded in the tracker approval-boundary closeout (Run #1979 and later exact-HEAD regression runs). Do not reinstate the earlier narrow rule that required confirmation for every close.
 
 ## ACT-004 — Exact user-intent provenance
 **Priority:** P0 · **Status:** RECORDED
@@ -66,11 +68,13 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Acceptance:** Typed result-to-message mapping tested for every operation class.
 
 ## ACT-008 — Cancellation and emergency stop consistency
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** PARTIALLY IMPLEMENTED / CI-VALIDATED; broader voice/device acceptance pending
 
 **Expected:** Stop model generation, voice capture, queued actions and pending proposals according to the documented scope; reject late results; never resume a cancelled action automatically.
 
 **Acceptance:** Race-condition tests for stop during planning, approval, execution and streaming.
+
+**Implementation update (2026-12-19):** Structured planner cancellation/active-response closure and pre-proposal cancellation checks are present; generic post-side-effect exceptions now persist as uncertain; uncertain state remains untrusted follow-up context and is never automatically replayed. Focused regressions cover these paths. Remaining acceptance includes full voice capture/ASR/TTS interruption, hardware endpoint changes and broader approval/execution races.
 
 ## ACT-009 — Errors should be actionable, not robotic
 **Priority:** P1 · **Status:** RECORDED

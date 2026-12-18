@@ -288,6 +288,72 @@ class PairingServerIntegrationTests(unittest.TestCase):
         status, _ = self.request("GET", "/v1/ping", headers=ping_headers)
         self.assertEqual(status, 401)
 
+    def test_unpair_waits_for_inflight_approval_before_reporting_revocation(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
+        propose_headers = self.auth_headers(
+            "POST", "/v1/action/propose", body, device_id, token,
+            {"Content-Type":"application/json"},
+        )
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}):
+            status, proposal = self.request("POST", "/v1/action/propose", body, propose_headers)
+        self.assertEqual(status, 200)
+        approve_body = json.dumps({
+            "action_id": proposal["action_id"],
+            "fingerprint": proposal["fingerprint"],
+        }).encode()
+        approve_headers = self.auth_headers(
+            "POST", "/v1/action/approve", approve_body, device_id, token,
+            {"Content-Type":"application/json"},
+        )
+        unpair_body = b"{}"
+        unpair_headers = self.auth_headers(
+            "POST", "/v1/unpair", unpair_body, device_id, token,
+            {"Content-Type":"application/json"},
+        )
+        entered = threading.Event()
+        release = threading.Event()
+        responses = {}
+
+        def slow_execute(_proposal):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("test did not release the approved action")
+            return "Launch verified"
+
+        def approve():
+            responses["approve"] = self.request(
+                "POST", "/v1/action/approve", approve_body, approve_headers
+            )
+
+        def unpair():
+            responses["unpair"] = self.request(
+                "POST", "/v1/unpair", unpair_body, unpair_headers
+            )
+
+        with patch("vice.pairing_server.execute_approved", side_effect=slow_execute):
+            approve_thread = threading.Thread(target=approve)
+            approve_thread.start()
+            self.assertTrue(entered.wait(3), "approval did not reach the executor")
+            unpair_thread = threading.Thread(target=unpair)
+            unpair_thread.start()
+            time.sleep(0.1)
+            self.assertTrue(
+                unpair_thread.is_alive(),
+                "unpair must wait until the already-started approved action finishes",
+            )
+            release.set()
+            approve_thread.join(timeout=5)
+            unpair_thread.join(timeout=5)
+
+        self.assertFalse(approve_thread.is_alive())
+        self.assertFalse(unpair_thread.is_alive())
+        self.assertEqual(responses["approve"][0], 200)
+        self.assertEqual(responses["unpair"][0], 200)
+        self.assertTrue(database.get_paired_device(device_id)["revoked_at"])
+        self.assertNotIn(proposal["action_id"], self.owner.pending_actions)
+        self.assertNotIn(proposal["action_id"], self.owner.broker._pending)
+
     def test_app_launch_requires_explicit_phone_approval(self):
         device_id, token = self.pair_device()
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()

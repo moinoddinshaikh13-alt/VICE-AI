@@ -412,3 +412,30 @@ Reviewed the current shared request path in `vice/supplied_ui/vice_backend.py`, 
 - Existing risk-based approval behavior, especially ordinary explicit window open/close/minimize/maximize/restore/focus without redundant prompts and sensitive/destructive approval gates, remains unchanged.
 
 **Disposition:** CHATVOICE-01 through CHATVOICE-03 are source-confirmed gaps, not implemented corrections. Next implementation batch should address these three related cancellation/state-integrity issues together, with focused regression tests and exact-HEAD CI. Do not alter the finalized risk-based approval boundary or introduce a second action/voice architecture.
+
+
+## 11. Source reconciliation and Chat/Voice remediation checkpoint (2026-12-19)
+
+A fresh source-and-test pass found that several Phase 2 findings had already been corrected in later commits and must not remain listed as open defects:
+
+- User-data JSON export uses exclusive safe publication through `write_new_file`; existing destinations are preserved. Tests cover overwrite refusal.
+- User-data import validates all records before writes and delegates to a single database transaction. Tests inject a reminder-insert failure and verify the earlier memory insert rolls back.
+- Calendar and email-draft exports also use exclusive safe publication. Tests cover overwrite refusal, concurrent writers and symlink destinations.
+- Browser persistence settings use a unique temporary file, flush/fsync and atomic replacement; stale VICE-generated preference temp files are cleaned without touching recent or unrelated files.
+- Companion uploads use exclusive temp creation, fsync, atomic hard-link publication, cleanup on failure and startup cleanup of stale VICE-generated partial uploads.
+- Storage inventory includes recovery archives and phone transfer/share folders; recovery deletion is restricted to VICE-generated recovery archive patterns.
+- Companion request handling uses the bounded production server in tests; malformed body framing is tested; action/upload/share errors are sanitized; shutdown clears pending approvals; stale per-device chat sessions are bounded/expired. These supersede the corresponding stale findings in §9.
+
+Evidence files include `vice/user_data_transfer.py`, `tests/test_user_data_transfer.py`, `vice/productivity_exports.py`, `tests/test_productivity_exports.py`, `vice/browser_automation.py`, `tests/test_browser_automation.py`, `vice/pairing_server.py`, `tests/test_pairing_server.py`, `vice/privacy_storage.py` and `tests/test_privacy_storage.py`.
+
+The PC-side Android unpair/revocation contract is now implemented: Android confirms the request, sends an authenticated `POST /v1/unpair`, and only clears its Keystore token after the PC confirms revocation. The PC revokes the server token and clears device-scoped pending approvals/chat state. A follow-up race fix serializes same-device proposal/approval against unpair; in-flight chat responses are suppressed after revocation. Keep end-to-end physical Android/PC acceptance pending.
+
+Remaining companion-server work is narrower: per-device rate limits on non-chat routes, cumulative upload-storage quota, overload/slow-client and in-flight shutdown tests, certificate-rotation/pin-mismatch/re-pair acceptance, and physical Windows Firewall/LAN acceptance. Do not claim those closed.
+
+### Chat/Voice correction disposition
+
+- **CHATVOICE-01:** already implemented in current source before this batch. Structured `chat_json` planning receives the request cancellation event and response-handle callback; Stop closes the active response. Cancellation is checked before proposal preparation. `tests/test_ai_streaming.py` covers structured-stream cancellation and response closure.
+- **CHATVOICE-03:** already implemented in current source before this batch. Uncertain prior-step status is preserved in bounded untrusted context, and repeat-last-plan refuses to replay uncertain/unknown steps. `tests/test_task_planner_extended.py` covers the no-replay boundary.
+- **CHATVOICE-02:** implemented on the preceding refinement HEAD. The executor marks supported side-effect boundaries; generic post-dispatch exceptions persist as `uncertain`, instruct inspection before a fresh request, and reject remaining plan steps. Errors before side-effect start remain `failed`. Regression tests cover both classifications and uncertain persistence.
+
+Run #2072 platform matrices and dependency audits passed, but its final package-smoke job was cancelled when the branch advanced to the Android revocation commit. The new Android revocation/race-fix commit requires its own exact-HEAD CI. No approval-policy expansion, live PC/data/config/key change, model download, branch merge or main update was performed.

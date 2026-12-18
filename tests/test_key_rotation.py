@@ -178,9 +178,15 @@ class KeyRotationTests(unittest.TestCase):
                 return FakeConnection(path)
             raise ValueError("wrong key")
 
+        acl_calls = []
+        def record_acl(path, is_directory=False):
+            acl_calls.append((Path(path).resolve(), bool(is_directory)))
+            return True
+
         with patch.object(key_rotation.secrets, "token_bytes", return_value=self.new_key), \
              patch.object(key_rotation, "connect_encrypted", side_effect=fake_connect), \
-             patch.object(key_rotation, "_table_counts", return_value={"messages": 2}):
+             patch.object(key_rotation, "_table_counts", return_value={"messages": 2}), \
+             patch.object(key_rotation, "secure_current_user_acl", side_effect=record_acl):
             result = key_rotation.rotate_encrypted_database_key(
                 self.db, backup, backup_pass, recovery, recovery_pass,
                 self.key_path, self.protector
@@ -192,6 +198,7 @@ class KeyRotationTests(unittest.TestCase):
         self.assertTrue(recovery.is_file())
         self.assertFalse(self.journal.exists())
         self.assertFalse(self.stage.exists())
+        self.assertIn((stage_path, False), acl_calls)
         self.assertGreaterEqual(len(calls), 4)
 
 

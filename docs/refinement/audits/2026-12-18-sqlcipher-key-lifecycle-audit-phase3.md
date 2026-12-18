@@ -112,3 +112,10 @@ No code changes are recommended in this audit report itself. The source supports
 3. Inspect key rotation UI/command flow and ensure users understand active key state, backup passphrases and recovery file lifecycle.
 4. Complete all data deletion/inventory semantics and confirm no sensitive table is omitted.
 5. Prepare target Windows acceptance plan for DPAPI, SQLCipher, ACL, backup, restore and rotation.
+
+
+## 6. Follow-up remediation — staged database ACL (2026-12-19)
+
+The key-rotation path now applies `secure_current_user_acl(stage, is_directory=False)` immediately after copying the encrypted live database and before SQLCipher opens/rekeys the stage. On Windows, ACL failure aborts before recovery export, journal creation or live-database replacement; the existing pre-journal cleanup removes the stage. A focused regression assertion verifies that the staging database receives the file ACL.
+
+This is a source-level correction only: no live database/key rotation was run. The separate orphan-recovery-file cleanup path and effective/inherited ACL verification on the HP Victus remain open. Exact-HEAD CI for this follow-up is pending.

@@ -1122,3 +1122,23 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 5. Run focused tests, full local regression where available, and exact-HEAD CI. Do not change approval policy, branch architecture, model settings, or live data.
 
 After this batch, resume the voice-capture lifecycle audit. The preceding docs HEAD `24a86e110140bbfbfc079c42cfbb1652a8468992` was validated by GitHub Actions Run #2012 (12/12 jobs passed). The new audit/master/tracker documentation commits must be validated on their own final HEAD before claiming current-HEAD CI success.
+
+
+## 2026-12-19 — Chat/Voice, Android revocation and source reconciliation closeout
+
+- Current working branch remains `feature/vice-complete-refinement`; the branch advanced to `1db8995dfd14055a6ac37023256b5e02f192ef5b` with PC-side Android revocation. This change is preserved; do not overwrite it.
+- CHATVOICE-01 was already implemented in current source: structured `chat_json` planning receives Stop cancellation, the active response handle is closed, and cancellation is rechecked before proposals are prepared. Regression coverage: `tests/test_ai_streaming.py`.
+- CHATVOICE-03 was already implemented in current source: uncertain prior-step state is carried as untrusted bounded context and repeat-last-plan refuses uncertain/unknown steps. Regression coverage: `tests/test_task_planner_extended.py`.
+- CHATVOICE-02 is implemented on the preceding HEAD: `vice/agent.py` marks supported side-effect boundaries; `vice/supplied_ui/vice_backend.py` marks generic post-dispatch exceptions as uncertain and prevents remaining plan steps from running. Pre-side-effect errors remain failed. Tests added to `tests/test_verified_action_results.py` and `tests/test_task_planner_extended.py`.
+- PC-side Android unpair is now implemented: authenticated `POST /v1/unpair`, PC token revocation, pending action/chat state cleanup, Android confirmation UI, and local Keystore deletion only after PC confirmation. A local-only clear path is explicitly labeled as not revoking the PC token.
+- Race-safety follow-up serializes same-device proposal/approval/rejection against unpair, rechecks current device revocation under that lock, and suppresses in-flight chat responses after revocation.
+- Phase 2 source reconciliation found several earlier findings already fixed: exclusive exports, transactional import, atomic browser settings, stale upload cleanup, expanded storage inventory/recovery deletion, bounded companion server, malformed-body tests, sanitized errors and pending-action cleanup. See Phase 2 audit §11. Still open: non-chat route rate limits, cumulative upload quota, server overload/in-flight shutdown stress, certificate rotation/re-pair, firewall/LAN acceptance.
+- SQLCipher follow-up: stage DB receives restrictive current-user/SYSTEM ACL immediately after copy and before SQLCipher open; focused regression asserts the call. ACL failure aborts before recovery/journal/live swap. Physical ACL acceptance and orphan recovery-file cleanup remain open. No live key/database rotation was run.
+- Run #2072 platform matrices and dependency audits passed, but its final package-smoke job was cancelled when the branch advanced. Run #2073 is validating the Android revocation commit; check its exact result before updating the status. The combined follow-up commit prepared on top of the current branch requires its own exact-HEAD CI.
+
+### Next work batch
+
+1. Complete the current Run #2073 exact-HEAD validation and inspect any failures.
+2. Commit the race-safe revocation follow-up, SQLCipher stage ACL fix, and corrected docs together; run exact-HEAD CI.
+3. Continue companion-server security: per-device rate limits, bounded cumulative upload storage, certificate rotation/re-pair tests and overload/shutdown tests. Never auto-delete user uploads.
+4. Continue physical HP Victus/Poco acceptance: effective ACLs, Core Audio endpoint change/recovery, microphone/wake-word behavior, and LAN/Firewall behavior. Automated CI does not replace this.
