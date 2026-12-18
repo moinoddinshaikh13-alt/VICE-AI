@@ -382,3 +382,33 @@ Reviewed `vice/pairing_server.py`, `vice/pairing.py`, `vice/pairing_admin.py`, `
 - **P2:** Add crash-left upload cleanup and include transfer folders in privacy inventory; document local unpair versus server-side revocation and certificate rotation semantics.
 
 No source/test code was changed in this audit. Do not interpret this review as security certification or actual hostile-LAN testing.
+
+
+## 10. Windows Chat/Voice request-path cancellation and uncertain outcomes audit (2026-12-18)
+
+Reviewed the current shared request path in `vice/supplied_ui/vice_backend.py`, structured planner in `vice/task_planner.py`, Ollama client in `vice/ai.py`, action executor in `vice/agent.py`, shared cancellation coordinator and existing planner/backend tests. This is a source review; no application source or tests were changed in this audit pass.
+
+### 10.1 Controls confirmed
+
+- Chat and Voice use the shared `WindowsActionBroker.process_request()` entry point. The broker passes the ordinary response cancellation event into `ollama.respond()`; streaming response generation checks it and can close the active response.
+- The execution path checks cancellation before a task step and again before the approved action starts. The executor receives a combined event that observes both the broker emergency-stop event and the request cancellation event.
+- Remaining proposals are rejected when cancellation is observed between task steps. The task planner remains a proposal parser; PolicyBroker approval and deterministic execution remain separate.
+- An `ActionVerificationError` is recorded as `uncertain`, and the user is told to inspect the target before making a fresh request. Repeat-last-plan resolution is restricted to plans whose app-launch steps all completed.
+
+### 10.2 Confirmed gaps
+
+- **CHATVOICE-01 — P0: task-planning LLM request is not cancellable through normal Stop.** `process_request()` calls `NaturalLanguageTaskPlanner(...).interpret()` without forwarding the request cancellation event. `NaturalLanguageTaskPlanner.interpret()` calls synchronous `chat_json()`, whose current API has no cancellation event or active-response callback. If Stop arrives while structured planning is in progress, that request can continue; after it returns, the current code does not recheck the request cancellation event before preparing the resulting plan. This leaves a race in which a plan may be prepared after the user has pressed Stop. The correction must cancel/close the planning request and recheck cancellation immediately before any proposal/approval callback; no plan may be emitted after cancellation.
+- **CHATVOICE-02 — P1: interruption after a possible side effect can be mislabeled failed.** `execute_task_plan()` handles `ActionVerificationError` as uncertain, but its generic exception branch marks the step failed. An `InterruptedError` raised after an operation may have begun can therefore be presented as failed even when the resulting PC/filesystem state is unknown. The correction must distinguish cancellation before side effects from interruption after a possible side effect, inspect/verify the resulting state where possible, and otherwise persist/report `uncertain` rather than invite an immediate retry.
+- **CHATVOICE-03 — P1: uncertain state is not fully preserved in planner context.** The persisted task state can contain `uncertain`, but `NaturalLanguageTaskPlanner.interpret()` currently filters prior plan statuses to proposed/completed/failed/cancelled/rejected/unverified and omits `uncertain`. Add the status to the bounded untrusted context and ensure it never becomes authorization. Any repeat/retry request must require a fresh explicit request and must not automatically replay an uncertain operation.
+
+### 10.3 Required focused tests
+
+- Stop during a blocked structured `chat_json` request closes/cancels the active request and returns a cancelled outcome.
+- If cancellation is set just before the planner returns, no proposal is prepared or surfaced for approval.
+- Stop before execution marks the step cancelled and rejects all remaining proposals without side effects.
+- Interruption after a simulated side effect is recorded as uncertain; the follow-up advises inspection and does not auto-retry.
+- Interruption before any side effect remains cancelled/failed as appropriate, not uncertain by default.
+- Prior uncertain state is passed to the planner only as untrusted context; repeat-last-plan cannot replay it.
+- Existing risk-based approval behavior, especially ordinary explicit window open/close/minimize/maximize/restore/focus without redundant prompts and sensitive/destructive approval gates, remains unchanged.
+
+**Disposition:** CHATVOICE-01 through CHATVOICE-03 are source-confirmed gaps, not implemented corrections. Next implementation batch should address these three related cancellation/state-integrity issues together, with focused regression tests and exact-HEAD CI. Do not alter the finalized risk-based approval boundary or introduce a second action/voice architecture.
