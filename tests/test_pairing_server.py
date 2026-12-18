@@ -13,7 +13,7 @@ from http.server import ThreadingHTTPServer
 
 from vice import database
 from vice.pairing import request_signature, token_hash
-from vice.pairing_server import VicePairingServer
+from vice.pairing_server import VicePairingServer, BoundedThreadingHTTPServer
 from vice.tls import ensure_certificate
 
 class PairingServerIntegrationTests(unittest.TestCase):
@@ -33,7 +33,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
             Path(self.temp.name) / "server-key.pem",
             "127.0.0.1"
         )
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.owner._handler())
+        self.server = BoundedThreadingHTTPServer(("127.0.0.1", 0), self.owner._handler())
         # Production workers are daemonized; tests must wait for each request
         # handler to finish before deleting its SQLite database on Windows.
         self.server.daemon_threads = False
@@ -61,6 +61,19 @@ class PairingServerIntegrationTests(unittest.TestCase):
         status = response.status
         conn.close()
         return status, json.loads(raw.decode())
+
+    def test_shutdown_cancels_pending_phone_actions(self):
+        proposal = self.owner.broker.propose_open("notepad", ["notepad.exe"])
+        self.owner.pending_actions[proposal.action_id] = {
+            "device_id": "paired-device",
+            "expires_at": time.monotonic() + 60,
+        }
+        self.assertEqual(len(self.owner.broker._pending), 1)
+        cancelled = self.owner._cancel_pending_actions()
+        self.assertEqual(cancelled, 1)
+        self.assertEqual(self.owner.pending_actions, {})
+        self.assertEqual(self.owner.broker._pending, {})
+        self.assertTrue(self.owner.broker.emergency_stopped)
 
     def test_phone_chat_is_isolated_from_desktop_and_other_paired_devices(self):
         first_id, first_token = self.pair_device()
