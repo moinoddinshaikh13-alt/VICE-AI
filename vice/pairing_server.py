@@ -28,6 +28,7 @@ from .model_router import select_model_for_request
 MAX_BODY = 25 * 1024 * 1024
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 UPLOAD_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
+UPLOAD_TEMP_RE = re.compile(r"\.[0-9a-f]{32}\.uploading\Z")
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):
@@ -78,6 +79,27 @@ class VicePairingServer:
         self.chat_sessions_lock = threading.Lock()
         self.chat_rate_lock = threading.Lock()
         self.chat_last_request = {}
+
+    def _cleanup_stale_uploads(self, max_age_seconds=24 * 60 * 60):
+        """Remove only old VICE-generated partial uploads left by a prior process."""
+        folder = self.upload_dir
+        if not folder.exists() and not folder.is_symlink():
+            return 0
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError("Transfer folder is not a safe directory.")
+        cutoff = time.time() - max(60, int(max_age_seconds))
+        removed = 0
+        for item in folder.iterdir():
+            if not UPLOAD_TEMP_RE.fullmatch(item.name) or item.is_symlink() or not item.is_file():
+                continue
+            try:
+                if item.stat().st_mtime >= cutoff:
+                    continue
+                item.unlink()
+                removed += 1
+            except OSError:
+                continue
+        return removed
 
     def _chat_session_for(self, device_id):
         """Return one device's bounded chat history and its independent inference lock."""
@@ -493,6 +515,7 @@ class VicePairingServer:
 
     def start(self):
         database.initialize()
+        self._cleanup_stale_uploads()
         state_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ViceAI" / "pairing"
         cert, key, self.fingerprint = ensure_certificate(
             state_dir / "server-cert.pem", state_dir / "server-key.pem", self.host
