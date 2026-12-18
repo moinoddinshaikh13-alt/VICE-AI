@@ -357,6 +357,12 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             self.assertEqual(window.wake_btn.objectName(), "WakeOn")
 
             worker.running = False
+            worker.listening = False
+            ViceMainWindow._on_wakeword_status(
+                window, "Wake-word listener is not listening after an endpoint failure."
+            )
+            self.assertEqual(window.wake_btn.objectName(), "WakeOff")
+
             worker.finished.emit()
             self.assertEqual(window.wake_btn.objectName(), "WakeOff")
 
