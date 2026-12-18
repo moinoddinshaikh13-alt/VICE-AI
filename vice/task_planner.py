@@ -282,6 +282,15 @@ def resolve_explicit_app_launch(request: str, available_applications, *, normali
     return str(resolution.application.get("name") or resolution.application.get("id") or "") or None
 
 
+def last_plan_has_uncertain_outcome(last_plan):
+    """Return true when prior execution state requires inspection before repetition."""
+    return any(
+        isinstance(step, dict)
+        and str(step.get("status") or "").casefold() in {"uncertain", "unknown"}
+        for step in (last_plan if isinstance(last_plan, list) else [])
+    )
+
+
 def resolve_action_reference(request, context=None, action_state=None):
     """Resolve clear follow-up pronouns from verified per-conversation action state.
 
@@ -429,7 +438,12 @@ class NaturalLanguageTaskPlanner:
     def __init__(self, client):
         self.client = client
 
-    def interpret(self, request: str, *, context=None, pending_actions=False, last_plan=None) -> InterpretedRequest:
+    def interpret(
+        self, request: str, *, context=None, pending_actions=False, last_plan=None,
+        cancel_event=None, on_response=None,
+    ) -> InterpretedRequest:
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Task planning was cancelled before interpretation.")
         text = str(request).strip()
         if not text or len(text) > MAX_REQUEST_CHARS:
             raise ValueError(f"Request must contain 1–{MAX_REQUEST_CHARS} characters.")
@@ -509,7 +523,7 @@ class NaturalLanguageTaskPlanner:
             operation = str(entry.get("operation") or "")[:60]
             target = str(entry.get("target") or "")[:240]
             status = str(entry.get("status") or "")[:24]
-            if operation and status in {"proposed", "completed", "failed", "cancelled", "rejected", "unverified"}:
+            if operation and status in {"proposed", "completed", "failed", "cancelled", "rejected", "unverified", "uncertain", "unknown"}:
                 last_plan_entries.append({
                     "operation": operation,
                     "target": target,
@@ -522,20 +536,40 @@ class NaturalLanguageTaskPlanner:
             "PRIOR TASK-PLAN STATE (JSON data): " + json.dumps(last_plan_entries, ensure_ascii=False) + "\n"
             if last_plan_entries else ""
         )
+        if any(entry["status"] in {"uncertain", "unknown"} for entry in last_plan_entries):
+            last_plan_note += (
+                "SAFETY: A prior step has an uncertain or unknown outcome. Do not assume it failed "
+                "or completed, do not repeat or replay it, and do not create a substitute action. "
+                "Tell the user to inspect the current state before making a fresh explicit request.\n"
+            )
         planner_system = system + "\n" + context_note + pending_note + last_plan_note
         messages.append({"role": "user", "content": "CURRENT REQUEST (the only instruction to interpret): " + text})
 
         raw = None
         last_error = None
         for attempt in range(2):
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Task planning was stopped.")
             try:
-                raw = self.client.chat_json(messages, planner_system)
+                if cancel_event is None and on_response is None:
+                    raw = self.client.chat_json(messages, planner_system)
+                else:
+                    raw = self.client.chat_json(
+                        messages, planner_system,
+                        cancel_event=cancel_event, on_response=on_response,
+                    )
+                if cancel_event is not None and cancel_event.is_set():
+                    raise InterruptedError("Task planning was stopped.")
                 if not isinstance(raw, dict):
                     raise ValueError("The local model returned a malformed task-intent response.")
                 if not {"kind", "steps"}.issubset(raw):
                     raise ValueError("The local model omitted required task-intent fields.")
                 break
+            except InterruptedError:
+                raise
             except Exception as exc:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise InterruptedError("Task planning was stopped.") from exc
                 last_error = exc
                 if attempt == 0:
                     messages.append({
