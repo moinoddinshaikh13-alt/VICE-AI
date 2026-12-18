@@ -49,6 +49,21 @@ class PrivacyStorageTests(unittest.TestCase):
         self.assertEqual(result["deleted"], 2)
         self.assertTrue((folder / "user-key-recovery.vicebackup").exists())
 
+    def test_phone_transfer_folders_are_included_in_inventory(self):
+        transfers = self.root / "ViceTransfers"
+        shares = self.root / "ViceShare"
+        transfers.mkdir()
+        shares.mkdir()
+        (transfers / "received.txt").write_bytes(b"received")
+        (shares / "manual-share.txt").write_bytes(b"share")
+        paths = dict(self.paths)
+        paths["phone-transfers"] = transfers
+        paths["phone-share"] = shares
+        report = storage_inventory(paths)
+        self.assertEqual(report["phone-transfers"]["files"], 1)
+        self.assertEqual(report["phone-share"]["files"], 1)
+        self.assertNotIn("received", str(report))
+
     def test_log_deletion_only_removes_vice_runtime_logs(self):
         folder = self.paths["logs"]
         folder.mkdir()
