@@ -14,6 +14,7 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
         record = logging.LogRecord(
             "vice.test", logging.INFO, __file__, 1,
             "password=hunter2 token:abc123 Authorization=Bearer xyz "
+            "Bearer standalone-token "
             "https://alice:secret@example.test/path?access_token=private "
             r"C:\Users\Alice\Documents\private.txt "
             "/home/alice/private/file.txt",
@@ -25,6 +26,7 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
         for secret in ("hunter2", "abc123", "xyz", "alice:secret", "private.txt"):
             self.assertNotIn(secret, rendered)
         self.assertIn("password=[REDACTED]", rendered)
+        self.assertIn("Authorization=[REDACTED]", rendered)
         self.assertIn("Bearer [REDACTED]", rendered)
         self.assertIn("[USER-PATH]", rendered)
         self.assertNotIn("Alice", rendered)
