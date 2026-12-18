@@ -242,8 +242,13 @@ class ApprovedDesktopInspectionTests(unittest.TestCase):
             screenshot.assert_not_called()
 
     def test_media_key_event_is_recorded_as_accepted_but_unverified(self):
-        proposal = self.proposal(
-            "media_key", "Windows media action play_pause", "play_pause"
+        proposal = ActionProposal(
+            action_id="test-action",
+            operation="media_key",
+            target="Windows media action play_pause",
+            parameters=("play_pause",),
+            fingerprint="test-fingerprint",
+            expires_at=0,
         )
         with patch("vice.windows_control.send_media_key", return_value="media key sent"), \
              patch("vice.agent.database.log_event") as log_event:

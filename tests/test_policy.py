@@ -5,7 +5,7 @@ from unittest.mock import patch
 from vice.policy import PolicyBroker, MAX_TEXT_CHARS
 from vice.permission_policy import CONFIRMATION_REQUIRED, confirmation_reason
 from vice.planner import TaskPlanner
-from vice.agent import execute_approved
+from vice.agent import ActionExecutionResult, execute_approved
 from vice.database import initialize
 from vice.apps import discover_applications
 from vice.documents import extract_document_text
@@ -81,7 +81,10 @@ class PolicyTests(unittest.TestCase):
         with patch("vice.windows_control.send_media_key", return_value="media key sent") as send:
             result = execute_approved(approved)
         send.assert_called_once_with("play_pause")
-        self.assertEqual(result, "media key sent")
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("Playback state was not independently verified", result)
 
     def test_desktop_proposals_bind_exact_foreground_window_identity(self):
         identity = {"title": "Untitled - Notepad", "hwnd": 100, "pid": 200}
