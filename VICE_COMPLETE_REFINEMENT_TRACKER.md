@@ -53,7 +53,7 @@ Legend: **Working in source** means the path is present and has automated covera
 | Installed-model reporting | Needs correction | Discovery inserts configured model even when not returned by Ollama; readiness/connection can be misleading. |
 | Conversation context | Working in source; quality acceptance pending | Bounded chronology, persisted digest-bound summaries, redaction; summaries disabled by default. |
 | User memory | Working in source, explicit-only | Save/list/search/edit/delete; no silent memory extraction. |
-| Voice pipeline | Implemented; hardware acceptance pending | Sherpa KWS, Core Audio/WASAPI mapping, Qwen3-ASR, Parakeet, Faster-Whisper, Piper/Windows speech; shared capture ownership. |
+| Voice pipeline | Faster-Whisper implicit downloads blocked; broader hardware acceptance pending | Sherpa KWS, Core Audio/WASAPI mapping, Qwen3-ASR, Parakeet, cache-only Faster-Whisper, Piper/Windows speech; shared capture ownership. |
 | App discovery/resolution | Implemented; target-PC acceptance pending | Registry/Start Menu/game inventory, aliases, fuzzy matching and ambiguity rejection. |
 | Window controls | Implemented; target-PC acceptance pending | HWND/PID identity, native actions, postcondition checks and graceful WM_CLOSE. |
 | File operations | Implemented within configured roots | Bounded read/search, create folder, copy/move/rename and Recycle Bin actions. |
@@ -927,3 +927,34 @@ The supplied UI presents installed and loaded counts, configured-model mismatch,
 - Earlier privacy, encrypted restore, Data Protection, action-outcome, workflow recovery, unsupported-planner and initial approval batches retain their own exact-SHA evidence recorded above.
 
 CI validates automated source behavior and disposable Windows packaging only. HP Victus physical acceptance and Poco X6 Pro/Android acceptance remain outstanding. No live user DB, configuration, key, model installation, Android device, branch merge or release was performed by this validation.
+
+
+## VOICE-01 — Prevent implicit Faster-Whisper model downloads (2026-12-18)
+
+**Status: IMPLEMENTED; exact-HEAD CI validation pending.**
+
+### Confirmed defect
+Faster-Whisper was initialized directly from a model alias (for example, `small`). Upstream model resolution can download missing model assets on first use. Auto ASR could reach this fallback when Qwen3-ASR or Parakeet was unavailable, creating an implicit network transfer and potentially large model download during ordinary voice use.
+
+### Bounded correction
+- Faster-Whisper model aliases now resolve through Hugging Face Hub with `local_files_only=True`.
+- A cache miss returns an actionable unavailable error; VICE does not initiate a model download.
+- A user-provided local model directory is accepted only when it contains the required `model.bin` and `config.json`.
+- The resolved local directory, not a remote alias, is passed to `WhisperModel`.
+- Existing CUDA-to-CPU fallback, in-memory model cache, Qwen/Parakeet routing and ASR selection remain unchanged.
+- An explicit setup workflow remains the route for a user-requested model installation; this change does not run it.
+
+### Changed files
+- `vice/voice.py`
+- `tests/test_voice.py`
+
+### Regression coverage
+Added tests for cached alias resolution in local-only mode, cache miss without constructing a recognizer, explicit local-directory use, and rejection of incomplete local model directories. Existing ASR routing tests continue to cover Qwen/Parakeet/Faster-Whisper fallback selection.
+
+### Implementation commits
+- `ef683ea6ca8cb7b6a8bdf80060d64c6891b49b69` — initial local-only model resolution.
+- `99133500d40daa041afb95b7fcd3b21124304015` — preserve in-memory cache behavior and reject malformed paths.
+- `b500b1845e9a5651ea3dfec39706eb395dd4e7cd` — offline model-resolution regression tests.
+- `107b73c5d8521b0bb37f2a0e1bf8d465585f9a21` — test import correction.
+
+No model was downloaded, no model/configuration was changed, and no live user data was touched. Focused and full CI validation are pending for the latest branch HEAD. Physical HP Victus microphone/ASR acceptance remains pending.
