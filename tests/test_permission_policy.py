@@ -265,6 +265,9 @@ class PermissionPolicyTests(unittest.TestCase):
         self.assertTrue(requires_confirmation_for_request(
             "increase volume", "system_volume", "Windows master volume 35%"
         ))
+        self.assertTrue(requires_confirmation_for_request(
+            "mute volume", "system_volume", "Windows master volume 35%"
+        ))
 
     def test_screenshot_and_ocr_always_require_specific_explicit_approval(self):
         for operation in ("capture_screenshot", "ocr_image"):

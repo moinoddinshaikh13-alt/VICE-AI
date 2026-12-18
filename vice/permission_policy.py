@@ -1,8 +1,8 @@
 """Risk-based confirmation rules for VICE actions.
 
-This module never grants authority to model output. A low-impact operation can
-skip a second dialog only when its operation and target are visibly grounded in
-the user's own current request. PolicyBroker remains mandatory for every action.
+This module never grants authority to model output. Routine actions avoid extra
+confirmation only when their operation and target are grounded in the user's
+current request. PolicyBroker remains mandatory for every action.
 """
 import re
 
@@ -191,8 +191,11 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
                 amount = re.search(r"\b(\d{1,3})\s*%?\b", value)
                 if amount and re.search(r"(?<!\d)" + re.escape(amount.group(1)) + r"(?!\d)", text):
                     return True
-                if operation_name == "system_volume" and re.search(r"\b(?:mute|unmute)\b", text):
-                    return True
+                if operation_name == "system_volume":
+                    if amount and amount.group(1) == "0" and re.search(r"\bmute\b", text):
+                        return True
+                    if amount and amount.group(1) == "100" and re.search(r"\bunmute\b", text):
+                        return True
                 continue
             return True
         if any(pattern.search(text) for pattern in target_patterns):
@@ -201,7 +204,6 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
                 if amount and not re.search(r"(?<!\d)" + re.escape(amount.group(1)) + r"(?!\d)", text):
                     continue
             return True
-    return False
     return False
 
 
