@@ -26,6 +26,13 @@ class VoiceLifecycleTests(unittest.TestCase):
         self.assertTrue(state.transition("LISTENING"))
         self.assertEqual(state.state, "LISTENING")
 
+    def test_recovery_can_transition_from_starting_or_listening_through_interrupted(self):
+        state = VoiceLifecycle("STARTING")
+        self.assertTrue(state.transition("INTERRUPTED"))
+        self.assertTrue(state.transition("LISTENING"))
+        self.assertTrue(state.transition("INTERRUPTED"))
+        self.assertTrue(state.transition("READY"))
+
     def test_invalid_transition_is_rejected_without_mutating_state(self):
         state = VoiceLifecycle("OFF")
         self.assertFalse(state.transition("LISTENING"))
