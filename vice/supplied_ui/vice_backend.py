@@ -630,11 +630,13 @@ class WindowsActionBroker:
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
-    def prepare_task_plan(self, steps):
+    def prepare_task_plan(self, steps, cancel_event=None):
         self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
             raise PermissionError("Emergency Stop is active.")
+        if cancel_event is not None and cancel_event.is_set():
+            raise InterruptedError("Task planning was cancelled before proposal preparation.")
         config = load_config()
         roots_value = config.get("search_roots", [])
         if isinstance(roots_value, (list, tuple)):
@@ -659,6 +661,8 @@ class WindowsActionBroker:
         try:
             from vice.task_planner import resolve_explicit_app_launch
             for step in step_list:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise InterruptedError("Task planning was stopped during proposal preparation.")
                 operation = str(step.operation)
                 target = str(step.target)
                 destination = str(getattr(step, "destination", "") or "")
@@ -756,6 +760,8 @@ class WindowsActionBroker:
                     "preview": preview,
                     "expires_in_seconds": max(1, int(proposal.expires_at - __import__("time").monotonic())),
                 })
+            if cancel_event is not None and cancel_event.is_set():
+                raise InterruptedError("Task planning was stopped before proposals could be surfaced.")
             if not metadata:
                 raise ValueError("The task planner did not produce any executable steps.")
             return metadata
@@ -1745,7 +1751,11 @@ class WindowsActionBroker:
                 if cancel_event is not None and cancel_event.is_set():
                     return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
                 try:
-                    prepared = self.prepare_task_plan(interpreted.steps)
+                    prepared = self.prepare_task_plan(
+                        interpreted.steps, cancel_event=cancel_event
+                    )
+                except InterruptedError:
+                    return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
                 except Exception as exc:
                     return (
                         build_action_failure("policy_blocked" if isinstance(exc, PermissionError) else "preparation_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
