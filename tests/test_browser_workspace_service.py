@@ -91,17 +91,18 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
     def tearDown(self):
         self.service.shutdown()
 
-    def test_navigation_requires_one_use_policy_approval(self):
-        proposal = self.service.propose_navigate("https://example.com/")
-        self.assertEqual(proposal["operation"], "browser_navigate")
-        self.assertEqual(self.service.browser.current_url, "")
-        result = self.service.approve(proposal["action_id"], proposal["fingerprint"])
+    def test_explicit_navigation_executes_without_a_second_approval(self):
+        result = self.service.propose_navigate("https://example.com/")
+        self.assertEqual(result["operation"], "browser_navigate")
+        self.assertTrue(result["auto_executed"])
         self.assertEqual(self.service.browser.current_url, "https://example.com/")
         self.assertTrue(result["status"]["open"])
+        self.assertEqual(self.service.policy.pending_actions(), [])
 
-    def test_rejected_navigation_never_reaches_browser(self):
-        proposal = self.service.propose_navigate("https://example.com/")
-        self.service.reject(proposal["action_id"])
+    def test_invalid_navigation_is_rejected_before_browser_execution(self):
+        with patch("vice.browser.validate_public_url", side_effect=ValueError("unsafe URL")):
+            with self.assertRaises(ValueError):
+                self.service.propose_navigate("file:///private.txt")
         self.assertEqual(self.service.browser.current_url, "")
 
     def test_emergency_stop_blocks_new_proposals_until_resume(self):
@@ -112,11 +113,10 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         proposal = self.service.propose_navigate("https://example.com/")
         self.assertEqual(proposal["operation"], "browser_navigate")
 
-    def test_history_navigation_is_approval_gated(self):
-        proposal = self.service.propose_navigate("https://example.com/")
-        self.service.approve(proposal["action_id"], proposal["fingerprint"])
-        history = self.service.propose_history("back")
-        result = self.service.approve(history["action_id"], history["fingerprint"])
+    def test_history_navigation_executes_without_a_second_approval(self):
+        self.service.propose_navigate("https://example.com/")
+        result = self.service.propose_history("back")
+        self.assertTrue(result["auto_executed"])
         self.assertEqual(self.service.browser.history_actions, ["back"])
         self.assertEqual(result["operation"], "browser_history")
 
@@ -143,11 +143,10 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             worker.submit("bad", "__class__")
 
-    def test_close_is_also_approval_gated(self):
-        proposal = self.service.propose_navigate("https://example.com/")
-        self.service.approve(proposal["action_id"], proposal["fingerprint"])
-        close = self.service.propose_close()
-        self.service.approve(close["action_id"], close["fingerprint"])
+    def test_closing_browser_session_does_not_add_a_second_approval(self):
+        self.service.propose_navigate("https://example.com/")
+        result = self.service.propose_close()
+        self.assertTrue(result["auto_executed"])
         self.assertIsNotNone(self.service.browser)
         self.assertFalse(self.service.status()["open"])
         with self.assertRaises(RuntimeError):

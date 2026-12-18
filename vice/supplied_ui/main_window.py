@@ -2141,7 +2141,7 @@ class ViceMainWindow(QMainWindow):
         path_row.addWidget(self.document_path_input, 1)
         path_row.addWidget(self.document_select_btn)
         source_lay.addLayout(path_row)
-        self.document_extract_btn = QPushButton("Request Document Read")
+        self.document_extract_btn = QPushButton("Read Selected Document")
         self.document_extract_btn.setObjectName("PrimaryBtn")
         self.document_extract_btn.setEnabled(False)
         self.document_extract_btn.clicked.connect(self._propose_document_read)
@@ -2154,9 +2154,11 @@ class ViceMainWindow(QMainWindow):
         self.document_approve_btn.setObjectName("PrimaryBtn")
         self.document_approve_btn.setEnabled(False)
         self.document_approve_btn.clicked.connect(self._approve_document_read)
+        self.document_approve_btn.setVisible(False)
         self.document_reject_btn = QPushButton("Reject")
         self.document_reject_btn.setEnabled(False)
         self.document_reject_btn.clicked.connect(self._reject_document_read)
+        self.document_reject_btn.setVisible(False)
         proposal_row.addWidget(self.document_approve_btn)
         proposal_row.addWidget(self.document_reject_btn)
         source_lay.addLayout(proposal_row)
@@ -2321,6 +2323,8 @@ class ViceMainWindow(QMainWindow):
 
     def _on_browser_completed(self, request_id, result):
         operation = self._browser_requests.pop(request_id, "")
+        if operation.startswith("propose_") and isinstance(result, dict) and result.get("auto_executed"):
+            operation = "approve"
         if operation == "status":
             self._sync_browser_controls(result or {})
             return
@@ -2448,7 +2452,7 @@ class ViceMainWindow(QMainWindow):
         path = self.document_path_input.text().strip()
         if path:
             self.document_extract_btn.setEnabled(False)
-            self.document_status_lbl.setText("Preparing a one-use document-read approval...")
+            self.document_status_lbl.setText("Reading the selected document locally...")
             self._submit_document("propose_read", path=path)
 
     def _approve_document_read(self):
@@ -2537,6 +2541,8 @@ class ViceMainWindow(QMainWindow):
 
     def _on_document_completed(self, request_id, result):
         operation = self._document_requests.pop(request_id, "")
+        if operation == "propose_read" and isinstance(result, dict) and result.get("auto_executed"):
+            operation = "approve_read"
         if operation == "propose_read":
             self._document_proposal = result
             self.document_status_lbl.setText(

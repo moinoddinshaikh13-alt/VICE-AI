@@ -774,3 +774,8 @@ Source/test changes:
 ### Approval correction validation note — 2026-12-18
 
 The first validation attempt identified stale approval behavior in the voice response formatter in addition to the UI dialog path. The formatter has been aligned to evaluate each task-plan step through the same shared risk/provenance policy: explicit routine actions are summarized as execution progress, while sensitive or ungrounded steps retain the approval notice. Regression expectations for normal application close and bounded file rename have been updated. The initial CI run failed and is not treated as validation; the follow-up exact-SHA run must pass.
+
+
+### Workspace approval alignment — 2026-12-18
+
+The sensitive-only approval decision also applies to explicit workspace controls. Clicking Open/Navigate, browser history controls or Close Session is already the user's direct instruction; the browser service still validates and consumes a one-use PolicyBroker proposal but no longer asks for a second approval. Domain allowlisting, page clicks, form entry/search, persistence changes and profile deletion remain approval-gated. Selecting a local document and pressing Read Selected Document similarly authorizes that bounded read after configured-root validation; the duplicate Approve Read step is removed. Emergency Stop still invalidates pending work and clears loaded document content.

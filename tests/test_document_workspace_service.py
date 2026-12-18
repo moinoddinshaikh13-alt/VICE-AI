@@ -32,20 +32,18 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def test_selected_file_is_extracted_only_after_policy_approval(self):
-        proposal = self.service.propose_read(str(self.source))
-        self.assertEqual(proposal["operation"], "read_file")
-        self.assertEqual(self.service.source_text, "")
+    def test_explicit_read_request_extracts_selected_file_without_second_approval(self):
         with patch("vice.agent.database.log_event"):
-            result = self.service.approve_read(proposal["action_id"], proposal["fingerprint"])
+            result = self.service.propose_read(str(self.source))
+        self.assertTrue(result["auto_executed"])
         self.assertIn("[Line 1] First line", self.service.source_text)
         self.assertEqual(result["name"], "lecture.txt")
         self.assertGreater(result["characters"], 0)
+        self.assertEqual(self.service.policy.pending_actions(), [])
 
-    def test_emergency_stop_invalidates_approvals_and_clears_loaded_document_data(self):
-        proposal = self.service.propose_read(str(self.source))
-        self.service.source_path = self.source
-        self.service.source_text = "[Line 1] Sensitive test text"
+    def test_emergency_stop_clears_loaded_document_data_and_blocks_new_reads(self):
+        with patch("vice.agent.database.log_event"):
+            self.service.propose_read(str(self.source))
         self.service.answer = "Existing analysis"
         result = self.service.emergency_stop()
         self.assertTrue(self.service.policy.emergency_stopped)
@@ -55,14 +53,16 @@ class DocumentWorkspaceServiceTests(unittest.TestCase):
         self.assertEqual(self.service.source_text, "")
         self.assertEqual(self.service.answer, "")
         with self.assertRaises(PermissionError):
-            self.service.approve_read(proposal["action_id"], proposal["fingerprint"])
+            self.service.propose_read(str(self.source))
         self.service.resume()
         self.assertFalse(self.service.policy.emergency_stopped)
 
-    def test_rejected_file_read_does_not_extract_content(self):
-        proposal = self.service.propose_read(str(self.source))
-        self.service.reject_read(proposal["action_id"])
-        self.assertEqual(self.service.source_text, "")
+    def test_explicit_read_request_consumes_its_one_use_policy_proposal(self):
+        with patch("vice.agent.database.log_event"):
+            result = self.service.propose_read(str(self.source))
+        self.assertTrue(result["auto_executed"])
+        self.assertEqual(self.service.policy.pending_actions(), [])
+        self.assertEqual(self.service._pending, {})
 
     def test_files_outside_configured_roots_are_rejected(self):
         with tempfile.TemporaryDirectory() as other:

@@ -63,9 +63,17 @@ class BrowserWorkspaceService:
         # its persisted preference remains visible without launching Playwright.
         return self._ensure_browser().status()
 
+    def _execute_direct(self, proposal):
+        """Consume a validated proposal when the user directly invoked a safe browser control."""
+        payload = self._remember(proposal)
+        result = self.approve(payload["action_id"], payload["fingerprint"])
+        result["auto_executed"] = True
+        return result
+
     def propose_navigate(self, url):
         browser = self._ensure_browser()
-        return self._remember(self.policy.propose_browser_navigate(str(url), browser))
+        proposal = self.policy.propose_browser_navigate(str(url), browser)
+        return self._execute_direct(proposal)
 
     def propose_allow_domain(self, domain):
         self._ensure_browser()
@@ -85,7 +93,8 @@ class BrowserWorkspaceService:
 
     def propose_history(self, operation):
         browser = self._ensure_browser()
-        return self._remember(self.policy.propose_browser_history(str(operation), browser))
+        proposal = self.policy.propose_browser_history(str(operation), browser)
+        return self._execute_direct(proposal)
 
     def propose_persistence(self, enabled):
         return self._remember(self.policy.propose_browser_persistence(bool(enabled)))
@@ -97,7 +106,8 @@ class BrowserWorkspaceService:
     def propose_close(self):
         if self.browser is None or not self.browser.status().get("open"):
             raise RuntimeError("No VICE-managed browser session is open.")
-        return self._remember(self.policy.propose_browser_close())
+        proposal = self.policy.propose_browser_close()
+        return self._execute_direct(proposal)
 
     def inspect(self):
         if self.browser is None or not self.browser.status().get("open"):

@@ -95,13 +95,12 @@ class DocumentWorkspaceService:
             str(path), roots, include_anchors=True
         )
         self._pending[proposal.action_id] = proposal
-        return {
-            "action_id": proposal.action_id,
-            "fingerprint": proposal.fingerprint,
-            "operation": proposal.operation,
-            "target": proposal.target,
-            "expires_in_seconds": max(1, int(proposal.expires_at - monotonic())),
-        }
+        # Selecting a source file and pressing "Read Selected Document" is the
+        # user's explicit authorization for this bounded local read. Consume
+        # the one-use broker proposal immediately instead of asking twice.
+        result = self.approve_read(proposal.action_id, proposal.fingerprint)
+        result["auto_executed"] = True
+        return result
 
     def reject_read(self, action_id):
         self._pending.pop(str(action_id), None)
