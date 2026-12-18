@@ -10,7 +10,7 @@ import re
 # request explicitly names the operation and target. Closing uses the normal
 # application close path; any unsaved-work prompt remains owned by that app.
 SAFE_DIRECT_WINDOW_ACTIONS = frozenset({
-    "minimize", "maximize", "restore", "activate", "close",
+    "minimize", "maximize", "restore", "activate",
 })
 SAFE_DIRECT_HOTKEYS = frozenset({
     "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+f", "ctrl+s",
