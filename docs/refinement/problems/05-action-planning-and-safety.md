@@ -50,7 +50,7 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Acceptance:** Multi-step tests cover failure at every step and safe recovery.
 
 ## ACT-006 — Verify action postconditions
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** PARTIALLY IMPLEMENTED / CI-VALIDATED; other operation families pending
 
 **Expected:** Define a verification condition for each operation (window identity, file existence/content, browser state, process/game window, setting value, etc.). Distinguish requested, proposed, approved, dispatched, accepted, verified and failed.
 
@@ -59,7 +59,7 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Implementation update (2026-12-18):** Application launches now return a string-compatible structured outcome with completed_verified or accepted_unverified status. The supplied UI fails closed when the result is unverified; Gaming Mode does not proceed to its close/minimize transition, and multi-step plans record an uncertain checkpoint and stop later steps. This is a partial implementation of ACT-006 only; verification contracts for other operation types and physical Windows acceptance remain open. Commit: 40ec5843e1c32ca5b5973fe61f8013f1810f1c04. Its Linux/Windows regression matrices passed in run #1902; the clean-install package smoke was still running at this documentation checkpoint.
 
 ## ACT-007 — Action result language must reflect evidence
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** PARTIALLY IMPLEMENTED / CI-VALIDATED; other operation families pending
 
 **Expected:** “Opened” only after verified window; “request sent” only after send API confirms; “saved” only after persistence confirms. Use “started but not verified” where appropriate.
 

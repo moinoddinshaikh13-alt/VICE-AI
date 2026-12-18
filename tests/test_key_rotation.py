@@ -284,7 +284,7 @@ class KeyRotationTests(unittest.TestCase):
              patch.object(key_rotation, "connect_encrypted", side_effect=fake_connect), \
              patch.object(key_rotation, "_table_counts", return_value={"messages": 2}), \
              patch.object(key_rotation, "secure_current_user_acl", return_value=True), \
-             patch.object(key_rotation, "export_recovery_file", side_effect=create_recovery_file), \
+             patch("vice.key_recovery.export_recovery_file", side_effect=create_recovery_file), \
              patch.object(key_rotation, "_write_journal", side_effect=OSError("journal write failed")):
             with self.assertRaisesRegex(OSError, "journal write failed"):
                 key_rotation.rotate_encrypted_database_key(

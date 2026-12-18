@@ -23,7 +23,7 @@ Modes should configure the environment and coordinate real capabilities, not mer
 **Acceptance:** Mode entry/exit preserves context and background service state.
 
 ## MODE-003 — Gaming Mode
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** PARTIALLY IMPLEMENTED / CI-VALIDATED; full workflow and physical acceptance pending
 
 **Expected sequence:** Identify selected game; validate target; save recoverable state; pause eligible background work; unload model/release resources as designed; launch game; verify game window; only then perform configured VICE minimization/exit transition. Recovery must restore scheduler state if anything fails.
 

@@ -289,7 +289,7 @@ The user supplied a detailed record of problems observed during the 17 December 
 
 The existing **UI-006** requirement was expanded to connect natural-language notification-history queries to the same authoritative store as the Notifications section (latest/recent notifications, errors and warnings).
 
-**Current catalogue size:** 11 categories, 12 catalogue/index Markdown files, 1 consolidated previous-test report, and **118 recorded problem entries**. The 12 newly added entries are distributed across CONV, LANG, CTX, DESK, VOICE, UI, REL and MODE. DESK-015 captures the broader discovery-coverage requirement. All remain RECORDED / AUDIT REQUIRED; none is marked fixed.
+**Current catalogue size:** 11 categories, 12 catalogue/index Markdown files, 1 consolidated previous-test report, and **118 recorded problem entries**. The 12 newly added entries are distributed across CONV, LANG, CTX, DESK, VOICE, UI, REL and MODE. DESK-015 captures the broader discovery-coverage requirement. All entries were initially RECORDED / AUDIT REQUIRED at this historical catalogue-creation checkpoint. This status was later reconciled in the 2026-12-19 section at the end of this tracker.
 
 **Implementation boundary unchanged:** This was documentation and requirements capture only. No application source, tests, runtime configuration, model files or database schema were changed. The next step is source-level root-cause audit and reproduction-test mapping; implementation still requires the user's explicit approval.
 
@@ -1172,8 +1172,8 @@ After this batch, resume the voice-capture lifecycle audit. The preceding docs H
 
 The 11 category files contain **118 unique problem IDs**. Their current explicit status labels reconcile to:
 
-- **113 RECORDED:** not yet individually source-audited/reconciled against all later commits. This is an audit backlog, not proof that all 113 are confirmed defects or all 113 require new code.
-- **2 PARTIALLY IMPLEMENTED / CI-VALIDATED:** ACT-001 and ACT-008; model-quality/voice-device and broader runtime acceptance remains.
+- **110 RECORDED:** not yet individually source-audited/reconciled against all later commits. This is an audit backlog, not proof that all 110 are confirmed defects or all 110 require new code.
+- **5 PARTIALLY IMPLEMENTED / CI-VALIDATED:** ACT-001, ACT-006, ACT-007, ACT-008 and MODE-003. Their remaining model-quality, non-launch operation verification, broader action-language, voice/device and complete Gaming Mode acceptance is still open.
 - **3 IMPLEMENTED / CI-VALIDATED:** ACT-003, CAP-001 and DESK-006; physical HP Victus, real Ollama and game-launch acceptance remains where noted.
 - **0 category entries currently labelled CONFIRMED DEFECT** after updating CAP-001 and DESK-006 to reflect the later tested fixes.
 
