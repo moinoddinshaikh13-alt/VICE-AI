@@ -500,7 +500,13 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             broker._policy._pending["action-1"] = SimpleNamespace(target="C:/Docs/item.txt")
             saved = {}
             broker._save_action_state = lambda _conversation_id, updates: saved.update(updates)
-            with patch.object(broker, "execute_task_proposal", side_effect=InterruptedError("stopped")):
+            if operation == "copy_file":
+                class SideEffectInterrupted(InterruptedError):
+                    may_have_side_effect = True
+                interruption = SideEffectInterrupted("stopped after copy")
+            else:
+                interruption = InterruptedError("stopped before read")
+            with patch.object(broker, "execute_task_proposal", side_effect=interruption):
                 result = broker.execute_task_plan(
                     ["action-1"], cancel_event=__import__("threading").Event(),
                     conversation_id=7,
