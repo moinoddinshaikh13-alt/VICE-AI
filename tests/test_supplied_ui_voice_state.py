@@ -1,0 +1,365 @@
+"""Regression tests for truthful supplied-workspace microphone lifecycle UI."""
+import importlib.util
+import unittest
+from unittest.mock import patch
+
+HAS_QT = importlib.util.find_spec("PySide6") is not None
+
+if HAS_QT:
+    from vice.voice_lifecycle import VoiceLifecycle
+    from vice.supplied_ui.voice_engine import SpeechCaptureWorker
+    try:
+        from vice.supplied_ui.main_window import ViceMainWindow
+        HAS_SUPPLIED_UI = True
+    except ImportError:
+        HAS_SUPPLIED_UI = False
+else:
+    HAS_SUPPLIED_UI = False
+
+
+class _Signal:
+    def __init__(self):
+        self._slots = []
+
+    def connect(self, slot):
+        self._slots.append(slot)
+
+    def emit(self, *args):
+        for slot in tuple(self._slots):
+            slot(*args)
+
+
+class _Label:
+    def __init__(self, value=""):
+        self.value = value
+
+    def setText(self, value):
+        self.value = str(value)
+
+    def text(self):
+        return self.value
+
+
+class _Style:
+    def unpolish(self, _widget):
+        pass
+
+    def polish(self, _widget):
+        pass
+
+
+class _Button:
+    def __init__(self):
+        self.icon = None
+        self.tooltip = ""
+        self.enabled = True
+        self._object_name = "WakeOff"
+        self._style = _Style()
+        self.text = ""
+
+    def setIcon(self, icon):
+        self.icon = icon
+
+    def setToolTip(self, value):
+        self.tooltip = str(value)
+
+    def setEnabled(self, value):
+        self.enabled = bool(value)
+
+    def setText(self, value):
+        self.text = str(value)
+
+    def setObjectName(self, value):
+        self._object_name = str(value)
+
+    def objectName(self):
+        return self._object_name
+
+    def style(self):
+        return self._style
+
+
+class _Orb:
+    def __init__(self):
+        self.state = "idle"
+
+    def set_orb_state(self, state):
+        self.state = str(state)
+
+
+class _Analyzer:
+    def __init__(self):
+        self.active = False
+
+    def start(self):
+        self.active = True
+
+    def stop(self):
+        self.active = False
+
+
+class _StatusBar:
+    def __init__(self):
+        self.messages = []
+
+    def showMessage(self, message, *_args):
+        self.messages.append(str(message))
+
+
+class _FakeSpeechWorker:
+    def __init__(self, *_args, **_kwargs):
+        self.transcribed = _Signal()
+        self.error = _Signal()
+        self.listening_started = _Signal()
+        self.reconnecting = _Signal()
+        self.finished_listening = _Signal()
+        self._cancelled = False
+        self.running = False
+
+    @property
+    def cancelled(self):
+        return self._cancelled
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self._cancelled = True
+
+    def isRunning(self):
+        return self.running
+
+
+class _FakeWakeWorker:
+    def __init__(self, *_args, **_kwargs):
+        self.wake_detected = _Signal()
+        self.status_error = _Signal()
+        self.finished = _Signal()
+        self.running = False
+        self.listening = False
+
+    def start(self):
+        self.running = True
+
+    def isRunning(self):
+        return self.running
+
+    @property
+    def listener_status(self):
+        return {"listening": self.listening}
+
+    def stop(self):
+        self.running = False
+        self.listening = False
+
+
+class _FakeWindow:
+    def __init__(self):
+        self.theme_cfg = {"bg": "#090c12", "accent": "#00E5FF"}
+        self.orb = _Orb()
+        self.voice_status_lbl = _Label("Ready")
+        self.voice_mic_btn = _Button()
+        self.chat_mic_btn = _Button()
+        self.wake_btn = _Button()
+        self.mic_analyzer = _Analyzer()
+        self.speech_worker = None
+        self.chat_speech_worker = None
+        self.wake_worker = None
+        self._status_bar = _StatusBar()
+        self.events = []
+        self.commands = []
+        self._execute_voice_command = self.commands.append
+        self._notify_event = lambda *args: self.events.append(args)
+        self._set_wake_button_state = lambda enabled=False, **kwargs: (
+            ViceMainWindow._set_wake_button_state(self, enabled, **kwargs)
+        )
+        self._on_speech_capture_started = lambda worker: (
+            ViceMainWindow._on_speech_capture_started(self, worker)
+        )
+        self._on_speech_capture_reconnecting = lambda worker, message: (
+            ViceMainWindow._on_speech_capture_reconnecting(self, worker, message)
+        )
+        self._on_speech_capture_error = lambda message: (
+            ViceMainWindow._on_speech_capture_error(self, message)
+        )
+        self._on_speech_capture_done = lambda: (
+            ViceMainWindow._on_speech_capture_done(self)
+        )
+        self._on_chat_dictation_started = lambda worker: (
+            ViceMainWindow._on_chat_dictation_started(self, worker)
+        )
+        self._on_chat_dictation_reconnecting = lambda worker, message: (
+            ViceMainWindow._on_chat_dictation_reconnecting(self, worker, message)
+        )
+        self._on_chat_dictation = lambda text: self.commands.append(text)
+        self._on_chat_dictation_error = lambda message: (
+            ViceMainWindow._on_chat_dictation_error(self, message)
+        )
+        self._on_chat_dictation_done = lambda: (
+            ViceMainWindow._on_chat_dictation_done(self)
+        )
+        self._on_wakeword_status = lambda message: (
+            ViceMainWindow._on_wakeword_status(self, message)
+        )
+        self._on_wakeword_worker_finished = lambda worker=None: (
+            ViceMainWindow._on_wakeword_worker_finished(self, worker)
+        )
+
+    def statusBar(self):
+        return self._status_bar
+
+    def sender(self):
+        return self.wake_worker
+
+
+@unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
+class SpeechCaptureWorkerLifecycleTests(unittest.TestCase):
+    def test_worker_publishes_reconnect_and_live_only_after_callbacks(self):
+        lifecycle = VoiceLifecycle("READY")
+        observed_states = []
+        reconnecting = []
+        listening = []
+        transcripts = []
+        finished = []
+
+        def fake_listen_once(*_args, **kwargs):
+            kwargs["on_stream_reconnecting"](
+                "Windows default microphone changed; reopening the capture stream."
+            )
+            observed_states.append(lifecycle.state)
+            kwargs["on_stream_ready"]()
+            observed_states.append(lifecycle.state)
+            return "hello there"
+
+        with patch("vice.supplied_ui.voice_engine.VOICE_LIFECYCLE", lifecycle), patch(
+            "vice.supplied_ui.voice_engine.load_config", return_value={}
+        ), patch("vice.supplied_ui.voice_engine.listen_once", side_effect=fake_listen_once):
+            worker = SpeechCaptureWorker()
+            worker.reconnecting.connect(
+                lambda source, message: reconnecting.append((source, message))
+            )
+            worker.listening_started.connect(listening.append)
+            worker.transcribed.connect(transcripts.append)
+            worker.finished_listening.connect(lambda: finished.append(True))
+            worker.run()
+
+        self.assertEqual(observed_states, ["INTERRUPTED", "LISTENING"])
+        self.assertEqual(
+            reconnecting,
+            [(
+                worker,
+                "Windows default microphone changed; reopening the capture stream.",
+            )],
+        )
+        self.assertEqual(listening, [worker])
+        self.assertEqual(transcripts, ["hello there"])
+        self.assertEqual(finished, [True])
+        self.assertEqual(lifecycle.state, "READY")
+
+    def test_worker_never_announces_listening_without_a_first_audio_frame(self):
+        lifecycle = VoiceLifecycle("READY")
+        listening = []
+        with patch("vice.supplied_ui.voice_engine.VOICE_LIFECYCLE", lifecycle), patch(
+            "vice.supplied_ui.voice_engine.load_config", return_value={}
+        ), patch("vice.supplied_ui.voice_engine.listen_once", return_value=""):
+            worker = SpeechCaptureWorker()
+            worker.listening_started.connect(listening.append)
+            worker.run()
+
+        self.assertEqual(listening, [])
+        self.assertEqual(lifecycle.state, "READY")
+
+
+@unittest.skipUnless(HAS_SUPPLIED_UI, "PySide6 supplied desktop workspace is optional")
+class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
+    def test_voice_orb_and_mic_only_show_live_after_first_frame(self):
+        window = _FakeWindow()
+        with patch(
+            "vice.supplied_ui.main_window.SpeechCaptureWorker", _FakeSpeechWorker
+        ), patch(
+            "vice.supplied_ui.main_window.make_mic_icon",
+            side_effect=lambda color, active: (color, active),
+        ):
+            ViceMainWindow._start_voice_capture_now(window)
+            worker = window.speech_worker
+
+            self.assertEqual(window.orb.state, "idle")
+            self.assertEqual(window.voice_status_lbl.text(), "Starting microphone capture…")
+            self.assertFalse(window.voice_mic_btn.icon[1])
+
+            worker.reconnecting.emit(
+                worker, "Windows default microphone changed; reopening the capture stream."
+            )
+            self.assertEqual(window.orb.state, "idle")
+            self.assertIn("Microphone reconnecting", window.voice_status_lbl.text())
+            self.assertFalse(window.voice_mic_btn.icon[1])
+
+            worker.listening_started.emit(worker)
+            self.assertEqual(window.orb.state, "listening")
+            self.assertEqual(window.voice_status_lbl.text(), "Listening to microphone input…")
+            self.assertTrue(window.voice_mic_btn.icon[1])
+
+            worker.error.emit("Microphone unavailable")
+            self.assertEqual(window.orb.state, "idle")
+            self.assertEqual(window.voice_status_lbl.text(), "Microphone unavailable")
+            self.assertFalse(window.voice_mic_btn.icon[1])
+
+            worker.finished_listening.emit()
+            self.assertEqual(window.voice_status_lbl.text(), "Microphone unavailable")
+
+    def test_chat_dictation_waits_for_first_frame_and_reports_recovery(self):
+        window = _FakeWindow()
+        with patch(
+            "vice.supplied_ui.main_window.SpeechCaptureWorker", _FakeSpeechWorker
+        ), patch(
+            "vice.supplied_ui.main_window.make_mic_icon",
+            side_effect=lambda color, active: (color, active),
+        ):
+            ViceMainWindow._start_chat_dictation_now(window)
+            worker = window.chat_speech_worker
+
+            self.assertEqual(window.chat_mic_btn.tooltip, "Starting dictation… click to stop")
+            self.assertFalse(window.chat_mic_btn.icon[1])
+
+            worker.listening_started.emit(worker)
+            self.assertEqual(window.chat_mic_btn.tooltip, "Listening… click to stop")
+            self.assertTrue(window.chat_mic_btn.icon[1])
+
+            worker.reconnecting.emit(worker, "Windows input endpoint changed.")
+            self.assertEqual(
+                window.chat_mic_btn.tooltip, "Reconnecting microphone… click to stop"
+            )
+            self.assertFalse(window.chat_mic_btn.icon[1])
+
+            worker.finished_listening.emit()
+            self.assertEqual(window.chat_mic_btn.tooltip, "Dictate a message")
+            self.assertTrue(window.chat_mic_btn.enabled)
+
+    def test_wake_word_button_distinguishes_starting_live_reconnecting_and_stopped(self):
+        window = _FakeWindow()
+        with patch(
+            "vice.supplied_ui.main_window.WakeWordWorker", _FakeWakeWorker
+        ):
+            ViceMainWindow._start_wake_word_now(window)
+            worker = window.wake_worker
+            self.assertEqual(window.wake_btn.objectName(), "WakeStarting")
+            self.assertIn("STARTING", window.wake_btn.text)
+
+            ViceMainWindow._on_wakeword_status(
+                window, "Wake-word listener reconnecting: Windows endpoint changed."
+            )
+            self.assertEqual(window.wake_btn.objectName(), "WakeReconnecting")
+
+            worker.listening = True
+            ViceMainWindow._on_wakeword_status(
+                window, "Wake-word listener listening · say VICE"
+            )
+            self.assertEqual(window.wake_btn.objectName(), "WakeOn")
+
+            worker.running = False
+            worker.finished.emit()
+            self.assertEqual(window.wake_btn.objectName(), "WakeOff")
+
+
+if __name__ == "__main__":
+    unittest.main()
