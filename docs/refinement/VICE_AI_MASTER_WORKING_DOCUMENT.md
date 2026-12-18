@@ -1029,3 +1029,12 @@ The run passed Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DP
 Run #1979 is exact-branch automated CI evidence, not physical HP Victus acceptance. It does not prove that every native Windows permission/installer dialog is safely classified at runtime. Keep unknown UI actions blocked and require a specific approval for consequential prompt acceptance. Normal application close remains a graceful close request; any unsaved-work dialog remains owned by the application and must not be auto-accepted or discarded.
 
 **Disposition:** approval-boundary documentation and current source/test contract are CI-validated. Target-device acceptance and any additional runtime UI-dialog audit remain pending. No app source, live data, model, configuration, branch merge or main update was performed in this closeout.
+
+
+## VOICE-01 — exact-HEAD CI validation closeout (2026-12-18)
+
+The cache-only Faster-Whisper implementation through `d4f7fe8aef8a169a746815d5096b3383fd09a8f0` is an ancestor of the exact CI-validated commit `7e83535483ba4421906082370b900fe66f441cf2`; comparing those commits shows 18 descendant commits and no source-file changes between them. [Run #1979](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50329448978) passed all 12 jobs, including Linux and Windows Python matrices, SQLCipher/DPAPI/ACL tests, dependency audits/SBOM and clean-install package smoke. VOICE-01 is therefore source-implemented and CI-validated. This does not establish ASR quality or physical HP Victus microphone/cache/offline/headset acceptance. No model was downloaded or changed.
+
+### Next bounded work item — DATA-11 logging privacy audit
+
+Audit the actual logging module and all callsites before changing implementation. Classify logged values for credentials, personal content, paths, URLs, transcripts, exception payloads and action details; verify rotation, ACL and retention behavior; then propose the smallest redaction/retention correction with focused tests. Preserve useful diagnostics. Do not change log retention defaults or move log storage without explicit review.
