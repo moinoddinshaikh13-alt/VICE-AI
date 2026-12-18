@@ -895,7 +895,8 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
                 start_timeout_seconds: float = 8, input_device=None, cancel_event=None,
-                on_stream_ready=None, on_audio_level=None, on_audio_spectrum=None) -> str:
+                on_stream_ready=None, on_audio_level=None, on_audio_spectrum=None,
+                on_stream_reconnecting=None) -> str:
     """Capture until speech ends (or a safety limit), then route to local ASR providers."""
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
@@ -935,6 +936,18 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
         except Exception:
             monitor = None
 
+        def notify_stream_reconnecting(message):
+            if not callable(on_stream_reconnecting):
+                return
+            try:
+                on_stream_reconnecting(str(message))
+            except Exception:
+                logger.debug("Voice stream-reconnecting callback failed.", exc_info=True)
+
+        reconnect_message = (
+            "Windows default microphone changed; reopening the capture stream."
+        )
+
         try:
             audio = None
             for attempt in range(4):
@@ -948,7 +961,9 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                     # before the new default endpoint becomes enumerable.
                     if monitor is not None and attempt < 3:
                         device_changed.wait(0.25)
-                        continue
+                        if device_changed.is_set():
+                            notify_stream_reconnecting(reconnect_message)
+                            continue
                     raise
                 try:
                     capture_rate = _select_capture_sample_rate(sd, selected_input)
@@ -994,12 +1009,14 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                     if monitor is not None and attempt < 3:
                         device_changed.wait(0.25)
                         if device_changed.is_set():
+                            notify_stream_reconnecting(reconnect_message)
                             continue
                     raise
                 if cancel_event is not None and cancel_event.is_set():
                     return ""
                 if device_changed.is_set():
                     if attempt < 3:
+                        notify_stream_reconnecting(reconnect_message)
                         continue
                     raise VoiceUnavailable(
                         "The default microphone kept changing during capture. "
