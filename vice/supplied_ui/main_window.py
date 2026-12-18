@@ -5067,8 +5067,9 @@ class ViceMainWindow(QMainWindow):
                 item.get("action") or item.get("destination")
                 or item.get("input_text") or item.get("shortcut") or ""
             )
+            authorization_request = str(item.get("authorization_request") or latest_user_request)
             if not requires_confirmation_for_request(
-                latest_user_request, operation, target, action=action
+                authorization_request, operation, target, action=action
             ):
                 continue
             preview = str(item.get("preview") or target or operation or "Requested action")

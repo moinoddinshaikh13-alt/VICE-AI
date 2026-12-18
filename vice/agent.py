@@ -330,8 +330,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)
-        database.log_event(proposal.action_id, "executed", f"typed {len(value)} characters into focused window")
-        return result
+        database.log_event(proposal.action_id, "unverified", f"typed {len(value)} characters into focused window")
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"{result} The target application text was not independently read back.",
+        )
 
     if proposal.operation == "desktop_hotkey":
         from .windows_control import press_hotkey
@@ -353,8 +356,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)
-        database.log_event(proposal.action_id, "executed", result)
-        return result
+        database.log_event(proposal.action_id, "unverified", result)
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"{result} The resulting application state was not independently verified.",
+        )
 
     if proposal.operation.startswith("browser_") and proposal.operation not in {"browser_read_page", "browser_open_url"}:
         if browser is None:
@@ -381,8 +387,12 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             result = browser.click(element_id, label, href)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
-            database.log_event(proposal.action_id, "executed", f"browser clicked element {element_id}: {label[:100]}")
-            return f"Clicked: {label}\nCurrent page: {result['title']}\n{safe_url}"
+            database.log_event(proposal.action_id, "unverified", f"browser clicked element {element_id}: {label[:100]}")
+            return ActionExecutionResult(
+                ActionExecutionResult.ACCEPTED_UNVERIFIED,
+                f"Click accepted for {label[:100]}. Current page: {result['title']} at {safe_url}. "
+                "The intended page or application change was not independently verified.",
+            )
 
         if operation == "browser_type":
             action, element_id, label, value = proposal.parameters
@@ -392,8 +402,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             _mark_side_effect_started(cancel_event)
             result = browser.type_text(element_id, label, value)
             _check_cancelled(cancel_event, may_have_side_effect=True)
-            database.log_event(proposal.action_id, "executed", f"typed text into browser field: {label[:100]}")
-            return result
+            database.log_event(proposal.action_id, "unverified", f"typed text into browser field: {label[:100]}")
+            return ActionExecutionResult(
+                ActionExecutionResult.ACCEPTED_UNVERIFIED,
+                f"{result} The field value was not independently read back.",
+            )
 
         if operation == "browser_search":
             action, element_id, label, value = proposal.parameters
@@ -450,8 +463,21 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             _mark_side_effect_started(cancel_event)
             browser.close()
             _check_cancelled(cancel_event, may_have_side_effect=True)
-            database.log_event(proposal.action_id, "executed", "isolated browser session closed")
-            return "VICE's isolated browser session has been closed."
+            resources_cleared = all(
+                getattr(browser, name, None) is None
+                for name in ("_context", "_browser", "_page", "_network_proxy")
+            )
+            if resources_cleared:
+                database.log_event(proposal.action_id, "executed", "isolated browser session closed and runtime resources cleared")
+                return ActionExecutionResult(
+                    ActionExecutionResult.COMPLETED_VERIFIED,
+                    "VICE's isolated browser session is closed and its runtime references were cleared.",
+                )
+            database.log_event(proposal.action_id, "unverified", "browser close requested but runtime resources remain")
+            return ActionExecutionResult(
+                ActionExecutionResult.ACCEPTED_UNVERIFIED,
+                "VICE requested browser session closure, but one or more browser resources remain active.",
+            )
 
         raise ValueError("Unsupported browser operation.")
 
@@ -478,8 +504,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if not opened:
             raise RuntimeError("The default browser did not confirm that it opened the URL.")
-        database.log_event(proposal.action_id, "executed", url)
-        return f"Browser open request accepted for: {url}. Website content has not been inspected."
+        database.log_event(proposal.action_id, "unverified", url)
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"Browser accepted the open request for: {url}, but VICE did not verify that the destination page loaded. Website content has not been inspected.",
+        )
 
     raise ValueError("Unsupported operation.")
 

@@ -1304,3 +1304,14 @@ Run #2130 remains the last comprehensive baseline: 13/13 jobs passed on exact so
 Category 04 implementation is committed in one category-level source commit: 6a36942fe1c1d2a5b93bc6ca4517fd729fe66f01. Fast validation Run #4 passed on exact workflow/source tree SHA 6e0d8bf1a1d4937dcbe12d22eaa80b0c9af4adf1: 222 focused tests passed in 0.952 seconds. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50400793635. Category 04 is closed for source implementation and fast-CI validation. The comprehensive cross-platform matrix and physical HP Victus acceptance remain pending; no local Ollama model was downloaded or benchmarked.
 
 Next category for reconciliation: Category 05 — Action Planning, Execution and Safety. ACT-004, ACT-009 and ACT-010 appear to have substantial existing implementation/test evidence and must be reconciled rather than rewritten. The confirmed remaining gaps include structured request outcome typing/clarification distinction (ACT-002), the planner prompt's approval wording mismatch, and broader per-operation verification/result typing (ACT-005/006/007). Preserve the sensitive-only approval boundary and uncertain-side-effect no-replay safeguards.
+
+
+## 2026-12-19 — Category 05 action-planning and safety batch
+
+- Category 04 remains closed for source implementation and fast-CI validation: Run #4 passed 222 tests on exact SHA `6e0d8bf1a1d4937dcbe12d22eaa80b0c9af4adf1`; source commit `6a36942fe1c1d2a5b93bc6ca4517fd729fe66f01`.
+- Category 05 is one coherent implementation batch: corrected planner policy wording; added typed `answer`/`clarification` outcomes; routed clarification without proposals; carried verified target-resolution provenance into UI and voice per-step approval checks; retained ordered execution and uncertain-side-effect no-replay protections.
+- Added regression tests for clarification schema/routing, stale approval wording, verified-reference approval provenance, and rejection of mismatched targets.
+- Category 05 fast CI is pending. The 118 entries across 11 categories remain a catalogue count, not a confirmed-defect count. Physical HP Victus acceptance remains pending.
+
+
+- Category 05 verification extension: postcondition/read-back checks are retained for volume, brightness, window identity, file mutations, screenshot files, app launch and browser navigation. Desktop typing/hotkeys, browser click/type and default-browser open are now explicitly `accepted_unverified`; plans stop and mark uncertain rather than claiming completion. Browser close verifies runtime resource cleanup. Added focused regression coverage; fast CI pending.

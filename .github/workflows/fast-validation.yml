@@ -53,6 +53,8 @@ jobs:
           tests.test_emergency_stop_coordinator
           tests.test_shared_policy_stop
           tests.test_task_planner_extended
+          tests.test_supplied_ui_action_plan
+          tests.test_verified_action_results
           tests.test_action_feedback
           tests.test_capabilities
           tests.test_model_router

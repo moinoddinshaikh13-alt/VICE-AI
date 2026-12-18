@@ -817,5 +817,33 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
 
 
 
+    def test_planner_accepts_answer_and_clarification_as_typed_non_action_outcomes(self):
+        for kind, explanation in (("answer", "Here is the answer."), ("clarification", "Which file do you mean?")):
+            with self.subTest(kind=kind):
+                result = NaturalLanguageTaskPlanner(FakeClient({
+                    "kind": kind, "steps": [], "explanation": explanation,
+                })).interpret("help me with this request")
+                self.assertEqual(result.kind, kind)
+                self.assertEqual(result.steps, ())
+                self.assertEqual(result.explanation, explanation)
+
+    def test_planner_rejects_action_steps_in_a_clarification_outcome(self):
+        payload = {
+            "kind": "clarification",
+            "steps": [{"operation": "open_app", "target": "Notepad"}],
+            "explanation": "Which app do you mean?",
+        }
+        with self.assertRaisesRegex(ValueError, "non-plan response"):
+            NaturalLanguageTaskPlanner(FakeClient(payload)).interpret("open it")
+
+    def test_planner_prompt_matches_sensitive_only_approval_policy(self):
+        client = FakeClient({"kind": "chat", "steps": [], "explanation": ""})
+        NaturalLanguageTaskPlanner(client).interpret("hello")
+        _messages, system = client.calls[0]
+        self.assertIn("deterministic VICE policy", system)
+        self.assertIn("Approval is reserved for sensitive", system)
+        self.assertNotIn("always require explicit user approval", system)
+        self.assertNotIn("file changes, desktop input, browser interactions and unknown actions require confirmation", system)
+
 if __name__ == "__main__":
     unittest.main()

@@ -233,8 +233,9 @@ def build_voice_response(response, *, action_note="", user_request=""):
                     item.get("action") or item.get("destination")
                     or item.get("input_text") or item.get("shortcut") or ""
                 )
+                authorization_request = str(item.get("authorization_request") or user_request)
                 if requires_confirmation_for_request(
-                    user_request, operation, target, action=action
+                    authorization_request, operation, target, action=action
                 ):
                     preview = str(
                         item.get("preview") or target or operation or "Requested action"

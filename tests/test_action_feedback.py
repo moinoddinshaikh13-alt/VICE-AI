@@ -377,5 +377,30 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertNotIn("self.tts.speak(value", source)
 
 
+    def test_voice_plan_uses_verified_resolved_request_for_policy_check(self):
+        import json
+        routine_plan = [{
+            "operation": "window_action", "target": "Untitled - Notepad",
+            "action": "close", "authorization_request": "close Untitled - Notepad",
+        }]
+        response = build_voice_response(
+            "Prepared.", action_note="TASK_PLAN:" + json.dumps(routine_plan),
+            user_request="close it",
+        )
+        self.assertEqual(response, "I'll close Untitled - Notepad.")
+
+    def test_resolved_request_does_not_authorize_a_different_model_suggested_target(self):
+        import json
+        unrelated_plan = [{
+            "operation": "window_action", "target": "Calculator",
+            "action": "close", "authorization_request": "close Untitled - Notepad",
+        }]
+        response = build_voice_response(
+            "Prepared.", action_note="TASK_PLAN:" + json.dumps(unrelated_plan),
+            user_request="close it",
+        )
+        self.assertIn("needs your approval", response)
+        self.assertIn("Calculator", response)
+
 if __name__ == "__main__":
     unittest.main()

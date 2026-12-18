@@ -385,5 +385,78 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertNotIn("QMessageBox.question(", launch)
 
 
+    def test_prepared_plan_carries_broker_resolved_authorization_request(self):
+        identity = {"title": "Untitled - Notepad", "hwnd": 123, "pid": 456}
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity):
+            prepared = self.broker.prepare_task_plan(
+                (TaskStep("window_action", "Untitled - Notepad", "close"),),
+                authorization_request="close Untitled - Notepad",
+            )
+        self.assertEqual(prepared[0]["authorization_request"], "close Untitled - Notepad")
+        self.broker.reject_task_plan([prepared[0]["action_id"]])
+
+    def test_clarified_window_target_is_forwarded_to_plan_approval_provenance(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._task_step_kinds = {}
+        broker._load_action_state = lambda _conversation_id: {}
+        broker._save_action_state = lambda _conversation_id, _updates: None
+        planner = Mock()
+        planner.interpret.return_value = InterpretedRequest(
+            "plan", (TaskStep("window_action", "Untitled - Notepad", "close"),), ""
+        )
+        prepared = [{
+            "action_id": "action-1", "operation": "window_action",
+            "target": "Untitled - Notepad", "action": "close",
+        }]
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}), \
+             patch("vice.local_intents.resolve_local_query", return_value=None), \
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \
+             patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.task_planner.resolve_explicit_app_launch_result", return_value=None), \
+             patch("vice.task_planner.resolve_action_reference", return_value=("close Untitled - Notepad", True)), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
+             patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
+            reply, note = broker.process_request(
+                "close it", Mock(_client=Mock()), [], conversation_id="12", mode="auto",
+            )
+        self.assertIn("requested action", reply)
+        self.assertTrue(note.startswith("TASK_PLAN:"))
+        self.assertEqual(
+            prepare.call_args.kwargs["authorization_request"],
+            "close Untitled - Notepad",
+        )
+
+    def test_clarification_outcome_returns_a_question_without_preparing_actions(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._task_step_kinds = {}
+        broker._load_action_state = lambda _conversation_id: {}
+        broker._save_action_state = lambda _conversation_id, _updates: None
+        planner = Mock()
+        planner.interpret.return_value = InterpretedRequest(
+            "clarification", (), "Which folder location should I use?"
+        )
+        ollama = Mock(_client=Mock())
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}), \
+             patch("vice.local_intents.resolve_local_query", return_value=None), \
+             patch("vice.natural_reminders.is_reminder_request", return_value=False), \
+             patch("vice.task_planner.looks_like_action_request", return_value=True), \
+             patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
+             patch("vice.task_planner.resolve_explicit_app_launch_result", return_value=None), \
+             patch("vice.task_planner.resolve_action_reference", side_effect=lambda request, *_args, **_kwargs: (request, False)), \
+             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
+             patch.object(broker, "prepare_task_plan") as prepare:
+            reply, note = broker.process_request(
+                "create folder Projects", ollama, [], conversation_id="12", mode="auto",
+            )
+        self.assertEqual(reply, "Which folder location should I use?")
+        self.assertEqual(note, "CLARIFICATION_REQUIRED")
+        prepare.assert_not_called()
+        ollama.respond.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

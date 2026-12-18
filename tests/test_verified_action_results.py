@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from vice.agent import ActionExecutionResult, ActionVerificationError, execute_approved
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 
@@ -149,6 +150,106 @@ class VerifiedActionResultTests(unittest.TestCase):
         self.assertEqual(updates["last_search_results"][0]["path"], "C:/safe/resume.pdf")
         self.assertNotIn("content", updates["last_search_results"][0])
 
+
+    def test_desktop_typing_is_accepted_but_not_reported_as_verified(self):
+        proposal = SimpleNamespace(
+            action_id="type-1", operation="desktop_type_text",
+            target="Untitled - Notepad",
+            parameters=("hello", "Untitled - Notepad", 123, 456),
+        )
+        with patch("vice.windows_control.type_text", return_value="Typed 5 characters."), \
+             patch("vice.agent.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertIn("not independently read back", str(result))
+        self.assertEqual(log_event.call_args.args[1], "unverified")
+
+    def test_desktop_hotkey_is_accepted_but_not_reported_as_verified(self):
+        proposal = SimpleNamespace(
+            action_id="hotkey-1", operation="desktop_hotkey",
+            target="Untitled - Notepad",
+            parameters=("ctrl", "s", "__WINDOW__", "Untitled - Notepad", "__IDENTITY__", 123, 456),
+        )
+        with patch("vice.windows_control.press_hotkey", return_value="Sent Ctrl+S."), \
+             patch("vice.agent.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertIn("state was not independently verified", str(result))
+        self.assertEqual(log_event.call_args.args[1], "unverified")
+
+    def test_browser_click_and_type_are_not_reported_as_verified(self):
+        browser = Mock()
+        browser.current_url = "https://example.com"
+        browser.click.return_value = {"url": "https://example.com", "title": "Example"}
+        click = SimpleNamespace(
+            action_id="click-1", operation="browser_click",
+            target="https://example.com",
+            parameters=("v1", "Open menu", ""),
+        )
+        with patch("vice.agent.database.log_event"):
+            click_result = execute_approved(click, browser=browser)
+        self.assertEqual(click_result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+
+        browser.type_text.return_value = "Text entered into Search."
+        typed = SimpleNamespace(
+            action_id="type-web-1", operation="browser_type",
+            target="https://example.com",
+            parameters=("type", "v2", "Search", "hello"),
+        )
+        with patch("vice.agent.database.log_event"):
+            type_result = execute_approved(typed, browser=browser)
+        self.assertEqual(type_result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertIn("not independently read back", str(type_result))
+
+    def test_external_browser_open_is_accepted_but_not_verified(self):
+        proposal = SimpleNamespace(
+            action_id="open-url-1", operation="browser_open_url",
+            target="https://example.com", parameters=("https://example.com",),
+        )
+        with patch("webbrowser.open", return_value=True), \
+             patch("vice.agent.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertIn("did not verify", str(result))
+        self.assertEqual(log_event.call_args.args[1], "unverified")
+
+    def test_browser_close_verifies_all_runtime_resources_were_cleared(self):
+        class FakeBrowser:
+            def __init__(self):
+                self._context = object()
+                self._browser = object()
+                self._page = object()
+                self._network_proxy = object()
+            def close(self):
+                self._context = self._browser = self._page = self._network_proxy = None
+        proposal = SimpleNamespace(
+            action_id="close-browser-1", operation="browser_close",
+            target="isolated browser session", parameters=(),
+        )
+        with patch("vice.agent.database.log_event"):
+            result = execute_approved(proposal, browser=FakeBrowser())
+        self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
+
+    def test_accepted_unverified_result_is_never_reported_as_completed(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock()
+        broker._policy.emergency_stopped = False
+        broker._policy._pending = {
+            "action-4": SimpleNamespace(action_id="action-4", fingerprint="fingerprint")
+        }
+        broker._policy.approve.return_value = object()
+        broker._task_step_kinds = {"action-4": "desktop_type_text"}
+        broker._cancel_event = threading.Event()
+        broker._persist_verified_action_result = Mock()
+        result = ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            "Text entry was accepted but not independently verified.",
+        )
+        with patch("vice.supplied_ui.vice_backend.execute_approved", return_value=result):
+            with self.assertRaises(ActionVerificationError):
+                broker.execute_task_proposal("action-4")
+        broker._persist_verified_action_result.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()

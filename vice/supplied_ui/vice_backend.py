@@ -630,7 +630,7 @@ class WindowsActionBroker:
                 suggestion="The application launch was not confirmed; inspect the target before retrying.",
             )
 
-    def prepare_task_plan(self, steps, cancel_event=None):
+    def prepare_task_plan(self, steps, cancel_event=None, *, authorization_request=""):
         self._ensure_task_step_state()
         """Validate a parsed plan and create one-use PolicyBroker proposals only."""
         if self.stopped:
@@ -757,6 +757,7 @@ class WindowsActionBroker:
                     "destination": destination if operation in {"copy_file", "move_file", "rename_file"} else "",
                     "input_text": str(step.target) if operation == "desktop_type_text" else "",
                     "shortcut": str(step.target) if operation == "desktop_hotkey" else "",
+                    "authorization_request": str(authorization_request or "").strip()[:2000],
                     "preview": preview,
                     "expires_in_seconds": max(1, int(proposal.expires_at - __import__("time").monotonic())),
                 })
@@ -1773,6 +1774,7 @@ class WindowsActionBroker:
                     )
                 if reference_resolved:
                     self._save_action_state(conversation_id, {"pending_question": None})
+                request_was_resolved = bool(pending_resolved or reference_resolved)
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
                 if cancel_event is not None and cancel_event.is_set():
                     return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
@@ -1804,12 +1806,19 @@ class WindowsActionBroker:
                     build_action_failure("not_understood", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                     "Action not executed",
                 )
+            if interpreted.kind == "clarification":
+                clarification = str(interpreted.explanation or "").strip()
+                if not clarification:
+                    clarification = "What additional detail should I use to complete the request safely?"
+                return clarification, "CLARIFICATION_REQUIRED"
             if interpreted.kind == "plan":
                 if cancel_event is not None and cancel_event.is_set():
                     return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
                 try:
                     prepared = self.prepare_task_plan(
-                        interpreted.steps, cancel_event=cancel_event
+                        interpreted.steps,
+                        cancel_event=cancel_event,
+                        authorization_request=resolved_request if request_was_resolved else "",
                     )
                     if cancel_event is not None and cancel_event.is_set():
                         self.reject_task_plan([
