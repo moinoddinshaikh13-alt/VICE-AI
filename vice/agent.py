@@ -7,6 +7,29 @@ from . import database
 from .apps import launch_application, verify_process_launch
 from .documents import extract_document_text
 
+
+class ActionExecutionResult(str):
+    """String-compatible, typed outcome for operations needing postcondition verification."""
+
+    COMPLETED_VERIFIED = "completed_verified"
+    ACCEPTED_UNVERIFIED = "accepted_unverified"
+
+    def __new__(cls, status, message):
+        normalized = str(status or "").strip().casefold()
+        if normalized not in {cls.COMPLETED_VERIFIED, cls.ACCEPTED_UNVERIFIED}:
+            raise ValueError("Unsupported action execution status.")
+        instance = super().__new__(cls, str(message or ""))
+        instance.status = normalized
+        return instance
+
+    @property
+    def verified(self):
+        return self.status == self.COMPLETED_VERIFIED
+
+
+class ActionVerificationError(RuntimeError):
+    """An external action may have been accepted, but its postcondition is unverified."""
+
 def _sha256_file(path):
     digest = hashlib.sha256()
     with open(path, "rb") as stream:
@@ -100,7 +123,12 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 )
             event = "unverified"
         database.log_event(proposal.action_id, event, message)
-        return message
+        status = (
+            ActionExecutionResult.ACCEPTED_UNVERIFIED
+            if event == "unverified"
+            else ActionExecutionResult.COMPLETED_VERIFIED
+        )
+        return ActionExecutionResult(status, message)
 
     if proposal.operation == "read_file":
         if len(proposal.parameters) not in {1, 2}:

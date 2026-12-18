@@ -30,6 +30,14 @@ class WorkflowRecoveryTests(unittest.TestCase):
         self.assertFalse(result["automatic_retry_allowed"])
 
     def test_unknown_step_status_fails_safe(self):
+    def test_verification_uncertain_step_requires_inspection_before_retry(self):
+        result = assess_workflow_recovery(self.task(steps=[
+            {"id": 1, "operation": "open_app", "target": "notepad", "status": "uncertain"},
+        ]))
+        self.assertEqual(result["disposition"], "inspect_before_retry")
+        self.assertEqual(result["uncertain"][0]["status"], "uncertain")
+        self.assertFalse(result["automatic_retry_allowed"])
+
         result = assess_workflow_recovery(self.task(steps=[
             {"id": 1, "operation": "open_app", "target": "calculator", "status": "new_status"},
         ]))

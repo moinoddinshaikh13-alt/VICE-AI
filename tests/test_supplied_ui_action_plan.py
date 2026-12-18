@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from vice.supplied_ui.vice_backend import WindowsActionBroker
+from vice.agent import ActionExecutionResult
 from vice.task_planner import InterpretedRequest, TaskStep
 
 
@@ -194,7 +195,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             "Notepad": ["notepad.exe"],
         }), patch(
             "vice.supplied_ui.vice_backend.execute_approved",
-            return_value="Notepad launch verified",
+            return_value=ActionExecutionResult(
+                ActionExecutionResult.COMPLETED_VERIFIED, "Notepad launch verified"
+            ),
         ) as execute, patch.object(
             self.broker, "_persist_verified_action_result"
         ) as persist:
@@ -209,6 +212,49 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
     def test_chat_and_voice_share_concise_action_outcomes_and_safe_errors(self):
+    def test_unverified_direct_app_launch_is_not_reported_as_success(self):
+        execution = ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            "Windows accepted the launch request for Notepad, but no matching window was detected.",
+        )
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "Notepad": ["notepad.exe"],
+        }), patch(
+            "vice.supplied_ui.vice_backend.execute_approved", return_value=execution
+        ), patch.object(self.broker, "_persist_verified_action_result") as persist:
+            ok, message = self.broker.launch_app(
+                "notepad", approved=True, conversation_id="test-chat"
+            )
+
+        self.assertFalse(ok)
+        self.assertIn("couldn't verify", message.casefold())
+        persist.assert_called_once()
+        self.assertEqual(self.broker._policy.pending_actions(), [])
+
+    def test_unverified_app_launch_in_plan_is_uncertain_and_stops_remaining_steps(self):
+        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
+            "Notepad": ["notepad.exe"],
+        }):
+            prepared = self.broker.prepare_task_plan((
+                TaskStep("open_app", "Notepad"),
+                TaskStep("create_folder", str(self.root / "must-not-run")),
+            ))
+        self.broker._persist_verified_action_result = Mock()
+        self.broker._save_action_state = Mock(return_value=True)
+        execution = ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            "Windows accepted the launch request for Notepad, but no matching window was detected.",
+        )
+        with patch("vice.supplied_ui.vice_backend.execute_approved", return_value=execution):
+            result = self.broker.execute_task_plan(
+                [item["action_id"] for item in prepared], conversation_id="test-chat"
+            )
+
+        self.assertIn("could not verify", result.casefold())
+        self.assertFalse((self.root / "must-not-run").exists())
+        saved_plan = self.broker._save_action_state.call_args.args[1]["last_plan"]
+        self.assertEqual(saved_plan[0]["status"], "uncertain")
+
         source = (
             Path(__file__).resolve().parents[1]
             / "vice" / "supplied_ui" / "main_window.py"
@@ -236,7 +282,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             "Notepad": ["notepad.exe"],
         }), patch(
             "vice.supplied_ui.vice_backend.execute_approved",
-            return_value="Notepad launch verified",
+            return_value=ActionExecutionResult(
+                ActionExecutionResult.COMPLETED_VERIFIED, "Notepad launch verified"
+            ),
         ):
             ok, message = self.broker.launch_app(
                 "notepad", approved=True, user_request="Explain what happened in detail."

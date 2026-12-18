@@ -112,6 +112,9 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(proposal)
         self.assertIn("Application window detected", result)
         self.assertIn("Untitled - Notepad", result)
+        self.assertIsInstance(result, str)
+        self.assertEqual(result.status, "completed_verified")
+        self.assertTrue(result.verified)
         log_event.assert_called_once_with("launch-test", "executed", result)
 
     def test_shell_execute_without_process_handle_is_not_reported_as_verified(self):
@@ -121,6 +124,8 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(self.proposal())
         self.assertIn("cannot independently confirm", result)
         self.assertNotIn("launch verified", result.lower())
+        self.assertEqual(result.status, "accepted_unverified")
+        self.assertFalse(result.verified)
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
     def test_existing_window_handoff_is_reported_as_already_open(self):
@@ -135,6 +140,8 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(proposal)
         self.assertIn("Application is already open", result)
         self.assertIn("matched the existing window", result)
+        self.assertEqual(result.status, "completed_verified")
+        self.assertTrue(result.verified)
         wait_window.assert_called_once_with(
             before, "Notepad", timeout_seconds=6.0,
             executable_path="C:\\Apps\\Example.exe", process_id=None,
@@ -149,6 +156,8 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
             result = execute_approved(self.proposal())
         self.assertIn("window-level launch remains unverified", result.lower())
         self.assertNotIn("window appeared", result.lower())
+        self.assertEqual(result.status, "accepted_unverified")
+        self.assertFalse(result.verified)
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
     def test_early_launcher_exit_is_reported_as_unverified_handoff(self):
@@ -159,6 +168,8 @@ class ApplicationLaunchPostconditionTests(unittest.TestCase):
         self.assertIn("exited before VICE detected a matching window", result)
         self.assertIn("may have handed the request", result)
         self.assertIn("cannot confirm whether the application window appeared", result)
+        self.assertEqual(result.status, "accepted_unverified")
+        self.assertFalse(result.verified)
         log_event.assert_called_once_with("launch-test", "unverified", result)
 
 

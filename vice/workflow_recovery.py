@@ -9,7 +9,7 @@ from collections import Counter
 
 _COMPLETED = {"completed"}
 _FAILED = {"failed", "rejected", "cancelled", "verification_failed"}
-_UNCERTAIN = {"proposed", "approved"}
+_UNCERTAIN = {"proposed", "approved", "uncertain"}
 
 
 def assess_workflow_recovery(task):

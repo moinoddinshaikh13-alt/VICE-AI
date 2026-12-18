@@ -1,4 +1,7 @@
 import unittest
+from types import SimpleNamespace
+
+from vice.agent import ActionExecutionResult
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -59,6 +62,27 @@ class SuppliedGamingModeTests(unittest.TestCase):
 
 
 class GamingModeUiContractTests(unittest.TestCase):
+    def test_unverified_game_launch_is_not_reported_as_success(self):
+        broker = WindowsActionBroker()
+        game = {
+            "id": "test-game",
+            "name": "Test Game",
+            "command": ["C:/Games/TestGame.exe"],
+        }
+        resolution = SimpleNamespace(status="matched", application=game)
+        execution = ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            "Windows accepted the launch request for Test Game, but no matching window was detected.",
+        )
+        with patch.object(broker, "discover_games", return_value=[game]), patch(
+            "vice.supplied_ui.vice_backend.resolve_application", return_value=resolution
+        ), patch("vice.supplied_ui.vice_backend.execute_approved", return_value=execution):
+            ok, message = broker.launch_game("test-game", approved=True)
+
+        self.assertFalse(ok)
+        self.assertIn("couldn't verify", message.casefold())
+        self.assertEqual(broker._policy.pending_actions(), [])
+
     @classmethod
     def setUpClass(cls):
         cls.root = Path(__file__).resolve().parents[1]

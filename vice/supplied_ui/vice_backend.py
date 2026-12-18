@@ -31,7 +31,7 @@ def _stable_alias_identity(record, *, game=False):
 from .game_library import game_launch_identity, merge_game_entries
 from vice.policy import PolicyBroker
 from vice.cancellation import EmergencyStopCoordinator
-from vice.agent import execute_approved
+from vice.agent import ActionExecutionResult, ActionVerificationError, execute_approved
 from vice.system_monitor import SystemMonitor
 from vice.automation import (
     add_reminder, list_reminders, cancel_reminder, update_reminder, delete_reminder,
@@ -565,10 +565,21 @@ class WindowsActionBroker:
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the application launch began.")
-            result = str(execute_approved(consumed, cancel_event=self._cancel_event))
+            execution = execute_approved(consumed, cancel_event=self._cancel_event)
+            if not isinstance(execution, ActionExecutionResult):
+                return False, build_action_failure(
+                    "verification_failed",
+                    detail="The application executor did not return a structured verification result.",
+                )
+            result = str(execution)
             self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
+            if not execution.verified:
+                return False, build_action_outcome(
+                    "open_app", matched_name, success=True, verified=False,
+                    user_request=user_request, detail=result,
+                )
             return True, build_action_outcome(
-                "open_app", matched_name or name_or_id, success=True, verified=True,
+                "open_app", matched_name, success=True, verified=True,
                 user_request=user_request, detail=result,
             )
         except Exception as exc:
@@ -756,6 +767,13 @@ class WindowsActionBroker:
             self._task_step_kinds.pop(str(action_id), None)
             self._task_step_actions.pop(str(action_id), None)
             self._task_step_destinations.pop(str(action_id), None)
+        action_result_recorded = False
+        if isinstance(result, ActionExecutionResult):
+            self._persist_verified_action_result(conversation_id, operation, proposal, result)
+            action_result_recorded = True
+            if not result.verified:
+                raise ActionVerificationError(str(result))
+            result = str(result)
         if operation == "summarize_file" and ollama is not None:
             from vice.documents import validate_document_citations
             source = str(result or "")
@@ -795,7 +813,8 @@ class WindowsActionBroker:
             raise RuntimeError(
                 "The approved action returned an empty result; VICE cannot confirm completion."
             )
-        self._persist_verified_action_result(conversation_id, operation, proposal, result)
+        if not action_result_recorded:
+            self._persist_verified_action_result(conversation_id, operation, proposal, result)
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
     def execute_task_plan(self, action_ids, ollama=None, cancel_event=None, conversation_id=None, user_request=""):
@@ -844,6 +863,21 @@ class WindowsActionBroker:
                 else:
                     display_value = str(value or "")
                 results.append(f"\x1eVICE_STEP_{index + 1}\x1e{display_value}")
+            except ActionVerificationError as exc:
+                if action_id in plan_state_by_action:
+                    plan_state_by_action[action_id]["status"] = "uncertain"
+                self.reject_task_plan(ids[index + 1:])
+                results.append(
+                    build_action_failure(
+                        "verification_failed",
+                        detail=f"Plan step {index + 1}: {exc}",
+                        suggestion=(
+                            "The action may have started. Inspect the target before issuing a fresh request; "
+                            "remaining steps were not executed."
+                        ),
+                    )
+                )
+                break
             except Exception as exc:
                 if action_id in plan_state_by_action:
                     plan_state_by_action[action_id]["status"] = "failed"
@@ -1791,7 +1825,18 @@ class WindowsActionBroker:
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the game launch began.")
-            return True, str(execute_approved(consumed, cancel_event=self._cancel_event))
+            execution = execute_approved(consumed, cancel_event=self._cancel_event)
+            if not isinstance(execution, ActionExecutionResult):
+                return False, build_action_failure(
+                    "verification_failed",
+                    detail="The game launcher did not return a structured verification result.",
+                )
+            if not execution.verified:
+                return False, build_action_outcome(
+                    "open_app", str(game.get("name") or game.get("id")),
+                    success=True, verified=False, detail=str(execution),
+                )
+            return True, str(execution)
         except Exception as exc:
             return False, build_action_failure(
                 "execution_failed",
