@@ -452,6 +452,26 @@ def list_paired_devices():
 
 
 
+def import_user_data_records(memories, reminders):
+    """Insert a fully validated user-data import in one all-or-nothing transaction."""
+    now = datetime.now(timezone.utc).isoformat()
+    imported = {"memories": 0, "reminders": 0}
+    with _db() as db:
+        for content, category in memories:
+            db.execute(
+                "INSERT INTO user_memories(category,content,created_at,updated_at) VALUES(?,?,?,?)",
+                (category, content, now, now),
+            )
+            imported["memories"] += 1
+        for content, due_at in reminders:
+            db.execute(
+                "INSERT INTO reminders(content,due_at,created_at) VALUES(?,?,?)",
+                (content, due_at, now),
+            )
+            imported["reminders"] += 1
+    return imported
+
+
 def add_memory(content, category):
     now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
