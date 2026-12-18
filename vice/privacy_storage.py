@@ -34,6 +34,7 @@ def managed_storage_paths():
         "browser-profile": profile,
         "browser-settings": profile.parent / "browser_settings.json",
         "backups": ROOT / "backups",
+        "recovery": ROOT / "recovery",
         "logs": ROOT / "logs",
     }
 
@@ -80,7 +81,7 @@ def storage_inventory(paths=None):
 def delete_storage_category(category, paths=None):
     """Delete only explicitly supported VICE-owned storage categories."""
     paths = paths or managed_storage_paths()
-    allowed = {"backups", "logs", "browser-profile", "browser-settings", "app-watchlist"}
+    allowed = {"backups", "recovery", "logs", "browser-profile", "browser-settings", "app-watchlist"}
     if category not in allowed:
         raise ValueError("Choose one deletable category: " + ", ".join(sorted(allowed)))
     target = Path(paths[category])
@@ -88,10 +89,14 @@ def delete_storage_category(category, paths=None):
         raise ValueError("Refusing to delete a symbolic link.")
     if not target.exists():
         return {"category": category, "deleted": 0, "bytes": 0}
-    if category == "backups":
+    if category in {"backups", "recovery"}:
         if not target.is_dir():
-            raise ValueError("Backup path is not a directory.")
-        patterns = ("vice-backup-*.zip", "vice-encrypted-*.vicebackup", "vice-pre-restore-*.vicebackup")
+            raise ValueError("Backup/recovery path is not a directory.")
+        patterns = (
+            ("vice-backup-*.zip", "vice-encrypted-*.vicebackup", "vice-pre-restore-*.vicebackup")
+            if category == "backups"
+            else ("vice-restore-recovery-*.vicebackup", "vice-legacy-restore-recovery-*.vicebackup")
+        )
         candidates = [item for pattern in patterns for item in target.glob(pattern)]
         candidates = sorted(set(candidates))
         deleted = total = 0
