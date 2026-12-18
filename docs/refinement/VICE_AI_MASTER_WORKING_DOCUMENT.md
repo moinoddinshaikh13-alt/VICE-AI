@@ -808,3 +808,6 @@ For bounded file copy/move/rename, both source and destination must be grounded 
 
 
 Verified anchor links are only auto-executed when their label and destination do not indicate a consequential action (delete, sign-out, purchase/payment, submission, download/export, reset or permission change). Those links remain approval-gated even on an allowlisted domain.
+
+
+The supplied UI action-plan metadata explicitly carries the original task-step text/shortcut separately from the active-window title; this prevents the destination title from being mistaken for the input payload during authorization checks.

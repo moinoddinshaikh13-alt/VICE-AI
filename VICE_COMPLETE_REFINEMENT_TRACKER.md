@@ -824,3 +824,6 @@ Bounded copy/move/rename actions now require both the source and destination to 
 
 
 Verified anchor navigation is additionally screened for consequential link labels/paths (delete, sign-out, purchase, payment, submit, download, export, reset, permission changes and similar actions). Those links remain approval-gated even when their URL is allowlisted.
+
+
+A source review caught and corrected a metadata wiring issue before validation: the supplied UI now carries the original TaskStep text/shortcut in `input_text`/`shortcut`, separately from the active window title stored in `target`. This is required for exact content-and-destination provenance checks.

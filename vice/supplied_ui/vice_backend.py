@@ -710,8 +710,8 @@ class WindowsActionBroker:
                     "target": proposal.target,
                     "action": destination if operation == "window_action" else "",
                     "destination": destination if operation in {"copy_file", "move_file", "rename_file"} else "",
-                    "input_text": target if operation == "desktop_type_text" else "",
-                    "shortcut": target if operation == "desktop_hotkey" else "",
+                    "input_text": str(step.target) if operation == "desktop_type_text" else "",
+                    "shortcut": str(step.target) if operation == "desktop_hotkey" else "",
                     "preview": preview,
                     "expires_in_seconds": max(1, int(proposal.expires_at - __import__("time").monotonic())),
                 })
