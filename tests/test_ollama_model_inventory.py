@@ -71,6 +71,38 @@ class OllamaModelInventoryTests(unittest.TestCase):
         }
         self.assertEqual(manager.discover_models(), (True, []))
 
+
+    def test_manager_reports_configured_and_loaded_state_without_inference_probe(self):
+        manager = object.__new__(OllamaManager)
+        manager.active_model = "fast:latest"
+        manager._client = Mock()
+        manager._client.model_inventory.return_value = {
+            "reachable": True,
+            "models": ["fast:latest", "reason:7b"],
+        }
+        manager._client.loaded_models.return_value = ["fast:latest"]
+        state = manager.discover_model_state()
+        self.assertTrue(state["reachable"])
+        self.assertEqual(state["installed_models"], ["fast:latest", "reason:7b"])
+        self.assertEqual(state["configured_model"], "fast:latest")
+        self.assertTrue(state["configured_model_installed"])
+        self.assertEqual(state["loaded_models"], ["fast:latest"])
+        self.assertEqual(state["inference_readiness"], "not_probed")
+        manager._client.loaded_models.assert_called_once_with()
+
+    def test_manager_reports_missing_configured_model_and_does_not_claim_readiness(self):
+        manager = object.__new__(OllamaManager)
+        manager.active_model = "missing:latest"
+        manager._client = Mock()
+        manager._client.model_inventory.return_value = {
+            "reachable": True,
+            "models": ["fast:latest"],
+        }
+        manager._client.loaded_models.return_value = []
+        state = manager.discover_model_state()
+        self.assertFalse(state["configured_model_installed"])
+        self.assertEqual(state["inference_readiness"], "not_installed")
+
     def test_manager_preserves_unreachable_state_with_empty_inventory(self):
         manager = object.__new__(OllamaManager)
         manager.active_model = "configured-but-unverified:latest"
