@@ -532,7 +532,11 @@ def create_encrypted_backup(
         "created_at": datetime.now(timezone.utc).isoformat(),
         "database": "vice.db",
         "config": "config.json",
-        "security_note": "Encrypted archive. Paired-device records and request nonces are excluded."
+        "security_note": (
+            "Encrypted internal recovery archive including pairing state."
+            if _include_pairing_for_recovery
+            else "Encrypted archive. Paired-device records and request nonces are excluded."
+        )
     }
     with zipfile.ZipFile(memory_zip, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("vice.db", db_bytes)
