@@ -238,7 +238,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
     def test_report_redacts_paths_credentials_and_exception_payloads(self):
         from vice.diagnostics import _check
         report = format_diagnostics([
-            _check("Local database", False, r"Could not open C:\\Users\\Alice\\ViceAI\\vice.db token=private-secret"),
+            _check("Local database", False, r"Could not open C:\Users\Alice\ViceAI\vice.db token=private-secret"),
             _check("Configuration", False, "password=hunter2 at /home/alice/config.json"),
         ])
         for secret in ("Alice", "vice.db", "private-secret", "hunter2", "/home/alice"):
@@ -255,7 +255,7 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
         })
         wake = _voice_report_detail({
             "check": "Wake-word detector", "ready": False,
-            "detail": r"Model missing at C:\\Users\\Alice\\models\\wake.onnx"
+            "detail": r"Model missing at C:\Users\Alice\models\wake.onnx"
         })
         self.assertNotIn("Alice", microphone + wake)
         self.assertNotIn("wake.onnx", wake)
