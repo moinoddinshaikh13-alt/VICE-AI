@@ -1189,3 +1189,15 @@ Run #2123 passed 13/13 jobs on exact source/test SHA 9b27a73a8140b2547104b454253
 ## 2026-12-19 — Stale audio and ASR language routing implementation checkpoint
 
 Run #2129 on SHA 89915d7f9888edc85b032e65f4264b506f7a8479 exposed one test-only mock assertion omission: the Faster-Whisper adapter's expected call omitted its leading transcriber argument (None). The implementation correctly passed the detected Marathi language hint. The assertion is fixed. Latest source/test SHA: fe6a88205ed650358955ef4335b48532bb3732d9; Run #2130 is queued for exact-HEAD CI. The change adds 24-hour cleanup for only VICE-prefixed regular ASR/Piper WAVs, serializes Piper fallback requeue with Stop Speech, and routes unsupported Qwen language output to Faster-Whisper.
+
+---
+
+## 2026-12-19 — Category-batched implementation and CI operating rule
+
+The user approved a category-level implementation strategy for the 118-item / 11-category refinement catalogue. The default unit is one complete category per implementation commit: reconcile all IDs against current source first, inspect complete implementation files and dependencies, implement all compatible fixes together, add regression coverage, run focused/category tests, review the full diff, commit once, and update the category specification and trackers. Split a category only for a documented dependency, conflict, urgent high-severity fix, or safety/validation constraint. Do not combine unrelated categories. The 118 catalogue entries are not a count of confirmed remaining defects; previously recorded items must be reconciled before work.
+
+CI is to use three tiers: fast push checks for quick feedback; preserved comprehensive matrix/security/Android/package validation on pull requests and manual dispatch; and exact-SHA release acceptance before declaring readiness. Fast checks must never be described as full validation. Keep dependency caching, safe cancellation of obsolete push/PR runs, and distinct groups for independent manual release runs. Documentation-only edits may skip code tests only where relevant docs/release/workflow validation is retained. Do not weaken tests or platform coverage permanently.
+
+Non-negotiable invariants remain: preserve architecture and existing functionality; routine explicitly requested window controls must not require redundant approval; approvals are reserved for genuinely sensitive, destructive, privacy/security-impacting, privileged, externally consequential, or ambiguous actions; never replay uncertain side effects automatically; no model downloads, live audio capture, live user DB/config changes, branch merges, or main updates without explicit authorization.
+
+The detailed authoritative procedure and session handoff are in [CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md](CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md). Current validated checkpoint: Run #2130 passed 13/13 jobs on exact source/test SHA fe6a88205ed650358955ef4335b48532bb3732d9; VOICE-010 is source/CI validated, while physical voice acceptance remains pending.
