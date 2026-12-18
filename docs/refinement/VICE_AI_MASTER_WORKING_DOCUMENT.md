@@ -1008,3 +1008,24 @@ Before execution, classify each step by its actual effect (not merely its verb o
 Every policy change must include paired positive and negative tests: ordinary open/close/minimize/maximize/restore/focus/switch and normal save should not prompt; permanent/bulk deletion, destructive overwrite, permission/security prompts, privilege elevation, sensitive disclosure and external submission must prompt. Also test that ambiguous verbs, inferred targets and mismatched action/target pairs cannot bypass approval. Run these tests across every execution surface that can trigger the action (shared broker, supplied UI, voice, legacy UI and Android companion where applicable). Do not update only one surface or only the documentation.
 
 **Supersession rule:** This clarification expands the examples and test obligations of the accepted risk-based policy; it does not reverse the accepted rule that ordinary window close/minimize/restore/focus actions are direct and do not require redundant confirmation. The user must explicitly authorize any future change to this boundary. When uncertain, preserve the boundary and ask one focused clarification rather than broadening approval prompts.
+
+
+## Approval-boundary validation closeout — Run #1979 (2026-12-18)
+
+**Exact documentation HEAD validated:** `7e83535483ba4421906082370b900fe66f441cf2` (tracker commit; master document update immediately precedes it).  
+**GitHub Actions:** [Run #1979](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50329448978) — **12/12 jobs succeeded**.
+
+The run passed Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL matrices, Windows Python 3.14 core compatibility, Linux/Windows dependency audit and SBOM, and Windows clean-install/Phase 1 package smoke.
+
+### Source and regression cross-check
+- `vice/permission_policy.py` still includes `close` in `SAFE_DIRECT_WINDOW_ACTIONS`; explicit close/minimize/maximize/restore/activate only bypasses the redundant prompt when the requested verb and verified target match.
+- `tests/test_permission_policy.py` retains positive tests for direct ordinary window operations and negative tests for unknown verbs, mismatched targets and mismatched actions.
+- `vice/policy.py` refuses destination overwrite by default; copy/rename/folder creation reject existing destinations.
+- `recycle_file` is explicitly approval-required and moves only to the Windows Recycle Bin; permanent deletion is not exposed by the supported action planner.
+- Browser clicks/form entry, uploads, downloads, external sends/submissions/payments, screenshot/OCR, installation and permission-sensitive actions remain approval-gated.
+- The current task planner is a proposal parser only; it does not itself grant authority. The shared PolicyBroker remains mandatory.
+
+### Evidence limits and remaining work
+Run #1979 is exact-branch automated CI evidence, not physical HP Victus acceptance. It does not prove that every native Windows permission/installer dialog is safely classified at runtime. Keep unknown UI actions blocked and require a specific approval for consequential prompt acceptance. Normal application close remains a graceful close request; any unsaved-work dialog remains owned by the application and must not be auto-accepted or discarded.
+
+**Disposition:** approval-boundary documentation and current source/test contract are CI-validated. Target-device acceptance and any additional runtime UI-dialog audit remain pending. No app source, live data, model, configuration, branch merge or main update was performed in this closeout.
