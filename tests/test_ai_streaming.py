@@ -256,6 +256,32 @@ class StreamingChatTests(unittest.TestCase):
                         client.chat_json([{"role": "user", "content": "Plan"}], "Return JSON.")
 
 
+    def test_chat_json_streaming_can_be_cancelled_and_closes_response(self):
+        event = threading.Event()
+        class CancellableResponse(_FakeResponse):
+            def __init__(self, lines):
+                super().__init__(lines)
+                self.closed = False
+            def close(self):
+                self.closed = True
+        def lines():
+            yield json.dumps({"message": {"content": "{\\"kind\\": \\"plan\\","}, "done": False})
+            event.set()
+            yield json.dumps({"message": {"content": "\\"steps\\": []}"}, "done": True})
+        response = CancellableResponse(lines())
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        handles = []
+        with patch.object(client.session, "post", return_value=response) as post:
+            with self.assertRaises(InterruptedError):
+                client.chat_json(
+                    [{"role": "user", "content": "open Notepad"}], "Return JSON.",
+                    cancel_event=event, on_response=handles.append,
+                )
+        self.assertTrue(post.call_args.kwargs["stream"])
+        self.assertTrue(response.closed)
+        self.assertIs(handles[0], response)
+        self.assertIsNone(handles[-1])
+
     def test_chat_json_strips_reasoning_tags_and_json_fence(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         payload = {"message": {"content": "<think>reasoning text</think>\n```json\n{\"kind\":\"chat\",\"steps\":[],\"explanation\":\"\"}\n```"}}
