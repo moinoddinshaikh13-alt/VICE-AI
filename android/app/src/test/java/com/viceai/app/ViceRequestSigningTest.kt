@@ -51,3 +51,31 @@ class ViceRequestSigningTest {
         }
     }
 }
+
+
+class ViceCertificatePinTest {
+    private val validPin = "0123456789abcdef".repeat(4)
+
+    @Test
+    fun acceptsExactPinWithOptionalColonSeparators() {
+        val colonSeparated = validPin.chunked(2).joinToString(":")
+        assertEquals(validPin, ViceCertificatePin.normalize(colonSeparated))
+        ViceCertificatePin.verify(validPin, colonSeparated)
+    }
+
+    @Test
+    fun rejectsDifferentCertificateFingerprint() {
+        val rotatedCertificatePin = "fedcba9876543210".repeat(4)
+        val error = assertThrows(java.security.cert.CertificateException::class.java) {
+            ViceCertificatePin.verify(rotatedCertificatePin, validPin)
+        }
+        assertEquals("VICE TLS certificate fingerprint mismatch.", error.message)
+    }
+
+    @Test
+    fun rejectsMalformedPinBeforeTrustingCertificate() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ViceCertificatePin.normalize("not-a-certificate-pin")
+        }
+    }
+}

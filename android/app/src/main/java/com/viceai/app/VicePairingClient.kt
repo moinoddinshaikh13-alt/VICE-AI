@@ -30,6 +30,27 @@ data class ViceRemoteAction(
 )
 data class ViceSharedFile(val fileId: String, val name: String, val bytes: Long)
 
+internal object ViceCertificatePin {
+    fun normalize(fingerprint: String): String {
+        val normalized = fingerprint.replace(":", "").lowercase()
+        require(normalized.matches(Regex("[0-9a-f]{64}"))) {
+            "TLS fingerprint must be 64 hexadecimal characters."
+        }
+        return normalized
+    }
+
+    fun verify(actualFingerprint: String, expectedFingerprint: String) {
+        val actual = normalize(actualFingerprint)
+        val expected = normalize(expectedFingerprint)
+        if (!MessageDigest.isEqual(
+                actual.toByteArray(Charsets.US_ASCII),
+                expected.toByteArray(Charsets.US_ASCII)
+            )) {
+            throw java.security.cert.CertificateException("VICE TLS certificate fingerprint mismatch.")
+        }
+    }
+}
+
 class VicePairingClient(private val context: Context) {
     private val prefs = context.getSharedPreferences("vice_secure_pairing", Context.MODE_PRIVATE)
     private val alias = "vice_pairing_keystore_v1"
@@ -76,8 +97,7 @@ class VicePairingClient(private val context: Context) {
     }
 
     private fun pinnedConnection(url: String, fingerprint: String): HttpsURLConnection {
-        val expected = fingerprint.replace(":", "").lowercase()
-        require(expected.matches(Regex("[0-9a-f]{64}"))) { "TLS fingerprint must be 64 hexadecimal characters." }
+        val expected = ViceCertificatePin.normalize(fingerprint)
         val trust = object : X509TrustManager {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
@@ -89,12 +109,7 @@ class VicePairingClient(private val context: Context) {
                 chain[0].checkValidity()
                 val actual = MessageDigest.getInstance("SHA-256")
                     .digest(chain[0].encoded).joinToString("") { "%02x".format(it) }
-                if (!MessageDigest.isEqual(
-                        actual.toByteArray(Charsets.US_ASCII),
-                        expected.toByteArray(Charsets.US_ASCII)
-                    )) {
-                    throw java.security.cert.CertificateException("VICE TLS certificate fingerprint mismatch.")
-                }
+                ViceCertificatePin.verify(actual, expected)
             }
         }
         val ssl = SSLContext.getInstance("TLS")

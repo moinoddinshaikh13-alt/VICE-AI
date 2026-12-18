@@ -7,6 +7,7 @@ import time
 import ssl
 import tempfile
 import threading
+import socket
 import unittest
 from email.message import Message
 from pathlib import Path
@@ -822,3 +823,71 @@ class CompanionBindDefaultsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoundedCompanionServerLoadTests(unittest.TestCase):
+    def test_worker_limit_rejects_excess_connections_and_recovers_slots(self):
+        from http.server import BaseHTTPRequestHandler
+        entered = []
+        entered_lock = threading.Lock()
+        all_entered = threading.Event()
+        release = threading.Event()
+
+        class BlockingHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                with entered_lock:
+                    entered.append(True)
+                    if len(entered) == 2:
+                        all_entered.set()
+                release.wait(5)
+                try:
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(b"ok")
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        class TwoWorkerServer(BoundedThreadingHTTPServer):
+            max_workers = 2
+
+        server = TwoWorkerServer(("127.0.0.1", 0), BlockingHandler)
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        sockets = []
+        try:
+            server_thread.start()
+            for _ in range(2):
+                client = socket.create_connection(server.server_address, timeout=3)
+                client.settimeout(3)
+                client.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+                sockets.append(client)
+            self.assertTrue(all_entered.wait(3), "both worker slots should become occupied")
+
+            excess = socket.create_connection(server.server_address, timeout=3)
+            excess.settimeout(3)
+            try:
+                excess.sendall(b"GET / HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n")
+                self.assertEqual(
+                    excess.recv(1), b"",
+                    "an excess connection must be closed rather than spawning an unbounded worker",
+                )
+            finally:
+                excess.close()
+
+            release.set()
+            responses = [client.recv(4096) for client in sockets]
+            self.assertTrue(all(b"200" in response for response in responses))
+        finally:
+            release.set()
+            for client in sockets:
+                try:
+                    client.close()
+                except OSError:
+                    pass
+            server.shutdown()
+            server.server_close()
+            server_thread.join(timeout=3)
+        self.assertFalse(server_thread.is_alive())
+        self.assertEqual(server._worker_slots._value, server.max_workers)

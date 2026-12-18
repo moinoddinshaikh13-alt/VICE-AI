@@ -1159,3 +1159,10 @@ After this batch, resume the voice-capture lifecycle audit. The preceding docs H
 - Android exact certificate pinning remains strict. Rotation changes the fingerprint and requires out-of-band verification and explicit re-pair; no silent trust-on-first-use or pin bypass.
 - Regression tests in `tests/test_tls.py` cover fingerprint rotation, incomplete pair refusal and simulated publication rollback.
 - Exact-HEAD CI pending. Physical Android pin-mismatch/re-pair and Windows ACL acceptance remain open.
+
+
+## 2026-12-19 — Companion overload and Android pin tests
+
+- Added an integration test for the 8-worker bound (using a 2-worker test server): saturate all slots, confirm excess connections are closed, release workers, and confirm capacity is restored.
+- Android pin verification is now isolated behind the same helper used by the live TLS trust manager. Unit tests cover exact pin, colon formatting, mismatched fingerprint rejection after rotation, and malformed pin rejection.
+- Physical Android re-pair, real LAN overload/slow-client and Windows Firewall acceptance remain open. Exact-HEAD CI pending.

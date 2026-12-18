@@ -1120,3 +1120,8 @@ The Android companion build is now included in CI, so Kotlin UI/client changes a
 ## 2026-12-19 — Companion TLS rotation hardening
 
 The explicit certificate-rotation command previously deleted the active certificate/key before a replacement existed. It now generates and validates a staged pair, applies the existing private-key ACL, publishes with rollback backups, and restores the previous pair if normal publication or validation fails. Partial pairs are refused. The new fingerprint is printed with a warning that Android's strict exact-certificate pin will reject it until the user verifies and explicitly re-pairs. Tests cover rotation, partial-pair refusal and publication rollback. Exact-HEAD CI and physical Android pin mismatch/re-pair acceptance remain pending.
+
+
+## 2026-12-19 — Companion overload and Android pin regression coverage
+
+Added a bounded-worker saturation/recovery integration test for the companion HTTPS server. Android's live certificate trust manager now delegates fingerprint normalization and constant-time equality to a testable helper; unit tests cover exact pin acceptance, colon separators, pin mismatch after rotation, and malformed pin rejection. These automated tests do not substitute for physical Android-to-PC re-pair, slow-client/overload and Windows Firewall acceptance.

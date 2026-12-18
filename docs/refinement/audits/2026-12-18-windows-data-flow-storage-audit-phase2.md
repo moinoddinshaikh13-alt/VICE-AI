@@ -455,3 +455,10 @@ The explicit `--rotate-certificate` path previously unlinked the active certific
 Rotation necessarily changes the SHA-256 certificate fingerprint. Existing Android pins therefore reject the rotated certificate by design; the operator must verify the new fingerprint out-of-band and explicitly pair again. The command now prints this warning and new fingerprint. Automated regression tests cover fingerprint change, partial-pair refusal and rollback after simulated publication failure.
 
 This is a source-level correction. Physical Android pin-mismatch/re-pair acceptance and Windows ACL verification remain required; do not mark them complete from mocked/unit tests alone.
+
+
+## 14. Companion overload and strict Android pin regression coverage (2026-12-19)
+
+- Added a bounded-worker integration test that occupies both slots of a two-worker companion server, verifies a third connection is closed instead of spawning another worker, releases the first two requests, and verifies the worker semaphore returns to capacity.
+- Extracted Android certificate fingerprint normalization/comparison into a small internal helper used by the actual X509 trust manager. Android unit tests now verify exact-pin acceptance (including colon-separated display format), reject a different fingerprint after certificate rotation, and reject malformed pins.
+- These tests improve automated coverage but do not replace physical Android-to-PC pin mismatch/re-pair, LAN overload, slow-client and Windows Firewall acceptance. Exact-HEAD CI pending.
