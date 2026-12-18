@@ -195,7 +195,7 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertEqual(result, "Opening Notepad.")
         self.assertNotIn("inventory", result.casefold())
 
-    def test_voice_response_summarizes_multistep_plan_without_internal_ids(self):
+    def test_voice_response_requires_approval_for_close_in_multistep_plan(self):
         import json
         plan = [
             {"operation": "window_action", "action": "close", "target": "Chrome", "action_id": "private-1"},
@@ -206,9 +206,26 @@ class ActionFeedbackTests(unittest.TestCase):
             action_note="TASK_PLAN:" + json.dumps(plan),
             user_request="close Chrome then minimize VICE",
         )
-        self.assertEqual(result, "I'll close Chrome and then minimize VICE.")
+        self.assertEqual(
+            result,
+            "This step needs your approval: Chrome. Please review it in VICE before I continue.",
+        )
         self.assertNotIn("private-", result)
         self.assertNotIn("executor", result.casefold())
+
+    def test_voice_response_summarizes_explicit_low_risk_window_plan(self):
+        import json
+        plan = [
+            {"operation": "window_action", "action": "minimize", "target": "Chrome", "action_id": "private-1"},
+            {"operation": "window_action", "action": "restore", "target": "VICE", "action_id": "private-2"},
+        ]
+        result = build_voice_response(
+            "Raw executor trace.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="minimize Chrome then restore VICE",
+        )
+        self.assertEqual(result, "I'll minimize Chrome and then restore VICE.")
+        self.assertNotIn("private-", result)
 
     def test_voice_response_preserves_verified_outcomes_and_requested_detail(self):
         detail = "Done — opened Notepad.\n\nThe window was verified."
