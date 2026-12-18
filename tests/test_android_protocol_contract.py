@@ -29,6 +29,21 @@ class AndroidProtocolContractTests(unittest.TestCase):
         self.assertEqual(3, source.count("ViceRequestSigning.signature("))
         self.assertNotIn('val canonical = "GET\\\\n', source)
 
+    def test_android_unpair_revokes_pc_token_before_clearing_local_credentials(self):
+        client = (
+            ROOT / "android/app/src/main/java/com/viceai/app/VicePairingClient.kt"
+        ).read_text(encoding="utf-8")
+        activity = (
+            ROOT / "android/app/src/main/java/com/viceai/app/MainActivity.kt"
+        ).read_text(encoding="utf-8")
+        self.assertIn("fun unpairFromPc(): String", client)
+        request_index = client.index('signedRequest(\n            "POST", "/v1/unpair"')
+        clear_index = client.index("unpairLocal()", request_index)
+        self.assertLess(request_index, clear_index)
+        self.assertIn("client.unpairFromPc()", activity)
+        self.assertIn("showUnpairConfirm", activity)
+        self.assertIn("Clear local credentials only (PC offline)", activity)
+
     def test_android_signer_uses_real_newline_delimiters(self):
         source = (
             ROOT / "android/app/src/main/java/com/viceai/app/ViceRequestSigning.kt"

@@ -357,6 +357,18 @@ class VicePairingClient(private val context: Context) {
 
     fun isPaired(): Boolean = prefs.contains("device_id") && loadToken() != null
 
+    fun unpairFromPc(): String {
+        val result = signedRequest(
+            "POST", "/v1/unpair", "{}".toByteArray(Charsets.UTF_8), "application/json"
+        )
+        val message = result.optString(
+            "message", "Phone access revoked on this PC. Local credentials can now be cleared."
+        )
+        // Do not destroy the only local token until the PC confirms server-side revocation.
+        unpairLocal()
+        return message
+    }
+
     fun unpairLocal() {
         prefs.edit().clear().apply()
         // Removing the Android Keystore key also destroys the locally encrypted token.

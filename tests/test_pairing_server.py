@@ -255,6 +255,39 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         return pair["device_id"], pair["token"]
 
+    def test_authenticated_unpair_revokes_token_and_cleans_device_state(self):
+        device_id, token = self.pair_device()
+        proposal = self.owner.broker.propose_open("notepad", ["notepad.exe"])
+        self.owner.pending_actions[proposal.action_id] = {
+            "device_id": device_id,
+            "expires_at": time.monotonic() + 60,
+        }
+        self.owner.chat_sessions[device_id] = ["private phone context"]
+        self.owner.chat_session_locks[device_id] = threading.Lock()
+        self.owner.chat_session_last_used[device_id] = time.monotonic()
+        self.owner.chat_last_request[device_id] = time.monotonic()
+
+        body = b"{}"
+        headers = self.auth_headers(
+            "POST", "/v1/unpair", body, device_id, token,
+            {"Content-Type": "application/json"},
+        )
+        status, result = self.request("POST", "/v1/unpair", body, headers)
+        self.assertEqual(status, 200)
+        self.assertTrue(result["ok"])
+        self.assertIn("revoked", result["message"].casefold())
+        self.assertTrue(database.get_paired_device(device_id)["revoked_at"])
+        self.assertNotIn(proposal.action_id, self.owner.pending_actions)
+        self.assertNotIn(proposal.action_id, self.owner.broker._pending)
+        self.assertNotIn(device_id, self.owner.chat_sessions)
+        self.assertNotIn(device_id, self.owner.chat_session_locks)
+        self.assertNotIn(device_id, self.owner.chat_session_last_used)
+        self.assertNotIn(device_id, self.owner.chat_last_request)
+
+        ping_headers = self.auth_headers("GET", "/v1/ping", b"", device_id, token)
+        status, _ = self.request("GET", "/v1/ping", headers=ping_headers)
+        self.assertEqual(status, 401)
+
     def test_app_launch_requires_explicit_phone_approval(self):
         device_id, token = self.pair_device()
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()

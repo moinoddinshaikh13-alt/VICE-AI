@@ -351,6 +351,70 @@ class VicePairingServer:
                         self._send(400, {"error":"invalid_request","detail":str(exc)[:200]})
                     return
 
+                if self.path == "/v1/unpair":
+                    try:
+                        body = self._read_body(1024)
+                    except RequestBodyTooLarge as exc:
+                        self._send(413, {"error":"request_too_large","detail":str(exc)})
+                        return
+                    except MalformedRequestBody as exc:
+                        self._send(400, {"error":"invalid_request","detail":str(exc)})
+                        return
+                    device = self._authenticate(body)
+                    if not device:
+                        return
+                    try:
+                        payload = json.loads(body.decode("utf-8"))
+                        if not isinstance(payload, dict) or payload:
+                            raise ValueError("An empty JSON object is required.")
+                    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        self._send(400, {"error":"invalid_request","detail":str(exc)[:160]})
+                        return
+
+                    device_id = device["device_id"]
+                    try:
+                        revoked = database.revoke_paired_device(device_id)
+                    except Exception:
+                        logger.exception("Could not revoke paired phone on the VICE PC.")
+                        self._send(500, {
+                            "error":"unpair_failed",
+                            "detail":"The PC could not revoke this pairing. Phone credentials were not cleared.",
+                        })
+                        return
+                    if not revoked:
+                        self._send(409, {"error":"unpair_failed","detail":"This phone is no longer paired to this PC."})
+                        return
+
+                    # Remove any unapproved actions and phone-only conversation state.
+                    with owner.action_lock:
+                        pending_ids = [
+                            action_id for action_id, item in owner.pending_actions.items()
+                            if item.get("device_id") == device_id
+                        ]
+                        for action_id in pending_ids:
+                            owner.pending_actions.pop(action_id, None)
+                    for action_id in pending_ids:
+                        try:
+                            owner.broker.reject(action_id)
+                        except Exception:
+                            logger.debug("Pending action was already unavailable during phone unpair.", exc_info=True)
+
+                    with owner.chat_sessions_lock:
+                        session_lock = owner.chat_session_locks.get(device_id)
+                        session = owner.chat_sessions.pop(device_id, None)
+                        if session is not None and not (session_lock and session_lock.locked()):
+                            session.clear()
+                        owner.chat_session_locks.pop(device_id, None)
+                        owner.chat_session_last_used.pop(device_id, None)
+                    with owner.chat_rate_lock:
+                        owner.chat_last_request.pop(device_id, None)
+
+                    self._send(200, {
+                        "ok":True,
+                        "message":"Phone access revoked on this PC. Local pairing credentials can now be cleared.",
+                    })
+                    return
+
                 if self.path == "/v1/chat":
                     try:
                         body = self._read_body(16_384)

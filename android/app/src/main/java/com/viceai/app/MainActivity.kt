@@ -92,6 +92,8 @@ fun VicePairingHome(client: VicePairingClient) {
     var pcInfo by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf(emptyList<ViceInstalledApp>()) }
     var pendingAction by remember { mutableStateOf<ViceRemoteAction?>(null) }
+    var showUnpairConfirm by remember { mutableStateOf(false) }
+    var showLocalUnpairConfirm by remember { mutableStateOf(false) }
     var pendingUploadUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var pendingUploadName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -611,15 +613,77 @@ fun VicePairingHome(client: VicePairingClient) {
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))
                 OutlinedButton(
                     enabled = !busy && client.isPaired(),
-                    onClick = {
-                        client.unpairLocal()
-                        pendingAction = null
-                        status = "Local pairing credentials deleted. Revoke this device on the PC as well."
-                    },
+                    onClick = { showUnpairConfirm = true },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Unpair this phone (local only)") }
+                ) { Text("Unpair from PC (revoke access)") }
+                OutlinedButton(
+                    enabled = !busy && client.isPaired(),
+                    onClick = { showLocalUnpairConfirm = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Clear local credentials only (PC offline)") }
 
                 Text("Companion emergency stop affects only the phone-to-PC companion API, not the separate Windows desktop stop. Security: TLS certificate pinning; one-use pairing code; Android Keystore token encryption; HMAC and replay checks; one approval per app launch; bounded uploads with SHA-256 verification. No shell commands, arbitrary paths, remote file reads or deletes are exposed.")
+
+                if (showUnpairConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showUnpairConfirm = false },
+                        title = { Text("Revoke this phone's PC access?") },
+                        text = { Text("VICE will revoke the server token and cancel this phone's pending actions. You will need to pair again to reconnect.") },
+                        confirmButton = {
+                            TextButton(
+                                enabled = !busy,
+                                onClick = {
+                                    showUnpairConfirm = false
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            val message = withContext(Dispatchers.IO) { client.unpairFromPc() }
+                                            pendingAction = null
+                                            apps = emptyList()
+                                            sharedFiles = emptyList()
+                                            pcInfo = ""
+                                            status = message
+                                        } catch (error: Exception) {
+                                            status = error.message ?: "PC-side revocation failed; phone credentials were kept."
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                }
+                            ) { Text("Revoke and unpair") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showUnpairConfirm = false }) { Text("Cancel") }
+                        }
+                    )
+                }
+                if (showLocalUnpairConfirm) {
+                    AlertDialog(
+                        onDismissRequest = { showLocalUnpairConfirm = false },
+                        title = { Text("Clear only this phone's credentials?") },
+                        text = { Text("This does not revoke the PC-side token. Use only when the PC is offline, then revoke this device on the PC before considering it fully unpaired.") },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    showLocalUnpairConfirm = false
+                                    try {
+                                        client.unpairLocal()
+                                        pendingAction = null
+                                        apps = emptyList()
+                                        sharedFiles = emptyList()
+                                        pcInfo = ""
+                                        status = "Local credentials cleared only. The PC-side token remains active until revoked on the PC."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "Could not clear local pairing credentials."
+                                    }
+                                }
+                            ) { Text("Clear locally") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showLocalUnpairConfirm = false }) { Text("Cancel") }
+                        }
+                    )
+                }
             }
         }
     }
