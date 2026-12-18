@@ -521,6 +521,35 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             else:
                 self.assertIn("was cancelled", result)
 
+    def test_generic_execution_error_after_possible_side_effect_is_persisted_as_uncertain(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            broker = WindowsActionBroker()
+        broker._task_step_kinds = {"action-uncertain": "copy_file"}
+        broker._task_step_actions = {"action-uncertain": "copy_file"}
+        broker._task_step_destinations = {}
+        broker._policy._pending["action-uncertain"] = SimpleNamespace(
+            target="C:/Docs/report.pdf"
+        )
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates)
+        failure = OSError("verification failed")
+        failure.may_have_side_effect = True
+
+        with patch.object(broker, "execute_task_proposal", side_effect=failure):
+            result = broker.execute_task_plan(
+                ["action-uncertain"], cancel_event=__import__("threading").Event(),
+                conversation_id=17,
+            )
+
+        self.assertEqual(saved["last_plan"][0]["status"], "uncertain")
+        self.assertIn("outcome is uncertain", result)
+        self.assertIn("Inspect the target", result)
+        self.assertIn("will not automatically repeat", result)
+
     def test_task_plan_cancelled_before_first_step_is_persisted_as_cancelled(self):
         from types import SimpleNamespace
         import threading
