@@ -20,6 +20,8 @@ from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
+from .audio_temp import cleanup_stale_audio_files
+
 logger = logging.getLogger(__name__)
 
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
@@ -48,7 +50,7 @@ _LANGUAGE_LABELS = {
     "arabic": "ar", "german": "de", "french": "fr", "spanish": "es",
     "portuguese": "pt", "indonesian": "id", "italian": "it",
     "korean": "ko", "russian": "ru", "thai": "th", "vietnamese": "vi",
-    "japanese": "ja", "turkish": "tr", "hindi": "hi", "malay": "ms",
+    "japanese": "ja", "turkish": "tr", "hindi": "hi", "marathi": "mr", "malay": "ms",
     "dutch": "nl", "swedish": "sv", "danish": "da", "finnish": "fi",
     "polish": "pl", "czech": "cs", "filipino": "fil", "persian": "fa",
     "greek": "el", "hungarian": "hu", "macedonian": "mk", "romanian": "ro",
@@ -160,6 +162,9 @@ def _audio_bytes(audio) -> bytes:
 def _write_audio_wav(audio) -> Path:
     temp_root = _data_root() / "temp"
     temp_root.mkdir(parents=True, exist_ok=True)
+    cleanup_stale_audio_files(
+        temp_root, prefix="vice-asr-", max_age_seconds=24 * 60 * 60
+    )
     fd, filename = tempfile.mkstemp(prefix="vice-asr-", suffix=".wav", dir=temp_root)
     os.close(fd)
     path = Path(filename)
@@ -462,6 +467,12 @@ def transcribe_audio(
                 f"Qwen3-ASR does not list '{language_code}' as a supported language. Use Auto or Faster-Whisper."
             )
         result = _QWEN_WORKER.transcribe(audio, language=language_code, prompt=prompt)
+        detected_language = _get_qwen_language(result)
+        if detected_language and detected_language not in QWEN_LANGUAGES:
+            raise ASRUnavailable(
+                f"Qwen3-ASR detected unsupported language '{detected_language}'. "
+                "Use Auto or Faster-Whisper for this language."
+            )
         if not _usable_transcript(result.text, audio):
             raise ASRUnavailable("Qwen3-ASR returned an empty or unusable transcript.")
         return result
@@ -490,8 +501,15 @@ def transcribe_audio(
             qwen_result = _QWEN_WORKER.transcribe(
                 audio, language=language_code, prompt=prompt
             )
+            qwen_language = _get_qwen_language(qwen_result)
             if _usable_transcript(qwen_result.text, audio):
-                return qwen_result
+                if qwen_language is None or qwen_language in QWEN_LANGUAGES:
+                    return qwen_result
+                qwen_error = (
+                    f"Qwen3-ASR detected unsupported language '{qwen_language}'."
+                )
+            else:
+                qwen_error = "Qwen3-ASR returned an empty or unusable transcript."
         except ASRUnavailable as exc:
             qwen_error = str(exc)
             logger.info("Qwen3-ASR unavailable; evaluating local fallbacks: %s", exc)
@@ -514,7 +532,7 @@ def transcribe_audio(
     try:
         result = _run_faster_whisper(
             faster_whisper_transcriber, audio, model_size=model_size,
-            language=language_code, initial_prompt=prompt,
+            language=language_code or detected_language, initial_prompt=prompt,
             device=device, compute_type=compute_type,
         )
         if _usable_transcript(result.text, audio):
