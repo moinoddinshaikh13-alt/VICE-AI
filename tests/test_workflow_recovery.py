@@ -1,5 +1,7 @@
 import unittest
+from unittest.mock import patch
 
+from vice.supplied_ui.vice_backend import WindowsActionBroker
 from vice.workflow_recovery import assess_workflow_recovery
 
 
@@ -43,6 +45,53 @@ class WorkflowRecoveryTests(unittest.TestCase):
         ]))
         self.assertEqual(result["disposition"], "inspect_before_retry")
         self.assertEqual(len(result["unknown"]), 1)
+
+    def test_recovery_command_reports_real_disposition_and_step_counts(self):
+        task = {
+            "id": 7,
+            "status": "needs_attention",
+            "steps": [
+                {"id": 1, "operation": "open_app", "target": "Notepad", "status": "completed"},
+                {"id": 2, "operation": "open_app", "target": "Calculator", "status": "uncertain"},
+            ],
+        }
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch("vice.supplied_ui.vice_backend._ensure_db"), patch(
+            "vice.supplied_ui.vice_backend.get_workflow", return_value=task
+        ):
+            message, title = broker._handle_workflow_command({
+                "action": "recover_run", "run_id": 7,
+            })
+
+        self.assertEqual(title, "Task recovery assessment")
+        self.assertIn("Disposition: inspect_before_retry", message)
+        self.assertIn("Inspect the current state before issuing a fresh request.", message)
+        self.assertIn("Completed steps: 1", message)
+        self.assertIn("Uncertain steps: 1", message)
+        self.assertIn("Automatic retry: disabled", message)
+        self.assertIn("No retry or action was executed.", message)
+        self.assertNotIn("Recoverable: no", message)
+        self.assertNotIn("No safe automatic recovery path was found.", message)
+
+    def test_failed_recovery_command_requires_a_fresh_request(self):
+        task = {
+            "id": 7,
+            "status": "needs_attention",
+            "steps": [
+                {"id": 1, "operation": "move_file", "target": "a.txt", "status": "failed"},
+            ],
+        }
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch("vice.supplied_ui.vice_backend._ensure_db"), patch(
+            "vice.supplied_ui.vice_backend.get_workflow", return_value=task
+        ):
+            message, _ = broker._handle_workflow_command({
+                "action": "recover_run", "run_id": 7,
+            })
+
+        self.assertIn("Disposition: fresh_request_required", message)
+        self.assertIn("Failed steps: 1", message)
+        self.assertIn("Automatic retry: disabled", message)
 
     def test_completed_workflow_is_reported_as_completed(self):
         result = assess_workflow_recovery(self.task(status="completed"))

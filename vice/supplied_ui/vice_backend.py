@@ -1018,11 +1018,40 @@ class WindowsActionBroker:
                 if action == "recover_run":
                     from vice.workflow_recovery import assess_workflow_recovery
                     assessment = assess_workflow_recovery(item)
+                    disposition = assessment.get("disposition", "unknown")
+                    guidance = {
+                        "already_completed": (
+                            "This task is already marked completed. No recovery is needed."
+                        ),
+                        "inspect_before_retry": (
+                            "One or more steps may have executed or have an unknown result. "
+                            "Inspect the current state before issuing a fresh request."
+                        ),
+                        "fresh_request_required": (
+                            "Review the failed or cancelled steps, then issue a fresh request if needed. "
+                            "VICE will not automatically repeat them."
+                        ),
+                        "no_recorded_actions": (
+                            "There are no recorded action steps to recover."
+                        ),
+                    }.get(
+                        disposition,
+                        "The recovery state is unknown. Inspect the workflow before taking further action.",
+                    )
+                    completed_count = len(assessment.get("completed") or [])
+                    failed_count = len(assessment.get("failed") or [])
+                    uncertain_count = len(assessment.get("uncertain") or [])
+                    unknown_count = len(assessment.get("unknown") or [])
                     lines = [
                         f"Recovery assessment for task #{run_id}:",
-                        f"Status: {item.get('status', 'unknown')}",
-                        f"Recoverable: {'yes' if assessment.get('recoverable') else 'no'}",
-                        f"Reason: {assessment.get('reason') or 'No safe automatic recovery path was found.'}",
+                        f"Status: {assessment.get('workflow_status', item.get('status', 'unknown'))}",
+                        f"Disposition: {disposition}",
+                        f"Assessment: {guidance}",
+                        f"Completed steps: {completed_count}",
+                        f"Failed steps: {failed_count}",
+                        f"Uncertain steps: {uncertain_count}",
+                        f"Unknown steps: {unknown_count}",
+                        "Automatic retry: disabled",
                         "No retry or action was executed.",
                     ]
                     return "\n".join(lines), "Task recovery assessment"
