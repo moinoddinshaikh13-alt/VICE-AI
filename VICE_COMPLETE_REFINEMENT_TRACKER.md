@@ -956,5 +956,7 @@ Added tests for cached alias resolution in local-only mode, cache miss without c
 - `99133500d40daa041afb95b7fcd3b21124304015` — preserve in-memory cache behavior and reject malformed paths.
 - `b500b1845e9a5651ea3dfec39706eb395dd4e7cd` — offline model-resolution regression tests.
 - `107b73c5d8521b0bb37f2a0e1bf8d465585f9a21` — test import correction.
+- `1aefcaf830169c589d9b282fa001e6b50fe56776` — resolve the cached model once before CUDA/CPU fallback, avoiding repeated cache probes.
+- `d4f7fe8aef8a169a746815d5096b3383fd09a8f0` — assert Auto mode performs one local-only cache lookup and does not construct a recognizer on a miss.
 
 No model was downloaded, no model/configuration was changed, and no live user data was touched. Focused and full CI validation are pending for the latest branch HEAD. Physical HP Victus microphone/ASR acceptance remains pending.
