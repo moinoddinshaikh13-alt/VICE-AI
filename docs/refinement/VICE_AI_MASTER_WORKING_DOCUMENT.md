@@ -935,3 +935,18 @@ Detailed report: `docs/refinement/research/2026-12-18-reference-projects-current
 **Do not duplicate/rebuild:** wake-word detector, microphone manager, ASR provider stack, cancellation manager, command router, application alias system, scheduler or assistant architecture. Retain Sherpa KWS and Core Audio; benchmark wake behavior rather than replacing it. Measure remaining deterministic fast-path gaps before adding routing.
 
 **No external code was integrated.** No Roamies/OpenUltron source, Tauri/Rust/Node stack, Pilot agent, model, dependency, app code, tests, runtime configuration or database schema was added or changed by this comparison. No model download, microphone/screen capture, branch merge or main-branch change occurred.
+
+
+## 14. Current implementation session — risk-based window approval correction (2026-12-18)
+
+The user explicitly clarified the intended approval policy: ordinary, explicitly requested minimize/maximize/restore/focus operations should not receive a redundant second confirmation; closing Notepad or another application must require confirmation; missing/unknown verbs, unknown actions, inferred actions and wrong targets must remain confirmed. This policy takes precedence over earlier tests that accidentally allowed explicit close without confirmation.
+
+Implemented on `feature/vice-complete-refinement`:
+- `vice/permission_policy.py`: removed `close` from the safe direct window-action set. The graceful close executor is unchanged; the approval gate now requires confirmation for every close operation.
+- `tests/test_permission_policy.py`: updated coverage so minimize/maximize/restore/activate retain no-second-dialog behavior only with exact user-request, action and target provenance; close Chrome, close Notepad and close VICE require confirmation.
+
+Commits: `c48ae76eef92290a5b0526bf9bc00293f02a1e78`, `986f1dc444c8ef9b10660143999ee4d37261ffcd`, and `85bc2c975f2aa1fdf7bd585936d5f822a82e22a6`.
+
+Validation is pending a fresh focused test run and CI for the resulting branch HEAD. The earlier validation run on `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6` failed and predates this correction. Its independently observed issues include Windows key-rotation/SQLCipher test errors and cleanup locks, batch-file path expectation failure, Windows path alias mismatch in encrypted-backup tests, an inconsistent supported-Python range versus Pillow 13.0.0, and an Android Java/Kotlin JVM target mismatch. Treat these as separate audit items; do not weaken tests or conflate them with the window-approval change.
+
+No application model, local runtime database, user configuration, model cache, `main` branch, or PR merge was touched. Physical HP Victus and Poco acceptance remain pending.
