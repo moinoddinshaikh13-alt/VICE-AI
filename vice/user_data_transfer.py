@@ -19,7 +19,7 @@ def export_user_data(destination):
         "reminders": [{"content": item["content"], "due_at": item["due_at"]} for item in reminders
                       if item["status"] == "pending"],
     }
-    path = Path(destination).expanduser().resolve()
+    path = Path(destination).expanduser().absolute()
     path.parent.mkdir(parents=True, exist_ok=True)
     data = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
     write_new_file(path, data)
