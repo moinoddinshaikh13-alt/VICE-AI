@@ -138,6 +138,66 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(len(self.owner.chat_sessions[first_id]), 4)
         self.assertEqual(len(self.owner.chat_sessions[second_id]), 2)
 
+    def test_inflight_phone_chat_response_is_suppressed_after_unpair(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"message":"private in-flight phone message"}).encode()
+        chat_headers = self.auth_headers(
+            "POST", "/v1/chat", body, device_id, token,
+            {"Content-Type":"application/json"},
+        )
+        entered = threading.Event()
+        release = threading.Event()
+        response = {}
+
+        class BlockingClient:
+            def __init__(self, *_args):
+                self.model = "local"
+
+            def chat(self, _messages, _system):
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError("test did not release the in-flight chat")
+                return "private in-flight answer"
+
+        config = {
+            "ollama_base_url":"http://127.0.0.1:11434",
+            "model":"local",
+            "system_prompt":"test",
+            "request_timeout_seconds":10,
+            "semantic_memory_enabled":False,
+        }
+
+        def send_chat():
+            response["chat"] = self.request("POST", "/v1/chat", body, chat_headers)
+
+        with patch("vice.pairing_server.load_config", return_value=config), \
+             patch("vice.pairing_server.OllamaClient", BlockingClient), \
+             patch("vice.pairing_server.select_model_for_request", return_value="local"), \
+             patch("vice.pairing_server.search_memories", return_value=[]):
+            chat_thread = threading.Thread(target=send_chat)
+            chat_thread.start()
+            try:
+                self.assertTrue(entered.wait(3), "phone chat did not reach local inference")
+                unpair_body = b"{}"
+                unpair_headers = self.auth_headers(
+                    "POST", "/v1/unpair", unpair_body, device_id, token,
+                    {"Content-Type":"application/json"},
+                )
+                status, result = self.request(
+                    "POST", "/v1/unpair", unpair_body, unpair_headers
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(result["ok"])
+            finally:
+                release.set()
+                chat_thread.join(timeout=5)
+
+        self.assertFalse(chat_thread.is_alive())
+        self.assertEqual(response["chat"][0], 401)
+        self.assertNotIn(device_id, self.owner.chat_sessions)
+        self.assertNotIn(device_id, self.owner.chat_session_locks)
+        self.assertNotIn(device_id, self.owner.chat_session_last_used)
+
     def test_inactive_chat_sessions_expire_without_restarting_service(self):
         now = time.monotonic()
         active_lock = threading.Lock()

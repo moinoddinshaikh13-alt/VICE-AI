@@ -504,10 +504,13 @@ class VicePairingServer:
                                     owner.chat_sessions.pop(device["device_id"], None)
                                     owner.chat_session_locks.pop(device["device_id"], None)
                                     owner.chat_session_last_used.pop(device["device_id"], None)
+                            else:
+                                # Serialize the final response with revocation: if this
+                                # send wins, unpair waits; if unpair wins, no chat leaks after it.
+                                self._send(200, {"answer":answer, "local_model":True, "actions_executed":False})
                         if revoked_during_chat:
                             self._send(401, {"error":"authentication_failed"})
                             return
-                        self._send(200, {"answer":answer, "local_model":True, "actions_executed":False})
                     except DeviceRevokedError:
                         self._send(401, {"error":"authentication_failed"})
                     except ChatSessionLimitError:
