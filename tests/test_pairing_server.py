@@ -340,6 +340,49 @@ class PairingServerIntegrationTests(unittest.TestCase):
             self.owner._cleanup_stale_uploads()
         self.assertTrue(target.exists())
 
+    def test_share_listing_does_not_leak_local_filesystem_errors(self):
+        device_id, token = self.pair_device()
+        headers = self.auth_headers("GET", "/v1/transfers/list", b"", device_id, token)
+        with patch.object(self.owner, "_list_shared_files", side_effect=OSError("C:/Users/private/secret-folder")):
+            status, result = self.request("GET", "/v1/transfers/list", headers=headers)
+        self.assertEqual(status, 500)
+        self.assertNotIn("C:/Users/private", result["detail"])
+        self.assertIn("shared folder is unavailable", result["detail"])
+
+    def test_upload_does_not_leak_filesystem_errors(self):
+        device_id, token = self.pair_device()
+        content = b"file bytes"
+        digest = hashlib.sha256(content).hexdigest()
+        headers = self.auth_headers("POST", "/v1/transfers/upload", content, device_id, token, {
+            "Content-Type":"application/octet-stream",
+            "X-Vice-Filename":"safe.txt",
+            "X-Vice-SHA256":digest
+        })
+        with patch("vice.pairing_server.os.link", side_effect=OSError("C:/Users/private/secret-folder")):
+            status, result = self.request("POST", "/v1/transfers/upload", content, headers)
+        self.assertEqual(status, 500)
+        self.assertNotIn("C:/Users/private", result["detail"])
+        self.assertIn("upload could not be saved", result["detail"])
+
+    def test_action_failure_does_not_leak_local_exception_details(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}):
+            status, proposal = self.request("POST", "/v1/action/propose", body, headers)
+        self.assertEqual(status, 200)
+        approve_body = json.dumps({
+            "action_id":proposal["action_id"],"fingerprint":proposal["fingerprint"]
+        }).encode()
+        approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
+                                            {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.execute_approved", side_effect=OSError("C:/Users/private/secret-folder")):
+            status, result = self.request("POST", "/v1/action/approve", approve_body, approve_headers)
+        self.assertEqual(status, 409)
+        self.assertNotIn("C:/Users/private", result["detail"])
+        self.assertIn("Check VICE on the PC", result["detail"])
+
     def test_phone_upload_rejects_path_like_filename_even_with_valid_hash(self):
         device_id, token = self.pair_device()
         content = b"file bytes"
