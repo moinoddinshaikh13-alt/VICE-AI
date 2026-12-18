@@ -103,7 +103,7 @@ class BrowserPolicyTests(unittest.TestCase):
             self.assertTrue(unrelated.exists())
             browser._save_persistence_preference(True)
             self.assertTrue((Path(temp) / "browser_settings.json").is_file())
-            self.assertEqual(list(Path(temp).glob(".browser_settings-*.tmp")), [])
+            self.assertEqual(list(Path(temp).glob(".browser_settings-*.tmp")), [recent])
 
     def test_explicit_persistent_profile_preference_survives_restart(self):
         with tempfile.TemporaryDirectory() as temp:
