@@ -81,6 +81,30 @@ class BrowserPolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.broker.propose_browser_type("v2", "x" * 501, self.browser)
 
+    def test_stale_browser_preference_temps_are_cleaned_without_touching_recent_or_unrelated_files(self):
+        import time
+        with tempfile.TemporaryDirectory() as temp:
+            profile = Path(temp) / "browser-profile"
+            profile.mkdir()
+            old = Path(temp) / "browser_settings.tmp"
+            stale = Path(temp) / ".browser_settings-" + Path("a" * 32 + ".tmp")
+            recent = Path(temp) / (".browser_settings-" + "b" * 32 + ".tmp")
+            unrelated = Path(temp) / "other.tmp"
+            for item in (old, stale, recent, unrelated):
+                item.write_text("temp", encoding="utf-8")
+            old_time = time.time() - 3 * 24 * 60 * 60
+            os.utime(old, (old_time, old_time))
+            os.utime(stale, (old_time, old_time))
+            with patch.object(BrowserAutomation, "_default_profile_path", return_value=profile):
+                browser = BrowserAutomation()
+            self.assertFalse(old.exists())
+            self.assertFalse(stale.exists())
+            self.assertTrue(recent.exists())
+            self.assertTrue(unrelated.exists())
+            browser._save_persistence_preference(True)
+            self.assertTrue((Path(temp) / "browser_settings.json").is_file())
+            self.assertEqual(list(Path(temp).glob(".browser_settings-*.tmp")), [])
+
     def test_explicit_persistent_profile_preference_survives_restart(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch.dict(os.environ, {"LOCALAPPDATA": temp}):
