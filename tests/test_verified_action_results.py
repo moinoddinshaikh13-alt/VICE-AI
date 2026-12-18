@@ -72,10 +72,36 @@ class VerifiedActionResultTests(unittest.TestCase):
             "vice.supplied_ui.vice_backend.execute_approved",
             side_effect=OSError("window could not be verified"),
         ):
-            with self.assertRaisesRegex(OSError, "could not be verified"):
+            with self.assertRaisesRegex(OSError, "could not be verified") as raised:
                 broker.execute_task_proposal("action-2")
 
+        self.assertFalse(getattr(raised.exception, "may_have_side_effect", False))
         self.assertNotIn("action-2", broker._task_step_kinds)
+
+    def test_executor_marks_generic_exception_uncertain_after_side_effect_started(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock()
+        broker._policy.emergency_stopped = False
+        broker._policy._pending = {
+            "action-3": SimpleNamespace(action_id="action-3", fingerprint="fingerprint")
+        }
+        broker._policy.approve.return_value = object()
+        broker._task_step_kinds = {"action-3": "copy_file"}
+        broker._cancel_event = threading.Event()
+
+        def fail_after_side_effect(_proposal, cancel_event=None):
+            cancel_event.mark_side_effect_started()
+            raise OSError("post-operation verification failed")
+
+        with patch(
+            "vice.supplied_ui.vice_backend.execute_approved",
+            side_effect=fail_after_side_effect,
+        ):
+            with self.assertRaisesRegex(OSError, "post-operation verification failed") as raised:
+                broker.execute_task_proposal("action-3")
+
+        self.assertTrue(raised.exception.may_have_side_effect)
+        self.assertNotIn("action-3", broker._task_step_kinds)
 
 
     def test_verified_launch_window_is_persisted_as_conversation_reference(self):
