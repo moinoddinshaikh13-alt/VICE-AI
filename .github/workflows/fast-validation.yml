@@ -44,6 +44,7 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
+      # Includes typed request outcomes and shared Chat/Voice action-routing contracts.
       - name: Run critical policy, approval, planning and stop regressions
         run: >-
           python -m unittest
