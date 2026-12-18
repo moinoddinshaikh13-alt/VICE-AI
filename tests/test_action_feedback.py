@@ -305,7 +305,7 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("Move old.zip to the Recycle Bin", result)
         self.assertNotIn("private-approval-id", result)
 
-    def test_voice_response_preserves_low_risk_plan_review_prompt(self):
+    def test_voice_response_summarizes_explicit_low_risk_plan_without_review_prompt(self):
         import json
         plan = [{"operation": "open_app", "target": "Notepad", "action_id": "private-id"}]
         result = build_voice_response(
@@ -313,7 +313,7 @@ class ActionFeedbackTests(unittest.TestCase):
             action_note="TASK_PLAN:" + json.dumps(plan),
             user_request="open Notepad",
         )
-        self.assertIn("Please approve the plan in VICE", result)
+        self.assertEqual(result, "I'll open Notepad.")
 
     def test_voice_response_speaks_launch_confirmation_when_policy_requires_it(self):
         result = build_voice_response(

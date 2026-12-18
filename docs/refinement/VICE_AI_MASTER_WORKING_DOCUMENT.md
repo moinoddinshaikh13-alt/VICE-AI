@@ -782,3 +782,6 @@ The sensitive-only approval decision also applies to explicit workspace controls
 
 
 The legacy Tkinter command surface was also aligned with the risk policy: direct user commands for bounded local file operations, selected-file preview/summarization and volume/brightness controls now pass explicit request provenance rather than falling back to a generic confirmation. Sensitive/destructive actions remain gated. This does not change the canonical launcher.
+
+
+The latest regression pass identified one stale voice-feedback test that still expected an approval prompt for an explicit Notepad launch. The implementation correctly returned direct-action progress; the test has been updated to match the sensitive-only policy. The exact latest-HEAD matrix remains pending.

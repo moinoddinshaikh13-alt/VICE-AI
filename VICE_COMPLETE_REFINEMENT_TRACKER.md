@@ -795,3 +795,9 @@ Implementation files:
 ### Legacy command surface alignment
 
 The legacy Tkinter command surface now passes explicit-user-intent provenance for direct volume/brightness commands, bounded file copy/move/rename/folder operations, selected-file preview and local file summarization. Sensitive operations such as Recycle Bin moves, desktop typing/shortcuts and external submissions remain approval-gated. The canonical supplied UI remains the normal startup path.
+
+
+### Voice response regression correction
+
+- Run #1922 exercised 1,349 tests per Linux Python matrix. The shared policy and browser/document workspace tests passed; one stale voice-feedback assertion still expected the old blanket review prompt for an explicit Notepad launch.
+- Updated that expectation to the new direct-action progress response. The run's remaining platform jobs were still in progress at the time of this note; exact latest-HEAD validation is pending.
