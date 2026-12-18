@@ -793,3 +793,6 @@ Typing and shortcut actions are not blanket high-risk operations. A routine loca
 
 
 The legacy task planner's desktop input path now checks the exact active window title and exact text/shortcut against the current request before applying the same risk-based authorization. Sensitive content and external/privileged destinations remain approval-gated.
+
+
+The supplied UI action-plan contract now verifies that desktop text/shortcut metadata carries the exact input separately from the active window title, so approval classification can validate both the destination and content.

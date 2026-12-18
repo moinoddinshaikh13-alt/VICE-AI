@@ -72,6 +72,20 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             ))
         self.assertEqual(self.broker._task_step_kinds, {})
 
+
+    def test_desktop_input_proposals_expose_exact_input_for_risk_classification(self):
+        identity = {"title": "Untitled - Notepad", "hwnd": 123, "pid": 456}
+        with patch("vice.windows_control.active_window_identity", return_value=identity):
+            typed = self.broker.prepare_task_plan((TaskStep("desktop_type_text", "Hello"),))
+            shortcut = self.broker.prepare_task_plan((TaskStep("desktop_hotkey", "Ctrl+S"),))
+        self.assertEqual(typed[0]["target"], "Untitled - Notepad")
+        self.assertEqual(typed[0]["input_text"], "Hello")
+        self.assertEqual(shortcut[0]["target"], "Untitled - Notepad")
+        self.assertEqual(shortcut[0]["shortcut"], "Ctrl+S")
+        self.broker.reject_task_plan([
+            typed[0]["action_id"], shortcut[0]["action_id"]
+        ])
+
     def test_system_control_and_window_steps_create_exact_policy_proposals(self):
         from unittest.mock import patch
         with patch("vice.system_controls.resolve_visible_window", return_value={
@@ -220,7 +234,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn('action=getattr(step, "destination", "")', legacy)
         self.assertIn("action=action.lower()", legacy)
         self.assertIn("explicitly_requested=explicitly_requested, action=action", legacy)
-        self.assertIn('action=getattr(step, "destination", "")', pyside)
+        self.assertIn("action=authorization_action", pyside)
+        self.assertIn("authorization_target = proposal.target if desktop_input else step.target", pyside)
         self.assertIn("requires_confirmation_for_request(", supplied)
         self.assertIn("latest_user_request, operation, target, action=action", supplied)
 

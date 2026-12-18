@@ -809,3 +809,6 @@ Ordinary text entry and allowlisted keyboard shortcuts no longer require blanket
 
 
 The legacy task planner also now evaluates desktop typing/shortcut intent against the active window title and exact input before deciding whether an approval is needed. It follows the same local-target/sensitive-content boundary as the supplied UI.
+
+
+Desktop input contract tests now verify that the action planner exposes the exact text or shortcut separately from the active window title, allowing the shared risk policy to verify both before bypassing confirmation.
