@@ -521,8 +521,12 @@ class NaturalLanguageTaskPlanner:
             if not isinstance(entry, dict):
                 continue
             operation = str(entry.get("operation") or "")[:60]
-            target = str(entry.get("target") or "")[:240]
-            status = str(entry.get("status") or "")[:24]
+            status = str(entry.get("status") or "").casefold()[:24]
+            target = (
+                "[redacted; inspect target before any retry]"
+                if status in {"uncertain", "unknown"}
+                else str(entry.get("target") or "")[:240]
+            )
             if operation and status in {"proposed", "completed", "failed", "cancelled", "rejected", "unverified", "uncertain", "unknown"}:
                 last_plan_entries.append({
                     "operation": operation,
@@ -551,13 +555,12 @@ class NaturalLanguageTaskPlanner:
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("Task planning was stopped.")
             try:
-                if cancel_event is None and on_response is None:
-                    raw = self.client.chat_json(messages, planner_system)
-                else:
-                    raw = self.client.chat_json(
-                        messages, planner_system,
-                        cancel_event=cancel_event, on_response=on_response,
-                    )
+                client_kwargs = {}
+                if cancel_event is not None:
+                    client_kwargs["cancel_event"] = cancel_event
+                if on_response is not None:
+                    client_kwargs["on_response"] = on_response
+                raw = self.client.chat_json(messages, planner_system, **client_kwargs)
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("Task planning was stopped.")
                 if not isinstance(raw, dict):
