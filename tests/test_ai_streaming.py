@@ -265,9 +265,9 @@ class StreamingChatTests(unittest.TestCase):
             def close(self):
                 self.closed = True
         def lines():
-            yield json.dumps({"message": {"content": "{\\"kind\\": \\"plan\\","}, "done": False})
+            yield json.dumps({"message": {"content": '{"kind": "plan",'}, "done": False})
             event.set()
-            yield json.dumps({"message": {"content": "\\"steps\\": []}"}, "done": True})
+            yield json.dumps({"message": {"content": '"steps": []}'}, "done": True})
         response = CancellableResponse(lines())
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
         handles = []
