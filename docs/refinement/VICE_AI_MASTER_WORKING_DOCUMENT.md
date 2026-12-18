@@ -750,7 +750,7 @@ A bounded correction has been prepared on `feature/vice-complete-refinement`:
 - Toggle model selection reads the configured `reasoning_model` and `fast_model` values rather than hardcoded model names.
 - Focused regression tests cover the mapping and supplied-UI state contract.
 
-**Validation status at this checkpoint:** implementation and tests are committed; exact-HEAD CI and package validation must pass before marking the issue CI-validated. Physical HP Victus model/payload acceptance remains pending. No model was downloaded, no user configuration/database was changed, and no branch was merged.
+**Validation status:** exact-commit CI validation passed in run #1918 (12/12 jobs), including all eight Linux/Windows Python 3.11–3.14 matrices, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke. Artifact ID: `17226247482`. Physical HP Victus acceptance remains pending. Physical HP Victus model/payload acceptance remains pending. No model was downloaded, no user configuration/database was changed, and no branch was merged.
 
 
 ## ACT-003 correction addendum — sensitive-work approval boundary (2026-12-18)
