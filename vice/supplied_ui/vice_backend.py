@@ -1233,12 +1233,13 @@ class WindowsActionBroker:
 
         if permissions_command:
             from vice.permission_policy import CONFIRMATION_REQUIRED, DIRECT_USER_ACTIONS
-            direct = ", ".join(sorted(DIRECT_USER_ACTIONS))
+            direct = ", ".join(sorted(DIRECT_USER_ACTIONS - {"window_action"}))
             confirmed = ", ".join(sorted(CONFIRMATION_REQUIRED))
             lines = [
                 "VICE approval policy (read-only):",
                 f"Direct user-requested actions may skip a second dialog only for explicit targets: {direct}.",
                 f"These operation types require approval: {confirmed}.",
+                "Window actions: minimize, maximize, restore and activate may skip the second dialog only when the current request explicitly matches the action and target; close and missing or unknown verbs always require confirmation.",
                 "Emergency Stop overrides all action permissions. Supported file deletion moves items to the Recycle Bin; permanent deletion is not supported.",
             ]
             return "\n".join(lines), "Permission policy"

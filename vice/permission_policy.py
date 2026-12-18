@@ -155,7 +155,12 @@ def requires_confirmation_for_request(
     return requires_confirmation(operation, explicitly_requested=explicit, action=action)
 
 
-def confirmation_reason(operation: str) -> str:
+def confirmation_reason(operation: str, *, action: str = "") -> str:
+    if str(operation or "").strip().lower() == "window_action" and str(action or "").strip().lower() == "close":
+        return (
+            "Closing this window may interrupt work or trigger an unsaved-changes prompt. "
+            "VICE sends a normal close request and does not force-terminate the application."
+        )
     reasons = {
         "copy_file": "This creates a copy of an existing file.",
         "move_file": "This moves an existing file to another location.",

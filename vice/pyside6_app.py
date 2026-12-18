@@ -1786,7 +1786,7 @@ class ViceWindow(QMainWindow):
         ):
             answer = QMessageBox.question(
                 self, title, (
-                    f"{description}\n\nWhy VICE is asking: {confirmation_reason(proposal.operation)}\n\n"
+                    f"{description}\n\nWhy VICE is asking: {confirmation_reason(proposal.operation, action=getattr(step, 'destination', ''))}\n\n"
                     "Approve this single action? Approval is bound to these exact details and expires automatically."
                 ),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

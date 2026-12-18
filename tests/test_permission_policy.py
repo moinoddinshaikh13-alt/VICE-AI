@@ -218,6 +218,13 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(task_plan_requires_per_step_approval(operations))
 
 
+    def test_window_close_confirmation_explains_unsaved_work_risk(self):
+        from vice.permission_policy import confirmation_reason
+        reason = confirmation_reason("window_action", action="close").casefold()
+        self.assertIn("unsaved", reason)
+        self.assertIn("normal close request", reason)
+        self.assertIn("force-terminate", reason)
+
     def test_screenshot_and_ocr_always_require_specific_explicit_approval(self):
         for operation in ("capture_screenshot", "ocr_image"):
             with self.subTest(operation=operation):

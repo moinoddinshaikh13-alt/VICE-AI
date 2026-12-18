@@ -4042,7 +4042,7 @@ class ViceApp:
                 )
                 if result: self._append("Vice", result)
             except Exception as exc:
-                self._append("Vice", f"Window action not prepared: {exc}\nUsage: /windowaction minimize|maximize|restore|activate | exact window title")
+                self._append("Vice", f"Window action not prepared: {exc}\nUsage: /windowaction close|minimize|maximize|restore|activate | exact window title")
         elif command == "/calendar":
             try:
                 fields = [x.strip() for x in arg.split("|", 3)]
@@ -4593,7 +4593,7 @@ New in 0.19.0:
             approved = messagebox.askyesno(
                 "Vice action approval",
                 f"{title}\n\n{description}\n\n"
-                f"Why VICE is asking: {confirmation_reason(proposal.operation)}\n\n"
+                f"Why VICE is asking: {confirmation_reason(proposal.operation, action=action)}\n\n"
                 "Approve this single action? This approval applies only to these exact details "
                 "and expires after 60 seconds."
             )
