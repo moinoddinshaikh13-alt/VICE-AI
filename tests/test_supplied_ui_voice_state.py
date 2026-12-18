@@ -259,6 +259,26 @@ class SpeechCaptureWorkerLifecycleTests(unittest.TestCase):
         self.assertEqual(finished, [True])
         self.assertEqual(lifecycle.state, "READY")
 
+    def test_recovery_failure_transitions_interrupted_capture_to_error(self):
+        lifecycle = VoiceLifecycle("READY")
+        errors = []
+
+        def failed_recovery(*_args, **kwargs):
+            kwargs["on_stream_reconnecting"]("Windows microphone endpoint changed.")
+            raise RuntimeError("Microphone recovery failed")
+
+        with patch("vice.supplied_ui.voice_engine.VOICE_LIFECYCLE", lifecycle), patch(
+            "vice.supplied_ui.voice_engine.load_config", return_value={}
+        ), patch(
+            "vice.supplied_ui.voice_engine.listen_once", side_effect=failed_recovery
+        ):
+            worker = SpeechCaptureWorker()
+            worker.error.connect(errors.append)
+            worker.run()
+
+        self.assertEqual(errors, ["Microphone recovery failed"])
+        self.assertEqual(lifecycle.state, "ERROR")
+
     def test_worker_never_announces_listening_without_a_first_audio_frame(self):
         lifecycle = VoiceLifecycle("READY")
         listening = []
