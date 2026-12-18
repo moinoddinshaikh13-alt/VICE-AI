@@ -917,3 +917,21 @@ Regression tests cover:
 Changed files: `vice/voice.py`, `tests/test_voice.py`.
 
 Implementation commits: `ef683ea6`, `99133500`, `b500b184`, `107b73c5`, `1aefcaf8`, `d4f7fe8a`. Tracker synchronization commit: `3353d5ee`. Exact latest-HEAD CI is pending. No model download/install, model switch, runtime configuration change, live database operation, branch merge or release was performed. HP Victus microphone/ASR acceptance remains pending.
+
+
+## Reference-project source comparison — 2026-12-18
+
+Completed a targeted comparison of the two previously supplied public repositories against the actual current VICE refinement-branch source:
+
+- Roamies: https://github.com/KenKaiii/Roamies
+- OpenUltron: https://github.com/codeWithNitish01/OpenUltron
+
+Detailed report: `docs/refinement/research/2026-12-18-reference-projects-current-vice-source-comparison.md`.
+
+**Verified current VICE equivalents:** Sherpa-ONNX KWS wake detection; shared microphone ownership and Core Audio endpoint mapping/recovery; Silero VAD/adaptive RMS capture with dynamic noise-floor and 300 ms pre-roll; existing Qwen3-ASR/Parakeet/Faster-Whisper routing; basic local TTS text cleanup; shared EmergencyStopCoordinator and visible cancellation controls; per-action execution verification; local fast paths for curated websites and explicit single/compound app launches; inventory-driven app resolver and verified HWND/PID references.
+
+**Genuine gaps/candidates:** no semantic Windows UI Automation tree was found in the inspected VICE executor path; existing screenshot-to-file and OCR-from-image actions do not establish live selected-region screen context; current TTS formatting is simpler than Roamies' streaming speakable-text parser. These are candidates for focused design, not implemented features.
+
+**Do not duplicate/rebuild:** wake-word detector, microphone manager, ASR provider stack, cancellation manager, command router, application alias system, scheduler or assistant architecture. Retain Sherpa KWS and Core Audio; benchmark wake behavior rather than replacing it. Measure remaining deterministic fast-path gaps before adding routing.
+
+**No external code was integrated.** No Roamies/OpenUltron source, Tauri/Rust/Node stack, Pilot agent, model, dependency, app code, tests, runtime configuration or database schema was added or changed by this comparison. No model download, microphone/screen capture, branch merge or main-branch change occurred.
