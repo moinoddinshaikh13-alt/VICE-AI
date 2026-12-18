@@ -110,7 +110,9 @@ def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
-def _write_encrypted_restore_stage(db_bytes: bytes, stage: Path, key: bytes) -> None:
+def _write_encrypted_restore_stage(
+    db_bytes: bytes, stage: Path, key: bytes, *, remove_pairing: bool = True
+) -> None:
     """Build a SQLCipher restore stage from an in-memory SQLite image.
 
     Decrypted backup database bytes are never written to a plaintext staging
@@ -130,13 +132,14 @@ def _write_encrypted_restore_stage(db_bytes: bytes, stage: Path, key: bytes) -> 
             raise RuntimeError("This Python SQLite build cannot restore in-memory database images.")
         source.deserialize(db_bytes)
         source.execute("PRAGMA foreign_keys=OFF")
-        for table in ("paired_devices", "request_nonces"):
-            exists = source.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                (table,),
-            ).fetchone()
-            if exists:
-                source.execute(f"DELETE FROM {_quote_identifier(table)}")
+        if remove_pairing:
+            for table in ("paired_devices", "request_nonces"):
+                exists = source.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                    (table,),
+                ).fetchone()
+                if exists:
+                    source.execute(f"DELETE FROM {_quote_identifier(table)}")
         source.commit()
 
         objects = source.execute(
@@ -330,13 +333,13 @@ def _restore_database_from_encrypted_pre_restore(
         )
         try:
             _write_encrypted_restore_stage(
-                db_bytes, rollback_stage, load_existing_master_key()
+                db_bytes, rollback_stage, load_existing_master_key(), remove_pairing=False
             )
             os.replace(rollback_stage, live_db)
         finally:
             rollback_stage.unlink(missing_ok=True)
     else:
-        _replace_plaintext_database_from_bytes(db_bytes, live_db, remove_pairing=True)
+        _replace_plaintext_database_from_bytes(db_bytes, live_db, remove_pairing=False)
 
     database.initialize()
 
@@ -471,7 +474,9 @@ def _serialize_attached_sqlcipher_database(source, schema: str = "plaintext") ->
     return data
 
 
-def create_encrypted_backup(destination, passphrase: str) -> Path:
+def create_encrypted_backup(
+    destination, passphrase: str, *, _include_pairing_for_recovery: bool = False
+) -> Path:
     """Create an encrypted archive; never overwrite an existing destination."""
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     target = Path(destination) if destination else ROOT / "backups" / f"vice-encrypted-{stamp}.vicebackup"
@@ -496,9 +501,10 @@ def create_encrypted_backup(destination, passphrase: str) -> Path:
                         "SELECT name FROM plaintext.sqlite_master WHERE type='table'"
                     ).fetchall()
                 }
-                for table in ("paired_devices", "request_nonces"):
-                    if table in plaintext_tables:
-                        source.execute(f"DELETE FROM plaintext.\"{table}\"")
+                if not _include_pairing_for_recovery:
+                    for table in ("paired_devices", "request_nonces"):
+                        if table in plaintext_tables:
+                            source.execute(f"DELETE FROM plaintext.\"{table}\"")
                 source.commit()
                 if hasattr(source, "serialize"):
                     # Prefer native in-memory serialization when the driver exposes it.
@@ -510,9 +516,10 @@ def create_encrypted_backup(destination, passphrase: str) -> Path:
             with closing(sqlite3.connect(db_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
                 source.backup(snapshot)
                 existing = {row[0] for row in snapshot.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-                for table in ("paired_devices", "request_nonces"):
-                    if table in existing:
-                        snapshot.execute(f"DELETE FROM {table}")
+                if not _include_pairing_for_recovery:
+                    for table in ("paired_devices", "request_nonces"):
+                        if table in existing:
+                            snapshot.execute(f"DELETE FROM {table}")
                 snapshot.commit()
                 if not hasattr(snapshot, "serialize"):
                     raise RuntimeError("This Python SQLite build does not support in-memory database serialization.")
@@ -624,8 +631,9 @@ def restore_encrypted_backup(path_text, passphrase: str):
         # snapshot and restore publication so concurrent VICE writes cannot race restore.
         with database.database_exclusive():
             pre_restore = create_encrypted_backup(
-                ROOT / "backups" / f"vice-pre-restore-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
-                passphrase
+                ROOT / "recovery" / f"vice-restore-recovery-{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}.vicebackup",
+                passphrase,
+                _include_pairing_for_recovery=True,
             )
             try:
                 if encrypted_live_database:
