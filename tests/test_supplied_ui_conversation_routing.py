@@ -722,6 +722,23 @@ class SharedConversationRoutingTests(unittest.TestCase):
             answer,
         )
 
+    def test_live_emergency_stop_overrides_stale_runtime_snapshot(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        broker._policy.emergency_stopped = True
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            answer, note = broker.process_request(
+                "What can you do?", None, [],
+                runtime_facts="- Emergency Stop: not active.",
+            )
+        self.assertEqual(note, "Capability information")
+        self.assertIn(
+            "Current action state: Emergency Stop is active; new approved actions are blocked until resumed.",
+            answer,
+        )
+        self.assertNotIn("Current action state: Emergency Stop is not active.", answer)
+
+
     def test_action_request_is_not_intercepted_as_capability_question(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
