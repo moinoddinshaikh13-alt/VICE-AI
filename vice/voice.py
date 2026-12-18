@@ -1145,6 +1145,10 @@ class SpeechController:
         self._run_windows()
 
     def _run_piper(self):
+        from .audio_temp import cleanup_stale_audio_files
+        cleanup_stale_audio_files(
+            tempfile.gettempdir(), prefix="vice-tts-", max_age_seconds=24 * 60 * 60
+        )
         model_path = self.piper_models_dir / f"{self.piper_voice_id}.onnx"
         config_path = self.piper_models_dir / f"{self.piper_voice_id}.onnx.json"
         if not model_path.is_file() or not config_path.is_file():
@@ -1183,7 +1187,9 @@ class SpeechController:
                 completed = False
                 self._speaking.set()
                 try:
-                    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
+                    with tempfile.NamedTemporaryFile(
+                        prefix="vice-tts-", suffix=".wav", delete=False
+                    ) as temp:
                         temp_path = Path(temp.name)
                     style = self._voice_styles.get(self.style, self._voice_styles["natural"])
                     effective_rate = float(self.rate) * style["rate_multiplier"]
@@ -1228,11 +1234,16 @@ class SpeechController:
             return True
         except Exception:
             # Preserve the in-flight utterance so the Windows fallback can speak it.
-            if pending_item and not self._shutdown.is_set() and not self._stop_requested.is_set():
-                try:
-                    self._queue.put_nowait(pending_item)
-                except queue.Full:
-                    pass
+            if pending_item:
+                # Serialize fallback requeue with stop(). If Stop Speech wins
+                # the lock, its cancellation flag/barrier prevents an old Piper
+                # item from being resurrected behind the barrier.
+                with self._queue_lock:
+                    if not self._shutdown.is_set() and not self._stop_requested.is_set():
+                        try:
+                            self._queue.put_nowait(pending_item)
+                        except queue.Full:
+                            pass
             # A broken or unavailable Piper install must never take speech output
             # down; the Windows voice engine remains the fallback.
             return False
