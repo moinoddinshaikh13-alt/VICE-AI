@@ -60,24 +60,21 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         normalize_action_verb = lambda value: str(value or "")
 
     if operation_name == "window_action":
+        requested_action = str(action or "").strip().lower()
+        if requested_action not in SAFE_DIRECT_WINDOW_ACTIONS:
+            return False
         action_verbs = {
-            "close": r"\b(?:close|quit|exit)\b",
-            "minimize": r"\bminimi[sz]e\b",
-            "maximize": r"\bmaximi[sz]e\b",
-            "restore": r"\b(?:restore|unminimize|show|bring back)\b",
-            "activate": r"\b(?:activate|focus|switch to|bring up)\b",
+            "minimize": r"\\bminimi[sz]e\\b",
+            "maximize": r"\\bmaximi[sz]e\\b",
+            "restore": r"\\b(?:restore|unminimize|show|bring back)\\b",
+            "activate": r"\\b(?:activate|focus|switch to|bring up)\\b",
         }
-        requested_verb = action_verbs.get(str(action or "").strip().lower())
-        window_verbs = re.compile(
-            requested_verb or r"\b(?:close|quit|exit|minimize|hide|maximize|restore|show|activate|switch to|focus|bring up)\b",
-            re.I,
-        )
+        window_verbs = re.compile(action_verbs[requested_action], re.I)
         target_values = {value}
         target_tokens = re.findall(r"[a-z0-9]+", value)
         # A window title is not always formatted as "<document> - <app>".
-        # VICE's own title, for example, starts with "VICE" ("VICE AI").
-        # Match the first title token as well as the final app suffix, without
-        # authorizing against arbitrary words in the middle of a document title.
+        # Match the first title token and final app suffix, not arbitrary
+        # words in the middle of a document title.
         if target_tokens and len(target_tokens[0]) >= 3:
             target_values.add(target_tokens[0])
         if target_tokens and len(target_tokens[-1]) >= 3:
@@ -155,7 +152,7 @@ def requires_confirmation_for_request(
 ) -> bool:
     """Apply shared provenance and risk rules to one UI action request."""
     explicit = is_explicitly_requested(request, operation, target, action=action)
-    return requires_confirmation(operation, explicitly_requested=explicit)
+    return requires_confirmation(operation, explicitly_requested=explicit, action=action)
 
 
 def confirmation_reason(operation: str) -> str:
