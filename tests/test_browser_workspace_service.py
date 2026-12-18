@@ -15,6 +15,7 @@ class FakeBrowser:
         self.persistent = False
         self.history_actions = []
         self.profile_cleared = False
+        self.searches = []
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -42,6 +43,13 @@ class FakeBrowser:
     def history(self, operation):
         self.history_actions.append(operation)
         return {"operation": operation, "url": self.current_url}
+
+    def describe_element(self, element_id):
+        return {"search_allowed": True, "label": "Search"}
+
+    def search(self, element_id, label, text):
+        self.searches.append(text)
+        return {"message": "search submitted", "query": text}
 
     def set_persistence(self, enabled):
         self.shutdown()
@@ -119,6 +127,24 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         self.assertTrue(result["auto_executed"])
         self.assertEqual(self.service.browser.history_actions, ["back"])
         self.assertEqual(result["operation"], "browser_history")
+
+
+    def test_ordinary_browser_search_executes_without_a_second_approval(self):
+        self.service.propose_navigate("https://example.com/")
+        result = self.service.propose_search("search-field", "weather in Pune")
+        self.assertTrue(result["auto_executed"])
+        self.assertEqual(self.service.browser.searches, ["weather in Pune"])
+        self.assertEqual(self.service.policy.pending_actions(), [])
+
+    def test_sensitive_browser_search_remains_approval_gated(self):
+        self.service.propose_navigate("https://example.com/")
+        proposal = self.service.propose_search(
+            "search-field", "my bank account number is 1234567890"
+        )
+        self.assertIn("action_id", proposal)
+        self.assertNotIn("auto_executed", proposal)
+        self.assertEqual(self.service.browser.searches, [])
+        self.service.reject(proposal["action_id"])
 
     def test_session_persistence_requires_approval_and_can_be_cleared(self):
         enable = self.service.propose_persistence(True)

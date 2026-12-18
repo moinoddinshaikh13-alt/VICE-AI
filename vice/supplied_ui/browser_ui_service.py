@@ -6,6 +6,7 @@ thread. The UI receives only bounded proposal metadata and page inspection data.
 from __future__ import annotations
 
 import queue
+import re
 import threading
 from time import monotonic
 
@@ -17,6 +18,15 @@ _ALLOWED_BROWSER_OPERATIONS = frozenset({
     "propose_type", "propose_search", "propose_history", "propose_close",
     "propose_persistence", "propose_clear_profile", "inspect", "approve", "reject", "emergency_stop", "resume",
 })
+
+_SENSITIVE_SEARCH_TEXT = re.compile(
+    r"\b(?:password|passcode|otp|one[- ]time code|api key|private key|secret|"
+    r"cvv|security code|ssn|social security|aadhaar|pan number|passport number|"
+    r"bank account|account number|medical record|diagnosis|patient id)\b|"
+    r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|"
+    r"(?<!\d)(?:\+?\d[\d ().-]{8,}\d)(?!\d)",
+    re.IGNORECASE,
+)
 
 from vice import database
 from vice.browser_automation import BrowserAutomation
@@ -89,7 +99,11 @@ class BrowserWorkspaceService:
 
     def propose_search(self, element_id, text):
         browser = self._ensure_browser()
-        return self._remember(self.policy.propose_browser_search(str(element_id), str(text), browser))
+        proposal = self.policy.propose_browser_search(str(element_id), str(text), browser)
+        query = proposal.parameters[-1] if proposal.parameters else str(text)
+        if _SENSITIVE_SEARCH_TEXT.search(str(query)):
+            return self._remember(proposal)
+        return self._execute_direct(proposal)
 
     def propose_history(self, operation):
         browser = self._ensure_browser()

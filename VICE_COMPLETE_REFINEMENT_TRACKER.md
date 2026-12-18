@@ -787,6 +787,6 @@ Implementation files:
 
 ### Explicit workspace actions — remove duplicate approval prompts
 
-- The browser workspace's Open/Navigate, Back/Forward/Reload and Close Session buttons are themselves explicit user actions. They now consume their bounded one-use PolicyBroker proposals immediately after validation instead of presenting a second approval dialog. Domain allowlisting, page clicks, field entry/search, session persistence and profile deletion remain gated because they can expand trust, disclose data or change external state.
+- The browser workspace's Open/Navigate, Back/Forward/Reload and Close Session buttons are themselves explicit user actions. They now consume their bounded one-use PolicyBroker proposals immediately after validation instead of presenting a second approval dialog. Domain allowlisting, page clicks, form entry, sensitive search queries, session persistence and profile deletion remain gated. Ordinary public search queries execute directly; queries containing credentials, account/medical identifiers, contact details or similar sensitive content still require approval.
 - Selecting a file and pressing Read Selected Document is the explicit authorization for a bounded local read. The document workspace now consumes its one-use, configured-root-validated read proposal immediately and hides the redundant Approve/Reject controls. Emergency Stop still clears loaded document content and blocks further reads.
 - Browser/document service tests now cover the direct-action and sensitive-action boundaries. Exact-HEAD CI remains pending.
