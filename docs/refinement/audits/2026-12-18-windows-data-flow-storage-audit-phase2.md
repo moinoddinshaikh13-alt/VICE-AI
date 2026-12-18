@@ -439,3 +439,10 @@ Remaining companion-server work is narrower: per-device rate limits on non-chat 
 - **CHATVOICE-02:** implemented on the preceding refinement HEAD. The executor marks supported side-effect boundaries; generic post-dispatch exceptions persist as `uncertain`, instruct inspection before a fresh request, and reject remaining plan steps. Errors before side-effect start remain `failed`. Regression tests cover both classifications and uncertain persistence.
 
 Run #2072 platform matrices and dependency audits passed, but its final package-smoke job was cancelled when the branch advanced to the Android revocation commit. The new Android revocation/race-fix commit requires its own exact-HEAD CI. No approval-policy expansion, live PC/data/config/key change, model download, branch merge or main update was performed.
+
+
+## 12. Companion request limits and transfer-storage quota (2026-12-19)
+
+The companion server now applies authenticated per-device sliding-window limits: 120 general requests/minute, 30 action requests/minute, 60 transfer downloads/minute, and 20 uploads/hour. The existing stricter chat-specific pacing remains in force. Unpair removes the revoked device's in-memory rate windows. Rejected requests return HTTP 429 before route execution.
+
+Phone uploads now share a 512 MiB transfer-folder cap. The quota check and exclusive temp-file/fsync/hard-link publication run under one lock so concurrent uploads cannot overcommit the limit. A quota rejection returns HTTP 507 and preserves all existing user files; VICE never auto-deletes uploads. Focused tests cover per-device/route-class limits, cleanup on unpair, and quota refusal without overwriting or deleting prior transfers. Exact-HEAD CI is pending.

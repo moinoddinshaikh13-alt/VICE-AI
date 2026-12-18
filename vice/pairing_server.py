@@ -1,5 +1,6 @@
 """Opt-in HTTPS LAN companion API: pairing, approved app launch, and phone-to-PC uploads."""
 import argparse
+from collections import deque
 import hashlib
 import hmac
 import json
@@ -27,6 +28,11 @@ from .model_router import select_model_for_request
 
 MAX_BODY = 25 * 1024 * 1024
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_UPLOAD_STORAGE_BYTES = 512 * 1024 * 1024
+MAX_GENERAL_REQUESTS_PER_MINUTE = 120
+MAX_ACTION_REQUESTS_PER_MINUTE = 30
+MAX_DOWNLOADS_PER_MINUTE = 60
+MAX_UPLOADS_PER_HOUR = 20
 MAX_CHAT_SESSIONS = 32
 CHAT_SESSION_IDLE_TTL_SECONDS = 24 * 60 * 60
 
@@ -37,6 +43,10 @@ class MalformedRequestBody(ValueError):
 
 class RequestBodyTooLarge(ValueError):
     """A request body exceeds its route-specific byte limit."""
+
+
+class UploadStorageQuotaExceeded(ValueError):
+    """The shared phone-transfer storage quota would be exceeded."""
 
 
 class ChatSessionLimitError(RuntimeError):
@@ -91,6 +101,9 @@ class VicePairingServer:
         self.device_action_locks = {}
         self.device_action_locks_lock = threading.Lock()
         self.upload_dir = Path(upload_dir) if upload_dir else self._default_upload_dir()
+        self.upload_storage_lock = threading.Lock()
+        self.request_rate_lock = threading.Lock()
+        self.request_rate_windows = {}
         self.share_dir = self.upload_dir.parent / "ViceShare"
         self.shared_files = {}
         self.share_lock = threading.RLock()
@@ -113,6 +126,35 @@ class VicePairingServer:
                 lock = threading.RLock()
                 self.device_action_locks[key] = lock
             return lock
+
+    def _consume_request_rate_limit(self, device_id, path):
+        """Apply bounded per-device sliding-window limits to authenticated routes."""
+        route = str(path).split("?", 1)[0]
+        if route == "/v1/transfers/upload":
+            category, limit, window = "upload", MAX_UPLOADS_PER_HOUR, 60 * 60
+        elif route.startswith("/v1/action/"):
+            category, limit, window = "action", MAX_ACTION_REQUESTS_PER_MINUTE, 60
+        elif route.startswith("/v1/transfers/download/"):
+            category, limit, window = "download", MAX_DOWNLOADS_PER_MINUTE, 60
+        else:
+            category, limit, window = "general", MAX_GENERAL_REQUESTS_PER_MINUTE, 60
+        device_key = str(device_id)
+        key = (device_key, category)
+        now = time.monotonic()
+        with self.request_rate_lock:
+            for old_key, events in list(self.request_rate_windows.items()):
+                if old_key[0] != device_key:
+                    continue
+                old_window = 60 * 60 if old_key[1] == "upload" else 60
+                while events and now - events[0] >= old_window:
+                    events.popleft()
+                if not events:
+                    self.request_rate_windows.pop(old_key, None)
+            events = self.request_rate_windows.setdefault(key, deque())
+            if len(events) >= limit:
+                return False
+            events.append(now)
+            return True
 
     def _cancel_pending_actions(self):
         """Reject every outstanding companion action when the service stops."""
@@ -285,6 +327,12 @@ class VicePairingServer:
                 if not database.accept_request_nonce(device_id, nonce, timestamp):
                     self._send(401, {"error":"authentication_failed"})
                     return None
+                if not owner._consume_request_rate_limit(device_id, self.path):
+                    self._send(429, {
+                        "error":"rate_limited",
+                        "detail":"This paired device is sending requests too quickly. Wait and retry.",
+                    })
+                    return None
                 database.touch_paired_device(device_id)
                 return device
 
@@ -441,6 +489,10 @@ class VicePairingServer:
                             owner.chat_session_last_used.pop(device_id, None)
                     with owner.chat_rate_lock:
                         owner.chat_last_request.pop(device_id, None)
+                    with owner.request_rate_lock:
+                        for rate_key in list(owner.request_rate_windows):
+                            if rate_key[0] == device_id:
+                                owner.request_rate_windows.pop(rate_key, None)
 
                     self._send(200, {
                         "ok":True,
@@ -579,6 +631,8 @@ class VicePairingServer:
                         return
                     try:
                         self._save_upload(device, body)
+                    except UploadStorageQuotaExceeded as exc:
+                        self._send(507, {"error":"upload_storage_quota_exceeded","detail":str(exc)[:200]})
                     except ValueError as exc:
                         self._send(400, {"error":"upload_failed","detail":str(exc)[:160]})
                     except OSError:
@@ -681,20 +735,33 @@ class VicePairingServer:
                 final_name = f"{transfer_id}_{safe_name}"
                 final_path = owner.upload_dir / final_name
                 temp_path = owner.upload_dir / f".{transfer_id}.uploading"
-                try:
-                    with open(temp_path, "xb") as stream:
-                        stream.write(body)
-                        stream.flush()
-                        os.fsync(stream.fileno())
-                    # Hard-link creation is atomic and fails rather than overwriting an existing name.
-                    os.link(temp_path, final_path)
-                    temp_path.unlink()
-                except Exception:
+                # Serialize quota check + publication so parallel uploads cannot
+                # overcommit the shared transfer folder. Existing files are never deleted.
+                with owner.upload_storage_lock:
+                    used_bytes = 0
+                    for item in owner.upload_dir.iterdir():
+                        if item.is_symlink() or not item.is_file():
+                            continue
+                        used_bytes += item.stat().st_size
+                    if used_bytes + len(body) > MAX_UPLOAD_STORAGE_BYTES:
+                        raise UploadStorageQuotaExceeded(
+                            "The VICE phone-transfer folder has reached its 512 MiB storage limit. "
+                            "Remove an old transfer and retry; VICE will not delete files automatically."
+                        )
                     try:
-                        temp_path.unlink(missing_ok=True)
-                    except OSError:
-                        pass
-                    raise
+                        with open(temp_path, "xb") as stream:
+                            stream.write(body)
+                            stream.flush()
+                            os.fsync(stream.fileno())
+                        # Hard-link creation is atomic and fails rather than overwriting an existing name.
+                        os.link(temp_path, final_path)
+                        temp_path.unlink()
+                    except Exception:
+                        try:
+                            temp_path.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                        raise
                 database.log_event(transfer_id, "phone_file_received",
                                    f"{device['device_name']} uploaded {safe_name} ({len(body)} bytes, sha256 {actual_hash})")
                 self._send(200, {"ok":True,"transfer_id":transfer_id,"filename":safe_name,

@@ -18,6 +18,8 @@ from vice.pairing import request_signature, token_hash
 from vice.pairing_server import (
     VicePairingServer, BoundedThreadingHTTPServer, ChatSessionLimitError,
     CHAT_SESSION_IDLE_TTL_SECONDS, MAX_CHAT_SESSIONS,
+    MAX_GENERAL_REQUESTS_PER_MINUTE, MAX_ACTION_REQUESTS_PER_MINUTE,
+    MAX_UPLOADS_PER_HOUR, UploadStorageQuotaExceeded,
     MalformedRequestBody, RequestBodyTooLarge,
 )
 from vice.tls import ensure_certificate
@@ -326,6 +328,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.owner.chat_session_locks[device_id] = threading.Lock()
         self.owner.chat_session_last_used[device_id] = time.monotonic()
         self.owner.chat_last_request[device_id] = time.monotonic()
+        self.assertTrue(self.owner._consume_request_rate_limit(device_id, "/v1/ping"))
 
         body = b"{}"
         headers = self.auth_headers(
@@ -343,6 +346,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertNotIn(device_id, self.owner.chat_session_locks)
         self.assertNotIn(device_id, self.owner.chat_session_last_used)
         self.assertNotIn(device_id, self.owner.chat_last_request)
+        self.assertFalse(any(key[0] == device_id for key in self.owner.request_rate_windows))
 
         ping_headers = self.auth_headers("GET", "/v1/ping", b"", device_id, token)
         status, _ = self.request("GET", "/v1/ping", headers=ping_headers)
@@ -413,6 +417,41 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertTrue(database.get_paired_device(device_id)["revoked_at"])
         self.assertNotIn(proposal["action_id"], self.owner.pending_actions)
         self.assertNotIn(proposal["action_id"], self.owner.broker._pending)
+
+    def test_authenticated_request_rate_limits_are_per_device_and_route_class(self):
+        device_a = "paired-device-a"
+        device_b = "paired-device-b"
+        for _ in range(MAX_GENERAL_REQUESTS_PER_MINUTE):
+            self.assertTrue(self.owner._consume_request_rate_limit(device_a, "/v1/ping"))
+        self.assertFalse(self.owner._consume_request_rate_limit(device_a, "/v1/ping"))
+        self.assertTrue(self.owner._consume_request_rate_limit(device_b, "/v1/ping"))
+
+        for _ in range(MAX_ACTION_REQUESTS_PER_MINUTE):
+            self.assertTrue(self.owner._consume_request_rate_limit(device_a, "/v1/action/propose"))
+        self.assertFalse(self.owner._consume_request_rate_limit(device_a, "/v1/action/approve"))
+
+        for _ in range(MAX_UPLOADS_PER_HOUR):
+            self.assertTrue(self.owner._consume_request_rate_limit(device_a, "/v1/transfers/upload"))
+        self.assertFalse(self.owner._consume_request_rate_limit(device_a, "/v1/transfers/upload"))
+
+    def test_upload_storage_quota_preserves_existing_files_and_never_overwrites(self):
+        folder = self.owner.upload_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        existing = folder / "existing-transfer.bin"
+        existing.write_bytes(b"123456")
+        body = b"abc"
+        handler = object.__new__(self.owner._handler())
+        handler.headers = {
+            "X-Vice-SHA256": hashlib.sha256(body).hexdigest(),
+            "X-Vice-Filename": "incoming.txt",
+        }
+
+        with patch("vice.pairing_server.MAX_UPLOAD_STORAGE_BYTES", 8):
+            with self.assertRaises(UploadStorageQuotaExceeded):
+                handler._save_upload({"device_id":"test-device","device_name":"test"}, body)
+
+        self.assertEqual(existing.read_bytes(), b"123456")
+        self.assertEqual([item.name for item in folder.iterdir()], ["existing-transfer.bin"])
 
     def test_app_launch_requires_explicit_phone_approval(self):
         device_id, token = self.pair_device()

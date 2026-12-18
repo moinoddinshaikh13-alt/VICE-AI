@@ -1142,3 +1142,11 @@ After this batch, resume the voice-capture lifecycle audit. The preceding docs H
 2. Commit the race-safe revocation follow-up, SQLCipher stage ACL fix, and corrected docs together; run exact-HEAD CI.
 3. Continue companion-server security: per-device rate limits, bounded cumulative upload storage, certificate rotation/re-pair tests and overload/shutdown tests. Never auto-delete user uploads.
 4. Continue physical HP Victus/Poco acceptance: effective ACLs, Core Audio endpoint change/recovery, microphone/wake-word behavior, and LAN/Firewall behavior. Automated CI does not replace this.
+
+
+## 2026-12-19 — Companion request-rate and upload-quota hardening
+
+- Added authenticated sliding-window limits: 120 general requests/minute, 30 action requests/minute, 60 transfer downloads/minute, and 20 uploads/hour per paired device. Chat's existing 1.5-second pacing remains stricter. HTTP 429 is returned before route execution. Unpair clears the device's rate windows.
+- Added a shared 512 MiB phone-transfer storage cap. Quota check and exclusive upload publication are serialized, so concurrent uploads cannot exceed the cap. HTTP 507 indicates quota exhaustion. Existing files are preserved; VICE never auto-deletes user uploads.
+- Regression tests cover route-class/per-device limits, unpair cleanup and quota refusal preserving existing files.
+- Remaining companion work: certificate-rotation/pin-mismatch/re-pair acceptance, slow-client/overload/in-flight shutdown stress, and physical Windows Firewall/LAN acceptance. Android Gradle build CI has been added to the workflow; check the new job on Run #2075.

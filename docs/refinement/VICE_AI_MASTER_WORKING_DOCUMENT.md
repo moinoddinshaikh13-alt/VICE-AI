@@ -1108,3 +1108,10 @@ PC-side Android unpair/revocation is now implemented. Android asks for explicit 
 The next source correction applies restrictive current-user/SYSTEM ACLs to the SQLCipher key-rotation staging database immediately after copying the live encrypted DB and before SQLCipher opens it. ACL failure aborts before recovery export/journal/live replacement. A focused test verifies the ACL call. This does not prove effective/inherited ACLs on the HP Victus and does not resolve the separate orphan recovery-file cleanup path. No live database/key rotation was run.
 
 Preserve the accepted sensitive-only approval policy. Explicit routine open/close/minimize/maximize/restore/focus and other bounded local operations remain direct; approvals remain for genuinely sensitive, destructive, privacy/security-impacting, privileged, externally consequential or ambiguous actions. No model download, live data/config/key mutation, merge or main-branch update.
+
+
+## 2026-12-19 — Companion request and upload storage hardening
+
+The companion server now enforces authenticated per-device request limits (general, action, transfer-download and upload classes) while preserving the stricter chat-specific pacing. Unpair clears the device's rate-limit state. Phone uploads have a shared 512 MiB storage cap; the quota check and exclusive publication are serialized, and quota exhaustion returns HTTP 507 without deleting or overwriting existing files. Focused tests cover these boundaries.
+
+The Android companion build is now included in CI, so Kotlin UI/client changes are compiled alongside Python regression tests. Remaining companion acceptance is certificate rotation/re-pair, overload and in-flight shutdown stress, plus physical Windows Firewall/LAN behavior. No user uploads are automatically deleted.
