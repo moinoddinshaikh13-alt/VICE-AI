@@ -3600,9 +3600,21 @@ class ViceMainWindow(QMainWindow):
             if index >= 0:
                 self.model_combo.setCurrentIndex(index)
             self.model_combo.blockSignals(False)
-            self.model_status_lbl.setText(
-                "Local Ollama connected" if connected else "Ollama offline · existing model selection retained"
-            )
+            configured_model = str(getattr(self.ollama, "active_model", "") or "").strip()
+            configured_missing = bool(configured_model and configured_model not in set(models or []))
+            if not connected:
+                status = "Ollama unreachable · installed-model inventory unavailable"
+                if configured_model:
+                    status += f" · configured: {configured_model} (not verified)"
+            elif not models:
+                status = "Ollama connected · no models installed"
+                if configured_model:
+                    status += f" · configured model {configured_model} is not installed"
+            else:
+                status = f"Local Ollama connected · {len(models)} installed model(s)"
+                if configured_missing:
+                    status += f" · configured model {configured_model} is not installed"
+            self.model_status_lbl.setText(status)
             self._model_discovery_result_handled = True
         elif job_id == "gaming_launch":
             if isinstance(result, dict) and result.get("ok"):
