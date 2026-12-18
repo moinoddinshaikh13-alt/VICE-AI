@@ -1002,6 +1002,37 @@ class SpeechControllerStopTests(unittest.TestCase):
                 release_first_synthesis.set()
                 controller.shutdown()
 
+    def test_piper_startup_cleans_only_stale_vice_tts_wavs(self):
+        import os
+        import tempfile
+        import time
+        from pathlib import Path
+        from unittest.mock import patch
+        from vice.voice import SpeechController
+
+        with tempfile.TemporaryDirectory() as directory:
+            temp_root = Path(directory)
+            now = time.time()
+            stale = temp_root / "vice-tts-stale.wav"
+            fresh = temp_root / "vice-tts-fresh.wav"
+            unrelated = temp_root / "other-audio.wav"
+            stale.write_bytes(b"stale")
+            fresh.write_bytes(b"fresh")
+            unrelated.write_bytes(b"unrelated")
+            os.utime(stale, (now - 48 * 60 * 60, now - 48 * 60 * 60))
+
+            controller = SpeechController(
+                engine_mode="piper",
+                piper_voice_id="missing-model",
+                piper_models_dir=temp_root / "models",
+            )
+            with patch("vice.voice.tempfile.gettempdir", return_value=str(temp_root)):
+                self.assertFalse(controller._run_piper())
+
+            self.assertFalse(stale.exists())
+            self.assertTrue(fresh.is_file())
+            self.assertTrue(unrelated.is_file())
+
     def test_piper_temporary_wav_is_removed_when_synthesis_raises(self):
         import sys
         import tempfile
