@@ -1061,3 +1061,13 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 - Corrected the regex/replacement escaping and changed the Windows-path test fixture to use a realistic single-backslash path. Tests were strengthened, not relaxed.
 - Correction commits: logger `c84d90bb098a50d92a1d0805e70442625e960214`; test `2e898fbf4be3821628f5e681f96017e56e975ac8`.
 - Re-run exact-HEAD CI is pending. DATA-11 remains implementation-in-progress until the focused test and full CI pass.
+
+
+## DATA-11 diagnostics privacy and regression-test correction — 2026-12-18
+
+- Run #1993 exposed a remaining assertion mismatch in the logging regression: the formatter correctly redacted the complete Authorization=Bearer ... value as Authorization=[REDACTED], while the test incorrectly expected the inner bearer marker to remain. The test now asserts the correct complete-field redaction and separately exercises a standalone bearer token. This preserves, rather than weakens, the privacy requirement.
+- Extended diagnostics privacy protection in vice/diagnostics.py: every report detail passes through the shared runtime redactor; database reports no longer include the database path; configuration, Ollama, database and voice exception branches now emit actionable generic messages instead of exception payloads; voice report details suppress microphone/output device names and model paths while retaining readiness and recovery guidance.
+- Closed both user-visible diagnostics exception fallbacks: the legacy /diagnostics command and supplied PySide6 diagnostics worker now show a generic safe failure message instead of raw exception text.
+- Added regression coverage for path/credential redaction, device/model-path suppression, and realistic single-backslash Windows paths. Existing readiness statuses, optional-capability classification, installer guidance, SQLCipher safety guidance, local-only Ollama checks, and report-copy behavior are preserved.
+- Commits: logging assertion 07d8ffc5; diagnostics source 7413c676; diagnostics tests db9770c9 and fixture correction 21be962d; legacy fallback afa72d7a; supplied UI fallback 842f0de8.
+- Exact latest validation: Run #1999 (https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50345766339), triggered for commit 21be962db8065708e83dc518622b2cc341df14a5; pending at this note. DATA-11 remains implementation-in-progress until all required jobs pass. HP Victus log-folder ACL verification remains a physical acceptance item.
