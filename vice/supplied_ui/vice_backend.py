@@ -921,6 +921,33 @@ class WindowsActionBroker:
                     )
                 )
                 break
+            except InterruptedError as exc:
+                operation = str(kind_map.get(action_id, "")).casefold()
+                may_have_side_effect = operation not in {
+                    "search_files", "read_file", "summarize_file",
+                    "read_public_webpage", "ocr_image",
+                }
+                outcome = "uncertain" if may_have_side_effect else "cancelled"
+                if action_id in plan_state_by_action:
+                    plan_state_by_action[action_id]["status"] = outcome
+                self.reject_task_plan(ids[index + 1:])
+                if may_have_side_effect:
+                    results.append(
+                        build_action_failure(
+                            "verification_failed",
+                            detail=f"Plan step {index + 1} was interrupted after execution began; its outcome may be uncertain.",
+                            suggestion="Inspect the target's current state before issuing a fresh request. VICE will not automatically repeat this step.",
+                        )
+                    )
+                else:
+                    results.append(
+                        build_action_failure(
+                            "cancelled",
+                            detail=f"Plan step {index + 1} was cancelled before any change was reported.",
+                            suggestion="No automatic retry was performed.",
+                        )
+                    )
+                break
             except Exception as exc:
                 if action_id in plan_state_by_action:
                     plan_state_by_action[action_id]["status"] = "failed"
@@ -1561,6 +1588,7 @@ class WindowsActionBroker:
             resolve_known_website_request,
             resolve_action_reference,
             normalize_action_verb,
+            last_plan_has_uncertain_outcome,
         )
         website_request, website_url = resolve_known_website_request(request)
         if website_request:
@@ -1659,6 +1687,15 @@ class WindowsActionBroker:
             # "create a poem" and "make me laugh" remain normal conversation.
             try:
                 action_state = self._load_action_state(conversation_id)
+                repeat_request = bool(re.fullmatch(
+                    r"(?:please\\s+)?(?:do\\s+(?:that|it)(?:\\s+again)?|repeat(?:\\s+(?:that|it|the last plan))?|run\\s+the\\s+last\\s+plan|again)[.!? ]*",
+                    request, re.I,
+                ))
+                if repeat_request and last_plan_has_uncertain_outcome(action_state.get("last_plan")):
+                    return (
+                        "The previous task has an uncertain or unknown result. Please inspect the affected app, file or setting first. I won't repeat or replay that task automatically; make a fresh explicit request once you've checked its current state.",
+                        "Previous task needs inspection",
+                    )
                 resolved_request, reference_resolved = resolve_action_reference(
                     request, history, action_state=action_state
                 )
@@ -1678,18 +1715,35 @@ class WindowsActionBroker:
                 if reference_resolved:
                     self._save_action_state(conversation_id, {"pending_question": None})
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
-                interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
-                    resolved_request,
-                    context=history,
-                    pending_actions=pending_actions,
-                    last_plan=action_state.get("last_plan"),
-                )
+                if cancel_event is not None and cancel_event.is_set():
+                    return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
+                def _track_planner_response(response):
+                    if hasattr(ollama, "_active_response"):
+                        ollama._active_response = response
+                try:
+                    interpreted = NaturalLanguageTaskPlanner(ollama._client).interpret(
+                        resolved_request,
+                        context=history,
+                        pending_actions=pending_actions,
+                        last_plan=action_state.get("last_plan"),
+                        cancel_event=cancel_event,
+                        on_response=_track_planner_response if cancel_event is not None else None,
+                    )
+                finally:
+                    if hasattr(ollama, "_active_response"):
+                        ollama._active_response = None
+                if cancel_event is not None and cancel_event.is_set():
+                    return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
+            except InterruptedError:
+                return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
             except Exception as exc:
                 return (
                     build_action_failure("not_understood", diagnostic_detail=f"{type(exc).__name__}: {exc}"),
                     "Action not executed",
                 )
             if interpreted.kind == "plan":
+                if cancel_event is not None and cancel_event.is_set():
+                    return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
                 try:
                     prepared = self.prepare_task_plan(interpreted.steps)
                 except Exception as exc:
