@@ -345,3 +345,40 @@ This addendum supersedes earlier open findings where noted. It is a source revie
 The Windows storage source audit is now sufficiently mapped to move to the next ordered audit area, while implementation candidates remain pending the full product audit and user review. Do not treat source mapping as proof of effective ACLs or crash durability. Preserve these implementation candidates for prioritization: exclusive/atomic user-data export; transactional import; exclusive calendar/email export; crash-safe stale-temp cleanup; recovery archive inventory/retention; broader ACL design; migration caller authentication contract and backup freshness evidence.
 
 No application source or test code was changed in this follow-up.
+
+
+## 9. Companion server end-to-end source audit (2026-12-18)
+
+Reviewed `vice/pairing_server.py`, `vice/pairing.py`, `vice/pairing_admin.py`, `vice/tls.py`, Android `VicePairingClient.kt`, and tests `test_pairing.py`, `test_pairing_server.py`, `test_tls.py`, `test_security_hardening.py`, `test_android_protocol_contract.py`. This is source/test inspection only; tests were not executed in this review and no live LAN or physical Android test was performed.
+
+### 9.1 Controls confirmed
+
+- Server and CLI default to `127.0.0.1`; all-interface binding requires explicit `--host 0.0.0.0`/IPv6 equivalent and prints a firewall/trusted-LAN warning.
+- Production server uses a bounded worker semaphore (8 concurrent request threads), request queue size 16 and 20-second socket timeout. TLS server context enforces TLS 1.2 minimum.
+- Pairing code is 8 digits, one-use, 5-minute lifetime, with per-client and total attempt limits. Paired-device token is stored as SHA-256 hash; request HMAC binds method, path, timestamp, nonce and body digest.
+- Authenticated requests validate device existence/revocation, token, signature and timestamp/nonce. Nonce is checked in memory and inserted into SQLite under a unique key with expiry pruning, so replay rejection survives service restart.
+- Phone app pins the exact SHA-256 certificate fingerprint and checks certificate validity dates. Token is encrypted using Android Keystore AES-GCM. The Android client disables redirects and bounds connection/read timeouts.
+- Phone app launch uses a one-use, fingerprint-bound, 60-second approval proposal scoped to the originating device. The server removes expired proposals and checks device ownership. Action execution is not performed by phone chat.
+- Uploads are authenticated, bounded to 25 MiB, SHA-256 checked, filename/path sanitized, written to an exclusive temporary file, fsynced and hard-linked to a generated final name to avoid overwrite. PC-to-phone sharing exposes only manually placed regular non-symlink files with bounded size and revalidates size/mtime before download.
+- Revoked devices are rejected on subsequent authenticated requests. Pairing and server tests cover one-use code, replay, timestamp, revocation, cross-device action approval, expiry, action replay, emergency stop, upload hash/path and shared-file mutation.
+
+### 9.2 Gaps and residual risks
+
+- Rate limiting is not comprehensive: pairing has per-IP/total attempt bounds and chat has a 1.5-second per-device throttle, but other authenticated routes (ping, apps, system/storage reports, action proposals/approval, share listing/download and upload) have no per-device rate/quota policy. Global concurrency limits bound simultaneous handlers, not request volume or cumulative upload disk usage. Chat sessions are capped at 32 but inactive sessions are not evicted; reaching the cap requires service restart.
+- Tests instantiate standard `ThreadingHTTPServer`, not production `BoundedThreadingHTTPServer`; therefore the production 8-worker cap, socket timeout and overload rejection are not directly regression-tested. No stress/slow-client test was found.
+- Malformed JSON, invalid/missing/negative/oversized Content-Length, incomplete bodies, unsupported transfer encoding/content types, and route-specific error status behavior do not have end-to-end regression tests. The handlers do parse/validate JSON and cap bodies, but error mapping is inconsistent (for example oversized body maps to 400 on some action/pair routes and 413 on chat/upload). No general handler wrapper normalizes malformed request failures.
+- Several authenticated error paths return truncated raw exception text: share listing/download, upload and action failures. Filesystem or execution exceptions can include local path or implementation detail. Chat has a generic 503 response; other endpoints should be reviewed for safe public error contracts.
+- Shutdown path catches KeyboardInterrupt and calls `server.server_close()`, but does not explicitly stop the broker, reject/clear pending actions, or wait for daemon request workers. Production workers are daemon threads. Tests call `shutdown()` and join a separate serve thread on a different server class, so they do not verify production shutdown semantics or in-flight upload/action handling.
+- Certificate rotation deletes the local certificate/key and regenerates on next start; Android's exact old pin will reject the new certificate until the user re-pairs with the new fingerprint. No certificate-rotation/pin-mismatch integration test exists. Rotation does not revoke existing paired-device rows/tokens; the admin CLI can revoke devices individually. Android `unpairLocal()` deletes only local token/pin state and does not revoke the server-side device. Remote credential revocation therefore requires the PC admin path, and stale active rows can remain after local unpair or certificate rotation.
+- No certificate revocation protocol/endpoint exists. This is distinct from pinning: a revoked device token is blocked server-side, while a rotated certificate invalidates old Android pins. The lifecycle and UI must explain these separate operations.
+- Android tests found here are protocol signing contract tests; no instrumentation coverage was found for exact pin mismatch, expired certificate, certificate rotation/re-pair, local unpair versus server revoke, or transfer interrupted/crash behavior.
+- Server binds to LAN only when explicitly requested, but actual Windows Firewall profile/rule scope and hostile-LAN behavior have not been validated. No IP allowlist is applied to authenticated API requests. TLS pinning and HMAC are important protections but do not replace firewall scoping or physical LAN acceptance.
+- Upload directory and shared folder are in user Documents, outside VICE-managed ACL enforcement/inventory. The 25 MiB per-file bound does not cap cumulative disk usage. Crash-left `.uploading` files remain possible and were noted in §8.
+
+### 9.3 Prioritized follow-up
+
+- **P1:** Add production-server integration tests for bounded concurrency/slow clients and graceful shutdown; define per-device route rate limits and upload disk quotas; sanitize filesystem/action error responses; add malformed-body/content-length tests; add explicit server-side revoke flow or clearly document/use the PC admin revocation path; test certificate rotation and Android pin mismatch/re-pair; add stale chat-session cleanup.
+- **P1 physical acceptance:** Verify Windows Firewall rule scope on the HP Victus and test from a controlled private LAN with a paired Poco X6 Pro; validate certificate pin mismatch, re-pair, device revoke and network loss/recovery.
+- **P2:** Add crash-left upload cleanup and include transfer folders in privacy inventory; document local unpair versus server-side revocation and certificate rotation semantics.
+
+No source/test code was changed in this audit. Do not interpret this review as security certification or actual hostile-LAN testing.
