@@ -439,6 +439,40 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertFalse(looks_like_action_request("how do i opne chrome"))
 
 
+    def test_planner_cancellation_is_not_retried(self):
+        import threading
+        event = threading.Event()
+        class CancellableClient:
+            def __init__(self):
+                self.calls = 0
+            def chat_json(self, messages, system, *, cancel_event=None, on_response=None):
+                self.calls += 1
+                self.asserted_event = cancel_event
+                event.set()
+                raise InterruptedError("stopped")
+        client = CancellableClient()
+        with self.assertRaises(InterruptedError):
+            NaturalLanguageTaskPlanner(client).interpret("open notepad", cancel_event=event)
+        self.assertEqual(client.calls, 1)
+        self.assertIs(client.asserted_event, event)
+
+    def test_planner_preserves_uncertain_and_unknown_prior_outcomes_as_untrusted_context(self):
+        from vice.task_planner import last_plan_has_uncertain_outcome
+        client = FakeClient({"kind": "chat", "steps": [], "explanation": ""})
+        last_plan = [
+            {"operation": "copy_file", "target": "C:/Docs/report.pdf", "status": "uncertain"},
+            {"operation": "move_file", "target": "C:/Docs/notes.txt", "status": "unknown"},
+        ]
+        self.assertTrue(last_plan_has_uncertain_outcome(last_plan))
+        NaturalLanguageTaskPlanner(client).interpret("what happened?", last_plan=last_plan)
+        _messages, system = client.calls[0]
+        self.assertIn('"status": "uncertain"', system)
+        self.assertIn('"status": "unknown"', system)
+        self.assertIn("do not repeat or replay it", system)
+        self.assertFalse(last_plan_has_uncertain_outcome([
+            {"operation": "open_app", "target": "Notepad", "status": "completed"}
+        ]))
+
     def test_planner_retries_once_after_malformed_structured_response(self):
         class SequencedClient:
             def __init__(self):
