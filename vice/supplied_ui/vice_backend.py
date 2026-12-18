@@ -1882,7 +1882,19 @@ class WindowsActionBroker:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
             if self.stopped or self._cancel_event.is_set():
                 raise PermissionError("Emergency Stop was activated before the media action began.")
-            return True, str(execute_approved(approved, cancel_event=self._cancel_event))
+            execution = execute_approved(approved, cancel_event=self._cancel_event)
+            if not isinstance(execution, ActionExecutionResult):
+                return False, build_action_failure(
+                    "verification_failed",
+                    detail="The media adapter did not return a structured verification result.",
+                )
+            if not execution.verified:
+                return False, build_action_failure(
+                    "verification_failed",
+                    detail=str(execution),
+                    suggestion="The media command may have been sent; check playback state before retrying.",
+                )
+            return True, str(execution)
         except Exception as exc:
             return False, build_action_failure(
                 "execution_failed",

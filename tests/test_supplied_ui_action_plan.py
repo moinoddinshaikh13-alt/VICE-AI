@@ -104,16 +104,21 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         proposal = self.broker._policy._pending[prepared[0]["action_id"]]
         self.assertEqual(proposal.operation, "media_key")
         self.assertEqual(proposal.parameters, ("play_pause",))
-        with patch("vice.windows_control.send_media_key", return_value="media key sent") as send:
+        with patch("vice.windows_control.send_media_key", return_value="media key sent") as send, \
+             patch.object(self.broker, "_save_action_state") as save_state:
             result = self.broker.execute_task_plan([prepared[0]["action_id"]])
         send.assert_called_once_with("play_pause")
-        self.assertIn("media key sent", result)
+        self.assertIn("may have started", result)
+        self.assertNotIn("\x1eVICE_STEP_1\x1e", result)
+        saved_state = save_state.call_args.args[1]
+        self.assertEqual(saved_state["last_plan"][0]["status"], "uncertain")
 
     def test_media_button_click_uses_the_policy_approved_adapter(self):
         with patch("vice.windows_control.send_media_key", return_value="media key sent") as send:
             ok, result = self.broker.media_or_volume("play_pause")
-        self.assertTrue(ok)
-        self.assertEqual(result, "media key sent")
+        self.assertFalse(ok)
+        self.assertIn("playback state", result.lower())
+        self.assertIn("media key sent", result)
         send.assert_called_once_with("play_pause")
 
     def test_rejected_plan_never_mutates_the_filesystem(self):

@@ -254,8 +254,11 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Media-control proposal is invalid.")
         _check_cancelled(cancel_event)
         result = send_media_key(proposal.parameters[0])
-        database.log_event(proposal.action_id, "executed", result)
-        return result
+        database.log_event(proposal.action_id, "unverified", result)
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"{result} Playback state was not independently verified.",
+        )
 
     if proposal.operation == "system_volume":
         from .system_controls import set_master_volume

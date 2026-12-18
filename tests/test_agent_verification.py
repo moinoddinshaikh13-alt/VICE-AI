@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from vice.agent import execute_approved
+from vice.agent import ActionExecutionResult, execute_approved
 from vice.policy import ActionProposal
 
 
@@ -240,6 +240,19 @@ class ApprovedDesktopInspectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(PermissionError, "destination changed"):
                     execute_approved(self.proposal("capture_screenshot", target))
             screenshot.assert_not_called()
+
+    def test_media_key_event_is_recorded_as_accepted_but_unverified(self):
+        proposal = self.proposal(
+            "media_key", "Windows media action play_pause", "play_pause"
+        )
+        with patch("vice.windows_control.send_media_key", return_value="media key sent"), \
+             patch("vice.agent.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        self.assertIsInstance(result, ActionExecutionResult)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("Playback state was not independently verified", result)
+        log_event.assert_called_once_with("test-action", "unverified", "media key sent")
 
     def test_ocr_uses_local_inspection_and_returns_extracted_text(self):
         with tempfile.TemporaryDirectory() as directory, patch("vice.database.log_event"):
