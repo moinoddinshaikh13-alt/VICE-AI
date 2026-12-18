@@ -20,6 +20,7 @@ SAMPLE_RATE = 16000
 FRAME_SAMPLES = 1280                 # 80 ms at 16 kHz
 FRAME_SECONDS = FRAME_SAMPLES / SAMPLE_RATE
 STABLE_STREAM_SECONDS = 30.0
+FIRST_FRAME_TIMEOUT_SECONDS = 5.0
 MAX_RETRY_DELAY_SECONDS = 8.0
 MAX_STREAM_RETRIES = 3
 WAKE_PHRASES = frozenset({"vice", "hey vice"})
@@ -143,6 +144,7 @@ class WakeWordListener:
         self.sample_rate = int(sample_rate)
         self.input_device = input_device
         self.keyword_model_path = Path(keyword_model_path) if keyword_model_path else None
+        self.first_frame_timeout_seconds = FIRST_FRAME_TIMEOUT_SECONDS
         if self.wake_word != "vice":
             raise ValueError("VICE's configured wake phrase is 'VICE'.")
         if self.sample_rate != SAMPLE_RATE:
@@ -336,11 +338,14 @@ class WakeWordListener:
                             device=selected_input,
                         )
                         with native_stream:
-                            stream_opened_at = time.monotonic()
+                            stream_started_at = time.monotonic()
+                            first_frame_deadline = stream_started_at + self.first_frame_timeout_seconds
+                            ready_announced = False
                             keyword_stream = spotter.create_stream()
+                            # Opening a PortAudio stream is not proof that Windows is
+                            # delivering microphone frames. Keep STARTING/RECOVERING
+                            # until a valid frame has reached the KWS pipeline.
                             self._set_status(
-                                "LISTENING",
-                                clear_error=True,
                                 input_device=str(info.get("name", "Windows default microphone")),
                                 input_host_api=host or None,
                                 sample_rate=capture_rate,
@@ -349,8 +354,6 @@ class WakeWordListener:
                             )
                             if on_detector:
                                 on_detector("Sherpa-ONNX CPU KWS")
-                            if on_ready:
-                                on_ready()
 
                             from .voice import _ResampledInputStream
                             stream = (
@@ -377,7 +380,16 @@ class WakeWordListener:
                                 if self._stop.is_set() or self._device_changed.is_set():
                                     break
                                 audio = bytes(data)
+                                # RawInputStream is configured for int16 PCM. Normalize
+                                # the boundary once and use these bytes for every
+                                # conversion below; discard a possible trailing byte.
+                                audio = audio[: len(audio) - (len(audio) % 2)]
                                 if not audio:
+                                    if not ready_announced and time.monotonic() >= first_frame_deadline:
+                                        raise RuntimeError(
+                                            "The microphone stream opened but delivered no audio frames."
+                                        )
+                                    time.sleep(0.01)
                                     continue
                                 samples = (
                                     np.frombuffer(audio, dtype=np.int16)
@@ -392,7 +404,7 @@ class WakeWordListener:
 
                                 now = time.monotonic()
                                 pcm_samples = array("h")
-                                pcm_samples.frombytes(data[: len(data) - (len(data) % 2)])
+                                pcm_samples.frombytes(audio)
                                 rms_level = (
                                     math.sqrt(sum(sample * sample for sample in pcm_samples) / len(pcm_samples)) / 32768.0
                                     if pcm_samples else 0.0
@@ -402,6 +414,14 @@ class WakeWordListener:
                                     self._status["audio_frames"] += 1
                                     self._status["audio_level"] = audio_level
                                     self._status["last_audio_at"] = now
+                                if not ready_announced:
+                                    # Only a valid frame accepted by the streaming
+                                    # detector establishes a healthy listening state.
+                                    stream_opened_at = now
+                                    self._set_status("LISTENING", clear_error=True)
+                                    if on_ready:
+                                        on_ready()
+                                    ready_announced = True
                                 if now - last_level_emit >= 0.10:
                                     self._set_status(audio_level=audio_level)
                                     last_level_emit = now
@@ -439,6 +459,13 @@ class WakeWordListener:
                             self._device_changed.clear()
                             retry_count = 0
                             self._set_status("RECOVERING", retry_count=retry_count)
+                            if on_reconnecting:
+                                try:
+                                    on_reconnecting(
+                                        "Windows default microphone changed; reopening the capture stream."
+                                    )
+                                except Exception:
+                                    logger.exception("Wake-word reconnect callback failed.")
                             continue
                         raise RuntimeError("The microphone stream closed unexpectedly.")
 

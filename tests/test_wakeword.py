@@ -178,6 +178,18 @@ class RuntimeDetectionTests(unittest.TestCase):
             errors = []
             detector_names = []
 
+            class ByteCoercibleFrame:
+                def __init__(self, payload):
+                    self.payload = payload
+                def __bytes__(self):
+                    return self.payload
+                def __len__(self):
+                    return len(self.payload)
+                def __getitem__(self, _slice):
+                    # Deliberately has no buffer protocol: the production code
+                    # must use the normalized bytes() result, not this wrapper.
+                    return self
+
             class FakeNativeStream:
                 def __enter__(self):
                     return self
@@ -192,7 +204,7 @@ class RuntimeDetectionTests(unittest.TestCase):
                     self.stream = stream
                 def read(self, count):
                     self.stream.read(count * 3)
-                    return (b"\\x00\\x00" * count, False)
+                    return (ByteCoercibleFrame(b"\\x00\\x00" * count), False)
 
             class FakeSamples:
                 size = FRAME_SAMPLES
@@ -296,6 +308,8 @@ class RuntimeDetectionTests(unittest.TestCase):
             read_count = {"value": 0}
             ready = threading.Event()
             woke = threading.Event()
+            ready_devices = []
+            reconnect_messages = []
 
             class FakeNativeStream:
                 def __enter__(self):
@@ -381,14 +395,118 @@ class RuntimeDetectionTests(unittest.TestCase):
                     "vice.core_audio.register_capture_device_notifications",
                     return_value=monitor,
                 ))
-                listener.start(woke.set, on_ready=ready.set)
+                def on_ready():
+                    ready_devices.append(listener.status["input_device"])
+                    ready.set()
+
+                listener.start(
+                    woke.set,
+                    on_ready=on_ready,
+                    on_reconnecting=reconnect_messages.append,
+                )
                 self.assertTrue(ready.wait(3))
                 self.assertTrue(woke.wait(3))
                 listener.stop(wait=True, timeout=2)
 
             self.assertEqual(opened_devices, [3, 7])
+            self.assertEqual(ready_devices, ["Mic 7"])
+            self.assertEqual(len(reconnect_messages), 1)
+            self.assertIn("changed", reconnect_messages[0].casefold())
             self.assertTrue(monitor.closed)
             self.assertEqual(listener.status["state"], "TRIGGERED")
+
+    def test_stream_open_without_audio_frames_never_announces_ready(self):
+        import sys
+        import threading
+        from contextlib import ExitStack
+        from types import ModuleType
+        from unittest.mock import patch
+        from vice import voice
+
+        with tempfile.TemporaryDirectory() as root:
+            model = ModelValidationTests().make_model(root)
+            attempts = []
+            errors = []
+            failed = threading.Event()
+            ready = threading.Event()
+
+            class FakeNativeStream:
+                def __enter__(self):
+                    return self
+                def __exit__(self, *_args):
+                    return False
+
+            class FakeKeywordStream:
+                def accept_waveform(self, *_args):
+                    pass
+
+            class FakeSpotter:
+                def create_stream(self):
+                    return FakeKeywordStream()
+                def is_ready(self, _stream):
+                    return False
+                def decode_stream(self, _stream):
+                    pass
+                def get_result(self, _stream):
+                    return ""
+
+            fake_numpy = ModuleType("numpy")
+            fake_numpy.int16 = object()
+            fake_numpy.float32 = object()
+            fake_sherpa = ModuleType("sherpa_onnx")
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+            fake_audio = ModuleType("sounddevice")
+            devices = [{
+                "name": "Silent microphone", "max_input_channels": 1,
+                "default_samplerate": 16000.0, "hostapi": 0,
+            }]
+            fake_audio.query_devices = lambda device=None, kind=None: (
+                dict(devices[0]) if kind == "input" else
+                devices if device is None else devices[int(device)]
+            )
+            fake_audio.query_hostapis = lambda _index: {"name": "Windows WASAPI"}
+
+            def open_stream(**_kwargs):
+                attempts.append(1)
+                return FakeNativeStream()
+
+            fake_audio.RawInputStream = open_stream
+            listener = WakeWordListener(
+                str(Path(root) / "unused"),
+                input_device="default",
+                keyword_model_path=str(model),
+            )
+            listener.first_frame_timeout_seconds = 0.01
+
+            def read_empty(_stream, _count, **_kwargs):
+                return b"", False
+
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(sys.modules, {
+                    "numpy": fake_numpy, "sherpa_onnx": fake_sherpa,
+                    "sounddevice": fake_audio,
+                }))
+                stack.enter_context(patch.object(voice, "resolve_input_device", return_value=0))
+                stack.enter_context(patch.object(voice, "_select_capture_sample_rate", return_value=16000))
+                stack.enter_context(patch.object(voice, "_read_audio_frames", side_effect=read_empty))
+                stack.enter_context(patch(
+                    "vice.core_audio.register_capture_device_notifications", return_value=None
+                ))
+                stack.enter_context(patch("vice.wakeword._retry_stream_allowed", side_effect=lambda count: count < 2))
+                stack.enter_context(patch("vice.wakeword.MAX_RETRY_DELAY_SECONDS", 0.01))
+                listener.start(
+                    lambda: None,
+                    on_ready=ready.set,
+                    on_error=lambda message: (errors.append(message), failed.set()),
+                )
+                self.assertTrue(failed.wait(3))
+                listener._thread.join(timeout=2)
+
+            self.assertFalse(ready.is_set())
+            self.assertEqual(len(attempts), 2)
+            self.assertEqual(listener.status["state"], "ERROR")
+            self.assertTrue(errors)
+            self.assertIn("could not be reopened", errors[0].casefold())
 
     def test_listener_stops_after_three_failed_stream_retries(self):
         import sys

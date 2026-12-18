@@ -1,4 +1,5 @@
 import http.client
+import io
 import json
 import secrets
 import hashlib
@@ -7,13 +8,18 @@ import ssl
 import tempfile
 import threading
 import unittest
+from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
 from vice import database
 from vice.pairing import request_signature, token_hash
-from vice.pairing_server import VicePairingServer, BoundedThreadingHTTPServer
+from vice.pairing_server import (
+    VicePairingServer, BoundedThreadingHTTPServer, ChatSessionLimitError,
+    CHAT_SESSION_IDLE_TTL_SECONDS, MAX_CHAT_SESSIONS,
+    MalformedRequestBody, RequestBodyTooLarge,
+)
 from vice.tls import ensure_certificate
 
 class PairingServerIntegrationTests(unittest.TestCase):
@@ -110,7 +116,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
             return self.request("POST", "/v1/chat", body, headers)
 
         from types import SimpleNamespace
-        clock_values = iter([10.0, 12.0, 14.0])
+        clock_values = iter([10.0, 10.0, 12.0, 12.0, 14.0, 14.0])
         fake_clock = SimpleNamespace(monotonic=lambda: next(clock_values))
         with patch("vice.pairing_server.load_config", return_value=config), \
              patch("vice.pairing_server.OllamaClient", FakeClient), \
@@ -131,6 +137,64 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(database.recent_messages(10, desktop_conversation), before)
         self.assertEqual(len(self.owner.chat_sessions[first_id]), 4)
         self.assertEqual(len(self.owner.chat_sessions[second_id]), 2)
+
+    def test_inactive_chat_sessions_expire_without_restarting_service(self):
+        now = time.monotonic()
+        active_lock = threading.Lock()
+        active_lock.acquire()
+        self.owner.chat_sessions = {"stale-device": [], "active-device": []}
+        self.owner.chat_session_locks = {
+            "stale-device": threading.Lock(),
+            "active-device": active_lock,
+        }
+        self.owner.chat_session_last_used = {
+            "stale-device": now - CHAT_SESSION_IDLE_TTL_SECONDS - 1,
+            "active-device": now - CHAT_SESSION_IDLE_TTL_SECONDS - 1,
+        }
+        try:
+            session, lock = self.owner._chat_session_for("new-device")
+            self.assertEqual(session, [])
+            self.assertFalse(lock.locked())
+            self.assertNotIn("stale-device", self.owner.chat_sessions)
+            self.assertIn("active-device", self.owner.chat_sessions)
+            self.assertIn("new-device", self.owner.chat_sessions)
+        finally:
+            active_lock.release()
+
+    def test_chat_session_limit_does_not_evict_recent_sessions(self):
+        for index in range(MAX_CHAT_SESSIONS):
+            self.owner._chat_session_for(f"recent-device-{index}")
+        with self.assertRaises(ChatSessionLimitError):
+            self.owner._chat_session_for("one-too-many")
+
+    def _read_body_for_test(self, header_pairs, payload, limit=8):
+        handler = object.__new__(self.owner._handler())
+        headers = Message()
+        for name, value in header_pairs:
+            headers.add_header(name, value)
+        handler.headers = headers
+        handler.rfile = io.BytesIO(payload)
+        return handler._read_body(limit)
+
+    def test_request_body_parser_rejects_ambiguous_and_malformed_framing(self):
+        self.assertEqual(
+            self._read_body_for_test([("Content-Length", "3")], b"abc"),
+            b"abc",
+        )
+        malformed = [
+            ([("Content-Length", "abc")], b""),
+            ([("Content-Length", "-1")], b""),
+            ([("Content-Length", "+1")], b"x"),
+            ([("Content-Length", "4")], b"abc"),
+            ([("Content-Length", "1"), ("Content-Length", "1")], b"x"),
+            ([("Transfer-Encoding", "chunked")], b"0\\r\\n\\r\\n"),
+        ]
+        for headers, body in malformed:
+            with self.subTest(headers=headers):
+                with self.assertRaises(MalformedRequestBody):
+                    self._read_body_for_test(headers, body)
+        with self.assertRaises(RequestBodyTooLarge):
+            self._read_body_for_test([("Content-Length", "9")], b"x" * 9, limit=8)
 
     def test_pair_then_authenticated_ping_then_revoke(self):
         status, pair = self.request("POST", "/v1/pair",

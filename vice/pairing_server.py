@@ -27,6 +27,22 @@ from .model_router import select_model_for_request
 
 MAX_BODY = 25 * 1024 * 1024
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_CHAT_SESSIONS = 32
+CHAT_SESSION_IDLE_TTL_SECONDS = 24 * 60 * 60
+
+
+class MalformedRequestBody(ValueError):
+    """A request body uses ambiguous or invalid HTTP framing."""
+
+
+class RequestBodyTooLarge(ValueError):
+    """A request body exceeds its route-specific byte limit."""
+
+
+class ChatSessionLimitError(RuntimeError):
+    """All in-memory paired-phone chat sessions are active or recently used."""
+
+
 UPLOAD_NAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 UPLOAD_TEMP_RE = re.compile(r"\.[0-9a-f]{32}\.uploading\Z")
 
@@ -76,6 +92,7 @@ class VicePairingServer:
         # process-local buffer. They never enter the desktop conversation database.
         self.chat_sessions = {}
         self.chat_session_locks = {}
+        self.chat_session_last_used = {}
         self.chat_sessions_lock = threading.Lock()
         self.chat_rate_lock = threading.Lock()
         self.chat_last_request = {}
@@ -112,12 +129,30 @@ class VicePairingServer:
     def _chat_session_for(self, device_id):
         """Return one device's bounded chat history and its independent inference lock."""
         key = str(device_id)
+        now = time.monotonic()
         with self.chat_sessions_lock:
+            expired = []
+            for session_key, last_used in list(self.chat_session_last_used.items()):
+                session_lock = self.chat_session_locks.get(session_key)
+                if (
+                    now - last_used >= CHAT_SESSION_IDLE_TTL_SECONDS
+                    and not (session_lock and session_lock.locked())
+                ):
+                    expired.append(session_key)
+            for session_key in expired:
+                self.chat_sessions.pop(session_key, None)
+                self.chat_session_locks.pop(session_key, None)
+                self.chat_session_last_used.pop(session_key, None)
+
             if key not in self.chat_sessions:
-                if len(self.chat_sessions) >= 32:
-                    raise RuntimeError("The paired-chat session limit has been reached. Restart the companion service to release inactive sessions.")
+                if len(self.chat_sessions) >= MAX_CHAT_SESSIONS:
+                    raise ChatSessionLimitError(
+                        "Too many paired-phone chat sessions are active. "
+                        "Wait for an inactive session to expire."
+                    )
                 self.chat_sessions[key] = []
                 self.chat_session_locks[key] = threading.Lock()
+            self.chat_session_last_used[key] = now
             return self.chat_sessions[key], self.chat_session_locks[key]
 
     @staticmethod
@@ -182,15 +217,20 @@ class VicePairingServer:
                 self.wfile.write(data)
 
             def _read_body(self, limit=MAX_BODY):
-                try:
-                    length = int(self.headers.get("Content-Length", "0"))
-                except ValueError:
-                    raise ValueError("Invalid Content-Length.")
-                if length < 0 or length > limit:
-                    raise ValueError("Request body exceeds the configured limit.")
+                if self.headers.get("Transfer-Encoding"):
+                    raise MalformedRequestBody("Transfer-Encoding is not supported.")
+                content_lengths = self.headers.get_all("Content-Length") or []
+                if len(content_lengths) > 1:
+                    raise MalformedRequestBody("Multiple Content-Length headers are not supported.")
+                length_text = str(content_lengths[0] if content_lengths else "0").strip()
+                if not re.fullmatch(r"[0-9]{1,10}", length_text):
+                    raise MalformedRequestBody("Invalid Content-Length.")
+                length = int(length_text)
+                if length > limit:
+                    raise RequestBodyTooLarge("Request body exceeds the configured limit.")
                 body = self.rfile.read(length)
                 if len(body) != length:
-                    raise ValueError("Request body was incomplete.")
+                    raise MalformedRequestBody("Request body was incomplete.")
                 return body
 
             def _authenticate(self, body=b""):
@@ -314,8 +354,11 @@ class VicePairingServer:
                 if self.path == "/v1/chat":
                     try:
                         body = self._read_body(16_384)
-                    except ValueError as exc:
+                    except RequestBodyTooLarge as exc:
                         self._send(413, {"error":"request_too_large","detail":str(exc)})
+                        return
+                    except MalformedRequestBody as exc:
+                        self._send(400, {"error":"invalid_request","detail":str(exc)})
                         return
                     device = self._authenticate(body)
                     if not device:
@@ -357,6 +400,11 @@ class VicePairingServer:
                             history.append({"role": "assistant", "content": answer})
                             history[:] = history[-24:]
                         self._send(200, {"answer":answer, "local_model":True, "actions_executed":False})
+                    except ChatSessionLimitError:
+                        self._send(429, {
+                            "error":"chat_session_limit",
+                            "detail":"Too many active phone chat sessions. Wait for an inactive session to expire.",
+                        })
                     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                         self._send(400, {"error":"invalid_request","detail":str(exc)[:160]})
                     except Exception:
