@@ -534,7 +534,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         broker._save_action_state = lambda _conversation_id, updates: saved.update(updates)
         event = threading.Event()
         event.set()
-        with patch.object(broker, "execute_task_proposal") as execute:
+        with patch("vice.database.log_event"), patch.object(broker, "execute_task_proposal") as execute:
             result = broker.execute_task_plan(
                 ["first", "second"], cancel_event=event, conversation_id=9
             )
