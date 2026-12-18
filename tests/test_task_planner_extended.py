@@ -478,7 +478,8 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         from vice.supplied_ui.vice_backend import WindowsActionBroker
         from vice.task_planner import TaskStep
 
-        broker = WindowsActionBroker()
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            broker = WindowsActionBroker()
         event = threading.Event()
         event.set()
         with self.assertRaises(InterruptedError):
@@ -493,7 +494,8 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         from vice.supplied_ui.vice_backend import WindowsActionBroker
 
         for operation, expected in (("copy_file", "uncertain"), ("read_file", "cancelled")):
-            broker = WindowsActionBroker()
+            with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+                broker = WindowsActionBroker()
             broker._task_step_kinds = {"action-1": operation}
             broker._task_step_actions = {"action-1": operation}
             broker._task_step_destinations = {}
@@ -524,7 +526,8 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         from unittest.mock import patch
         from vice.supplied_ui.vice_backend import WindowsActionBroker
 
-        broker = WindowsActionBroker()
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            broker = WindowsActionBroker()
         broker._task_step_kinds = {"first": "copy_file", "second": "read_file"}
         broker._task_step_actions = {"first": "copy_file", "second": "read_file"}
         broker._task_step_destinations = {}
