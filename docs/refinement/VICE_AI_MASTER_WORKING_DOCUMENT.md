@@ -829,3 +829,32 @@ The validation workflow uses cancel-in-progress for the same branch/ref: a newer
 
 
 The read-only permission-policy report now describes the actual sensitive-only behavior: exact-target ordinary window actions, safe local desktop input, explicit bounded file operations and conditional browser navigation/search can proceed without an extra VICE prompt; sensitive or ambiguous actions remain gated. This was a display-text-only correction.
+
+
+## P0 — Truthful Ollama model inventory (2026-12-18)
+
+**Status: IMPLEMENTED; focused and exact-HEAD CI validation pending.**
+
+### Confirmed defect
+`OllamaManager.discover_models()` inserted the configured model into the installed-model list even when Ollama's `/api/tags` response contained no models. The UI also treated a falsey model list as equivalent to an unreachable server, so a reachable server with an empty inventory was not distinguishable from a connection failure.
+
+### Bounded correction
+- Added `OllamaClient.model_inventory()`, which reports server reachability separately from the server-reported installed model names.
+- A valid empty `/api/tags` inventory is now represented as reachable with zero installed models.
+- Transport failures and malformed inventory payloads are represented as unreachable/unavailable, not as a valid empty inventory.
+- Preserved `available_models()` as a compatibility API returning the installed-name set.
+- `OllamaManager.discover_models()` now uses the structured inventory and never inserts the configured model into the installed list.
+- The supplied UI now distinguishes unreachable Ollama, reachable-but-empty inventory, and a configured model that is not installed. It retains the configured setting without falsely presenting it as installed.
+- No model download, configuration change, database change, or model switch was performed.
+
+### Regression coverage
+Added `tests/test_ollama_model_inventory.py` covering reachable empty inventory, installed inventory, unreachable server, malformed response, configured-but-missing model, and unreachable inventory through the manager.
+
+### Changed files
+- `vice/ai.py`
+- `vice/supplied_ui/vice_backend.py`
+- `vice/supplied_ui/main_window.py`
+- `tests/test_ollama_model_inventory.py`
+
+### Validation gate
+Focused tests and the complete branch CI/package workflow must pass on the exact implementation HEAD before this batch is marked CI-validated. Physical HP Victus verification of the installed and loaded model inventories remains pending.
