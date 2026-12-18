@@ -807,11 +807,34 @@ class WindowsActionBroker:
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("The approved task was cancelled before the action began.")
             class _CombinedCancelEvent:
+                side_effect_started = False
+
                 def is_set(inner_self):
                     return bool(self._cancel_event.is_set() or (
                         cancel_event is not None and cancel_event.is_set()
                     ))
-            result = execute_approved(approved, cancel_event=_CombinedCancelEvent())
+
+                def mark_side_effect_started(inner_self):
+                    inner_self.side_effect_started = True
+
+            combined_cancel = _CombinedCancelEvent()
+            try:
+                result = execute_approved(approved, cancel_event=combined_cancel)
+            except InterruptedError as exc:
+                if combined_cancel.side_effect_started:
+                    exc.may_have_side_effect = True
+                raise
+            except Exception as exc:
+                if combined_cancel.side_effect_started:
+                    try:
+                        exc.may_have_side_effect = True
+                    except Exception:
+                        wrapped = RuntimeError(
+                            "Action raised an error after its side effect may have started."
+                        )
+                        wrapped.may_have_side_effect = True
+                        raise wrapped from exc
+                raise
         finally:
             self._task_step_kinds.pop(str(action_id), None)
             self._task_step_actions.pop(str(action_id), None)
@@ -961,20 +984,40 @@ class WindowsActionBroker:
                     )
                 break
             except Exception as exc:
+                may_have_side_effect = bool(
+                    getattr(exc, "may_have_side_effect", False)
+                )
                 if action_id in plan_state_by_action:
-                    plan_state_by_action[action_id]["status"] = "failed"
+                    plan_state_by_action[action_id]["status"] = (
+                        "uncertain" if may_have_side_effect else "failed"
+                    )
                 for remaining_id in ids[index + 1:]:
                     if remaining_id in plan_state_by_action:
                         plan_state_by_action[remaining_id]["status"] = "rejected"
                 self.reject_task_plan(ids[index + 1:])
-                results.append(
-                    build_action_failure(
-                        "execution_failed",
-                        detail=f"Plan step {index + 1} could not be completed.",
-                        diagnostic_detail=f"{type(exc).__name__}: {exc}",
-                        suggestion="Remaining steps were rejected and not executed.",
+                if may_have_side_effect:
+                    results.append(
+                        build_action_failure(
+                            "verification_failed",
+                            detail=(
+                                f"Plan step {index + 1} raised an error after its operation may have started; "
+                                "the outcome is uncertain."
+                            ),
+                            suggestion=(
+                                "Inspect the target's current state before issuing a fresh request. "
+                                "VICE will not automatically repeat this step."
+                            ),
+                        )
                     )
-                )
+                else:
+                    results.append(
+                        build_action_failure(
+                            "execution_failed",
+                            detail=f"Plan step {index + 1} could not be completed.",
+                            diagnostic_detail=f"{type(exc).__name__}: {exc}",
+                            suggestion="Remaining steps were rejected and not executed.",
+                        )
+                    )
                 break
         if plan_state:
             self._save_action_state(conversation_id, {
