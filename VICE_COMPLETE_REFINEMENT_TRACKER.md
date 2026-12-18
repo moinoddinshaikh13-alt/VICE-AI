@@ -876,3 +876,16 @@ Added `tests/test_ollama_model_inventory.py` covering reachable empty inventory,
 
 ### Validation gate
 Focused tests and the complete branch CI/package workflow must pass on the exact implementation HEAD before this batch is marked CI-validated. Physical HP Victus verification of the installed and loaded model inventories remains pending.
+
+
+### Model-state completeness addendum
+
+The implementation was extended to cover all five requested distinctions without causing a model load or inference request during discovery:
+
+- **Server reachability:** derived from the `/api/tags` inventory request.
+- **Installed models:** only names actually returned by Ollama `/api/tags`.
+- **Configured model:** reported separately and checked case-insensitively against the installed inventory.
+- **Currently loaded models:** queried independently from `/api/ps`; failure is shown as unavailable rather than as an empty loaded list.
+- **Inference readiness:** never inferred from installation or configuration. Discovery reports `not_probed` for an installed configured model, `not_installed` when it is missing, and `unavailable` when Ollama cannot be reached. A successful real inference is the evidence required to call it ready.
+
+The supplied UI presents installed and loaded counts, configured-model mismatch, and the unverified inference-readiness state. The discovery path does not warm up, load, download, or switch a model.
