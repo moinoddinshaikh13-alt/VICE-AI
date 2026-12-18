@@ -1015,3 +1015,17 @@ Restoration commits: `75d609348bcfeebbd7e6a4488a8f0edba7c00a0b` (policy), `94a8f
 - This is a durable clarification of the accepted sensitive-only risk policy. It does not change the finalized decision that explicit ordinary close/minimize/maximize/restore/focus operations do not require redundant approval. Future changes to this boundary require explicit user authorization.
 
 Full governing explanation and decision procedure: docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md, section “Durable approval boundary — ordinary controls vs harmful/consequential actions”.
+
+
+## Approval-boundary check and CI closeout — 2026-12-18
+
+- Re-read current `vice/permission_policy.py`, `tests/test_permission_policy.py`, `vice/policy.py`, `vice/task_planner.py`, `vice/agent.py`, the supplied UI broker and relevant task-plan tests.
+- Confirmed explicit exact-target close/minimize/maximize/restore/focus remains direct; unknown/mismatched actions remain gated.
+- Confirmed file proposals refuse overwrites; recycle operations are approval-gated and move only to Recycle Bin; permanent deletion is not a supported planner operation.
+- Confirmed browser state-changing controls, external submissions/messages/payments, uploads/downloads, screen capture/OCR, installation and permission-sensitive actions remain gated.
+- Exact branch CI: [Run #1979](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50329448978), 12/12 jobs succeeded, including Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM and clean-install package smoke.
+- Exact tracker commit validated: `7e83535483ba4421906082370b900fe66f441cf2`.
+- Physical HP Victus acceptance remains pending. Native OS permission/installer prompts not explicitly represented by a supported action must remain blocked rather than auto-accepted.
+- No source behavior was changed during this verification.
+
+The detailed governing rule and evidence limits are in `docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md`, section “Approval-boundary validation closeout — Run #1979”.
