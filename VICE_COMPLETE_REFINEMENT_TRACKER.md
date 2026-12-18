@@ -734,7 +734,7 @@ CI and the disposable clean-install runner do not replace physical acceptance. O
 
 ## P0 — Quick/Auto/Think UI-state consistency (2026-12-18)
 
-**Status: IMPLEMENTED; exact-HEAD CI validation pending.**
+**Status: IMPLEMENTED; exact-commit CI-VALIDATED.**
 
 ### Confirmed root cause
 
@@ -889,3 +889,12 @@ The implementation was extended to cover all five requested distinctions without
 - **Inference readiness:** never inferred from installation or configuration. Discovery reports `not_probed` for an installed configured model, `not_installed` when it is missing, and `unavailable` when Ollama cannot be reached. A successful real inference is the evidence required to call it ready.
 
 The supplied UI presents installed and loaded counts, configured-model mismatch, and the unverified inference-readiness state. The discovery path does not warm up, load, download, or switch a model.
+
+
+### Quick/Auto/Think validation closeout
+
+- Exact implementation commit: `59e7541f45276a2373ad80a0376ceda2f55d65a8`.
+- Exact-commit validation run #1918 (run ID `50293457898`): all 12 jobs succeeded.
+- All eight Linux/Windows Python 3.11–3.14 regression matrices, Windows Python 3.14 core compatibility, Linux/Windows dependency audit and SBOM, and Windows clean-install/Phase 1 package smoke completed successfully.
+- Phase 1 package artifact ID: `17226247482`.
+- This CI result validates the committed source and package smoke; physical HP Victus acceptance remains pending.
