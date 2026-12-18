@@ -1,4 +1,6 @@
+import os
 import tempfile
+import time
 import unittest
 import wave
 from array import array
@@ -202,6 +204,60 @@ class ASRRoutingTests(unittest.TestCase):
     def test_explicit_parakeet_rejects_hindi(self):
         with self.assertRaisesRegex(ASRUnavailable, "does not support 'hi'"):
             transcribe_audio(self.audio, engine="parakeet", language="hi")
+
+    def test_auto_routes_qwen_output_in_unsupported_language_to_faster_whisper(self):
+        unsupported_qwen = ASRResult(
+            "नमस्कार मित्रांनो", "qwen3-asr", "Marathi"
+        )
+        fallback = ASRResult(
+            "नमस्कार मित्रांनो", "faster-whisper", "mr"
+        )
+        with patch(
+            "vice.asr._QWEN_WORKER.transcribe", return_value=unsupported_qwen
+        ), patch("vice.asr.PARAKEET_AUTO_ENABLED", True), patch(
+            "vice.asr._parakeet_transcribe"
+        ) as parakeet, patch(
+            "vice.asr._run_faster_whisper", return_value=fallback
+        ) as faster:
+            result = transcribe_audio(self.audio, engine="auto", language=None)
+
+        self.assertEqual(result.engine, "faster-whisper")
+        parakeet.assert_not_called()
+        faster.assert_called_once_with(
+            self.audio, model_size="small", language="mr",
+            initial_prompt="", device="auto", compute_type="int8_float16",
+        )
+
+    def test_explicit_qwen_rejects_unsupported_detected_language(self):
+        with patch(
+            "vice.asr._QWEN_WORKER.transcribe",
+            return_value=ASRResult("नमस्कार मित्रांनो", "qwen3-asr", "Marathi"),
+        ):
+            with self.assertRaisesRegex(
+                ASRUnavailable, "detected unsupported language 'mr'"
+            ):
+                transcribe_audio(self.audio, engine="qwen3-asr", language="auto")
+
+    def test_audio_wav_writer_cleans_only_stale_vice_asr_temp_files(self):
+        with tempfile.TemporaryDirectory() as root:
+            temp_root = Path(root) / "temp"
+            temp_root.mkdir()
+            now = time.time()
+            stale = temp_root / "vice-asr-stale.wav"
+            fresh = temp_root / "vice-asr-fresh.wav"
+            stale.write_bytes(b"stale")
+            fresh.write_bytes(b"fresh")
+            os.utime(stale, (now - 48 * 60 * 60, now - 48 * 60 * 60))
+
+            with patch("vice.asr._data_root", return_value=Path(root)):
+                path = _write_audio_wav(self.audio)
+            try:
+                self.assertFalse(stale.exists())
+                self.assertTrue(fresh.is_file())
+                self.assertTrue(path.is_file())
+                self.assertEqual(path.parent, temp_root)
+            finally:
+                path.unlink(missing_ok=True)
 
     def test_unknown_engine_fails_closed(self):
         with self.assertRaisesRegex(ASRUnavailable, "Unknown speech-recognition engine"):
