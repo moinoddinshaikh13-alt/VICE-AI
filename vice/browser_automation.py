@@ -11,6 +11,8 @@ import os
 import json
 import threading
 import re
+import tempfile
+import time
 
 from .browser import validate_public_url
 from .pinned_proxy import PinnedHTTPProxy
@@ -37,6 +39,7 @@ class BrowserAutomation:
         self._persistent = False
         self._profile_path = self._default_profile_path()
         self._settings_path = self._profile_path.parent / "browser_settings.json"
+        self._cleanup_stale_settings_temp()
         self._persistent = self._load_persistence_preference()
         self._allowed_domains = set()
         self._inventory = {}
@@ -61,14 +64,46 @@ class BrowserAutomation:
         except (OSError, ValueError, AttributeError):
             return False
 
+    def _cleanup_stale_settings_temp(self, max_age_seconds=24 * 60 * 60):
+        """Remove only stale VICE browser-preference temp files after a prior crash."""
+        folder = self._settings_path.parent
+        if folder.is_symlink() or not folder.is_dir():
+            return 0
+        cutoff = time.time() - max(60, int(max_age_seconds))
+        candidates = [folder / "browser_settings.tmp"]
+        candidates.extend(folder.glob(".browser_settings-*.tmp"))
+        removed = 0
+        for candidate in candidates:
+            if candidate.is_symlink() or not candidate.is_file():
+                continue
+            try:
+                if candidate.stat().st_mtime >= cutoff:
+                    continue
+                candidate.unlink()
+                removed += 1
+            except OSError:
+                continue
+        return removed
+
     def _save_persistence_preference(self, enabled):
         self._settings_path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self._settings_path.with_suffix(".tmp")
-        temp.write_text(
-            json.dumps({"persistent_profile": bool(enabled)}, indent=2),
-            encoding="utf-8"
+        fd, temp_name = tempfile.mkstemp(
+            prefix=".browser_settings-", suffix=".tmp",
+            dir=str(self._settings_path.parent),
         )
-        temp.replace(self._settings_path)
+        temp = Path(temp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                json.dump({"persistent_profile": bool(enabled)}, stream, indent=2)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, self._settings_path)
+        except BaseException:
+            try:
+                temp.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
 
     @staticmethod
     def _default_profile_path():
