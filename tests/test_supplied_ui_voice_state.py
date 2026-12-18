@@ -319,7 +319,8 @@ class TTSSpeakerGenerationTests(unittest.TestCase):
                 pass
 
         class _VoiceManager:
-            voices_dir = "unused-test-voices"
+            def __init__(self, _configured_path=None):
+                self.voices_dir = "unused-test-voices"
 
         controller = _Controller()
         with patch(
