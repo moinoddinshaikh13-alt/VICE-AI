@@ -601,3 +601,30 @@ Regression evidence on corrected commit `a002aa47e220b942cbe5552d599eb3f7f8a1266
 - Artifact SHA-256: `600a1b9883dcc29a9af6880953d0c4e6e8dc6fda29c32c64d6f872d2042f9376`
 
 **Acceptance boundary:** this is hosted-CI validation, not a physical-device installation or a power-loss test on the user's HP Victus. No live database, DPAPI key, encryption configuration, model, or device permission was changed. Keep live migration and any change to encryption defaults behind separate explicit approval.
+
+
+---
+
+## Encrypted-first Data Protection workspace — 2026-12-18
+
+**Status: IMPLEMENTED AND VALIDATED on `2aaab54c870fdcdc91f9a19d708cac2163ea26f9`.**
+
+- Added Tools → Data Protection to the supplied UI, using the existing background worker lifecycle.
+- Encrypted `.vicebackup` creation is the default and uses a passphrase (12+ characters; confirmation required).
+- Legacy plaintext ZIP export requires both a dedicated opt-in checkbox and a second warning/confirmation; it is disabled while database encryption is enabled and resets after an attempt.
+- Restore requires selecting a listed backup, entering the passphrase, and confirming replacement of local VICE database history. Restore is blocked while chat/voice generation, dictation, background, browser or document tasks are active.
+- Backup slash commands route to the Data Protection workspace rather than suggesting direct execution.
+- Legacy ZIP creation now snapshots and assembles the archive in memory; only the explicitly requested final ZIP is written as plaintext. No hidden plaintext snapshot/archive/verification temporary files are created.
+- Both restore paths validate database bytes in memory and avoid plaintext SQLite staging/rollback files.
+- A private encrypted recovery archive is created before database replacement. Unlike normal backups, this internal archive retains the current pairing/replay state so rollback restores the exact prior database. It is stored separately from the ordinary backup list. If rollback itself fails, the encrypted recovery archive is preserved and its path is reported.
+- Regression coverage includes explicit opt-in, encrypted pre-restore passphrase requirement, absence of plaintext temp files, injected restore failure/rollback, pairing-state preservation and real SQLCipher integration.
+
+### Validation
+
+- Run #1898: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50241797166
+- Exact commit: `2aaab54c870fdcdc91f9a19d708cac2163ea26f9`.
+- **All 12 jobs succeeded.** Linux and Windows full regression matrices (Python 3.11–3.14) each reported 1,332 tests; all four Windows real-SQLCipher jobs passed. Windows Python 3.14 compatibility, dependency audits/SBOM, clean-install smoke and Phase 1 package smoke also passed.
+- Artifact: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50241797166/artifacts/17202273369
+- Artifact SHA-256: `4f103602f8ba6e4bc85fab45b17add9532fecf933ecd9c9251aecdf078131565`.
+
+**Not claimed:** physical HP Victus/Poco device acceptance, actual power-loss recovery acceptance, or security certification. No live database migration, encryption-default change, key rotation, model change, permission change or device action occurred. Internal encrypted recovery archives contain pairing state; retention/cleanup policy remains a follow-up.

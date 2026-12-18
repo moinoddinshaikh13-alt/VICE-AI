@@ -707,3 +707,34 @@ The platform feasibility analysis is grounded in current Android developer docum
 - Default dialer/InCallService: https://developer.android.com/reference/android/telecom/InCallService
 - Call screening: https://developer.android.com/reference/android/telecom/CallScreeningService
 - CAPTURE_AUDIO_OUTPUT permission: https://developer.android.com/reference/android/Manifest.permission#CAPTURE_AUDIO_OUTPUT
+
+
+---
+
+## Implementation and validation addendum — 2026-12-18
+
+The earlier audit disposition is a historical pre-implementation snapshot. The user subsequently authorized bounded implementation on `feature/vice-complete-refinement`.
+
+### Completed bounded stages
+- DATA-DELETE-01: conversation action-state deletion and inventory — validated by the exact-SHA CI evidence recorded in the master working document and tracker.
+- P0 encrypted restore staging — encrypted restore builds a SQLCipher-encrypted stage from an in-memory SQLite image and publishes it atomically; no plaintext SQLite restore stage is used.
+- Encrypted-first Data Protection workspace and legacy plaintext export guard — implemented with explicit UI opt-in/warning, passphrase-protected encrypted backup default, destructive restore confirmation, worker lifecycle and busy-task gating.
+- Legacy ZIP creation and both restore paths now use in-memory database images and avoid hidden plaintext SQLite staging/rollback files.
+- Restore failure recovery uses a separate encrypted internal archive that retains the pre-restore pairing/replay state, so a failed restore can return the database to its exact pre-restore state. Normal user backups continue to exclude pairing credentials and replay nonces.
+
+### Current-SHA evidence
+- Source SHA: `2aaab54c870fdcdc91f9a19d708cac2163ea26f9`.
+- Run #1898: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50241797166 — all 12 jobs succeeded.
+- Linux and Windows Python 3.11–3.14 full regression jobs each reported 1,332 tests. All four Windows real SQLCipher/DPAPI/ACL jobs passed, as did dependency audit/SBOM, Windows Python 3.14 compatibility and clean-install/installer/package smoke.
+- The package smoke passed its clean-install import checks and a second full 1,332-test run.
+- Phase 1 artifact: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50241797166/artifacts/17202273369
+- SHA-256: `4f103602f8ba6e4bc85fab45b17add9532fecf933ecd9c9251aecdf078131565`.
+
+### Boundaries still open
+- This does not authorize or perform a live database migration, enable encryption by default, rotate/export keys, or modify user data.
+- Physical HP Victus and Poco X6 Pro acceptance remains pending; hosted CI is not a substitute for device testing.
+- Actual power-loss/crash injection during restore remains pending.
+- Internal encrypted recovery archives contain pairing state and require a retention/cleanup policy.
+- Independent security review, Android protocol remediation, model/Think/ASR correctness, phone capabilities and product-quality work remain on the roadmap.
+
+**Disposition:** the bounded backup/privacy remediation is source-implemented and current-SHA CI-validated; overall VICE project acceptance and security certification remain NOT ESTABLISHED.

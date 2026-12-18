@@ -566,3 +566,49 @@ This removes the intentional plaintext SQLite staging file from the encrypted-da
 - SHA-256: `600a1b9883dcc29a9af6880953d0c4e6e8dc6fda29c32c64d6f872d2042f9376`
 
 **Remaining acceptance limits:** CI does not prove installation or runtime behavior on the user's physical HP Victus, nor does it simulate an actual power loss during restore. No live DB, DPAPI key, encryption setting, model, or device permission was changed. Live migration and changing encryption defaults remain approval-gated.
+
+
+## Encrypted-first Data Protection workspace and backup hardening — 2026-12-18
+
+**Status: IMPLEMENTED AND VALIDATED on current source SHA `2aaab54c870fdcdc91f9a19d708cac2163ea26f9`.**
+
+### User-facing behavior
+- Added a **Tools → Data Protection** workspace in the canonical supplied UI.
+- Encrypted `.vicebackup` creation is the default path and requires a passphrase of at least 12 characters, entered twice at creation.
+- Local encrypted and legacy ZIP backups are listed with their type clearly identified. Restore requires an explicit selection, passphrase and destructive-operation confirmation.
+- Legacy plaintext ZIP export is disabled by default. It requires a dedicated opt-in checkbox plus a second warning/confirmation, and is unavailable when database encryption is enabled. The checkbox resets after an attempt.
+- Legacy ZIP restore is also guarded: a 12+ character passphrase is required to create the encrypted recovery snapshot before restore.
+- Backup/restore work runs through the existing background worker lifecycle. Restore is refused while chat/voice generation, dictation, other background, browser or document work is active. The UI instructs the user to restart VICE after a successful restore.
+- Slash commands `/backup`, `/securebackup`, `/securebackups`, `/restoresafebackup` and `/restorebackup` now route users to Tools → Data Protection instead of implying direct execution.
+
+### Storage and restore guarantees
+- Encrypted backup snapshots and restore publication are serialized against normal VICE database writes using the existing re-entrant database lock.
+- Legacy ZIP export now builds its SQLite image and ZIP payload in memory; it does not create hidden plaintext snapshot/archive/verification staging files. The final ZIP remains plaintext by definition and is written only after explicit opt-in.
+- Both encrypted and legacy ZIP restore paths validate database bytes in memory and publish from memory; they no longer create plaintext SQLite restore-stage or rollback files.
+- Before replacement, restore creates an encrypted internal recovery archive under the VICE recovery directory. This internal archive includes the current pairing/replay state so a failed restore can return the database to its exact pre-restore state. It is separate from the normal user backup list; ordinary user-created backups continue to exclude paired-device credentials and request nonces.
+- If restore publication or initialization fails, recovery is attempted from that encrypted archive. If recovery itself fails, the encrypted recovery archive is preserved and its path is reported rather than deleting the only recovery copy.
+- No live database was migrated, no database-encryption setting/default was changed, no key was exported/rotated/replaced, and no user data was touched.
+
+### Regression coverage
+- Explicit opt-in is required for legacy plaintext ZIP export.
+- Legacy restore requires an encrypted pre-restore recovery passphrase.
+- Legacy export excludes pairing and replay-nonce state and leaves no hidden plaintext temporary files.
+- Successful restore leaves no plaintext restore staging/rollback files.
+- Injected restore-initialization failures verify recovery from the encrypted internal archive and preservation of pre-restore pairing state for both plaintext SQLite and real SQLCipher databases.
+- Real SQLCipher integration verifies encrypted staging before publication and successful recovery after a simulated initialization failure.
+- UI and slash-command contract tests cover the Data Protection workspace, opt-in controls, background-worker use and safe restore gating.
+
+### Exact-SHA CI evidence
+- Commit: `2aaab54c870fdcdc91f9a19d708cac2163ea26f9`.
+- GitHub Actions run #1898: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50241797166
+- All 12 workflow jobs succeeded: Linux Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL Python 3.11–3.14, Windows Python 3.14 compatibility, Linux and Windows dependency audit/SBOM, and Windows clean-install/Phase 1 package smoke.
+- Each full Linux and Windows regression suite reported **1,332 tests**. The Windows package smoke also passed the clean installer/import checks and its full 1,332-test regression run.
+- The real SQLCipher restore/recovery test and both injected rollback-recovery tests passed on all four Windows Python versions.
+- Phase 1 test package artifact: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50241797166/artifacts/17202273369
+- Package SHA-256: `4f103602f8ba6e4bc85fab45b17add9532fecf933ecd9c9251aecdf078131565`.
+
+### Remaining acceptance limits and follow-up
+- Hosted CI and the disposable Windows installer smoke do not establish runtime acceptance on the physical HP Victus or Poco X6 Pro. Those device tests remain pending.
+- Power-loss/crash injection during the full restore swap is not yet a physical-device acceptance test.
+- Internal encrypted recovery archives contain pairing state and currently need a separately designed retention/cleanup policy; do not manually delete one while a restore/recovery is unresolved.
+- Live database migration, changing encryption defaults, key rotation, broad permission/network changes, Android changes, merges/releases and deployment remain separately approval-gated.
