@@ -48,9 +48,11 @@ def _safe_browser_display_url(value):
     return urlunsplit((parts.scheme, parts.netloc, parts.path, query, ""))
 
 
-def _check_cancelled(cancel_event):
+def _check_cancelled(cancel_event, *, may_have_side_effect=False):
     if cancel_event is not None and cancel_event.is_set():
-        raise InterruptedError("Action cancelled by VICE Emergency Stop.")
+        error = InterruptedError("Action cancelled by VICE Emergency Stop.")
+        error.may_have_side_effect = bool(may_have_side_effect)
+        raise error
 
 
 def execute_approved(proposal, browser=None, cancel_event=None):
@@ -72,7 +74,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         from .system_controls import snapshot_visible_windows, wait_for_new_application_window
         before_windows = snapshot_visible_windows()
         process = launch_application(list(proposal.parameters))
-        _check_cancelled(cancel_event)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         try:
             launched_pid = int(process.pid) if process is not None else None
         except (AttributeError, TypeError, ValueError):
@@ -164,7 +166,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if proposal.operation == "copy_file":
             _check_cancelled(cancel_event)
             shutil.copy2(source, destination)
-            _check_cancelled(cancel_event)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             if (not destination.is_file() or destination.stat().st_size != source_size
                     or _sha256_file(destination) != source_hash):
                 raise IOError("Copy SHA-256 verification failed.")
@@ -172,7 +174,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         else:
             _check_cancelled(cancel_event)
             shutil.move(str(source), str(destination))
-            _check_cancelled(cancel_event)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             if (not destination.is_file() or destination.stat().st_size != source_size
                     or _sha256_file(destination) != source_hash or source.exists()):
                 raise IOError("Move SHA-256 verification failed.")
@@ -186,6 +188,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Folder creation proposal is no longer valid.")
         _check_cancelled(cancel_event)
         target.mkdir()
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         if not target.is_dir():
             raise IOError("Folder creation verification failed.")
         database.log_event(proposal.action_id, "executed", f"created folder: {target}")
@@ -202,6 +205,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         before_hash = _sha256_file(source)
         _check_cancelled(cancel_event)
         source.rename(destination)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         if (not destination.is_file() or destination.stat().st_size != before_size
                 or _sha256_file(destination) != before_hash or source.exists()):
             raise IOError("Rename SHA-256 verification failed.")
@@ -218,6 +222,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise RuntimeError("Install optional Windows desktop controls using install_desktop.bat to enable Recycle Bin operations.") from exc
         _check_cancelled(cancel_event)
         send2trash(str(target))
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         if target.exists():
             raise IOError("Recycle Bin operation did not remove the source path.")
         database.log_event(proposal.action_id, "executed", f"moved to Recycle Bin: {target}")
@@ -230,7 +235,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         _check_cancelled(cancel_event)
         from .desktop_inspection import capture_screenshot
         saved, dimensions = capture_screenshot(str(target))
-        _check_cancelled(cancel_event)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         if not saved.is_file() or saved.stat().st_size <= 0:
             raise IOError("Screenshot capture could not be verified.")
         database.log_event(proposal.action_id, "executed", f"screenshot captured: {saved.name}")
@@ -254,6 +259,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Media-control proposal is invalid.")
         _check_cancelled(cancel_event)
         result = send_media_key(proposal.parameters[0])
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "unverified", result)
         return ActionExecutionResult(
             ActionExecutionResult.ACCEPTED_UNVERIFIED,
@@ -266,6 +272,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Volume-control proposal is invalid.")
         _check_cancelled(cancel_event)
         result = set_master_volume(int(proposal.parameters[0]))
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
         return result
 
@@ -275,6 +282,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Brightness-control proposal is invalid.")
         _check_cancelled(cancel_event)
         result = set_brightness(int(proposal.parameters[0]))
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
         return result
 
@@ -287,7 +295,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         result = window_action(
             action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
-        _check_cancelled(cancel_event)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
         return result
 
@@ -303,6 +311,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             value, expected_title, cancel_event=cancel_event,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", f"typed {len(value)} characters into focused window")
         return result
 
@@ -324,6 +333,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             keys, expected_title, cancel_event=cancel_event,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
         return result
 
@@ -337,6 +347,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser navigation proposal is invalid.")
             _check_cancelled(cancel_event)
             result = browser.navigate(url)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
             database.log_event(proposal.action_id, "executed", f"browser navigated: {safe_url}")
             return f"Browser page opened: {result['title']}\n{safe_url}"
@@ -347,6 +358,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser click proposal is invalid or the page changed.")
             _check_cancelled(cancel_event)
             result = browser.click(element_id, label, href)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
             database.log_event(proposal.action_id, "executed", f"browser clicked element {element_id}: {label[:100]}")
             return f"Clicked: {label}\nCurrent page: {result['title']}\n{safe_url}"
@@ -357,6 +369,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser typing proposal is invalid or the page changed.")
             _check_cancelled(cancel_event)
             result = browser.type_text(element_id, label, value)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", f"typed text into browser field: {label[:100]}")
             return result
 
@@ -366,6 +379,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser search proposal is invalid or the page changed.")
             _check_cancelled(cancel_event)
             result = browser.search(element_id, label, value)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             from urllib.parse import urlsplit, urlunsplit
             parts = urlsplit(result["url"])
             safe_url = urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
@@ -378,6 +392,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser page changed after the navigation action was proposed.")
             _check_cancelled(cancel_event)
             result = browser.history(action)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
             database.log_event(proposal.action_id, "executed", f"browser history action: {action}")
             return f"Browser {action}: {result['title']}\n{safe_url}"
@@ -388,6 +403,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser domain approval is invalid.")
             _check_cancelled(cancel_event)
             allowed = browser.allow_domain(domain)
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", f"browser domain allowlisted: {allowed}")
             return f"Added {allowed} to this browser session's temporary domain allowlist."
 
@@ -397,6 +413,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 raise PermissionError("Browser session preference proposal is invalid.")
             _check_cancelled(cancel_event)
             enabled = browser.set_persistence(value == "on")
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", f"browser persistent session: {enabled}")
             if enabled:
                 return "Persistent browser session enabled. VICE will use its separate profile; your normal browser cookies are not imported."
@@ -405,6 +422,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if operation == "browser_close":
             _check_cancelled(cancel_event)
             browser.close()
+            _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", "isolated browser session closed")
             return "VICE's isolated browser session has been closed."
 
@@ -429,6 +447,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Browser URL proposal is invalid.")
         _check_cancelled(cancel_event)
         opened = webbrowser.open(url, new=2)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
         if not opened:
             raise RuntimeError("The default browser did not confirm that it opened the URL.")
         database.log_event(proposal.action_id, "executed", url)
