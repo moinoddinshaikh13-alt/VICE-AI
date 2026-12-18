@@ -518,6 +518,33 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             else:
                 self.assertIn("was cancelled", result)
 
+    def test_task_plan_cancelled_before_first_step_is_persisted_as_cancelled(self):
+        from types import SimpleNamespace
+        import threading
+        from unittest.mock import patch
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+        broker = WindowsActionBroker()
+        broker._task_step_kinds = {"first": "copy_file", "second": "read_file"}
+        broker._task_step_actions = {"first": "copy_file", "second": "read_file"}
+        broker._task_step_destinations = {}
+        broker._policy._pending["first"] = SimpleNamespace(target="C:/Docs/a.txt")
+        broker._policy._pending["second"] = SimpleNamespace(target="C:/Docs/b.txt")
+        saved = {}
+        broker._save_action_state = lambda _conversation_id, updates: saved.update(updates)
+        event = threading.Event()
+        event.set()
+        with patch.object(broker, "execute_task_proposal") as execute:
+            result = broker.execute_task_plan(
+                ["first", "second"], cancel_event=event, conversation_id=9
+            )
+        execute.assert_not_called()
+        self.assertIn("cancellation received", result)
+        self.assertEqual(
+            [step["status"] for step in saved["last_plan"]],
+            ["cancelled", "cancelled"],
+        )
+
     def test_planner_retries_once_after_malformed_structured_response(self):
         class SequencedClient:
             def __init__(self):
