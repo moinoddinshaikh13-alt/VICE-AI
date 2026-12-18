@@ -1328,3 +1328,12 @@ Release gate note: Category 05 adds `vice/request_outcome.py`; the checked-in `V
 ## 2026-12-19 — Category 04 emergency-stop capability status follow-up
 
 The expanded fast suite found that broad capability answers could omit the current Emergency Stop state. The capability resolver now includes a concise authoritative status line (active: new approved actions are blocked until resumed; inactive: not active) without exposing the full runtime diagnostics. Targeted capability answers include the same state. This is a narrow Category 04 follow-up discovered by Category 05's expanded fast suite; exact CI pending.
+
+
+## 2026-12-19 — Category 05 closeout
+
+- **Category 05 source implementation complete.** Fast workflow Run #15 passed 332 tests on exact HEAD `7ab322ffff5bc64fa2cf325d9011b652b71d3a64`.
+- Covered typed request outcomes, sensitive-only risk-based approval, resolved target provenance, ordered execution and partial failures, postcondition verification, explicit `accepted_unverified` results, cancellation/no-replay, safe error mapping, untrusted model output and privacy-safe reason codes.
+- **Category 04 follow-up validated:** Run #14 passed 330 tests on `028777abab425d98c2adfad6a4f616e3314de9df`; live Emergency Stop state now overrides stale runtime snapshots.
+- Physical HP Victus voice/device acceptance and local-model quality checks remain pending. Full 13-job release validation remains a milestone gate, not replaced by fast CI.
+- Next category to reconcile: **06 — Windows desktop control**. Add `vice/request_outcome.py` to the release manifest before final packaging.

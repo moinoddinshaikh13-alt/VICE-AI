@@ -1,6 +1,6 @@
 # Category 05 — Action Planning, Execution and Safety
 
-**Status:** CATEGORY BATCH IMPLEMENTED — FAST CI PENDING; physical acceptance remains separate  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — FAST CI VALIDATED; physical acceptance remains separate  
 **Priority range:** P0–P1  
 **Problem IDs:** ACT-001…ACT-010
 
@@ -20,7 +20,7 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Implementation update (2026-12-18):** When the planner returns `unsupported`, the shared request router now falls through to normal conversation instead of returning a generic action failure. This allows VICE to explain a genuine limitation or ask for missing details using the ordinary response policy. No action proposal is created by this fallback. Regression coverage verifies that the original request reaches conversational response and `prepare_task_plan` is not called. Commit: `5701581ca2c1a904af775375a1b0f31f1d9077fc` (test syntax correction: `a05b8ca7d393fd18bce4f9340c0e6b9000fb4af4`). Exact-SHA validation: run #1906 passed all 12 jobs; all Linux/Windows regression matrices reported 1,339 tests, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke passed. This is a partial implementation: model-quality acceptance for accurate explanations/clarification remains pending.
 
 ## ACT-002 — Structured intent outcomes
-**Priority:** P1 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending
+**Priority:** P1 · **Status:** IMPLEMENTED / FAST CI-VALIDATED
 
 **Expected:** Distinguish chat, answer, action plan, clarification, unsupported capability, policy blocked, unavailable service, cancellation and error. Avoid overloading one generic failure type.
 
@@ -36,21 +36,21 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Implementation update (2026-12-19):** The accepted sensitive-only policy is implemented in the shared permission policy and supplied UI. Explicit ordinary window close is direct; an unsaved-work dialog remains owned by the application. Unknown/missing verbs, mismatched targets and inferred actions do not inherit authorization. Sensitive steps in mixed plans are approved individually. Exact regression and clean-install evidence is recorded in the tracker approval-boundary closeout (Run #1979 and later exact-HEAD regression runs). Do not reinstate the earlier narrow rule that required confirmation for every close.
 
 ## ACT-004 — Exact user-intent provenance
-**Priority:** P0 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending
+**Priority:** P0 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — physical acceptance separate
 
 **Expected:** The action target and operation must be grounded in the current user request or a clarified target. Model-generated suggestions, summaries and assistant follow-up questions are never permission.
 
 **Acceptance:** Prompt injection, quoted instructions, prior turns and generated follow-up tests cannot create authority.
 
 ## ACT-005 — Plan ordering and partial failure
-**Priority:** P1 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending
+**Priority:** P1 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — physical acceptance separate
 
 **Expected:** Preserve requested order and dependencies. Report completed, failed, skipped and unattempted steps accurately. Do not claim the entire plan succeeded if one step failed.
 
 **Acceptance:** Multi-step tests cover failure at every step and safe recovery.
 
 ## ACT-006 — Verify action postconditions
-**Priority:** P0 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending; hardware acceptance separate
+**Priority:** P0 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — physical acceptance separate
 
 **Expected:** Define a verification condition for each operation (window identity, file existence/content, browser state, process/game window, setting value, etc.). Distinguish requested, proposed, approved, dispatched, accepted, verified and failed.
 
@@ -59,7 +59,7 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Implementation update (2026-12-18):** Application launches now return a string-compatible structured outcome with completed_verified or accepted_unverified status. The supplied UI fails closed when the result is unverified; Gaming Mode does not proceed to its close/minimize transition, and multi-step plans record an uncertain checkpoint and stop later steps. This is a partial implementation of ACT-006 only; verification contracts for other operation types and physical Windows acceptance remain open. Commit: 40ec5843e1c32ca5b5973fe61f8013f1810f1c04. Its Linux/Windows regression matrices passed in run #1902; the clean-install package smoke was still running at this documentation checkpoint.
 
 ## ACT-007 — Action result language must reflect evidence
-**Priority:** P0 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending; hardware acceptance separate
+**Priority:** P0 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — physical acceptance separate
 
 **Expected:** “Opened” only after verified window; “request sent” only after send API confirms; “saved” only after persistence confirms. Use “started but not verified” where appropriate.
 
@@ -68,7 +68,7 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Acceptance:** Typed result-to-message mapping tested for every operation class.
 
 ## ACT-008 — Cancellation and emergency stop consistency
-**Priority:** P0 · **Status:** PARTIALLY IMPLEMENTED / CI-VALIDATED; broader voice/device acceptance pending
+**Priority:** P0 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — broader voice/device acceptance pending
 
 **Expected:** Stop model generation, voice capture, queued actions and pending proposals according to the documented scope; reject late results; never resume a cancelled action automatically.
 
@@ -77,14 +77,14 @@ VICE should understand a task, create a safe and accurate plan, execute only the
 **Implementation update (2026-12-19):** Structured planner cancellation/active-response closure and pre-proposal cancellation checks are present; generic post-side-effect exceptions now persist as uncertain; uncertain state remains untrusted follow-up context and is never automatically replayed. Focused regressions cover these paths. Remaining acceptance includes full voice capture/ASR/TTS interruption, hardware endpoint changes and broader approval/execution races.
 
 ## ACT-009 — Errors should be actionable, not robotic
-**Priority:** P1 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending
+**Priority:** P1 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — physical acceptance separate
 
 **Expected:** Explain what failed, whether anything changed, and the next safe step. Hide raw tracebacks from ordinary chat while preserving diagnostic logs.
 
 **Acceptance:** Failure taxonomy tests produce clear messages and truthful state.
 
 ## ACT-010 — Keep model output untrusted
-**Priority:** P0 · **Status:** IMPLEMENTED IN SOURCE — fast CI pending
+**Priority:** P0 · **Status:** IMPLEMENTED / FAST CI-VALIDATED — physical acceptance separate
 
 **Expected:** Model can interpret and explain but cannot grant permission, synthesize shell commands, alter policy or invent tool results. Keep allowlists, path constraints, URL validation, one-use proposals and approval provenance.
 
@@ -121,3 +121,8 @@ Tests cover tuple compatibility, legacy-note classification, unsupported-planner
 
 
 **Release-manifest boundary:** this category adds `vice/request_outcome.py`. The checked-in `VICE_RELEASE_MANIFEST.json` is not claimed synchronized in this batch; regenerate and verify it at the release-package milestone, then record the new payload count and hashes. The package builder must include and hash the new module.
+
+
+## Category 05 closeout (2026-12-19)
+
+Fast workflow Run #15 passed **332 tests** on exact branch HEAD `7ab322ffff5bc64fa2cf325d9011b652b71d3a64`. This validates the consolidated action-planning, approval-provenance, typed-outcome, privacy-safe reason-code and operation-verification regression suites. Run #14 also passed 330 tests on `028777abab425d98c2adfad6a4f616e3314de9df`, including the authoritative Emergency Stop runtime-state correction. Category 05 source implementation is complete. Remaining acceptance is physical Windows voice/device testing and local-model quality checks; those are not inferred from CI.

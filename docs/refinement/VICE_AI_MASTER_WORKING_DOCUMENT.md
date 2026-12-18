@@ -1244,3 +1244,10 @@ Release gate note: the new `vice/request_outcome.py` source module must be inclu
 ## 2026-12-19 — Capability answer Emergency Stop state
 
 The expanded fast suite exposed that a broad capability answer could omit the live Emergency Stop state. The capability resolver now includes a concise user-facing action-state line for both broad and targeted capability questions, without dumping raw runtime diagnostics. An active stop explicitly says new approved actions are blocked until resumed. This is a narrow Category 04 follow-up; exact fast CI pending.
+
+
+## 2026-12-19 — Category 05 source closeout
+
+Category 05 is source-implementation complete and fast-CI validated. Run #15 passed 332 tests on exact HEAD `7ab322ffff5bc64fa2cf325d9011b652b71d3a64`. Coverage includes structured chat/answer/plan/clarification/unsupported and policy/service/cancel/error outcomes; sensitive-only approvals; verified-reference provenance in chat and voice; ordered partial-failure handling; per-operation postconditions and explicit accepted-unverified states; no automatic replay of uncertain side effects; safe actionable errors; constrained untrusted model output; and privacy-safe reason codes.
+
+Category 04's Emergency Stop capability-answer follow-up is also validated: Run #14 passed 330 tests on `028777abab425d98c2adfad6a4f616e3314de9df`, with Run #15 passing on its descendant. Full 13-job release validation remains a later milestone. Physical HP Victus voice/device acceptance and local-model quality checks remain outstanding. Next category: **06 — Windows desktop control**. The new `vice/request_outcome.py` module must be added to the release manifest before final packaging.

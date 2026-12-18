@@ -90,3 +90,8 @@ VICE should know what the installed application actually supports, what this int
 ## Cross-category fast-suite regression — 2026-12-19
 
 The expanded fast suite exposed that a broad capability answer could omit the current Emergency Stop state. The concise capability summary now surfaces the authoritative stop-state fact without dumping the full runtime diagnostic block. When active, it explicitly says new approved actions are blocked until resumed; when inactive, it reports that state. Targeted capability answers also include the same global action-state summary. The integration test now asserts this user-relevant state and rejects raw runtime-fact dumps. This is a narrow Category 04 follow-up discovered while validating Category 05; exact fast CI is pending.
+
+
+## Category 04 follow-up validation (2026-12-19)
+
+The live Emergency Stop state is now overlaid from the broker's authoritative policy state before capability answers are generated, so stale or incomplete runtime snapshots cannot hide an active stop. Fast workflow Run #14 passed 330 tests on exact HEAD `028777abab425d98c2adfad6a4f616e3314de9df`; Run #15 passed 332 tests on descendant HEAD `7ab322ffff5bc64fa2cf325d9011b652b71d3a64`. The additional regression confirms a stale `not active` snapshot is overridden by the live active policy state. Physical HP Victus acceptance remains separate.
