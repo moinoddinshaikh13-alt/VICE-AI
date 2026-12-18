@@ -9,13 +9,15 @@
 VICE should understand a task, create a safe and accurate plan, execute only the requested steps, use risk-based approval, verify the result and explain the outcome naturally. Natural language must not bypass deterministic policy.
 
 ## ACT-001 — Unsupported planner result must not end useful conversation
-**Priority:** P0 · **Status:** CONFIRMED DESIGN DEFECT
+**Priority:** P0 · **Status:** PARTIALLY IMPLEMENTED / CI-VALIDATED
 
 **Current finding:** A planner result of `unsupported` is converted to a generic action failure in the backend.
 
 **Expected:** Re-enter conversational handling when safe. Explain a genuine unsupported capability, or ask for a missing detail when the request may be supported. Do not retry indefinitely or invent an action.
 
 **Acceptance:** Supported-but-vague requests clarify; truly unsupported requests receive specific explanations; no action is executed without a validated plan.
+
+**Implementation update (2026-12-18):** When the planner returns `unsupported`, the shared request router now falls through to normal conversation instead of returning a generic action failure. This allows VICE to explain a genuine limitation or ask for missing details using the ordinary response policy. No action proposal is created by this fallback. Regression coverage verifies that the original request reaches conversational response and `prepare_task_plan` is not called. Commit: `5701581ca2c1a904af775375a1b0f31f1d9077fc` (test syntax correction: `a05b8ca7d393fd18bce4f9340c0e6b9000fb4af4`). Exact-SHA validation: run #1906 passed all 12 jobs; all Linux/Windows regression matrices reported 1,339 tests, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke passed. This is a partial implementation: model-quality acceptance for accurate explanations/clarification remains pending.
 
 ## ACT-002 — Structured intent outcomes
 **Priority:** P1 · **Status:** RECORDED

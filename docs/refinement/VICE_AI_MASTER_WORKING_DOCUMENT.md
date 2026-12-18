@@ -654,3 +654,40 @@ Latest implementation commit at this checkpoint: e3c6ec292c3b4320f29e5fa6c652080
 2. Validate the latest branch containing Batch 2; resolve any failures before proceeding.
 3. Update the tracker with exact-SHA evidence.
 4. Continue with the next independently verified P0/P1 issue. Do not broaden the launch-result contract to unrelated operations without tracing their executor and postcondition semantics.
+
+
+---
+
+## 22. Validation closeout and unsupported-intent fallback — 2026-12-18
+
+Working branch: `feature/vice-complete-refinement`  
+Validated implementation/test HEAD: `a05b8ca7d393fd18bce4f9340c0e6b9000fb4af4`
+
+### Validation of prior batches
+
+- Application/Gaming Mode launch outcomes: commit `40ec5843e1c32ca5b5973fe61f8013f1810f1c04`, run #1902 passed all 12 jobs.
+- Workflow recovery response contract: commit `e3c6ec292c3b4320f29e5fa6c6520805c237289a`, run #1903 passed all 12 jobs.
+- Documentation HEAD `558f93ea33de7d5327072bcfc83c4cb78ee3a575`, run #1904 passed all 12 jobs, including package smoke.
+- These results supersede the earlier checkpoint entries that recorded those gates as pending.
+
+### ACT-001 — unsupported planner result must not end useful conversation
+
+**Partially implemented and CI-validated.** The shared request router no longer turns a planner `unsupported` result into an immediate generic action failure. It now falls through to the ordinary conversational response path, where VICE can explain a supported limitation or request missing details using the existing runtime-aware response policy. The fallback does not create an action proposal and does not execute an operation.
+
+- Implementation commit: `5701581ca2c1a904af775375a1b0f31f1d9077fc`.
+- Regression-test syntax correction: `a05b8ca7d393fd18bce4f9340c0e6b9000fb4af4`.
+- Regression test confirms conversational response is invoked and task-plan preparation is not called.
+- Exact-SHA validation run #1906: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50272056089
+- All 12 jobs passed. Linux Python 3.11–3.14 and Windows Python 3.11–3.14 full regression suites each reported **1,339 tests, zero failures**. Windows Python 3.14 core compatibility, Linux and Windows dependency audit/SBOM, and Windows clean-install/Phase 1 package smoke also passed.
+- Phase 1 package artifact: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50272056089/artifacts/17216079038
+- Artifact ID: `17216079038`; size: `1,974,314` bytes; SHA-256: `11ab65a54506fa91c97ff3c7ced4cabff536fb09c16a7f4ad87dcfda530f5704`.
+
+**Remaining acceptance:** This test proves safe fallback routing, not the quality of the local model's real-world explanation. Confirm that VICE accurately distinguishes unavailable capability from missing details during model/device acceptance. No unsupported action may bypass the validated proposal/policy path.
+
+### Scope confirmation
+
+No live database, encryption/key state, Android source/storage, model selection/download, runtime defaults, permissions or network exposure were changed. No merge or release was performed. CI and disposable installer smoke are not physical HP Victus/Poco acceptance.
+
+### Next bounded issue
+
+The next candidate is ACT-003 (risk-based approval). Before changing it, inspect the current permission/approval policy, every caller, provenance handling and existing tests. Maintain explicit approval for destructive, external, privacy-sensitive, ambiguous and high-impact operations; Emergency Stop and current-request authorization remain hard boundaries.

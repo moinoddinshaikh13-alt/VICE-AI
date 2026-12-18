@@ -656,3 +656,38 @@ Regression evidence on corrected commit `a002aa47e220b942cbe5552d599eb3f7f8a1266
 - Preserve the existing architecture unless source evidence justifies a refactor. Keep the string-compatible result boundary for legacy consumers.
 - No live database/key migration, encryption-default change, model download/switch, broad permission/network change, paid service, merge or release without its separate approval.
 - Next: finish package smoke and exact-HEAD validation, then proceed to the next verified issue.
+
+
+---
+
+## Validation closeout and next issue — 2026-12-18
+
+### Prior launch/recovery batches — validation completed
+
+- Run #1902 passed on `40ec5843e1c32ca5b5973fe61f8013f1810f1c04`; all 12 jobs succeeded, including Linux/Windows regression matrices, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke.
+- Run #1903 passed on `e3c6ec292c3b4320f29e5fa6c6520805c237289a`; all 12 jobs succeeded. This validates the workflow-recovery response contract.
+- Run #1904 passed on documentation HEAD `558f93ea33de7d5327072bcfc83c4cb78ee3a575`; all 12 jobs succeeded, including Windows package smoke.
+- These results supersede the earlier checkpoint notes that described #1902/#1903 package or exact-HEAD validation as pending.
+
+### Batch 3 — ACT-001 unsupported planner fallback
+
+- Source commit: `5701581ca2c1a904af775375a1b0f31f1d9077fc`.
+- Test syntax correction: `a05b8ca7d393fd18bce4f9340c0e6b9000fb4af4`.
+- Change: a planner `unsupported` classification no longer becomes a generic failure. The original request falls through to ordinary chat for explanation or clarification. This path does not prepare an executable proposal; all action execution remains behind the existing validated plan and policy path.
+- Regression: command-level test asserts the conversational response path is used and `prepare_task_plan` is not called.
+- Exact-SHA validation: VICE validation run #1906 passed all 12 jobs on `a05b8ca7d393fd18bce4f9340c0e6b9000fb4af4`: Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL, Windows Python 3.14 core compatibility, Linux/Windows dependency audit and SBOM, and Windows clean-install/Phase 1 package smoke.
+- Every Linux/Windows full regression matrix reported **1,339 tests, zero failures**. The Windows clean-install package smoke also reported 1,339 tests and passed.
+- Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50272056089
+- Phase 1 test package artifact: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50272056089/artifacts/17216079038
+- Artifact ID: `17216079038`; size: `1,974,314` bytes; SHA-256: `11ab65a54506fa91c97ff3c7ced4cabff536fb09c16a7f4ad87dcfda530f5704`.
+- Status: ACT-001 partially implemented and CI-validated. A correct conversational fallback is tested; real-model answer quality and accurate unsupported-capability explanations remain acceptance work. No unsupported request is allowed to execute without a validated plan.
+
+### Scope and acceptance boundary
+
+- No model was downloaded/switched; no database, keys, user data, Android source, permissions, network exposure or runtime defaults were changed.
+- No branch merge or release was performed. Hosted CI and disposable Windows installer smoke do not replace physical HP Victus/Poco acceptance.
+- Keep ACT-006/ACT-007 and MODE-003 marked partial: only application/Gaming Mode launch verification is implemented, not all action families or the complete Gaming workflow.
+
+### Next bounded issue
+
+Proceed to ACT-003 (risk-based approval) only after a fresh source-level review of the current approval policy, all callers and tests. Preserve explicit approval for destructive, external, privacy-sensitive, ambiguous and other high-impact actions; do not weaken Emergency Stop or action provenance.
