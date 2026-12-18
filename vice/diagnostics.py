@@ -12,6 +12,7 @@ from pathlib import Path
 from .config import ROOT, CONFIG_PATH
 from . import database
 from .voice import inspect_voice_setup
+from .runtime_logging import _redact_message
 
 
 # Each optional feature points to its existing, purpose-specific installer.
@@ -51,7 +52,7 @@ OPTIONAL_CAPABILITIES = {
 
 def _check(label, ok, detail, optional=False):
     status = "OK" if ok else ("OPTIONAL" if optional else "NEEDS ATTENTION")
-    return {"check": label, "status": status, "detail": str(detail)[:500]}
+    return {"check": label, "status": status, "detail": _redact_message(str(detail))[:500]}
 
 
 def _capability_is_optional(label, config):
@@ -86,6 +87,24 @@ def _module_available(module):
         return importlib.util.find_spec(module) is not None
     except (ImportError, ModuleNotFoundError, ValueError):
         return False
+
+
+def _voice_report_detail(item):
+    """Keep useful readiness guidance without exposing device names or model paths."""
+    name = str(item.get("check", ""))
+    ready = bool(item.get("ready"))
+    if name == "Microphone device":
+        return "A usable input device is available." if ready else "No usable input device was detected. Check Windows Voice & Devices."
+    if name == "Audio output device":
+        return "A usable output device is available." if ready else "No usable output device was detected. Check Windows sound settings."
+    if name == "Silero VAD":
+        return "Local VAD model and runtime are ready." if ready else "Optional VAD is unavailable; adaptive RMS capture remains available."
+    if name == "Wake-word detector":
+        return "Local wake-word detector is ready." if ready else "Wake-word detection is not ready. Check the local detector runtime and model setup."
+    if name == "ASR model diagnostics":
+        return "ASR model status is available." if ready else "Could not inspect local ASR model status."
+    detail = str(item.get("detail", ""))
+    return _redact_message(detail)
 
 
 def run_diagnostics(timeout=2.5):
@@ -140,12 +159,12 @@ def run_diagnostics(timeout=2.5):
             except Exception as exc:
                 results.append(_check(
                     "Ollama service", False,
-                    f"Local connection failed: {type(exc).__name__}: {exc}"
+                    "Local connection failed. Check that the local Ollama service is running."
                 ))
     except Exception as exc:
         config = {}
         results.append(_check(
-            "Configuration", False, f"{type(exc).__name__}: {exc}"
+            "Configuration", False, "Could not read configuration. Verify that config.json contains valid JSON settings."
         ))
 
     base = os.environ.get("LOCALAPPDATA")
@@ -163,7 +182,7 @@ def run_diagnostics(timeout=2.5):
                 db.close()
             results.append(_check(
                 "Local database", integrity == "ok",
-                f"{db_path}; {count} tables; integrity={integrity}."
+                f"Local database found; {count} tables; integrity={integrity}."
             ))
         else:
             results.append(_check(
@@ -172,7 +191,7 @@ def run_diagnostics(timeout=2.5):
             ))
     except Exception as exc:
         results.append(_check(
-            "Local database", False, f"{type(exc).__name__}: {exc}"
+            "Local database", False, "Could not inspect the local database. Check database availability and permissions."
         ))
 
     core_dependencies = {
@@ -221,7 +240,7 @@ def run_diagnostics(timeout=2.5):
         voice_status = inspect_voice_setup(str(model_dir))
         for item in voice_status["checks"]:
             results.append(_check(
-                "Voice · " + item["check"], item["ready"], item["detail"],
+                "Voice · " + item["check"], item["ready"], _voice_report_detail(item),
                 optional=not item.get("required", True),
             ))
         results.append(_check(
@@ -237,7 +256,7 @@ def run_diagnostics(timeout=2.5):
         ))
     except Exception as exc:
         results.append(_check(
-            "Voice readiness", False, f"{type(exc).__name__}: {exc}"
+            "Voice readiness", False, "Could not inspect local voice readiness. Check Voice & Devices and local voice setup."
         ))
     return results
 
