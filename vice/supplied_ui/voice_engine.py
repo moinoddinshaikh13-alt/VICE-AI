@@ -70,6 +70,8 @@ class MicrophoneAnalyzer(QObject):
 class SpeechCaptureWorker(QThread):
     transcribed = Signal(str)
     error = Signal(str)
+    listening_started = Signal(object)
+    reconnecting = Signal(object, str)
     finished_listening = Signal()
 
     def __init__(self, device_index=None, parent=None):
@@ -77,8 +79,24 @@ class SpeechCaptureWorker(QThread):
         self.device_index = device_index
         self._cancel = threading.Event()
 
+    @property
+    def cancelled(self):
+        return self._cancel.is_set()
+
     def stop(self):
         self._cancel.set()
+
+    def _on_stream_ready(self):
+        if self._cancel.is_set():
+            return
+        _lifecycle_transition("LISTENING")
+        self.listening_started.emit(self)
+
+    def _on_stream_reconnecting(self, message):
+        if self._cancel.is_set():
+            return
+        _lifecycle_transition("INTERRUPTED")
+        self.reconnecting.emit(self, str(message))
 
     def run(self):
         _lifecycle_transition("STARTING")
@@ -100,7 +118,8 @@ class SpeechCaptureWorker(QThread):
                 start_timeout_seconds=max(2.0, min(float(cfg.get("voice_start_timeout_seconds", 8)), 15.0)),
                 input_device=self.device_index if self.device_index is not None else cfg.get("voice_input_device", "default"),
                 cancel_event=self._cancel,
-                on_stream_ready=lambda: _lifecycle_transition("LISTENING"),
+                on_stream_ready=self._on_stream_ready,
+                on_stream_reconnecting=self._on_stream_reconnecting,
                 on_audio_spectrum=lambda rms, bass, mid, treble: MicrophoneAnalyzer.publish((rms, bass, mid, treble)),
             )
             if not self._cancel.is_set() and text:
