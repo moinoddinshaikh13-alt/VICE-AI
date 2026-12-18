@@ -14,7 +14,7 @@ def export_calendar_event(title, start_iso, end_iso, destination, description=""
     end = datetime.fromisoformat(end_iso.replace("Z", "+00:00"))
     if start.tzinfo is None or end.tzinfo is None or end <= start:
         raise ValueError("Start/end must include timezone offsets and end must be later than start.")
-    target = Path(destination).expanduser().resolve()
+    target = Path(destination).expanduser().absolute()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VICE AI//Local Calendar Export//EN", "BEGIN:VEVENT",
             f"UID:{stamp}-{abs(hash((title, start_iso))) & 0xffffffff:x}@vice.local",
@@ -27,7 +27,7 @@ def export_calendar_event(title, start_iso, end_iso, destination, description=""
 def export_email_draft(to, subject, body, destination):
     # Draft only: RFC 822 .eml file. No SMTP/network action is performed.
     from email.message import EmailMessage
-    target = Path(destination).expanduser().resolve()
+    target = Path(destination).expanduser().absolute()
     if len(to) > 500 or len(subject) > 500 or len(body) > 20000:
         raise ValueError("Email draft exceeds a safe field length.")
     message = EmailMessage()
