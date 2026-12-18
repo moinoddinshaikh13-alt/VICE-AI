@@ -3733,7 +3733,7 @@ class ViceMainWindow(QMainWindow):
             self.apps_rescan_btn.setEnabled(True)
             self.apps_status_lbl.setText(f"Application scan failed safely: {error}")
         elif job_id == "diagnostics":
-            self.diagnostics_status.setText(f"Diagnostics failed safely: {error}")
+            self.diagnostics_status.setText("Diagnostics could not complete. Check local VICE setup and try again.")
             self.diagnostics_copy_btn.setEnabled(False)
         elif job_id in {"backup_create_encrypted", "backup_create_legacy", "backup_restore"}:
             if job_id == "backup_create_legacy":
