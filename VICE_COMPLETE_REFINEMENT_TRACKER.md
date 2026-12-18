@@ -1071,3 +1071,14 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 - Added regression coverage for path/credential redaction, device/model-path suppression, and realistic single-backslash Windows paths. Existing readiness statuses, optional-capability classification, installer guidance, SQLCipher safety guidance, local-only Ollama checks, and report-copy behavior are preserved.
 - Commits: logging assertion 07d8ffc5; diagnostics source 7413c676; diagnostics tests db9770c9 and fixture correction 21be962d; legacy fallback afa72d7a; supplied UI fallback 842f0de8.
 - Exact latest validation: Run #1999 (https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50345766339), triggered for commit 21be962db8065708e83dc518622b2cc341df14a5; pending at this note. DATA-11 remains implementation-in-progress until all required jobs pass. HP Victus log-folder ACL verification remains a physical acceptance item.
+
+
+## DATA-11 — exact-HEAD CI closeout (2026-12-18)
+
+- **Status:** source-implemented + CI-validated; physical Windows ACL acceptance remains pending.
+- Exact validated commit: `fa4628e35d6b416aef9dbf26b865412f86ec365c`.
+- [GitHub Actions Run #2004](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50346302359): **12/12 jobs passed**.
+- Coverage: Linux Python 3.11–3.14 regression, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL regression, Windows Python 3.14 core compatibility, Linux/Windows dependency audit and SBOM, and Windows clean-install/package smoke.
+- The passing run includes logger redaction corrections, diagnostics report privacy and safe exception fallbacks, plus the runtime failure test fixture correction. Run #2003's lone failure was test setup: the local DB file was absent, so the intended DB failure branch did not execute. The fixture now creates it; no privacy assertion was relaxed.
+- Preserved log path and rotation (1,000,000-byte threshold; three backups). No retention/storage migration, model download, live DB/config change, merge or main update.
+- **Still required:** verify effective/inherited ACLs and permissions for the actual runtime log directory on the HP Victus. CI ACL jobs do not substitute for this physical check.
