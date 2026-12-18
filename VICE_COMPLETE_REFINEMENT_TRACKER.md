@@ -827,3 +827,6 @@ Verified anchor navigation is additionally screened for consequential link label
 
 
 A source review caught and corrected a metadata wiring issue before validation: the supplied UI now carries the original TaskStep text/shortcut in `input_text`/`shortcut`, separately from the active window title stored in `target`. This is required for exact content-and-destination provenance checks.
+
+
+Voice feedback now reads the exact text/shortcut fields from task-plan metadata, so it applies the same desktop-input sensitivity decision as the UI instead of incorrectly announcing approval for a safe local action.

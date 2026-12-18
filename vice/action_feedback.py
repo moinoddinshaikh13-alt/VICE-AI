@@ -229,7 +229,10 @@ def build_voice_response(response, *, action_note="", user_request=""):
             for item in plan:
                 operation = str(item.get("operation") or "")
                 target = str(item.get("target") or "")
-                action = str(item.get("action") or item.get("destination") or "")
+                action = str(
+                    item.get("action") or item.get("destination")
+                    or item.get("input_text") or item.get("shortcut") or ""
+                )
                 if requires_confirmation_for_request(
                     user_request, operation, target, action=action
                 ):

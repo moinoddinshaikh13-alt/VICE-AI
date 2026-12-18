@@ -811,3 +811,6 @@ Verified anchor links are only auto-executed when their label and destination do
 
 
 The supplied UI action-plan metadata explicitly carries the original task-step text/shortcut separately from the active-window title; this prevents the destination title from being mistaken for the input payload during authorization checks.
+
+
+Voice-facing plan feedback consumes the same explicit input/shortcut metadata as the UI. This keeps spoken approval notices consistent with the shared sensitive-only desktop-input policy.

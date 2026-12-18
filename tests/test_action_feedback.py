@@ -244,6 +244,38 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertIn("needs your approval", result)
         self.assertNotIn("private-sensitive", result)
 
+
+    def test_voice_response_does_not_claim_approval_for_safe_local_desktop_input(self):
+        import json
+        plan = [{
+            "operation": "desktop_type_text",
+            "target": "Untitled - Notepad",
+            "input_text": "hello",
+            "preview": "Type text into Notepad",
+        }]
+        result = build_voice_response(
+            "Raw executor trace.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="type hello into Notepad",
+        )
+        self.assertNotIn("needs your approval", result)
+        self.assertIn("Notepad", result)
+
+    def test_voice_response_still_flags_sensitive_desktop_input(self):
+        import json
+        plan = [{
+            "operation": "desktop_type_text",
+            "target": "Google Chrome",
+            "input_text": "hello",
+            "preview": "Type text into Chrome",
+        }]
+        result = build_voice_response(
+            "Raw executor trace.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="type hello into Chrome",
+        )
+        self.assertIn("needs your approval", result)
+
     def test_voice_response_preserves_verified_outcomes_and_requested_detail(self):
         detail = "Done — opened Notepad.\n\nThe window was verified."
         self.assertEqual(build_voice_response(detail), detail)
