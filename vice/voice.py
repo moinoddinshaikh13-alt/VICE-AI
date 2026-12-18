@@ -1269,7 +1269,7 @@ class SpeechController:
                     busy_now = bool(engine.isBusy())
                     if busy_now:
                         self._speaking.set()
-                    elif finished_callbacks:
+                    elif finished_callbacks or self._speaking.is_set():
                         self._speaking.clear()
                         callbacks, finished_callbacks = finished_callbacks, []
                         for callback in callbacks:
