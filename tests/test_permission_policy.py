@@ -15,11 +15,14 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(requires_confirmation(operation, explicitly_requested=True))
                 self.assertTrue(requires_confirmation(operation))
         self.assertTrue(requires_confirmation("window_action", explicitly_requested=True))
-        for action in ("minimize", "maximize", "restore", "activate", "close"):
+        for action in ("minimize", "maximize", "restore", "activate"):
             with self.subTest(action=action):
                 self.assertFalse(requires_confirmation(
                     "window_action", explicitly_requested=True, action=action
                 ))
+        self.assertTrue(requires_confirmation(
+            "window_action", explicitly_requested=True, action="close"
+        ))
         self.assertTrue(requires_confirmation(
             "window_action", explicitly_requested=True, action="unknown"
         ))
@@ -220,7 +223,7 @@ class PermissionPolicyTests(unittest.TestCase):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (
             ("minimize Chrome", "minimize", False),
-            ("close Chrome", "close", False),
+            ("close Chrome", "close", True),
             ("restore Chrome", "restore", False),
             ("minimize Chrome", "close", True),
             ("close Chrome", "minimize", True),
@@ -259,9 +262,9 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(task_plan_requires_per_step_approval(operations))
 
 
-    def test_explicit_window_close_does_not_add_a_redundant_confirmation(self):
+    def test_explicit_window_close_requires_confirmation(self):
         from vice.permission_policy import requires_confirmation_for_request
-        self.assertFalse(requires_confirmation_for_request(
+        self.assertTrue(requires_confirmation_for_request(
             "close Notepad", "window_action", "Untitled - Notepad", action="close"
         ))
         self.assertTrue(requires_confirmation_for_request(
