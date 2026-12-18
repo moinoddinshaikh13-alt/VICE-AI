@@ -1125,3 +1125,10 @@ The explicit certificate-rotation command previously deleted the active certific
 ## 2026-12-19 — Companion overload and Android pin regression coverage
 
 Added a bounded-worker saturation/recovery integration test for the companion HTTPS server. Android's live certificate trust manager now delegates fingerprint normalization and constant-time equality to a testable helper; unit tests cover exact pin acceptance, colon separators, pin mismatch after rotation, and malformed pin rejection. These automated tests do not substitute for physical Android-to-PC re-pair, slow-client/overload and Windows Firewall acceptance.
+
+
+## 2026-12-19 — 118-item catalogue status reconciliation
+
+The 11 category files contain 118 unique top-level problem IDs. Current explicit statuses: 113 RECORDED (not yet individually reconciled against later source commits; not proof of confirmed defects), 2 PARTIALLY IMPLEMENTED / CI-VALIDATED (ACT-001, ACT-008), and 3 IMPLEMENTED / CI-VALIDATED (ACT-003, CAP-001, DESK-006). CAP-001 model inventory and DESK-006 Gaming launch lifecycle are now marked implemented based on current source, focused regressions and Run #2077. Real Ollama/game-launch and physical HP Victus acceptance remain separate.
+
+CHATVOICE-01/02/03 are supplemental sub-findings mapped to existing catalogue requirements, not additional top-level IDs. Do not inflate the 118 total or double-count overlapping storage/companion findings. Run #2077 passed 13/13 jobs on exact SHA `abf5704f1b97c0b7196bb208f789ed6e8088c0b6`; later TLS rotation/pin/overload changes still require exact-HEAD CI.

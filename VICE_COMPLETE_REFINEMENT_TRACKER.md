@@ -1166,3 +1166,17 @@ After this batch, resume the voice-capture lifecycle audit. The preceding docs H
 - Added an integration test for the 8-worker bound (using a 2-worker test server): saturate all slots, confirm excess connections are closed, release workers, and confirm capacity is restored.
 - Android pin verification is now isolated behind the same helper used by the live TLS trust manager. Unit tests cover exact pin, colon formatting, mismatched fingerprint rejection after rotation, and malformed pin rejection.
 - Physical Android re-pair, real LAN overload/slow-client and Windows Firewall acceptance remain open. Exact-HEAD CI pending.
+
+
+## 2026-12-19 — 118-item catalogue status reconciliation
+
+The 11 category files contain **118 unique problem IDs**. Their current explicit status labels reconcile to:
+
+- **113 RECORDED:** not yet individually source-audited/reconciled against all later commits. This is an audit backlog, not proof that all 113 are confirmed defects or all 113 require new code.
+- **2 PARTIALLY IMPLEMENTED / CI-VALIDATED:** ACT-001 and ACT-008; model-quality/voice-device and broader runtime acceptance remains.
+- **3 IMPLEMENTED / CI-VALIDATED:** ACT-003, CAP-001 and DESK-006; physical HP Victus, real Ollama and game-launch acceptance remains where noted.
+- **0 category entries currently labelled CONFIRMED DEFECT** after updating CAP-001 and DESK-006 to reflect the later tested fixes.
+
+The three supplemental Chat/Voice audit labels (CHATVOICE-01/02/03) are sub-findings mapped to existing action-planning/reliability requirements, not three extra top-level catalogue entries. Do not add them to 118 as independent requirements or double-count them. The storage/companion audit findings are also tracked as workstream findings and must be mapped to existing catalogue requirements where overlap exists.
+
+**Latest verified CI at this reconciliation:** Run #2077 passed all 13 jobs on exact HEAD `abf5704f1b97c0b7196bb208f789ed6e8088c0b6`, including Android assembleDebug, all Linux/Windows Python 3.11–3.14 lanes, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke. Subsequent TLS rotation and pin/overload test changes are tracked separately and require exact-HEAD CI before closure.

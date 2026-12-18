@@ -9,13 +9,15 @@
 VICE should know what the installed application actually supports, what this interface exposes, what is connected, what is ready right now, what policy permits, and what action has been verified. These are different states and must never be conflated.
 
 ## CAP-001 — Accurate Ollama connection and model inventory
-**Priority:** P0 · **Status:** CONFIRMED DEFECT
+**Priority:** P0 · **Status:** IMPLEMENTED / CI-VALIDATED; real Ollama runtime acceptance pending
 
-**Current finding:** `OllamaManager.discover_models()` can add the configured active model to the returned model list even when Ollama did not report it as installed. Connection status may then be derived from a non-empty list.
+**Current finding:** The previous defect could add the configured active model to the installed list even when Ollama did not report it. The current implementation no longer does this.
 
 **Expected:** Separate server reachable, actual installed models, configured model, loaded model, selected model and inference-ready state. Never fabricate installed inventory.
 
 **Acceptance:** Offline server, empty inventory, missing configured model, model present but unloaded and successful inference are distinct tested states.
+
+**Implementation update (2026-12-19):** `OllamaClient.model_inventory()` distinguishes reachable-empty from unreachable and only returns names reported by the server. `OllamaManager.discover_model_state()` keeps installed, configured, loaded and inference-readiness states separate; discovery does not load or pull models or claim inference readiness. Regression coverage: `tests/test_ollama_model_inventory.py`. The full Python 3.11–3.14 Linux/Windows matrix passed in Run #2077. Real Ollama service/model runtime acceptance remains a separate local-PC check.
 
 ## CAP-002 — Capability versus readiness versus permission
 **Priority:** P0 · **Status:** RECORDED

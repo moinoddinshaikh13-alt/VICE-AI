@@ -50,13 +50,15 @@ VICE should operate supported Windows applications and controls reliably, unders
 **Acceptance:** Search result ranking and ambiguity tests.
 
 ## DESK-006 — Gaming launch and lifecycle verification
-**Priority:** P0 · **Status:** CONFIRMED DEFECT
+**Priority:** P0 · **Status:** IMPLEMENTED / CI-VALIDATED; physical game-launch acceptance pending
 
-**Current finding:** Gaming launch can report success and close VICE after an unverified ShellExecute handoff.
+**Current finding:** The previous flow could report success and close VICE after an unverified ShellExecute handoff. The current broker returns a non-success outcome when launch verification is absent, and the UI only starts its close transition for a verified successful result.
 
 **Expected:** Close/minimize VICE only after the selected game's launch condition is verified. If handoff occurred but the game window is not confirmed, keep VICE recoverable and report the uncertainty. Preserve checkpoint/recovery behaviour.
 
 **Acceptance:** Verified launch, delayed launch, failed launch, launcher-only handoff, crash and rollback tests.
+
+**Implementation update (2026-12-19):** `WindowsActionBroker.launch_game()` requires a structured execution result and returns failure for `ACCEPTED_UNVERIFIED`; the UI rolls back the Gaming Mode checkpoint and keeps VICE open unless `ok` is true. Tests cover unverified launch, launch transition/rollback, scheduler checkpoint recovery and launch controls. The full Python 3.11–3.14 Linux/Windows matrix and Windows clean-install package smoke passed in Run #2077. Physical testing with installed games/launchers remains pending.
 
 ## DESK-007 — Media controls
 **Priority:** P2 · **Status:** RECORDED
