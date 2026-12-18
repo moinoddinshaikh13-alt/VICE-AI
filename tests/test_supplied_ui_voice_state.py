@@ -7,7 +7,7 @@ HAS_QT = importlib.util.find_spec("PySide6") is not None
 
 if HAS_QT:
     from vice.voice_lifecycle import VoiceLifecycle
-    from vice.supplied_ui.voice_engine import SpeechCaptureWorker
+    from vice.supplied_ui.voice_engine import SpeechCaptureWorker, TTSSpeaker
     try:
         from vice.supplied_ui.main_window import ViceMainWindow
         HAS_SUPPLIED_UI = True
@@ -297,6 +297,50 @@ class SpeechCaptureWorkerLifecycleTests(unittest.TestCase):
 
         self.assertEqual(listening, [])
         self.assertEqual(lifecycle.state, "READY")
+
+
+@unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
+class TTSSpeakerGenerationTests(unittest.TestCase):
+    def test_stale_completion_cannot_end_replacement_utterance(self):
+        class _Controller:
+            rate = 175
+            error = None
+
+            def stop(self):
+                pass
+
+            def update_settings(self, **_kwargs):
+                pass
+
+            def speak(self, _text):
+                pass
+
+            def shutdown(self):
+                pass
+
+        class _VoiceManager:
+            voices_dir = "unused-test-voices"
+
+        controller = _Controller()
+        with patch(
+            "vice.supplied_ui.voice_engine.load_config", return_value={}
+        ), patch(
+            "vice.supplied_ui.voice_engine.VoiceManager", _VoiceManager
+        ), patch(
+            "vice.supplied_ui.voice_engine.SpeechController", return_value=controller
+        ):
+            speaker = TTSSpeaker()
+            speaker._speech_generation = 12
+            speaker._speaking = True
+
+            speaker._on_finished(11)
+            self.assertTrue(
+                speaker._speaking,
+                "A stale completion from the replaced utterance ended current speech",
+            )
+
+            speaker._on_finished(12)
+            self.assertFalse(speaker._speaking)
 
 
 @unittest.skipUnless(HAS_SUPPLIED_UI, "PySide6 supplied desktop workspace is optional")
