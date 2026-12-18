@@ -99,15 +99,35 @@ class OllamaClient:
         """Load the configured local model in the background and keep it warm."""
         return self.warmup_model(self.model)
 
-    def available_models(self):
-        """Return installed local Ollama model names; never contacts a remote service."""
+    def model_inventory(self):
+        """Return reachability separately from the actual installed-model inventory.
+
+        An empty set is a valid, reachable Ollama inventory; None means that the
+        inventory could not be obtained. Configured or loaded models are never
+        added to this installed-model list.
+        """
         try:
-            response = self.session.get(self.base_url + "/api/tags", timeout=min(self.timeout, 5))
+            response = self.session.get(
+                self.base_url + "/api/tags", timeout=min(self.timeout, 5)
+            )
             response.raise_for_status()
             data = response.json()
-            return {str(item.get("name", "")) for item in data.get("models", []) if item.get("name")}
+            if not isinstance(data, dict) or not isinstance(data.get("models"), list):
+                raise ValueError("Ollama returned an invalid model inventory.")
+            names = set()
+            for item in data["models"]:
+                if not isinstance(item, dict):
+                    continue
+                name = str(item.get("name") or "").strip()
+                if name:
+                    names.add(name)
+            return {"reachable": True, "models": sorted(names)}
         except (requests.RequestException, ValueError, TypeError, AttributeError):
-            return set()
+            return {"reachable": False, "models": []}
+
+    def available_models(self):
+        """Return installed local Ollama model names; never contacts a remote service."""
+        return set(self.model_inventory()["models"])
 
     def unload_model(self, model=None):
         """Release a model and verify it is absent from Ollama's loaded-model list."""
