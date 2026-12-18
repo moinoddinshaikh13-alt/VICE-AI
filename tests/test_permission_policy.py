@@ -15,14 +15,11 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(requires_confirmation(operation, explicitly_requested=True))
                 self.assertTrue(requires_confirmation(operation))
         self.assertTrue(requires_confirmation("window_action", explicitly_requested=True))
-        for action in ("minimize", "maximize", "restore", "activate"):
+        for action in ("minimize", "maximize", "restore", "activate", "close"):
             with self.subTest(action=action):
                 self.assertFalse(requires_confirmation(
                     "window_action", explicitly_requested=True, action=action
                 ))
-        self.assertTrue(requires_confirmation(
-            "window_action", explicitly_requested=True, action="close"
-        ))
         self.assertTrue(requires_confirmation(
             "window_action", explicitly_requested=True, action="unknown"
         ))
@@ -206,7 +203,7 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertFalse(requires_confirmation_for_request(
                     f"{action} VICE", "window_action", "VICE AI — Voice Workspace", action=action
                 ))
-        self.assertTrue(requires_confirmation_for_request(
+        self.assertFalse(requires_confirmation_for_request(
             "close VICE", "window_action", "VICE AI", action="close"
         ))
         self.assertTrue(requires_confirmation_for_request(
@@ -223,7 +220,7 @@ class PermissionPolicyTests(unittest.TestCase):
         from vice.permission_policy import requires_confirmation_for_request
         cases = (
             ("minimize Chrome", "minimize", False),
-            ("close Chrome", "close", True),
+            ("close Chrome", "close", False),
             ("restore Chrome", "restore", False),
             ("minimize Chrome", "close", True),
             ("close Chrome", "minimize", True),
@@ -262,9 +259,9 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertTrue(task_plan_requires_per_step_approval(operations))
 
 
-    def test_explicit_window_close_requires_confirmation(self):
+    def test_explicit_window_close_does_not_add_a_redundant_confirmation(self):
         from vice.permission_policy import requires_confirmation_for_request
-        self.assertTrue(requires_confirmation_for_request(
+        self.assertFalse(requires_confirmation_for_request(
             "close Notepad", "window_action", "Untitled - Notepad", action="close"
         ))
         self.assertTrue(requires_confirmation_for_request(
