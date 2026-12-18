@@ -291,3 +291,57 @@ Continue the broader audit before implementation:
 7. Update the master risk register and implementation roadmap only after the full data lifecycle is mapped.
 
 **Exit condition:** A complete data-flow and retention map, tested deletion semantics, crash-safe encrypted backup/restore design, log/temp handling review, and target-PC ACL acceptance plan. Do not migrate live user data or change defaults before explicit approval.
+
+
+## 8. Follow-up source audit: migration, temporary files, transfers, exports, deletion and ACL scope (2026-12-18)
+
+This addendum supersedes earlier open findings where noted. It is a source review on `feature/vice-complete-refinement`; it is not a physical Windows acceptance test.
+
+### 8.1 Migration and recovery follow-up
+
+- Reviewed `vice/sqlcipher_backend.py`, `vice/encrypted_backup.py`, `vice/key_rotation.py`, `vice/key_recovery.py` and their migration/rotation/backup tests.
+- SQLCipher migration validates the source DB, checkpoints WAL, creates and validates an encrypted stage, checks integrity and table row counts, then atomically publishes it. It does not create a plaintext rollback copy. The migration API checks the encrypted-backup marker/extension but does not itself authenticate the archive; its contract says the caller must create and verify the backup first. Caller verification must be established before treating this as a vulnerability. Existing tests use a marker fixture at this boundary, so they do not independently prove authentication at the migration API boundary.
+- Key rotation verifies backup cryptographic authentication and archive structure, then uses a protected DPAPI journal and staged DB/recovery flow. The authenticated backup is not compared to the current DB state; a valid but stale backup may therefore be a weaker recovery point. Trace the backup creation timing and caller contract before deciding remediation.
+- Recovery tests simulate interruption states; they do not prove durability under actual Windows power loss. Real HP Victus power-loss testing remains out of scope for this source audit.
+
+### 8.2 Temporary and transfer files
+
+- Browser persistence preference writes a fixed sibling `browser_settings.tmp` then replaces `browser_settings.json`. It is not unique/exclusive and does not fsync; a crash may leave the temporary file. The browser profile is VICE-owned and persistent cookies/storage are explicitly opt-in. Browser downloads are disabled and download events are cancelled; browser shutdown closes the context/proxy. No persistent-browser-profile ACL hardening was found in the reviewed path.
+- Config writes use a unique same-directory `mkstemp`, flush/fsync and atomic replace, with best-effort cleanup. The config directory/file has no explicit call to the Windows ACL helper.
+- Phone-to-PC uploads use an exclusive temporary file, fsync, hard-link publication to prevent overwrite, and cleanup on normal exception paths. A process crash can leave hidden `.uploading` files. The upload directory is under Documents/ViceTransfers and is not hardened by the VICE private-key ACL helper; its intended user-visible share semantics need to be documented. PC-to-phone downloads read only manually placed regular non-symlink files from Documents/ViceShare.
+- Public URL downloads write directly to a user-selected destination with exclusive create, fsync and failure cleanup; no hidden temp copy. Destination must be within configured roots and existing files are not overwritten.
+- Document PDF export uses exclusive create and removes a partially created output on exceptions; Markdown export uses exclusive create and removes the result if cancellation is detected immediately after writing. Calendar and email-draft exports check existence then write directly (not atomic exclusive create), leaving a race between check and write. These are user-selected export destinations and are not included in managed storage inventory.
+- Install scripts invoke pip/Playwright installers into the project virtual environment and Playwright's browser cache; this source review did not find a VICE-managed temporary payload directory in those scripts. Installer/package cache retention and ACLs remain platform-managed and are not represented in VICE privacy inventory.
+
+### 8.3 Export/import and UI approval
+
+- Encrypted backup is the default visible action and uses Scrypt + AES-256-GCM, exclusive create and fsync. Legacy plaintext ZIP requires an explicit checkbox plus a separate warning confirmation, and is blocked when DB encryption is enabled. Restore is busy-task gated and requires a separate destructive confirmation; it creates an encrypted pre-restore backup. Pairing credentials are excluded from ordinary user backups; internal recovery backups include them.
+- `vice/user_data_transfer.py::export_user_data` writes JSON with `Path.write_text` after creating the parent directory. It can overwrite an existing destination and is not atomic/exclusive. This is a concrete no-overwrite gap and a candidate for a narrow source/test fix after the audit decision gate.
+- User-data import validates the full payload and every record before writes; it is additive and does not replace existing data. However, records are inserted one at a time through separate database calls, so a runtime failure midway can leave a partial import; no single transaction wraps the batch. Confirm intended atomicity before changing behavior.
+- Calendar/email draft exports check for existing files but use non-exclusive writes; a concurrent creation can be overwritten. PDF/Markdown and backup/download paths have stronger no-overwrite publication.
+
+### 8.4 Deletion and inventory coverage
+
+- DB inventory currently reports all 15 application tables: messages, conversations, summaries, conversation action state, audit events, paired devices, request nonces, memories, reminders, recurring reminders, battery samples, task runs, task steps, workflow definitions and notifications.
+- Category deletion is scoped to chat, audit, tasks, memories, reminders, paired devices, device history and notifications. Chat deletion includes summaries and conversation action state; tasks deletion removes workflow definitions and orphan steps; paired-device deletion includes replay nonces. This supersedes the earlier report's action-state deletion gap, which was fixed in commit `b44ab916bcb91d506e8c2ff31aa8771034e7556c`.
+- File inventory currently covers config, DB, master key, pairing TLS, app watchlist, browser profile/settings, backups and logs. It does not include user-selected exports, phone transfer/share folders, VICE recovery directory, browser settings temp leftovers, upload `.uploading` leftovers, ASR/Piper temp audio, installer caches or all arbitrary user-selected export paths. Storage deletion does not cover temp files or recovery archives.
+- File deletion supports only backups, logs, browser profile/settings and app watchlist. DB, master key and pairing TLS are intentionally non-deletable through this category API. Backup deletion patterns omit some recovery archive naming patterns (for example the current `vice-restore-recovery-*` and `vice-legacy-restore-recovery-*` names), so encrypted recovery files can accumulate and are not covered by the normal backup deletion UI path.
+
+### 8.5 Windows ACL application evidence
+
+- Explicit `secure_current_user_acl` calls are present in DPAPI master-key storage and TLS certificate/key storage. The helper removes inherited ACLs and grants full control to the current account and SYSTEM, failing closed on Windows errors.
+- The ACL test suite mocks `icacls` and validates command construction/failure handling; it does not query effective ACLs on a real Windows installation.
+- No explicit ACL application was found in the reviewed config, DB, logs, backups, browser profile/settings, temporary audio, exports or phone transfer directories. Some may inherit protections from their parent/user profile, but that is not proven by source or mocks. Actual HP Victus ACL verification is still required.
+
+### 8.6 Updated risk disposition
+
+- **P0 (unchanged):** database encryption remains opt-in/off by default; do not flip the live setting or migrate live data without explicit approval and a tested recovery plan.
+- **P1:** user-data JSON export can overwrite; calendar/email exports have check-then-write races; user-data import can partially commit; browser settings and phone upload crash leftovers need stale-file handling; recovery archives are missing from inventory/deletion; storage inventory omits transfer/export/temp/recovery locations; ACL coverage beyond key/TLS is unproven.
+- **P1 investigation:** establish the authenticated-backup caller contract for plaintext-to-SQLCipher migration and ensure key rotation selects a sufficiently fresh recovery snapshot.
+- **P2:** document retention/ownership of Playwright browser cache and installer caches, and clarify privacy UI scope for user-selected exports and externally managed folders.
+
+### 8.7 Corrected next steps
+
+The Windows storage source audit is now sufficiently mapped to move to the next ordered audit area, while implementation candidates remain pending the full product audit and user review. Do not treat source mapping as proof of effective ACLs or crash durability. Preserve these implementation candidates for prioritization: exclusive/atomic user-data export; transactional import; exclusive calendar/email export; crash-safe stale-temp cleanup; recovery archive inventory/retention; broader ACL design; migration caller authentication contract and backup freshness evidence.
+
+No application source or test code was changed in this follow-up.
