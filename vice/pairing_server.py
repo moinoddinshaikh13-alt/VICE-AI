@@ -17,7 +17,7 @@ from pathlib import Path
 from . import database
 from .pairing import PairingManager, new_device_credentials, token_hash, verify_signature
 from .policy import PolicyBroker
-from .tls import ensure_certificate
+from .tls import ensure_certificate, rotate_certificate
 from .apps import discover_applications
 from .agent import execute_approved
 from .system_intelligence import system_report, storage_report
@@ -818,11 +818,14 @@ def main():
         parser.error("port must be between 1 and 65535")
     if args.rotate_certificate:
         state_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "ViceAI" / "pairing"
-        for name in ("server-cert.pem", "server-key.pem"):
-            target = state_dir / name
-            if target.exists() or target.is_symlink():
-                target.unlink()
-        print("Old VICE TLS certificate/key files were unlinked. Verify the new fingerprint out-of-band and re-pair the phone.")
+        cert, key, fingerprint = rotate_certificate(
+            state_dir / "server-cert.pem",
+            state_dir / "server-key.pem",
+            args.host,
+        )
+        print("VICE TLS certificate rotated successfully.")
+        print(f"New TLS certificate SHA-256 fingerprint: {fingerprint}")
+        print("Verify this fingerprint out-of-band, then re-pair the phone. Existing phone pins will reject the new certificate.")
     VicePairingServer(args.host, args.port).start()
 
 if __name__ == "__main__":
