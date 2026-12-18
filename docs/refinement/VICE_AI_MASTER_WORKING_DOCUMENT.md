@@ -799,3 +799,6 @@ The supplied UI action-plan contract now verifies that desktop text/shortcut met
 
 
 The desktop-input destination classifier also treats cloud document/storage applications and password managers as sensitive destinations, in addition to browsers, mail/chat, banking/payment and command shells.
+
+
+Browser element clicks now distinguish verified allowlisted anchor navigation from buttons/state-changing controls. Safe links navigate directly after URL and domain checks; controls without a validated link destination remain approval-gated.

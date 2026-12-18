@@ -91,7 +91,13 @@ class BrowserWorkspaceService:
 
     def propose_click(self, element_id):
         browser = self._ensure_browser()
-        return self._remember(self.policy.propose_browser_click(str(element_id), browser))
+        proposal = self.policy.propose_browser_click(str(element_id), browser)
+        href = proposal.parameters[3] if len(proposal.parameters) > 3 else ""
+        # A verified, allowlisted anchor is navigation, not a form submission.
+        # Buttons and other state-changing controls still require approval.
+        if href:
+            return self._execute_direct(proposal)
+        return self._remember(proposal)
 
     def propose_type(self, element_id, text):
         browser = self._ensure_browser()

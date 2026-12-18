@@ -815,3 +815,6 @@ Desktop input contract tests now verify that the action planner exposes the exac
 
 
 The desktop-input sensitive-target matcher also covers cloud document/storage apps and password managers (Google Docs/Sheets, Notion, OneDrive, SharePoint, Dropbox, 1Password, Bitwarden, LastPass and KeePass) in addition to browsers, messaging, banking, payment and terminal targets.
+
+
+Browser workspace approval is now risk-aware at the element level: a verified, allowlisted anchor link is treated as ordinary navigation and executes directly; buttons and controls without a validated link destination still require approval because they may submit or mutate external state.

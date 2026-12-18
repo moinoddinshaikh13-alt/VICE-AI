@@ -16,6 +16,7 @@ class FakeBrowser:
         self.history_actions = []
         self.profile_cleared = False
         self.searches = []
+        self.clicks = []
 
     def is_domain_allowed(self, domain):
         return domain in self.allowed
@@ -45,7 +46,15 @@ class FakeBrowser:
         return {"operation": operation, "url": self.current_url}
 
     def describe_element(self, element_id):
+        if element_id == "safe-link":
+            return {"click_allowed": True, "label": "About", "href": "https://example.com/about"}
+        if element_id == "submit-button":
+            return {"click_allowed": True, "label": "Submit", "href": ""}
         return {"search_allowed": True, "label": "Search"}
+
+    def click(self, element_id, label, href):
+        self.clicks.append((element_id, label, href))
+        return {"message": "link opened", "href": href}
 
     def search(self, element_id, label, text):
         self.searches.append(text)
@@ -128,6 +137,25 @@ class BrowserWorkspaceServiceTests(unittest.TestCase):
         self.assertEqual(self.service.browser.history_actions, ["back"])
         self.assertEqual(result["operation"], "browser_history")
 
+
+
+    def test_verified_allowlisted_link_click_executes_without_extra_approval(self):
+        self.service.propose_navigate("https://example.com/")
+        result = self.service.propose_click("safe-link")
+        self.assertTrue(result["auto_executed"])
+        self.assertEqual(
+            self.service.browser.clicks,
+            [("safe-link", "About", "https://example.com/about")],
+        )
+        self.assertEqual(self.service.policy.pending_actions(), [])
+
+    def test_state_changing_browser_button_click_remains_approval_gated(self):
+        self.service.propose_navigate("https://example.com/")
+        proposal = self.service.propose_click("submit-button")
+        self.assertIn("action_id", proposal)
+        self.assertNotIn("auto_executed", proposal)
+        self.assertEqual(self.service.browser.clicks, [])
+        self.service.reject(proposal["action_id"])
 
     def test_ordinary_browser_search_executes_without_a_second_approval(self):
         self.service.propose_navigate("https://example.com/")
