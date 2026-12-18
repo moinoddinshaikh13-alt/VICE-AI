@@ -768,5 +768,70 @@ class VoiceCaptureCancellationTests(unittest.TestCase):
         )
 
 
+
+class SpeechControllerStopTests(unittest.TestCase):
+    def test_idle_stop_does_not_discard_the_next_piper_utterance(self):
+        import sys
+        import tempfile
+        import threading
+        import wave
+        from pathlib import Path
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import patch
+        from vice.voice import SpeechController
+
+        loaded = threading.Event()
+        synthesized = threading.Event()
+        spoken = []
+
+        class FakeVoice:
+            def synthesize_wav(self, text, wav_file, syn_config=None):
+                spoken.append(text)
+                wav_file.setnchannels(1)
+                wav_file.setsampwidth(2)
+                wav_file.setframerate(16000)
+                wav_file.writeframes(b"\\x00\\x00" * 1600)
+                synthesized.set()
+
+        piper = ModuleType("piper")
+        piper.PiperVoice = SimpleNamespace(
+            load=lambda _path: (loaded.set() or FakeVoice())
+        )
+        piper.SynthesisConfig = lambda **kwargs: kwargs
+
+        winsound = ModuleType("winsound")
+        winsound.SND_FILENAME = 1
+        winsound.SND_ASYNC = 2
+        winsound.SND_PURGE = 4
+        winsound.PlaySound = lambda *_args: None
+
+        with tempfile.TemporaryDirectory() as directory:
+            model_dir = Path(directory)
+            (model_dir / "test-voice.onnx").write_bytes(b"model")
+            (model_dir / "test-voice.onnx.json").write_text("{}", encoding="utf-8")
+            controller = SpeechController(
+                engine_mode="piper",
+                piper_voice_id="test-voice",
+                piper_models_dir=model_dir,
+            )
+            try:
+                with patch.dict(sys.modules, {"piper": piper, "winsound": winsound}):
+                    controller._ensure_worker()
+                    self.assertTrue(loaded.wait(2), "Piper worker did not initialize")
+
+                    # Stop Speech is also allowed while idle. It must not leave
+                    # a stale cancellation marker that consumes the next response.
+                    controller.stop()
+                    controller.speak("the next response must be spoken")
+
+                    self.assertTrue(
+                        synthesized.wait(2),
+                        "The first utterance after an idle stop was discarded",
+                    )
+                    self.assertEqual(spoken, ["the next response must be spoken"])
+            finally:
+                controller.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()
