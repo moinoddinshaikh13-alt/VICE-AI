@@ -1150,3 +1150,12 @@ After this batch, resume the voice-capture lifecycle audit. The preceding docs H
 - Added a shared 512 MiB phone-transfer storage cap. Quota check and exclusive upload publication are serialized, so concurrent uploads cannot exceed the cap. HTTP 507 indicates quota exhaustion. Existing files are preserved; VICE never auto-deletes user uploads.
 - Regression tests cover route-class/per-device limits, unpair cleanup and quota refusal preserving existing files.
 - Remaining companion work: certificate-rotation/pin-mismatch/re-pair acceptance, slow-client/overload/in-flight shutdown stress, and physical Windows Firewall/LAN acceptance. Android Gradle build CI has been added to the workflow; check the new job on Run #2075.
+
+
+## 2026-12-19 — Companion TLS certificate rotation hardening
+
+- Replaced destructive pre-generation unlink in `vice/pairing_server.py --rotate-certificate` with staged `rotate_certificate()` in `vice/tls.py`.
+- Generates and validates a fresh certificate/key pair before touching active files; applies key ACL; keeps old pair in same-directory rollback files during publication; restores old pair on ordinary publication/validation errors; refuses incomplete existing pairs.
+- Android exact certificate pinning remains strict. Rotation changes the fingerprint and requires out-of-band verification and explicit re-pair; no silent trust-on-first-use or pin bypass.
+- Regression tests in `tests/test_tls.py` cover fingerprint rotation, incomplete pair refusal and simulated publication rollback.
+- Exact-HEAD CI pending. Physical Android pin-mismatch/re-pair and Windows ACL acceptance remain open.
