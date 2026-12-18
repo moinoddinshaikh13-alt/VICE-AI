@@ -82,7 +82,15 @@ class RequestOutcome(tuple):
         else:
             kind = "answer"
 
-        reason = lowered_note.replace(" ", "_") if note else ""
+        if note.startswith("TASK_PLAN:"):
+            reason = "action_plan"
+        elif note.startswith("APP_LAUNCH:"):
+            reason = "app_launch"
+        elif note == "TASK_CANCELLED":
+            reason = "cancelled"
+        else:
+            # Keep diagnostic metadata short and never copy plan JSON, paths or payloads.
+            reason = lowered_note.replace(" ", "_")[:80] if note else ""
         return cls(kind, text, note, reason_code=reason)
 
     @classmethod

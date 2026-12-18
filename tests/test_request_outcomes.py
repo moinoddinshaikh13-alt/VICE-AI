@@ -78,5 +78,24 @@ class RequestOutcomeTests(unittest.TestCase):
         self.assertIn("def _apply_request_outcome_status", source)
 
 
+    def test_action_plan_payload_is_not_copied_into_reason_code(self):
+        outcome = RequestOutcome.from_legacy(
+            "Prepared actions.",
+            'TASK_PLAN:[{"target":"C:/Users/Test/Private/secret.txt"}]',
+        )
+        self.assertEqual(outcome.kind, "action_plan")
+        self.assertEqual(outcome.reason_code, "action_plan")
+        self.assertNotIn("secret", outcome.reason_code)
+        self.assertNotIn("C:/Users", outcome.reason_code)
+
+    def test_app_launch_reason_code_is_stable_and_payload_free(self):
+        outcome = RequestOutcome.from_legacy(
+            "Opening the selected app.",
+            "APP_LAUNCH:C:/Program Files/Private/App.exe",
+        )
+        self.assertEqual(outcome.kind, "action_plan")
+        self.assertEqual(outcome.reason_code, "app_launch")
+
+
 if __name__ == "__main__":
     unittest.main()
