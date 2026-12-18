@@ -1,7 +1,7 @@
 # VICE AI — Master Project, Decisions & Working Continuity Document
 
 **Document role:** Primary working charter and continuity record for all future VICE AI refinement sessions.  
-**Last consolidated:** 2026-12-18  
+**Last consolidated:** 2026-12-19  
 **Repository:** `moinoddinshaikh13-alt/VICE-AI`  
 **Active refinement branch:** `feature/vice-complete-refinement`  
 **Source branch:** `vice-v1-latest-ui-upload`  
@@ -1149,7 +1149,7 @@ The ordered next workstream is the voice-capture lifecycle audit. The complete m
 - Windows Core Audio endpoint identity mapping, WASAPI matching and endpoint-change notifications are implemented and tested. Physical endpoint switching, headset unplug/replug and long-session acceptance on the HP Victus remain pending.
 - The historical Sherpa bytes-like buffer failure is already corrected in current source: wake-word capture normalizes each result with \`bytes(data)\` before the NumPy and array conversions. A regression fixture deliberately returns a bytes-coercible object without the buffer protocol. Run #2092 includes this source/test and passed. Do not repeat this fix.
 - Wake-word recovery is bounded and does not report listening until a valid audio frame reaches the detector. Speech capture shares the same ownership coordinator and uses bounded reads, cancellation and endpoint-change recovery.
-- Current UI state is not fully truthful yet: the supplied UI says “Listening” before the first real speech-capture frame. The first-frame callback updates the shared lifecycle state but does not update the UI through a dedicated ready signal. The wake-word button also shows ON during startup. VOICE-008 remains open.
+- The initial checkpoint identified misleading startup/live UI states. VOICE-008 is now implemented in source: speech and chat indicators wait for the first accepted audio frame; confirmed endpoint recovery is surfaced; wake-word ON is derived from the worker's actual listening status. Exact-HEAD CI for these latest UI changes remains pending.
 
 ### VOICE-006 — TTS Stop Speech correction
 
@@ -1158,13 +1158,21 @@ A confirmed Piper-specific bug was found: Stop Speech while Piper is idle could 
 - Regression test: \`tests/test_voice.py::SpeechControllerStopTests.test_idle_stop_does_not_discard_the_next_piper_utterance\`.
 - Test commit: \`ade7c3218685d4d0e019ed957f82f10f1e268471\`.
 - Source commit: \`d5f8b74e7fa60b7e0113064440051461a347978b\`.
-- Exact-HEAD CI is pending on the combined change; VOICE-006 is not yet closed.
+- Closed by Run #2099: 13/13 jobs passed on exact SHA `08857e1269ccb975a0e1baff92630cee15f775f9`, including the 1,434-test packaged-source suite and Windows clean-install/package smoke.
 
 ### Next steps
 
-1. Verify exact-HEAD CI for the Piper queue correction and its regression.
-2. Complete the supplied UI voice-state audit and correct startup/live/error/stopped presentation using actual first-frame and worker-state signals.
-3. Continue TTS interruption/overlap and temporary-WAV crash-cleanup review, then ASR provider/language benchmarks and device-recovery/shutdown testing.
-4. Keep physical HP Victus/Poco acceptance separate from source and CI results.
+1. Run and inspect exact-HEAD CI for the VOICE-008 implementation and new regression tests.
+2. Continue TTS interruption/overlap and temporary-WAV crash-cleanup review, then ASR provider/language benchmarks and long-session/shutdown testing.
+3. Keep physical HP Victus/Poco microphone acceptance separate from source and CI results.
 
 No model was downloaded, no live audio was captured, no user configuration or database was changed, and no hardware acceptance is claimed. The detailed initial findings are in the Phase 2 audit §15. The 118-item catalogue count is unchanged; supplemental voice findings must not be double-counted.
+
+
+## 2026-12-19 — Voice UI lifecycle implementation checkpoint
+
+VOICE-006 is closed: Run #2099 passed 13/13 jobs on exact SHA `08857e1269ccb975a0e1baff92630cee15f775f9`. The packaged-source regression suite passed 1,434 tests, and the Windows clean-install checks passed for configuration, supplied workspace imports, Sherpa-ONNX/Pycaw runtime imports and the isolated neural-orb lifecycle test. The run also completed dependency audit/SBOM, Android build and Phase 1 package/checksum generation.
+
+VOICE-008 implementation is committed on the refinement branch. `listen_once()` reports confirmed endpoint recovery; the speech worker reports first-frame live state and recovery transitions; Voice orb/mic and chat dictation no longer claim live capture during startup; wake-word ON is driven by the worker's actual listener status. Regression tests cover no-first-frame startup, reconnect/live transitions, error preservation, chat dictation and wake-word states.
+
+Latest source/test HEAD at this checkpoint is `dde7c001be788fce2f756e59f517ea72373d5296`. Its exact-HEAD CI remains pending. Physical microphone endpoint switching, unplug/replug and long-session acceptance are not claimed. No live audio was captured, no model was downloaded, and no user configuration or database was changed.

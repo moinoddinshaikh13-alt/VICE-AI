@@ -503,3 +503,32 @@ Keep VOICE-008 open. Next inspect the full supplied-UI voice state flow and test
 - VOICE-008 remains an open UI-state correctness issue.
 - TTS engine interruption, overlapping utterances, temporary WAV crash cleanup, full ASR quality/language benchmarking, long-session recovery and HP Victus/Poco acceptance remain to be audited.
 - No model was downloaded, no live user audio was captured, no user configuration/default was changed, and no hardware test was performed.
+
+
+## 16. Voice lifecycle UI implementation and CI closeout (2026-12-19)
+
+### VOICE-006 — Piper Stop Speech idle-state defect validated
+
+Run #2099 passed **13/13 jobs** on exact source/test SHA `08857e1269ccb975a0e1baff92630cee15f775f9`. The Windows clean-install/package job passed, including configuration and supplied-workspace imports, Sherpa-ONNX/Pycaw runtime imports, isolated neural-orb lifecycle, and package/checksum generation. The packaged-source suite reported **1,434 tests passed**.
+
+This run validates the Piper queue-barrier correction and fake-Piper regression. It also includes two test-only portability corrections: normalized speech output includes a trailing period, and Windows may signal an immediate rejected-socket close with `ConnectionAbortedError`/`ConnectionResetError` rather than POSIX EOF. The bounded-server implementation was not changed for that test failure.
+
+### VOICE-008 — truthful microphone state presentation implemented; CI pending
+
+The supplied workspace now receives explicit capture lifecycle signals:
+
+- `listen_once()` accepts an optional `on_stream_reconnecting` callback. It is invoked only when Core Audio reports a confirmed default-endpoint change and the capture loop is retrying. Callback exceptions are isolated from audio cleanup.
+- `SpeechCaptureWorker` emits `listening_started` only from `listen_once()`'s first accepted audio-frame callback. It emits a separate `reconnecting` signal on endpoint recovery and publishes the shared lifecycle transition to INTERRUPTED before a new first frame returns it to LISTENING.
+- The main Voice orb, microphone indicator and status label remain idle/Starting until the first frame; they transition to live only after that callback. Recovery returns them to reconnecting/idle; errors remain visible; a normal stop returns the label to Ready without overwriting an error or active response.
+- Chat dictation follows the same Starting/Listening/Reconnecting/Stopped presentation.
+- Wake-word control distinguishes STARTING, ON, RECONNECTING, STOPPING and OFF. ON is set only when the worker's listener status reports actual listening, not from thread creation or message substring alone.
+
+Regression coverage added/extended:
+- `tests/test_voice.py::test_push_to_talk_reopens_stream_after_default_endpoint_change` now verifies the recovery callback.
+- New `tests/test_supplied_ui_voice_state.py` covers worker first-frame gating, lifecycle transitions, reconnect notification, voice orb/mic state, chat dictation state, and wake-word state transitions including a “not listening” message.
+- Source/test commits: `b9dc6bf73db173f9604fe45d8c18878871aad16a`, `0fcc751bc8e393ac093e85024f30e61748ecf6b2`, `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d`, `8075ac40a58e2414e81808bc3386f5a82a339ecf`, `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, `dde7c001be788fce2f756e59f517ea72373d5296`.
+- Latest source/test HEAD: `dde7c001be788fce2f756e59f517ea72373d5296`. Exact-HEAD CI is pending for this newer change set.
+
+### Acceptance boundary
+
+VOICE-008 is source-implemented but not closed until exact-HEAD CI passes. Physical HP Victus microphone endpoint switching, headset unplug/replug, sustained capture and shutdown/recovery acceptance remain untested. No live user audio was captured, no ASR/TTS model was downloaded, and no user configuration or database was changed.

@@ -1213,7 +1213,7 @@ The three supplemental Chat/Voice audit labels (CHATVOICE-01/02/03) are sub-find
 
 - Test commit: \`ade7c3218685d4d0e019ed957f82f10f1e268471\`
 - Source commit: \`d5f8b74e7fa60b7e0113064440051461a347978b\`
-- Status: **SOURCE + REGRESSION TEST IMPLEMENTED; EXACT-HEAD CI PENDING**. Do not mark closed until the exact-HEAD run passes.
+- Status: **CI-VALIDATED — Run #2099 passed 13/13 jobs on exact SHA `08857e1269ccb975a0e1baff92630cee15f775f9`**. The 1,434-test packaged-source suite and clean Windows installer/package smoke passed.
 
 ### VOICE-008 — truthful capture-state UI remains open
 
@@ -1224,3 +1224,32 @@ Next: complete the UI state-flow/caller audit and add explicit starting/live/err
 ### Scope and count
 
 This is a supplemental voice audit checkpoint, not a new top-level catalogue requirement. The 118-item catalogue count remains unchanged; do not add overlapping sub-findings to the total. No live microphone/audio capture, model download, configuration change or hardware test was performed. See Phase 2 audit §15 for the detailed evidence and remaining voice-audit sequence.
+
+
+## 2026-12-19 — Voice UI lifecycle implementation and Piper CI closeout
+
+### VOICE-006 — closed by exact-HEAD CI
+
+- Run **#2099** passed **13/13 jobs** on exact source/test SHA `08857e1269ccb975a0e1baff92630cee15f775f9`.
+- The run included Linux and Windows Python 3.11–3.14 regression matrices, Android companion build, Linux/Windows dependency audits and SBOM, and Windows clean-install/package smoke.
+- The packaged-source suite reported **1,434 tests passed**. The clean-install checks passed for config/import, supplied VICE workspace, Sherpa-ONNX/Pycaw voice runtime and isolated neural-orb lifecycle.
+- Piper source correction and fake-Piper regression are validated. The punctuation expectation and Windows socket-close assertion were corrected as test portability issues; no pairing-server product behavior was changed.
+- Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50383938174
+
+### VOICE-008 — implementation committed; exact-HEAD validation pending
+
+The supplied workspace now distinguishes startup from real live capture:
+
+- `listen_once()` exposes a reconnect callback only after a confirmed Core Audio default-endpoint change and a retry decision. Callback exceptions cannot break capture cleanup.
+- `SpeechCaptureWorker` emits a live signal only from the accepted first-audio-frame callback, and emits a separate reconnecting signal during endpoint recovery. The shared lifecycle moves through STARTING, LISTENING, INTERRUPTED and READY/ERROR.
+- Voice orb and microphone indicator remain idle during startup, change to listening only after the first frame, return to reconnecting/idle during device recovery, and return to Ready after normal stop. Errors remain visible rather than being overwritten by the completion callback.
+- Chat dictation follows the same starting/live/reconnecting/stopped sequence.
+- Wake-word control distinguishes STARTING, ON (only when the worker reports actual listening), RECONNECTING, STOPPING and OFF. A text message containing “not listening” cannot falsely set the button to ON.
+
+Implementation commits:
+- `b9dc6bf73db173f9604fe45d8c18878871aad16a` — Core Audio reconnect callback in speech capture.
+- `0fcc751bc8e393ac093e85024f30e61748ecf6b2` — worker lifecycle signals and first-frame gating.
+- `dcf94ed14e4309b491b8543f4a908d4a2e08cb6d` and `8075ac40a58e2414e81808bc3386f5a82a339ecf` — supplied UI voice/chat/wake-word state transitions.
+- `9418ec2f388d3073bebcfa6273fb16357f65fbef`, `87b448a0486323806df98322dd713ac6c23529fe`, and `dde7c001be788fce2f756e59f517ea72373d5296` — endpoint recovery and UI lifecycle regression coverage.
+
+Current branch HEAD at this checkpoint: `dde7c001be788fce2f756e59f517ea72373d5296`. CI for VOICE-008 is pending on this newer HEAD. Physical HP Victus microphone switching, unplug/replug and long-session acceptance remain separate and unclaimed. No live audio was captured and no user configuration or model was changed.
