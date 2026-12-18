@@ -309,6 +309,37 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertNotIn("/", result["saved_as"])
 
 
+    def test_stale_partial_upload_cleanup_only_removes_old_vice_temp_files(self):
+        folder = self.owner.upload_dir
+        folder.mkdir(parents=True, exist_ok=True)
+        old_temp = folder / ("." + "a" * 32 + ".uploading")
+        recent_temp = folder / ("." + "b" * 32 + ".uploading")
+        unrelated = folder / ".user.uploading"
+        completed = folder / ("c" * 32 + "_complete.txt")
+        for item in (old_temp, recent_temp, unrelated, completed):
+            item.write_bytes(b"test")
+        old_time = time.time() - 3 * 24 * 60 * 60
+        __import__("os").utime(old_temp, (old_time, old_time))
+        removed = self.owner._cleanup_stale_uploads(max_age_seconds=24 * 60 * 60)
+        self.assertEqual(removed, 1)
+        self.assertFalse(old_temp.exists())
+        self.assertTrue(recent_temp.exists())
+        self.assertTrue(unrelated.exists())
+        self.assertTrue(completed.exists())
+
+    def test_upload_cleanup_refuses_symlink_transfer_folder(self):
+        link = Path(self.temp.name) / "uploads-link"
+        target = Path(self.temp.name) / "uploads-target"
+        target.mkdir()
+        try:
+            link.symlink_to(target, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks unavailable")
+        self.owner.upload_dir = link
+        with self.assertRaises(ValueError):
+            self.owner._cleanup_stale_uploads()
+        self.assertTrue(target.exists())
+
     def test_phone_upload_rejects_path_like_filename_even_with_valid_hash(self):
         device_id, token = self.pair_device()
         content = b"file bytes"
