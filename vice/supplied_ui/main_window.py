@@ -3894,25 +3894,50 @@ class ViceMainWindow(QMainWindow):
         if self.speech_worker and self.speech_worker.isRunning():
             self._cancel_microphone_handoff()
             self.speech_worker.stop()
+            self.voice_status_lbl.setText("Stopping microphone capture…")
             self.mic_analyzer.stop()
+            self.orb.set_orb_state("idle")
             icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
             self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
             return
         self._request_microphone_handoff("voice")
 
     def _start_voice_capture_now(self):
-        self.orb.set_orb_state("listening")
-        self.voice_status_lbl.setText("Listening to microphone input…")
-        self.voice_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
+        # Thread creation and stream-open are not proof of live audio. Keep the
+        # orb and microphone indicator idle until listen_once accepts its first frame.
+        self.orb.set_orb_state("idle")
+        self.voice_status_lbl.setText("Starting microphone capture…")
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self.mic_analyzer.start()
         self.speech_worker = SpeechCaptureWorker()
         self.speech_worker.transcribed.connect(self._execute_voice_command)
+        self.speech_worker.listening_started.connect(self._on_speech_capture_started)
+        self.speech_worker.reconnecting.connect(self._on_speech_capture_reconnecting)
         self.speech_worker.error.connect(self._on_speech_capture_error)
         self.speech_worker.finished_listening.connect(self._on_speech_capture_done)
         self.speech_worker.start()
 
+    def _on_speech_capture_started(self, worker):
+        if worker is not self.speech_worker or getattr(worker, "cancelled", False):
+            return
+        self.orb.set_orb_state("listening")
+        self.voice_status_lbl.setText("Listening to microphone input…")
+        self.voice_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
+
+    def _on_speech_capture_reconnecting(self, worker, message):
+        if worker is not self.speech_worker or getattr(worker, "cancelled", False):
+            return
+        self.orb.set_orb_state("idle")
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
+        self.voice_status_lbl.setText(f"Microphone reconnecting · {message}")
+
     @Slot(str)
     def _on_speech_capture_error(self, message):
+        self.orb.set_orb_state("idle")
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self._notify_event("Voice capture failed", str(message), "error", "voice")
         self.voice_status_lbl.setText(str(message))
 
@@ -3921,6 +3946,14 @@ class ViceMainWindow(QMainWindow):
         self.orb.set_orb_state("idle")
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
         self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
+        current_status = self.voice_status_lbl.text()
+        if current_status.startswith((
+            "Starting microphone capture",
+            "Listening to microphone input",
+            "Microphone reconnecting",
+            "Stopping microphone capture",
+        )):
+            self.voice_status_lbl.setText("Ready · Click orb or speak a command")
 
     def _send_voice_command(self):
         text = self.voice_input.text().strip()
@@ -4707,12 +4740,30 @@ class ViceMainWindow(QMainWindow):
     def _start_chat_dictation_now(self):
         worker = SpeechCaptureWorker(parent=self)
         self.chat_speech_worker = worker
-        self.chat_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
-        self.chat_mic_btn.setToolTip("Listening… click to stop")
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.chat_mic_btn.setIcon(make_mic_icon(icon_col, False))
+        self.chat_mic_btn.setToolTip("Starting dictation… click to stop")
         worker.transcribed.connect(self._on_chat_dictation)
+        worker.listening_started.connect(self._on_chat_dictation_started)
+        worker.reconnecting.connect(self._on_chat_dictation_reconnecting)
         worker.error.connect(self._on_chat_dictation_error)
         worker.finished_listening.connect(self._on_chat_dictation_done)
         worker.start()
+
+    def _on_chat_dictation_started(self, worker):
+        if worker is not self.chat_speech_worker or getattr(worker, "cancelled", False):
+            return
+        self.chat_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
+        self.chat_mic_btn.setToolTip("Listening… click to stop")
+        self.chat_mic_btn.setEnabled(True)
+
+    def _on_chat_dictation_reconnecting(self, worker, message):
+        if worker is not self.chat_speech_worker or getattr(worker, "cancelled", False):
+            return
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.chat_mic_btn.setIcon(make_mic_icon(icon_col, False))
+        self.chat_mic_btn.setToolTip("Reconnecting microphone… click to stop")
+        self.statusBar().showMessage(f"Chat dictation: {message}", 8000)
 
     def _on_chat_dictation(self, text):
         value = str(text or "").strip()
@@ -5292,17 +5343,26 @@ class ViceMainWindow(QMainWindow):
     # =========================================================================
     # WAKE WORD, EMERGENCY STOP, APPS & REMINDERS
     # =========================================================================
-    def _set_wake_button_state(self, enabled):
-        enabled = bool(enabled)
-        self.wake_btn.setText("Enable Wake Word · VICE   ON" if enabled else "Enable Wake Word · VICE   OFF")
-        self.wake_btn.setObjectName("WakeOn" if enabled else "WakeOff")
+    def _set_wake_button_state(self, enabled=False, *, state=None):
+        selected = str(state or ("listening" if enabled else "off")).casefold()
+        states = {
+            "off": ("Enable Wake Word · VICE   OFF", "WakeOff"),
+            "starting": ("Wake Word · VICE  STARTING", "WakeStarting"),
+            "listening": ("Enable Wake Word · VICE   ON", "WakeOn"),
+            "reconnecting": ("Wake Word · VICE  RECONNECTING", "WakeReconnecting"),
+            "stopping": ("Wake Word · VICE  STOPPING", "WakeStopping"),
+        }
+        label, object_name = states.get(selected, states["off"])
+        self.wake_btn.setText(label)
+        self.wake_btn.setObjectName(object_name)
         self.wake_btn.style().unpolish(self.wake_btn)
         self.wake_btn.style().polish(self.wake_btn)
 
     def _toggle_wake_word(self):
-        # A listener can fail and exit while the button still says ON. Treat the
-        # displayed state as authoritative so the user can always switch it OFF.
-        if self.wake_btn.objectName() == "WakeOn" or (self.wake_worker and self.wake_worker.isRunning()):
+        # A listener can fail and exit while the button still says ON. Treat every
+        # active lifecycle state as stoppable; only LISTENING is shown as ON.
+        active_states = {"WakeOn", "WakeStarting", "WakeReconnecting", "WakeStopping"}
+        if self.wake_btn.objectName() in active_states or (self.wake_worker and self.wake_worker.isRunning()):
             self._cancel_microphone_handoff()
             self._request_wake_word_stop()
             return
@@ -5316,18 +5376,31 @@ class ViceMainWindow(QMainWindow):
         worker.wake_detected.connect(self._on_wakeword_detected)
         worker.status_error.connect(self._on_wakeword_status)
         worker.finished.connect(self._on_wakeword_worker_finished)
-        self._set_wake_button_state(True)
+        self._set_wake_button_state(False, state="starting")
         worker.start()
 
     def _on_wakeword_status(self, message):
         value = str(message)
         normalized = value.casefold()
-        if "ready" in normalized or "listening" in normalized:
-            title = "Wake-word listener listening" if "listening" in normalized else "Wake-word listener ready"
+        if "listening" in normalized:
+            self._set_wake_button_state(True)
+            title = "Wake-word listener listening"
             self._notify_event(title, value, "success", "voice")
+        elif "ready" in normalized:
+            listener_status = (
+                self.wake_worker.listener_status
+                if self.wake_worker is not None else {}
+            )
+            if listener_status.get("listening"):
+                self._set_wake_button_state(True)
+            else:
+                self._set_wake_button_state(False, state="starting")
+            self._notify_event("Wake-word listener starting", value, "info", "voice")
         elif "reconnect" in normalized:
+            self._set_wake_button_state(False, state="reconnecting")
             self._notify_event("Wake-word listener reconnecting", value, "warning", "voice")
         else:
+            self._set_wake_button_state(False)
             self._notify_event("Wake-word listener error", value, "error", "voice")
         self.voice_status_lbl.setText(value)
 
@@ -5340,7 +5413,7 @@ class ViceMainWindow(QMainWindow):
             # cannot leave the button permanently disabled.
             self.wake_worker = None
             self.wake_btn.setEnabled(True)
-            if self.wake_btn.objectName() == "WakeOn":
+            if self.wake_btn.objectName() != "WakeOff":
                 self._set_wake_button_state(False)
 
     def _request_wake_word_stop(self):
@@ -5351,6 +5424,7 @@ class ViceMainWindow(QMainWindow):
             self.wake_btn.setEnabled(True)
             return
         worker.stop()
+        self._set_wake_button_state(False, state="stopping")
         self.wake_btn.setEnabled(False)
         self.voice_status_lbl.setText("Stopping wake-word listener and releasing the Windows microphone…")
         def finalize():
@@ -5367,6 +5441,8 @@ class ViceMainWindow(QMainWindow):
         worker = self.wake_worker
         if worker is not None:
             worker.stop()
+        self._set_wake_button_state(False, state="stopping")
+        self.wake_btn.setEnabled(False)
         self._navigate("voice")
         handoff_generation = self._microphone_handoff_generation
 
