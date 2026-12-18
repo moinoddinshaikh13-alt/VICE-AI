@@ -980,22 +980,6 @@ Detailed report: `docs/refinement/research/2026-12-18-reference-projects-current
 **No external code was integrated.** No Roamies/OpenUltron source, Tauri/Rust/Node stack, Pilot agent, model, dependency, app code, tests, runtime configuration or database schema was added or changed by this comparison. No model download, microphone/screen capture, branch merge or main-branch change occurred.
 
 
-## Latest correction — risk-based window approval (2026-12-18)
-
-**User-confirmed expected behaviour:** Minimize, maximize, restore and focus/activate an explicitly named window must not show a redundant second confirmation. Closing an application (including Notepad) must require confirmation. Missing/unknown action verbs, unknown actions, inferred actions and wrong targets must not inherit authorization from a different request clause or target.
-
-**Source correction implemented on `feature/vice-complete-refinement`:**
-- Removed `close` from `SAFE_DIRECT_WINDOW_ACTIONS` in `vice/permission_policy.py`. Explicit close requests now still require confirmation; the normal graceful close path remains unchanged.
-- Updated `tests/test_permission_policy.py` to assert that minimize/maximize/restore/activate can skip the redundant dialog only with exact request/target/action provenance, while explicit close requests (including closing VICE itself) require confirmation.
-- Existing clause-level provenance, sensitive-input checks, and PolicyBroker authorization remain in place.
-
-**Commits:** `c48ae76eef92290a5b0526bf9bc00293f02a1e78` (policy), `986f1dc444c8ef9b10660143999ee4d37261ffcd` (tests), `85bc2c975f2aa1fdf7bd585936d5f822a82e22a6` (test expectation correction).
-
-**Verification:** Source and regression expectations were inspected after the edit. A fresh focused test run and CI for the updated HEAD are still pending; do not call this correction CI-validated until the new run passes. No model, runtime database, user configuration, or main branch was changed.
-
-**Latest pre-correction CI failure review:** The previous run on `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6` is not evidence for these new commits. Its failures include Windows test errors in key rotation/SQLCipher cleanup, a batch-file path assertion, Windows long-path alias mismatch in encrypted-backup tests, a Python-version dependency-range conflict involving Pillow 13.0.0, and an Android Java/Kotlin JVM target mismatch reported by Gradle. These are separate items requiring source-level reproduction and careful correction; they must not be hidden by changing or weakening tests. Linux Python 3.12/3.13/3.14 regression jobs passed on that older commit.
-
-
 ## P0 source re-check — avoid duplicate implementation (2026-12-18)
 
 A fresh read of the current branch source confirms that two P0 corrections previously listed as planned are already implemented in this branch:
@@ -1005,3 +989,14 @@ A fresh read of the current branch source confirms that two P0 corrections previ
 - **Gaming launch verification:** `WindowsActionBroker.launch_game()` requires a structured `ActionExecutionResult` and returns failure for accepted-but-unverified launches. `ViceMainWindow._prepare_and_launch_game()` proceeds only when the broker reports success; failure attempts model recovery. The UI workflow still needs regression/CI and target-device acceptance.
 
 These are source-audit findings, not new changes in this session. The remaining work is to verify the exact current tests/CI and physical-device behavior, then update the catalogue status without treating source presence as completion.
+
+
+## Approval policy correction — restore the finalized decision (2026-12-18)
+
+A previous update incorrectly reinstated an older narrow rule requiring confirmation for every window close. This contradicted the user's later accepted risk-based policy. The mistake is corrected: ordinary explicitly requested app open/switch/focus/minimize/maximize/restore/close actions do not require an extra confirmation. Confirmation remains required for genuinely high-risk actions (sensitive/private data, destructive changes, privacy/security changes, privileged operations, external consequential actions such as sending/submitting, and other materially risky operations). Missing/unknown verbs, ambiguous or inferred actions, and mismatched targets must not inherit authorization; they remain gated because the request cannot be safely matched, not because all close actions are sensitive.
+
+Restored the exact policy and regression-test file contents from the finalized accepted baseline commit `244a8d83f489dd196263d9416b6e2e71f02b8ae5`:
+- `vice/permission_policy.py` again includes `close` in `SAFE_DIRECT_WINDOW_ACTIONS`.
+- `tests/test_permission_policy.py` again verifies explicit `close Chrome`, `close Notepad` and `close VICE` do not trigger a redundant approval, while wrong-target and mismatched-action cases remain gated.
+
+Restoration commits: `75d609348bcfeebbd7e6a4488a8f0edba7c00a0b` (policy), `94a8fc101519e92e09eab6f81f941e233e343f6b` (tests). The prior incorrect close-confirmation commits are superseded and must not be treated as the intended policy. Fresh focused tests and CI on the corrected HEAD remain pending.
