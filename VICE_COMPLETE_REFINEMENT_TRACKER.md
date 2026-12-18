@@ -1053,3 +1053,11 @@ Proceed with DATA-11: complete logger callsite/data-sensitivity and retention/AC
 - Preserved the existing log location and retention: 1,000,000-byte rotation threshold, three backups. No retention or storage migration was made.
 - Evidence limitation: source confirms rotation configuration, not effective Windows ACLs on the user's machine or actual deployed folder inheritance. Physical HP Victus ACL/permissions acceptance remains pending. Diagnostics report generation is a separate user-visible surface and was not changed in this runtime-logging patch.
 - Implementation commits: `6be748325a4886b2791f3dda8f1295a23c4d10e1` (logger) and `c4eddb4dbc577077ac49c8a15e28cbc1c8019198` (tests). CI validation pending; do not mark DATA-11 complete until the focused tests and exact-HEAD CI pass.
+
+
+### DATA-11 CI failure and correction — 2026-12-18
+
+- First exact-HEAD run [#1987](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50336744904) failed: one new redaction test exposed over-escaped regular-expression and replacement patterns. The same focused test failed in Linux and Windows matrix jobs; dependency audit/SBOM jobs passed. No unrelated regression was identified in the captured logs.
+- Corrected the regex/replacement escaping and changed the Windows-path test fixture to use a realistic single-backslash path. Tests were strengthened, not relaxed.
+- Correction commits: logger `c84d90bb098a50d92a1d0805e70442625e960214`; test `2e898fbf4be3821628f5e681f96017e56e975ac8`.
+- Re-run exact-HEAD CI is pending. DATA-11 remains implementation-in-progress until the focused test and full CI pass.
