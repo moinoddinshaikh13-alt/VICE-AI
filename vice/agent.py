@@ -55,6 +55,12 @@ def _check_cancelled(cancel_event, *, may_have_side_effect=False):
         raise error
 
 
+def _mark_side_effect_started(cancel_event):
+    marker = getattr(cancel_event, "mark_side_effect_started", None)
+    if callable(marker):
+        marker()
+
+
 def execute_approved(proposal, browser=None, cancel_event=None):
     _check_cancelled(cancel_event)
     if proposal.operation == "search_files":
@@ -73,6 +79,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         _check_cancelled(cancel_event)
         from .system_controls import snapshot_visible_windows, wait_for_new_application_window
         before_windows = snapshot_visible_windows()
+        _mark_side_effect_started(cancel_event)
         process = launch_application(list(proposal.parameters))
         _check_cancelled(cancel_event, may_have_side_effect=True)
         try:
@@ -165,6 +172,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         source_hash = _sha256_file(source)
         if proposal.operation == "copy_file":
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             shutil.copy2(source, destination)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             if (not destination.is_file() or destination.stat().st_size != source_size
@@ -173,6 +181,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             event = "copied"
         else:
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             shutil.move(str(source), str(destination))
             _check_cancelled(cancel_event, may_have_side_effect=True)
             if (not destination.is_file() or destination.stat().st_size != source_size
@@ -187,6 +196,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if str(target) != proposal.target or target.exists() or not target.parent.is_dir():
             raise PermissionError("Folder creation proposal is no longer valid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         target.mkdir()
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if not target.is_dir():
@@ -204,6 +214,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         before_size = source.stat().st_size
         before_hash = _sha256_file(source)
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         source.rename(destination)
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if (not destination.is_file() or destination.stat().st_size != before_size
@@ -221,6 +232,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         except ImportError as exc:
             raise RuntimeError("Install optional Windows desktop controls using install_desktop.bat to enable Recycle Bin operations.") from exc
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         send2trash(str(target))
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if target.exists():
@@ -234,6 +246,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Screenshot destination changed or is no longer available.")
         _check_cancelled(cancel_event)
         from .desktop_inspection import capture_screenshot
+        _mark_side_effect_started(cancel_event)
         saved, dimensions = capture_screenshot(str(target))
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if not saved.is_file() or saved.stat().st_size <= 0:
@@ -258,6 +271,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
                 or proposal.target != f"Windows media action {proposal.parameters[0]}"):
             raise PermissionError("Media-control proposal is invalid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         result = send_media_key(proposal.parameters[0])
         _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "unverified", result)
@@ -271,6 +285,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(proposal.parameters) != 1 or proposal.target != f"Windows master volume {proposal.parameters[0]}%":
             raise PermissionError("Volume-control proposal is invalid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         result = set_master_volume(int(proposal.parameters[0]))
         _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
@@ -281,6 +296,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(proposal.parameters) != 1 or proposal.target != f"Primary display brightness {proposal.parameters[0]}%":
             raise PermissionError("Brightness-control proposal is invalid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         result = set_brightness(int(proposal.parameters[0]))
         _check_cancelled(cancel_event, may_have_side_effect=True)
         database.log_event(proposal.action_id, "executed", result)
@@ -292,6 +308,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("Window-control proposal is invalid.")
         action, title, expected_hwnd, expected_pid = proposal.parameters
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         result = window_action(
             action, title, expected_hwnd=expected_hwnd, expected_pid=expected_pid
         )
@@ -307,6 +324,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if len(value) > 500 or proposal.target != expected_title:
             raise PermissionError("Desktop typing proposal is invalid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         result = type_text(
             value, expected_title, cancel_event=cancel_event,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid
@@ -329,6 +347,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if proposal.target != expected_title:
             raise PermissionError("Desktop shortcut target window is invalid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         result = press_hotkey(
             keys, expected_title, cancel_event=cancel_event,
             expected_hwnd=expected_hwnd, expected_pid=expected_pid
@@ -346,6 +365,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if action != "navigate" or url != proposal.target:
                 raise PermissionError("Browser navigation proposal is invalid.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             result = browser.navigate(url)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
@@ -357,6 +377,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if action != "click" or proposal.target != browser.current_url:
                 raise PermissionError("Browser click proposal is invalid or the page changed.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             result = browser.click(element_id, label, href)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
@@ -368,6 +389,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if action != "type" or proposal.target != browser.current_url:
                 raise PermissionError("Browser typing proposal is invalid or the page changed.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             result = browser.type_text(element_id, label, value)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", f"typed text into browser field: {label[:100]}")
@@ -378,6 +400,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if action != "search" or proposal.target != browser.current_url:
                 raise PermissionError("Browser search proposal is invalid or the page changed.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             result = browser.search(element_id, label, value)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             from urllib.parse import urlsplit, urlunsplit
@@ -391,6 +414,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if proposal.target != browser.current_url:
                 raise PermissionError("Browser page changed after the navigation action was proposed.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             result = browser.history(action)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             safe_url = _safe_browser_display_url(result["url"])
@@ -402,6 +426,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if domain != proposal.target:
                 raise PermissionError("Browser domain approval is invalid.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             allowed = browser.allow_domain(domain)
             _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", f"browser domain allowlisted: {allowed}")
@@ -412,6 +437,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             if action != "persistence" or value not in {"on", "off"}:
                 raise PermissionError("Browser session preference proposal is invalid.")
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             enabled = browser.set_persistence(value == "on")
             _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", f"browser persistent session: {enabled}")
@@ -421,6 +447,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
         if operation == "browser_close":
             _check_cancelled(cancel_event)
+            _mark_side_effect_started(cancel_event)
             browser.close()
             _check_cancelled(cancel_event, may_have_side_effect=True)
             database.log_event(proposal.action_id, "executed", "isolated browser session closed")
@@ -446,6 +473,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if url != proposal.target or not url.startswith(("https://", "http://")):
             raise PermissionError("Browser URL proposal is invalid.")
         _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
         opened = webbrowser.open(url, new=2)
         _check_cancelled(cancel_event, may_have_side_effect=True)
         if not opened:
