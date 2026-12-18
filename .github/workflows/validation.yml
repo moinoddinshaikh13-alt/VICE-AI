@@ -1,13 +1,10 @@
 name: VICE validation
 
 on:
-  # Validate every commit pushed to the active refinement branch automatically.
-  push:
-    branches:
-      - feature/vice-complete-refinement
+  # Comprehensive matrix is intentionally reserved for PR/release review and
+  # explicit acceptance runs. Fast push feedback lives in fast-validation.yml.
   pull_request:
     branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
-    # Documentation-only edits do not need the full platform matrix for PR events.
     paths-ignore:
       - 'docs/**'
       - '*.md'
@@ -22,7 +19,9 @@ concurrency:
   # Use the source-branch ref for both PR and manual runs. A newer commit
   # supersedes the old source state, so cancel its active validation and run
   # the latest HEAD instead of leaving stale platform jobs ahead in the queue.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
+  # PR updates supersede stale PR validation. Manual release runs are isolated
+  # by run ID so independent acceptance runs never cancel each other.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'pr' }}
   cancel-in-progress: true
 
 jobs:

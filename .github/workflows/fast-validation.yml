@@ -1,0 +1,54 @@
+name: VICE fast validation
+
+on:
+  push:
+    branches:
+      - feature/vice-complete-refinement
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+  pull_request:
+    branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - '**/*.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast-python-regressions:
+    name: Fast Python safety and action contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements-core.txt
+            requirements-test.txt
+      - name: Install core and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-core.txt -r requirements-test.txt
+      - name: Compile application and test sources
+        run: python -m compileall -q main.py launch_vice.py vice tests
+      - name: Run critical policy, approval, planning and stop regressions
+        run: >-
+          python -m unittest
+          tests.test_permission_policy
+          tests.test_policy
+          tests.test_agent_verification
+          tests.test_emergency_stop_coordinator
+          tests.test_shared_policy_stop
+          tests.test_task_planner_extended
+          -v
