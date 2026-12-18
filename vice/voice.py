@@ -1116,9 +1116,10 @@ class SpeechController:
         value = value[:4000]
         self._ensure_worker()
         with self._queue_lock:
+            queued_item = (value, self._on_finished)
             while True:
                 try:
-                    self._queue.put_nowait(value)
+                    self._queue.put_nowait(queued_item)
                     break
                 except queue.Full:
                     try:
@@ -1167,12 +1168,19 @@ class SpeechController:
                 if item is None:
                     self._stop_requested.clear()
                     continue
+                if isinstance(item, tuple) and len(item) == 2:
+                    utterance, finished_callback = item
+                else:
+                    # Keep compatibility with callers/tests that enqueue a raw
+                    # utterance directly rather than going through speak().
+                    utterance, finished_callback = item, self._on_finished
                 pending_item = item
                 if self._stop_requested.is_set():
                     self._stop_requested.clear()
                     pending_item = None
                     continue
                 temp_path = None
+                completed = False
                 self._speaking.set()
                 try:
                     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as temp:
@@ -1186,7 +1194,7 @@ class SpeechController:
                         noise_w_scale=style["noise_w_scale"],
                     )
                     with __import__("wave").open(str(temp_path), "wb") as wav_file:
-                        voice.synthesize_wav(item, wav_file, syn_config=synthesis)
+                        voice.synthesize_wav(utterance, wav_file, syn_config=synthesis)
                     if not self._shutdown.is_set() and not self._stop_requested.is_set():
                         with __import__("wave").open(str(temp_path), "rb") as wav_file:
                             duration = wav_file.getnframes() / max(1, wav_file.getframerate())
@@ -1199,6 +1207,7 @@ class SpeechController:
                                and not self._stop_requested.is_set()):
                             time.sleep(0.02)
                         winsound.PlaySound(None, winsound.SND_PURGE)
+                    completed = True
                 finally:
                     self._speaking.clear()
                     if temp_path:
@@ -1206,9 +1215,11 @@ class SpeechController:
                             temp_path.unlink(missing_ok=True)
                         except OSError:
                             pass
-                    if self._on_finished:
+                    # A failed Piper utterance is retried through Windows TTS;
+                    # do not report it finished before the fallback has spoken.
+                    if completed and finished_callback:
                         try:
-                            self._on_finished()
+                            finished_callback()
                         except Exception:
                             pass
                 if self._stop_requested.is_set():
@@ -1236,6 +1247,7 @@ class SpeechController:
             if self.voice_id:
                 engine.setProperty("voice", self.voice_id)
             engine.startLoop(False)
+            finished_callbacks = []
             try:
                 while not self._shutdown.is_set():
                     if self._stop_requested.is_set():
@@ -1246,16 +1258,23 @@ class SpeechController:
                     except queue.Empty:
                         item = None
                     if item is not None and not self._shutdown.is_set():
-                        engine.say(item)
+                        if isinstance(item, tuple) and len(item) == 2:
+                            utterance, finished_callback = item
+                        else:
+                            utterance, finished_callback = item, self._on_finished
+                        engine.say(utterance)
+                        if finished_callback:
+                            finished_callbacks.append(finished_callback)
                     engine.iterate()
                     busy_now = bool(engine.isBusy())
                     if busy_now:
                         self._speaking.set()
-                    elif self._speaking.is_set():
+                    elif finished_callbacks:
                         self._speaking.clear()
-                        if self._on_finished:
+                        callbacks, finished_callbacks = finished_callbacks, []
+                        for callback in callbacks:
                             try:
-                                self._on_finished()
+                                callback()
                             except Exception:
                                 pass
                     time.sleep(0.01)
