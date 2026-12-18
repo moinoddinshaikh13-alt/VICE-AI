@@ -769,3 +769,8 @@ Source/test changes:
 - `vice/supplied_ui/main_window.py`
 - `tests/test_permission_policy.py`
 - CI and exact-SHA package validation are pending; physical Windows/Android acceptance remains pending.
+
+
+### Approval correction validation note — 2026-12-18
+
+The first validation attempt identified stale approval behavior in the voice response formatter in addition to the UI dialog path. The formatter has been aligned to evaluate each task-plan step through the same shared risk/provenance policy: explicit routine actions are summarized as execution progress, while sensitive or ungrounded steps retain the approval notice. Regression expectations for normal application close and bounded file rename have been updated. The initial CI run failed and is not treated as validation; the follow-up exact-SHA run must pass.

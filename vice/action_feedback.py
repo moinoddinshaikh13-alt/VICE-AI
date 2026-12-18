@@ -225,16 +225,7 @@ def build_voice_response(response, *, action_note="", user_request=""):
                 not isinstance(item, dict) for item in plan
             ):
                 raise ValueError("Invalid task plan")
-            from vice.permission_policy import (
-                requires_confirmation_for_request,
-                task_plan_requires_per_step_approval,
-            )
-            operations = [str(item.get("operation") or "") for item in plan]
-            if not task_plan_requires_per_step_approval(operations):
-                return (
-                    "The requested steps are ready for review. "
-                    "Please approve the plan in VICE to continue."
-                )
+            from vice.permission_policy import requires_confirmation_for_request
             for item in plan:
                 operation = str(item.get("operation") or "")
                 target = str(item.get("target") or "")

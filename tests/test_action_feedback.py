@@ -195,7 +195,7 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertEqual(result, "Opening Notepad.")
         self.assertNotIn("inventory", result.casefold())
 
-    def test_voice_response_requires_approval_for_close_in_multistep_plan(self):
+    def test_voice_response_describes_explicit_low_risk_close_without_approval(self):
         import json
         plan = [
             {"operation": "window_action", "action": "close", "target": "Chrome", "action_id": "private-1"},
@@ -208,7 +208,7 @@ class ActionFeedbackTests(unittest.TestCase):
         )
         self.assertEqual(
             result,
-            "This step needs your approval: Chrome. Please review it in VICE before I continue.",
+            "I'll close Chrome and then minimize VICE.",
         )
         self.assertNotIn("private-", result)
         self.assertNotIn("executor", result.casefold())
@@ -226,6 +226,23 @@ class ActionFeedbackTests(unittest.TestCase):
         )
         self.assertEqual(result, "I'll minimize Chrome and then restore VICE.")
         self.assertNotIn("private-", result)
+
+
+    def test_voice_response_still_requires_approval_for_sensitive_plan_steps(self):
+        import json
+        plan = [{
+            "operation": "send_email",
+            "target": "recipient@example.com",
+            "preview": "Send email to recipient@example.com",
+            "action_id": "private-sensitive",
+        }]
+        result = build_voice_response(
+            "Raw executor trace.",
+            action_note="TASK_PLAN:" + json.dumps(plan),
+            user_request="send an email to recipient@example.com",
+        )
+        self.assertIn("needs your approval", result)
+        self.assertNotIn("private-sensitive", result)
 
     def test_voice_response_preserves_verified_outcomes_and_requested_detail(self):
         detail = "Done — opened Notepad.\n\nThe window was verified."

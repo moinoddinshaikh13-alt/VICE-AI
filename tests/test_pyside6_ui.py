@@ -843,7 +843,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
             proposal.operation, explicitly_requested=True
         ))
 
-    def test_file_mutation_proposal_requires_explicit_confirmation(self):
+    def test_bounded_file_rename_does_not_require_redundant_confirmation(self):
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from vice.task_planner import TaskStep
@@ -863,7 +863,7 @@ class PySide6WorkspaceTests(unittest.TestCase):
                     TaskStep("rename_file", str(source), "renamed.txt")
                 )
             self.assertEqual(proposal.operation, "rename_file")
-            self.assertTrue(requires_confirmation(
+            self.assertFalse(requires_confirmation(
                 proposal.operation, explicitly_requested=True
             ))
             self.assertTrue(source.exists())
