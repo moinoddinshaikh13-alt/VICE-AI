@@ -390,11 +390,15 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         worker.running = True
         window.wake_worker = worker
         callbacks = []
+        fake_timer = type(
+            "_FakeTimer",
+            (),
+            {"singleShot": staticmethod(
+                lambda _delay, _parent, callback: callbacks.append(callback)
+            )},
+        )
 
-        with patch(
-            "vice.supplied_ui.main_window.QTimer.singleShot",
-            side_effect=lambda _delay, _parent, callback: callbacks.append(callback),
-        ):
+        with patch("vice.supplied_ui.main_window.QTimer", fake_timer):
             ViceMainWindow._request_wake_word_stop(window)
             self.assertEqual(window.wake_btn.objectName(), "WakeStopping")
             self.assertFalse(window.wake_btn.enabled)
