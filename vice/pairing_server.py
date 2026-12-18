@@ -251,8 +251,8 @@ class VicePairingServer:
                     try:
                         items = owner._list_shared_files()
                         self._send(200, {"files":items,"max_bytes":MAX_UPLOAD_BYTES})
-                    except OSError as exc:
-                        self._send(500, {"error":"share_unavailable","detail":str(exc)[:160]})
+                    except OSError:
+                        self._send(500, {"error":"share_unavailable","detail":"The shared folder is unavailable. Check its location and permissions on the VICE PC."})
                     return
                 if self.path.startswith("/v1/transfers/download/"):
                     device = self._authenticate()
@@ -276,8 +276,8 @@ class VicePairingServer:
                         self.end_headers()
                         self.wfile.write(data)
                         database.log_event(file_id, "pc_file_sent", f"{device['device_name']} downloaded {item['name']} ({len(data)} bytes)")
-                    except (KeyError, OSError, ValueError) as exc:
-                        self._send(404, {"error":"file_unavailable","detail":str(exc)[:160]})
+                    except (KeyError, OSError, ValueError):
+                        self._send(404, {"error":"file_unavailable","detail":"The requested shared file is unavailable or changed. Refresh the file list on your phone."})
                     return
                 self._send(404, {"error":"not_found"})
 
@@ -388,8 +388,8 @@ class VicePairingServer:
                             self._send(200, {"ok":True,"message":"Companion emergency stop cleared."})
                     except (ValueError, KeyError, TypeError) as exc:
                         self._send(400, {"error":"invalid_request","detail":str(exc)[:200]})
-                    except Exception as exc:
-                        self._send(409, {"error":"action_failed","detail":str(exc)[:300]})
+                    except Exception:
+                        self._send(409, {"error":"action_failed","detail":"The action could not be completed. Check VICE on the PC for the local result."})
                     return
 
                 if self.path == "/v1/transfers/upload":
@@ -403,8 +403,10 @@ class VicePairingServer:
                         return
                     try:
                         self._save_upload(device, body)
-                    except (ValueError, OSError) as exc:
-                        self._send(400, {"error":"upload_failed","detail":str(exc)[:200]})
+                    except ValueError as exc:
+                        self._send(400, {"error":"upload_failed","detail":str(exc)[:160]})
+                    except OSError:
+                        self._send(500, {"error":"upload_failed","detail":"The upload could not be saved. Check free space and the transfer-folder permissions on the VICE PC."})
                     return
 
                 self._send(404, {"error":"not_found"})
