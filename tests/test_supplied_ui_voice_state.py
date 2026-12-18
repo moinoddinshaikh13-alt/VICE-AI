@@ -198,6 +198,9 @@ class _FakeWindow:
         self._on_chat_dictation_done = lambda: (
             ViceMainWindow._on_chat_dictation_done(self)
         )
+        self._on_wakeword_detected = lambda command: self.events.append(
+            ("wake-detected", command)
+        )
         self._on_wakeword_status = lambda message: (
             ViceMainWindow._on_wakeword_status(self, message)
         )
