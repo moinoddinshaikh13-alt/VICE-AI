@@ -928,14 +928,9 @@ class WindowsActionBroker:
                 )
                 break
             except InterruptedError as exc:
-                operation = str(
-                    plan_state_by_action.get(action_id, {}).get("operation")
-                    or kind_map.get(action_id, "")
-                ).casefold()
-                may_have_side_effect = operation not in {
-                    "search_files", "read_file", "summarize_file",
-                    "read_public_webpage", "ocr_image",
-                }
+                may_have_side_effect = bool(
+                    getattr(exc, "may_have_side_effect", False)
+                )
                 outcome = "uncertain" if may_have_side_effect else "cancelled"
                 if action_id in plan_state_by_action:
                     plan_state_by_action[action_id]["status"] = outcome
