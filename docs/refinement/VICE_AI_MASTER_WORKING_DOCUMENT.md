@@ -950,3 +950,14 @@ Commits: `c48ae76eef92290a5b0526bf9bc00293f02a1e78`, `986f1dc444c8ef9b1066014399
 Validation is pending a fresh focused test run and CI for the resulting branch HEAD. The earlier validation run on `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6` failed and predates this correction. Its independently observed issues include Windows key-rotation/SQLCipher test errors and cleanup locks, batch-file path expectation failure, Windows path alias mismatch in encrypted-backup tests, an inconsistent supported-Python range versus Pillow 13.0.0, and an Android Java/Kotlin JVM target mismatch. Treat these as separate audit items; do not weaken tests or conflate them with the window-approval change.
 
 No application model, local runtime database, user configuration, model cache, `main` branch, or PR merge was touched. Physical HP Victus and Poco acceptance remain pending.
+
+
+## 15. P0 implementation status reconciliation (2026-12-18)
+
+A fresh source inspection of the active refinement branch found that several P0 items still described as “planned” in earlier tracker text already have implementation in the current source. Avoid duplicating them:
+
+- Quick/Auto/Think semantics: `vice/supplied_ui/main_window.py` initializes Think-off as Quick and maps the toggle through `response_mode_for_think_toggle`; `vice/model_router.py` distinguishes deterministic Quick, explicit Think and adaptive Auto. `tests/test_model_router.py` covers the core routing rules.
+- Model readiness/discovery: `OllamaManager.discover_model_state()` in `vice/supplied_ui/vice_backend.py` separates server reachability, actual installed inventory, configured model, installed status, loaded models and unprobed inference readiness. A configured-but-missing model is not reported as installed.
+- Gaming launch: `WindowsActionBroker.launch_game()` requires a structured execution result and treats accepted-but-unverified launches as failure; the UI's preparation path does not proceed to its success transition on that failure and attempts model recovery.
+
+These findings are code-level status reconciliation only. The latest CI run for the approval correction and actual HP Victus acceptance must be checked before marking any of these P0 items fully complete. The tracker’s earlier “planned/not started” labels should be reconciled to “implemented in source; automated/device validation pending” after evidence is recorded.
