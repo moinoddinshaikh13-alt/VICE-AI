@@ -785,3 +785,8 @@ The legacy Tkinter command surface was also aligned with the risk policy: direct
 
 
 The latest regression pass identified one stale voice-feedback test that still expected an approval prompt for an explicit Notepad launch. The implementation correctly returned direct-action progress; the test has been updated to match the sensitive-only policy. The exact latest-HEAD matrix remains pending.
+
+
+### Desktop input risk refinement — 2026-12-18
+
+Typing and shortcut actions are not blanket high-risk operations. A routine local input can proceed without an extra confirmation only when the current request explicitly includes the exact input/allowlisted shortcut and names the exact active local application. Sensitive text (credentials, tokens, identifiers, contact details), browser/mail/chat/payment/banking/terminal targets, ambiguous focus, unmentioned text, and risky shortcuts still require approval. Existing active-window identity, HWND/PID binding, focus revalidation, safe shortcut allowlist, and one-step-only planner restrictions are preserved.

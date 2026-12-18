@@ -112,11 +112,49 @@ class PermissionPolicyTests(unittest.TestCase):
         self.assertTrue(requires_confirmation_for_request("don't open Notepad", "open_app", "Notepad"))
         self.assertTrue(requires_confirmation_for_request("open Notepad then Calculator", "open_app", "Calculator"))
 
-    def test_browser_clicks_and_desktop_input_remain_confirmed(self):
-        for operation in ("browser_click", "browser_type", "desktop_type_text", "desktop_hotkey"):
+    def test_browser_clicks_and_form_entry_remain_confirmed(self):
+        for operation in ("browser_click", "browser_type"):
             with self.subTest(operation=operation):
                 self.assertTrue(requires_confirmation(operation, explicitly_requested=True))
 
+
+
+    def test_explicit_local_desktop_input_skips_confirmation(self):
+        self.assertFalse(requires_confirmation_for_request(
+            "type hello into Notepad", "desktop_type_text",
+            "Untitled - Notepad", action="hello"
+        ))
+        self.assertFalse(requires_confirmation_for_request(
+            "press Ctrl+S in Notepad", "desktop_hotkey",
+            "Untitled - Notepad", action="Ctrl+S"
+        ))
+        self.assertFalse(requires_confirmation_for_request(
+            "paste the word draft into VS Code", "desktop_type_text",
+            "main.py - Visual Studio Code", action="draft"
+        ))
+
+    def test_sensitive_or_external_desktop_input_still_requires_confirmation(self):
+        cases = (
+            ("type my password into Notepad", "desktop_type_text", "Untitled - Notepad", "my password"),
+            ("type hello into Chrome", "desktop_type_text", "Google Chrome", "hello"),
+            ("press Ctrl+V in Gmail", "desktop_hotkey", "Gmail - Inbox", "Ctrl+V"),
+            ("press Enter in Notepad", "desktop_hotkey", "Untitled - Notepad", "Enter"),
+        )
+        for request, operation, target, action in cases:
+            with self.subTest(operation=operation, request=request):
+                self.assertTrue(requires_confirmation_for_request(
+                    request, operation, target, action=action
+                ))
+
+    def test_desktop_input_requires_exact_target_and_input_provenance(self):
+        self.assertTrue(requires_confirmation_for_request(
+            "type hello into Notepad", "desktop_type_text",
+            "Google Chrome", action="hello"
+        ))
+        self.assertTrue(requires_confirmation_for_request(
+            "type hello into Notepad", "desktop_type_text",
+            "Untitled - Notepad", action="goodbye"
+        ))
 
     def test_explicit_exact_target_window_actions_skip_only_the_second_dialog(self):
         from vice.permission_policy import requires_confirmation_for_request

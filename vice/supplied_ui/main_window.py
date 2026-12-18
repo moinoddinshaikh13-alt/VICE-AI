@@ -4978,7 +4978,10 @@ class ViceMainWindow(QMainWindow):
                 return
             operation = str(item.get("operation") or "")
             target = str(item.get("target") or "")
-            action = str(item.get("action") or item.get("destination") or "")
+            action = str(
+                item.get("action") or item.get("destination")
+                or item.get("input_text") or item.get("shortcut") or ""
+            )
             if not requires_confirmation_for_request(
                 latest_user_request, operation, target, action=action
             ):

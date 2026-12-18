@@ -1775,18 +1775,21 @@ class ViceWindow(QMainWindow):
             )
             self._finish_task_plan("needs_attention", f"Step {index} could not be prepared.")
             return
+        desktop_input = step.operation in {"desktop_type_text", "desktop_hotkey"}
+        authorization_target = proposal.target if desktop_input else step.target
+        authorization_action = step.target if desktop_input else getattr(step, "destination", "")
         explicitly_requested = is_explicitly_requested(
-            self._task_request, step.operation, step.target,
-            action=getattr(step, "destination", ""),
+            self._task_request, step.operation, authorization_target,
+            action=authorization_action,
         )
         if requires_confirmation(
             proposal.operation,
             explicitly_requested=explicitly_requested,
-            action=getattr(step, "destination", ""),
+            action=authorization_action,
         ):
             answer = QMessageBox.question(
                 self, title, (
-                    f"{description}\n\nWhy VICE is asking: {confirmation_reason(proposal.operation, action=getattr(step, 'destination', ''))}\n\n"
+                    f"{description}\n\nWhy VICE is asking: {confirmation_reason(proposal.operation, action=authorization_action)}\n\n"
                     "Approve this single action? Approval is bound to these exact details and expires automatically."
                 ),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,

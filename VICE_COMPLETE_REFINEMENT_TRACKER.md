@@ -801,3 +801,8 @@ The legacy Tkinter command surface now passes explicit-user-intent provenance fo
 
 - Run #1922 exercised 1,349 tests per Linux Python matrix. The shared policy and browser/document workspace tests passed; one stale voice-feedback assertion still expected the old blanket review prompt for an explicit Notepad launch.
 - Updated that expectation to the new direct-action progress response. The run's remaining platform jobs were still in progress at the time of this note; exact latest-HEAD validation is pending.
+
+
+### Desktop input risk refinement
+
+Ordinary text entry and allowlisted keyboard shortcuts no longer require blanket confirmation when the user explicitly names the exact currently active local application, the exact text/shortcut, and the operation is not sensitive. Sensitive content and external/privileged targets (browsers, mail/chat, payment/banking, terminals/command shells) remain approval-gated; Enter and shortcuts outside the safe direct allowlist remain gated. The one-step-only task planner rule, active HWND/PID binding, focus revalidation and bounded keyboard allowlist remain intact.

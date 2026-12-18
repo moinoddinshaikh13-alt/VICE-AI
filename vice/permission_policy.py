@@ -12,6 +12,24 @@ import re
 SAFE_DIRECT_WINDOW_ACTIONS = frozenset({
     "minimize", "maximize", "restore", "activate", "close",
 })
+SAFE_DIRECT_HOTKEYS = frozenset({
+    "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+f", "ctrl+s",
+    "ctrl+z", "ctrl+y", "alt+tab", "win+d", "esc", "tab", "shift+tab",
+})
+_SENSITIVE_INPUT_PATTERN = re.compile(
+    r"\b(?:password|passcode|otp|one[- ]time code|api key|private key|secret|"
+    r"cvv|security code|ssn|social security|aadhaar|pan number|passport number|"
+    r"bank account|account number|medical record|diagnosis|patient id)\b|"
+    r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|"
+    r"(?<!\d)(?:\+?\d[\d ().-]{8,}\d)(?!\d)",
+    re.IGNORECASE,
+)
+_SENSITIVE_INPUT_TARGET = re.compile(
+    r"\b(?:chrome|edge|firefox|brave|opera|browser|gmail|outlook|mail|"
+    r"whatsapp|telegram|discord|slack|messenger|teams|signal|bank|banking|"
+    r"payment|checkout|terminal|powershell|command prompt|cmd)\b",
+    re.IGNORECASE,
+)
 
 DIRECT_USER_ACTIONS = frozenset({
     "open_app", "open_application", "search_files", "read_file", "summarize_file",
@@ -19,13 +37,13 @@ DIRECT_USER_ACTIONS = frozenset({
     "open_url", "browser_open_url", "browser_read_page", "read_public_webpage",
     "browser_navigate", "browser_history", "browser_close",
     "system_volume", "system_brightness", "media_key", "window_action",
+    "desktop_type_text", "desktop_hotkey",
 })
 
 # Additional approval is reserved for sensitive, destructive, externally
 # consequential, privileged, or otherwise high-impact operations.
 CONFIRMATION_REQUIRED = frozenset({
     "recycle_file", "capture_screenshot", "ocr_image",
-    "desktop_type_text", "desktop_hotkey",
     "browser_click", "browser_type", "browser_search", "browser_allow_domain",
     "browser_session_persistence", "browser_session_clear",
     "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",
@@ -99,6 +117,59 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
             text = " ".join(normalize_action_verb(clause).casefold().split())
             if window_verbs.search(text) and any(pattern.search(text) for pattern in target_patterns):
                 return True
+        return False
+
+    if operation_name in {"desktop_type_text", "desktop_hotkey"}:
+        # Desktop input is routine only when the exact local target and exact
+        # input are named by the user. External/sensitive destinations, secrets,
+        # ambiguous focus, and risky shortcuts stay behind approval.
+        input_value = str(action or "").strip()
+        if not input_value or _SENSITIVE_INPUT_PATTERN.search(raw_text) or _SENSITIVE_INPUT_PATTERN.search(input_value):
+            return False
+        if _SENSITIVE_INPUT_TARGET.search(value):
+            return False
+        if operation_name == "desktop_type_text":
+            verbs = r"\b(?:type|write|enter|paste)\b"
+            expected_input = " ".join(input_value.casefold().split())
+        else:
+            verbs = r"\b(?:press|use|send|hit)\b"
+            shortcut = re.sub(r"\s+", "", input_value.casefold())
+            if shortcut not in SAFE_DIRECT_HOTKEYS:
+                return False
+            expected_input = shortcut
+        target_values = {value}
+        target_tokens = re.findall(r"[a-z0-9]+", value)
+        if target_tokens:
+            target_values.add(target_tokens[-1])
+        if len(target_tokens) >= 2:
+            target_values.add(" ".join(target_tokens[-2:]))
+        if "visual studio code" in value:
+            target_values.update({"vs code", "vscode", "visual studio code"})
+        if "google chrome" in value:
+            target_values.add("chrome")
+        if "microsoft edge" in value:
+            target_values.add("edge")
+        if "file explorer" in value:
+            target_values.add("explorer")
+        target_patterns = [
+            re.compile(r"(?<![a-z0-9])" + re.escape(candidate) + r"(?![a-z0-9])", re.I)
+            for candidate in target_values if candidate
+        ]
+        for clause in clauses:
+            if explanatory_or_negative.search(clause):
+                continue
+            normalized = " ".join(normalize_action_verb(clause).casefold().split())
+            if not re.search(verbs, normalized, re.I):
+                continue
+            if not any(pattern.search(normalized) for pattern in target_patterns):
+                continue
+            if operation_name == "desktop_type_text":
+                if expected_input and expected_input in normalized:
+                    return True
+            else:
+                compact_clause = re.sub(r"\s+", "", normalized)
+                if expected_input and expected_input in compact_clause:
+                    return True
         return False
 
     if operation_name in {"open_app", "open_application"}:
