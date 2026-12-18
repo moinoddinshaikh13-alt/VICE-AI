@@ -169,6 +169,9 @@ class LocalDiagnosticsReportTests(unittest.TestCase):
             root = Path(directory)
             config_path = root / "config.json"
             config_path.write_text(json.dumps(["not", "an", "object"]), encoding="utf-8")
+            data_dir = root / "ViceAI"
+            data_dir.mkdir()
+            (data_dir / "vice.db").touch()
             voice = {"checks": [], "listen": False, "wake_word": False, "speak": False}
             with (
                 patch("vice.diagnostics.CONFIG_PATH", config_path),
