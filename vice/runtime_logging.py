@@ -1,18 +1,72 @@
-"""Privacy-conscious rotating local runtime log. Chat contents and secrets are never logged."""
+"""Privacy-conscious rotating local runtime log.
+
+Runtime diagnostics deliberately exclude exception messages, credentials, private
+content and machine-specific paths. Chat contents and secrets are never logged.
+"""
+import copy
 import logging
+import re
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
 from .config import ROOT
 
 
+_SECRET_ASSIGNMENT = re.compile(
+    r"(?i)\\b(password|passwd|token|api[_-]?key|secret|authorization|cookie)"
+    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+)
+_BEARER = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+")
+_URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\\s]+:[^/@\\s]+@")
+_URL_QUERY = re.compile(r"(https?://[^\\s?#]+)\\?[^\\s#]*")
+_WINDOWS_USER_PATH = re.compile(r"(?i)\\b[A-Z]:\\\\Users\\\\[^\\\\/\\s]+")
+_POSIX_USER_PATH = re.compile(r"(?<![\\w])/(?:home|Users)/[^/\\s]+")
+_PRIVATE_PATH = re.compile(r"(?i)\\b[A-Z]:\\\\(?:[^\\s:]+\\\\)+[^\\s:]*")
+
+
+def _redact_message(value):
+    """Remove common secret-bearing fields and personal machine paths."""
+    text = str(value)
+    text = _BEARER.sub("Bearer [REDACTED]", text)
+    text = _SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", text)
+    text = _URL_CREDENTIALS.sub(r"\\1[REDACTED]@", text)
+    text = _URL_QUERY.sub(r"\\1?[REDACTED]", text)
+    text = _WINDOWS_USER_PATH.sub("[USER-PATH]", text)
+    text = _POSIX_USER_PATH.sub("[USER-PATH]", text)
+    text = _PRIVATE_PATH.sub("[LOCAL-PATH]", text)
+    return text
+
+
+class _PrivacyFormatter(logging.Formatter):
+    """Format a sanitized copy so other handlers never see mutated records."""
+
+    def format(self, record):
+        safe_record = copy.copy(record)
+        safe_record.msg = _redact_message(record.getMessage())
+        safe_record.args = ()
+        return super().format(safe_record)
+
+    def formatException(self, exc_info):
+        exception_type = getattr(exc_info[0], "__name__", "Exception")
+        return f"{exception_type}: [exception details redacted]"
+
+
 def configure_logging():
+    """Configure bounded local rotation without changing retention defaults."""
     folder = ROOT / "logs"
     folder.mkdir(parents=True, exist_ok=True)
     logger = logging.getLogger("vice")
     logger.setLevel(logging.INFO)
     if not logger.handlers:
-        handler = RotatingFileHandler(folder / "vice-runtime.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        handler = RotatingFileHandler(
+            folder / "vice-runtime.log",
+            maxBytes=1_000_000,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        handler.setFormatter(_PrivacyFormatter(
+            "%(asctime)s %(levelname)s %(name)s %(message)s"
+        ))
         logger.addHandler(handler)
     logger.propagate = False
     return logger
