@@ -35,6 +35,20 @@ class PrivacyStorageTests(unittest.TestCase):
         self.assertEqual(result["deleted"], 2)
         self.assertTrue((folder / "other.zip").exists())
 
+    def test_recovery_inventory_and_deletion_cover_only_vice_recovery_archives(self):
+        folder = self.root / "recovery"
+        folder.mkdir()
+        (folder / "vice-restore-recovery-one.vicebackup").write_bytes(b"encrypted one")
+        (folder / "vice-legacy-restore-recovery-two.vicebackup").write_bytes(b"encrypted two")
+        (folder / "user-key-recovery.vicebackup").write_bytes(b"keep")
+        paths = dict(self.paths)
+        paths["recovery"] = folder
+        inventory = storage_inventory(paths)
+        self.assertEqual(inventory["recovery"]["files"], 3)
+        result = delete_storage_category("recovery", paths)
+        self.assertEqual(result["deleted"], 2)
+        self.assertTrue((folder / "user-key-recovery.vicebackup").exists())
+
     def test_log_deletion_only_removes_vice_runtime_logs(self):
         folder = self.paths["logs"]
         folder.mkdir()
