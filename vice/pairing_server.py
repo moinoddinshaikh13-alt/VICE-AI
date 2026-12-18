@@ -80,6 +80,14 @@ class VicePairingServer:
         self.chat_rate_lock = threading.Lock()
         self.chat_last_request = {}
 
+    def _cancel_pending_actions(self):
+        """Reject every outstanding companion action when the service stops."""
+        with self.action_lock:
+            pending_count = len(self.pending_actions)
+            self.pending_actions.clear()
+        self.broker.stop()
+        return pending_count
+
     def _cleanup_stale_uploads(self, max_age_seconds=24 * 60 * 60):
         """Remove only old VICE-generated partial uploads left by a prior process."""
         folder = self.upload_dir
@@ -545,6 +553,7 @@ class VicePairingServer:
         except KeyboardInterrupt:
             print("\nStopping VICE Companion API…")
         finally:
+            self._cancel_pending_actions()
             server.server_close()
 
 def main():
