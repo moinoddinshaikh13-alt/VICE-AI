@@ -1779,7 +1779,11 @@ class ViceWindow(QMainWindow):
             self._task_request, step.operation, step.target,
             action=getattr(step, "destination", ""),
         )
-        if requires_confirmation(proposal.operation, explicitly_requested=explicitly_requested):
+        if requires_confirmation(
+            proposal.operation,
+            explicitly_requested=explicitly_requested,
+            action=getattr(step, "destination", ""),
+        ):
             answer = QMessageBox.question(
                 self, title, (
                     f"{description}\n\nWhy VICE is asking: {confirmation_reason(proposal.operation)}\n\n"

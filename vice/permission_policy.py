@@ -11,6 +11,10 @@ DIRECT_USER_ACTIONS = frozenset({
     "browser_open_url", "browser_read_page", "window_action",
 })
 
+# These window-state changes are low impact. Closing a window can discard
+# unsaved work, so it always remains behind an explicit confirmation.
+SAFE_DIRECT_WINDOW_ACTIONS = frozenset({"minimize", "maximize", "restore", "activate"})
+
 CONFIRMATION_REQUIRED = frozenset({
     "copy_file", "move_file", "rename_file", "recycle_file", "create_folder", "capture_screenshot", "ocr_image",
     "desktop_type_text", "desktop_hotkey", "system_volume", "system_brightness",
@@ -132,9 +136,17 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
     return False
 
 
-def requires_confirmation(operation: str, *, explicitly_requested: bool = False) -> bool:
-    """Skip only the second dialog for safe actions grounded in user text."""
+def requires_confirmation(
+    operation: str, *, explicitly_requested: bool = False, action: str = ""
+) -> bool:
+    """Skip only the second dialog for explicitly requested low-impact actions."""
     name = str(operation or "").strip().lower()
+    if name == "window_action":
+        requested_action = str(action or "").strip().lower()
+        return not (
+            explicitly_requested
+            and requested_action in SAFE_DIRECT_WINDOW_ACTIONS
+        )
     return not (explicitly_requested and name in DIRECT_USER_ACTIONS)
 
 

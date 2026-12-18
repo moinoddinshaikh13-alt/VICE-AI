@@ -2466,7 +2466,8 @@ class ViceApp:
                 )
                 return
             explicitly_requested = is_explicitly_requested(
-                self.pending_user_request, step.operation, step.target
+                self.pending_user_request, step.operation, step.target,
+                action=getattr(step, "destination", ""),
             )
             self._last_action_result = None
             self._last_action_error = ""
@@ -4037,6 +4038,7 @@ class ViceApp:
                     proposal, "Manage window",
                     f"{action.title()} the exact window:\n{title}",
                     explicitly_requested=True,
+                    action=action.lower(),
                 )
                 if result: self._append("Vice", result)
             except Exception as exc:
@@ -4582,11 +4584,11 @@ New in 0.19.0:
         self._append("Vice", "Wake word detected. Listening until you finish speaking.")
         self._listen()
 
-    def _approve_and_execute(self, proposal, title, description, *, explicitly_requested=False):
+    def _approve_and_execute(self, proposal, title, description, *, explicitly_requested=False, action=""):
         self._last_action_result = None
         self._last_action_error = ""
         if requires_confirmation(
-            proposal.operation, explicitly_requested=explicitly_requested
+            proposal.operation, explicitly_requested=explicitly_requested, action=action
         ):
             approved = messagebox.askyesno(
                 "Vice action approval",
