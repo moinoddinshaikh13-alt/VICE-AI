@@ -1038,3 +1038,12 @@ The cache-only Faster-Whisper implementation through `d4f7fe8aef8a169a746815d509
 ### Next bounded work item — DATA-11 logging privacy audit
 
 Audit the actual logging module and all callsites before changing implementation. Classify logged values for credentials, personal content, paths, URLs, transcripts, exception payloads and action details; verify rotation, ACL and retention behavior; then propose the smallest redaction/retention correction with focused tests. Preserve useful diagnostics. Do not change log retention defaults or move log storage without explicit review.
+
+
+## DATA-11 — runtime logging privacy correction (2026-12-18)
+
+The active branch's logging implementation is `vice/runtime_logging.py`, not the previously guessed module names. The configured `vice` logger writes to `logs/vice-runtime.log` using a `RotatingFileHandler` with a 1,000,000-byte threshold and three backups. Those defaults and the storage location are preserved.
+
+A callsite audit of the active entry point, voice module and PySide6 application found that the uncaught-exception hook already omitted exception messages and locals, but voice warning interpolation and `logger.exception` traceback formatting could expose exception payloads. The logger now applies a privacy formatter to a copied record: common credential assignments, bearer tokens, URL credentials/query strings, and user/local paths are redacted; exception output retains only the exception type and a redacted marker. Focused tests cover redaction, exception payload suppression, record immutability and unchanged rotation settings.
+
+Commits: logger `6be748325a4886b2791f3dda8f1295a23c4d10e1`; tests `c4eddb4dbc577077ac49c8a15e28cbc1c8019198`. Exact-HEAD CI and focused test execution remain pending at the time of this note. The source configuration proves bounded rotation but does not prove effective Windows ACLs or inherited permissions on the HP Victus; device-level ACL verification remains an acceptance item. The user-facing diagnostics report is a distinct surface and was not modified by this logging patch.
