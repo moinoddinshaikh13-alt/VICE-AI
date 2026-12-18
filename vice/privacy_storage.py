@@ -10,6 +10,7 @@ from .config import ROOT, CONFIG_PATH, database_path
 
 def managed_storage_paths():
     local = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".vice-ai")) / "ViceAI"
+    user_home = Path(os.environ.get("USERPROFILE", Path.home()))
     try:
         from .key_store import default_key_path
         key_path = default_key_path()
@@ -35,6 +36,8 @@ def managed_storage_paths():
         "browser-settings": profile.parent / "browser_settings.json",
         "backups": ROOT / "backups",
         "recovery": ROOT / "recovery",
+        "phone-transfers": user_home / "Documents" / "ViceTransfers",
+        "phone-share": user_home / "Documents" / "ViceShare",
         "logs": ROOT / "logs",
     }
 
