@@ -483,6 +483,40 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(existing.read_bytes(), b"123456")
         self.assertEqual([item.name for item in folder.iterdir()], ["existing-transfer.bin"])
 
+    def test_concurrent_uploads_cannot_overcommit_shared_storage_quota(self):
+        body = b"1234"
+        handlers = []
+        for name in ("first.bin", "second.bin"):
+            handler = object.__new__(self.owner._handler())
+            handler.headers = {
+                "X-Vice-SHA256": hashlib.sha256(body).hexdigest(),
+                "X-Vice-Filename": name,
+            }
+            handler._send = lambda _status, _payload: None
+            handlers.append(handler)
+
+        results = []
+        def upload(handler):
+            try:
+                handler._save_upload({"device_id":"test-device","device_name":"test"}, body)
+                results.append("saved")
+            except UploadStorageQuotaExceeded:
+                results.append("quota")
+
+        with patch("vice.pairing_server.MAX_UPLOAD_STORAGE_BYTES", 6), \
+             patch("vice.pairing_server.database.log_event"):
+            threads = [threading.Thread(target=upload, args=(handler,)) for handler in handlers]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(timeout=5)
+
+        self.assertTrue(all(not thread.is_alive() for thread in threads))
+        self.assertCountEqual(results, ["saved", "quota"])
+        files = [item for item in self.owner.upload_dir.iterdir() if item.is_file() and not item.is_symlink()]
+        self.assertEqual(sum(item.stat().st_size for item in files), len(body))
+        self.assertEqual(len(files), 1)
+
     def test_app_launch_requires_explicit_phone_approval(self):
         device_id, token = self.pair_device()
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
