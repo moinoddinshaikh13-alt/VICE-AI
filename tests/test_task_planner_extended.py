@@ -473,6 +473,20 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             {"operation": "open_app", "target": "Notepad", "status": "completed"}
         ]))
 
+    def test_task_plan_preparation_stops_before_creating_proposals(self):
+        import threading
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+        from vice.task_planner import TaskStep
+
+        broker = WindowsActionBroker()
+        event = threading.Event()
+        event.set()
+        with self.assertRaises(InterruptedError):
+            broker.prepare_task_plan(
+                [TaskStep("search_files", "resume")], cancel_event=event
+            )
+        self.assertEqual(broker._policy.pending_actions(), [])
+
     def test_task_plan_interruption_persists_uncertain_side_effects_and_cancelled_reads(self):
         from types import SimpleNamespace
         from unittest.mock import patch
