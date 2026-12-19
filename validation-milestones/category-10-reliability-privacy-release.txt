@@ -1,13 +1,15 @@
 Category 10 — Reliability, Privacy, Security and Release
 
-Implementation source/test SHA: f70be5dde8529b3743d25b9fefde021c642f479a
-Tier 1 fast validation: Run #50543469533 PASSED, 1,570 tests, 13 skipped, compileall passed.
+Implementation source/test SHA: 9c540c6990ff51520d8500ec92e2bf398fef915e
+Tier 1 fast validation: Run #50544325642 PASSED on the exact SHA — 1,570 tests, 13 skipped, compileall passed.
+Run URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50544325642
 
 Validated implementation scope at this milestone:
 - REL-005 database-encryption state guard: enabling requires an existing SQLCipher database that opens with the protected master key and passes PRAGMA quick_check; disabling refuses an encrypted database. No live database is migrated by this setting helper.
-- REL-006 plaintext-to-SQLCipher migration hardening: migration requires an authenticated AES-256-GCM VICE .vicebackup, validates archive/config/metadata and SQLite integrity, then checks schema and row counts before staging.
+- REL-006 plaintext-to-SQLCipher migration hardening: migration requires an authenticated AES-256-GCM VICE .vicebackup, validates archive/config/metadata and SQLite integrity, then checks schema and row counts before staging. SQLCipher integration fixtures now create genuine authenticated VICE recovery archives and pass their passphrases.
 - Companion step-up authentication: Android creates a P-256 signing key in Android Keystore with per-use strong-biometric authorization. The private key never leaves the phone. The PC issues a short-lived random challenge bound to the paired device, action ID and action fingerprint; the server verifies the ECDSA signature before executing the approved action. Invalid signatures are rejected and three failures cancel the pending action.
 - Existing paired-device database schemas are upgraded additively; old paired phones without a step-up key must be re-paired. Android unit coverage verifies the exact challenge message format.
+- Windows legacy paired-device migration tests close SQLite handles and verify that existing pairing records survive the additive schema update.
 - The companion action scope remains allowlisted app launch only. This biometric requirement applies to phone-to-PC approvals; ordinary local Windows desktop controls and their sensitive-only approval policy are unchanged.
 
 Tier 2 comprehensive validation is triggered by this milestone commit and must be checked against its exact resulting SHA. A green CI run is not physical-device acceptance.
@@ -17,7 +19,7 @@ P0 gates remain open:
 - Windows Hello step-up authentication for sensitive local desktop actions is not yet integrated; the implemented biometric step-up currently covers Android companion approvals.
 - REL-012 long-session HP Victus reproduction and responsiveness acceptance remain open.
 - Windows sleep/resume/network recovery acceptance remains open.
-- Physical Poco Android biometric/Keystore behavior and HP Victus Windows ACL/DPAPI/SQLCipher behavior remain to be tested on the actual devices.
+- Physical Android biometric/Keystore behavior and HP Victus Windows ACL/DPAPI/SQLCipher behavior remain to be tested on the actual devices.
 - Independent security review and final release-artifact/checksum inspection remain open.
 
 This milestone requests comprehensive Tier 2 validation; it does not claim hardware acceptance, live database encryption, or independent security certification.
