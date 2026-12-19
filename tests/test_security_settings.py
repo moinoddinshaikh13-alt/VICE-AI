@@ -83,7 +83,7 @@ class SecuritySettingsTests(unittest.TestCase):
     def test_malformed_config_not_overwritten(self):
         self.path.write_text("invalid")
         with self.assertRaises(json.JSONDecodeError):
-            set_database_encryption_enabled(True)
+            set_database_encryption_enabled(False)
         self.assertEqual(self.path.read_text(), "invalid")
 
 
