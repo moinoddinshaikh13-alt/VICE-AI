@@ -91,7 +91,8 @@ class WindowsNetworkChangeMonitorTests(unittest.TestCase):
         self.assertIn("timer.setSingleShot(True)", window)
         self.assertIn("self._refresh_models()", window)
         self.assertIn('self._submit_browser("status")', window)
-        self.assertIn("will not replay interrupted uploads, form submissions or browser actions", window)
+        normalized_window = " ".join(window.split())
+        self.assertIn("will not replay interrupted uploads, form submissions or browser actions", normalized_window)
 
 
 if __name__ == "__main__":

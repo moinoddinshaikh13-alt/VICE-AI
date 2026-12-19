@@ -213,3 +213,8 @@ The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windo
 The Windows desktop now registers native IP Helper notifications for interface, unicast-address and route changes. Native callbacks emit only a Qt signal. The GUI thread debounces notifications and refreshes local Ollama model discovery and browser-session status. It does not probe external hosts, send telemetry, reload pages, replay forms, retry uploads or repeat interrupted external actions. Browser automation retains its context and lets Chromium establish fresh connections on the next user-requested action.
 
 Regression coverage includes registration of all three notification sources, callback delivery, idempotent teardown, partial-registration rollback, non-Windows behavior and UI resynchronization. Require exact-HEAD Tier 1 and Tier 2. Real adapter/DHCP/route changes and companion/browser continuity on the HP Victus remain physical acceptance gates.
+
+
+### Network-resynchronization test assertion correction — 2026-12-20
+
+The first fast run after adding native network notifications exposed a brittle source-contract assertion: Python's adjacent string literals are split across source lines, so the test compared a phrase that exists at runtime against an unnormalized source file. The test now normalizes source whitespace before asserting the no-replay contract. The implementation was not changed; all 1,585 tests ran and only this source-format assertion failed. Exact-HEAD validation is being rerun.

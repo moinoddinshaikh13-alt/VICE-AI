@@ -1418,3 +1418,8 @@ The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windo
 The desktop app now registers Windows IP Helper notifications for interface, unicast-address and route changes. Native callbacks only emit a thread-safe Qt signal; the GUI thread debounces bursts for 1.5 seconds, refreshes local Ollama model discovery and the VICE browser-session status, and reports the state change. VICE does not issue DNS/connectivity probes, send telemetry, reload a page, replay a form, retry an upload or repeat any interrupted external action. Chromium can establish fresh network connections on the next user-requested operation while preserving the existing browser context.
 
 Regression tests cover all three registrations, signal delivery, teardown, partial-registration rollback, non-Windows no-op behavior and the UI resynchronization contract. Exact-HEAD Tier 1/Tier 2 validation is pending. This is source-level detection and safe local-state refresh, not proof of real network recovery on the HP Victus; adapter switching, DHCP/address renewal, default-route changes, browser continuity and companion reachability still require physical acceptance.
+
+
+### Network-resynchronization test assertion correction — 2026-12-20
+
+The first fast run after adding native network notifications exposed a brittle source-contract assertion: Python's adjacent string literals are split across source lines, so the test compared a phrase that exists at runtime against an unnormalized source file. The test now normalizes source whitespace before asserting the no-replay contract. The implementation was not changed; all 1,585 tests ran and only this source-format assertion failed. Exact-HEAD validation is being rerun.

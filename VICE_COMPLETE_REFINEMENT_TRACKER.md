@@ -1483,3 +1483,8 @@ The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windo
 - Native callbacks only emit a Qt signal; the GUI thread debounces events and refreshes local Ollama discovery and browser-session status. No external connectivity probes, telemetry, automatic page reloads, form resubmission, upload retry or action replay are performed.
 - Regression tests cover registration, signal delivery, close/idempotent cancellation, partial-registration rollback and non-Windows behavior.
 - Exact-HEAD Tier 1/Tier 2 validation is pending. Physical adapter, DHCP, default-route, browser continuity and companion reachability acceptance remain open. Category 10 is not closed.
+
+
+### Network-resynchronization test assertion correction — 2026-12-20
+
+The first fast run after adding native network notifications exposed a brittle source-contract assertion: Python's adjacent string literals are split across source lines, so the test compared a phrase that exists at runtime against an unnormalized source file. The test now normalizes source whitespace before asserting the no-replay contract. The implementation was not changed; all 1,585 tests ran and only this source-format assertion failed. Exact-HEAD validation is being rerun.
