@@ -101,6 +101,30 @@ class PrivacyStorageTests(unittest.TestCase):
             with self.subTest(category=category), self.assertRaises(ValueError):
                 delete_storage_category(category, self.paths)
 
+    def test_database_inventory_counts_only_vice_database_sidecars(self):
+        folder = self.root / "database"
+        folder.mkdir()
+        (folder / "vice.db").write_bytes(b"db")
+        (folder / "vice.db-wal").write_bytes(b"wal")
+        (folder / "vice.db-shm").write_bytes(b"shm")
+        (folder / "unrelated.db").write_bytes(b"other")
+        report = storage_inventory({"database-artifacts": folder})
+        self.assertEqual(report["database-artifacts"]["files"], 3)
+        self.assertEqual(report["database-artifacts"]["bytes"], 8)
+
+    def test_temp_inventory_counts_only_known_vice_audio_prefixes(self):
+        folder = self.root / "temp"
+        folder.mkdir()
+        (folder / "vice-tts-one.wav").write_bytes(b"tts")
+        (folder / "vice-asr-one.wav").write_bytes(b"asr")
+        (folder / "recording.wav").write_bytes(b"private")
+        (folder / "vice-tts-other.tmp").write_bytes(b"tmp")
+        (folder / "vice-tts-folder.wav").mkdir()
+        report = storage_inventory({"temporary-audio": folder})
+        self.assertEqual(report["temporary-audio"]["files"], 2)
+        self.assertEqual(report["temporary-audio"]["bytes"], 6)
+        self.assertNotIn("private", str(report))
+
     def test_symlink_storage_is_refused(self):
         target = self.paths["logs"]
         target.mkdir()

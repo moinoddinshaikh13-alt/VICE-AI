@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import stat
+import tempfile
 from pathlib import Path
 
 from .config import ROOT, CONFIG_PATH, database_path
@@ -39,6 +41,10 @@ def managed_storage_paths():
         "phone-transfers": user_home / "Documents" / "ViceTransfers",
         "phone-share": user_home / "Documents" / "ViceShare",
         "logs": ROOT / "logs",
+        # These entries are filtered by exact VICE-owned filename prefixes;
+        # never recursively inventory the entire Windows or POSIX temp folder.
+        "database-artifacts": database_path().parent,
+        "temporary-audio": Path(tempfile.gettempdir()),
     }
 
 
@@ -72,11 +78,50 @@ def _scan(path: Path, max_entries=5000):
     return {"exists": True, "files": files, "directories": directories, "bytes": total, "truncated": False}
 
 
+def _scan_prefixed_files(directory: Path, *, prefixes, suffixes=None, max_entries=5000):
+    """Count only regular VICE-owned files matching narrow prefixes in one directory."""
+    if directory.is_symlink() or not directory.exists() or not directory.is_dir():
+        return {"exists": False, "files": 0, "directories": 0, "bytes": 0, "truncated": False}
+    allowed_suffixes = set(suffixes or ())
+    files = total = visited = 0
+    try:
+        for item in directory.iterdir():
+            visited += 1
+            if visited > max_entries:
+                return {
+                    "exists": True, "files": files, "directories": 0,
+                    "bytes": total, "truncated": True,
+                }
+            if not any(item.name.startswith(prefix) for prefix in prefixes):
+                continue
+            if allowed_suffixes and item.suffix.casefold() not in allowed_suffixes:
+                continue
+            try:
+                metadata = item.stat(follow_symlinks=False)
+                if not stat.S_ISREG(metadata.st_mode):
+                    continue
+                files += 1
+                total += int(metadata.st_size)
+            except OSError:
+                continue
+    except OSError:
+        return {"exists": True, "files": files, "directories": 0, "bytes": total, "truncated": False}
+    return {"exists": True, "files": files, "directories": 0, "bytes": total, "truncated": False}
+
+
 def storage_inventory(paths=None):
     paths = paths or managed_storage_paths()
     result = {}
     for category, path in paths.items():
-        stats = _scan(Path(path))
+        target = Path(path)
+        if category == "database-artifacts":
+            stats = _scan_prefixed_files(target, prefixes=("vice.db",))
+        elif category == "temporary-audio":
+            stats = _scan_prefixed_files(
+                target, prefixes=("vice-tts-", "vice-asr-"), suffixes={".wav"}
+            )
+        else:
+            stats = _scan(target)
         result[category] = {"path": str(path), **stats}
     return result
 
