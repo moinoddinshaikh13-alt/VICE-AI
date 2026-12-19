@@ -44,37 +44,11 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
-      # Includes typed request outcomes and shared Chat/Voice action-routing contracts.
-      - name: Run critical policy, approval, planning and stop regressions
+      # Full discovered suite: category regressions are not dependent on a manually maintained module list.
+      - name: Run complete Python regression suite with periodic hang diagnostics
         run: >-
-          python -m unittest
-          tests.test_permission_policy
-          tests.test_policy
-          tests.test_agent_verification
-          tests.test_application_resolver
-          tests.test_application_library
-          tests.test_apps
-          tests.test_apps_extended
-          tests.test_apps_registry
-          tests.test_windows_paths
-          tests.test_system_controls
-          tests.test_windows_control
-          tests.test_file_manager
-          tests.test_batch_file_ops
-          tests.test_file_manager_preview
-          tests.test_wireless_controls
-          tests.test_search_files
-          tests.test_emergency_stop_coordinator
-          tests.test_shared_policy_stop
-          tests.test_task_planner_extended
-          tests.test_supplied_ui_action_plan
-          tests.test_verified_action_results
-          tests.test_action_feedback
-          tests.test_capabilities
-          tests.test_model_router
-          tests.test_ollama_model_inventory
-          tests.test_runtime_context
-          tests.test_runtime_context_integration
-          tests.test_request_outcomes
-          tests.test_supplied_ui_conversation_routing
-          -v
+          python -c "import faulthandler, sys, unittest;
+          faulthandler.dump_traceback_later(300, repeat=True);
+          suite=unittest.defaultTestLoader.discover('tests');
+          result=unittest.TextTestRunner(verbosity=2).run(suite);
+          sys.exit(not result.wasSuccessful())"
