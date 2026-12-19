@@ -3949,6 +3949,34 @@ class ViceMainWindow(QMainWindow):
             QApplication.clipboard().setText(report)
             self.diagnostics_status.setText("Local diagnostics report copied to clipboard.")
 
+    def _on_network_topology_changed(self):
+        """Debounce native Windows interface/address/route notifications."""
+        timer = getattr(self, "_network_recovery_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._refresh_after_network_topology_change)
+            self._network_recovery_timer = timer
+        timer.start(1500)
+
+    def _refresh_after_network_topology_change(self):
+        """Refresh local service state without replaying interrupted web actions."""
+        if self.broker.stopped:
+            return
+        self._refresh_models()
+        browser_worker = getattr(self, "browser_worker", None)
+        if browser_worker is not None and browser_worker.isRunning():
+            try:
+                self._submit_browser("status")
+            except Exception:
+                pass
+        self.statusBar().showMessage(
+            "Windows network interfaces, addresses or routes changed. VICE refreshed local "
+            "model and browser-session status; it will not replay interrupted uploads, "
+            "form submissions or browser actions.",
+            10000,
+        )
+
     def _refresh_models(self):
         if self._model_switch_pending or self._model_discovery_pending:
             return

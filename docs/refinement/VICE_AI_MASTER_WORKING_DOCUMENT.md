@@ -1411,3 +1411,10 @@ The implementation is source-level until exact-HEAD CI completes and remains har
 ### Windows Hello Qt-thread contract correction — 2026-12-20
 
 The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.
+
+
+### REL-003 network topology recovery follow-up — 2026-12-20
+
+The desktop app now registers Windows IP Helper notifications for interface, unicast-address and route changes. Native callbacks only emit a thread-safe Qt signal; the GUI thread debounces bursts for 1.5 seconds, refreshes local Ollama model discovery and the VICE browser-session status, and reports the state change. VICE does not issue DNS/connectivity probes, send telemetry, reload a page, replay a form, retry an upload or repeat any interrupted external action. Chromium can establish fresh network connections on the next user-requested operation while preserving the existing browser context.
+
+Regression tests cover all three registrations, signal delivery, teardown, partial-registration rollback, non-Windows no-op behavior and the UI resynchronization contract. Exact-HEAD Tier 1/Tier 2 validation is pending. This is source-level detection and safe local-state refresh, not proof of real network recovery on the HP Victus; adapter switching, DHCP/address renewal, default-route changes, browser continuity and companion reachability still require physical acceptance.

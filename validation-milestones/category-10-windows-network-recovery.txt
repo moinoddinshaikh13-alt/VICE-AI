@@ -1,0 +1,1 @@
+Category 10 Windows network topology recovery source implementation. Run Tier 1 and Tier 2 on the exact commit; physical network-transition acceptance remains separate.

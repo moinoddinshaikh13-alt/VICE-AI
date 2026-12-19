@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 06–08 have source/fast-CI closeouts; Category 10 is ACTIVE with release provenance, Android notification encryption, privacy-inventory corrections and Windows Hello desktop step-up implemented in source. P0 database-encryption posture, network recovery, long-session responsiveness and physical-device acceptance remain OPEN.  
+**Status:** Categories 06–08 have source/fast-CI closeouts; Category 10 is ACTIVE with release provenance, Android notification encryption, privacy-inventory corrections and Windows Hello desktop step-up implemented in source. P0 database-encryption posture, network recovery source correction is implemented; physical network acceptance, long-session responsiveness and physical-device acceptance remain OPEN.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1475,3 +1475,11 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 ### Windows Hello Qt-thread contract correction — 2026-12-20
 
 The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.
+
+
+## Category 10 — Windows network topology recovery checkpoint (2026-12-20)
+
+- Added vice/windows_network.py with native IP Helper notifications for interface changes, unicast address changes and route changes.
+- Native callbacks only emit a Qt signal; the GUI thread debounces events and refreshes local Ollama discovery and browser-session status. No external connectivity probes, telemetry, automatic page reloads, form resubmission, upload retry or action replay are performed.
+- Regression tests cover registration, signal delivery, close/idempotent cancellation, partial-registration rollback and non-Windows behavior.
+- Exact-HEAD Tier 1/Tier 2 validation is pending. Physical adapter, DHCP, default-route, browser continuity and companion reachability acceptance remain open. Category 10 is not closed.

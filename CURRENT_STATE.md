@@ -63,3 +63,8 @@ Sensitive task-plan and browser-panel operations now require explicit VICE appro
 ### Windows Hello Qt-thread contract correction — 2026-12-20
 
 The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.
+
+
+## REL-003 network topology recovery — source checkpoint
+
+The Windows desktop registers native IP Helper notifications for interface, address and route changes. A debounced GUI-thread handler refreshes local Ollama discovery and browser-session status without external probes or replaying interrupted actions. Regression coverage is added; exact-HEAD CI and physical HP Victus network-transition acceptance remain pending.

@@ -206,3 +206,10 @@ This is source implementation, not physical acceptance. Require the complete Tie
 ### Windows Hello Qt-thread contract correction — 2026-12-20
 
 The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.
+
+
+## 15. Category 10 network topology recovery implementation batch
+
+The Windows desktop now registers native IP Helper notifications for interface, unicast-address and route changes. Native callbacks emit only a Qt signal. The GUI thread debounces notifications and refreshes local Ollama model discovery and browser-session status. It does not probe external hosts, send telemetry, reload pages, replay forms, retry uploads or repeat interrupted external actions. Browser automation retains its context and lets Chromium establish fresh connections on the next user-requested action.
+
+Regression coverage includes registration of all three notification sources, callback delivery, idempotent teardown, partial-registration rollback, non-Windows behavior and UI resynchronization. Require exact-HEAD Tier 1 and Tier 2. Real adapter/DHCP/route changes and companion/browser continuity on the HP Victus remain physical acceptance gates.
