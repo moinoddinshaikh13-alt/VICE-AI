@@ -1,0 +1,6 @@
+Category 07 — Voice and Audio comprehensive validation milestone
+
+Category source commit: e216787e51ec17023f7b655f7cd1ee0e4ae858ac
+Tier 1 fast validation: Run #30 passed 1,528 tests (13 skipped) and compileall.
+Scope: trigger the complete 13-job validation workflow on this exact milestone tree.
+Hardware acceptance: HP Victus Windows microphone/headset switching, wake-word recovery, push-to-talk, ASR quality and TTS playback remain separate manual acceptance items.

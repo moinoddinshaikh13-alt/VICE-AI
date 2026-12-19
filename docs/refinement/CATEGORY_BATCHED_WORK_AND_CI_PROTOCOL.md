@@ -31,7 +31,7 @@ Split a category only when a correction is a prerequisite for another category; 
 Run on every code push to feature/vice-complete-refinement and relevant pull requests. Use the cached core/test dependencies on Linux with the pinned fast-lane Python version, compile the application and tests, then discover and run the entire Python unittest suite (unittest discovery under tests) with periodic hang diagnostics. Do not maintain a hand-picked module allowlist: new category tests must be picked up automatically, so adding a test cannot silently leave it outside fast CI. Keep the run lightweight by avoiding the cross-platform matrix, Android SDK/Gradle build, dependency audits/SBOM and installer/package build at this tier. Do not download models or access live user data/audio. A Tier 1 pass is full Python regression coverage for that runner only, not cross-platform or release acceptance.
 
 ### Tier 2 — Full validation
-Preserve the existing comprehensive validation: Linux and Windows Python matrix, Windows security/native compatibility tests, dependency audits/SBOM, Android build/unit tests, clean-install/package smoke and artifact generation. Trigger on pull requests to protected/release targets and manually via workflow_dispatch; it must remain runnable on the active refinement branch. A newer PR commit may cancel an obsolete PR run, but independent manual release runs must not cancel one another.
+Preserve the existing comprehensive validation: Linux and Windows Python matrix, Windows security/native compatibility tests, dependency audits/SBOM, Android build/unit tests, clean-install/package smoke and artifact generation. Trigger on pull requests to protected/release targets, manually via workflow_dispatch, and on explicit milestone-marker pushes under validation-milestones/ on the active refinement branch. Do not run this matrix on every implementation commit. A newer PR commit may cancel an obsolete PR run, but independent manual release runs must not cancel one another.
 
 ### Tier 3 — Release acceptance
 Before declaring a release candidate complete, run Tier 2 against the exact final source SHA and verify every job, test count, package artifact, checksum, and manifest identity. Physical HP Victus/Android acceptance must be separately recorded and must never be inferred from CI.
@@ -91,7 +91,7 @@ Key safety contract: explicitly requested read-only Wi-Fi/Bluetooth checks do no
 
 Category 06 is complete for source implementation and fast-CI validation. Exact source/test commit: 1b40f67762e89eaae140965b8f69fba067109e11. Fast validation Run #50530358949 passed 500 tests and compileall. Physical Windows hardware acceptance and full release validation remain pending.
 
-Category 07 is next. Start it only after reading its complete specification and reconciling all IDs against current source/tests. Keep it separate from Category 06; do not combine categories to save CI time. Continue one complete category at a time, one implementation commit per category, and update the tracker/master document with evidence.
+Category 07 follows Category 06 as its own category batch. Keep categories separate and record exact-SHA CI evidence.
 
 
 
@@ -108,3 +108,10 @@ For category work, run focused tests during development, commit one complete cat
 Category 07 (VOICE-001…VOICE-010) was reconciled against source and tests. The existing shared microphone owner, Core Audio/WASAPI endpoint mapping and notifications, wake-word retry/recovery, push-to-talk resolver, ASR provider routing, serialized TTS, and shared Chat/Voice request route are already implemented. VOICE-005 and VOICE-009 remain partial for acceptance: a fixed benchmark corpus and measured HP Victus CPU/GPU/VRAM/latency report do not exist. Hardware acceptance remains pending.
 
 The single Category 07 hardening batch adds explicit stream-open versus first-audio-frame state for wake-word and push-to-talk, keeps the UI from showing Listening before a valid frame, and validates wake-word PCM buffer type, alignment and exact frame length before Sherpa inference. The complete category batch includes source, regression tests, problem-spec status, tracker and master-document evidence in one commit. Run the complete Tier 1 Python suite on that exact commit before closing the category. Run Tier 2 at the voice/platform milestone; never infer hardware acceptance from CI.
+
+
+## 12. Category 07 Tier 1 closeout and Tier 2 milestone trigger (2026-12-20)
+
+Category 07 source commit `e216787e51ec17023f7b655f7cd1ee0e4ae858ac` passed fast validation Run #30 with 1,528 tests (13 skipped) and compileall. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50532793858
+
+The comprehensive workflow now supports controlled push-triggered milestone runs only when a marker is added under `validation-milestones/` on `feature/vice-complete-refinement`. This preserves quick full-Python feedback on ordinary code commits while allowing the full Linux/Windows/Python/security/Android/dependency/package matrix to be run automatically at category/platform milestones. Do not add a marker for routine commits.

@@ -1,8 +1,13 @@
 name: VICE validation
 
 on:
-  # Comprehensive matrix is intentionally reserved for PR/release review and
-  # explicit acceptance runs. Fast push feedback lives in fast-validation.yml.
+  # Comprehensive validation is run at explicit milestone commits, not every code push.
+  push:
+    branches:
+      - feature/vice-complete-refinement
+    paths:
+      - 'validation-milestones/**'
+  # Comprehensive matrix is also available for PR/release review.
   pull_request:
     branches: [main, feature/vice-reliability-release-candidate, vice-v1-latest-ui-upload]
     paths-ignore:

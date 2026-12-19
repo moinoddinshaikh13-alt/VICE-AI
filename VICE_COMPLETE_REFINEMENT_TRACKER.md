@@ -1366,3 +1366,10 @@ Category 07 (VOICE-001…VOICE-010) has been reconciled against the active branc
 The category hardening batch adds an explicit stream_open fact to wake-word status and prevents the listener from remaining logically LISTENING after the stream closes. Push-to-talk reports stream-open separately from first-valid-frame arrival; the supplied UI stays visually idle until that first frame and then changes to Listening. Wake-word PCM is normalized once at the capture boundary and must be a complete mono int16 frame before Sherpa inference; unsupported buffers, odd-length data and short/oversized frames fail closed into the existing bounded recovery path. Regression tests cover accepted buffer types, malformed frames, stream-open/first-frame distinction and endpoint reopen behavior.
 
 Category 07 source implementation is pending exact-SHA complete fast-suite validation. Do not claim hardware acceptance or a measured ASR/model performance result. Keep all Category 07 changes in one category-level implementation commit and do not mix the next category into it.
+
+
+## 2026-12-20 — Category 07 source and fast-CI closeout
+
+Category 07 (VOICE-001…VOICE-010) is source-implementation complete and Tier 1 fast-CI validated on exact category commit `e216787e51ec17023f7b655f7cd1ee0e4ae858ac`. Fast validation Run #30 passed **1,528 tests** with 13 skipped; compileall passed. Evidence: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50532793858
+
+The batch strengthens wake-word PCM normalization and frame validation, explicit wake-word stream-open state, push-to-talk stream-open/first-frame status, and truthful UI transitions. Existing Core Audio endpoint resolution, shared capture ownership, local ASR routing, serialized TTS and shared Chat/Voice routing were preserved. VOICE-005 and VOICE-009 remain partial for acceptance because no fixed ASR reference corpus or measured HP Victus CPU/GPU/VRAM/latency baseline is recorded. Physical Windows microphone/headset/TTS acceptance remains pending. Tier 2 comprehensive validation is being triggered separately and must not be inferred from Run #30.
