@@ -1448,3 +1448,14 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - The Windows clean-install/package smoke ran 1,570 tests and uploaded [Phase 1 test package artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50544523798/artifacts/17333285507), 2,171,349 bytes, SHA-256 `75bb40c7b6ec26c29ac30f09815335f28fe7d1ca4d28f3a2fe6559c23d7bfb3b`.
 - This supersedes older checkpoint statements above that Android companion step-up was not implemented. It does **not** mean Windows Hello step-up for local desktop actions is implemented.
 - Category 10 remains OPEN: active Windows database encryption is still OFF by default and no live database was migrated; Windows Hello local step-up remains open; REL-003 sleep/resume/network resynchronization remains open; REL-012 long-session HP Victus reproduction/acceptance remains open; physical HP Victus/Poco acceptance and independent security review remain open. Do not claim Category 10 complete.
+
+
+## Category 10 live checkpoint — 2026-12-20 (Windows resume-recovery milestone)
+
+- Active branch: `feature/vice-complete-refinement`.
+- Current HEAD: `813fcc29b29bfe328b4e6e2180ac67509fbdef17`.
+- Source fix: native Windows `WM_POWERBROADCAST` suspend/resume handling; debounced resume signal; active Core Audio capture owners are asked to reopen through the existing recovery path.
+- Fast CI: Run #50546111086 passed on exact HEAD — 1,573 tests, 13 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50546111086
+- Comprehensive CI: Run #50546111016 is running on this exact milestone. The last completed 13/13 run is #50544523798 on earlier SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`.
+- Remaining Category 10 gates: Windows Hello step-up for sensitive local desktop actions; network-change recovery; REL-012 long-session HP Victus reproduction/acceptance; active Windows database encryption posture (OFF by default; no live DB migrated); physical HP Victus/Poco acceptance; final release artifact/checksum verification; independent security review.
+- Do not close Category 10 based on this fast CI pass or source-level resume correction.

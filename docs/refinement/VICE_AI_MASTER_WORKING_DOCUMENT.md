@@ -1372,3 +1372,10 @@ Tier 1 fast validation Run #50544325642 passed on exact source/test SHA `9c540c6
 This supersedes older Category 10 statements above that Android companion biometric step-up was not implemented. It does not mean Windows Hello step-up for sensitive local desktop actions is implemented. The Android notification-history encryption key remains not user-auth-bound.
 
 Category 10 remains OPEN. The active Windows database remains unencrypted by default and no production/live user database was migrated. Windows Hello local desktop step-up, REL-003 sleep/resume/network recovery, REL-012 long-session HP Victus reproduction, physical HP Victus/Poco acceptance, final release-candidate artifact inspection and independent security review remain outstanding. CI evidence must not be presented as hardware acceptance or an independent security certification.
+
+
+## 2026-12-20 — Category 10 Windows resume-recovery milestone
+
+Current refinement branch HEAD: `813fcc29b29bfe328b4e6e2180ac67509fbdef17`. Fast workflow Run #50546111086 passed on this exact SHA: 1,573 tests, 13 skipped, compileall passed. The source adds native Windows suspend/resume event handling: the Qt native filter debounces resume notifications and signals active Core Audio capture owners to reopen streams after Windows has restored endpoint availability. The callback remains a thread-safe signal and does not manipulate COM/PortAudio from the native-event thread. This is source/fast-CI evidence only; physical HP Victus sleep/resume remains pending.
+
+Comprehensive Tier 2 Run #50546111016 is running on exact current milestone HEAD. The previous completed 13/13 run #50544523798 is on earlier milestone SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`, before the resume-recovery code. Category 10 remains open: Windows Hello step-up for sensitive local desktop actions, network-change service recovery, REL-012 long-session target-device acceptance, active Windows database encryption posture (OFF by default; no live user DB migrated), physical HP Victus/Poco acceptance, final release artifact verification and independent security review.

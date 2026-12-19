@@ -163,3 +163,12 @@ The category batch now includes authenticated backup-backed SQLCipher migration 
 Tier 1 Run #50544325642 passed 1,570 tests (13 skipped) and compileall on exact source/test SHA `9c540c6990ff51520d8500ec92e2bf398fef915e`. Tier 2 Run #50544523798 passed **13/13 jobs** on exact milestone SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`, including the full Linux/Windows Python matrix, Windows SQLCipher/DPAPI/ACL, Windows core compatibility, Android assembleDebug/unit tests, dependency audits/SBOM and Windows clean-install/package smoke. The Phase 1 test package artifact has SHA-256 `75bb40c7b6ec26c29ac30f09815335f28fe7d1ca4d28f3a2fe6559c23d7bfb3b`.
 
 Do not close Category 10: active Windows database encryption is still OFF by default and no live database was migrated; Windows Hello step-up for local desktop sensitive actions remains open; REL-003 sleep/resume/network resynchronization and REL-012 long-session HP Victus acceptance remain open; physical Android/Windows acceptance and independent security review remain separate gates.
+
+
+## 8. Category 10 continuation checkpoint — Windows resume-recovery milestone (2026-12-20)
+
+- Active branch HEAD: `813fcc29b29bfe328b4e6e2180ac67509fbdef17`.
+- Tier 1 Run #50546111086 passed on exact HEAD: 1,573 tests, 13 skipped, compileall passed. This is Linux/Python 3.12 fast validation, not Tier 2.
+- Windows desktop native power-event filter classifies suspend/resume, debounces resume and signals active Core Audio capture owners to reopen through their existing recovery path. Callbacks remain thread-safe and do not manipulate COM/PortAudio from the native-event thread.
+- Tier 2 Run #50546111016 is running on exact milestone HEAD. The previous completed 13/13 run #50544523798 was on older SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`.
+- Continue Category 10. Remaining gates include Windows Hello step-up for sensitive local desktop actions, network-change recovery, REL-012 long-session HP Victus acceptance, active database encryption migration only under a separately approved recovery plan, physical HP Victus/Poco acceptance, final release artifact inspection and independent security review.
