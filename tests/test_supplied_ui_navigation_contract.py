@@ -243,14 +243,15 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("self.reminders = get_reminders()", source)
         self.assertNotIn("LocalStore.load(REMINDERS_FILE", source)
 
-    def test_reminders_page_has_a_foreground_due_delivery_loop(self):
+    def test_reminders_page_uses_background_due_delivery_loop(self):
         source = self.source
         self.assertIn("self.reminder_timer.timeout.connect(self._poll_due_reminders)", source)
         self.assertIn("self.reminder_timer.start(10000)", source)
         self.assertIn("for item in due_reminders():", source)
         self.assertIn("for item in due_recurring_reminders():", source)
-        self.assertIn('self._notify_event("Reminder", content, "info", "reminder")', source)
-        self.assertIn("from vice.notifications import notify", source)
+        self.assertIn('self._start_background_job("reminder_poll"', source)
+        self.assertIn('notify("Reminder", content, severity="info", source="reminder", windows_toast=False)', source)
+        self.assertIn('notify("Recurring reminder", content, severity="info", source="reminder", windows_toast=False)', source)
         self.assertIn("reminder_timer.stop()", source)
 
     def test_settings_exposes_real_local_diagnostics_and_report_copy(self):

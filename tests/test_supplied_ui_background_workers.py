@@ -36,17 +36,16 @@ class BackgroundWorkerTests(unittest.TestCase):
         timer.setInterval(5)
         timer.timeout.connect(lambda: heartbeats.append(1))
         loop = QEventLoop()
-        worker.finished.connect(loop.quit)
 
         worker.start()
         timer.start()
-        QTimer.singleShot(120, release.set)
-        QTimer.singleShot(3000, loop.quit)
+        QTimer.singleShot(250, release.set)
+        QTimer.singleShot(350, loop.quit)
         loop.exec()
         timer.stop()
 
         self.assertTrue(worker.wait(5000), "blocked database-style worker did not finish")
-        self.assertGreaterEqual(len(heartbeats), 5)
+        self.assertGreaterEqual(len(heartbeats), 10)
         self.assertIsNotNone(self._app)
 
     def test_vitals_worker_samples_off_thread_and_stops_cleanly(self):
