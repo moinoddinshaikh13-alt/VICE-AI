@@ -115,3 +115,8 @@ The single Category 07 hardening batch adds explicit stream-open versus first-au
 Category 07 source commit `e216787e51ec17023f7b655f7cd1ee0e4ae858ac` passed fast validation Run #30 with 1,528 tests (13 skipped) and compileall. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50532793858
 
 The comprehensive workflow now supports controlled push-triggered milestone runs only when a marker is added under `validation-milestones/` on `feature/vice-complete-refinement`. This preserves quick full-Python feedback on ordinary code commits while allowing the full Linux/Windows/Python/security/Android/dependency/package matrix to be run automatically at category/platform milestones. Do not add a marker for routine commits.
+
+
+## 13. Cross-platform path-identity test correction (2026-12-20)
+
+A comprehensive Windows matrix run exposed that exact string equality is not a valid identity check for Windows filesystem paths: the same temporary directory may be returned through a long username path or an 8.3 short-path alias. File-search tests now compare result count and `os.path.samefile`, preserving the actual behavior contract. Treat this as a test portability fix, not a change to path validation or file-operation permissions. Re-run the full milestone matrix on the corrected SHA.

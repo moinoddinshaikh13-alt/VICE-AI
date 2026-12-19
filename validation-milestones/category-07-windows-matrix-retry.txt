@@ -1,0 +1,7 @@
+Category 07 — Comprehensive validation retry after Windows path-identity test correction
+
+Category source commit: e216787e51ec17023f7b655f7cd1ee0e4ae858ac
+Tier 1 fast validation: Run #30 passed 1,528 tests (13 skipped) and compileall.
+Previous Tier 2 attempt: Run #2134 exposed two Windows test-only path-string equality failures caused by 8.3 aliases.
+Correction: tests/test_search_files.py now compares file identity using os.path.samefile.
+This marker triggers the complete 13-job validation workflow on the corrected milestone tree.

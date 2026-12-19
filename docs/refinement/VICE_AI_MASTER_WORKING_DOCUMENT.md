@@ -1292,3 +1292,8 @@ The Category 07 hardening batch makes stream state more explicit: wake-word stat
 Category 07 is source-implementation complete on exact category commit `e216787e51ec17023f7b655f7cd1ee0e4ae858ac`. Fast validation Run #30 passed 1,528 tests (13 skipped) and Python compilation on that exact SHA: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50532793858
 
 The batch adds complete PCM16 frame normalization/rejection and truthful stream-open versus first-audio-frame state for wake-word and push-to-talk, with UI transitions that do not claim Listening before a valid frame. The category's existing Core Audio/WASAPI endpoint resolver, exclusive capture owner, recovery logic, local ASR routing, serialized TTS and shared Chat/Voice action/conversation path were preserved. VOICE-005 and VOICE-009 remain partial pending a fixed benchmark corpus and measured HP Victus resource/latency results. Physical Windows audio acceptance remains pending. Comprehensive 13-job validation is a separate milestone gate and is not represented by the fast run.
+
+
+## 2026-12-20 — Windows path alias test portability
+
+The first Category 07 comprehensive matrix attempt found two test-only Windows path comparisons in `tests/test_search_files.py` that assumed one canonical spelling for the runner's temporary user directory. Windows may return the same file via a long username path or its 8.3 alias. The tests now compare actual file identity with `os.path.samefile`; application search behavior is unchanged. Re-run the full matrix after this correction before recording Category 07's Tier 2 status.

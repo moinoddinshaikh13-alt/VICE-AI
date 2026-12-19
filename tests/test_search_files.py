@@ -20,10 +20,11 @@ class FileSearchTests(unittest.TestCase):
             os.utime(recent, (now - 2 * 86400, now - 2 * 86400))
             os.utime(old, (now - 10 * 86400, now - 10 * 86400))
             os.utime(unrelated, (now - 2 * 86400, now - 2 * 86400))
-            self.assertEqual(
-                search_files("Find the resume I edited last week", [str(root)]),
-                [str(recent)],
-            )
+            results = search_files("Find the resume I edited last week", [str(root)])
+            self.assertEqual(len(results), 1)
+            # Windows may expose the same temp directory via its long username
+            # path or an 8.3 alias. Compare filesystem identity, not spelling.
+            self.assertTrue(os.path.samefile(results[0], recent))
 
     def test_extension_filter_is_supported_without_a_name_term(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -32,7 +33,9 @@ class FileSearchTests(unittest.TestCase):
             txt = root / "report.txt"
             pdf.write_text("pdf", encoding="utf-8")
             txt.write_text("txt", encoding="utf-8")
-            self.assertEqual(search_files("find type:pdf files", [str(root)]), [str(pdf)])
+            results = search_files("find type:pdf files", [str(root)])
+            self.assertEqual(len(results), 1)
+            self.assertTrue(os.path.samefile(results[0], pdf))
 
     def test_query_parser_returns_bounded_name_extension_and_date_filters(self):
         query, extension, modified_after = _parse_file_search_query(

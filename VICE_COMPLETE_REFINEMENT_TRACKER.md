@@ -1373,3 +1373,8 @@ Category 07 source implementation is pending exact-SHA complete fast-suite valid
 Category 07 (VOICE-001…VOICE-010) is source-implementation complete and Tier 1 fast-CI validated on exact category commit `e216787e51ec17023f7b655f7cd1ee0e4ae858ac`. Fast validation Run #30 passed **1,528 tests** with 13 skipped; compileall passed. Evidence: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50532793858
 
 The batch strengthens wake-word PCM normalization and frame validation, explicit wake-word stream-open state, push-to-talk stream-open/first-frame status, and truthful UI transitions. Existing Core Audio endpoint resolution, shared capture ownership, local ASR routing, serialized TTS and shared Chat/Voice routing were preserved. VOICE-005 and VOICE-009 remain partial for acceptance because no fixed ASR reference corpus or measured HP Victus CPU/GPU/VRAM/latency baseline is recorded. Physical Windows microphone/headset/TTS acceptance remains pending. Tier 2 comprehensive validation is being triggered separately and must not be inferred from Run #30.
+
+
+## 2026-12-20 — Windows path-identity test portability follow-up
+
+The comprehensive Category 07 milestone run #2134 exposed two Windows-only failures in `tests/test_search_files.py`. The implementation returned the correct files, but the tests compared path strings exactly; Windows runners can represent the same temporary user directory using either the long username path or its 8.3 short-path alias. The assertions now use `os.path.samefile` after checking the result count. This is a test portability correction, not a change to file-search behavior or Category 06 security boundaries. The full matrix is being rerun on the corrected milestone tree.
