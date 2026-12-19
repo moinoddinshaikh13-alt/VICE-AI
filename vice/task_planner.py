@@ -14,7 +14,9 @@ SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
     "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
-    "system_volume", "system_brightness", "window_action", "media_key", "capture_screenshot", "ocr_image"
+    "system_volume", "system_brightness", "window_action", "media_key", "capture_screenshot", "ocr_image",
+    "wifi_status", "wifi_profiles", "wifi_connect_saved_profile", "wifi_disconnect",
+    "bluetooth_devices", "bluetooth_status", "bluetooth_set_enabled"
 }
 MAX_STEPS = 5
 MAX_REQUEST_CHARS = 2000
@@ -456,7 +458,7 @@ class NaturalLanguageTaskPlanner:
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
             "open_url, read_public_webpage, create_folder, rename_file, recycle_file, capture_screenshot, ocr_image, "
-            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, media_key. "
+            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, media_key, wifi_status, wifi_profiles, wifi_connect_saved_profile, wifi_disconnect, bluetooth_devices, bluetooth_status, bluetooth_set_enabled. "
             "system_volume and system_brightness target is an integer percentage from 0 to 100. "
             "media_key target must be one of play_pause, next_track, previous_track, stop_media, "
             "volume_mute, volume_down or volume_up. "

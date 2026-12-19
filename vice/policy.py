@@ -97,6 +97,51 @@ class PolicyBroker:
         command = [str(x) for x in app_command]
         return self._create("open_application", app_name.strip(), command)
 
+    def propose_wireless_action(self, operation, target, parameters=()):
+        """Create a bounded proposal after rechecking the current Windows inventory."""
+        name = str(operation or "").strip().lower()
+        value = str(target or "").strip()
+        params = tuple(str(item) for item in (parameters or ()))
+        fixed_targets = {
+            "wifi_status": "current Wi-Fi status",
+            "wifi_profiles": "saved Wi-Fi profiles",
+            "bluetooth_devices": "Bluetooth devices",
+            "bluetooth_status": "Bluetooth device status",
+            "wifi_disconnect": "current Wi-Fi connection",
+        }
+        if name in {"wifi_status", "wifi_profiles", "bluetooth_devices", "bluetooth_status"}:
+            if value != fixed_targets[name] or params:
+                raise PermissionError("Wireless read-only proposal is invalid.")
+        elif name == "wifi_connect_saved_profile":
+            if len(params) != 1:
+                raise PermissionError("Wi-Fi connection proposal is invalid.")
+            from .wireless_controls import wifi_profiles, _safe_name
+            profile = _safe_name(value, "Wi-Fi profile name")
+            if profile not in wifi_profiles():
+                raise PermissionError("The exact saved Wi-Fi profile is no longer available.")
+            if params[0]:
+                _safe_name(params[0], "Wi-Fi interface name")
+        elif name == "wifi_disconnect":
+            if value != fixed_targets[name] or len(params) != 1:
+                raise PermissionError("Wi-Fi disconnect proposal is invalid.")
+            if params[0]:
+                from .wireless_controls import _safe_name
+                _safe_name(params[0], "Wi-Fi interface name")
+        elif name == "bluetooth_set_enabled":
+            if len(params) != 2 or params[1] not in {"enable", "disable"}:
+                raise PermissionError("Bluetooth device-state proposal is invalid.")
+            from .wireless_controls import bluetooth_devices, _safe_name
+            instance_id = _safe_name(params[0], "Bluetooth device instance ID")
+            matches = [
+                item for item in bluetooth_devices()
+                if item.get("instance_id") == instance_id and item.get("name") == value
+            ]
+            if len(matches) != 1:
+                raise PermissionError("The exact Bluetooth device is no longer available.")
+        else:
+            raise ValueError("Unsupported wireless operation.")
+        return self._create(name, value, params)
+
     def propose_search_files(self, query, roots):
         term = str(query).strip()
         if not term or len(term) > 200:

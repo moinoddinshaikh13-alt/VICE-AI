@@ -335,5 +335,29 @@ class PermissionPolicyTests(unittest.TestCase):
                 self.assertIn("image", confirmation_reason(operation).lower())
 
 
+    def test_explicit_wireless_status_checks_are_read_only_and_do_not_require_approval(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        cases = (
+            ("show Wi-Fi status", "wifi_status", "current Wi-Fi status"),
+            ("list saved Wi-Fi profiles", "wifi_profiles", "saved Wi-Fi profiles"),
+            ("show Bluetooth devices", "bluetooth_devices", "Bluetooth devices"),
+            ("check Bluetooth status", "bluetooth_status", "Bluetooth device status"),
+        )
+        for request, operation, target in cases:
+            with self.subTest(operation=operation):
+                self.assertFalse(requires_confirmation_for_request(request, operation, target))
+
+    def test_wireless_state_changes_always_require_approval(self):
+        from vice.permission_policy import requires_confirmation_for_request
+        cases = (
+            ("connect to Home WiFi", "wifi_connect_saved_profile", "Home WiFi"),
+            ("disconnect from Wi-Fi", "wifi_disconnect", "current Wi-Fi connection"),
+            ("turn off my Sony WH-1000XM5 Bluetooth", "bluetooth_set_enabled", "Sony WH-1000XM5"),
+        )
+        for request, operation, target in cases:
+            with self.subTest(operation=operation):
+                self.assertTrue(requires_confirmation_for_request(request, operation, target))
+
+
 if __name__ == "__main__":
     unittest.main()

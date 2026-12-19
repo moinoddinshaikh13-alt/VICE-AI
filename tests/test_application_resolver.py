@@ -105,5 +105,39 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertEqual([x["name"] for x in results], ["HP OMEN Gaming Hub"])
 
 
+    def test_duplicate_display_names_are_preserved_and_candidates_are_distinguishable(self):
+        candidates = [
+            {"name": "Example App", "cmd": ["C:/EA/Example.exe"], "publisher": "Publisher One", "version": "1.0"},
+            {"name": "Example App", "cmd": ["C:/Steam/Example.exe"], "publisher": "Publisher Two", "version": "2.0"},
+        ]
+        result = resolve_application("Example App", candidates)
+        self.assertEqual(result.status, "ambiguous")
+        self.assertEqual(len(result.candidate_names), 2)
+        self.assertEqual(len(result.candidate_labels), 2)
+        self.assertTrue(any("Publisher One" in label for label in result.candidate_labels))
+        self.assertTrue(any("Publisher Two" in label for label in result.candidate_labels))
+
+    def test_inventory_aliases_are_used_without_product_specific_hardcoding(self):
+        record = {
+            "name": "Example Utility",
+            "cmd": ["C:/Apps/Example.exe"],
+            "aliases": ["my custom tool"],
+        }
+        result = resolve_application("my custom tool", [record])
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Example Utility")
+
+    def test_unicode_application_names_and_aliases_are_supported(self):
+        record = {
+            "name": "照片查看器",
+            "cmd": ["C:/Apps/Photos.exe"],
+            "aliases": ["我的照片"],
+        }
+        self.assertEqual(resolve_application("照片查看器", [record]).status, "matched")
+        alias = resolve_application("我的照片", [record])
+        self.assertEqual(alias.status, "matched")
+        self.assertEqual(alias.application["name"], "照片查看器")
+
+
 if __name__ == "__main__":
     unittest.main()

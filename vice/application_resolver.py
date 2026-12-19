@@ -22,6 +22,10 @@ DEFAULT_APPLICATION_ALIASES = {
     "file explorer": ("files", "explorer"),
     "recycle bin": ("trash", "deleted files", "where deleted files go", "thing where deleted files go", "the thing where deleted files go"),
     "downloads": ("my downloads", "download folder"),
+    "documents": ("my documents", "documents folder", "document folder"),
+    "pictures": ("my pictures", "pictures folder", "photos folder"),
+    "videos": ("my videos", "videos folder", "video folder"),
+    "desktop": ("my desktop", "desktop folder"),
     "windows settings": ("windows setting",),
 }
 
@@ -41,12 +45,49 @@ class ApplicationResolution:
     def candidate_names(self):
         return tuple(str(x.application.get("name") or x.application.get("id") or "") for x in self.matches)
 
+    @property
+    def candidate_labels(self):
+        labels = [_candidate_label(item.application) for item in self.matches]
+        counts = {}
+        for label in labels:
+            counts[label.casefold()] = counts.get(label.casefold(), 0) + 1
+        return tuple(
+            f"{label} · {str(item.application.get('candidate_id') or item.application.get('id') or index)[-6:]}"
+            if counts[label.casefold()] > 1 else label
+            for index, (item, label) in enumerate(zip(self.matches, labels), 1)
+        )
+
 def normalize_application_query(value):
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return " ".join(re.findall(r"[a-z0-9]+", text))
+    return " ".join(re.findall(r"[^\W_]+", text, flags=re.UNICODE))
 
 def _compact(value):
-    return re.sub(r"[^a-z0-9]+", "", normalize_application_query(value))
+    return re.sub(r"[\W_]+", "", normalize_application_query(value), flags=re.UNICODE)
+
+
+def _candidate_label(record):
+    """Return a concise, non-secret differentiator for duplicate display names."""
+    name = str(record.get("name") or record.get("id") or "Installed application").strip()
+    details = []
+    for field in ("publisher", "version"):
+        value = str(record.get(field) or "").strip()
+        if value:
+            details.append(("v" if field == "version" else "") + value[:60])
+    package_id = str(record.get("package_id") or "").strip()
+    if package_id:
+        details.append("package " + package_id.split("!")[-1][:48])
+    executable = str(record.get("executable") or "").strip()
+    shortcut = str(record.get("shortcut_path") or "").strip()
+    for value in (executable, shortcut):
+        if value:
+            leaf = re.split(r"[\\/]", value.rstrip("\\/"))[-1]
+            if leaf:
+                details.append(leaf[:64])
+                break
+    source = str(record.get("source") or "").replace("_", " ").strip()
+    if source and not details:
+        details.append(source[:60])
+    return name if not details else f"{name} — {' · '.join(details)}"
 
 def _stable_identity(record):
     if record.get("command"):
@@ -248,7 +289,7 @@ def _record_texts(record, user_aliases):
     name = str(record.get("name") or record.get("id") or "").strip()
     identity = _stable_identity(record)
     texts = [(name, "name")]
-    for field in ("publisher", "executable", "package_id", "shortcut_path"):
+    for field in ("publisher", "version", "executable", "package_id", "shortcut_path", "install_location", "source"):
         value = str(record.get(field) or "").strip()
         if value:
             texts.append((value, field))
@@ -265,6 +306,11 @@ def _record_texts(record, user_aliases):
             base = re.split(r"[\\/]", value)[-1]
             texts.append((re.sub(r"\.[^.]+$", "", base), "command"))
     texts.extend((x, "saved_alias") for x in user_aliases.get(identity, ()))
+    record_aliases = record.get("aliases", ())
+    if isinstance(record_aliases, str):
+        record_aliases = (record_aliases,)
+    if isinstance(record_aliases, (list, tuple, set)):
+        texts.extend((str(value), "inventory_alias") for value in record_aliases if str(value).strip())
     canonical = normalize_application_query(name)
     for canonical_name, aliases in DEFAULT_APPLICATION_ALIASES.items():
         if canonical == normalize_application_query(canonical_name):

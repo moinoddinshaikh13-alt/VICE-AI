@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+import unicodedata
 
 
 class WirelessControlUnavailable(RuntimeError):
@@ -133,6 +134,99 @@ def bluetooth_status():
     lines.append("VICE only inventories devices here; it does not pair, connect or disconnect them.")
     return "\n".join(lines)
 
+
+
+def _normalize_device_name(value):
+    return " ".join(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", str(value or "")).casefold(), flags=re.UNICODE))
+
+
+def parse_wireless_command(request):
+    """Parse a small allowlist of Wi-Fi/Bluetooth requests without guessing a target."""
+    text = " ".join(str(request or "").strip().split())
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    if not normalized or len(normalized) > 500:
+        return None
+
+    if re.search(r"\b(?:show|check|what(?:'s| is)?|tell me)\b", normalized) and re.search(
+        r"\b(?:wi[\s-]?fi|wireless)\b", normalized
+    ) and re.search(r"\b(?:status|connection|connected|network)\b", normalized):
+        return {"kind": "action", "operation": "wifi_status", "target": "current Wi-Fi status"}
+
+    if re.search(r"\b(?:list|show|view)\b", normalized) and re.search(
+        r"\b(?:saved\s+)?(?:wi[\s-]?fi|wireless)\s+(?:profiles|networks)\b", normalized
+    ):
+        return {"kind": "action", "operation": "wifi_profiles", "target": "saved Wi-Fi profiles"}
+
+    disconnect = re.search(
+        r"\bdisconnect(?:\s+from)?\s+(?:the\s+)?(?:wi[\s-]?fi|wireless|network)\b", normalized
+    )
+    if disconnect:
+        return {
+            "kind": "action", "operation": "wifi_disconnect",
+            "target": "current Wi-Fi connection", "destination": "",
+        }
+
+    connect = re.search(
+        r"\b(?:connect|join)\s+(?:to\s+)?(?:the\s+)?(?:wi[\s-]?fi\s+)?(?:network\s+|profile\s+)?(.+?)\s*$",
+        text, re.I,
+    )
+    wifi_connect_intent = bool(re.search(
+        r"\b(?:wi[\s-]?fi|wireless|saved\s+profile|network)\b", normalized
+    ))
+    if connect and wifi_connect_intent and re.search(r"\b(?:connect|join)\b", normalized):
+        requested = connect.group(1).strip().strip(" .!?\"'")
+        if requested and requested.casefold() not in {"wifi", "wi-fi", "wireless", "network"}:
+            profiles = wifi_profiles()
+            exact = [name for name in profiles if _normalize_device_name(name) == _normalize_device_name(requested)]
+            if len(exact) == 1:
+                return {
+                    "kind": "action", "operation": "wifi_connect_saved_profile",
+                    "target": exact[0], "destination": "",
+                }
+            return {
+                "kind": "clarification",
+                "message": (
+                    f"I couldn't identify one exact saved Wi-Fi profile matching '{requested}'. "
+                    "Please use the exact profile name shown in the saved Wi-Fi profile list."
+                ),
+            }
+
+    if re.search(r"\b(?:list|show|view)\b", normalized) and re.search(r"\bbluetooth\s+devices?\b", normalized):
+        return {"kind": "action", "operation": "bluetooth_devices", "target": "Bluetooth devices"}
+
+    if re.search(r"\b(?:show|check|what(?:'s| is)?|tell me)\b", normalized) and re.search(
+        r"\bbluetooth\s+status\b", normalized
+    ):
+        return {"kind": "action", "operation": "bluetooth_status", "target": "Bluetooth device status"}
+
+    toggle = re.search(
+        r"\b(?:enable|disable|turn\s+on|turn\s+off)\s+(?:my\s+|the\s+)?(.+?)\s+bluetooth(?:\s+device)?\b",
+        text, re.I,
+    )
+    if toggle:
+        requested = toggle.group(1).strip()
+        enabled = not bool(re.match(r"\s*(?:disable|turn\s+off)\b", toggle.group(0), re.I))
+        devices = bluetooth_devices()
+        matches = [
+            item for item in devices
+            if _normalize_device_name(item.get("name")) == _normalize_device_name(requested)
+        ]
+        if len(matches) == 1:
+            return {
+                "kind": "action", "operation": "bluetooth_set_enabled",
+                "target": matches[0]["name"],
+                "destination": "enable" if enabled else "disable",
+                "instance_id": matches[0]["instance_id"],
+            }
+        return {
+            "kind": "clarification",
+            "message": (
+                f"I couldn't identify one exact Bluetooth device named '{requested}'. "
+                "Please use its exact name from the Bluetooth device list."
+            ),
+        }
+
+    return None
 
 def set_bluetooth_device_enabled(instance_id, enabled):
     """Enable/disable one exact enumerated PnP device; requires Windows elevation."""

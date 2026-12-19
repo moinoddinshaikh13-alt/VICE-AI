@@ -297,5 +297,31 @@ class DocumentTests(unittest.TestCase):
                 self.broker.propose_ocr_image(str(image), [str(root.parent / "outside")])
 
 
+    def test_wireless_proposals_revalidate_saved_profiles_and_exact_devices(self):
+        broker = PolicyBroker()
+        with patch("vice.policy.database.log_event"), patch("vice.wireless_controls.wifi_profiles", return_value=["Home WiFi"]):
+            proposal = broker.propose_wireless_action(
+                "wifi_connect_saved_profile", "Home WiFi", ("",)
+            )
+        self.assertEqual(proposal.operation, "wifi_connect_saved_profile")
+        self.assertEqual(proposal.target, "Home WiFi")
+        with patch("vice.wireless_controls.wifi_profiles", return_value=["Office"]):
+            with self.assertRaises(PermissionError):
+                broker.propose_wireless_action(
+                    "wifi_connect_saved_profile", "Home WiFi", ("",)
+                )
+        devices = [{"name": "Sony Headphones", "instance_id": "BTH\\\\SONY", "status": "OK"}]
+        with patch("vice.policy.database.log_event"), patch("vice.wireless_controls.bluetooth_devices", return_value=devices):
+            bluetooth = broker.propose_wireless_action(
+                "bluetooth_set_enabled", "Sony Headphones", ("BTH\\\\SONY", "disable")
+            )
+        self.assertEqual(bluetooth.operation, "bluetooth_set_enabled")
+        with patch("vice.wireless_controls.bluetooth_devices", return_value=devices):
+            with self.assertRaises(PermissionError):
+                broker.propose_wireless_action(
+                    "bluetooth_set_enabled", "Different Device", ("BTH\\\\SONY", "disable")
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

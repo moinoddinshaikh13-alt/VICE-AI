@@ -102,11 +102,11 @@ class ApplicationLibraryTests(unittest.TestCase):
     def test_backend_marks_discovered_games_for_the_separate_gaming_presentation(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         with patch(
-            "vice.supplied_ui.vice_backend.discover_applications",
-            return_value={
-                "Notepad": ["notepad.exe"],
-                "Example Game": ["steam://rungameid/12345"],
-            },
+            "vice.supplied_ui.vice_backend.discover_application_records",
+            return_value=[
+                {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+                {"id": "Example Game", "name": "Example Game", "cmd": ["steam://rungameid/12345"], "is_game": True},
+            ],
         ), patch(
             "vice.supplied_ui.vice_backend.get_discovered_game_names",
             return_value={"example game"},
@@ -154,7 +154,7 @@ class ApplicationLibraryTests(unittest.TestCase):
 
     def test_rescan_forces_a_fresh_application_inventory(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Example App": ["C:/Apps/Example.exe"]}) as scan:
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"id": "Example App", "name": "Example App", "cmd": ["C:/Apps/Example.exe"]}]) as scan:
             broker.discover_apps(refresh=True)
         scan.assert_called_once_with(refresh=True)
 
@@ -172,12 +172,12 @@ class ApplicationLibraryTests(unittest.TestCase):
             reject=lambda _action_id: None,
         )
         broker._cancel_event = threading.Event()
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "hp omen gaming hub": ["C:/Program Files/HP/OMEN/OmenHub.exe"]
-        }):
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "hp omen gaming hub", "name": "HP OMEN Gaming Hub", "cmd": ["C:/Program Files/HP/OMEN/OmenHub.exe"]}
+        ]):
             ok, message = broker.launch_app("omen hub", approved=False)
         self.assertFalse(ok)
-        self.assertEqual(captured["name"], "hp omen gaming hub")
+        self.assertEqual(captured["name"], "HP OMEN Gaming Hub")
         self.assertIn("confirmation", message.casefold())
 
     def test_broker_refuses_ambiguous_fc_without_policy_proposal(self):
@@ -189,10 +189,10 @@ class ApplicationLibraryTests(unittest.TestCase):
             propose_open=lambda *_args: self.fail("Ambiguous target must not create a proposal"),
         )
         broker._cancel_event = threading.Event()
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "ea sports fc 26": ["C:/Games/FC26.exe"],
-            "ea sports fc 25": ["C:/Games/FC25.exe"],
-        }):
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "ea sports fc 26", "name": "EA SPORTS FC 26", "cmd": ["C:/Games/FC26.exe"], "is_game": True},
+            {"id": "ea sports fc 25", "name": "EA SPORTS FC 25", "cmd": ["C:/Games/FC25.exe"], "is_game": True},
+        ]):
             ok, message = broker.launch_app("fc", approved=True)
         self.assertFalse(ok)
         self.assertIn("Multiple installed applications match", message)
@@ -211,6 +211,23 @@ class ApplicationLibraryTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("Multiple games match", message)
 
+
+
+    def test_same_display_name_with_distinct_launch_targets_is_not_deduplicated(self):
+        entries = [
+            {"id": "Example App", "name": "Example App", "cmd": [r"C:\VendorA\Example.exe"], "publisher": "Vendor A"},
+            {"id": "Example App", "name": "Example App", "cmd": [r"C:\VendorB\Example.exe"], "publisher": "Vendor B"},
+        ]
+        merged = merge_application_entries(entries)
+        self.assertEqual(len(merged), 2)
+        self.assertEqual({item["publisher"] for item in merged}, {"Vendor A", "Vendor B"})
+
+    def test_duplicate_shortcuts_to_same_target_still_collapse(self):
+        entries = [
+            {"id": "Example App", "name": "Example App", "cmd": [r"C:\Vendor\Example.exe"]},
+            {"id": "Example App (Shortcut)", "name": "Example App (Shortcut)", "cmd": [r"c:\vendor\example.exe"]},
+        ]
+        self.assertEqual(len(merge_application_entries(entries)), 1)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from vice.windows_paths import resolve_desktop_folder_target
+from vice.windows_paths import _KNOWN_FOLDER_IDS, get_known_folder_path, resolve_desktop_folder_target
 
 
 class DesktopPathResolutionTests(unittest.TestCase):
@@ -51,6 +51,12 @@ class DesktopPathResolutionTests(unittest.TestCase):
                 requested,
             )
             desktop.assert_not_called()
+
+
+    def test_videos_is_a_supported_windows_known_folder(self):
+        self.assertIn("videos", _KNOWN_FOLDER_IDS)
+        with patch("vice.windows_paths.sys.platform", "linux"):
+            self.assertEqual(get_known_folder_path("videos"), Path.home() / "Videos")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,10 @@
+import ntpath
 import os
+import re
 import shutil
 import hashlib
 import subprocess
+import time
 from pathlib import Path
 from . import database
 from .apps import launch_application, verify_process_launch
@@ -80,8 +83,32 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         from .system_controls import snapshot_visible_windows, wait_for_new_application_window
         before_windows = snapshot_visible_windows()
         _mark_side_effect_started(cancel_event)
-        process = launch_application(list(proposal.parameters))
+        command = list(proposal.parameters)
+        process = launch_application(command)
         _check_cancelled(cancel_event, may_have_side_effect=True)
+        if (
+            len(command) >= 2
+            and ntpath.basename(str(command[0])).casefold() in {"explorer.exe", "explorer"}
+            and Path(command[1]).is_dir()
+        ):
+            from .apps import verify_explorer_folder_open
+            verified_folder = verify_explorer_folder_open(command[1], timeout_seconds=6.0)
+            if verified_folder is True:
+                message = f"File Explorer opened and verified the requested folder: {command[1]}."
+                event = "executed"
+            else:
+                message = (
+                    f"Windows accepted the request to open {command[1]}, but VICE could not verify "
+                    "the exact Explorer folder path. The result remains unverified."
+                )
+                event = "unverified"
+            database.log_event(proposal.action_id, event, message)
+            status = (
+                ActionExecutionResult.COMPLETED_VERIFIED
+                if event == "executed"
+                else ActionExecutionResult.ACCEPTED_UNVERIFIED
+            )
+            return ActionExecutionResult(status, message)
         try:
             launched_pid = int(process.pid) if process is not None else None
         except (AttributeError, TypeError, ValueError):
@@ -264,6 +291,93 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         _check_cancelled(cancel_event)
         database.log_event(proposal.action_id, "executed", f"OCR completed for approved image: {target.name}")
         return str(result)
+
+    if proposal.operation == "wifi_status":
+        from .wireless_controls import wifi_status
+        if proposal.target != "current Wi-Fi status" or proposal.parameters:
+            raise PermissionError("Wi-Fi status proposal is invalid.")
+        _check_cancelled(cancel_event)
+        result = wifi_status()
+        _check_cancelled(cancel_event)
+        database.log_event(proposal.action_id, "executed", "read current Wi-Fi status")
+        return result
+
+    if proposal.operation == "wifi_profiles":
+        from .wireless_controls import wifi_profiles
+        if proposal.target != "saved Wi-Fi profiles" or proposal.parameters:
+            raise PermissionError("Saved Wi-Fi profile proposal is invalid.")
+        _check_cancelled(cancel_event)
+        result = wifi_profiles()
+        _check_cancelled(cancel_event)
+        database.log_event(proposal.action_id, "executed", f"listed {len(result)} saved Wi-Fi profiles")
+        return result
+
+    if proposal.operation == "wifi_connect_saved_profile":
+        from .wireless_controls import wifi_connect_saved_profile
+        if proposal.target == "" or len(proposal.parameters) != 1:
+            raise PermissionError("Wi-Fi connection proposal is invalid.")
+        profile = proposal.target
+        interface = proposal.parameters[0]
+        _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
+        result = wifi_connect_saved_profile(profile, interface or None)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
+        database.log_event(proposal.action_id, "unverified", "saved Wi-Fi profile connection requested")
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"{result} VICE has not independently verified the resulting network connection.",
+        )
+
+    if proposal.operation == "wifi_disconnect":
+        from .wireless_controls import wifi_disconnect
+        if proposal.target != "current Wi-Fi connection" or len(proposal.parameters) != 1:
+            raise PermissionError("Wi-Fi disconnect proposal is invalid.")
+        interface = proposal.parameters[0]
+        _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
+        result = wifi_disconnect(interface or None)
+        _check_cancelled(cancel_event, may_have_side_effect=True)
+        database.log_event(proposal.action_id, "unverified", "Wi-Fi disconnection requested")
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"{result} VICE has not independently verified the disconnected state.",
+        )
+
+    if proposal.operation == "bluetooth_devices":
+        from .wireless_controls import bluetooth_devices
+        if proposal.target != "Bluetooth devices" or proposal.parameters:
+            raise PermissionError("Bluetooth inventory proposal is invalid.")
+        _check_cancelled(cancel_event)
+        result = bluetooth_devices()
+        _check_cancelled(cancel_event)
+        database.log_event(proposal.action_id, "executed", f"listed {len(result)} Bluetooth devices")
+        return result
+
+    if proposal.operation == "bluetooth_status":
+        from .wireless_controls import bluetooth_status
+        if proposal.target != "Bluetooth device status" or proposal.parameters:
+            raise PermissionError("Bluetooth status proposal is invalid.")
+        _check_cancelled(cancel_event)
+        result = bluetooth_status()
+        _check_cancelled(cancel_event)
+        database.log_event(proposal.action_id, "executed", "read Bluetooth device status")
+        return result
+
+    if proposal.operation == "bluetooth_set_enabled":
+        from .wireless_controls import set_bluetooth_device_enabled
+        if (not proposal.target or len(proposal.parameters) != 2
+                or proposal.parameters[1] not in {"enable", "disable"}):
+            raise PermissionError("Bluetooth device-state proposal is invalid.")
+        instance_id, requested_state = proposal.parameters
+        _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
+        result = set_bluetooth_device_enabled(instance_id, enabled=requested_state == "enable")
+        _check_cancelled(cancel_event, may_have_side_effect=True)
+        database.log_event(proposal.action_id, "unverified", "Bluetooth device state change requested")
+        return ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            f"{result} VICE has not independently verified the device's resulting state.",
+        )
 
     if proposal.operation == "media_key":
         from .windows_control import send_media_key
@@ -512,15 +626,67 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     raise ValueError("Unsupported operation.")
 
-def search_files(term, roots, max_results=100):
-    term = term.strip().lower()
-    if not term:
+def _parse_file_search_query(term, now=None):
+    """Extract bounded name, extension and modification-time filters from a local search."""
+    text = " ".join(str(term or "").casefold().split())
+    timestamp = time.time() if now is None else float(now)
+    modified_after = None
+    if re.search(r"\b(?:last week|past week|previous 7 days|last 7 days)\b", text):
+        modified_after = timestamp - 7 * 24 * 60 * 60
+        text = re.sub(r"\b(?:last week|past week|previous 7 days|last 7 days)\b", " ", text)
+    elif re.search(r"\b(?:yesterday)\b", text):
+        modified_after = timestamp - 2 * 24 * 60 * 60
+        text = re.sub(r"\byesterday\b", " ", text)
+    elif re.search(r"\b(?:today)\b", text):
+        modified_after = timestamp - 24 * 60 * 60
+        text = re.sub(r"\btoday\b", " ", text)
+
+    extension = ""
+    type_match = re.search(r"\b(?:type|ext|extension)\s*:\s*([a-z0-9]{1,8})\b", text)
+    if not type_match:
+        type_match = re.search(r"\b(pdf|docx?|xlsx?|pptx?|txt|md|csv|png|jpe?g)\s+(?:files?|documents?|images?)\b", text)
+    if type_match:
+        extension = "." + type_match.group(1).lstrip(".")
+        if extension == ".jpeg":
+            extension = ".jpg"
+        if extension == ".doc":
+            extension = ".docx"
+        if extension == ".xls":
+            extension = ".xlsx"
+        text = text[:type_match.start()] + " " + text[type_match.end():]
+
+    text = re.sub(
+        r"\b(?:find|search|locate|look for|show me|please|the|a|an|file|files|document|documents|"
+        r"edited|modified|updated|changed|created|last|past|previous|in|on|my|i|you|me)\b",
+        " ", text,
+    )
+    query = " ".join(re.findall(r"[^\W_]+", text, flags=re.UNICODE))
+    return query, extension, modified_after
+
+
+def search_files(term, roots, max_results=100, *, max_scanned_files=10000):
+    query, extension, modified_after = _parse_file_search_query(term)
+    if not query and not extension and modified_after is None:
         return []
+    try:
+        result_limit = max(1, min(int(max_results), 100))
+        scan_limit = max(1, min(int(max_scanned_files), 50000))
+    except (TypeError, ValueError):
+        raise ValueError("File search limits must be positive integers.")
     results = []
+    scanned = 0
+    seen_roots = set()
     for root_text in roots:
-        root = Path(root_text).expanduser()
-        if not root.exists() or not root.is_dir():
+        supplied_root = Path(root_text).expanduser()
+        if supplied_root.is_symlink():
             continue
+        try:
+            root = supplied_root.resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if not root.is_dir() or root in seen_roots:
+            continue
+        seen_roots.add(root)
         for base, dirs, filenames in os.walk(root, followlinks=False):
             dirs[:] = [
                 d for d in dirs
@@ -529,9 +695,23 @@ def search_files(term, roots, max_results=100):
                 and not (Path(base) / d).is_symlink()
             ]
             for filename in filenames:
+                scanned += 1
+                if scanned > scan_limit:
+                    return results
                 full = Path(base) / filename
-                if term in filename.lower() and not full.is_symlink():
-                    results.append(str(full))
-                    if len(results) >= max_results:
-                        return results
+                if full.is_symlink() or not full.is_file():
+                    continue
+                if extension and full.suffix.casefold() != extension:
+                    continue
+                try:
+                    stat = full.stat()
+                except OSError:
+                    continue
+                if modified_after is not None and stat.st_mtime < modified_after:
+                    continue
+                if query and query not in filename.casefold():
+                    continue
+                results.append(str(full))
+                if len(results) >= result_limit:
+                    return results
     return results

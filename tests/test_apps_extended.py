@@ -1,8 +1,10 @@
 import json
+import tempfile
 import unittest
 from unittest.mock import patch
 
-from vice.apps import _parse_start_apps, launch_application
+import vice.apps as apps
+from vice.apps import _parse_start_apps, discover_application_records, launch_application, verify_explorer_folder_open
 
 
 class PackagedApplicationDiscoveryTests(unittest.TestCase):
@@ -39,6 +41,53 @@ class PackagedApplicationDiscoveryTests(unittest.TestCase):
         self.assertIsNone(result)
         startfile.assert_called_once_with("ms-settings:")
         popen.assert_not_called()
+
+
+    def test_discovery_records_preserve_duplicate_names_with_distinct_launch_targets(self):
+        with patch.object(apps, "_APP_CANDIDATE_RECORDS", []), patch.object(
+            apps, "_APP_CANDIDATE_BY_IDENTITY", {}
+        ), patch.object(apps, "_APP_METADATA_CACHE", {}), patch.object(
+            apps, "_APP_DISCOVERED_GAME_NAMES", set()
+        ), patch("vice.apps.discover_applications", return_value={
+            "Example App": ["C:/VendorA/Example.exe"],
+        }):
+            apps._record_application_candidate(
+                "Example App", ["C:/VendorA/Example.exe"],
+                source="uninstall_registry", publisher="Vendor A", version="1.0",
+            )
+            apps._record_application_candidate(
+                "Example App", ["C:/VendorB/Example.exe"],
+                source="uninstall_registry", publisher="Vendor B", version="2.0",
+            )
+            records = discover_application_records()
+        self.assertEqual(len(records), 2)
+        self.assertEqual({item["publisher"] for item in records}, {"Vendor A", "Vendor B"})
+        self.assertEqual(len({item["candidate_id"] for item in records}), 2)
+
+
+    def test_explorer_folder_verification_uses_encoded_powershell_and_exact_marker(self):
+        with tempfile.TemporaryDirectory() as directory:
+            completed = type("Completed", (), {"returncode": 0, "stdout": "VICE_FOLDER_VERIFIED"})()
+            with patch("vice.apps.sys.platform", "win32"), patch(
+                "vice.apps.shutil.which", return_value="powershell.exe"
+            ), patch("vice.apps.subprocess.run", return_value=completed) as run:
+                self.assertTrue(verify_explorer_folder_open(directory))
+            args = run.call_args.args[0]
+            self.assertIn("-EncodedCommand", args)
+            self.assertNotIn("-Command", args)
+            self.assertFalse(run.call_args.kwargs.get("shell", False))
+
+    def test_explorer_folder_verification_does_not_accept_a_nonmatching_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            completed = type("Completed", (), {"returncode": 1, "stdout": ""})()
+            with patch("vice.apps.sys.platform", "win32"), patch(
+                "vice.apps.shutil.which", return_value="powershell.exe"
+            ), patch("vice.apps.subprocess.run", return_value=completed):
+                self.assertFalse(verify_explorer_folder_open(directory))
+
+    def test_explorer_folder_verification_is_unavailable_off_windows(self):
+        with tempfile.TemporaryDirectory() as directory, patch("vice.apps.sys.platform", "linux"):
+            self.assertIsNone(verify_explorer_folder_open(directory))
 
 
 if __name__ == "__main__":

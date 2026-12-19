@@ -83,5 +83,81 @@ class WirelessControlTests(unittest.TestCase):
         self.assertIn("BTH\\DEV''X", script)
 
 
+    def test_read_only_wifi_commands_are_parsed_without_mutation(self):
+        self.assertEqual(
+            wc.parse_wireless_command("show my Wi-Fi status")["operation"],
+            "wifi_status",
+        )
+        self.assertEqual(
+            wc.parse_wireless_command("list saved Wi-Fi profiles")["operation"],
+            "wifi_profiles",
+        )
+
+    def test_connect_uses_only_one_exact_saved_wifi_profile(self):
+        with patch.object(wc, "wifi_profiles", return_value=["Home WiFi", "Office"]):
+            parsed = wc.parse_wireless_command("connect to Home WiFi")
+        self.assertEqual(parsed["operation"], "wifi_connect_saved_profile")
+        self.assertEqual(parsed["target"], "Home WiFi")
+        with patch.object(wc, "wifi_profiles", return_value=["Home WiFi", "Home WiFi"]):
+            ambiguous = wc.parse_wireless_command("connect to Home WiFi")
+        self.assertEqual(ambiguous["kind"], "clarification")
+        with patch.object(wc, "wifi_profiles", return_value=["Office"]):
+            missing = wc.parse_wireless_command("connect to Home WiFi")
+        self.assertEqual(missing["kind"], "clarification")
+
+    def test_wifi_disconnect_is_a_separate_mutating_operation(self):
+        self.assertEqual(
+            wc.parse_wireless_command("disconnect from Wi-Fi")["operation"],
+            "wifi_disconnect",
+        )
+
+    def test_bluetooth_inventory_and_status_are_read_only_commands(self):
+        self.assertEqual(
+            wc.parse_wireless_command("show Bluetooth devices")["operation"],
+            "bluetooth_devices",
+        )
+        self.assertEqual(
+            wc.parse_wireless_command("check Bluetooth status")["operation"],
+            "bluetooth_status",
+        )
+
+    def test_bluetooth_toggle_requires_one_exact_current_device(self):
+        devices = [
+            {"name": "Sony WH-1000XM5", "instance_id": "BTH\\SONY", "status": "OK"},
+            {"name": "Logitech Keyboard", "instance_id": "BTH\\LOGI", "status": "OK"},
+        ]
+        with patch.object(wc, "bluetooth_devices", return_value=devices):
+            parsed = wc.parse_wireless_command("turn off my Sony WH-1000XM5 Bluetooth")
+        self.assertEqual(parsed["operation"], "bluetooth_set_enabled")
+        self.assertEqual(parsed["target"], "Sony WH-1000XM5")
+        self.assertEqual(parsed["destination"], "disable")
+        self.assertEqual(parsed["instance_id"], "BTH\\SONY")
+
+    def test_bluetooth_toggle_does_not_guess_missing_or_ambiguous_targets(self):
+        devices = [
+            {"name": "Headphones Left", "instance_id": "BTH\\LEFT", "status": "OK"},
+            {"name": "Headphones Right", "instance_id": "BTH\\RIGHT", "status": "OK"},
+        ]
+        with patch.object(wc, "bluetooth_devices", return_value=devices):
+            missing = wc.parse_wireless_command("turn off my Unknown Bluetooth")
+        self.assertEqual(missing["kind"], "clarification")
+        with patch.object(wc, "bluetooth_devices", return_value=devices):
+            ambiguous = wc.parse_wireless_command("turn off my Headphones Bluetooth")
+        self.assertEqual(ambiguous["kind"], "clarification")
+
+    def test_unicode_bluetooth_names_are_matched(self):
+        devices = [{"name": "索尼耳机", "instance_id": "BTH\\SONY", "status": "OK"}]
+        with patch.object(wc, "bluetooth_devices", return_value=devices):
+            parsed = wc.parse_wireless_command("disable my 索尼耳机 Bluetooth")
+        self.assertEqual(parsed["operation"], "bluetooth_set_enabled")
+        self.assertEqual(parsed["destination"], "disable")
+
+
+    def test_generic_bluetooth_connect_is_not_misclassified_as_wifi_profile_join(self):
+        with patch.object(wc, "wifi_profiles") as profiles:
+            self.assertIsNone(wc.parse_wireless_command("connect to my Bluetooth headphones"))
+        profiles.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

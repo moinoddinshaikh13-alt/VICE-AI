@@ -15,7 +15,7 @@ from typing import Any
 from vice.config import load_config, save_config_updates
 from vice import database
 from vice.ai import OllamaClient
-from vice.apps import discover_applications, discover_installed_games, get_discovered_game_names, get_application_metadata
+from vice.apps import discover_applications, discover_application_records, discover_installed_games, get_discovered_game_names, get_application_metadata
 from vice.application_resolver import (
     add_application_alias as persist_application_alias,
     build_application_records,
@@ -524,12 +524,15 @@ class WindowsActionBroker:
         self._save_action_state(conversation_id, updates)
 
     def discover_apps(self, refresh=False):
-        inventory = discover_applications(refresh=bool(refresh))
-        records = build_application_records(
-            inventory, metadata=get_application_metadata(),
-            game_names=get_discovered_game_names(),
-        )
+        records = discover_application_records(refresh=bool(refresh))
+        game_names = get_discovered_game_names()
         for record in records:
+            is_game = bool(
+                record.get("is_game")
+                or str(record.get("name") or "").casefold() in game_names
+            )
+            record["is_game"] = is_game
+            record["category"] = "Installed game" if is_game else "Installed application"
             record["installed"] = True
         return records
 
@@ -538,7 +541,7 @@ class WindowsActionBroker:
         resolution = resolve_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
             if resolution.status == "ambiguous":
-                return False, "That name matches multiple items: " + ", ".join(resolution.candidate_names)
+                return False, "That name matches multiple items: " + ", ".join(resolution.candidate_labels)
             return False, "I couldn't find one unique installed item for that alias."
         target = resolution.application
         identity = _stable_alias_identity(target, game=game)
@@ -579,16 +582,12 @@ class WindowsActionBroker:
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
-            inventory = discover_applications()
-            records = build_application_records(
-                inventory, metadata=get_application_metadata(),
-                game_names=get_discovered_game_names(),
-            )
+            records = self.discover_apps(refresh=True)
             resolution = resolve_application(name_or_id, records)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
-                    detail="Multiple installed applications match: " + ", ".join(resolution.candidate_names) + ".",
+                    detail="Multiple installed applications match: " + ", ".join(resolution.candidate_labels) + ".",
                     suggestion="Choose one exact application name; VICE will not guess.",
                 )
             if resolution.status != "matched" or not resolution.application:
@@ -668,17 +667,13 @@ class WindowsActionBroker:
                 target = str(step.target)
                 destination = str(getattr(step, "destination", "") or "")
                 if operation == "open_app":
-                    inventory = discover_applications()
-                    records = build_application_records(
-                        inventory, metadata=get_application_metadata(),
-                        game_names=get_discovered_game_names(),
-                    )
+                    records = self.discover_apps(refresh=True)
                     resolution = resolve_application(target, records)
                     if resolution.status != "matched" or not resolution.application:
                         if resolution.status == "ambiguous":
                             raise ValueError(
                                 f"'{target}' matches multiple installed applications: "
-                                + ", ".join(resolution.candidate_names)
+                                + ", ".join(resolution.candidate_labels)
                             )
                         raise ValueError(f"'{target}' did not resolve to one verified installed application.")
                     app_name = str(resolution.application.get("name") or resolution.application.get("id"))
@@ -735,6 +730,22 @@ class WindowsActionBroker:
                 elif operation == "media_key":
                     proposal = self._policy.propose_media_key(target)
                     preview = f"Send this Windows media action: {target.replace('_', ' ')}"
+                elif operation in {
+                    "wifi_status", "wifi_profiles", "wifi_connect_saved_profile",
+                    "wifi_disconnect", "bluetooth_devices", "bluetooth_status",
+                    "bluetooth_set_enabled",
+                }:
+                    parameters = ()
+                    if operation in {"wifi_connect_saved_profile", "wifi_disconnect"}:
+                        parameters = (destination,)
+                    elif operation == "bluetooth_set_enabled":
+                        parameters = (str(getattr(step, "reason", "") or ""), destination)
+                    proposal = self._policy.propose_wireless_action(operation, target, parameters)
+                    preview = (
+                        f"Read Windows wireless information: {target}"
+                        if operation in {"wifi_status", "wifi_profiles", "bluetooth_devices", "bluetooth_status"}
+                        else f"Change wireless device state: {target} ({destination})"
+                    )
                 elif operation == "window_action":
                     proposal = self._policy.propose_window_action(destination, target)
                     preview = f"{destination.title()} the exact visible window: {target}"
@@ -1529,6 +1540,36 @@ class WindowsActionBroker:
             except Exception as exc:
                 return build_action_failure("preparation_failed", diagnostic_detail=f"{type(exc).__name__}: {exc}"), "Action preparation failed"
 
+        from vice.wireless_controls import parse_wireless_command
+        wireless_command = parse_wireless_command(request)
+        if wireless_command:
+            if wireless_command.get("kind") == "clarification":
+                return str(wireless_command.get("message") or "Please clarify the wireless device or profile."), "Clarification"
+            try:
+                from vice.task_planner import TaskStep
+                prepared = self.prepare_task_plan((
+                    TaskStep(
+                        wireless_command["operation"],
+                        wireless_command["target"],
+                        destination=str(wireless_command.get("destination") or ""),
+                        reason=str(wireless_command.get("instance_id") or "Direct user wireless request"),
+                    ),
+                ), authorization_request=request)
+                state_change = wireless_command["operation"] in {
+                    "wifi_connect_saved_profile", "wifi_disconnect", "bluetooth_set_enabled",
+                }
+                return (
+                    "I prepared the requested wireless state change. Review and approve the exact device/profile before VICE changes it."
+                    if state_change else
+                    "I prepared the requested read-only wireless check.",
+                    "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                )
+            except Exception as exc:
+                return build_action_failure(
+                    "preparation_failed",
+                    diagnostic_detail=f"{type(exc).__name__}: {exc}",
+                ), "Wireless action preparation failed"
+
         from vice.system_controls import parse_system_control_command
         system_control = parse_system_control_command(request)
         if system_control:
@@ -1783,7 +1824,7 @@ class WindowsActionBroker:
             except Exception:
                 app_resolution = None
             if app_resolution is not None and app_resolution.status == "ambiguous":
-                choices = ", ".join(app_resolution.candidate_names)
+                choices = ", ".join(app_resolution.candidate_labels)
                 return (
                     f"I found more than one installed application matching that name: {choices}. Which one did you mean?",
                     "Application name needs clarification",
@@ -2043,7 +2084,7 @@ class WindowsActionBroker:
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
-                    detail="Multiple games match: " + ", ".join(resolution.candidate_names) + ".",
+                    detail="Multiple games match: " + ", ".join(resolution.candidate_labels) + ".",
                     suggestion="Choose one exact game name; VICE will not guess.",
                 )
             game = resolution.application if resolution.status == "matched" else None

@@ -40,6 +40,7 @@ DIRECT_USER_ACTIONS = frozenset({
     "browser_navigate", "browser_history", "browser_close",
     "system_volume", "system_brightness", "media_key", "window_action",
     "desktop_type_text", "desktop_hotkey",
+    "wifi_status", "wifi_profiles", "bluetooth_devices", "bluetooth_status",
 })
 
 # Additional approval is reserved for sensitive, destructive, externally
@@ -207,6 +208,10 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         "browser_close": r"\b(?:close|exit)\b",
         "system_volume": r"\b(?:volume|mute|unmute)\b",
         "system_brightness": r"\bbrightness\b",
+        "wifi_status": r"\b(?:activate|show|check|what|tell)\b",
+        "wifi_profiles": r"\b(?:list|show|view)\b",
+        "bluetooth_devices": r"\b(?:activate|list|show|view)\b",
+        "bluetooth_status": r"\b(?:show|check|what|tell)\b",
     }
     if operation_name == "media_key":
         action_name = value.rsplit(" ", 1)[-1].replace("-", "_")
@@ -223,7 +228,10 @@ def is_explicitly_requested(request: str, operation: str, target: str, *, action
         target_required = False
     else:
         verbs = operation_verbs.get(operation_name)
-        target_required = operation_name not in {"browser_history", "browser_close"}
+        target_required = operation_name not in {
+            "browser_history", "browser_close", "wifi_status", "wifi_profiles",
+            "bluetooth_devices", "bluetooth_status",
+        }
     if not verbs:
         return False
 
@@ -374,6 +382,7 @@ LOW_RISK_PLAN_OPERATIONS = frozenset({
     "copy_file", "move_file", "rename_file", "create_folder",
     "open_url", "read_public_webpage", "window_action",
     "system_volume", "system_brightness", "media_key",
+    "wifi_status", "wifi_profiles", "bluetooth_devices", "bluetooth_status",
 })
 
 

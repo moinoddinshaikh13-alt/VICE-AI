@@ -352,5 +352,89 @@ class ApprovedDesktopInputOutcomeTests(unittest.TestCase):
         self.assertEqual(log_event.call_args.args[:2], ("desktop-input-test", "unverified"))
 
 
+    def test_explorer_known_folder_reports_verified_only_for_exact_shell_path(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "vice.system_controls.snapshot_visible_windows", return_value=set()
+        ), patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.apps.verify_explorer_folder_open", return_value=True
+        ) as verify, patch("vice.database.log_event") as log_event:
+            proposal = ActionProposal(
+                action_id="explorer-folder",
+                operation="open_application",
+                target="pictures",
+                parameters=("explorer.exe", directory),
+                fingerprint="explorer-folder-fingerprint",
+                expires_at=0,
+            )
+            result = execute_approved(proposal)
+        verify.assert_called_once_with(directory, timeout_seconds=6.0)
+        self.assertEqual(result.status, ActionExecutionResult.COMPLETED_VERIFIED)
+        self.assertIn("File Explorer opened and verified", result)
+        log_event.assert_called_once_with("explorer-folder", "executed", result)
+
+    def test_explorer_folder_handoff_without_exact_match_remains_unverified(self):
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "vice.system_controls.snapshot_visible_windows", return_value=set()
+        ), patch("vice.agent.launch_application", return_value=None), patch(
+            "vice.apps.verify_explorer_folder_open", return_value=False
+        ), patch("vice.database.log_event") as log_event:
+            proposal = ActionProposal(
+                action_id="explorer-folder-unverified",
+                operation="open_application",
+                target="pictures",
+                parameters=("explorer.exe", directory),
+                fingerprint="explorer-folder-fingerprint",
+                expires_at=0,
+            )
+            result = execute_approved(proposal)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("exact Explorer folder path", result)
+        log_event.assert_called_once_with("explorer-folder-unverified", "unverified", result)
+
+
+    def test_wifi_profile_connection_is_reported_as_accepted_unverified(self):
+        proposal = ActionProposal(
+            action_id="wifi-connect", operation="wifi_connect_saved_profile",
+            target="Home WiFi", parameters=("",), fingerprint="wifi", expires_at=0,
+        )
+        with patch("vice.wireless_controls.wifi_connect_saved_profile", return_value="Windows accepted connection"), patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("not independently verified", result)
+        log_event.assert_called_once_with("wifi-connect", "unverified", "saved Wi-Fi profile connection requested")
+
+    def test_bluetooth_device_toggle_is_reported_as_accepted_unverified(self):
+        proposal = ActionProposal(
+            action_id="bluetooth-toggle", operation="bluetooth_set_enabled",
+            target="Sony Headphones", parameters=("BTH\\\\SONY", "disable"),
+            fingerprint="bluetooth", expires_at=0,
+        )
+        with patch("vice.wireless_controls.set_bluetooth_device_enabled", return_value="Windows accepted disable"), patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertEqual(result.status, ActionExecutionResult.ACCEPTED_UNVERIFIED)
+        self.assertFalse(result.verified)
+        self.assertIn("not independently verified", result)
+        log_event.assert_called_once_with("bluetooth-toggle", "unverified", "Bluetooth device state change requested")
+
+    def test_wireless_read_only_inventory_returns_data_without_mutation(self):
+        proposal = ActionProposal(
+            action_id="wifi-profiles", operation="wifi_profiles",
+            target="saved Wi-Fi profiles", parameters=(),
+            fingerprint="profiles", expires_at=0,
+        )
+        with patch("vice.wireless_controls.wifi_profiles", return_value=["Home WiFi", "Office"]), patch(
+            "vice.database.log_event"
+        ) as log_event:
+            result = execute_approved(proposal)
+        self.assertEqual(result, ["Home WiFi", "Office"])
+        log_event.assert_called_once_with("wifi-profiles", "executed", "listed 2 saved Wi-Fi profiles")
+
+
 if __name__ == "__main__":
     unittest.main()

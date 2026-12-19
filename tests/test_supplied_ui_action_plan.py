@@ -172,7 +172,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
              patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan", return_value=prepared):
             reply, note = broker.process_request(
@@ -196,7 +196,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
              patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan") as prepare:
             reply, note = broker.process_request(
@@ -251,9 +251,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("authorization_request, operation, target, action=action", supplied)
 
     def test_direct_app_launch_is_blocked_without_explicit_ui_approval(self):
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "Notepad": ["notepad.exe"],
-        }), patch("vice.supplied_ui.vice_backend.execute_approved") as execute:
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ]), patch("vice.supplied_ui.vice_backend.execute_approved") as execute:
             ok, message = self.broker.launch_app("notepad", approved=False)
 
         self.assertFalse(ok)
@@ -262,9 +262,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
     def test_approved_direct_app_launch_consumes_policy_proposal_and_records_verified_result(self):
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "Notepad": ["notepad.exe"],
-        }), patch(
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ]), patch(
             "vice.supplied_ui.vice_backend.execute_approved",
             return_value=ActionExecutionResult(
                 ActionExecutionResult.COMPLETED_VERIFIED, "Notepad launch verified"
@@ -287,9 +287,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             ActionExecutionResult.ACCEPTED_UNVERIFIED,
             "Windows accepted the launch request for Notepad, but no matching window was detected.",
         )
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "Notepad": ["notepad.exe"],
-        }), patch(
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ]), patch(
             "vice.supplied_ui.vice_backend.execute_approved", return_value=execution
         ), patch.object(self.broker, "_persist_verified_action_result") as persist:
             ok, message = self.broker.launch_app(
@@ -302,9 +302,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
     def test_unverified_app_launch_in_plan_is_uncertain_and_stops_remaining_steps(self):
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "Notepad": ["notepad.exe"],
-        }):
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ]):
             prepared = self.broker.prepare_task_plan((
                 TaskStep("open_app", "Notepad"),
                 TaskStep("create_folder", str(self.root / "must-not-run")),
@@ -349,9 +349,9 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("Plan step {index + 1} could not be completed.", backend)
 
     def test_approved_app_launch_preserves_detail_when_user_explicitly_requests_it(self):
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={
-            "Notepad": ["notepad.exe"],
-        }), patch(
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ]), patch(
             "vice.supplied_ui.vice_backend.execute_approved",
             return_value=ActionExecutionResult(
                 ActionExecutionResult.COMPLETED_VERIFIED, "Notepad launch verified"
@@ -417,7 +417,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
              patch("vice.task_planner.resolve_explicit_app_launch_result", return_value=None), \
              patch("vice.task_planner.resolve_action_reference", return_value=("close Untitled - Notepad", True)), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
@@ -448,7 +448,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
              patch("vice.task_planner.resolve_explicit_app_launch_result", return_value=None), \
              patch("vice.task_planner.resolve_action_reference", side_effect=lambda request, *_args, **_kwargs: (request, False)), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner), \
              patch.object(broker, "prepare_task_plan") as prepare:
             reply, note = broker.process_request(
@@ -458,6 +458,30 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(note, "CLARIFICATION_REQUIRED")
         prepare.assert_not_called()
         ollama.respond.assert_not_called()
+
+    def test_wireless_read_only_plan_uses_policy_proposal_without_mutating_state(self):
+        prepared = self.broker.prepare_task_plan((
+            TaskStep("wifi_status", "current Wi-Fi status"),
+        ))
+        self.assertEqual(len(prepared), 1)
+        proposal = self.broker._policy._pending[prepared[0]["action_id"]]
+        self.assertEqual(proposal.operation, "wifi_status")
+        self.assertEqual(proposal.target, "current Wi-Fi status")
+
+    def test_wireless_state_change_plan_revalidates_profile_and_remains_approval_gated(self):
+        with patch("vice.wireless_controls.wifi_profiles", return_value=["Home WiFi"]):
+            prepared = self.broker.prepare_task_plan((
+                TaskStep("wifi_connect_saved_profile", "Home WiFi"),
+            ))
+        self.assertEqual(len(prepared), 1)
+        proposal = self.broker._policy._pending[prepared[0]["action_id"]]
+        self.assertEqual(proposal.operation, "wifi_connect_saved_profile")
+        self.assertEqual(proposal.parameters, ("",))
+        from vice.permission_policy import requires_confirmation_for_request
+        self.assertTrue(requires_confirmation_for_request(
+            "connect to Home WiFi", "wifi_connect_saved_profile", "Home WiFi"
+        ))
+
 
 if __name__ == "__main__":
     unittest.main()

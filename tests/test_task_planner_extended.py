@@ -845,5 +845,14 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertNotIn("always require explicit user approval", system)
         self.assertNotIn("file changes, desktop input, browser interactions and unknown actions require confirmation", system)
 
+    def test_wireless_operations_are_in_the_constrained_task_allowlist(self):
+        from vice.task_planner import SUPPORTED
+        self.assertTrue({
+            "wifi_status", "wifi_profiles", "wifi_connect_saved_profile",
+            "wifi_disconnect", "bluetooth_devices", "bluetooth_status",
+            "bluetooth_set_enabled",
+        }.issubset(SUPPORTED))
+
+
 if __name__ == "__main__":
     unittest.main()

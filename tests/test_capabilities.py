@@ -257,5 +257,17 @@ class RuntimeCapabilityTests(unittest.TestCase):
                     self.assertIn(operation, SUPPORTED)
 
 
+    def test_wireless_capability_summary_distinguishes_read_and_mutation_scope(self):
+        context = build_runtime_capability_context({})
+        self.assertIn("read-only Wi-Fi/Bluetooth inventory", context)
+        self.assertIn("Wireless state changes require approval", context)
+        self.assertIn("Bluetooth", context)
+        self.assertIn("pairing/radio toggles are unsupported", context)
+        answer = resolve_capability_query("Can you control Wi-Fi and Bluetooth devices?", context)
+        self.assertIsNotNone(answer)
+        self.assertIn("Wi-Fi", answer)
+        self.assertIn("Bluetooth", answer)
+
+
 if __name__ == "__main__":
     unittest.main()

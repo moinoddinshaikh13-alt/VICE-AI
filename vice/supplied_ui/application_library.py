@@ -8,6 +8,7 @@ from __future__ import annotations
 import ntpath
 import re
 import shutil
+import unicodedata
 from pathlib import Path
 
 _STEAM_GAME_URI = re.compile(r"^steam://rungameid/(\d+)$", re.I)
@@ -40,7 +41,7 @@ def application_launch_identity(application):
         application.get("cmd", application.get("command"))
     )
     if not parts:
-        name = re.sub(r"[^a-z0-9]+", "", str(application.get("name", "")).casefold())
+        name = unicodedata.normalize("NFKC", str(application.get("name", "")).strip()).casefold()
         return "name:" + name
 
     first = parts[0]
@@ -106,15 +107,12 @@ def merge_application_entries(entries):
         )
     )
     result = []
-    seen_names = set()
     seen_targets = set()
     for item in candidates:
-        name_key = re.sub(r"[^a-z0-9]+", "", item["name"].casefold())
         target_key = application_launch_identity(item)
-        if name_key in seen_names or target_key in seen_targets:
+        if target_key in seen_targets:
             continue
         result.append(item)
-        seen_names.add(name_key)
         seen_targets.add(target_key)
     return result
 

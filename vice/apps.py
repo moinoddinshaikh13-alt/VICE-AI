@@ -1,4 +1,6 @@
 """Safe local application discovery and launch helpers for Windows."""
+import base64
+import hashlib
 import json
 import ntpath
 import os
@@ -15,6 +17,8 @@ _APP_CACHE = None
 _APP_CACHE_AT = 0.0
 _APP_DISCOVERED_GAME_NAMES = set()
 _APP_METADATA_CACHE = {}
+_APP_CANDIDATE_RECORDS = []
+_APP_CANDIDATE_BY_IDENTITY = {}
 _APP_CACHE_LOCK = threading.Lock()
 
 
@@ -26,6 +30,93 @@ def _record_application_metadata(name, **values):
     for field, value in values.items():
         if value not in (None, ""):
             record[field] = str(value) if isinstance(value, Path) else value
+
+
+
+def _record_application_candidate(name, command, **metadata):
+    """Keep distinct launch identities even when Windows display names collide."""
+    label = str(name or "").strip()
+    if not _is_safe_app_label(label):
+        return
+    if isinstance(command, (str, Path)):
+        parts = [str(command).strip()]
+    else:
+        parts = [str(item).strip() for item in (command or ()) if str(item).strip()]
+    if not parts:
+        return
+    first = parts[0]
+    if len(parts) > 1 and "shell:appsfolder\\" in parts[1].casefold():
+        identity = "aumid:" + parts[1].split("\\", 1)[-1].casefold()
+    elif ntpath.basename(first).casefold() in {"explorer.exe", "explorer"} and len(parts) > 1:
+        identity = "explorer:" + " ".join(parts[1:]).casefold()
+    elif re.fullmatch(r"steam://rungameid/\d+", first, re.I):
+        identity = first.casefold()
+    elif ntpath.splitext(first)[1].casefold() in {".exe", ".lnk"}:
+        identity = "path:" + ntpath.normcase(ntpath.normpath(first))
+    else:
+        identity = "command:" + " ".join(parts).casefold()
+    existing = _APP_CANDIDATE_BY_IDENTITY.get(identity)
+    if existing is not None:
+        aliases = list(existing.get("aliases") or [])
+        if label.casefold() != str(existing.get("name") or "").casefold() and label.casefold() not in {
+            str(item).casefold() for item in aliases
+        }:
+            aliases.append(label)
+        for alias in metadata.get("aliases", ()) or ():
+            if alias and str(alias).casefold() not in {str(item).casefold() for item in aliases}:
+                aliases.append(str(alias))
+        if aliases:
+            existing["aliases"] = aliases
+        for field, value in metadata.items():
+            if field == "aliases" or value in (None, ""):
+                continue
+            if not existing.get(field):
+                existing[field] = str(value) if isinstance(value, Path) else value
+        return
+    digest = hashlib.sha256(identity.encode("utf-8", errors="replace")).hexdigest()[:16]
+    record = {
+        "id": f"app:{digest}", "candidate_id": f"app:{digest}",
+        "name": label, "cmd": parts,
+    }
+    for field, value in metadata.items():
+        if value not in (None, ""):
+            record[field] = str(value) if isinstance(value, Path) else value
+    _APP_CANDIDATE_BY_IDENTITY[identity] = record
+    _APP_CANDIDATE_RECORDS.append(record)
+
+
+def discover_application_records(refresh=False, progress_callback=None):
+    """Return installed app candidates without collapsing distinct same-name launch targets."""
+    inventory = discover_applications(refresh=refresh, progress_callback=progress_callback)
+    with _APP_CACHE_LOCK:
+        candidates = [dict(item) for item in _APP_CANDIDATE_RECORDS]
+        metadata = {key: dict(value) for key, value in _APP_METADATA_CACHE.items()}
+        game_names = set(_APP_DISCOVERED_GAME_NAMES)
+    from vice.application_resolver import build_application_records, _stable_identity
+    primary = build_application_records(candidates, metadata={}, game_names=game_names)
+    legacy = build_application_records(inventory, metadata=metadata, game_names=game_names)
+    merged = []
+    seen = set()
+    for record in primary + legacy:
+        identity = _stable_identity(record)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        record["installed"] = True
+        is_game = bool(record.get("is_game") or str(record.get("name") or "").casefold() in game_names)
+        record["is_game"] = is_game
+        record["category"] = "Installed game" if is_game else "Installed application"
+        merged.append(record)
+    return sorted(
+        merged,
+        key=lambda item: (
+            str(item.get("name") or "").casefold(),
+            str(item.get("publisher") or "").casefold(),
+            str(item.get("version") or "").casefold(),
+            str(item.get("source") or "").casefold(),
+            str(item.get("candidate_id") or ""),
+        ),
+    )
 
 
 def get_application_metadata(name=None):
@@ -118,6 +209,10 @@ def _discover_packaged_apps():
                 app_id = str(item.get("AppID") or "").strip()
                 if name and app_id and name.casefold() in found:
                     _record_application_metadata(name, source="packaged_app", package_id=app_id)
+                    _record_application_candidate(
+                        name, ["explorer.exe", "shell:AppsFolder\\" + app_id],
+                        source="packaged_app", package_id=app_id, publisher="Microsoft Store",
+                    )
     except (TypeError, ValueError):
         pass
     return found
@@ -236,6 +331,11 @@ def _discover_registry_apps():
                                 version=version, install_location=install_location,
                                 executable=executable, display_icon=str(display_icon or ""),
                             )
+                            _record_application_candidate(
+                                display_name, [executable], source="uninstall_registry",
+                                publisher=publisher, version=version,
+                                install_location=install_location, executable=executable,
+                            )
                     except (OSError, ValueError, TypeError):
                         continue
             finally:
@@ -293,6 +393,9 @@ def _discover_app_paths():
                             label, executable = parsed
                             found.setdefault(label, [executable])
                             _record_application_metadata(label, source="app_paths", executable=executable)
+                            _record_application_candidate(
+                                label, [executable], source="app_paths", executable=executable,
+                            )
                     except (OSError, ValueError, TypeError):
                         continue
             finally:
@@ -776,8 +879,11 @@ def _discover_ea_games():
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
     global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE
+    global _APP_CANDIDATE_RECORDS, _APP_CANDIDATE_BY_IDENTITY
     _APP_DISCOVERED_GAME_NAMES = set()
     _APP_METADATA_CACHE = {}
+    _APP_CANDIDATE_RECORDS = []
+    _APP_CANDIDATE_BY_IDENTITY = {}
     found = {}
 
     def report(message):
@@ -794,6 +900,7 @@ def _discover_applications_uncached(progress_callback=None):
             path = shutil.which(name)
             if path:
                 found[name] = [path]
+                _record_application_candidate(name, [path], source="path_lookup", executable=path)
         return found
 
     start_roots = [
@@ -826,8 +933,12 @@ def _discover_applications_uncached(progress_callback=None):
                     item = Path(current) / filename
                     label = item.stem.strip()
                     if _is_safe_app_label(label):
-                        found.setdefault(label.casefold(), [str(item)])
+                        command = [str(item)]
+                        found.setdefault(label.casefold(), command)
                         _record_application_metadata(label, source="start_menu", shortcut_path=str(item))
+                        _record_application_candidate(
+                            label, command, source="start_menu", shortcut_path=str(item),
+                        )
                 if visited > 12000:
                     break
         except OSError:
@@ -853,17 +964,38 @@ def _discover_applications_uncached(progress_callback=None):
     # view can keep games separate without running a second full game scan.
     ea_games = _discover_ea_games()
     _APP_DISCOVERED_GAME_NAMES.update(str(name).casefold() for name in ea_games)
-    for name in ea_games:
+    for name, command in ea_games.items():
         _record_application_metadata(name, source="ea_game_registration", publisher="Electronic Arts", is_game=True)
+        _record_application_candidate(
+            name, command, source="ea_game_registration", publisher="Electronic Arts", is_game=True,
+        )
     found.update({key: value for key, value in ea_games.items() if key not in found})
     report("Checking Steam library manifests…")
     # Steam game installs are listed only when their manifest and install folder
     # are present; launch uses the numeric Steam URI, never a guessed executable.
     steam_games = _discover_steam_apps()
     _APP_DISCOVERED_GAME_NAMES.update(str(name).casefold() for name in steam_games)
-    for name in steam_games:
+    for name, command in steam_games.items():
         _record_application_metadata(name, source="steam_manifest", publisher="Valve", is_game=True)
+        _record_application_candidate(
+            name, command, source="steam_manifest", publisher="Valve", is_game=True,
+        )
     found.update({key: value for key, value in steam_games.items() if key not in found})
+    for scanner, source, publisher in (
+        (_discover_epic_games, "epic_manifest", "Epic Games"),
+        (_discover_xbox_games, "xbox_gdk_manifest", "Microsoft Xbox"),
+    ):
+        try:
+            launcher_games = scanner()
+        except Exception:
+            launcher_games = {}
+        for name, command in launcher_games.items():
+            _APP_DISCOVERED_GAME_NAMES.add(str(name).casefold())
+            _record_application_metadata(name, source=source, publisher=publisher, is_game=True)
+            _record_application_candidate(
+                name, command, source=source, publisher=publisher, is_game=True,
+            )
+            found.setdefault(str(name).casefold(), list(command))
     report("Adding verified Windows system shortcuts…")
 
     known = {
@@ -887,22 +1019,40 @@ def _discover_applications_uncached(progress_callback=None):
         _record_application_metadata(name, source="windows_system", publisher="Microsoft")
         if name in {"settings", "windows settings", "recycle bin", "this pc", "network"}:
             found[name] = command
+            _record_application_candidate(name, command, source="windows_system", publisher="Microsoft")
             continue
         exe = shutil.which(command[0])
         if exe:
             found[name] = [exe, *command[1:]]
         elif name in {"notepad", "calculator", "file explorer", "task manager"}:
             found[name] = command
+        if name in found:
+            _record_application_candidate(name, found[name], source="windows_system", publisher="Microsoft")
 
-    for label, folder in (
-        ("downloads", Path.home() / "Downloads"),
-        ("documents", Path.home() / "Documents"),
-        ("pictures", Path.home() / "Pictures"),
-        ("desktop", Path.home() / "Desktop"),
-    ):
-        if folder.is_dir():
-            found[label] = ["explorer.exe", str(folder)]
-            _record_application_metadata(label, source="known_folder", shortcut_path=str(folder))
+    from vice.windows_paths import get_known_folder_path
+    folder_aliases = {
+        "downloads": ["downloads folder", "download folder", "my downloads"],
+        "documents": ["documents folder", "document folder", "my documents"],
+        "pictures": ["pictures folder", "picture folder", "my pictures", "photos folder"],
+        "desktop": ["desktop folder", "my desktop"],
+        "videos": ["videos folder", "video folder", "my videos"],
+    }
+    for label in folder_aliases:
+        try:
+            folder = get_known_folder_path(label)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if folder and Path(folder).is_dir():
+            command = ["explorer.exe", str(folder)]
+            found[label] = command
+            _record_application_metadata(
+                label, source="known_folder", shortcut_path=str(folder),
+                aliases=folder_aliases[label], publisher="Microsoft Windows",
+            )
+            _record_application_candidate(
+                label, command, source="known_folder", shortcut_path=str(folder),
+                aliases=folder_aliases[label], publisher="Microsoft Windows",
+            )
 
     result = dict(sorted(found.items()))
     report(f"Discovery complete · {len(result)} launch entries.")
@@ -962,6 +1112,66 @@ def launch_result_is_shell_handoff(result):
     """Identify a successful Windows ShellExecute handoff without claiming a visible window."""
     value = str(result or "").casefold()
     return value.startswith("windows accepted the launch request for ") and "cannot independently confirm" in value
+
+
+
+def verify_explorer_folder_open(folder_path, timeout_seconds=5.0):
+    """Verify that a Windows Explorer Shell window is showing this exact folder."""
+    if sys.platform != "win32":
+        return None
+    try:
+        target = Path(folder_path).resolve(strict=True)
+        if not target.is_dir():
+            return False
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return False
+    powershell = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+    if not powershell:
+        return None
+    try:
+        seconds = max(0.5, min(float(timeout_seconds), 10.0))
+    except (TypeError, ValueError):
+        seconds = 5.0
+    target_b64 = base64.b64encode(str(target).encode("utf-8")).decode("ascii")
+    script = (
+        "$target = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + target_b64 + "'))\n"
+        "$target = [IO.Path]::GetFullPath($target).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)\n"
+        f"$deadline = [DateTime]::UtcNow.AddSeconds({seconds:.1f})\n"
+        "do {\n"
+        "  try {\n"
+        "    $shell = New-Object -ComObject Shell.Application\n"
+        "    foreach ($window in @($shell.Windows())) {\n"
+        "      try {\n"
+        "        if ([IO.Path]::GetFileName([string]$window.FullName) -ine 'explorer.exe') { continue }\n"
+        "        $candidate = [string]$window.Document.Folder.Self.Path\n"
+        "        if (-not [string]::IsNullOrWhiteSpace($candidate)) {\n"
+        "          $candidate = [IO.Path]::GetFullPath($candidate).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)\n"
+        "          if ([string]::Equals($candidate, $target, [StringComparison]::OrdinalIgnoreCase)) {\n"
+        "            Write-Output 'VICE_FOLDER_VERIFIED'\n"
+        "            exit 0\n"
+        "          }\n"
+        "        }\n"
+        "      } catch {}\n"
+        "    }\n"
+        "  } catch {}\n"
+        "  Start-Sleep -Milliseconds 200\n"
+        "} while ([DateTime]::UtcNow -lt $deadline)\n"
+        "exit 1\n"
+    )
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    try:
+        completed = subprocess.run(
+            [powershell, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+            capture_output=True, text=True, timeout=seconds + 3.0, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if completed.returncode == 0 and "VICE_FOLDER_VERIFIED" in (completed.stdout or ""):
+        return True
+    if completed.returncode == 1:
+        return False
+    return None
 
 
 def verify_process_launch(process, wait_seconds=0.8):

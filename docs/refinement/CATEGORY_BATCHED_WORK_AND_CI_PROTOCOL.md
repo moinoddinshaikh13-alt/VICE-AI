@@ -77,3 +77,19 @@ Category 04 received a narrow follow-up after the expanded Category 05 fast suit
 
 
 Category 05 closeout is recorded. Proceed to Category 06 — Windows desktop control after confirming the live branch HEAD. Keep the 118-item catalogue as a reconciliation list, not a confirmed-defect count; preserve one category-level implementation batch and distinguish fast CI from full release validation.
+
+
+## 8. Category 06 active batch (2026-12-20)
+
+Category 06 is handled as one category-level implementation commit, not one commit per DESK item. The source reconciliation covers DESK-001…DESK-015. The fast workflow includes the application resolver/catalog/discovery suite, Windows paths/window/system controls, file operations/search, wireless policy/execution, and capability tests.
+
+Key safety contract: explicitly requested read-only Wi-Fi/Bluetooth checks do not require redundant confirmation; connecting/disconnecting Wi-Fi and changing the enabled state of an exact Bluetooth device require approval. Bluetooth pairing and radio toggling are unsupported. Wireless mutations remain accepted_unverified until an authoritative postcondition can be read. Routine window controls remain low risk. Do not start Category 07 until the Category 06 category-level commit passes fast CI. Hardware acceptance must be recorded separately.
+
+
+
+## 9. Category 06 validated handoff (2026-12-20)
+
+Category 06 is complete for source implementation and fast-CI validation. Exact source/test commit: 40def49589e69717048abfceeb50c06eb6e3ac36. Fast validation Run #50530211671 passed 500 tests and compileall. Physical Windows hardware acceptance and full release validation remain pending.
+
+Category 07 is next. Start it only after reading its complete specification and reconciling all IDs against current source/tests. Keep it separate from Category 06; do not combine categories to save CI time. Continue one complete category at a time, one implementation commit per category, and update the tracker/master document with evidence.
+

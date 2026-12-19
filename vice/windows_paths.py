@@ -12,6 +12,7 @@ _KNOWN_FOLDER_IDS = {
     "documents": ("FDD39AD0-238F-46AF-ADB4-6C85480369C7", "Documents"),
     "downloads": ("374DE290-123F-4565-9164-39C4925E467B", "Downloads"),
     "pictures": ("33E28130-4E1E-4676-835A-98395C3BC3BB", "Pictures"),
+    "videos": ("18989B1D-99B5-455B-841C-AB7C74E4DDFC", "Videos"),
 }
 
 

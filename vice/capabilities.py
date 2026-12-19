@@ -52,8 +52,8 @@ CAPABILITY_REGISTRY = {
         "keywords": ("volume", "brightness", "media", "wifi", "wi-fi", "bluetooth", "system control", "computer", "pc", "laptop"),
         "prefixes": ("- System controls:", "- Windows action broker:"),
         "interfaces": ("chat", "voice", "supplied_ui"),
-        "task_operations": ("system_volume", "system_brightness", "media_key", "window_action"),
-        "summary": "Control supported Windows volume, brightness, media and bounded desktop functions through policy-checked adapters.",
+        "task_operations": ("system_volume", "system_brightness", "media_key", "window_action", "wifi_status", "wifi_profiles", "wifi_connect_saved_profile", "wifi_disconnect", "bluetooth_devices", "bluetooth_status", "bluetooth_set_enabled"),
+        "summary": "Windows volume/brightness/media and bounded Wi-Fi/Bluetooth controls; wireless state changes require approval.",
     },
     "screen": {
         "keywords": ("screen", "screenshot", "ocr", "see my screen", "watch my screen"),
@@ -225,7 +225,7 @@ def build_runtime_capability_context(
         "or the /remind command. Ordinary reminders are checked while the foreground VICE application is running. "
         f"{reminder_background} {notifications}\n"
         "- Windows notifications: in-app notifications are available while VICE is open; Windows toast delivery follows the setting above.\n"
-        "- System controls: supported Windows volume, brightness and media controls are available through bounded adapters and the shared action policy.\n"
+        "- System controls: Windows volume/brightness/media; read-only Wi-Fi/Bluetooth inventory. Wireless state changes require approval and may be unverified; pairing/radio toggles are unsupported.\n"
         "- Screen inspection: VICE does not continuously watch the screen; screenshot capture and local OCR are explicit, approval-gated actions.\n"
         "- External integrations: this desktop session does not report a connected phone or external-account integration. Do not claim access to phone notifications, contacts, calls, SMS, email or cloud accounts unless a real authorized connection is confirmed.\n"
         f"- Local model routing: configured model {str(cfg.get('model') or 'unknown')}; Quick uses configured fast model {str(cfg.get('fast_model') or 'default')}; Think uses configured reasoning model {str(cfg.get('reasoning_model') or 'default')}; Auto selects according to request complexity and installed models. Model discovery does not load or download models.\n"

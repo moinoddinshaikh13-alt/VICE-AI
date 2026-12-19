@@ -51,6 +51,19 @@ jobs:
           tests.test_permission_policy
           tests.test_policy
           tests.test_agent_verification
+          tests.test_application_resolver
+          tests.test_application_library
+          tests.test_apps
+          tests.test_apps_extended
+          tests.test_apps_registry
+          tests.test_windows_paths
+          tests.test_system_controls
+          tests.test_windows_control
+          tests.test_file_manager
+          tests.test_batch_file_ops
+          tests.test_file_manager_preview
+          tests.test_wireless_controls
+          tests.test_search_files
           tests.test_emergency_stop_coordinator
           tests.test_shared_policy_stop
           tests.test_task_planner_extended

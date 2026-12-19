@@ -1337,3 +1337,23 @@ The expanded fast suite found that broad capability answers could omit the curre
 - **Category 04 follow-up validated:** Run #14 passed 330 tests on `028777abab425d98c2adfad6a4f616e3314de9df`; live Emergency Stop state now overrides stale runtime snapshots.
 - Physical HP Victus voice/device acceptance and local-model quality checks remain pending. Full 13-job release validation remains a milestone gate, not replaced by fast CI.
 - Next category to reconcile: **06 — Windows desktop control**. Add `vice/request_outcome.py` to the release manifest before final packaging.
+
+
+## 2026-12-20 — Category 06 Windows/Desktop Control batch
+
+Category 06 (DESK-001…DESK-015) has been reconciled against source and tests and is being implemented as one category-level commit. The source batch adds duplicate-preserving candidate discovery across the supported Windows registration/launcher sources; stable candidate identities and useful duplicate-name labels; Unicode-aware resolver matching and inventory aliases; launch-time inventory refresh; Known Folder API resolution for Desktop/Documents/Downloads/Pictures/Videos; exact Explorer-folder postcondition verification; natural-language Wi-Fi/Bluetooth routing through PolicyBroker; sensitive-only approval for wireless state changes; and bounded filename/type/modified-date search.
+
+The fast validation workflow now includes application resolver/library/discovery tests, Windows path/window/system tests, file/batch-operation tests, wireless parser/policy/executor tests, and the new search tests. Category status is source implementation complete; fast CI pending. Windows hardware acceptance (actual Wi-Fi adapters, Bluetooth devices, redirected folders, Explorer and installed-game inventory) remains pending. Wi-Fi connection/disconnection and Bluetooth device enable/disable are deliberately returned as accepted_unverified until a trustworthy Windows postcondition is read. Bluetooth pairing, radio toggling, arbitrary portable-app disk scans and full-document content indexing are not claimed as supported.
+
+The category-level implementation commit must contain all source, tests, workflow and documentation changes together. Do not start Category 07 until this batch's exact-SHA fast validation passes and the category reconciliation is recorded. Continue to preserve the sensitive-only approval rule; routine window controls and read-only inventory checks must not acquire blanket confirmation prompts.
+
+
+
+## 2026-12-20 — Category 06 closeout
+
+Category 06 (DESK-001…DESK-015) is source-implementation complete and fast-CI validated. The consolidated category implementation is on feature/vice-complete-refinement, source/test commit 40def49589e69717048abfceeb50c06eb6e3ac36. GitHub Actions Run #50530211671 passed 500 tests; compileall passed. Evidence: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530211671
+
+The category includes duplicate-preserving Windows app discovery, fresh launch inventory, Unicode/alias matching, known-folder resolution including Videos, exact Explorer folder verification, policy-routed Wi-Fi/Bluetooth operations, and bounded filename/type/modified-date search. Read-only wireless checks do not prompt when explicitly requested; wireless state changes require approval and are reported unverified without a trustworthy postcondition. Routine explicit window controls remain low-risk.
+
+Physical Windows hardware acceptance and full 13-job release validation remain pending; see the Category 06 problem specification. Do not infer those gates from the fast suite. Category 07 is the next category and must be implemented separately as its own category batch/commit.
+

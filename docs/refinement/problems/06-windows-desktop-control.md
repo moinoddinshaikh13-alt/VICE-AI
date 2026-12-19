@@ -1,6 +1,6 @@
 # Category 06 — Windows and Desktop Control
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — fast CI PASSED (500 tests); Windows hardware acceptance pending  
 **Priority range:** P0–P2  
 **Problem IDs:** DESK-001…DESK-015
 
@@ -149,3 +149,43 @@ Do not create a hardcoded exception for every installed product. Any curated ali
 **Expected:** Audit the completeness and freshness of the installed-application inventory across supported Windows discovery sources. Identify which app types and install methods are currently discoverable, which are omitted, and why. Improve general discovery, metadata extraction, indexing, alias/entity matching and launch-target validation so VICE can recognize applications it has not been specifically configured for. Separate discovery failure from name-understanding failure, ambiguity, unsupported launch type and launch failure. Never fabricate an app or silently fall back to an unrelated candidate. Do not hardcode the examples as the solution.
 
 **Acceptance:** Build a representative test inventory spanning packaged and classic desktop apps, per-user and machine-wide installs, Start Menu shortcuts, registered applications, portable apps where support is intended, localized/renamed shortcuts, multiple versions, missing/uninstalling targets and apps installed after inventory creation. Measure discovery coverage, false positives, false negatives, alias resolution, deduplication and exact launch identity. Add unseen-app tests to prove generalization beyond curated names.
+
+
+## Category 06 — Complete source reconciliation (2026-12-20)
+
+The complete category was reconciled against the live refinement branch before changes. This table is the authoritative source-level status; the original problem statements above remain unchanged.
+
+| ID | Reconciled status | Source/test evidence and boundary |
+|---|---|---|
+| DESK-001 | Implemented — fast CI pending | Multi-source discovery now retains candidate identities across Start Menu, packaged apps, registry, App Paths, Steam, EA, Epic, Xbox/GDK, Windows shortcuts and known folders. Fresh inventory is used for launch resolution. |
+| DESK-002 | Already implemented; included in category validation | Native HWND/PID-bound window controls verify close/minimize/maximize/restore/activate postconditions. Explicit routine controls retain sensitive-only approval policy. |
+| DESK-003 | Already implemented; included in category validation | Recent explicit action references use verified targets; ambiguity and stale identity are rejected rather than inferred. |
+| DESK-004 | Already implemented; included in category validation | Configured-root file read/copy/move/rename/create/Recycle Bin paths retain path checks, no-overwrite rules and per-action verification. |
+| DESK-005 | Implemented within supported search scope — fast CI pending | Search now supports filename terms, extension/type filters and bounded recent-modification filters (including “last week”); symlinks are skipped and scan/result limits are enforced. It does not claim full-content indexing of arbitrary PDFs or documents. |
+| DESK-006 | Implemented — full CI validated; physical acceptance pending | Gaming Mode launch verification and rollback are covered by the prior full validation Run #2077. Physical testing with installed games/launchers remains required. |
+| DESK-007 | Already implemented; included in category validation | Bounded Windows media-key allowlist and deterministic parsing are covered by existing regression tests. |
+| DESK-008 | Implemented in source — fast CI pending; Windows hardware acceptance pending | Natural-language Wi-Fi/Bluetooth status, saved-profile inventory, connection/disconnection and exact-device enable/disable now route through PolicyBroker and the approved executor. Read-only checks avoid redundant approval; state changes require approval. Mutations remain explicitly unverified until a Windows postcondition can be read. Pairing and radio toggling are unsupported. |
+| DESK-009 | Already implemented; included in category validation | Volume and brightness use bounded adapters, range validation and explicit command parsing. |
+| DESK-010 | Already implemented; included in category validation | Capability reporting distinguishes local Windows access from phone/SMS/call/external-account integrations; absent connections are not simulated. |
+| DESK-011 | Implemented — fast CI pending | Distinct launch identities with identical display names are preserved; ambiguity labels expose publisher/version/package or executable differentiators without choosing the first result. |
+| DESK-012 | Already implemented; included in category validation | Normal close requests route through the existing window-action policy and WM_CLOSE path; no force termination is introduced. |
+| DESK-013 | Implemented — fast CI pending | Resolver normalization is Unicode-aware; inventory aliases participate in matching; presentation deduplication now collapses only identical launch targets, not distinct apps sharing a display name. |
+| DESK-014 | Implemented — fast CI pending; Windows hardware acceptance pending | Desktop/Documents/Downloads/Pictures/Videos use Windows Known Folder IDs, including redirected paths. Explorer folder handoff is only reported verified when Shell.Application reports the exact requested folder. |
+| DESK-015 | Implemented within declared Windows discovery sources — fast CI pending; inventory acceptance pending | Discovery includes supported registered/launcher sources and preserves duplicate candidates. Standalone portable apps that have no registered launch entry or Start Menu shortcut are not guessed or found by scanning arbitrary disks. |
+
+### Category 06 implementation batch
+
+The source changes in this category are one coherent batch. The principal corrections are: duplicate-preserving application discovery and disambiguation; fresh launch inventory; Unicode-aware matching and alias resolution; known-folder API coverage including Videos; exact Explorer destination verification; natural-language wireless routing with read-only versus state-changing approval boundaries; and bounded filename/type/modified-date search.
+
+The regression batch adds coverage for duplicate display names, alias matching, Unicode app/device names, known folders, exact Explorer postconditions, wireless parser/policy/executor behavior, and date/type-aware file search. The fast workflow includes the complete Category 06 subsystem suite. This is not a claim of Windows hardware acceptance; wait for the exact category commit's fast-CI result and record physical acceptance separately.
+
+
+
+### Category 06 fast-CI closeout (2026-12-20)
+
+**Fast CI passed.** GitHub Actions Run #50530211671 passed on exact source/test commit 40def49589e69717048abfceeb50c06eb6e3ac36: 500 tests passed, with Python compileall also successful. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530211671
+
+This closes Category 06 for source implementation and fast-CI validation. It does not claim full 13-job release validation or physical HP Victus acceptance. Windows hardware acceptance remains open for actual Wi-Fi adapter/profile behavior, Bluetooth device inventory/state changes, redirected known folders, Explorer Shell postconditions and full installed-app inventory coverage. Wireless state changes remain accepted-but-unverified where Windows does not expose a trustworthy postcondition.
+
+Next category: Category 07. Do not combine Category 07 work with this Category 06 batch.
+

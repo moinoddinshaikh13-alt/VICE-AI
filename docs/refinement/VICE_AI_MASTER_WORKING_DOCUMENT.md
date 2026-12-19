@@ -1251,3 +1251,19 @@ The expanded fast suite exposed that a broad capability answer could omit the li
 Category 05 is source-implementation complete and fast-CI validated. Run #15 passed 332 tests on exact HEAD `7ab322ffff5bc64fa2cf325d9011b652b71d3a64`. Coverage includes structured chat/answer/plan/clarification/unsupported and policy/service/cancel/error outcomes; sensitive-only approvals; verified-reference provenance in chat and voice; ordered partial-failure handling; per-operation postconditions and explicit accepted-unverified states; no automatic replay of uncertain side effects; safe actionable errors; constrained untrusted model output; and privacy-safe reason codes.
 
 Category 04's Emergency Stop capability-answer follow-up is also validated: Run #14 passed 330 tests on `028777abab425d98c2adfad6a4f616e3314de9df`, with Run #15 passing on its descendant. Full 13-job release validation remains a later milestone. Physical HP Victus voice/device acceptance and local-model quality checks remain outstanding. Next category: **06 — Windows desktop control**. The new `vice/request_outcome.py` module must be added to the release manifest before final packaging.
+
+
+## 2026-12-20 — Category 06 Windows/Desktop Control implementation
+
+Category 06 is the active category and is being completed as one coherent implementation commit. The reconciled DESK-001…DESK-015 matrix is maintained in docs/refinement/problems/06-windows-desktop-control.md. The source batch now covers duplicate-preserving Windows application candidates, fresh launch inventory, Unicode-aware matching and aliases, redirected Windows known folders including Videos, exact Explorer folder verification, policy-routed Wi-Fi/Bluetooth operations, and bounded file search by name/type/modification time.
+
+Approval boundaries remain unchanged: read-only Wi-Fi/Bluetooth inventory can be performed without redundant confirmation when explicitly requested; connecting/disconnecting Wi-Fi and enabling/disabling an exact Bluetooth device require approval; these mutations are reported unverified unless the resulting state is independently read. Routine explicit window controls remain low-risk. No force-close, arbitrary shell, Bluetooth pairing, system-radio toggling, or arbitrary-disk portable-app scan is introduced. The fast workflow includes the complete Category 06 regression group. Category status is source complete pending exact-SHA fast CI; physical Windows hardware and installed-inventory acceptance remain separate gates. Do not proceed to Category 07 before the category commit and fast validation closeout.
+
+
+
+## 2026-12-20 — Category 06 validated closeout
+
+Category 06 (Windows/Desktop Control, DESK-001…DESK-015) is source-implementation complete and fast-CI validated. The category-level source/test commit 40def49589e69717048abfceeb50c06eb6e3ac36 passed GitHub Actions Run #50530211671 with 500 tests and successful Python compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530211671
+
+The approved sensitive-only approval boundary is preserved. Explicit read-only Wi-Fi/Bluetooth inventory does not receive redundant confirmation; wireless state changes require approval; ordinary explicit window controls remain low-risk. Unverified wireless outcomes are never described as completed. Physical HP Victus/Windows hardware acceptance and full release validation remain separate open gates. Proceed to Category 07 only as a separate category batch and commit.
+
