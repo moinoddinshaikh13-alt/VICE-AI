@@ -759,8 +759,11 @@ class PySide6WorkspaceTests(unittest.TestCase):
             window._send()
         pool.start.assert_not_called()
         answer = window._visible_messages[-1]["content"]
-        self.assertIn("RUNTIME CAPABILITY FACTS", answer)
+        # The user-facing capability answer is intentionally concise; the internal
+        # runtime-context heading must not leak into the chat transcript.
+        self.assertNotIn("RUNTIME CAPABILITY FACTS", answer)
         self.assertIn("Microphone input:", answer)
+        self.assertIn("Wake-word listening is OFF", answer)
         self.assertFalse(window.busy)
 
     def test_capability_question_fails_closed_when_runtime_state_is_unavailable(self):
