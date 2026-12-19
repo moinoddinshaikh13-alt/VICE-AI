@@ -126,3 +126,8 @@ The Category 03 source batch adds verified search-result selection, a conversati
 ## 2026-12-20 — Category 03 Tier 1 validation
 
 Category 03 exact source/test HEAD `e651ac1da567cf2fd713a020d6180339b2423c54` passed fast validation Run #75: 1,614 tests passed, 14 skipped, compileall passed. Windows Tier 2, physical window/file acceptance and long-session context quality remain pending.
+
+
+## 2026-12-20 — Category 09 implementation in progress
+
+The Category 09 source batch adds conversational notification-history retrieval, separate Windows toast-status lookup, severity filters, 60-second unread warning/error deduplication and resilient optional-toast delivery. Routine application/wake-word/resume success notifications were removed. The canonical UI audit confirms one transient toast and one persistent history dialog, with no duplicate bottom renderer. Exact-HEAD Tier 1 validation is pending; physical display/multi-monitor/Orb acceptance remains open.

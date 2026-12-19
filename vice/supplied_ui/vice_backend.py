@@ -1407,7 +1407,7 @@ class WindowsActionBroker:
         workspace_command = None
         backup_inspect_command = None
         privacy_command = False
-        notifications_command = False
+        notification_request = None
         permissions_command = False
         slash_command = parse_slash_command(request)
         if slash_command is not None:
@@ -1426,8 +1426,14 @@ class WindowsActionBroker:
                 backup_inspect_command = slash_command
             elif kind == "privacy":
                 privacy_command = True
-            elif kind == "notifications":
-                notifications_command = True
+            elif kind == "notifications_history":
+                notification_request = {
+                    "kind": "history",
+                    "limit": slash_command.get("limit", 10),
+                    "severity": slash_command.get("severity"),
+                }
+            elif kind == "notifications_setting":
+                notification_request = {"kind": "settings"}
             elif kind == "permissions":
                 permissions_command = True
             elif kind == "reply":
@@ -1449,6 +1455,32 @@ class WindowsActionBroker:
                 request = str(slash_command.get("request") or "").strip()
                 if not request:
                     return "That command did not contain a usable request. Nothing was executed.", "Invalid command"
+
+        if notification_request is None:
+            from vice.notifications import parse_notification_request
+            notification_request = parse_notification_request(request)
+        if notification_request:
+            if notification_request.get("kind") == "settings":
+                try:
+                    setting = load_config().get("windows_notifications_enabled")
+                except Exception:
+                    return "VICE could not read the Windows notification setting.", "Notification status unavailable"
+                if setting is True:
+                    message = "Windows toast notifications are enabled in VICE."
+                elif setting is False:
+                    message = "Windows toast notifications are disabled in VICE."
+                else:
+                    message = "Windows toast notification preference is not explicitly configured; the application default applies."
+                return message, "Notification settings"
+            from vice.notifications import format_notification_history, get_notification_history
+            try:
+                records = get_notification_history(
+                    limit=notification_request.get("limit", 10),
+                    severity=notification_request.get("severity"),
+                )
+                return format_notification_history(records), "Notification history"
+            except Exception:
+                return "VICE could not load notification history right now.", "Notification history unavailable"
 
         # Capability questions are answered from the same live runtime facts
         # used to ground normal chat, even while actions are Emergency-Stopped.
@@ -1499,20 +1531,6 @@ class WindowsActionBroker:
                 "Emergency Stop overrides all action permissions. Supported file deletion moves items to the Recycle Bin; permanent deletion is not supported.",
             ]
             return "\n".join(lines), "Permission policy"
-
-        if notifications_command:
-            from vice.config import load_config
-            try:
-                setting = load_config().get("windows_notifications_enabled")
-            except Exception:
-                return "VICE could not read the Windows notification setting.", "Notification status unavailable"
-            if setting is True:
-                message = "Windows toast notifications are enabled in VICE."
-            elif setting is False:
-                message = "Windows toast notifications are disabled in VICE."
-            else:
-                message = "Windows toast notification preference is not explicitly configured; the application default applies."
-            return message, "Notification settings"
 
         if privacy_command:
             from vice.privacy_storage import storage_inventory

@@ -1581,3 +1581,16 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Fast validation Run #75 passed on exact HEAD: **1,614 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50555085517
 - Category 03 is complete for source implementation and Tier 1 validation. Tests cover verified ordinal/other-file references, duplicate-name ambiguity, previous-app state swapping, explicit target-bearing retry, summary preservation guidance, memory/live-state separation and previous-app database persistence.
 - Windows Tier 2 and physical HP Victus acceptance remain open. Summary/model quality and long-session continuity remain quality acceptance, not proven solely by unit tests.
+
+
+## 2026-12-20 — Category 09 UI and Notifications source batch
+
+- Added natural-language notification history retrieval and severity filters; \`/notifications\` now shows history, while \`/toast-status\` reads the Windows toast preference separately.
+- History retrieval uses the central SQLite notification store and reports severity, read/unread state and timestamp. It executes in the broker worker, not the GUI thread.
+- The central dispatcher suppresses routine application-success, wake-word starting/listening and VICE-resume events. Important background completions, warnings and errors remain.
+- Equivalent unread warning/error events from the same source deduplicate within 60 seconds. Read/dismissed history is not silently collapsed; toast dismissal is preserved.
+- Optional Windows toast-provider failures no longer make local history persistence appear to fail.
+- Removed routine app-launch success, Gaming Mode ready, wake-word starting/listening, resume and spoken-alias success notifications.
+- UI-010 audit: the canonical UI has one transient top-right toast and one persistent history dialog; no duplicate bottom renderer exists.
+- Tests: \`tests/test_notification_history_policy.py\`, updated \`tests/test_command_router.py\`, and \`tests/test_ui_notification_contract.py\`.
+- Status: source implementation committed; exact-HEAD Tier 1 validation pending. Physical display scaling/multi-monitor/Orb acceptance remains pending.

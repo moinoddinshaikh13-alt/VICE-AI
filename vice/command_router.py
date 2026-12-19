@@ -40,7 +40,8 @@ _COMMANDS = {
     "inspectsecurebackup": ("/inspectsecurebackup <file>", "Inspect a local encrypted VICE backup by filename."),
     "privacy": ("/privacy", "Summarize VICE-managed local storage without revealing paths."),
     "permissions": ("/permissions", "Explain VICE action approval rules."),
-    "notifications": ("/notifications", "Show the Windows notification opt-in setting."),
+    "notifications": ("/notifications [errors|warnings]", "Show recent VICE notification history."),
+    "toaststatus": ("/toast-status", "Show the Windows toast notification opt-in setting."),
     "security": ("/security", "Show a read-only local security status report."),
     "audit": ("/audit", "Show a read-only local security status report."),
     "diagnostics": ("/diagnostics", "Run local VICE diagnostics."),
@@ -210,9 +211,14 @@ def parse_slash_command(request: str):
             return {"kind": "invalid", "name": name, "argument": argument}
         return {"kind": "permissions"}
     if name == "notifications":
+        severity = {"errors": "error", "error": "error", "warnings": "warning", "warning": "warning"}.get(argument.casefold())
+        if argument and severity is None:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "notifications_history", "limit": 10, "severity": severity}
+    if name == "toaststatus":
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}
-        return {"kind": "notifications"}
+        return {"kind": "notifications_setting"}
     if name == "privacy":
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}

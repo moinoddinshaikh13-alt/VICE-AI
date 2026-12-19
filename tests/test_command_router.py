@@ -143,14 +143,49 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertIn("copy_file", reply)
         self.assertEqual(note, "Permission policy")
 
-    def test_notifications_command_reads_setting_without_changing_it(self):
+    def test_notifications_history_command_uses_shared_history_without_calling_model(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = type("Policy", (), {"emergency_stopped": False})()
-        with patch("vice.config.load_config", return_value={"windows_notifications_enabled": False}) as load:
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME FACTS"), patch(
+            "vice.capabilities.resolve_capability_query", return_value=None
+        ), patch("vice.notifications.get_notification_history", return_value=[{"title": "Warning"}]) as history, patch(
+            "vice.notifications.format_notification_history", return_value="Your latest VICE notifications:\n1. Warning"
+        ) as formatter:
             reply, note = broker.process_request("/notifications", None, [], conversation_id="42")
+        self.assertIn("Your latest VICE notifications", reply)
+        self.assertEqual(note, "Notification history")
+        history.assert_called_once_with(limit=10, severity=None)
+        formatter.assert_called_once_with([{"title": "Warning"}])
+
+    def test_natural_notification_history_query_is_routed_before_capability_fallback(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": False})()
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME FACTS"), patch(
+            "vice.capabilities.resolve_capability_query", return_value=None
+        ), patch("vice.notifications.get_notification_history", return_value=[]) as history, patch(
+            "vice.notifications.format_notification_history", return_value="There are no saved notifications matching that request."
+        ):
+            reply, note = broker.process_request("show my latest warning notifications", None, [], conversation_id="42")
+        self.assertIn("no saved notifications", reply)
+        self.assertEqual(note, "Notification history")
+        history.assert_called_once_with(limit=1, severity="warning")
+
+    def test_toast_status_command_reads_setting_without_changing_it(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = type("Policy", (), {"emergency_stopped": False})()
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={"windows_notifications_enabled": False}) as load:
+            reply, note = broker.process_request("/toast-status", None, [], conversation_id="42")
         self.assertIn("notifications are disabled", reply)
         self.assertEqual(note, "Notification settings")
         load.assert_called_once_with()
+
+    def test_notification_slash_commands_separate_history_from_toast_settings(self):
+        self.assertEqual(parse_slash_command("/notifications")["kind"], "notifications_history")
+        self.assertEqual(parse_slash_command("/notifications errors")["severity"], "error")
+        self.assertEqual(parse_slash_command("/notifications warnings")["severity"], "warning")
+        self.assertEqual(parse_slash_command("/toast-status")["kind"], "notifications_setting")
+        self.assertEqual(parse_slash_command("/toast-status extra")["kind"], "invalid")
+        self.assertEqual(parse_slash_command("/notifications unknown")["kind"], "invalid")
 
     def test_privacy_command_reports_storage_counts_without_paths(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)

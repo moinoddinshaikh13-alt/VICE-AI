@@ -1522,3 +1522,16 @@ Regression tests are in \`tests/test_context_memory_refinement.py\`; the convers
 The Category 03 source/test checkpoint `e651ac1da567cf2fd713a020d6180339b2423c54` passed fast validation Run #75 (run ID `50555085517`): 1,614 tests passed, 14 skipped, compileall passed. Exact run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50555085517.
 
 Category 03 is closed for source implementation and Tier 1 validation. Windows Tier 2 and physical window/file acceptance remain separate; model summary quality and long-session continuity are not certified by this Linux fast run.
+
+
+---
+
+## Category 09 — UI and Notifications implementation batch (2026-12-20)
+
+Notification history is now a first-class conversational query, distinct from the Windows toast preference. Natural requests such as “show my notifications”, “what are my latest notifications” and severity-filtered history queries read the same SQLite store used by the Notifications panel. \`/notifications\` lists history, \`/notifications errors\` and \`/notifications warnings\` filter it, and \`/toast-status\` separately reads the OS-toast opt-in setting. Results include severity, read/unread state and timestamp and are produced in the broker worker path.
+
+The central dispatcher filters routine app-success, wake-word starting/listening and VICE-resume status changes. Important background completion events, warnings and errors remain. Equivalent unread warning/error events from the same source deduplicate within a 60-second window; read or dismissed records may be created again, and toast dismissal is preserved. Failure of the optional Windows toast provider cannot undo a saved local history record.
+
+The canonical UI audit for UI-010 found one transient five-second top-right toast and one persistent Notification History dialog; there is no duplicate bottom renderer in the current supplied PySide6 UI. Routine app-launch success, Gaming Mode ready, wake-word starting/listening, VICE resume and spoken-alias success notifications were removed. Failure and reconnect notifications remain.
+
+Regression tests are in \`tests/test_notification_history_policy.py\`, \`tests/test_command_router.py\`, and \`tests/test_ui_notification_contract.py\`. Exact-HEAD Tier 1 validation is pending; physical display scaling, multi-monitor and Orb transition acceptance remain separate.

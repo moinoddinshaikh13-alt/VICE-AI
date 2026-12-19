@@ -3805,12 +3805,6 @@ class ViceMainWindow(QMainWindow):
         elif job_id == "gaming_launch":
             if isinstance(result, dict) and result.get("ok"):
                 self.voice_status_lbl.setText("Game launch accepted · releasing VICE resources before exit.")
-                self._notify_event(
-                    "Gaming Mode ready",
-                    f"{result.get('game_name', 'Game')} launched. VICE is closing after releasing its resources.",
-                    "success",
-                    "application",
-                )
                 QTimer.singleShot(250, self, self._close_after_gaming_launch)
             else:
                 self._rollback_gaming_transition_checkpoint()
@@ -5844,11 +5838,11 @@ class ViceMainWindow(QMainWindow):
             on_completed=lambda result, note: (
                 self._record_request_action_result(chat_obj, surface, result),
                 self._notify_event(
-                    "Application launch accepted" if note == "Launch request accepted" else "Application launch needs attention",
+                    "Application launch needs attention",
                     f"{target}: {result}",
-                    "success" if note == "Launch request accepted" else "warning",
+                    "warning",
                     "application",
-                ),
+                ) if note != "Launch request accepted" else None,
                 self._begin_app_launch_transition() if note == "Launch request accepted" else None,
             ),
             on_failed=lambda error: (
@@ -5933,13 +5927,11 @@ class ViceMainWindow(QMainWindow):
         state = str(worker_status.get("state", "")).upper()
         if worker_status.get("listening") or state == "LISTENING":
             self._set_wake_button_state(True)
-            self._notify_event("Wake-word listener listening", value, "success", "voice")
         elif "reconnect" in normalized or state in {"RECOVERING", "INTERRUPTED"}:
             self._set_wake_button_state(False, state="reconnecting")
             self._notify_event("Wake-word listener reconnecting", value, "warning", "voice")
         elif "starting" in normalized or "ready" in normalized or state == "STARTING":
             self._set_wake_button_state(False, state="starting")
-            self._notify_event("Wake-word listener starting", value, "info", "voice")
         else:
             self._set_wake_button_state(False)
             self._notify_event("Wake-word listener error", value, "error", "voice")
@@ -6087,7 +6079,6 @@ class ViceMainWindow(QMainWindow):
 
     def _resume_actions(self):
         resume_message = self.broker.resume()
-        self._notify_event("VICE actions resumed", "VICE action execution is available again.", "success", "system")
         if resume_message:
             self.statusBar().showMessage(str(resume_message), 12000)
         if getattr(self, "browser_worker", None) is not None:
@@ -6166,14 +6157,10 @@ class ViceMainWindow(QMainWindow):
             return
         success, message = self.broker.add_application_alias(name, alias, game=game)
         self.statusBar().showMessage(message, 8000)
-        if success:
-            notify("VICE", message)
 
     def _remove_spoken_alias(self, name, alias, *, game=False):
         success, message = self.broker.remove_application_alias(name, alias, game=game)
         self.statusBar().showMessage(message, 8000)
-        if success:
-            notify("VICE", message)
 
     def _filter_apps(self, query=""):
         from .application_library import filter_application_entries
