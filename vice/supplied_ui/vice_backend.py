@@ -1347,6 +1347,7 @@ class WindowsActionBroker:
         create a reminder in the worker thread, but it never updates Qt widgets.
         """
         request = str(text or "").strip()
+        original_request = request
         if not request:
             return "I didn't catch that. Please try again.", ""
 
@@ -1898,6 +1899,7 @@ class WindowsActionBroker:
                         + " detail is: "
                         + request
                     )[:2000]
+                    original_request = request
                     clarification_resolved = True
                     self._save_action_state(conversation_id, {"pending_question": None})
                     pending_state["pending_question"] = None
@@ -2076,7 +2078,7 @@ class WindowsActionBroker:
                 return clarification, "CLARIFICATION_REQUIRED"
             if interpreted.kind == "plan":
                 try:
-                    validate_task_plan_constraints(resolved_request, interpreted.steps, app_records)
+                    validate_task_plan_constraints(original_request, interpreted.steps, app_records)
                 except ValueError as exc:
                     return (
                         build_action_failure(

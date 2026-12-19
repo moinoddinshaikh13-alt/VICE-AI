@@ -135,6 +135,11 @@ class NegationAndPayloadTests(unittest.TestCase):
                 "minimize it, not close it",
                 (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
             )
+        with self.assertRaisesRegex(ValueError, "explicitly excluded"):
+            validate_task_plan_constraints(
+                "Don't close it; minimize it",
+                (TaskStep("window_action", "Untitled - Notepad", destination="close"),),
+            )
 
     def test_planner_preserves_unicode_and_boundary_spaces_in_literal_text(self):
         literal = "  नमस्ते 🌍  "
