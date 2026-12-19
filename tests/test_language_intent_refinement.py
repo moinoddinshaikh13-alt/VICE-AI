@@ -156,7 +156,7 @@ class NegationAndPayloadTests(unittest.TestCase):
             "kind": "plan",
             "steps": [{"operation": "desktop_type_text", "target": "hello\nworld"}],
         }))
-        with self.assertRaisesRegex(ValueError, "control characters"):
+        with self.assertRaisesRegex(ValueError, "control keys"):
             planner.interpret("Type the exact text.")
 
     def test_planner_returns_a_structured_clarification_slot(self):
