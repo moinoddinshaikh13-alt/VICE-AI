@@ -1,6 +1,6 @@
 # Category 01 — Conversational Intelligence
 
-**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 VALIDATION PENDING; local-model quality acceptance remains separate  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 FAST CI PASSED; local-model quality and physical voice acceptance remain separate  
 **Priority range:** P0–P2  
 **Problem IDs:** CONV-001…CONV-009
 
@@ -9,7 +9,7 @@
 VICE should feel like a thoughtful, capable assistant in an ongoing conversation. It should respond to what the user means, answer the actual question, use relevant context, speak naturally and avoid sounding like a rigid command-line interface. It should be friendly without pretending to be human or claiming feelings, perceptions or experiences it does not have.
 
 ## CONV-001 — Natural, relevant, non-robotic responses
-**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — FAST CI VALIDATED; local-model quality acceptance pending
 
 **Problem:** Responses can feel generic, repetitive, overly formal or disconnected from what the user just said. A natural system prompt already exists in `vice/ai.py`, so adding more generic prompt wording alone is not an accepted fix.
 
@@ -22,7 +22,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Multi-turn conversation tests show relevant, non-repetitive responses; no canned response overrides meaningful context.
 
 ## CONV-002 — Ask useful follow-up questions
-**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — cross-turn quality acceptance pending
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — FAST CI VALIDATED; cross-turn model-quality acceptance pending
 
 **Problem:** VICE may stop abruptly, ask no question when a necessary detail is missing, or ask irrelevant questions when the request is already clear.
 
@@ -46,7 +46,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Each failure category has distinct, accurate user-facing behaviour; supported vague requests clarify instead of receiving generic rejection.
 
 ## CONV-004 — Directly answer what was asked
-**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — FAST CI VALIDATED; model-quality acceptance pending
 
 **Problem:** Some responses can answer a nearby topic, repeat context or provide an unrequested capability dump rather than answer the exact question.
 
@@ -57,7 +57,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Question-answer tests verify relevance, directness and no unrelated capability block.
 
 ## CONV-005 — Consistent conversational personality across Chat and Voice
-**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — shared Chat/Voice route; physical voice acceptance pending
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — shared Chat/Voice route; FAST CI VALIDATED; physical voice acceptance pending
 
 **Problem:** Chat and Voice can take different routing and response paths, making the same request feel like two different assistants.
 
@@ -66,7 +66,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Same scenario through text and voice produces equivalent decisions, permissions and factual claims.
 
 ## CONV-006 — No fabricated human identity or experiences
-**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — adversarial model acceptance pending
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — FAST CI VALIDATED; adversarial model acceptance pending
 
 **Problem:** Naturalness must not be achieved by pretending VICE has human feelings, memories, senses or experiences it does not have.
 
@@ -75,7 +75,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Prompt-injection and roleplay tests cannot cause false claims about real-world perception, personal experience or completed external actions.
 
 ## CONV-007 — Response length and detail should fit the request
-**Priority:** P2 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
+**Priority:** P2 · **Status:** SOURCE IMPLEMENTED — FAST CI VALIDATED; model-quality acceptance pending
 
 **Problem:** Responses can be verbose for simple actions or too terse to explain an error.
 
@@ -84,7 +84,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** A response-style test set spans simple, complex, uncertain and failed requests.
 
 ## CONV-008 — Honest uncertainty and correction
-**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — FAST CI VALIDATED; model-quality acceptance pending
 
 **Problem:** VICE may sound certain despite incomplete information or contradict an earlier statement.
 
@@ -93,7 +93,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Tests with conflicting/insufficient facts produce transparent uncertainty rather than invented certainty.
 
 ## CONV-009 — Concise, natural answers to simple questions
-**Priority:** P1 · **Status:** IMPLEMENTED IN SOURCE — concise local clock answers; Tier 1 validation pending
+**Priority:** P1 · **Status:** IMPLEMENTED IN SOURCE — concise local clock answers; FAST CI VALIDATED
 
 **Problem:** During testing, a simple question such as “What time is it?” received a verbose, technical response containing a full date, seconds, timezone and UTC offset. Similar routine interactions should not sound like diagnostic logs.
 
@@ -111,3 +111,11 @@ The concrete CONV-009 defect was in the deterministic local clock fast path: rou
 Regression coverage was updated in \`tests/test_local_intents.py\`, \`tests/test_supplied_ui_conversation_routing.py\` and \`tests/test_conversational_behavior.py\`. Existing shared broker, action-feedback, capability and planner behavior was not rewritten.
 
 **Validation:** source and regression changes are committed together; exact-HEAD Tier 1 is pending. The local model's real conversational quality, spoken output quality and physical HP Victus acceptance are not established by prompt-contract tests and remain separate acceptance checks.
+
+
+### Category 01 Tier 1 validation closeout — 2026-12-20
+
+- Exact source/test commit: `ba062d7cfb70ba4cedd8bd8ae635bcd5d3a6d416`.
+- Fast validation Run #70: [#50552184809](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50552184809) — **passed**.
+- Complete discovered Python regression suite: **1,590 tests run, 1,590 passed, 14 skipped**; compileall passed.
+- This validates the source contracts and deterministic clock behavior on the Linux/Python 3.12 fast runner. It does not establish live Ollama model quality, spoken naturalness, ASR quality or physical HP Victus acceptance.

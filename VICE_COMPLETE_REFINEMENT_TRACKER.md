@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Category 01 now has a source implementation batch with Tier 1 validation pending; Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Category 01 source implementation and Tier 1 validation are complete (local-model quality acceptance pending); Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1531,3 +1531,11 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Updated regression coverage in \`tests/test_local_intents.py\`, \`tests/test_supplied_ui_conversation_routing.py\` and \`tests/test_conversational_behavior.py\`.
 - Category spec: \`docs/refinement/problems/01-conversational-intelligence.md\`.
 - Status: source batch ready for exact-HEAD Tier 1 validation. Real local-model response quality and physical voice/HP Victus acceptance remain pending; no model was downloaded or changed.
+
+
+## 2026-12-20 — Category 01 Tier 1 closeout
+
+- Category 01 source/test commit: `ba062d7cfb70ba4cedd8bd8ae635bcd5d3a6d416`.
+- Fast validation Run #70 passed on that exact SHA: **1,590 tests run, 1,590 passed, 14 skipped; compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50552184809
+- The local clock fast path now answers simple time/date/day questions concisely and retains detailed timezone/UTC-offset output only when explicitly requested. Conversation guidance and regression coverage were expanded for corrections, optional follow-ups, concise factual answers and Chat/Voice consistency.
+- Category 01 is complete for source implementation and Tier 1 validation. Live local-model quality, ASR interpretation, spoken naturalness and physical HP Victus voice acceptance remain separate acceptance checks; they are not claimed complete.
