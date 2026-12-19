@@ -1,6 +1,6 @@
 # Category 01 — Conversational Intelligence
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 VALIDATION PENDING; local-model quality acceptance remains separate  
 **Priority range:** P0–P2  
 **Problem IDs:** CONV-001…CONV-009
 
@@ -9,7 +9,7 @@
 VICE should feel like a thoughtful, capable assistant in an ongoing conversation. It should respond to what the user means, answer the actual question, use relevant context, speak naturally and avoid sounding like a rigid command-line interface. It should be friendly without pretending to be human or claiming feelings, perceptions or experiences it does not have.
 
 ## CONV-001 — Natural, relevant, non-robotic responses
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
 
 **Problem:** Responses can feel generic, repetitive, overly formal or disconnected from what the user just said. A natural system prompt already exists in `vice/ai.py`, so adding more generic prompt wording alone is not an accepted fix.
 
@@ -22,7 +22,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Multi-turn conversation tests show relevant, non-repetitive responses; no canned response overrides meaningful context.
 
 ## CONV-002 — Ask useful follow-up questions
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — cross-turn quality acceptance pending
 
 **Problem:** VICE may stop abruptly, ask no question when a necessary detail is missing, or ask irrelevant questions when the request is already clear.
 
@@ -33,7 +33,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Tests cover missing detail, ambiguous target, unique target, completed task and ordinary conversation; no action is triggered merely by a generated follow-up.
 
 ## CONV-003 — Avoid generic refusals for supported tasks
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** IMPLEMENTED / CI-VALIDATED through ACT-001; model-quality acceptance pending
 
 **Problem:** The backend can return a generic unsupported-action failure when the task planner does not produce a supported plan. This can prevent normal conversation from explaining what is possible or asking for a missing detail.
 
@@ -46,7 +46,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Each failure category has distinct, accurate user-facing behaviour; supported vague requests clarify instead of receiving generic rejection.
 
 ## CONV-004 — Directly answer what was asked
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
 
 **Problem:** Some responses can answer a nearby topic, repeat context or provide an unrequested capability dump rather than answer the exact question.
 
@@ -57,7 +57,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Question-answer tests verify relevance, directness and no unrelated capability block.
 
 ## CONV-005 — Consistent conversational personality across Chat and Voice
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — shared Chat/Voice route; physical voice acceptance pending
 
 **Problem:** Chat and Voice can take different routing and response paths, making the same request feel like two different assistants.
 
@@ -66,7 +66,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Same scenario through text and voice produces equivalent decisions, permissions and factual claims.
 
 ## CONV-006 — No fabricated human identity or experiences
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — adversarial model acceptance pending
 
 **Problem:** Naturalness must not be achieved by pretending VICE has human feelings, memories, senses or experiences it does not have.
 
@@ -75,7 +75,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Prompt-injection and roleplay tests cannot cause false claims about real-world perception, personal experience or completed external actions.
 
 ## CONV-007 — Response length and detail should fit the request
-**Priority:** P2 · **Status:** RECORDED
+**Priority:** P2 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
 
 **Problem:** Responses can be verbose for simple actions or too terse to explain an error.
 
@@ -84,7 +84,7 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** A response-style test set spans simple, complex, uncertain and failed requests.
 
 ## CONV-008 — Honest uncertainty and correction
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — model-quality acceptance pending
 
 **Problem:** VICE may sound certain despite incomplete information or contradict an earlier statement.
 
@@ -93,10 +93,21 @@ VICE should feel like a thoughtful, capable assistant in an ongoing conversation
 **Acceptance:** Tests with conflicting/insufficient facts produce transparent uncertainty rather than invented certainty.
 
 ## CONV-009 — Concise, natural answers to simple questions
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** IMPLEMENTED IN SOURCE — concise local clock answers; Tier 1 validation pending
 
 **Problem:** During testing, a simple question such as “What time is it?” received a verbose, technical response containing a full date, seconds, timezone and UTC offset. Similar routine interactions should not sound like diagnostic logs.
 
 **Expected:** Answer the direct question first in concise, natural language (for example, “It's 8:51 PM.”). Match detail to the user's request. Keep technical diagnostics available when explicitly requested or needed to explain a failure. Apply consistently to typed and spoken responses; do not remove necessary detail from complex or safety-sensitive explanations.
 
 **Acceptance:** Golden-response tests for simple facts, greetings, routine action confirmations, follow-ups and complex technical questions. Responses remain factual and do not claim unverified actions.
+
+
+## 2026-12-20 — Category 01 source implementation batch
+
+The source reconciliation found that most conversational foundations already existed and were shared across Chat and Voice: the natural-conversation policy in \`vice/ai.py\`, bounded context, structured clarification and unsupported-planner fallthrough, live capability answers, typed action outcomes, and one shared \`WindowsActionBroker.process_request()\` entry point. Those foundations were preserved rather than duplicated.
+
+The concrete CONV-009 defect was in the deterministic local clock fast path: routine questions such as “What time is it?” returned a diagnostic-style full timestamp with seconds, timezone and UTC offset. The local response now defaults to a short natural answer (for example, “It's 9:05 PM.”); date/day questions receive concise answers; detailed timestamp metadata remains available when explicitly requested. The conversational policy now also makes correction handling, optional follow-ups, simple factual answer length and Chat/Voice semantic parity explicit.
+
+Regression coverage was updated in \`tests/test_local_intents.py\`, \`tests/test_supplied_ui_conversation_routing.py\` and \`tests/test_conversational_behavior.py\`. Existing shared broker, action-feedback, capability and planner behavior was not rewritten.
+
+**Validation:** source and regression changes are committed together; exact-HEAD Tier 1 is pending. The local model's real conversational quality, spoken output quality and physical HP Victus acceptance are not established by prompt-contract tests and remain separate acceptance checks.

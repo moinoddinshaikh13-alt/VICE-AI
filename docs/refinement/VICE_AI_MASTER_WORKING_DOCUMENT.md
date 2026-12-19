@@ -1,7 +1,7 @@
 # VICE AI — Master Project, Decisions & Working Continuity Document
 
 **Document role:** Primary working charter and continuity record for all future VICE AI refinement sessions.  
-**Last consolidated:** 2026-12-19  
+**Last consolidated:** 2026-12-20  
 **Repository:** `moinoddinshaikh13-alt/VICE-AI`  
 **Active refinement branch:** `feature/vice-complete-refinement`  
 **Source branch:** `vice-v1-latest-ui-upload`  
@@ -1456,3 +1456,16 @@ The uploaded Phase 1 test artifact is artifact ID 17335200860, size 2,209,168 by
 ## Category 10 target-device acceptance
 
 The detailed HP Victus/Poco hardware and independent security review checklist is now stored at docs/refinement/CATEGORY10_HARDWARE_ACCEPTANCE_CHECKLIST.md. Category 10 remains open until those physical gates and the separately approved active-database encryption decision are evidenced. Do not infer them from CI.
+
+
+---
+
+## Category 01 — Conversational Intelligence source batch (2026-12-20)
+
+The 9-item category was reconciled against the current source rather than treating every RECORDED ID as a confirmed defect. Existing natural-conversation guidance, bounded conversation context, clarification/unsupported-planner fallthrough, capability-aware responses, typed action outcomes and the shared Chat/Voice request broker were already implemented in earlier work. They remain the single shared path; no second conversational or voice router was introduced.
+
+A confirmed CONV-009 usability defect remained in the local clock fast path: simple time questions returned a verbose diagnostic timestamp. The local intent now returns concise natural answers for time/date/day questions by default. Seconds, timezone names and UTC offsets are included only when the user explicitly requests detailed time information. The AI conversation policy also explicitly covers optional follow-ups, concise factual answers, correction acknowledgement and consistent factual/safety semantics across Chat and Voice.
+
+Regression tests cover the concise clock outputs, explicit detailed timestamp output, the UI broker route and the prompt contract. The exact source commit and Tier 1 CI result are recorded in the category tracker after the push validation completes.
+
+**Acceptance boundary:** prompt-contract and deterministic routing tests do not prove the local model's real conversational quality, ASR interpretation quality, spoken naturalness or physical HP Victus behavior. Those remain model/device acceptance checks. No model download/change, user data/config/database mutation, branch merge or main update was performed.

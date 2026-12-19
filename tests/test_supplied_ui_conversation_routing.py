@@ -947,5 +947,5 @@ class GoldenSentenceRoutingTests(unittest.TestCase):
         with patch("vice.local_intents.datetime", _GoldenSentenceClock), p[0], p[1], p[2], p[3]:
             reply, note = broker.process_request("what time is it", ollama, [], conversation_id=None, mode="auto", runtime_facts="FIXED TEST RUNTIME")
         self.assertEqual(note, "Local report")
-        self.assertIn("Wednesday, 16 December 2026 at 09:05:00 PM", reply)
+        self.assertEqual(reply, "It's 9:05 PM.")
         self.assertEqual(ollama.calls, [])

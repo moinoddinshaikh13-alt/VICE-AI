@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Category 01 now has a source implementation batch with Tier 1 validation pending; Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1521,3 +1521,13 @@ The uploaded Phase 1 test artifact is artifact ID 17335200860, size 2,209,168 by
 ## Category 10 target-device acceptance
 
 The detailed HP Victus/Poco hardware and independent security review checklist is now stored at docs/refinement/CATEGORY10_HARDWARE_ACCEPTANCE_CHECKLIST.md. Category 10 remains open until those physical gates and the separately approved active-database encryption decision are evidenced. Do not infer them from CI.
+
+
+## 2026-12-20 — Category 01 Conversational Intelligence source batch
+
+- Reconciled CONV-001…CONV-009 against the live source and existing category work. The natural-conversation prompt, bounded context, planner clarification/unsupported fallback, capability-aware answers, typed action outcomes and shared Chat/Voice broker were already present; these were retained rather than duplicated.
+- Corrected the concrete concise-answer defect in \`vice/local_intents.py\`: simple local time questions now return a natural time-only answer; date/day questions are concise; full timestamp/seconds/timezone/UTC offset are included only when explicitly requested.
+- Strengthened \`vice/ai.py\` conversation guidance for optional follow-ups, concise factual answers, correction handling and semantic parity across Chat and Voice.
+- Updated regression coverage in \`tests/test_local_intents.py\`, \`tests/test_supplied_ui_conversation_routing.py\` and \`tests/test_conversational_behavior.py\`.
+- Category spec: \`docs/refinement/problems/01-conversational-intelligence.md\`.
+- Status: source batch ready for exact-HEAD Tier 1 validation. Real local-model response quality and physical voice/HP Victus acceptance remain pending; no model was downloaded or changed.

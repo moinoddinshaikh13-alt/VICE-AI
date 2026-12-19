@@ -33,6 +33,29 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn(policy, prompt)
         self.assertIn("Never respond with a generic catalogue", prompt)
 
+    def test_conversation_style_covers_concise_facts_corrections_and_optional_followups(self):
+        prompt = conversation_system_prompt("")
+        self.assertIn("Offer a next step only when it is genuinely relevant", prompt)
+        self.assertIn("never append a generic", prompt)
+        self.assertIn("For simple factual questions, answer directly in one sentence", prompt)
+        self.assertIn("Do not add seconds, timezone names, UTC offsets", prompt)
+        self.assertIn("If the user corrects you or points out a contradiction", prompt)
+        self.assertIn("provide the corrected answer", prompt)
+        self.assertIn("consistent across Chat and Voice", prompt)
+
+    def test_simple_local_time_answer_is_not_rendered_as_a_diagnostic(self):
+        from unittest.mock import patch
+        from datetime import datetime, timezone
+        from vice.local_intents import resolve_local_query
+
+        fixed = datetime(2026, 12, 20, 21, 5, 0, tzinfo=timezone.utc)
+        with patch("vice.local_intents.datetime") as clock:
+            clock.now.return_value = fixed
+            answer = resolve_local_query("What time is it?")
+        self.assertEqual(answer, "It's 9:05 PM.")
+        self.assertNotIn("UTC", answer)
+        self.assertNotIn("seconds", answer.casefold())
+
 
 if __name__ == "__main__":
     unittest.main()

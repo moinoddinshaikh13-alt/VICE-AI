@@ -27,29 +27,41 @@ class LocalIntentTests(unittest.TestCase):
         with patch("vice.local_intents.startup_status", return_value={"enabled": True, "command": "pythonw.exe"}):
             self.assertEqual(resolve_local_query("Show Windows startup status"), "VICE sign-in startup is enabled.")
 
-    def test_routes_local_date_and_time_questions(self):
-        for question in (
-            "What time is it?",
-            "What's the time?",
-            "Tell me the time",
-            "What is today's date?",
-            "What day is it?",
-            "Abhi kitne baje hain?",
-            "Time kya hua hai?",
-            "Aaj ka date kya hai?",
-            "Aaj ki tareekh kya hai?",
-            "Aaj kaun sa din hai?",
-        ):
-            with self.subTest(question=question):
-                result = resolve_local_query(question)
-                self.assertIn("PC's local date and time:", result)
-                self.assertIn("UTC offset", result)
-
-    def test_clock_answer_uses_aware_local_datetime_and_offset(self):
+    def test_routes_local_clock_questions_with_concise_default_answers(self):
         fixed_local = datetime(2026, 12, 15, 12, 30, 45, tzinfo=timezone(timedelta(hours=5, minutes=30)))
         with patch("vice.local_intents.datetime") as clock:
             clock.now.return_value = fixed_local
-            result = resolve_local_query("What time is it?")
+            for question in (
+                "What time is it?",
+                "What's the time?",
+                "Tell me the time",
+                "Abhi kitne baje hain?",
+                "Time kya hua hai?",
+                "Abhi time batao",
+            ):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "It's 12:30 PM.")
+            for question in (
+                "What is today's date?",
+                "Aaj ka date kya hai?",
+                "Aaj ki tareekh kya hai?",
+                "Aaj ki date batao",
+            ):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "Today is Tuesday, 15 December 2026.")
+            for question in ("What day is it?", "Aaj kaun sa din hai?"):
+                with self.subTest(question=question):
+                    self.assertEqual(resolve_local_query(question), "It's Tuesday.")
+            self.assertEqual(
+                resolve_local_query("What time and date is it?"),
+                "It's Tuesday, 15 December 2026, 12:30 PM.",
+            )
+
+    def test_clock_answer_uses_aware_local_datetime_and_offset_when_requested(self):
+        fixed_local = datetime(2026, 12, 15, 12, 30, 45, tzinfo=timezone(timedelta(hours=5, minutes=30)))
+        with patch("vice.local_intents.datetime") as clock:
+            clock.now.return_value = fixed_local
+            result = resolve_local_query("What time is it? Include seconds and UTC offset.")
         self.assertIn("Tuesday, 15 December 2026 at 12:30:45 PM", result)
         self.assertIn("UTC offset +0530", result)
 

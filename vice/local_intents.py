@@ -21,6 +21,18 @@ _CLOCK_QUESTION = re.compile(
     r"aaj ki date batao|abhi time batao)\b",
     re.I,
 )
+_DATE_ONLY_QUESTION = re.compile(
+    r"\b(?:today'?s date|what date is it|current date|date today|"
+    r"aaj ka date kya hai|aaj ki tareekh kya hai|aaj ki date batao)\b",
+    re.I,
+)
+_DAY_ONLY_QUESTION = re.compile(r"\b(?:what day is it|aaj kaun sa din hai)\b", re.I)
+_COMBINED_DATE_TIME_QUESTION = re.compile(r"\b(?:date and time|time and date)\b", re.I)
+_CLOCK_DETAIL_QUESTION = re.compile(
+    r"\b(?:seconds?|milliseconds?|time ?zone|timezone|utc(?:\s+offset)?|offset|"
+    r"full timestamp|exact time|full date and time)\b",
+    re.I,
+)
 
 _RULES = (
     ("clock", _CLOCK_QUESTION),
@@ -119,10 +131,19 @@ def resolve_local_query(request: str) -> str | None:
         # wall clock and must be made offset-aware before formatting.
         if now.tzinfo is None or now.utcoffset() is None:
             now = now.astimezone()
-        return (
-            f"Your PC's local date and time: {now.strftime('%A, %d %B %Y at %I:%M:%S %p %Z')} "
-            f"(UTC offset {now.strftime('%z')})."
-        )
+        if _CLOCK_DETAIL_QUESTION.search(text):
+            return (
+                f"Your PC's local date and time: {now.strftime('%A, %d %B %Y at %I:%M:%S %p %Z')} "
+                f"(UTC offset {now.strftime('%z')})."
+            )
+        display_time = now.strftime("%I:%M %p").lstrip("0")
+        if _DAY_ONLY_QUESTION.search(text) and not _DATE_ONLY_QUESTION.search(text):
+            return f"It's {now.strftime('%A')}."
+        if _COMBINED_DATE_TIME_QUESTION.search(text):
+            return f"It's {now.strftime('%A, %d %B %Y')}, {display_time}."
+        if _DATE_ONLY_QUESTION.search(text):
+            return f"Today is {now.strftime('%A, %d %B %Y')}."
+        return f"It's {display_time}."
     battery_question = re.search(r"\bwhat(?:'s| is) (?:my )?battery\b", text, re.I)
     educational_instruction = re.search(
         r"\b(?:how do i|how to|explain|define|meaning of)\b", text, re.I
