@@ -95,7 +95,8 @@ def initialize():
             token_hash TEXT NOT NULL,
             created_at TEXT NOT NULL,
             last_seen_at TEXT,
-            revoked_at TEXT
+            revoked_at TEXT,
+            step_up_public_key TEXT
         );
         CREATE TABLE IF NOT EXISTS request_nonces (
             device_id TEXT NOT NULL,
@@ -189,6 +190,9 @@ def initialize():
         CREATE INDEX IF NOT EXISTS idx_notifications_pending_toast
             ON notifications(dismissed_at, toast_dismissed_at, created_at);
         """)
+        paired_columns = {row[1] for row in db.execute("PRAGMA table_info(paired_devices)").fetchall()}
+        if "step_up_public_key" not in paired_columns:
+            db.execute("ALTER TABLE paired_devices ADD COLUMN step_up_public_key TEXT")
         summary_columns = {row[1] for row in db.execute("PRAGMA table_info(conversation_summaries)").fetchall()}
         if "user_edited" not in summary_columns:
             db.execute("ALTER TABLE conversation_summaries ADD COLUMN user_edited INTEGER NOT NULL DEFAULT 0 CHECK(user_edited IN (0,1))")
@@ -406,23 +410,26 @@ def list_audit_events(limit=50):
     ]
 
 
-def save_paired_device(device_id, device_name, token_hash):
+def save_paired_device(device_id, device_name, token_hash, step_up_public_key=None):
     with _db() as db:
         db.execute(
-            """INSERT INTO paired_devices(device_id,device_name,token_hash,created_at)
-               VALUES(?,?,?,?)""",
-            (device_id, device_name, token_hash, datetime.now(timezone.utc).isoformat())
+            """INSERT INTO paired_devices(device_id,device_name,token_hash,created_at,step_up_public_key)
+               VALUES(?,?,?,?,?)""",
+            (device_id, device_name, token_hash, datetime.now(timezone.utc).isoformat(), step_up_public_key)
         )
 
 def get_paired_device(device_id):
     with _db() as db:
         row = db.execute(
-            "SELECT device_id,device_name,token_hash,revoked_at FROM paired_devices WHERE device_id=?",
+            "SELECT device_id,device_name,token_hash,revoked_at,step_up_public_key FROM paired_devices WHERE device_id=?",
             (device_id,)
         ).fetchone()
     if not row:
         return None
-    return {"device_id": row[0], "device_name": row[1], "token_hash": row[2], "revoked_at": row[3]}
+    return {
+        "device_id": row[0], "device_name": row[1], "token_hash": row[2],
+        "revoked_at": row[3], "step_up_public_key": row[4],
+    }
 
 def touch_paired_device(device_id):
     with _db() as db:

@@ -6,6 +6,7 @@ import hmac
 import json
 import os
 import re
+import secrets
 import ssl
 import threading
 import time
@@ -21,6 +22,7 @@ from .tls import ensure_certificate, rotate_certificate
 from .apps import discover_applications
 from .agent import execute_approved
 from .system_intelligence import system_report, storage_report
+from .step_up_auth import normalize_step_up_public_key, step_up_message, verify_step_up_signature
 from .config import load_config
 from .ai import OllamaClient
 from .memory import search_memories, search_memories_semantic
@@ -414,14 +416,17 @@ class VicePairingServer:
                         code, name = payload.get("code"), payload.get("device_name")
                         if not isinstance(name, str) or not name.strip() or len(name) > 80:
                             raise ValueError("Device name must contain 1 to 80 characters.")
+                        step_up_public_key = normalize_step_up_public_key(payload.get("step_up_public_key"))
                         client_ip = self.client_address[0] if self.client_address else "unknown"
                         if not owner.manager.consume_pairing_code(code, client_ip):
                             self._send(401, {"error":"pairing_code_invalid_or_expired"})
                             return
                         owner.pair_code = None
                         device_id, token = new_device_credentials()
-                        database.save_paired_device(device_id, name.strip(), token_hash(token))
-                        self._send(200, {"device_id":device_id,"token":token,"api_version":2})
+                        database.save_paired_device(
+                            device_id, name.strip(), token_hash(token), step_up_public_key
+                        )
+                        self._send(200, {"device_id":device_id,"token":token,"api_version":3})
                     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
                         self._send(400, {"error":"invalid_request","detail":str(exc)[:200]})
                     return
@@ -660,7 +665,10 @@ class VicePairingServer:
                     current_device = database.get_paired_device(device["device_id"])
                     if not current_device or current_device["revoked_at"]:
                         raise PermissionError("This paired phone has been revoked.")
+                    if not current_device.get("step_up_public_key"):
+                        raise PermissionError("Re-pair this phone with biometric step-up authentication enabled.")
                     proposal = owner.broker.propose_open(key, apps[key])
+                    challenge = secrets.token_urlsafe(32)
                     with owner.action_lock:
                         now = time.monotonic()
                         expired = [key for key, item in owner.pending_actions.items() if item["expires_at"] <= now]
@@ -669,11 +677,14 @@ class VicePairingServer:
                             owner.broker.reject(key)
                         owner.pending_actions[proposal.action_id] = {
                             "device_id": device["device_id"],
-                            "expires_at": now + 60.0
+                            "expires_at": now + 60.0,
+                            "step_up_challenge": challenge,
+                            "step_up_failures": 0,
                         }
                 self._send(200, {
                     "action_id":proposal.action_id,
                     "fingerprint":proposal.fingerprint,
+                    "step_up_challenge":challenge,
                     "operation":"open_application",
                     "app":key,
                     "description":f"Open {key} on the paired Windows PC",
@@ -683,20 +694,37 @@ class VicePairingServer:
             def _approve_action(self, device, payload):
                 action_id = payload.get("action_id")
                 fingerprint = payload.get("fingerprint")
+                signature = payload.get("step_up_signature")
                 if not isinstance(action_id, str) or not isinstance(fingerprint, str):
                     raise ValueError("action_id and fingerprint are required.")
+                if not isinstance(signature, str) or not signature or len(signature) > 2048:
+                    raise ValueError("A valid biometric step-up signature is required.")
                 with owner._device_action_lock(device["device_id"]):
                     current_device = database.get_paired_device(device["device_id"])
                     if not current_device or current_device["revoked_at"]:
                         raise PermissionError("This paired phone has been revoked.")
+                    public_key = current_device.get("step_up_public_key")
+                    if not public_key:
+                        raise PermissionError("Re-pair this phone with biometric step-up authentication enabled.")
                     with owner.action_lock:
                         pending = owner.pending_actions.get(action_id)
                         if not pending or pending["device_id"] != device["device_id"]:
                             raise PermissionError("This action does not belong to this paired device or has expired.")
-                        owner.pending_actions.pop(action_id, None)
                         if time.monotonic() >= pending["expires_at"]:
+                            owner.pending_actions.pop(action_id, None)
                             owner.broker.reject(action_id)
                             raise PermissionError("Action expired. Request it again.")
+                        message = step_up_message(
+                            device["device_id"], action_id, fingerprint,
+                            pending.get("step_up_challenge"),
+                        )
+                        if not verify_step_up_signature(public_key, signature, message):
+                            pending["step_up_failures"] = int(pending.get("step_up_failures", 0)) + 1
+                            if pending["step_up_failures"] >= 3:
+                                owner.pending_actions.pop(action_id, None)
+                                owner.broker.reject(action_id)
+                            raise PermissionError("Biometric step-up verification failed. Nothing was executed.")
+                        owner.pending_actions.pop(action_id, None)
                     proposal = owner.broker.approve(action_id, fingerprint)
                     result = execute_approved(proposal)
                     self._send(200, {"ok":True,"result":result})
