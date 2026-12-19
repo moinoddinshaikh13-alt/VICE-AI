@@ -26,7 +26,7 @@ Legacy plaintext SharedPreferences and the previous AES-GCM history are migrated
 
 Android unit tests cover legacy AES helper behavior, RSA envelope round-trip, unique per-record keys/nonces, ciphertext tamper detection, unsupported record versions and plaintext size limits.
 
-Tier 1 Run #50546875902 passed on exact source/test SHA `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`: 1,573 Python tests, 13 skipped, compileall passed. This fast workflow does not compile Kotlin. Current-source Tier 2 validation is requested through the validation-milestone marker; Android assembleDebug/unit-test results must be checked before claiming build validation.
+Tier 1 Run #50546875902 passed on exact source/test SHA `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`: 1,573 Python tests, 13 skipped, compileall passed. Comprehensive current-HEAD Tier 2 Run #50547122550 passed 13/13 jobs on `d0595202bd7ee516de4634c182e6570134ea97bc`, including Android assembleDebug/unit tests and Windows clean-install/package smoke. The package smoke ran 1,573 tests in 177.741 seconds. Phase 1 test package: [artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50547122550/artifacts/17334230494), 2,186,577 bytes, SHA-256 `70b17a0b1655f32a29dd713af5afaca8ff89b8d110aef22f234d708eb5646a46`.
 
 ## Residual risks and limitations
 
@@ -34,5 +34,10 @@ Tier 1 Run #50546875902 passed on exact source/test SHA `b744c8b80a5d971bcb5f9b8
 - Android Keystore hardware backing and key attestation have not been independently verified.
 - The 60-second Keystore authentication window is a deliberate usability/security tradeoff.
 - A biometric enrollment change invalidates the key and can make existing notification history unreadable.
-- Windows Hello step-up for sensitive local desktop actions, active Windows database encryption, network-change recovery, REL-012 long-session HP Victus acceptance, final release artifact inspection and independent security review remain open.
+- Windows Hello step-up for sensitive local desktop actions, active Windows database encryption, network-change recovery, REL-012 long-session HP Victus acceptance, physical Poco/HP Victus acceptance, final release-candidate artifact inspection and independent security review remain open.
 
+
+
+## Current-HEAD CI evidence — 2026-12-20
+
+Run #50547122550 passed 13/13 jobs on exact milestone HEAD `d0595202bd7ee516de4634c182e6570134ea97bc`. The current Android build and unit-test job passed, as did the full Linux/Windows matrix, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM and clean-install/package smoke. This validates build/test evidence for the notification-history biometric change; it does not establish physical Poco behavior, hardware-backed key attestation, Windows Hello local desktop step-up or independent security certification.

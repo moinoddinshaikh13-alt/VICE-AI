@@ -140,7 +140,7 @@ The batch's exact implementation commit and Tier 1 result must be recorded after
 
 ## 11. Category 10 — security, privacy and release execution (2026-12-20)
 
-Category 10 remains a P0 release gate. The source now includes package provenance, encrypted Android notification history, filtered storage inventory, guarded SQLCipher setting changes, authenticated backup-backed plaintext-to-SQLCipher migration, and Android companion biometric step-up. Fast Run #50544325642 passed 1,570 tests on exact source/test SHA `9c540c6990ff51520d8500ec92e2bf398fef915e`. Comprehensive Tier 2 Run #50544523798 passed 13/13 jobs on exact milestone HEAD `8ccd9d7947330c3f26d3307360457444684d2c4e`: Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Android assembleDebug/unit tests, dependency audits/SBOM and Windows clean-install/package smoke. The Phase 1 test package uploaded with SHA-256 `75bb40c7b6ec26c29ac30f09815335f28fe7d1ca4d28f3a2fe6559c23d7bfb3b`. This is CI evidence, not physical-device acceptance.
+Category 10 remains a P0 release gate. The source now includes package provenance, encrypted Android notification history, filtered storage inventory, guarded SQLCipher setting changes, authenticated backup-backed plaintext-to-SQLCipher migration, and Android companion biometric step-up. Fast Run #50544325642 passed 1,570 tests on exact source/test SHA `9c540c6990ff51520d8500ec92e2bf398fef915e`. Comprehensive Tier 2 Run #50547122550 passed 13/13 jobs on exact milestone HEAD `d0595202bd7ee516de4634c182e6570134ea97bc`: Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Android assembleDebug/unit tests, dependency audits/SBOM and Windows clean-install/package smoke. The Phase 1 test package uploaded with SHA-256 `70b17a0b1655f32a29dd713af5afaca8ff89b8d110aef22f234d708eb5646a46` (2,186,577 bytes). Android biometric-protected notification history was included in the current-source Android build/unit tests. This is CI evidence, not physical-device acceptance.
 
 Do not change the existing Windows database encryption default, migrate live user data, add silent retention/deletion, or claim MFA is present without an explicit migration/security design and recovery tests. Encrypted backups are not equivalent to encrypting the active database. Android notification history is now AES-GCM encrypted at rest with a non-user-auth-bound Android Keystore key; target-phone acceptance remains pending.
 
@@ -167,10 +167,10 @@ Do not close Category 10: active Windows database encryption is still OFF by def
 
 ## 8. Category 10 continuation checkpoint — Windows resume-recovery milestone (2026-12-20)
 
-- Active branch HEAD: `813fcc29b29bfe328b4e6e2180ac67509fbdef17`.
-- Tier 1 Run #50546111086 passed on exact HEAD: 1,573 tests, 13 skipped, compileall passed. This is Linux/Python 3.12 fast validation, not Tier 2.
+- Active source/test checkpoint: `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`; documentation milestone HEAD: `d0595202bd7ee516de4634c182e6570134ea97bc`.
+- Tier 1 Run #50546875902 passed on exact source/test HEAD: 1,573 tests, 13 skipped, compileall passed. This is Linux/Python 3.12 fast validation, not Tier 2.
 - Windows desktop native power-event filter classifies suspend/resume, debounces resume and signals active Core Audio capture owners to reopen through their existing recovery path. Callbacks remain thread-safe and do not manipulate COM/PortAudio from the native-event thread.
-- Tier 2 Run #50546111016 is running on exact milestone HEAD. The previous completed 13/13 run #50544523798 was on older SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`.
+- Tier 2 Run #50547122550 passed 13/13 jobs on exact milestone HEAD `d0595202bd7ee516de4634c182e6570134ea97bc`.
 - Continue Category 10. Remaining gates include Windows Hello step-up for sensitive local desktop actions, network-change recovery, REL-012 long-session HP Victus acceptance, active database encryption migration only under a separately approved recovery plan, physical HP Victus/Poco acceptance, final release artifact inspection and independent security review.
 
 
@@ -183,3 +183,14 @@ Do not close Category 10: active Windows database encryption is still OFF by def
 - Legacy plaintext and legacy AES-GCM history migrate only after new encrypted records are committed. The old AES key is removed only after a successful encrypted commit.
 - Tier 1 Run #50546875902 passed 1,573 tests, 13 skipped, compileall passed. This does not compile Kotlin/Android. Current-source Tier 2 is requested by the marker commit; physical Poco acceptance remains separate.
 - Do not close Category 10: Windows database encryption remains OFF by default, Windows Hello local desktop step-up remains open, network-change recovery and REL-012 HP Victus acceptance remain open, and no independent security review has been completed.
+
+
+## 10. Current Category 10 Tier 2 result — Android notification history and Windows resume recovery (2026-12-20)
+
+Current source/test checkpoint `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`; documentation milestone HEAD `d0595202bd7ee516de4634c182e6570134ea97bc`. Fast Run #50546875902 passed 1,573 tests, 13 skipped, compileall passed. Comprehensive Run #50547122550 passed **13/13 jobs** on exact milestone HEAD. The matrix covers Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits/SBOM and Windows clean-install/package smoke.
+
+The Windows package smoke ran 1,573 tests in 177.741 seconds. Artifact [vice-phase1-test-package-d0595202bd7ee516de4634c182e6570134ea97bc.zip](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50547122550/artifacts/17334230494) was uploaded (2,186,577 bytes; SHA-256 `70b17a0b1655f32a29dd713af5afaca8ff89b8d110aef22f234d708eb5646a46`).
+
+The current Android build includes per-record AES-GCM notification history with RSA-OAEP-wrapped data keys, Android Keystore private-key strong-biometric authentication, BiometricPrompt-gated viewing and 60-second auto-hide. Windows resume recovery signals active Core Audio capture owners after native suspend/resume events. This is comprehensive CI evidence, not hardware acceptance.
+
+Category 10 remains open: Windows Hello step-up for sensitive local desktop actions, network-change service resynchronization, active Windows database encryption/live migration, REL-012 HP Victus long-session acceptance, physical HP Victus/Poco acceptance, final release-candidate inspection and independent security review.

@@ -1450,12 +1450,14 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - Category 10 remains OPEN: active Windows database encryption is still OFF by default and no live database was migrated; Windows Hello local step-up remains open; REL-003 sleep/resume/network resynchronization remains open; REL-012 long-session HP Victus reproduction/acceptance remains open; physical HP Victus/Poco acceptance and independent security review remain open. Do not claim Category 10 complete.
 
 
-## Category 10 live checkpoint — 2026-12-20 (Windows resume-recovery milestone)
+## Category 10 live checkpoint — 2026-12-20 (Android notification-history biometric milestone)
 
 - Active branch: `feature/vice-complete-refinement`.
-- Current HEAD: `813fcc29b29bfe328b4e6e2180ac67509fbdef17`.
-- Source fix: native Windows `WM_POWERBROADCAST` suspend/resume handling; debounced resume signal; active Core Audio capture owners are asked to reopen through the existing recovery path.
-- Fast CI: Run #50546111086 passed on exact HEAD — 1,573 tests, 13 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50546111086
-- Comprehensive CI: Run #50546111016 is running on this exact milestone. The last completed 13/13 run is #50544523798 on earlier SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`.
-- Remaining Category 10 gates: Windows Hello step-up for sensitive local desktop actions; network-change recovery; REL-012 long-session HP Victus reproduction/acceptance; active Windows database encryption posture (OFF by default; no live DB migrated); physical HP Victus/Poco acceptance; final release artifact/checksum verification; independent security review.
-- Do not close Category 10 based on this fast CI pass or source-level resume correction.
+- Source/test checkpoint: `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`; current branch HEAD: `d0595202bd7ee516de4634c182e6570134ea97bc`.
+- Tier 1 Run #50546875902 passed on the exact source/test SHA: 1,573 tests, 13 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50546875902
+- Android notification history now uses a fresh AES-GCM key and nonce per record, with each data key wrapped by RSA-OAEP/SHA-256 using a 3072-bit Android Keystore RSA key. The private key requires strong biometric authentication, has a 60-second authorization window, and is invalidated when biometrics are re-enrolled. The notification listener encrypts with the public key only; viewing uses BiometricPrompt with a Keystore Cipher, and decrypted UI content is hidden after 60 seconds. Legacy migration commits the new encrypted representation before deleting old keys/data.
+- Current-HEAD comprehensive Tier 2 Run #50547122550 passed **13/13 jobs** on exact SHA `d0595202bd7ee516de4634c182e6570134ea97bc`: Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Android assembleDebug/unit tests, dependency audits/SBOM, and Windows clean-install/package smoke. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50547122550
+- The Windows package smoke ran 1,573 tests in 177.741 seconds and uploaded [Phase 1 test package artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50547122550/artifacts/17334230494), 2,186,577 bytes, SHA-256 `70b17a0b1655f32a29dd713af5afaca8ff89b8d110aef22f234d708eb5646a46`.
+- This supersedes the prior statement that current-source Android build/unit-test validation was pending. It does not establish physical Poco acceptance, hardware-backed key attestation, or an independent security review.
+- Remaining Category 10 gates: Windows Hello step-up for sensitive local desktop actions; network-change service resynchronization; REL-012 long-session HP Victus reproduction/acceptance; active Windows database encryption posture (OFF by default; no live DB migrated); physical HP Victus/Poco acceptance; final release-candidate artifact/checksum verification; independent security review.
+- Do not close Category 10 based on CI alone.
