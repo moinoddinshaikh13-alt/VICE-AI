@@ -1,3 +1,4 @@
+import base64
 import http.client
 import io
 import json
@@ -12,6 +13,9 @@ import unittest
 from email.message import Message
 from pathlib import Path
 from unittest.mock import patch
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from http.server import ThreadingHTTPServer
 
 from vice import database
@@ -24,6 +28,7 @@ from vice.pairing_server import (
     MalformedRequestBody, RequestBodyTooLarge,
 )
 from vice.tls import ensure_certificate
+from vice.step_up_auth import step_up_message
 
 class PairingServerIntegrationTests(unittest.TestCase):
     def setUp(self):
@@ -34,6 +39,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         database.initialize()
 
+        self.step_up_private_keys = {}
         self.owner = VicePairingServer("127.0.0.1", 0, upload_dir=Path(self.temp.name) / "uploads")
         self.code = self.owner.manager.create_pairing_code()
         self.owner.pair_code = self.code
@@ -88,11 +94,11 @@ class PairingServerIntegrationTests(unittest.TestCase):
         first_id, first_token = self.pair_device()
         second_code = self.owner.manager.create_pairing_code()
         self.owner.pair_code = second_code
-        status, second = self.request("POST", "/v1/pair",
-            {"code": second_code, "device_name": "Second phone"},
-            {"Content-Type": "application/json"})
+        second_body, second_private = self.pair_payload(second_code, "Second phone")
+        status, second = self.request("POST", "/v1/pair", second_body, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
         second_id, second_token = second["device_id"], second["token"]
+        self.step_up_private_keys[second_id] = second_private
 
         desktop_conversation = database.create_conversation("Desktop chat")
         database.add_message("user", "desktop-only context", desktop_conversation)
@@ -260,13 +266,14 @@ class PairingServerIntegrationTests(unittest.TestCase):
             self._read_body_for_test([("Content-Length", "9")], b"x" * 9, limit=8)
 
     def test_pair_then_authenticated_ping_then_revoke(self):
-        status, pair = self.request("POST", "/v1/pair",
-            {"code": self.code, "device_name": "Test Android"},
-            {"Content-Type": "application/json"})
+        pair_body, pair_private = self.pair_payload(self.code, "Test Android")
+        status, pair = self.request("POST", "/v1/pair", pair_body, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
         self.assertEqual(self.owner.pair_code, None)
         device_id, token = pair["device_id"], pair["token"]
+        self.step_up_private_keys[device_id] = pair_private
         self.assertEqual(database.get_paired_device(device_id)["token_hash"], token_hash(token))
+        self.assertTrue(database.get_paired_device(device_id)["step_up_public_key"])
 
         timestamp = int(__import__("time").time())
         nonce = secrets.token_urlsafe(24)
@@ -311,11 +318,36 @@ class PairingServerIntegrationTests(unittest.TestCase):
             headers.update(extra)
         return headers
 
+    def pair_payload(self, code, device_name):
+        private_key = ec.generate_private_key(ec.SECP256R1())
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        return {
+            "code": code,
+            "device_name": device_name,
+            "step_up_public_key": base64.b64encode(public_key).decode("ascii"),
+        }, private_key
+
+    def approval_payload(self, device_id, proposal, private_key=None):
+        key = private_key or self.step_up_private_keys[device_id]
+        message = step_up_message(
+            device_id, proposal["action_id"], proposal["fingerprint"],
+            proposal["step_up_challenge"],
+        )
+        signature = key.sign(message, ec.ECDSA(hashes.SHA256()))
+        return {
+            "action_id": proposal["action_id"],
+            "fingerprint": proposal["fingerprint"],
+            "step_up_signature": base64.b64encode(signature).decode("ascii"),
+        }
+
     def pair_device(self):
-        status, pair = self.request("POST", "/v1/pair",
-            {"code": self.code, "device_name": "Test Android"},
-            {"Content-Type": "application/json"})
+        body, private_key = self.pair_payload(self.code, "Test Android")
+        status, pair = self.request("POST", "/v1/pair", body, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
+        self.step_up_private_keys[pair["device_id"]] = private_key
         return pair["device_id"], pair["token"]
 
     def test_authenticated_unpair_revokes_token_and_cleans_device_state(self):
@@ -529,10 +561,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
             self.assertEqual(status, 200)
             execute.assert_not_called()
 
-            approve_body = json.dumps({
-                "action_id": proposal["action_id"],
-                "fingerprint": proposal["fingerprint"]
-            }).encode()
+            approve_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
             approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
                                                 {"Content-Type":"application/json"})
             status, result = self.request("POST", "/v1/action/approve", approve_body, approve_headers)
@@ -546,15 +575,60 @@ class PairingServerIntegrationTests(unittest.TestCase):
             status, _ = self.request("POST", "/v1/action/approve", approve_body, replay_headers)
             self.assertEqual(status, 409)
 
+    def test_action_approval_requires_valid_biometric_step_up_signature(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
+        headers = self.auth_headers("POST", "/v1/action/propose", body, device_id, token,
+                                    {"Content-Type":"application/json"})
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}), \
+             patch("vice.pairing_server.execute_approved", return_value="Launch verified") as execute:
+            status, proposal = self.request("POST", "/v1/action/propose", body, headers)
+            self.assertEqual(status, 200)
+            invalid = {
+                "action_id": proposal["action_id"],
+                "fingerprint": proposal["fingerprint"],
+                "step_up_signature": base64.b64encode(b"not-a-signature").decode("ascii"),
+            }
+            invalid_body = json.dumps(invalid).encode()
+            invalid_headers = self.auth_headers("POST", "/v1/action/approve", invalid_body, device_id, token,
+                                                {"Content-Type":"application/json"})
+            status, _ = self.request("POST", "/v1/action/approve", invalid_body, invalid_headers)
+            self.assertEqual(status, 409)
+            execute.assert_not_called()
+            self.assertIn(proposal["action_id"], self.owner.pending_actions)
+
+            valid_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
+            valid_headers = self.auth_headers("POST", "/v1/action/approve", valid_body, device_id, token,
+                                               {"Content-Type":"application/json"})
+            status, result = self.request("POST", "/v1/action/approve", valid_body, valid_headers)
+            self.assertEqual(status, 200)
+            self.assertEqual(result["result"], "Launch verified")
+            execute.assert_called_once()
+
+    def test_pairing_rejects_missing_or_malformed_step_up_public_key_without_consuming_code(self):
+        status, result = self.request(
+            "POST", "/v1/pair",
+            {"code": self.code, "device_name": "Missing key"},
+            {"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 400)
+        self.assertEqual(result["error"], "invalid_request")
+        self.assertEqual(self.owner.pair_code, self.code)
+        malformed, _ = self.pair_payload(self.code, "Malformed key")
+        malformed["step_up_public_key"] = "not-base64!"
+        status, _ = self.request("POST", "/v1/pair", malformed, {"Content-Type": "application/json"})
+        self.assertEqual(status, 400)
+        self.assertEqual(self.owner.pair_code, self.code)
+
     def test_action_cannot_be_approved_by_another_paired_phone(self):
         first_id, first_token = self.pair_device()
         second_code = self.owner.manager.create_pairing_code()
         self.owner.pair_code = second_code
-        status, second = self.request("POST", "/v1/pair",
-            {"code": second_code, "device_name": "Second phone"},
-            {"Content-Type":"application/json"})
+        second_body, second_private = self.pair_payload(second_code, "Second phone")
+        status, second = self.request("POST", "/v1/pair", second_body, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
         second_id, second_token = second["device_id"], second["token"]
+        self.step_up_private_keys[second_id] = second_private
 
         body = json.dumps({"operation":"open_app","app":"notepad"}).encode()
         headers = self.auth_headers("POST", "/v1/action/propose", body, first_id, first_token,
@@ -578,8 +652,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
              patch("vice.pairing_server.time.monotonic", return_value=100.0):
             status, proposal = self.request("POST", "/v1/action/propose", body, headers)
         self.assertEqual(status, 200)
-        approve_body = json.dumps({"action_id": proposal["action_id"],
-                                   "fingerprint": proposal["fingerprint"]}).encode()
+        approve_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
         approve_headers = self.auth_headers("POST", "/v1/action/approve", approve_body, device_id, token,
                                             {"Content-Type":"application/json"})
         with patch("vice.pairing_server.time.monotonic", return_value=161.0), \
@@ -791,7 +864,7 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(result["error"], "file_unavailable")
 
     def test_pairing_code_cannot_be_reused(self):
-        body = {"code": self.code, "device_name": "First phone"}
+        body, private_key = self.pair_payload(self.code, "First phone")
         status, _ = self.request("POST", "/v1/pair", body, {"Content-Type": "application/json"})
         self.assertEqual(status, 200)
         status, result = self.request("POST", "/v1/pair", body, {"Content-Type": "application/json"})
