@@ -3,6 +3,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 from .main_window import ViceMainWindow
 from .vice_backend import recover_gaming_mode_checkpoint, recover_mode_power_checkpoint
+from ..windows_power import install_windows_power_monitor
 
 
 def main():
@@ -25,6 +26,9 @@ def main():
         )
     app = QApplication(sys.argv)
     app.setApplicationName("VICE AI")
+    # Keep the native filter alive for the full Qt event loop. On Windows resume,
+    # it signals active Core Audio capture owners to reopen against current endpoints.
+    power_monitor = install_windows_power_monitor(app)
     window = ViceMainWindow()
     window.show()
     if recovery_notices:

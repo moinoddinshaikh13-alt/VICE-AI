@@ -8,9 +8,13 @@ must map the resolved Core Audio friendly name to one unambiguous WASAPI input.
 from __future__ import annotations
 
 import os
+import threading
+import weakref
 from typing import Callable
 
 _STABLE_ID_PROPERTY = "{1DA5D803-D492-4EDD-8C23-E0C0FFEE7F0E} 12"
+_ACTIVE_CAPTURE_MONITORS = weakref.WeakSet()
+_ACTIVE_CAPTURE_MONITORS_LOCK = threading.RLock()
 
 
 class CoreAudioUnavailable(RuntimeError):
@@ -237,10 +241,25 @@ class _CaptureDeviceMonitor:
         self._comtypes = comtypes
         self._closed = False
 
+    def notify(self):
+        """Signal this capture owner to close and reopen its stream."""
+        if self._closed:
+            return False
+        callback = self._callback
+        if not callable(callback):
+            return False
+        try:
+            callback()
+            return True
+        except Exception:
+            return False
+
     def close(self):
         if self._closed:
             return
         self._closed = True
+        with _ACTIVE_CAPTURE_MONITORS_LOCK:
+            _ACTIVE_CAPTURE_MONITORS.discard(self)
         try:
             self._enumerator.UnregisterEndpointNotificationCallback(self._client)
         except Exception:
@@ -254,6 +273,21 @@ class _CaptureDeviceMonitor:
             except Exception:
                 pass
             self._comtypes = None
+
+
+def notify_capture_device_change() -> int:
+    """Ask every active capture stream to reopen after resume or device topology changes.
+
+    The callbacks only set thread-safe Events; they do not call COM or manipulate
+    PortAudio streams from the GUI/native-event thread.
+    """
+    with _ACTIVE_CAPTURE_MONITORS_LOCK:
+        monitors = tuple(_ACTIVE_CAPTURE_MONITORS)
+    notified = 0
+    for monitor in monitors:
+        if monitor.notify():
+            notified += 1
+    return notified
 
 
 def register_capture_device_notifications(callback: Callable[[], None]):
@@ -298,6 +332,8 @@ def register_capture_device_notifications(callback: Callable[[], None]):
         enumerator.RegisterEndpointNotificationCallback(client)
         monitor = _CaptureDeviceMonitor(enumerator, callback, comtypes)
         monitor._client = client
+        with _ACTIVE_CAPTURE_MONITORS_LOCK:
+            _ACTIVE_CAPTURE_MONITORS.add(monitor)
         return monitor
     except Exception:
         if initialized and comtypes is not None:

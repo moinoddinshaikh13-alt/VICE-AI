@@ -266,9 +266,12 @@ class CoreAudioNotificationTests(unittest.TestCase):
             enumerator.client.on_default_device_changed(
                 "eRender", 0, "eConsole", 0, "new-speakers"
             )
+            self.assertEqual(core_audio.notify_capture_device_change(), 1)
+            self.assertEqual(calls.count(("changed",)), 3)
             monitor.close()
+            self.assertEqual(core_audio.notify_capture_device_change(), 0)
         self.assertEqual(calls[0], ("coinit",))
-        self.assertEqual(calls.count(("changed",)), 2)
+        self.assertEqual(calls.count(("changed",)), 3)
         self.assertTrue(any(item[0] == "unregister" for item in calls))
         self.assertEqual(calls[-1], ("couninit",))
 
