@@ -147,3 +147,10 @@ Do not change the existing Windows database encryption default, migrate live use
 REL-012 must not be marked fixed based only on existing signal/slot contracts. The reported long-session microphone/Neural Orb failure needs a sustained Qt event-loop heartbeat and repeated control-click stress test, followed by reproduction/acceptance on the HP Victus. Sleep/resume and network/device recovery also remain separate hardware acceptance gates.
 
 The category is not complete until every REL ID is reconciled and every P0 gap is implemented or explicitly recorded as blocked/accepted residual risk. The current source work was split into same-category commits because package provenance, Android notification encryption and the follow-up storage-inventory gap were validated as separate safe changes; no unrelated categories were mixed.
+
+
+## 12. REL-012 UI responsiveness correction (2026-12-20)
+
+Keep all timer-driven SQLite work off the Qt GUI thread. Notification/reminder polling, notification-history reads, mark-read and toast-dismiss persistence must use the existing bounded FunctionWorker and return data through Qt signals. Never call `_notify_event` from a GUI-thread failure handler for a failed DB poll, because that would attempt another synchronous DB write while the same lock may be contended. Cache the unread count and update widgets only on the GUI thread. Preserve Windows toast delivery semantics.
+
+Fast Run #42 passed 1,556 tests on exact source/test SHA `9c5af6aa88885d3ac508908476568039b47e9266`. Tests cover timer callbacks without direct DB access, Qt heartbeat while a worker waits, and repeated microphone start/stop cycles. This validates the automated source correction only. Actual long-session HP Victus reproduction, GPU/OpenGL context recovery and sleep/resume remain separate acceptance gates.

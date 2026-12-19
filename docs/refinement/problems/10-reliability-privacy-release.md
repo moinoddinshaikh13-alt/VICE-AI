@@ -116,7 +116,7 @@ The following classifications supersede the earlier RECORDED labels above. They 
 | REL-009 | CI package smoke present | Clean source package and Windows disposable-install smoke are part of comprehensive validation; launcher and supplied UI files are required package contents. | Upgrade-over-existing-user-data and actual launch on HP Victus remain manual acceptance. |
 | REL-010 | CI evidence model implemented | Fast validation discovers the complete Python suite; comprehensive validation retains all 13 platform/build/security jobs; exact-SHA reporting is required. | Category 10 Tier 2 run and final release-candidate validation remain. |
 | REL-011 | Documentation reconciliation in progress | This update, tracker, master continuity document and CURRENT_STATE are being aligned to the live refinement branch and exact run evidence. | Checked-in source manifest synchronization remains a release-milestone task; historical records remain preserved. |
-| REL-012 | Unresolved P0; source review did not reproduce root cause | Existing orb/mic click wiring, GUI-thread signal delivery, worker tracking, stale callback guards, wake-word recovery states and hidden-orb timer shutdown are present. | No long-duration GUI heartbeat/repeated-click stress test proves the reported failure is fixed. Root cause and physical HP Victus reproduction remain open. |
+| REL-012 | Partially implemented source correction; target acceptance pending | Periodic notification/reminder SQLite reads and writes are now dispatched through FunctionWorker; notification unread count is cached; notification history reads and toast-dismiss writes are offloaded. Regression coverage asserts timer callbacks do not query SQLite on the GUI thread, a Qt event-loop heartbeat continues while a worker waits, and 25 microphone start/stop cycles remain reusable. | The SQLite-lock/GUI-thread stall is a credible source-level cause, not yet proven to be the exact HP Victus failure. Long-session reproduction, GPU/context recovery and physical HP Victus acceptance remain open. |
 
 ### Category 10 implementation evidence
 
@@ -127,3 +127,12 @@ The following classifications supersede the earlier RECORDED labels above. They 
 - The latest comprehensive run before this Category 10 batch is Run #2136, 13/13 jobs, on `a9abe2b18381ef91fdd2c45ae2017681c965594e`. It predates Category 10 changes; a new Tier 2 run is required.
 
 **Do not close Category 10 yet.** P0 database encryption posture, step-up authentication, REL-012 responsiveness, sleep/resume and target-device acceptance remain explicit gates. Do not change an existing user's database encryption setting or migrate the live database without a separately approved, tested recovery plan.
+
+
+### REL-012 responsiveness follow-up — 2026-12-20
+
+The periodic notification and reminder timers previously accessed the shared SQLite database synchronously from Qt's GUI thread. Because database transactions are serialized by a shared lock, a backup/restore or other DB operation could make those timer callbacks wait while the GUI event loop was blocked. The mic and Neural Orb therefore could stop responding even though their click handlers remained connected.
+
+The timer-driven reads, reminder claiming/notification persistence, notification-history reads, unread-count refresh and toast-dismiss persistence now run through the existing `FunctionWorker` service. UI widgets are updated only by the worker completion signals on the GUI thread. Windows OS toast delivery remains enabled and is dispatched from the UI thread after the local notification has been persisted.
+
+Regression tests cover background dispatch, no database access from the periodic GUI timer callbacks, a sustained Qt heartbeat while a worker is blocked, and 25 repeated microphone start/stop cycles. This is a concrete source correction for a credible stall path, but it does not replace the requested long-duration HP Victus reproduction and acceptance.

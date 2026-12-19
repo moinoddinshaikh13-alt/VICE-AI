@@ -6,8 +6,8 @@ Last updated: 20 December 2026. This page reflects the active refinement branch,
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active development branch: `feature/vice-complete-refinement`
-- Current Category 10 source/test checkpoint: `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`
-- Fast validation: [Run #39](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50538495023) passed on that exact SHA — 1,551 Python tests; compileall passed.
+- Current Category 10 source/test checkpoint: `9c5af6aa88885d3ac508908476568039b47e9266`
+- Fast validation: [Run #42](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539559892) passed on that exact SHA — 1,556 Python tests; compileall passed.
 - Latest comprehensive validation before Category 10: [Run #2136](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50535167544) passed 13/13 on `a9abe2b18381ef91fdd2c45ae2017681c965594e`. It predates the Category 10 source changes; a new comprehensive run is required.
 - No merge/rebase to `main` is authorized or performed.
 
@@ -32,7 +32,7 @@ Current implemented areas include local Ollama chat, shared Chat/Voice routing, 
 - Android notification history is encrypted with AES-GCM using Android Keystore and is retained locally on the phone; it is not forwarded to the PC. The key is not user-auth-bound and physical Poco acceptance remains pending.
 - Step-up MFA/Windows Hello/Android biometric authorization is not yet implemented.
 - The package manifest now records source ref, full commit SHA, build ID, version, package type and payload SHA-256 hashes. Comprehensive artifact/checksum verification is still required for the Category 10 source.
-- REL-012 remains unresolved: the reported long-session microphone/Neural Orb control unresponsiveness has not been reproduced or proven fixed. Existing Qt thread-safety and stale-callback tests do not substitute for sustained GUI heartbeat/click stress or HP Victus acceptance.
+- REL-012 has a source-level correction: periodic notification/reminder SQLite work and notification-history reads now run in background workers, with cached unread count and GUI-thread-only widget updates. Tests cover Qt heartbeat during a blocked worker and 25 repeated microphone start/stop cycles. This is a credible fix for a GUI-thread/database-lock stall path, but the exact long-session HP Victus failure has not been reproduced or accepted; hardware testing remains pending.
 
 ## Validation rules
 

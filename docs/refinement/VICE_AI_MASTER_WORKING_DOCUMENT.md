@@ -1334,3 +1334,12 @@ Important unresolved P0 gates:
 - Windows sleep/resume, network recovery and actual HP Victus/Poco device acceptance remain outstanding.
 
 Do not call Category 10 complete or certify security until these gates are addressed or explicitly accepted with residual risk documented. Preserve historical audit evidence; update the live CURRENT_STATE and tracker rather than rewriting old checkpoint records.
+
+
+## 2026-12-20 — REL-012 GUI responsiveness source correction
+
+A further source review found that the notification and reminder timers were calling the shared SQLite layer directly on the Qt GUI thread. Since database operations serialize through a shared lock, a backup/restore or other transaction could stall the GUI timer callback and make microphone/Neural Orb controls appear unresponsive. This is a credible root-cause path, not proof of the exact HP Victus incident.
+
+The periodic notification/reminder work now runs in the existing `FunctionWorker` service. Notification unread counts are cached; notification history reads, mark-read and toast-dismiss persistence are also offloaded. Reminder notifications are persisted in the worker and the existing Windows OS toast behavior is preserved by dispatching the OS toast from the UI thread. UI widget changes remain on the GUI thread.
+
+Fast validation Run #42 passed on exact source/test SHA `9c5af6aa88885d3ac508908476568039b47e9266`: 1,556 tests and compileall. Added regression coverage includes a Qt event-loop heartbeat while a worker is blocked and 25 repeated microphone start/stop cycles. Physical long-session HP Victus testing and GPU/OpenGL context recovery remain pending; do not claim REL-012 fully accepted.

@@ -1406,3 +1406,13 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - The Category 10 source changes are not a security certification. Active Windows database encryption remains OFF by default, step-up MFA is not implemented, REL-012 has not been reproduced/fixed on the HP Victus, and Windows sleep/resume acceptance remains pending.
 - Latest prior comprehensive validation Run #2136 passed 13/13 on `a9abe2b18381ef91fdd2c45ae2017681c965594e`; it predates Category 10. A new comprehensive run must validate the Category 10 source tree.
 - Do not change live database encryption, migrate user data, alter privacy defaults or claim hardware acceptance without the documented explicit approval/physical evidence.
+
+
+## 2026-12-20 — Category 10 responsiveness follow-up
+
+- Current source/test checkpoint: `9c5af6aa88885d3ac508908476568039b47e9266`.
+- UI responsiveness correction: notification and reminder timer database work now runs in background FunctionWorkers; unread count is cached; notification history reads and toast-dismiss writes are offloaded. Windows OS toast behavior is preserved.
+- Regression tests include background-worker dispatch, a Qt event-loop heartbeat while a worker waits, and 25 repeated microphone start/stop cycles.
+- Fast validation Run #42 passed on exact SHA `9c5af6aa88885d3ac508908476568039b47e9266`: 1,556 tests; compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539559892
+- This is a credible source-level correction for a GUI-thread/SQLite-lock stall path. It does not prove the exact long-session HP Victus failure is fixed. Hardware acceptance remains pending.
+- Category 10 remains OPEN for active database encryption migration/default, step-up authentication, sleep/resume/network acceptance, and REL-012 long-session target-device validation.
