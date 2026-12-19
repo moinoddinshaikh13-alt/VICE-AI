@@ -92,3 +92,16 @@ This addendum records newer source changes; it does not replace the historical 0
 - Remaining validation: complete the queued CI matrix, verify real Chromium navigation/redirects on target Windows 11, test DNS changes between route validation and proxy connection, and obtain independent review of proxy parsing, connection lifecycle and non-HTTP network paths.
 
 The residual DNS-rebinding finding is therefore **mitigated in source but not yet closed**. Do not use this change as a substitute for the independent security review or target-device acceptance.
+
+
+## 2026-12-20 addendum — Android notification-history biometric protection
+
+**Scope:** Source-level review of `ViceNotificationStore.kt`, `ViceNotificationListener.kt`, `MainActivity.kt` and `ViceNotificationStoreTest.kt`. This is not an independent security audit, Android emulator test, or physical Poco acceptance.
+
+**Implemented controls:** Each notification is encrypted with a fresh AES-GCM data key and 12-byte nonce. The data key is wrapped with RSA-OAEP using SHA-256 and a 3072-bit Android Keystore RSA key pair. The private key is configured for strong-biometric user authentication with a 60-second authorization window and invalidation when biometrics are re-enrolled. Viewing history requires a BiometricPrompt CryptoObject backed by the Keystore decryption cipher. The plaintext list is hidden after 60 seconds. The notification listener uses the public key to encrypt incoming records and does not decrypt prior history. The app does not forward notification contents to the PC.
+
+**Migration behavior:** Legacy plaintext preferences and the previous AES-GCM history are migrated to the new per-record format only after the new encrypted representation has been committed. The old AES key is deleted only after successful encrypted persistence. Failed migration preserves the previous stored representation. If biometric enrollment invalidates the RSA private key, existing history may become inaccessible but is not silently deleted.
+
+**Regression evidence:** RSA envelope round-trip, fresh wrapped keys/nonces, ciphertext tamper detection, unsupported-version rejection, size limits and legacy AES helper behavior are covered by Android unit tests. Tier 1 Run #50546875902 passed 1,573 Python tests (13 skipped) and compileall on source/test SHA `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`. Tier 1 does not compile Kotlin. Current-source Tier 2 has been requested; its Android assembleDebug/unit-test result must be checked before claiming Android build validation.
+
+**Residual risks:** No physical Poco test has been performed. Android Keystore hardware backing/attestation has not been independently verified. The 60-second authorization window is a deliberate usability/security tradeoff. Windows Hello for sensitive local desktop actions, Windows active-database encryption, network-change recovery, REL-012 target-device acceptance and independent review remain open.

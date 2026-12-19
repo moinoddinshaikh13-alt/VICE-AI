@@ -172,3 +172,14 @@ Do not close Category 10: active Windows database encryption is still OFF by def
 - Windows desktop native power-event filter classifies suspend/resume, debounces resume and signals active Core Audio capture owners to reopen through their existing recovery path. Callbacks remain thread-safe and do not manipulate COM/PortAudio from the native-event thread.
 - Tier 2 Run #50546111016 is running on exact milestone HEAD. The previous completed 13/13 run #50544523798 was on older SHA `8ccd9d7947330c3f26d3307360457444684d2c4e`.
 - Continue Category 10. Remaining gates include Windows Hello step-up for sensitive local desktop actions, network-change recovery, REL-012 long-session HP Victus acceptance, active database encryption migration only under a separately approved recovery plan, physical HP Victus/Poco acceptance, final release artifact inspection and independent security review.
+
+
+## 9. Category 10 Android notification-history biometric protection — 2026-12-20
+
+- Source/test checkpoint: `b744c8b80a5d971bcb5f9b877c594a0aac1ba1a8`.
+- Per-notification encryption: random AES-GCM key and nonce; AES data key wrapped by RSA-OAEP with SHA-256 using an Android Keystore RSA key pair.
+- The private key requires strong biometric authentication; history viewing passes a Keystore `Cipher` through `BiometricPrompt`. The authorization window is 60 seconds and decrypted UI content is hidden after 60 seconds.
+- Background notification capture uses the public key only; it does not decrypt existing notifications. Notification content is not sent to the PC.
+- Legacy plaintext and legacy AES-GCM history migrate only after new encrypted records are committed. The old AES key is removed only after a successful encrypted commit.
+- Tier 1 Run #50546875902 passed 1,573 tests, 13 skipped, compileall passed. This does not compile Kotlin/Android. Current-source Tier 2 is requested by the marker commit; physical Poco acceptance remains separate.
+- Do not close Category 10: Windows database encryption remains OFF by default, Windows Hello local desktop step-up remains open, network-change recovery and REL-012 HP Victus acceptance remain open, and no independent security review has been completed.
