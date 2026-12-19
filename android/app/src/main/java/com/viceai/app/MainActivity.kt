@@ -1,6 +1,7 @@
 package com.viceai.app
 
 import android.os.Bundle
+import android.util.Base64
 import android.Manifest
 import android.content.pm.PackageManager as AndroidPackageManager
 import android.speech.RecognitionListener
@@ -14,7 +15,10 @@ import android.os.BatteryManager
 import android.os.Build
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.activity.ComponentActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,7 +71,7 @@ private fun phoneStatus(context: android.content.Context): String {
     return "Device: ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nBattery: ${if (percent in 0..100) "$percent%" else "Unavailable"}${if (power) " · Charging" else ""}\nNetwork: $connection"
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { VicePairingHome(VicePairingClient(applicationContext)) }
@@ -243,18 +247,80 @@ fun VicePairingHome(client: VicePairingClient) {
         }
     }
 
+
     fun approvePending() {
         val action = pendingAction ?: return
         if (busy) return
+        val activity = context as? FragmentActivity
+        if (activity == null) {
+            status = "Biometric approval is unavailable in this activity."
+            return
+        }
+        val biometricStatus = BiometricManager.from(activity).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        )
+        if (biometricStatus != BiometricManager.BIOMETRIC_SUCCESS) {
+            status = "A configured strong biometric is required to approve a PC action."
+            return
+        }
+        val signature = try {
+            client.prepareStepUpSignature(action)
+        } catch (error: Exception) {
+            status = "Biometric signing key unavailable: ${error.message ?: error.javaClass.simpleName}"
+            return
+        }
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Approve VICE action")
+            .setSubtitle("Authenticate to open ${action.app} on your PC")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText("Cancel")
+            .build()
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    busy = false
+                    status = "Biometric approval canceled: $errString"
+                }
+
+                override fun onAuthenticationFailed() {
+                    status = "Biometric not recognized. Try again or cancel."
+                }
+
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    val authenticatedSignature = result.cryptoObject?.signature
+                    val signed = try {
+                        authenticatedSignature?.sign()
+                            ?: throw IllegalStateException("Biometric signing operation was not returned.")
+                    } catch (error: Exception) {
+                        busy = false
+                        status = "Biometric signing failed: ${error.message ?: error.javaClass.simpleName}"
+                        return
+                    }
+                    val encoded = Base64.encodeToString(signed, Base64.NO_WRAP)
+                    scope.launch {
+                        try {
+                            status = withContext(Dispatchers.IO) {
+                                client.approveAction(action, encoded)
+                            }
+                            pendingAction = null
+                        } catch (error: Exception) {
+                            status = "Action failed: ${error.message ?: error.javaClass.simpleName}"
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            }
+        )
         busy = true
-        scope.launch {
-            try {
-                status = withContext(Dispatchers.IO) { client.approveAction(action) }
-                pendingAction = null
-            } catch (e: Exception) {
-                status = "Action failed: ${e.message ?: e.javaClass.simpleName}"
-                pendingAction = null
-            } finally { busy = false }
+        try {
+            prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(signature))
+            status = "Authenticate on this phone to approve the exact pending PC action."
+        } catch (error: Exception) {
+            busy = false
+            status = "Could not start biometric approval: ${error.message ?: error.javaClass.simpleName}"
         }
     }
 
@@ -464,7 +530,7 @@ fun VicePairingHome(client: VicePairingClient) {
 
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))
                 Text("Windows app control", style = MaterialTheme.typography.titleLarge)
-                Text("VICE can only launch apps discovered in its Windows allowlist. Every launch requires your approval here on the phone.")
+                Text("VICE can only launch apps discovered in its Windows allowlist. Every launch requires your approval here on the phone and a strong biometric signature from this device.")
                 OutlinedButton(
                     enabled = !busy && client.isPaired(),
                     onClick = { loadApps() },
@@ -631,7 +697,7 @@ fun VicePairingHome(client: VicePairingClient) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Clear local credentials only (PC offline)") }
 
-                Text("Companion emergency stop affects only the phone-to-PC companion API, not the separate Windows desktop stop. Security: TLS certificate pinning; one-use pairing code; Android Keystore token encryption; HMAC and replay checks; one approval per app launch; bounded uploads with SHA-256 verification. No shell commands, arbitrary paths, remote file reads or deletes are exposed.")
+                Text("Companion emergency stop affects only the phone-to-PC companion API, not the separate Windows desktop stop. Security: TLS certificate pinning; one-use pairing code; Android Keystore token encryption; biometric-bound P-256 step-up signing for each app launch; HMAC and replay checks; one approval per app launch; bounded uploads with SHA-256 verification. No shell commands, arbitrary paths, remote file reads or deletes are exposed.")
 
                 if (showUnpairConfirm) {
                     AlertDialog(

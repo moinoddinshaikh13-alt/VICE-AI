@@ -1,8 +1,11 @@
 package com.viceai.app
 
 import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.biometric.BiometricManager
 import org.json.JSONObject
 import org.json.JSONArray
 import android.content.ContentResolver
@@ -10,6 +13,11 @@ import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.security.KeyStore
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.PrivateKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -26,7 +34,8 @@ data class ViceRemoteAction(
     val actionId: String,
     val fingerprint: String,
     val app: String,
-    val description: String
+    val description: String,
+    val stepUpChallenge: String
 )
 data class ViceSharedFile(val fileId: String, val name: String, val bytes: Long)
 
@@ -54,6 +63,7 @@ internal object ViceCertificatePin {
 class VicePairingClient(private val context: Context) {
     private val prefs = context.getSharedPreferences("vice_secure_pairing", Context.MODE_PRIVATE)
     private val alias = "vice_pairing_keystore_v1"
+    private val stepUpAlias = "vice_step_up_signing_v1"
 
     private fun key(): java.security.Key {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -70,6 +80,57 @@ class VicePairingClient(private val context: Context) {
                 .build()
         )
         return generator.generateKey()
+    }
+
+    private fun stepUpKeyPair(createIfMissing: Boolean): KeyPair {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        try {
+            val privateKey = store.getKey(stepUpAlias, null) as? PrivateKey
+            val certificate = store.getCertificate(stepUpAlias)
+            if (privateKey != null && certificate != null) {
+                return KeyPair(certificate.publicKey, privateKey)
+            }
+        } catch (error: KeyPermanentlyInvalidatedException) {
+            throw IllegalStateException(
+                "This phone's biometric enrollment changed. Revoke/unpair it on the PC, then pair again.",
+                error
+            )
+        }
+        if (!createIfMissing) {
+            throw IllegalStateException("The biometric signing key is missing. Revoke this phone and pair it again.")
+        }
+        val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+        val builder = KeyGenParameterSpec.Builder(stepUpAlias, KeyProperties.PURPOSE_SIGN)
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(true)
+            .setInvalidatedByBiometricEnrollment(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+        } else {
+            builder.setUserAuthenticationValidityDurationSeconds(-1)
+        }
+        generator.initialize(builder.build())
+        return generator.generateKeyPair()
+    }
+
+    fun prepareStepUpSignature(action: ViceRemoteAction): Signature {
+        val deviceId = prefs.getString("device_id", null)
+            ?: throw IllegalStateException("This phone is not paired.")
+        val pair = stepUpKeyPair(createIfMissing = false)
+        val signature = Signature.getInstance("SHA256withECDSA")
+        try {
+            signature.initSign(pair.private)
+        } catch (error: KeyPermanentlyInvalidatedException) {
+            throw IllegalStateException(
+                "This phone's biometric enrollment changed. Revoke/unpair it on the PC, then pair again.",
+                error
+            )
+        }
+        val message = "VICE-STEP-UP-V1\n" + deviceId + "\n" + action.actionId +
+            "\n" + action.fingerprint + "\n" + action.stepUpChallenge
+        signature.update(message.toByteArray(Charsets.UTF_8))
+        return signature
     }
 
     private fun saveToken(token: String) {
@@ -127,12 +188,26 @@ class VicePairingClient(private val context: Context) {
 
     fun pair(baseUrl: String, fingerprint: String, code: String, deviceName: String): PairedDevice {
         require(code.matches(Regex("[0-9]{8}"))) { "Enter the 8-digit pairing code shown on the PC." }
+        val biometricStatus = BiometricManager.from(context).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        )
+        check(biometricStatus == BiometricManager.BIOMETRIC_SUCCESS) {
+            "Set up a strong fingerprint or face biometric on this phone before pairing VICE."
+        }
+        val stepUpKeyPair = stepUpKeyPair(createIfMissing = true)
+        val publicKey = android.util.Base64.encodeToString(
+            stepUpKeyPair.public.encoded, android.util.Base64.NO_WRAP
+        )
         val base = normalizeBase(baseUrl)
         val connection = pinnedConnection("$base/v1/pair", fingerprint)
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/json")
-        val body = JSONObject().put("code", code).put("device_name", deviceName).toString().toByteArray()
+        val body = JSONObject()
+            .put("code", code)
+            .put("device_name", deviceName)
+            .put("step_up_public_key", publicKey)
+            .toString().toByteArray()
         connection.outputStream.use { it.write(body) }
         val status = connection.responseCode
         val stream = if (status in 200..299) connection.inputStream else connection.errorStream
@@ -223,13 +298,19 @@ class VicePairingClient(private val context: Context) {
             result.getString("action_id"),
             result.getString("fingerprint"),
             result.getString("app"),
-            result.getString("description")
+            result.getString("description"),
+            result.getString("step_up_challenge")
         )
     }
 
-    fun approveAction(action: ViceRemoteAction): String {
+    fun approveAction(action: ViceRemoteAction, stepUpSignature: String): String {
+        require(stepUpSignature.isNotBlank() && stepUpSignature.length <= 2048) {
+            "Biometric step-up signature is invalid."
+        }
         val body = JSONObject().put("action_id", action.actionId)
-            .put("fingerprint", action.fingerprint).toString().toByteArray(Charsets.UTF_8)
+            .put("fingerprint", action.fingerprint)
+            .put("step_up_signature", stepUpSignature)
+            .toString().toByteArray(Charsets.UTF_8)
         val result = signedRequest("POST", "/v1/action/approve", body, "application/json")
         return result.optString("result", "Action completed.")
     }
@@ -389,6 +470,7 @@ class VicePairingClient(private val context: Context) {
         // Removing the Android Keystore key also destroys the locally encrypted token.
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         store.deleteEntry(alias)
+        store.deleteEntry(stepUpAlias)
     }
 
     private fun normalizeBase(value: String): String {
