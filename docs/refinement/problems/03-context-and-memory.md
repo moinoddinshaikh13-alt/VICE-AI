@@ -1,6 +1,6 @@
 # Category 03 — Conversation Context and Memory
 
-**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 VALIDATION PENDING; Windows Tier 2 and hardware acceptance remain separate  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 FAST CI PASSED; Windows Tier 2 and hardware acceptance remain separate  
 **Priority range:** P0–P2  
 **Problem IDs:** CTX-001…CTX-011
 
@@ -118,3 +118,11 @@ Conversation summaries now explicitly preserve named entities, corrections, deci
 Regression coverage is added in \`tests/test_context_memory_refinement.py\`; the existing action-state database round-trip test now includes \`previous_app\`.
 
 **Validation:** exact-HEAD Tier 1 is pending. The previous-app switching, file-result selection, retry and summary contracts have automated coverage; live Windows window switching, file inventory changes and long-session conversation quality remain target-device acceptance.
+
+
+### Category 03 Tier 1 validation closeout — 2026-12-20
+
+- Exact source/test HEAD: `e651ac1da567cf2fd713a020d6180339b2423c54`.
+- Fast validation Run #75: [#50555085517](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50555085517) — **passed**.
+- Complete Python regression suite: **1,614 tests run, 1,614 passed, 14 skipped**; compileall passed.
+- Windows Tier 2 execution of previous-app/window switching and package smoke, plus physical HP Victus acceptance, remain separate.

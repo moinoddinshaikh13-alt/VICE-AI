@@ -1515,3 +1515,10 @@ Explicit retry language with both operation and target is normalized to a fresh 
 Summary guidance now explicitly preserves named entities, corrections, decisions, negation, exclusions, constraints and unresolved questions. The conversational prompt distinguishes saved user memory from live runtime facts and says to use memory only when relevant. Explicit-only memory storage and per-conversation state isolation remain intact.
 
 Regression tests are in \`tests/test_context_memory_refinement.py\`; the conversation-action-state round-trip test now includes the previous-app record. Exact-HEAD Tier 1 validation is pending; live Windows switching, file result changes and long-session context quality remain separate acceptance gates.
+
+
+### Category 03 Tier 1 validation closeout — 2026-12-20
+
+The Category 03 source/test checkpoint `e651ac1da567cf2fd713a020d6180339b2423c54` passed fast validation Run #75 (run ID `50555085517`): 1,614 tests passed, 14 skipped, compileall passed. Exact run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50555085517.
+
+Category 03 is closed for source implementation and Tier 1 validation. Windows Tier 2 and physical window/file acceptance remain separate; model summary quality and long-session continuity are not certified by this Linux fast run.

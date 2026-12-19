@@ -1573,3 +1573,11 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Preserved explicit-only memory operations, conversation-scoped action state, delete cascades, summary redaction and digest invalidation.
 - Tests: \`tests/test_context_memory_refinement.py\` and updated \`tests/test_database_conversations.py\`.
 - Status: source batch committed; exact-HEAD Tier 1 validation pending. Physical window/file acceptance and Windows Tier 2 remain separate.
+
+
+## 2026-12-20 — Category 03 Tier 1 closeout
+
+- Exact source/test checkpoint: `e651ac1da567cf2fd713a020d6180339b2423c54`.
+- Fast validation Run #75 passed on exact HEAD: **1,614 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50555085517
+- Category 03 is complete for source implementation and Tier 1 validation. Tests cover verified ordinal/other-file references, duplicate-name ambiguity, previous-app state swapping, explicit target-bearing retry, summary preservation guidance, memory/live-state separation and previous-app database persistence.
+- Windows Tier 2 and physical HP Victus acceptance remain open. Summary/model quality and long-session continuity remain quality acceptance, not proven solely by unit tests.

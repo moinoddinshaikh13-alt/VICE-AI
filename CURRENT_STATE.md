@@ -121,3 +121,8 @@ Category 02 exact source/test HEAD `d20740c14e5e46c2adef8fd73673250c787200d4` pa
 ## 2026-12-20 — Category 03 implementation in progress
 
 The Category 03 source batch adds verified search-result selection, a conversation-scoped previous-app stack, explicit target-bearing retry normalization, stronger summary preservation guidance and a clear distinction between saved memory and live runtime state. Existing explicit-only memory, summary redaction, digest invalidation and per-conversation delete cascades are preserved. Exact-HEAD Tier 1 validation is pending; Windows Tier 2 and physical acceptance remain separate.
+
+
+## 2026-12-20 — Category 03 Tier 1 validation
+
+Category 03 exact source/test HEAD `e651ac1da567cf2fd713a020d6180339b2423c54` passed fast validation Run #75: 1,614 tests passed, 14 skipped, compileall passed. Windows Tier 2, physical window/file acceptance and long-session context quality remain pending.
