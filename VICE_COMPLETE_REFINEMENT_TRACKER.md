@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 06–08 have source/fast-CI closeouts; Category 10 is ACTIVE with release provenance, Android notification encryption and privacy-inventory corrections implemented. P0 database-encryption, step-up-authentication, long-session responsiveness and physical-device acceptance remain OPEN.  
+**Status:** Categories 06–08 have source/fast-CI closeouts; Category 10 is ACTIVE with release provenance, Android notification encryption, privacy-inventory corrections and Windows Hello desktop step-up implemented in source. P0 database-encryption posture, network recovery, long-session responsiveness and physical-device acceptance remain OPEN.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1461,3 +1461,12 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - This supersedes the prior statement that current-source Android build/unit-test validation was pending. It does not establish physical Poco acceptance, hardware-backed key attestation, or an independent security review.
 - Remaining Category 10 gates: Windows Hello step-up for sensitive local desktop actions; network-change service resynchronization; REL-012 long-session HP Victus reproduction/acceptance; active Windows database encryption posture (OFF by default; no live DB migrated); physical HP Victus/Poco acceptance; final release-candidate artifact/checksum verification; independent security review.
 - Do not close Category 10 based on CI alone.
+
+
+## Category 10 — Windows desktop step-up checkpoint (2026-12-20)
+
+- Implemented vice/windows_hello.py using the Windows 11 desktop UserConsentVerifier interop API; the implementation requires a valid VICE HWND, accepts only the OS Verified result, bounds the wait, supports cancellation, and never stores biometric/PIN data.
+- Sensitive task-plan and browser-panel operations require Windows Hello after the existing one-use VICE approval and before execution. Ordinary explicitly requested app/window controls, local reads and media/volume actions remain exempt.
+- The Qt UI delegates native verification to a worker thread; the event loop remains responsive and Emergency Stop cancels the pending WinRT operation.
+- Regression tests added for the step-up operation boundary, fail-closed result mapping, unsupported platforms and invalid inputs.
+- Category 10 remains open pending exact-HEAD Tier 1/Tier 2 validation, actual Windows Hello availability/prompt testing on the HP Victus, network-change recovery, long-session acceptance, active database encryption decision/migration, physical Poco acceptance and independent security review.

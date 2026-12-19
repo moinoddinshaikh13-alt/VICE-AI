@@ -194,3 +194,10 @@ The Windows package smoke ran 1,573 tests in 177.741 seconds. Artifact [vice-pha
 The current Android build includes per-record AES-GCM notification history with RSA-OAEP-wrapped data keys, Android Keystore private-key strong-biometric authentication, BiometricPrompt-gated viewing and 60-second auto-hide. Windows resume recovery signals active Core Audio capture owners after native suspend/resume events. This is comprehensive CI evidence, not hardware acceptance.
 
 Category 10 remains open: Windows Hello step-up for sensitive local desktop actions, network-change service resynchronization, active Windows database encryption/live migration, REL-012 HP Victus long-session acceptance, physical HP Victus/Poco acceptance, final release-candidate inspection and independent security review.
+
+
+## 14. Category 10 Windows desktop step-up implementation batch
+
+Windows Hello desktop verification is implemented through IUserConsentVerifierInterop::RequestVerificationForWindowAsync, bound to the VICE main-window HWND. The step-up runs after the existing explicit action approval and before task-plan or browser-panel execution. Only the OS Verified result permits execution. Sensitive/destructive/privacy-impacting/external/privileged operations receive step-up; routine app/window controls, bounded local reads and media/volume controls do not. Native verification runs off the GUI thread, and Emergency Stop cancellation is forwarded to the async WinRT operation.
+
+This is source implementation, not physical acceptance. Require the complete Tier 1 suite on the exact category commit, then Tier 2 at the marker-triggered milestone. HP Victus Windows Hello availability, prompt ownership, cancellation, user verification and fail-closed behavior remain manual hardware acceptance gates.

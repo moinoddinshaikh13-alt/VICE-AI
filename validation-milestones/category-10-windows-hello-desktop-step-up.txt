@@ -1,0 +1,1 @@
+Category 10 Windows desktop step-up implementation. Run Tier 1 and comprehensive Tier 2 against the exact commit. Windows Hello hardware acceptance remains separate.

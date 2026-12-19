@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QFileInfo, QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import QFileInfo, QEvent, QEventLoop, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from vice.action_feedback import safe_user_error
 from PySide6.QtWidgets import (
@@ -711,6 +711,26 @@ class FloatingViceOrb(QWidget):
 
     def screen_position_changed(self):
         self._on_position_changed(self.pos())
+
+
+class WindowsHelloVerificationWorker(QThread):
+    """Run native Windows Hello verification off the Qt GUI thread."""
+
+    completed = Signal(object)
+
+    def __init__(self, hwnd: int, message: str, cancel_event, parent=None):
+        super().__init__(parent)
+        self.hwnd = int(hwnd)
+        self.message = str(message)
+        self.cancel_event = cancel_event
+
+    def run(self):
+        from vice.windows_hello import verify_windows_user_consent
+        result = verify_windows_user_consent(
+            self.hwnd, self.message, timeout_seconds=120.0,
+            cancel_event=self.cancel_event,
+        )
+        self.completed.emit(result)
 
 
 class ViceMainWindow(QMainWindow):
@@ -2521,6 +2541,18 @@ class ViceMainWindow(QMainWindow):
         proposal = self._browser_proposal
         if not proposal:
             return
+        from vice.windows_hello import requires_windows_hello
+        if requires_windows_hello(str(proposal.get("operation") or "")):
+            preview = str(proposal.get("preview") or proposal.get("target") or proposal.get("operation") or "Sensitive browser action")
+            hello_result = self._verify_windows_hello_step(preview)
+            if hello_result is None or not hello_result.verified or self.broker.stopped:
+                self._submit_browser("reject", action_id=proposal["action_id"])
+                self._browser_proposal = None
+                detail = hello_result.message if hello_result is not None else "Windows Hello returned no verification result."
+                self.browser_proposal_lbl.setText("Sensitive browser action blocked: " + detail)
+                self.browser_approve_btn.setEnabled(False)
+                self.browser_reject_btn.setEnabled(False)
+                return
         self._submit_browser(
             "approve", action_id=proposal["action_id"],
             fingerprint=proposal["fingerprint"],
@@ -5467,6 +5499,32 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.StandardButton.No,
         )
 
+    def _verify_windows_hello_step(self, preview: str):
+        """Require a fresh Windows Hello result without blocking the Qt event loop."""
+        if os.name != "nt":
+            from vice.windows_hello import WindowsHelloResult
+            return WindowsHelloResult(
+                False, "unsupported_platform",
+                "Windows Hello is unavailable on this platform. The sensitive action was blocked.",
+            )
+        cancel_event = self._emergency_stop_coordinator.snapshot().event
+        worker = WindowsHelloVerificationWorker(
+            int(self.winId()),
+            "Verify your identity to authorize this sensitive VICE action: "
+            + str(preview).strip()[:180],
+            cancel_event,
+            self,
+        )
+        loop = QEventLoop(self)
+        result_holder = {}
+        worker.completed.connect(lambda result: (result_holder.update(result=result), loop.quit()))
+        self._windows_hello_worker = worker
+        worker.start()
+        loop.exec()
+        worker.wait(1500)
+        self._windows_hello_worker = None
+        return result_holder.get("result")
+
     def _confirm_task_plan(self, plan: List[Dict], chat_obj: Dict, surface: str):
         from vice.action_feedback import safe_user_error
         action_ids = [str(item.get("action_id", "")) for item in plan]
@@ -5520,6 +5578,29 @@ class ViceMainWindow(QMainWindow):
                     f"Task plan cancelled at step {index + 1}. No plan steps were executed.",
                 )
                 return
+
+            from vice.windows_hello import requires_windows_hello
+            if requires_windows_hello(operation):
+                self.statusBar().showMessage(
+                    "Windows Hello verification is required for this sensitive action.",
+                    10000,
+                )
+                hello_result = self._verify_windows_hello_step(preview)
+                if (
+                    hello_result is None
+                    or not hello_result.verified
+                    or self.broker.stopped
+                ):
+                    self.broker.reject_task_plan(action_ids)
+                    detail = (
+                        hello_result.message if hello_result is not None
+                        else "Windows Hello did not return a verification result."
+                    )
+                    self._record_request_action_result(
+                        chat_obj, surface,
+                        f"Sensitive action blocked: {detail} No plan steps were executed.",
+                    )
+                    return
 
         if self.broker.stopped:
             self.broker.reject_task_plan(action_ids)
