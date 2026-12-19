@@ -1,8 +1,8 @@
 Category 10 — Reliability, Privacy, Security and Release
 
-Implementation source/test SHA: 9c540c6990ff51520d8500ec92e2bf398fef915e
-Tier 1 fast validation: Run #50544325642 PASSED on the exact SHA — 1,570 tests, 13 skipped, compileall passed.
-Run URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50544325642
+Implementation source/test SHA: a6bcfe61d04921b8acf17502d3a2f22b1df96ffc
+Tier 1 fast validation: Run #50545875946 PASSED on the exact SHA — 1,573 tests, 13 skipped, compileall passed.
+Run URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50545875946
 
 Validated implementation scope at this milestone:
 - REL-005 database-encryption state guard: enabling requires an existing SQLCipher database that opens with the protected master key and passes PRAGMA quick_check; disabling refuses an encrypted database. No live database is migrated by this setting helper.
@@ -10,6 +10,7 @@ Validated implementation scope at this milestone:
 - Companion step-up authentication: Android creates a P-256 signing key in Android Keystore with per-use strong-biometric authorization. The private key never leaves the phone. The PC issues a short-lived random challenge bound to the paired device, action ID and action fingerprint; the server verifies the ECDSA signature before executing the approved action. Invalid signatures are rejected and three failures cancel the pending action.
 - Existing paired-device database schemas are upgraded additively; old paired phones without a step-up key must be re-paired. Android unit coverage verifies the exact challenge message format.
 - Windows legacy paired-device migration tests close SQLite handles and verify that existing pairing records survive the additive schema update.
+- REL-003 Windows sleep/resume audio recovery: the Qt app installs a Windows native power-event filter. Resume notifications are debounced; after Windows audio endpoints settle, active Core Audio capture monitors are signalled so wake-word and voice-capture streams reopen through the existing default-endpoint resolver. Core Audio notification monitors are tracked weakly and safely removed when capture owners close. Fast CI covers power-event classification and active-monitor resynchronization.
 - The companion action scope remains allowlisted app launch only. This biometric requirement applies to phone-to-PC approvals; ordinary local Windows desktop controls and their sensitive-only approval policy are unchanged.
 
 Tier 2 comprehensive validation is triggered by this milestone commit and must be checked against its exact resulting SHA. A green CI run is not physical-device acceptance.
@@ -18,7 +19,7 @@ P0 gates remain open:
 - Active Windows database encryption remains OFF by default. No production/live user database has been migrated. A real target-device backup/migration/restore acceptance is still required.
 - Windows Hello step-up authentication for sensitive local desktop actions is not yet integrated; the implemented biometric step-up currently covers Android companion approvals.
 - REL-012 long-session HP Victus reproduction and responsiveness acceptance remain open.
-- Windows sleep/resume/network recovery acceptance remains open.
+- Windows sleep/resume audio resynchronization is implemented and fast-validated; actual suspend/resume acceptance on HP Victus remains open. Network-interface/companion-service resynchronization remains open.
 - Physical Android biometric/Keystore behavior and HP Victus Windows ACL/DPAPI/SQLCipher behavior remain to be tested on the actual devices.
 - Independent security review and final release-artifact/checksum inspection remain open.
 
