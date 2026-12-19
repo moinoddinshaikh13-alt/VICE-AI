@@ -1423,3 +1423,8 @@ Regression tests cover all three registrations, signal delivery, teardown, parti
 ### Network-resynchronization test assertion correction — 2026-12-20
 
 The first fast run after adding native network notifications exposed a brittle source-contract assertion: Python's adjacent string literals are split across source lines, so the test compared a phrase that exists at runtime against an unnormalized source file. The test now normalizes source whitespace before asserting the no-replay contract. The implementation was not changed; all 1,585 tests ran and only this source-format assertion failed. Exact-HEAD validation is being rerun.
+
+
+### Network-resynchronization source assertion follow-up — 2026-12-20
+
+The previous assertion still treated two adjacent Python string literals as one continuous source substring. The test now asserts the two adjacent literal fragments independently after whitespace normalization. This changes only the source-contract test; the network monitor implementation is unchanged. The previous run completed 1,585 tests with this single assertion failing; exact-HEAD Tier 1/Tier 2 validation is being rerun.
