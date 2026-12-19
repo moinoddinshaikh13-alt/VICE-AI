@@ -15,7 +15,7 @@ from . import database
 from .config import CONFIG_PATH, database_path
 
 
-_SQLITE_HEADER = b"SQLite format 3\\x00"
+_SQLITE_HEADER = b"SQLite format 3\x00"
 
 
 def _verify_database_encryption_state(enabled: bool) -> None:
@@ -93,9 +93,9 @@ def set_database_encryption_enabled(enabled: bool):
                 path.name + ".database-encryption-" + secrets.token_hex(8) + ".tmp"
             )
             try:
-                with temp.open("x", encoding="utf-8", newline="\\n") as stream:
+                with temp.open("x", encoding="utf-8", newline="\n") as stream:
                     json.dump(config, stream, ensure_ascii=False, indent=2)
-                    stream.write("\\n")
+                    stream.write("\n")
                     stream.flush()
                     os.fsync(stream.fileno())
                 os.replace(temp, path)

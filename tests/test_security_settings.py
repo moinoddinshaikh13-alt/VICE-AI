@@ -28,7 +28,7 @@ class SecuritySettingsTests(unittest.TestCase):
         self.assertNotIn("database_encryption_enabled", json.loads(self.path.read_text()))
 
     def test_enable_refuses_plaintext_database_without_migrating_it(self):
-        original = b"SQLite format 3\\x00" + b"original database bytes"
+        original = b"SQLite format 3\x00" + b"original database bytes"
         self.db.write_bytes(original)
         with self.assertRaisesRegex(RuntimeError, "still plaintext SQLite"):
             set_database_encryption_enabled(True)
@@ -40,7 +40,7 @@ class SecuritySettingsTests(unittest.TestCase):
         connection = Mock()
         connection.execute.return_value.fetchone.return_value = ("ok",)
         key = bytes(range(32))
-        with patch("vice.key_store.load_existing_master_key", return_value=key) as load_key, \\
+        with patch("vice.key_store.load_existing_master_key", return_value=key) as load_key, \
              patch("vice.sqlcipher_backend.connect_encrypted", return_value=connection) as connect:
             self.assertTrue(set_database_encryption_enabled(True))
         load_key.assert_called_once_with()
@@ -54,7 +54,7 @@ class SecuritySettingsTests(unittest.TestCase):
         self.db.write_bytes(b"SQLCipher database header")
         connection = Mock()
         connection.execute.return_value.fetchone.return_value = ("not ok",)
-        with patch("vice.key_store.load_existing_master_key", return_value=bytes(range(32))), \\
+        with patch("vice.key_store.load_existing_master_key", return_value=bytes(range(32))), \
              patch("vice.sqlcipher_backend.connect_encrypted", return_value=connection):
             with self.assertRaisesRegex(RuntimeError, "integrity validation"):
                 set_database_encryption_enabled(True)
@@ -69,7 +69,7 @@ class SecuritySettingsTests(unittest.TestCase):
         self.assertTrue(json.loads(self.path.read_text())["database_encryption_enabled"])
 
     def test_disable_persists_for_plaintext_database(self):
-        self.db.write_bytes(b"SQLite format 3\\x00" + b"plaintext database")
+        self.db.write_bytes(b"SQLite format 3\x00" + b"plaintext database")
         self.path.write_text(json.dumps({"database_encryption_enabled": True, "model": "local"}))
         self.assertFalse(set_database_encryption_enabled(False))
         saved = json.loads(self.path.read_text())
