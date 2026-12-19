@@ -1,3 +1,4 @@
+import os
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -30,6 +31,15 @@ class FakeIpHelper:
 
 
 class WindowsNetworkChangeMonitorTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "requires the Windows IP Helper APIs")
+    def test_real_windows_ip_helper_notifications_register_and_cancel(self):
+        monitor = windows_network.WindowsNetworkChangeMonitor()
+        try:
+            self.assertEqual(len(monitor._handles), 3)
+        finally:
+            monitor.close()
+        self.assertEqual(monitor._handles, [])
+
     def test_non_windows_install_is_a_noop(self):
         with patch.object(windows_network.os, "name", "posix"):
             self.assertIsNone(windows_network.install_windows_network_monitor())

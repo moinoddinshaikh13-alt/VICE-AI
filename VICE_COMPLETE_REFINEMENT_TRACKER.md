@@ -1493,3 +1493,10 @@ The first fast run after adding native network notifications exposed a brittle s
 ### Network-resynchronization source assertion follow-up — 2026-12-20
 
 The previous assertion still treated two adjacent Python string literals as one continuous source substring. The test now asserts the two adjacent literal fragments independently after whitespace normalization. This changes only the source-contract test; the network monitor implementation is unchanged. The previous run completed 1,585 tests with this single assertion failing; exact-HEAD Tier 1/Tier 2 validation is being rerun.
+
+
+### Windows Hello desktop interop compatibility risk — 2026-12-20
+
+The desktop API is documented for Windows Build 22000 and later, but successful activation is not guaranteed solely by the OS build. A Microsoft Q&A report for Windows build 26300.9711 observed E_NOINTERFACE when requesting IUserConsentVerifierInterop; a Microsoft external staff moderator independently obtained S_OK in another unpackaged desktop environment, so the cause remains unresolved and the report is not evidence that every 26300 installation is affected. See https://learn.microsoft.com/en-us/answers/questions/6059972/userconsentverifier-desktop-interop-returns-e-noin and the API contract at https://learn.microsoft.com/en-us/windows/win32/api/userconsentverifierinterop/nf-userconsentverifierinterop-iuserconsentverifierinterop-requestverificationforwindowasync.
+
+VICE now reports the specific interface-unavailable condition and blocks the sensitive action without trying an insecure fallback. A Windows CI smoke test exercises actual IP Helper registration/cancellation on Windows runners. Neither that smoke test nor Python unit tests can prove that the Windows Hello interface is exposed or that a user-verification prompt succeeds on the HP Victus. Test the exact target Windows build in a normal interactive desktop session; do not infer support from CheckAvailabilityAsync alone.

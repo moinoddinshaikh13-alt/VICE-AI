@@ -22,6 +22,17 @@ class WindowsHelloPolicyTests(unittest.TestCase):
         self.assertFalse(windows_hello.requires_windows_hello(""))
         self.assertFalse(windows_hello.requires_windows_hello("unknown_operation"))
 
+    def test_missing_desktop_interop_interface_fails_closed_with_actionable_status(self):
+        result = windows_hello._activation_failure_result(-2147467262)  # E_NOINTERFACE
+        self.assertFalse(result.verified)
+        self.assertEqual(result.status, "interface_unavailable")
+        self.assertIn("no fallback authentication", result.message)
+
+    def test_other_factory_errors_remain_fail_closed(self):
+        result = windows_hello._activation_failure_result(-2147024891)
+        self.assertFalse(result.verified)
+        self.assertEqual(result.status, "unavailable")
+
     def test_verification_result_codes_fail_closed(self):
         self.assertEqual(
             windows_hello._result_message(0),

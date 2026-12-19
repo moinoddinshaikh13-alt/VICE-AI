@@ -59,6 +59,20 @@ def requires_windows_hello(operation: str) -> bool:
     return str(operation or "").strip().lower() in WINDOWS_HELLO_REQUIRED_OPERATIONS
 
 
+def _activation_failure_result(hresult: int) -> WindowsHelloResult:
+    """Explain desktop-factory incompatibility without weakening the auth gate."""
+    if int(hresult) == -2147467262:  # E_NOINTERFACE
+        return WindowsHelloResult(
+            False, "interface_unavailable",
+            "Windows did not expose the documented desktop Windows Hello interface to VICE. "
+            "The sensitive action was blocked; no fallback authentication was attempted.",
+        )
+    return WindowsHelloResult(
+        False, "unavailable",
+        "Windows Hello desktop verification is unavailable on this device. The sensitive action was blocked.",
+    )
+
+
 def _result_message(result_code: int) -> tuple[bool, str]:
     messages = {
         0: (True, "Windows Hello verified your identity."),
@@ -194,7 +208,7 @@ def _native_verify(
                 class_hstring, ctypes_module.byref(interop_iid), ctypes_module.byref(factory)
             ))
             if hr < 0 or not factory.value:
-                return WindowsHelloResult(False, "unavailable", "Windows Hello desktop verification is unavailable on this device.")
+                return _activation_failure_result(hr)
 
             async_iid = make_guid(_IID_ASYNC_OPERATION_RESULT)
             request = _com_method(
