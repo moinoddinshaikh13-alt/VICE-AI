@@ -1310,3 +1310,12 @@ Gaming Mode's existing verified-launch and scheduler checkpoint workflow is reta
 ### Next category priority
 
 After Category 08 closes its exact-SHA fast validation, select the next category by severity/dependency rather than number alone. The P0 Reliability, Privacy and Release category is a high-priority candidate because privacy/security are governing release requirements; inspect its complete spec and reconcile every ID before making changes.
+
+
+## 2026-12-20 — Category 07 full validation and Category 08 fast closeout
+
+Category 07 Voice and Audio received comprehensive Tier 2 validation on exact source SHA `766aa30b5bdf1dd23c743d1db8ab79a995a0db7e`: Run #2135 passed 13/13 jobs. The matrix covered Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL, Windows Python 3.14 core compatibility, Linux and Windows dependency audits/SBOM, Android assembleDebug, and Windows clean-install/package smoke. Each full Python lane and the Windows package smoke reported 1,528 tests. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50533582549. This is source/CI evidence only; microphone/headset and target-device audio acceptance remain pending.
+
+Category 08 Modes and Workflow Orchestration is implemented in one category commit `9ce9ddde7dd74f3f52ae41c6728ea8c7bf687082`. Fast validation Run #35 passed on that exact SHA with 1,549 tests and compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50534950932. The batch adds a shared mode-session coordinator, a persistent deadline-based Study timer, reversible Relax Mode power-plan selection/recovery, and supported Work/Coding/Relax actions with honest fallbacks. Work tiling remains a manual fallback; Coding Mode does not install tools and only opens a project automatically when the safe VS Code CLI is available; Relax Mode reports when the Power saver plan is unavailable and does not claim media playback verification. The background scheduler remains opt-in and queue-only. Tier 2 Category 08 milestone validation is being triggered separately; physical HP Victus mode, game, power-plan, project CLI, display and sleep/resume acceptance remain pending.
+
+The next priority is the P0 Security, Privacy and Reliability category. Read its entire specification, compare each ID to current code/tests and existing evidence, and distinguish confirmed defects from existing controls and operational acceptance. Preserve local-first, zero mandatory cost, sensitive-only approvals, and no silent telemetry/cloud fallback.

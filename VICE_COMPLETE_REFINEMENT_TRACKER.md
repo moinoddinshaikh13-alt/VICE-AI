@@ -1385,3 +1385,13 @@ The comprehensive Category 07 milestone run #2134 exposed two Windows-only failu
 Category 08 (MODE-001…MODE-011) has been reconciled against current source and tests. The source batch adds a shared mode-session coordinator, reversible Relax Mode power-plan handling with startup recovery, truthful Work/Coding/Relax behavior and a persistent deadline-based Study timer. Work Mode explicitly falls back to manual window arrangement because automatic tiling is not connected; Coding Mode never installs tools and reports when the VS Code CLI is unavailable; Relax Mode only applies Power saver when the plan exists and active-plan read-back succeeds. Media playback state is not claimed as verified.
 
 The batch also retains the existing verified Gaming Mode sequence, queue-only opt-in workflow scheduler and single shared Chat/Voice assistant/history. Source/test changes are prepared as one Category 08 commit; exact Tier 1 fast-suite validation is pending. Physical HP Victus mode, game, power-plan, project CLI, sleep/resume and display acceptance remain separate. No model downloads, live audio capture, notification preference changes, or broad permission changes were made.
+
+
+## 2026-12-20 — Category 08 Tier 1 closeout
+
+- Category 08 — Modes and Workflow Orchestration implementation commit: `9ce9ddde7dd74f3f52ae41c6728ea8c7bf687082`.
+- Fast validation Run #35 passed on the exact commit: 1,549 tests passed; compileall passed.
+- Run URL: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50534950932
+- The category adds a shared mode workflow coordinator, Study timer persistence and deadline handling, reversible Relax Mode power-plan checkpoints/recovery, and truthful Work/Coding/Relax actions with explicit fallbacks. It retains Gaming's verified launch flow, queue-only scheduler and shared Chat/Voice assistant.
+- Comprehensive Tier 2 milestone validation is being triggered separately. HP Victus Work/Coding/Relax/Study/Gaming acceptance, actual Windows power-plan availability, VS Code CLI behavior and sleep/resume remain pending.
+- Next priority: audit the P0 Security, Privacy and Reliability category before implementation. Read its complete spec and reconcile every ID; do not assume recorded items are confirmed defects.

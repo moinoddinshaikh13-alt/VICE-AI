@@ -127,3 +127,12 @@ A comprehensive Windows matrix run exposed that exact string equality is not a v
 Category 08 is implemented as one coherent batch. The shared `ModeWorkflowCoordinator` manages one original environment snapshot across non-standard mode switches and returns it when Standard is restored. The supplied UI now performs supported Work/Coding/Relax actions, keeps Gaming's verified launch workflow, and renders truthful availability. Study timer state is deadline-based and persisted; mode changes pause/preserve it, and application restart recovers it paused. Relax power-plan changes are GUID-allowlisted, read-back verified, checkpointed before mutation and restored on normal exit/startup. Work tiling and unavailable VS Code CLI behavior use explicit manual fallbacks rather than false success.
 
 The batch's exact implementation commit and Tier 1 result must be recorded after push validation. Tier 2 comprehensive platform/package validation and physical HP Victus mode acceptance remain separate. Continue to preserve one assistant/history, no blanket approvals, no unverified playback claims, no model downloads, and no hidden scheduler execution.
+
+
+## 12. Exact Category 07/08 validation evidence (2026-12-20)
+
+- Category 07 full validation: Run #2135 passed 13/13 jobs on exact SHA `766aa30b5bdf1dd23c743d1db8ab79a995a0db7e`. Each Python matrix lane and the clean-install/package smoke reported 1,528 tests. Physical voice/audio acceptance remains separate.
+- Category 08 implementation: one category commit `9ce9ddde7dd74f3f52ae41c6728ea8c7bf687082`.
+- Category 08 Tier 1: Run #35 passed on exact SHA with 1,549 tests and compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50534950932.
+- Category 08 Tier 2 is requested by `validation-milestones/category-08-modes-and-workflows.txt`. The full matrix must be checked on the marker commit, and exact SHA/run/job evidence recorded.
+- After Category 08, select the P0 Security, Privacy and Reliability category as the next priority. Reconcile its full ID list before implementation; no assumption that every recorded issue is still open.

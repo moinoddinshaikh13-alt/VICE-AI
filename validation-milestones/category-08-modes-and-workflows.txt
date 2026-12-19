@@ -1,0 +1,5 @@
+Category 08 — Modes and Workflow Orchestration
+Implementation SHA: 9ce9ddde7dd74f3f52ae41c6728ea8c7bf687082
+Tier 1 fast validation: Run #35 PASSED, 1,549 tests, compileall passed.
+Scope: mode coordinator, Study timer persistence/deadlines, reversible Relax power-plan checkpoint/recovery, Work/Coding/Relax UI actions and truthful fallbacks. Gaming verification, queue-only scheduler, and shared Chat/Voice assistant retained.
+This marker intentionally triggers the comprehensive Tier 2 matrix. It does not claim physical HP Victus acceptance.

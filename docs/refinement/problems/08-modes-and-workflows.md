@@ -1,6 +1,6 @@
 # Category 08 — Modes and Workflow Orchestration
 
-**Status:** SOURCE RECONCILED + IMPLEMENTATION BATCH READY — Tier 1 validation pending; target-device acceptance pending  
+**Status:** SOURCE IMPLEMENTATION + TIER 1 VALIDATED — Tier 2 milestone validation pending; target-device acceptance pending  
 **Priority range:** P0–P2  
 **Problem IDs:** MODE-001…MODE-011
 
@@ -132,3 +132,12 @@ All eleven IDs were checked against the active branch, the supplied UI, the acti
 - Mode changes do not change notification preferences, database encryption, microphone privacy settings, scheduler enablement, model downloads or user project files.
 
 The Category 08 implementation batch includes `vice/mode_workflows.py`, `vice/power_profiles.py`, the supplied UI/backend startup recovery, and regression tests in `tests/test_mode_workflows.py`, `tests/test_power_profiles.py`, and `tests/test_supplied_ui_modes.py`. Tier 1 complete-suite validation must pass on the exact category commit before closeout. Full cross-platform/package CI and physical Windows acceptance remain separate gates.
+
+
+### Exact Tier 1 closeout — 2026-12-20
+
+- Category implementation commit: `9ce9ddde7dd74f3f52ae41c6728ea8c7bf687082`.
+- Fast validation Run #35: passed on that exact SHA; `1549 tests` passed; compileall passed.
+- Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50534950932
+- The first attempt exposed three test-fixture wiring errors and two superseded placeholder tests. The fixture was corrected and the two placeholder tests were replaced with assertions for the newly connected Work/Relax controls. The final exact-SHA run is green.
+- Tier 2 13-job matrix is requested by the separate Category 08 milestone marker; physical HP Victus mode/power-plan/app acceptance remains pending.
