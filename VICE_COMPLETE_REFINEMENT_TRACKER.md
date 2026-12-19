@@ -1561,3 +1561,15 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Fast validation Run #74 passed on that exact SHA: **1,606 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50553797242
 - Category 02 is complete for source implementation and Tier 1 validation. The suite covers generic spoken letters/numbers, ASR aliases, Hinglish volume controls, negation, typed clarification continuation/expiry, exact Unicode planner payloads and stable-identity app selection.
 - Windows Tier 2 validation of native Unicode keyboard input and clean package behavior, recorded-audio replay, and physical HP Victus acceptance remain pending. No claim of live ASR accuracy or hardware typing success is made.
+
+
+## 2026-12-20 — Category 03 Conversation Context and Memory source batch
+
+- Added verified file-result selection by ordinal and exact name/path, plus “the other file” only when the previous selection and exactly two verified candidates make it unambiguous. Duplicate names require a distinguishing choice.
+- Added a per-conversation verified \`previous_app\` reference. Successful app launches maintain a two-entry app stack; explicit switching re-resolves the live window through the existing policy, and successful activation swaps the references.
+- Added operation-and-target retry normalization (for example, “retry closing WhatsApp”) as a fresh plan request. Generic “retry the last action” and “do the same thing there” do not execute; destructive actions are never blindly replayed.
+- Strengthened summary instructions to preserve names, corrections, decisions, explicit negation/exclusions, constraints and unresolved questions.
+- Clarified that saved memory is historical user context, not proof of current device/account/connectivity state; live runtime facts and verified results take precedence.
+- Preserved explicit-only memory operations, conversation-scoped action state, delete cascades, summary redaction and digest invalidation.
+- Tests: \`tests/test_context_memory_refinement.py\` and updated \`tests/test_database_conversations.py\`.
+- Status: source batch committed; exact-HEAD Tier 1 validation pending. Physical window/file acceptance and Windows Tier 2 remain separate.

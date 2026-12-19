@@ -843,7 +843,7 @@ def delete_data(category):
 
 
 _ACTION_STATE_KEYS = frozenset({
-    "last_app", "last_file", "last_search_results", "last_plan", "pending_question"
+    "last_app", "previous_app", "last_file", "last_search_results", "last_plan", "pending_question"
 })
 
 

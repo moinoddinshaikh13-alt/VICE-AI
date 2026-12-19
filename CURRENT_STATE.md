@@ -116,3 +116,8 @@ The Category 02 source batch adds generic spoken-letter/number normalization, bo
 ## 2026-12-20 — Category 02 Tier 1 validation
 
 Category 02 exact source/test HEAD `d20740c14e5e46c2adef8fd73673250c787200d4` passed fast validation Run #74: 1,606 tests passed, 14 skipped, compileall passed. Windows Tier 2 native-input/package validation, recorded-audio replay and physical HP Victus acceptance remain pending.
+
+
+## 2026-12-20 — Category 03 implementation in progress
+
+The Category 03 source batch adds verified search-result selection, a conversation-scoped previous-app stack, explicit target-bearing retry normalization, stronger summary preservation guidance and a clear distinction between saved memory and live runtime state. Existing explicit-only memory, summary redaction, digest invalidation and per-conversation delete cascades are preserved. Exact-HEAD Tier 1 validation is pending; Windows Tier 2 and physical acceptance remain separate.

@@ -1500,3 +1500,18 @@ Automated tests are added in \`tests/test_language_intent_refinement.py\`. The s
 The Category 02 source/test checkpoint `d20740c14e5e46c2adef8fd73673250c787200d4` passed fast validation Run #74 (run ID `50553797242`): 1,606 tests passed, 14 skipped, compileall passed. The run is tied to the exact source/test SHA: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50553797242.
 
 Category 02 is closed for source implementation and Tier 1 validation. Windows Tier 2/package validation of native Unicode SendInput, recorded-audio ASR replay and physical HP Victus acceptance remain open. Do not infer native Windows behavior or live speech accuracy from Linux fast-CI tests.
+
+
+---
+
+## Category 03 — Conversation Context and Memory implementation batch (2026-12-20)
+
+The source review confirmed that chronological history, bounded context summaries, digest invalidation, summary redaction, explicit-only memory operations, per-conversation action state and delete cascades were already present. Those controls were retained rather than replaced.
+
+The context resolver now selects a numbered file from the last verified search results, supports exact result names/paths, and resolves “the other file” only when there are exactly two verified results and the current selected file is known. It does not guess between duplicate filenames, unverified search entries or stale candidates. The verified previous-app reference is stored separately from the current app; app launches shift the stack and explicit previous-app activation re-resolves the live window and swaps the references. Closing a tracked app clears only the matching reference.
+
+Explicit retry language with both operation and target is normalized to a fresh request (e.g. “retry closing WhatsApp” becomes a new close request). It passes through normal target resolution, planning, approval and execution. The old action parameters are not replayed. Generic “retry the last action” and “do the same thing there” do not execute; the pre-existing repeat behavior remains restricted to completed app launches.
+
+Summary guidance now explicitly preserves named entities, corrections, decisions, negation, exclusions, constraints and unresolved questions. The conversational prompt distinguishes saved user memory from live runtime facts and says to use memory only when relevant. Explicit-only memory storage and per-conversation state isolation remain intact.
+
+Regression tests are in \`tests/test_context_memory_refinement.py\`; the conversation-action-state round-trip test now includes the previous-app record. Exact-HEAD Tier 1 validation is pending; live Windows switching, file result changes and long-session context quality remain separate acceptance gates.

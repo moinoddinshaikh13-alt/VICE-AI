@@ -120,7 +120,8 @@ class ConversationTitleTests(unittest.TestCase):
     def test_conversation_action_state_round_trips_and_is_bounded(self):
         conversation_id = database.create_conversation()
         state = {
-            "last_app": {"name": "Notepad", "title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678},
+            "last_app": {"name": "Notepad", "title": "Untitled - Notepad", "pid": 1234, "hwnd": 5678, "verified": True},
+            "previous_app": {"name": "Calculator", "title": "Calculator", "pid": 987, "hwnd": 654, "verified": True},
             "last_file": {"path": "C:/Users/Test/Documents/notes.txt", "name": "notes.txt"},
             "last_search_results": [{"path": "C:/Users/Test/Documents/resume.pdf", "name": "resume.pdf"}],
             "last_plan": [{"operation": "search_files", "target": "resume", "status": "completed"}],

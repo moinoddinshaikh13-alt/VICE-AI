@@ -46,7 +46,7 @@ _ACTION_LEAD = re.compile(
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
     r"copy|move|rename|create|make|recycle|type|press|click|visit|go to|capture|take|ocr|"
-    r"minimize|maximize|restore|focus|activate)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
+    r"minimize|maximize|restore|focus|activate|switch\s+to)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
     re.I,
 )
 
@@ -76,11 +76,38 @@ _NEGATED_TARGET_PATTERNS = (
 
 
 
+_RETRY_ACTION_PREFIX = re.compile(
+    r"^\s*(?:please\s+)?retry\s+(?P<verb>closing|close|quitting|quit|opening|open|launching|launch|"
+    r"starting|start|minimizing|minimise|minimize|maximizing|maximise|maximize|restoring|restore|"
+    r"activating|activate)\s+(?P<target>.+?)\s*[.!?]*$",
+    re.I,
+)
+_RETRY_ACTION_VERBS = {
+    "closing": "close", "close": "close", "quitting": "close", "quit": "close",
+    "opening": "open", "open": "open", "launching": "open", "launch": "open",
+    "starting": "open", "start": "open",
+    "minimizing": "minimize", "minimise": "minimize", "minimize": "minimize",
+    "maximizing": "maximize", "maximise": "maximize", "maximize": "maximize",
+    "restoring": "restore", "restore": "restore",
+    "activating": "activate", "activate": "activate",
+}
+
+
 def normalize_action_verb(request: str) -> str:
     """Normalize bounded English/Hinglish command phrasing without guessing targets."""
     text = str(request or "").strip()
     text = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", text, flags=re.I).strip()
     text = re.sub(r"^[,:\s]+|[,:\s]+$", "", text)
+    retry_match = _RETRY_ACTION_PREFIX.fullmatch(text)
+    if retry_match:
+        verb = _RETRY_ACTION_VERBS.get(retry_match.group("verb").casefold())
+        target = retry_match.group("target").strip()
+        if verb and target:
+            text = f"{verb} {target}"
+    text = re.sub(
+        r"^(?:go back to|switch back to)\s+(?:the\s+)?previous app$",
+        "switch to previous app", text, flags=re.I,
+    )
     negative_match = _NEGATED_THEN_POSITIVE.match(text)
     if negative_match:
         positive = negative_match.group("positive").strip()
@@ -324,6 +351,108 @@ def last_plan_has_uncertain_outcome(last_plan):
     )
 
 
+def _verified_search_result_records(state):
+    results = []
+    seen = set()
+    raw = state.get("last_search_results")
+    for item in raw if isinstance(raw, (list, tuple)) else ():
+        if not isinstance(item, dict) or item.get("verified") is not True:
+            continue
+        path = str(item.get("path") or "").strip()
+        if not path or len(path) > 1000 or any(ord(char) < 32 for char in path):
+            continue
+        key = path.replace("/", "\\").casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        name = str(item.get("name") or path.replace("\\", "/").rsplit("/", 1)[-1]).strip()
+        results.append({"path": path, "name": name, "verified": True})
+    return results
+
+
+def is_search_result_selection_reference(reference):
+    text = re.sub(r"[.!?]+$", "", str(reference or "").strip().casefold())
+    return bool(re.fullmatch(
+        r"(?:the\s+)?(?:first|1st|1|second|2nd|2|third|3rd|3|fourth|4th|4|fifth|5th|5|"
+        r"sixth|6th|6|seventh|7th|7|eighth|8th|8|ninth|9th|9|tenth|10th|10|other|last)"
+        r"(?:\s+(?:one|file|result|option))?",
+        text,
+    ))
+
+
+def resolve_search_result_reference(reference, action_state):
+    """Resolve a file reference only from verified results in this conversation."""
+    state = action_state if isinstance(action_state, dict) else {}
+    text = re.sub(r"\s+", " ", str(reference or "").strip().strip("\\\"'")).strip()
+    text = re.sub(r"[.!?]+$", "", text).casefold()
+    results = _verified_search_result_records(state)
+    last_file = state.get("last_file")
+    last_path = ""
+    if isinstance(last_file, dict) and last_file.get("verified") is True:
+        last_path = str(last_file.get("path") or "").strip()
+
+    if text in {"it", "that", "this", "wo", "ye", "isko", "usko", "the last file", "last file"}:
+        if last_path:
+            return last_path
+        return results[0]["path"] if len(results) == 1 else None
+
+    ordinal = re.fullmatch(
+        r"(?:the\s+)?(first|1st|1|second|2nd|2|third|3rd|3|fourth|4th|4|fifth|5th|5|"
+        r"sixth|6th|6|seventh|7th|7|eighth|8th|8|ninth|9th|9|tenth|10th|10)"
+        r"(?:\s+(?:one|file|result|option))?",
+        text,
+    )
+    if ordinal:
+        order = {
+            "first": 0, "1st": 0, "1": 0,
+            "second": 1, "2nd": 1, "2": 1,
+            "third": 2, "3rd": 2, "3": 2,
+            "fourth": 3, "4th": 3, "4": 3,
+            "fifth": 4, "5th": 4, "5": 4,
+            "sixth": 5, "6th": 5, "6": 5,
+            "seventh": 6, "7th": 6, "7": 6,
+            "eighth": 7, "8th": 7, "8": 7,
+            "ninth": 8, "9th": 8, "9": 8,
+            "tenth": 9, "10th": 9, "10": 9,
+        }
+        index = order[ordinal.group(1)]
+        return results[index]["path"] if index < len(results) else None
+
+    if text in {"last one", "the last one", "last result", "the last result"}:
+        return results[-1]["path"] if results else None
+
+    if text in {"other file", "the other file", "other one", "the other one"}:
+        if len(results) == 2 and last_path:
+            key = last_path.replace("/", "\\").casefold()
+            if results[0]["path"].replace("/", "\\").casefold() == key:
+                return results[1]["path"]
+            if results[1]["path"].replace("/", "\\").casefold() == key:
+                return results[0]["path"]
+        return None
+
+    matches = []
+    for item in results:
+        if text in {item["name"].casefold(), item["path"].casefold()}:
+            matches.append(item["path"])
+    if len(matches) == 1:
+        return matches[0]
+    if not results and last_path:
+        last_name = str(last_file.get("name") or last_path.replace("\\", "/").rsplit("/", 1)[-1]).casefold()
+        if text in {last_name, last_path.casefold()}:
+            return last_path
+    return None
+
+
+def is_ambiguous_search_result_reference(reference, action_state):
+    text = re.sub(r"[.!?]+$", "", str(reference or "").strip().strip("\\\"'")).casefold()
+    results = _verified_search_result_records(action_state if isinstance(action_state, dict) else {})
+    matches = [
+        item for item in results
+        if text in {item["name"].casefold(), item["path"].casefold()}
+    ]
+    return len(matches) > 1
+
+
 def resolve_action_reference(request, context=None, action_state=None):
     """Resolve clear follow-up pronouns from verified per-conversation action state.
 
@@ -357,17 +486,10 @@ def resolve_action_reference(request, context=None, action_state=None):
                 "launch": "open", "start": "open", "summarise": "summarize",
             }.get(pending_action, pending_action)
             if pending_action in {"rename", "copy", "move", "read", "summarize", "recycle"}:
-                matches = []
-                for item in (state.get("last_search_results", []) if isinstance(state.get("last_search_results"), list) else []):
-                    if not isinstance(item, dict) or item.get("verified") is not True:
-                        continue
-                    path = str(item.get("path") or "").strip()
-                    name = str(item.get("name") or path.replace("\\", "/").rsplit("/", 1)[-1]).strip()
-                    if path and answer.casefold() in {name.casefold(), path.casefold()}:
-                        matches.append(path)
-                if len(matches) == 1:
-                    answer = matches[0]
-                elif len(matches) > 1:
+                selected_path = resolve_search_result_reference(answer, state)
+                if selected_path:
+                    answer = selected_path
+                elif is_search_result_selection_reference(answer) or is_ambiguous_search_result_reference(answer, state):
                     return text, False
             return f"{pending_action} {answer}", True
 
@@ -394,7 +516,10 @@ def resolve_action_reference(request, context=None, action_state=None):
 
     action_match = re.fullmatch(
         r"(?:please\s+)?(open|launch|start|close|quit|minimize|minimise|maximize|maximise|restore|focus|activate|show|hide|switch\s+to|bring\s+up|rename|copy|move|read|summarize|summarise|recycle)"
-        r"\s+(it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one)(?:\s+again)?[.!? ]*",
+        r"\s+(it|that|this|wo|ye|isko|usko|that\s+window|this\s+window|the\s+last\s+one|last\s+one|"
+        r"the\s+first\s+one|first\s+one|the\s+second\s+one|second\s+one|the\s+third\s+one|third\s+one|"
+        r"the\s+fourth\s+one|fourth\s+one|the\s+fifth\s+one|fifth\s+one|the\s+other\s+file|other\s+file|"
+        r"the\s+other\s+one|other\s+one|the\s+previous\s+app|previous\s+app)(?:\s+again)?[.!? ]*",
         text, re.I,
     )
     if not action_match:
@@ -406,6 +531,22 @@ def resolve_action_reference(request, context=None, action_state=None):
         "bring up": "activate", "hide": "minimize",
         "launch": "open", "start": "open", "summarise": "summarize",
     }.get(action, action)
+
+    reference = action_match.group(2).casefold()
+    if reference in {"the previous app", "previous app"}:
+        previous_app = state.get("previous_app")
+        if action == "activate" and isinstance(previous_app, dict) and previous_app.get("verified") is True:
+            target = str(previous_app.get("title") or previous_app.get("name") or "").strip()
+            if target and len(target) <= 180 and not any(ord(char) < 32 for char in target):
+                return f"activate {target}", True
+        return text, False
+
+    if action in {"rename", "copy", "move", "read", "summarize", "recycle"}:
+        selected_path = resolve_search_result_reference(reference, state)
+        if selected_path:
+            return f"{action} {selected_path}", True
+        if is_search_result_selection_reference(reference) or is_ambiguous_search_result_reference(reference, state):
+            return text, False
 
     last_app = state.get("last_app")
     last_file = state.get("last_file")

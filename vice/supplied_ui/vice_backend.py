@@ -490,8 +490,10 @@ class WindowsActionBroker:
         updates = {"pending_question": None}
         target = str(getattr(proposal, "target", "") or "").strip()
         if operation == "open_app":
-            # A process-only launch or missing window identity must invalidate the
-            # previous app reference; otherwise "close it" could target a stale app.
+            # A process-only launch or missing window identity invalidates the current
+            # reference. Preserve the previous verified app separately for explicit switching.
+            prior_state = self._load_action_state(conversation_id)
+            prior_app = prior_state.get("last_app")
             updates["last_app"] = None
             import re
             match = re.search(
@@ -503,7 +505,7 @@ class WindowsActionBroker:
                 parameters = getattr(proposal, "parameters", ())
                 if parameters:
                     executable = str(parameters[0])[:500]
-                updates["last_app"] = {
+                new_app = {
                     "name": target[:100],
                     "title": match.group(1)[:300],
                     "pid": int(match.group(2)),
@@ -511,6 +513,52 @@ class WindowsActionBroker:
                     "executable": executable,
                     "verified": True,
                 }
+                if isinstance(prior_app, dict) and prior_app.get("verified") is True:
+                    old_executable = str(prior_app.get("executable") or "").casefold()
+                    new_executable = executable.casefold()
+                    same_app = (
+                        old_executable == new_executable if old_executable and new_executable
+                        else str(prior_app.get("name") or "").casefold() == target.casefold()
+                    )
+                    if not same_app:
+                        updates["previous_app"] = prior_app
+                updates["last_app"] = new_app
+            elif isinstance(prior_app, dict) and prior_app.get("verified") is True:
+                updates["previous_app"] = prior_app
+        elif operation == "window_action":
+            parameters = getattr(proposal, "parameters", ())
+            action = str(parameters[0] if len(parameters) > 0 else "").casefold()
+            window_title = str(parameters[1] if len(parameters) > 1 else target).strip()
+            prior_state = self._load_action_state(conversation_id)
+            current_app = prior_state.get("last_app")
+            previous_app = prior_state.get("previous_app")
+
+            def _matches_app_reference(reference):
+                if not isinstance(reference, dict) or reference.get("verified") is not True:
+                    return False
+                return window_title.casefold() in {
+                    str(reference.get("title") or "").casefold(),
+                    str(reference.get("name") or "").casefold(),
+                }
+
+            if action == "activate" and _matches_app_reference(previous_app):
+                activated = dict(previous_app)
+                activated["title"] = window_title[:300]
+                try:
+                    if len(parameters) > 2:
+                        activated["hwnd"] = int(parameters[2])
+                    if len(parameters) > 3:
+                        activated["pid"] = int(parameters[3])
+                except (TypeError, ValueError):
+                    pass
+                activated["verified"] = True
+                updates["last_app"] = activated
+                updates["previous_app"] = current_app if isinstance(current_app, dict) and current_app.get("verified") is True else None
+            elif action == "close":
+                if _matches_app_reference(current_app):
+                    updates["last_app"] = None
+                if _matches_app_reference(previous_app):
+                    updates["previous_app"] = None
         elif operation == "search_files":
             items = []
             for item in (list(result or [])[:10] if isinstance(result, (list, tuple)) else []):
