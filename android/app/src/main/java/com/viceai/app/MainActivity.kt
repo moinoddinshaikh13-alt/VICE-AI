@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 data class ViceInstalledApp(val label: String, val packageName: String, val launchIntent: Intent)
@@ -93,6 +94,16 @@ fun VicePairingHome(client: VicePairingClient) {
     var sharedFiles by remember { mutableStateOf(emptyList<ViceSharedFile>()) }
     var localNotifications by remember { mutableStateOf(emptyList<String>()) }
     var phoneInfo by remember { mutableStateOf(phoneStatus(context)) }
+
+    // Decrypted notification content is transient UI state. Hide it after the
+    // same short window used by the biometric-bound Keystore authorization.
+    LaunchedEffect(localNotifications) {
+        if (localNotifications.isNotEmpty()) {
+            delay(60_000)
+            localNotifications = emptyList()
+            status = "Notification history was hidden after its temporary viewing window."
+        }
+    }
     var pcInfo by remember { mutableStateOf("") }
     var installedApps by remember { mutableStateOf(emptyList<ViceInstalledApp>()) }
     var pendingAction by remember { mutableStateOf<ViceRemoteAction?>(null) }
@@ -725,7 +736,7 @@ fun VicePairingHome(client: VicePairingClient) {
 
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))
                 Text("Android notification access", style = MaterialTheme.typography.titleLarge)
-                Text("Optional local notification access. Android requires you to enable VICE manually in Notification access settings. Each notification is encrypted locally with a fresh AES-GCM key wrapped by a biometric-authenticated Android Keystore key; viewing requires strong biometric verification. Content is never forwarded to the PC.")
+                Text("Optional local notification access. Android requires you to enable VICE manually in Notification access settings. Each notification is encrypted locally with a fresh AES-GCM key wrapped by a biometric-authenticated Android Keystore key; viewing requires strong biometric verification and the decrypted list is hidden after 60 seconds. Content is never forwarded to the PC.")
                 OutlinedButton(
                     onClick = {
                         context.startActivity(android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
