@@ -324,6 +324,85 @@ fun VicePairingHome(client: VicePairingClient) {
         }
     }
 
+    fun viewLocalNotifications() {
+        if (busy) return
+        val activity = context as? FragmentActivity
+        if (activity == null) {
+            status = "Biometric notification-history access is unavailable in this activity."
+            return
+        }
+        val biometricStatus = BiometricManager.from(activity).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG
+        )
+        if (biometricStatus != BiometricManager.BIOMETRIC_SUCCESS) {
+            status = "A configured strong biometric is required to decrypt local notification history."
+            return
+        }
+        val cipher = try {
+            ViceNotificationStore.createDecryptionCipher(context)
+        } catch (error: Exception) {
+            status = "Biometric notification key unavailable (${error.javaClass.simpleName}). Existing data was not cleared."
+            return
+        }
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock VICE notification history")
+            .setSubtitle("Authenticate to decrypt notifications stored on this phone")
+            .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            .setNegativeButtonText("Cancel")
+            .build()
+        val prompt = BiometricPrompt(
+            activity,
+            ContextCompat.getMainExecutor(activity),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    busy = false
+                    status = "Notification-history unlock canceled: $errString"
+                }
+
+                override fun onAuthenticationFailed() {
+                    status = "Biometric not recognized. Try again or cancel."
+                }
+
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    val authenticatedCipher = result.cryptoObject?.cipher
+                    if (authenticatedCipher == null) {
+                        busy = false
+                        status = "Biometric verification did not return the protected decryption operation."
+                        return
+                    }
+                    scope.launch {
+                        try {
+                            val entries = withContext(Dispatchers.IO) {
+                                ViceNotificationStore.list(context, authenticatedCipher)
+                            }
+                            localNotifications = entries.map { item ->
+                                "${item.optString("package")}: ${item.optString("title")} — ${item.optString("text")}"
+                            }
+                            status = if (localNotifications.isEmpty()) {
+                                "No locally stored notifications."
+                            } else {
+                                "Showing biometric-protected notification history stored on this phone."
+                            }
+                        } catch (error: Exception) {
+                            localNotifications = emptyList()
+                            status = "Notification history could not be decrypted (${error.javaClass.simpleName}). Existing data was not cleared."
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+            }
+        )
+        busy = true
+        try {
+            prompt.authenticate(promptInfo, BiometricPrompt.CryptoObject(cipher))
+            status = "Authenticate on this phone to decrypt its local notification history."
+        } catch (error: Exception) {
+            busy = false
+            status = "Could not start biometric notification-history unlock (${error.javaClass.simpleName})."
+        }
+    }
+
     fun rejectPending() {
         val action = pendingAction ?: return
         if (busy) return
@@ -646,7 +725,7 @@ fun VicePairingHome(client: VicePairingClient) {
 
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))
                 Text("Android notification access", style = MaterialTheme.typography.titleLarge)
-                Text("Optional local notification access. Android requires you to enable VICE manually in Notification access settings. Notification contents stay on this phone in this release.")
+                Text("Optional local notification access. Android requires you to enable VICE manually in Notification access settings. Each notification is encrypted locally with a fresh AES-GCM key wrapped by a biometric-authenticated Android Keystore key; viewing requires strong biometric verification. Content is never forwarded to the PC.")
                 OutlinedButton(
                     onClick = {
                         context.startActivity(android.content.Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
@@ -654,23 +733,10 @@ fun VicePairingHome(client: VicePairingClient) {
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Open Android notification access settings") }
                 OutlinedButton(
-                    onClick = {
-                        try {
-                            localNotifications = ViceNotificationStore.list(context).map { item ->
-                                "${item.optString("package")}: ${item.optString("title")} — ${item.optString("text")}"
-                            }
-                            status = if (localNotifications.isEmpty()) {
-                                "No locally stored notifications."
-                            } else {
-                                "Showing encrypted notification history stored on this phone."
-                            }
-                        } catch (error: Exception) {
-                            localNotifications = emptyList()
-                            status = "Encrypted notification history is unavailable (${error.javaClass.simpleName}). Existing data was not cleared."
-                        }
-                    },
+                    enabled = !busy,
+                    onClick = { viewLocalNotifications() },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("View locally captured notifications") }
+                ) { Text("View locally captured notifications (biometric)") }
                 localNotifications.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedButton(
                     onClick = {
