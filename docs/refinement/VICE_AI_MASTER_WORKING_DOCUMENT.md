@@ -1267,3 +1267,12 @@ Category 06 (Windows/Desktop Control, DESK-001…DESK-015) is source-implementat
 
 The approved sensitive-only approval boundary is preserved. Explicit read-only Wi-Fi/Bluetooth inventory does not receive redundant confirmation; wireless state changes require approval; ordinary explicit window controls remain low-risk. Unverified wireless outcomes are never described as completed. Physical HP Victus/Windows hardware acceptance and full release validation remain separate open gates. Proceed to Category 07 only as a separate category batch and commit.
 
+
+
+## 2026-12-20 — CI coverage and speed policy
+
+The fast push workflow was strengthened because its previous manually enumerated unittest module list could omit newly added category tests. On the fast Linux/Python 3.12 runner, fast validation now discovers and executes the complete Python unittest suite after compilation, with periodic hang diagnostics. New tests under the tests directory are therefore included automatically without editing a workflow allowlist. This keeps per-commit feedback broad while avoiding the cost of running every platform and packaging job after each implementation commit.
+
+The comprehensive workflow remains a distinct milestone/release gate and must be run explicitly on the active refinement branch when required. It covers Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL tests, Windows Python 3.14 core compatibility, Linux and Windows dependency audits/SBOMs, Android assembleDebug/unit tests, and Windows clean-install/package smoke. A fast pass is not evidence that these platform/build jobs passed, and neither CI tier substitutes for physical HP Victus or Android device acceptance.
+
+Operating rule: focused tests during implementation; complete fast suite on every category implementation commit; comprehensive validation at planned category/platform milestones; final comprehensive validation against the exact release-candidate SHA. Record exact commit SHA, workflow run, test count and outstanding hardware acceptance separately.
