@@ -1,6 +1,6 @@
 # Category 10 — Reliability, Privacy, Security and Release
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** ACTIVE — SOURCE RECONCILIATION UPDATED 2026-12-20; P0 SECURITY AND HARDWARE ACCEPTANCE GATES REMAIN OPEN  
 **Priority range:** P0–P2  
 **Problem IDs:** REL-001…REL-012
 
@@ -97,3 +97,33 @@ VICE must remain stable during long sessions, interruptions, device changes, sle
 **Expected:** Determine whether the Qt event loop, voice worker, signal/slot delivery, locks or shared audio ownership become blocked or disconnected. Keep all UI mutations on the GUI thread; ensure worker failures cannot leave controls permanently disabled or handlers disconnected. Add bounded cancellation/recovery and truthful degraded-state feedback. Do not mask a deadlocked UI by merely changing button labels.
 
 **Acceptance:** Long-duration and stress tests with repeated mic/orb clicks, device disconnect/reconnect, wake-word recovery failures, TTS interruption, worker exceptions and shutdown. Assert GUI event-loop heartbeat and control callbacks remain responsive; follow with target-Windows HP Victus acceptance.
+
+
+## 2026-12-20 — Live source reconciliation
+
+The following classifications supersede the earlier RECORDED labels above. They distinguish source implementation from platform and device acceptance.
+
+| ID | Current classification | Evidence in current source/tests | Remaining acceptance or gap |
+|---|---|---|---|
+| REL-001 | Partially implemented | Qt signal/slot UI dispatch, tracked background/inference workers, worker-thread affinity and stale-callback contract tests. | Long-duration/race stress and repeated real-window lifecycle tests remain incomplete. |
+| REL-002 | Partially implemented | Shared cancellation coordinator, Emergency Stop, worker cancellation, guarded late callbacks, shutdown handling and recovery tests. | Repeated shutdown/cancellation races under sustained workload and device acceptance remain. |
+| REL-003 | Partially implemented | Core Audio endpoint notifications, capture reopen logic and display-topology change handling exist. | Explicit Windows sleep/resume and network-change service resynchronization are not fully demonstrated; HP Victus acceptance pending. |
+| REL-004 | Source protections present; adversarial acceptance pending | Isolated browser context, public URL validation, DNS-pinned proxy, bounded file roots, one-use action proposals and approval provenance have regression coverage. | Independent adversarial review and target-device security acceptance remain. |
+| REL-005 | P0 partially implemented | Explicit memory writes, redacted/bounded logging, encrypted backups, explicit plaintext-backup opt-in, safe data deletion, database-sidecar/temp-audio inventory, and AES-GCM Android notification history with Android Keystore. | Active Windows database encryption is still OFF by default; no automatic live migration is performed. Step-up MFA/biometric authorization is not yet implemented. Android Keystore notification key is not user-auth-bound. |
+| REL-006 | Source implementation and regression coverage present | Additive schema migrations, SQLCipher/key-rotation/recovery paths, integrity checks and encrypted/legacy backup restore tests. | No production user database has been migrated or restored as part of CI; hardware/data-preservation acceptance remains separate. |
+| REL-007 | CI coverage present | Linux and Windows Python 3.11–3.14 matrix, Windows 3.14 core compatibility, dependency audits/SBOM and clean-install package smoke. | Native audio/device/runtime acceptance on the target HP Victus remains. |
+| REL-008 | Implemented in source; Tier 2 pending | Embedded package manifest now records source ref, full commit SHA, unique build ID, version, package type and payload SHA-256 hashes. CI passes GitHub ref/SHA/run ID/attempt to the packager; package tests assert provenance. | Verify exact packaged artifact and checksum in the Category 10 comprehensive run. |
+| REL-009 | CI package smoke present | Clean source package and Windows disposable-install smoke are part of comprehensive validation; launcher and supplied UI files are required package contents. | Upgrade-over-existing-user-data and actual launch on HP Victus remain manual acceptance. |
+| REL-010 | CI evidence model implemented | Fast validation discovers the complete Python suite; comprehensive validation retains all 13 platform/build/security jobs; exact-SHA reporting is required. | Category 10 Tier 2 run and final release-candidate validation remain. |
+| REL-011 | Documentation reconciliation in progress | This update, tracker, master continuity document and CURRENT_STATE are being aligned to the live refinement branch and exact run evidence. | Checked-in source manifest synchronization remains a release-milestone task; historical records remain preserved. |
+| REL-012 | Unresolved P0; source review did not reproduce root cause | Existing orb/mic click wiring, GUI-thread signal delivery, worker tracking, stale callback guards, wake-word recovery states and hidden-orb timer shutdown are present. | No long-duration GUI heartbeat/repeated-click stress test proves the reported failure is fixed. Root cause and physical HP Victus reproduction remain open. |
+
+### Category 10 implementation evidence
+
+- Release provenance and package test update: `87bbb1b03c841a29d56b743caac37784d60997c4`.
+- Android notification history encryption and package inclusion tests: `751755a9d8431522deed4f94aa9f3e47d177236c`.
+- Database-sidecar and VICE temporary-audio inventory: `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`.
+- Fast validation Run #39 passed on exact source/test SHA `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`: 1,551 tests, compileall passed. [Run #39](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50538495023).
+- The latest comprehensive run before this Category 10 batch is Run #2136, 13/13 jobs, on `a9abe2b18381ef91fdd2c45ae2017681c965594e`. It predates Category 10 changes; a new Tier 2 run is required.
+
+**Do not close Category 10 yet.** P0 database encryption posture, step-up authentication, REL-012 responsiveness, sleep/resume and target-device acceptance remain explicit gates. Do not change an existing user's database encryption setting or migrate the live database without a separately approved, tested recovery plan.

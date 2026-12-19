@@ -1,0 +1,5 @@
+Category 10 — Reliability, Privacy, Security and Release
+Implementation source/test SHA: 2333cc0c6b399de6e6d94d90dbd38e2e33084c19
+Tier 1 fast validation: Run #39 PASSED, 1,551 tests, compileall passed.
+Scope: Release manifest provenance (source ref/full SHA/build ID), AES-GCM encrypted local Android notification history with Android Keystore and safe legacy-preference migration, and bounded inventory of VICE database sidecars and temporary audio.
+P0 gates remain open: active Windows database encryption default/migration, step-up authentication, REL-012 long-session UI responsiveness and HP Victus/Poco physical acceptance. This marker triggers the comprehensive Tier 2 matrix and does not claim hardware acceptance or security certification.

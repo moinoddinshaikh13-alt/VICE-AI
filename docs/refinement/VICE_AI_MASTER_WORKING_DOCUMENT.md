@@ -1319,3 +1319,18 @@ Category 07 Voice and Audio received comprehensive Tier 2 validation on exact so
 Category 08 Modes and Workflow Orchestration is implemented in one category commit `9ce9ddde7dd74f3f52ae41c6728ea8c7bf687082`. Fast validation Run #35 passed on that exact SHA with 1,549 tests and compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50534950932. The batch adds a shared mode-session coordinator, a persistent deadline-based Study timer, reversible Relax Mode power-plan selection/recovery, and supported Work/Coding/Relax actions with honest fallbacks. Work tiling remains a manual fallback; Coding Mode does not install tools and only opens a project automatically when the safe VS Code CLI is available; Relax Mode reports when the Power saver plan is unavailable and does not claim media playback verification. The background scheduler remains opt-in and queue-only. Tier 2 Category 08 milestone validation is being triggered separately; physical HP Victus mode, game, power-plan, project CLI, display and sleep/resume acceptance remain pending.
 
 The next priority is the P0 Security, Privacy and Reliability category. Read its entire specification, compare each ID to current code/tests and existing evidence, and distinguish confirmed defects from existing controls and operational acceptance. Preserve local-first, zero mandatory cost, sensitive-only approvals, and no silent telemetry/cloud fallback.
+
+
+## 2026-12-20 — Category 10 reliability, privacy and release checkpoint
+
+The active Category 10 specification is `docs/refinement/problems/10-reliability-privacy-release.md`. The current source batch adds package provenance (source ref, full source SHA, unique build ID), AES-GCM encrypted Android notification history using an Android Keystore key, safe migration/removal of legacy plaintext notification preferences, and a narrowly filtered privacy inventory for `vice.db*` sidecars and VICE-prefixed temporary WAV files. These changes preserve the existing desktop architecture and do not forward phone notification content to the PC.
+
+Fast validation Run #39 passed 1,551 Python tests plus compileall on exact source/test SHA `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50538495023. The comprehensive 13-job Run #2136 passed on the previous Category 08 SHA `a9abe2b18381ef91fdd2c45ae2017681c965594e`; it is not evidence for the later Category 10 changes. A new Category 10 Tier 2 run is required.
+
+Important unresolved P0 gates:
+- Active Windows database encryption remains OFF by default. Encrypted backups do not encrypt the live database. No automatic live migration or default change is permitted without a separately approved, recoverable migration.
+- Step-up MFA/Windows Hello/Android biometric authorization is not implemented. The notification-history Android Keystore key is not configured as user-auth-bound.
+- REL-012 (microphone/Neural Orb controls becoming unresponsive after prolonged sessions) has not been reproduced or proven fixed. Existing UI-thread signal dispatch, worker ownership, stale callback guards and orb visibility timer behavior are not sufficient proof; add sustained heartbeat/click stress and perform HP Victus acceptance.
+- Windows sleep/resume, network recovery and actual HP Victus/Poco device acceptance remain outstanding.
+
+Do not call Category 10 complete or certify security until these gates are addressed or explicitly accepted with residual risk documented. Preserve historical audit evidence; update the live CURRENT_STATE and tracker rather than rewriting old checkpoint records.

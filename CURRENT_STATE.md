@@ -1,43 +1,49 @@
-# VICE AI — current state
+# VICE AI — Current State
 
-Last updated: 16 December 2026. This is the single current-state reference for the active desktop branch.
+Last updated: 20 December 2026. This page reflects the active refinement branch, not the older source-branch snapshot.
 
-## Repository and release checkpoint
+## Repository and checkpoint
+
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
-- Active development branch: `vice-v1-latest-ui-upload`
-- Last validated source commit before this documentation/test batch: `36726fb6ce76619bae059eb9ee9e7ec1fcdd93f0`
-- Validation: [VICE v10 UI validation #936](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/49853037718) passed on that exact commit.
-- `main` remains unchanged; no merge or rebase is authorized by this status page.
-- Update this page whenever the validated branch checkpoint or user-facing supported scope materially changes.
+- Active development branch: `feature/vice-complete-refinement`
+- Current Category 10 source/test checkpoint: `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`
+- Fast validation: [Run #39](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50538495023) passed on that exact SHA — 1,551 Python tests; compileall passed.
+- Latest comprehensive validation before Category 10: [Run #2136](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50535167544) passed 13/13 on `a9abe2b18381ef91fdd2c45ae2017681c965594e`. It predates the Category 10 source changes; a new comprehensive run is required.
+- No merge/rebase to `main` is authorized or performed.
 
-## Default desktop interface
-The default launcher opens the supplied PySide6 v10 workspace. Chat and Voice share the active conversation and the `WindowsActionBroker.process_request()` request path; `execute_voice_intent()` is a compatibility wrapper around that same path. Legacy interfaces remain available for rollback/diagnostics and do not have complete feature parity.
+## Desktop architecture and supported scope
 
-## Supported scope
-- Local Ollama chat with Quick, Auto and Think routing and bounded conversation context.
-- Voice push-to-talk and local transcription when optional runtimes and models are installed. Busy/paused recognized requests are preserved visibly.
-- Installed-app discovery and approval-gated application launch.
-- Supported file search/read/summarize/create-folder/rename/copy/move actions inside configured roots, with policy approval where required.
-- Browser and document workspaces with their own service and approval boundaries.
-- Reminders, recurring reminders, timers, Study Mode and Study Focus Timer.
-- Supported Windows system/media/window actions through the approved action broker; Emergency Stop blocks action execution.
-- Read-only local reports and workspace settings/memory controls.
+Normal startup remains `launch_vice.py` → `vice.supplied_ui.main.main()` → PySide6 `ViceMainWindow`. Chat and Voice share the existing broker, conversation and policy path. Continue the existing architecture; do not create a parallel assistant or action framework.
 
-GFG/class automation remains removed and must not be reintroduced. Generic arbitrary clicking/scrolling, unrestricted remote-desktop control and unsupported operations are not promised. A successful CI run does not certify physical Windows hardware, microphone/headset/speaker behavior, local Ollama response quality, Android hardware or independent security review.
+Current implemented areas include local Ollama chat, shared Chat/Voice routing, bounded context and explicit memory, risk-based approvals, installed-app/window/file/system operations, browser/document workspaces, reminders/workflows, desktop modes, wake-word/Core Audio recovery, local ASR/TTS, encrypted backups, notifications and the Android companion foundation. Capability-specific limitations remain documented in the refinement tracker and category specifications.
 
-## Validation and acceptance
-- Automated source/test/package validation is recorded by the GitHub Actions run for the exact commit.
-- Physical Windows GUI, audio-device, local model/voice, sleep/resume and Android acceptance remain separate manual acceptance tasks.
-- Security audit documents are historical evidence, not a current security certification. Review the current security posture in [SECURITY_AUDIT.md](docs/SECURITY_AUDIT.md) and [THREAT_MODEL_PHASE6.md](docs/THREAT_MODEL_PHASE6.md).
+## Category checkpoint
+
+- Category 06 — Windows/Desktop Control: source batch and fast validation closed; physical Windows inventory, wireless, Explorer and redirected-folder acceptance remain pending.
+- Category 07 — Voice and Audio: source batch and fast validation closed; actual headset/device switching, language quality, long-session and HP Victus acceptance remain pending.
+- Category 08 — Modes and Workflows: source batch and fast validation closed; hardware acceptance and final comprehensive release validation remain separate.
+- Category 10 — Reliability, Privacy, Security and Release: active. Release provenance, encrypted Android notification history and filtered privacy storage inventory are implemented and fast-validated. Category 10 is not complete.
+
+## Security and privacy posture — important limits
+
+- VICE remains local-first; no silent cloud AI fallback or telemetry is authorized.
+- Encrypted backups are the recommended default; plaintext legacy ZIP backup requires explicit opt-in.
+- **The active Windows database is not encrypted by default.** Encrypted backups do not encrypt the live SQLite database. Do not change the existing setting or migrate live user data automatically; use a separately approved, recoverable migration.
+- Android notification history is encrypted with AES-GCM using Android Keystore and is retained locally on the phone; it is not forwarded to the PC. The key is not user-auth-bound and physical Poco acceptance remains pending.
+- Step-up MFA/Windows Hello/Android biometric authorization is not yet implemented.
+- The package manifest now records source ref, full commit SHA, build ID, version, package type and payload SHA-256 hashes. Comprehensive artifact/checksum verification is still required for the Category 10 source.
+- REL-012 remains unresolved: the reported long-session microphone/Neural Orb control unresponsiveness has not been reproduced or proven fixed. Existing Qt thread-safety and stale-callback tests do not substitute for sustained GUI heartbeat/click stress or HP Victus acceptance.
+
+## Validation rules
+
+- Fast validation runs the complete Python unittest suite on Linux/Python 3.12 and compiles application/test sources. It is not cross-platform validation.
+- Comprehensive validation covers Linux and Windows Python 3.11–3.14, Windows native security tests, dependency audits/SBOM, Android build/unit tests and Windows clean-install/package smoke.
+- Physical HP Victus GUI/audio/sleep-resume and Poco Android acceptance must be recorded separately. CI does not certify hardware behavior or independent security review.
+- The checked-in source manifest is synchronized at the release/package milestone; historical run references remain historical evidence.
 
 ## Canonical references
-- [Master roadmap](docs/VICE_MASTER_ROADMAP.md)
-- [User-reported bug register](docs/USER_REPORTED_BUG_REGISTER_2026-12-06.md)
-- [Reliability checklist](docs/VICE_COMPLETE_RELIABILITY_CHECKLIST.md)
-- [Phase 1 test readiness](docs/PHASE1_TEST_READINESS.md)
-- [Phase 2/3 acceptance](docs/PHASE2_3_ACCEPTANCE.md)
-- [Voice recognition and acceptance](docs/VOICE_RECOGNITION.md)
-- [Troubleshooting](docs/TROUBLESHOOTING.md)
 
-## Historical records
-Versioned security audits and the superseded state snapshot are retained under [docs/archive/](docs/archive/). They are not authoritative descriptions of the current branch.
+- [Master project and continuity document](docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md)
+- [Complete refinement tracker](VICE_COMPLETE_REFINEMENT_TRACKER.md)
+- [Category-batched CI protocol](docs/refinement/CATEGORY_BATCHED_WORK_AND_CI_PROTOCOL.md)
+- [Category 10 specification](docs/refinement/problems/10-reliability-privacy-release.md)

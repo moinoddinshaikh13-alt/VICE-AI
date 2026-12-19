@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Comprehensive source-level Windows + Android audit is COMPLETE; ACT-003 window-action approval hardening is IMPLEMENTED and CI-VALIDATED; remaining refinement continues and operational acceptance remains PENDING.  
+**Status:** Categories 06–08 have source/fast-CI closeouts; Category 10 is ACTIVE with release provenance, Android notification encryption and privacy-inventory corrections implemented. P0 database-encryption, step-up-authentication, long-session responsiveness and physical-device acceptance remain OPEN.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1395,3 +1395,14 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - The category adds a shared mode workflow coordinator, Study timer persistence and deadline handling, reversible Relax Mode power-plan checkpoints/recovery, and truthful Work/Coding/Relax actions with explicit fallbacks. It retains Gaming's verified launch flow, queue-only scheduler and shared Chat/Voice assistant.
 - Comprehensive Tier 2 milestone validation is being triggered separately. HP Victus Work/Coding/Relax/Study/Gaming acceptance, actual Windows power-plan availability, VS Code CLI behavior and sleep/resume remain pending.
 - Next priority: audit the P0 Security, Privacy and Reliability category before implementation. Read its complete spec and reconcile every ID; do not assume recorded items are confirmed defects.
+
+
+## 2026-12-20 — Current refinement checkpoint
+
+- Active branch: `feature/vice-complete-refinement`.
+- Current Category 10 source/test HEAD: `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`.
+- Fast validation Run #39 passed on that exact SHA: 1,551 tests; compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50538495023
+- Category 10 source changes: package provenance (branch/ref, full commit, unique build ID); AES-GCM encrypted Android notification history using Android Keystore with safe plaintext-preference migration; bounded storage inventory for database sidecars and VICE-owned temporary audio.
+- The Category 10 source changes are not a security certification. Active Windows database encryption remains OFF by default, step-up MFA is not implemented, REL-012 has not been reproduced/fixed on the HP Victus, and Windows sleep/resume acceptance remains pending.
+- Latest prior comprehensive validation Run #2136 passed 13/13 on `a9abe2b18381ef91fdd2c45ae2017681c965594e`; it predates Category 10. A new comprehensive run must validate the Category 10 source tree.
+- Do not change live database encryption, migrate user data, alter privacy defaults or claim hardware acceptance without the documented explicit approval/physical evidence.

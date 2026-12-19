@@ -136,3 +136,14 @@ The batch's exact implementation commit and Tier 1 result must be recorded after
 - Category 08 Tier 1: Run #35 passed on exact SHA with 1,549 tests and compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50534950932.
 - Category 08 Tier 2 is requested by `validation-milestones/category-08-modes-and-workflows.txt`. The full matrix must be checked on the marker commit, and exact SHA/run/job evidence recorded.
 - After Category 08, select the P0 Security, Privacy and Reliability category as the next priority. Reconcile its full ID list before implementation; no assumption that every recorded issue is still open.
+
+
+## 11. Category 10 — security, privacy and release execution (2026-12-20)
+
+Category 10 is active and must remain a P0 release gate. The current source batch covers package provenance, encrypted Android notification history and privacy inventory for database sidecars/temporary audio. Fast Run #39 passed 1,551 Python tests on exact source/test SHA `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`. A new comprehensive Tier 2 run is required because the previous 13/13 Run #2136 predates these changes.
+
+Do not change the existing Windows database encryption default, migrate live user data, add silent retention/deletion, or claim MFA is present without an explicit migration/security design and recovery tests. Encrypted backups are not equivalent to encrypting the active database. Android notification history is now AES-GCM encrypted at rest with a non-user-auth-bound Android Keystore key; target-phone acceptance remains pending.
+
+REL-012 must not be marked fixed based only on existing signal/slot contracts. The reported long-session microphone/Neural Orb failure needs a sustained Qt event-loop heartbeat and repeated control-click stress test, followed by reproduction/acceptance on the HP Victus. Sleep/resume and network/device recovery also remain separate hardware acceptance gates.
+
+The category is not complete until every REL ID is reconciled and every P0 gap is implemented or explicitly recorded as blocked/accepted residual risk. The current source work was split into same-category commits because package provenance, Android notification encryption and the follow-up storage-inventory gap were validated as separate safe changes; no unrelated categories were mixed.
