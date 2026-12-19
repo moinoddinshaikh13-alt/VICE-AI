@@ -5,7 +5,12 @@ No plaintext fallback is performed by encrypted connection helpers.
 '''
 from __future__ import annotations
 
+import io
+import json
 import os
+import sqlite3
+import zipfile
+from contextlib import closing
 from pathlib import Path
 
 
@@ -66,13 +71,54 @@ def _table_counts(connection):
     return counts
 
 
-def migrate_plaintext_database(path, key: bytes, encrypted_backup_path):
-    '''Atomically replace a plaintext DB after SQLCipher export and validation.
+def _verify_encrypted_migration_backup(backup: Path, passphrase: str):
+    """Authenticate and validate the actual VICE recovery archive before migration."""
+    from .encrypted_backup import _unpack
 
-    The caller must first create and verify an encrypted VICE backup. The
-    backup path is checked here as a guard; this function never creates a
-    plaintext rollback copy.
-    '''
+    plaintext = _unpack(backup, passphrase)
+    try:
+        with zipfile.ZipFile(io.BytesIO(plaintext), "r") as archive:
+            infos = archive.infolist()
+            names = [item.filename for item in infos]
+            if len(names) != 3 or len(set(names)) != 3 or set(names) != {
+                "backup.json", "vice.db", "config.json"
+            }:
+                raise ValueError("Migration backup must contain exactly the VICE database, config and metadata.")
+            if archive.testzip() is not None:
+                raise ValueError("Migration backup archive failed its ZIP integrity check.")
+            if (
+                archive.getinfo("vice.db").file_size <= 0
+                or archive.getinfo("vice.db").file_size > 256 * 1024 * 1024
+                or archive.getinfo("config.json").file_size > 1_000_000
+                or archive.getinfo("backup.json").file_size > 64_000
+            ):
+                raise ValueError("Migration backup contains an entry outside its supported size limit.")
+            db_bytes = archive.read("vice.db")
+            config = json.loads(archive.read("config.json").decode("utf-8"))
+            metadata = json.loads(archive.read("backup.json").decode("utf-8"))
+        if not isinstance(config, dict):
+            raise ValueError("Migration backup configuration is invalid.")
+        if (
+            not isinstance(metadata, dict)
+            or metadata.get("format") != "vice-backup-v2"
+            or metadata.get("database") != "vice.db"
+        ):
+            raise ValueError("Migration backup metadata is not a supported VICE backup.")
+        if not db_bytes.startswith(b"SQLite format 3\x00"):
+            raise ValueError("Migration backup does not contain a plaintext SQLite recovery snapshot.")
+        with closing(sqlite3.connect(":memory:")) as snapshot:
+            if not hasattr(snapshot, "deserialize"):
+                raise RuntimeError("This Python SQLite build cannot validate an in-memory backup image.")
+            snapshot.deserialize(db_bytes)
+            integrity = snapshot.execute("PRAGMA quick_check").fetchone()
+            if not integrity or integrity[0] != "ok":
+                raise ValueError("Migration backup database failed SQLite integrity validation.")
+            return _table_counts(snapshot)
+    except (zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("Migration recovery file is not a valid authenticated VICE backup archive.") from exc
+
+
+def _migrate_plaintext_database_locked(path, key: bytes, encrypted_backup_path, backup_passphrase: str):
     _validate_key(key)
     raw_live = Path(path).expanduser()
     if raw_live.is_symlink():
@@ -86,11 +132,13 @@ def migrate_plaintext_database(path, key: bytes, encrypted_backup_path):
     backup = raw_backup.resolve(strict=True)
     if not backup.is_file() or backup.suffix.lower() != ".vicebackup":
         raise ValueError("Create an encrypted .vicebackup before migrating the database.")
-    with backup.open("rb") as stream:
-        if stream.read(8) != b"VICEENC1":
-            raise ValueError("The migration recovery file is not a recognized encrypted VICE backup.")
     if live.stat().st_size <= 0 or live.stat().st_size > 512 * 1024 * 1024:
         raise ValueError("Database size is outside the supported migration limit (512 MB).")
+
+    # A magic prefix is not proof of encryption or recoverability. Authenticate
+    # AES-GCM, validate the VICE archive and verify its database before opening
+    # the live database or creating a SQLCipher staging file.
+    backup_counts = _verify_encrypted_migration_backup(backup, backup_passphrase)
 
     stage = live.with_name(live.name + ".sqlcipher-stage.tmp")
     if stage.exists() or stage.is_symlink():
@@ -105,6 +153,17 @@ def migrate_plaintext_database(path, key: bytes, encrypted_backup_path):
             if not integrity or integrity[0] != "ok":
                 raise ValueError("Source database failed SQLite integrity validation.")
             source_counts = _table_counts(source)
+            # The normal encrypted backup excludes pairing/nonces by design.
+            # It must still match every other table and preserve the schema.
+            if set(backup_counts) != set(source_counts):
+                raise ValueError("Encrypted recovery backup schema does not match the live database.")
+            for table, count in source_counts.items():
+                backup_count = backup_counts[table]
+                if table in {"paired_devices", "request_nonces"}:
+                    if backup_count not in (0, count):
+                        raise ValueError("Encrypted recovery backup pairing-table counts are inconsistent.")
+                elif backup_count != count:
+                    raise ValueError("Encrypted recovery backup row counts do not match the live database.")
             # Flush any WAL pages before exporting and switch to rollback journal mode.
             checkpoint = source.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
             if checkpoint and int(checkpoint[0]) != 0:
@@ -141,8 +200,8 @@ def migrate_plaintext_database(path, key: bytes, encrypted_backup_path):
         finally:
             verify.close()
 
-        # Atomic replacement in the same directory. The encrypted backup remains
-        # the recovery route if the host loses power after this point.
+        # Atomic replacement in the same directory. The authenticated encrypted
+        # backup remains the recovery route if the host loses power after this point.
         os.replace(stage, live)
         installed = connect_encrypted(live, key)
         try:
@@ -162,3 +221,19 @@ def migrate_plaintext_database(path, key: bytes, encrypted_backup_path):
         stage.unlink(missing_ok=True)
         Path(str(stage) + "-wal").unlink(missing_ok=True)
         Path(str(stage) + "-shm").unlink(missing_ok=True)
+
+
+def migrate_plaintext_database(path, key: bytes, encrypted_backup_path, backup_passphrase: str):
+    """Migrate only with an authenticated, structurally valid VICE recovery archive.
+
+    The shared database lock prevents VICE's in-process transactions from
+    racing migration. The encrypted backup must be created immediately before
+    this operation and kept safely; pairing tables may be excluded by the
+    standard backup policy.
+    """
+    from . import database
+
+    with database.database_exclusive():
+        return _migrate_plaintext_database_locked(
+            path, key, encrypted_backup_path, backup_passphrase
+        )
