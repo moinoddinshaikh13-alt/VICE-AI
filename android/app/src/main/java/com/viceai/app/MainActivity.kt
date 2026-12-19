@@ -589,12 +589,18 @@ fun VicePairingHome(client: VicePairingClient) {
                 ) { Text("Open Android notification access settings") }
                 OutlinedButton(
                     onClick = {
-                        val raw = context.getSharedPreferences("vice_local_notifications", android.content.Context.MODE_PRIVATE)
-                            .getString("items", "[]") ?: "[]"
-                        val array = org.json.JSONArray(raw)
-                        localNotifications = (0 until array.length()).map { i ->
-                            val item = array.getJSONObject(i)
-                            "${item.optString("package")}: ${item.optString("title")} — ${item.optString("text")}"
+                        try {
+                            localNotifications = ViceNotificationStore.list(context).map { item ->
+                                "${item.optString("package")}: ${item.optString("title")} — ${item.optString("text")}"
+                            }
+                            status = if (localNotifications.isEmpty()) {
+                                "No locally stored notifications."
+                            } else {
+                                "Showing encrypted notification history stored on this phone."
+                            }
+                        } catch (error: Exception) {
+                            localNotifications = emptyList()
+                            status = "Encrypted notification history is unavailable (${error.javaClass.simpleName}). Existing data was not cleared."
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -602,10 +608,13 @@ fun VicePairingHome(client: VicePairingClient) {
                 localNotifications.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 OutlinedButton(
                     onClick = {
-                        context.getSharedPreferences("vice_local_notifications", android.content.Context.MODE_PRIVATE)
-                            .edit().remove("items").apply()
-                        localNotifications = emptyList()
-                        status = "Local notification history cleared."
+                        try {
+                            ViceNotificationStore.clear(context)
+                            localNotifications = emptyList()
+                            status = "Local notification history cleared."
+                        } catch (error: Exception) {
+                            status = "Could not clear encrypted notification history (${error.javaClass.simpleName})."
+                        }
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Clear local notification history") }

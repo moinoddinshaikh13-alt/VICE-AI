@@ -122,6 +122,8 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("vice/core_audio.py", names)
                 self.assertIn("vice/dictation.py", names)
                 self.assertIn("android-artifacts/VICE-Android-debug.apk", names)
+                self.assertIn("android/app/src/main/java/com/viceai/app/ViceNotificationStore.kt", names)
+                self.assertIn("android/app/src/test/java/com/viceai/app/ViceNotificationStoreTest.kt", names)
                 self.assertIn("release-evidence/uv.lock", names)
                 manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
                 self.assertEqual(manifest["package_type"], "phase1-test-source-android-debug-and-security-evidence")

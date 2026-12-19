@@ -70,6 +70,8 @@ REQUIRED = {
     "android/app/src/main/java/com/viceai/app/MainActivity.kt",
     "android/app/src/main/java/com/viceai/app/VicePairingClient.kt",
     "android/app/src/main/java/com/viceai/app/ViceRequestSigning.kt",
+    "android/app/src/main/java/com/viceai/app/ViceNotificationStore.kt",
+    "android/app/src/test/java/com/viceai/app/ViceNotificationStoreTest.kt",
 }
 
 
