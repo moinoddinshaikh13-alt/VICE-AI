@@ -1535,3 +1535,10 @@ The central dispatcher filters routine app-success, wake-word starting/listening
 The canonical UI audit for UI-010 found one transient five-second top-right toast and one persistent Notification History dialog; there is no duplicate bottom renderer in the current supplied PySide6 UI. Routine app-launch success, Gaming Mode ready, wake-word starting/listening, VICE resume and spoken-alias success notifications were removed. Failure and reconnect notifications remain.
 
 Regression tests are in \`tests/test_notification_history_policy.py\`, \`tests/test_command_router.py\`, and \`tests/test_ui_notification_contract.py\`. Exact-HEAD Tier 1 validation is pending; physical display scaling, multi-monitor and Orb transition acceptance remain separate.
+
+
+### Category 09 Tier 1 validation closeout — 2026-12-20
+
+The Category 09 source/test checkpoint `eb352bd76ebf3a1d48a2b82399b24d861808e4ac` passed fast validation Run #77 (run ID `50556122533`): 1,628 tests passed, 14 skipped, compileall passed. Exact run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50556122533.
+
+Category 09 is closed for source implementation and Tier 1 validation. Windows Tier 2 and physical display/multi-monitor/Floating Orb acceptance remain separate.

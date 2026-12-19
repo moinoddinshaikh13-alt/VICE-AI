@@ -1,6 +1,6 @@
 # Category 09 — UI, Chat Experience and Notifications
 
-**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 VALIDATION PENDING; Windows Tier 2 and target-display acceptance remain separate  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 FAST CI PASSED; Windows Tier 2 and target-display acceptance remain separate  
 **Priority range:** P1–P2  
 **Problem IDs:** UI-001…UI-011
 
@@ -103,3 +103,12 @@ The canonical supplied UI was audited for UI-010: it has one five-second transie
 Regression coverage is in \`tests/test_notification_history_policy.py\`, updated \`tests/test_command_router.py\`, and \`tests/test_ui_notification_contract.py\`.
 
 **Validation:** exact-HEAD Tier 1 is pending. Physical display-scaling/multi-monitor/Orb acceptance remains separate.
+
+
+### Category 09 Tier 1 validation closeout — 2026-12-20
+
+- Exact source/test HEAD: `eb352bd76ebf3a1d48a2b82399b24d861808e4ac`.
+- Fast validation Run #77: [#50556122533](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50556122533) — **passed**.
+- Complete Python regression suite: **1,628 tests run, 1,628 passed, 14 skipped**; compileall passed.
+- The first attempt exposed one outdated UI contract expecting a routine application-success notification; the assertion was updated to match the new attention-only policy. The corrected exact-HEAD run passed.
+- Windows Tier 2, physical display scaling/multi-monitor and Floating Orb transition acceptance remain separate.

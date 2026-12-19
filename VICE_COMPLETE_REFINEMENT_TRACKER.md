@@ -1594,3 +1594,11 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - UI-010 audit: the canonical UI has one transient top-right toast and one persistent history dialog; no duplicate bottom renderer exists.
 - Tests: \`tests/test_notification_history_policy.py\`, updated \`tests/test_command_router.py\`, and \`tests/test_ui_notification_contract.py\`.
 - Status: source implementation committed; exact-HEAD Tier 1 validation pending. Physical display scaling/multi-monitor/Orb acceptance remains pending.
+
+
+## 2026-12-20 — Category 09 Tier 1 closeout
+
+- Exact source/test checkpoint: `eb352bd76ebf3a1d48a2b82399b24d861808e4ac`.
+- Fast validation Run #77 passed on exact HEAD: **1,628 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50556122533
+- Category 09 is complete for source implementation and Tier 1 validation. Tests cover natural/slash notification history, severity filters, separate toast preference, 60-second warning/error deduplication, read/toast-dismissal behavior, optional OS-toast failure, routine-success suppression and the canonical single-toast/history-panel contract.
+- Windows Tier 2 and physical display scaling/multi-monitor/Floating Orb acceptance remain open.
