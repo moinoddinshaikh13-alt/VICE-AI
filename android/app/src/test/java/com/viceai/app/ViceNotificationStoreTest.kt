@@ -1,6 +1,5 @@
 package com.viceai.app
 
-import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
@@ -42,7 +41,7 @@ class ViceNotificationStoreTest {
             .toByteArray(StandardCharsets.UTF_8)
 
         val record = ViceNotificationStore.encryptRecord(plaintext, pair.public)
-        val encoded = record.toString()
+        val encoded = listOf(record.wrappedKey, record.iv, record.ciphertext).joinToString(":")
 
         assertTrue(!encoded.contains("message body"))
         assertArrayEquals(
@@ -59,22 +58,23 @@ class ViceNotificationStoreTest {
         val first = ViceNotificationStore.encryptRecord(plaintext, pair.public)
         val second = ViceNotificationStore.encryptRecord(plaintext, pair.public)
 
-        assertNotEquals(first.getString("key"), second.getString("key"))
-        assertNotEquals(first.getString("iv"), second.getString("iv"))
+        assertNotEquals(first.wrappedKey, second.wrappedKey)
+        assertNotEquals(first.iv, second.iv)
         assertArrayEquals(plaintext, ViceNotificationStore.decryptRecord(first, newDecryptCipher(pair.private)))
         assertArrayEquals(plaintext, ViceNotificationStore.decryptRecord(second, newDecryptCipher(pair.private)))
     }
 
     @Test
-    fun modifiedWrappedKeyOrCiphertextFailsAuthentication() {
+    fun modifiedCiphertextFailsAuthentication() {
         val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
         val record = ViceNotificationStore.encryptRecord(
             "private".toByteArray(StandardCharsets.UTF_8), pair.public
         )
-        val modified = JSONObject(record.toString())
-        val data = java.util.Base64.getDecoder().decode(modified.getString("data"))
+        val data = java.util.Base64.getDecoder().decode(record.ciphertext)
         data[data.lastIndex] = (data.last().toInt() xor 0x01).toByte()
-        modified.put("data", java.util.Base64.getEncoder().withoutPadding().encodeToString(data))
+        val modified = record.copy(
+            ciphertext = java.util.Base64.getEncoder().withoutPadding().encodeToString(data)
+        )
 
         assertThrows(Exception::class.java) {
             ViceNotificationStore.decryptRecord(modified, newDecryptCipher(pair.private))
@@ -87,10 +87,11 @@ class ViceNotificationStoreTest {
         assertThrows(IllegalArgumentException::class.java) {
             ViceNotificationStore.encryptRecord(ByteArray(4097) { 1 }, pair.public)
         }
+        val record = ViceNotificationStore.encryptRecord(
+            "private".toByteArray(StandardCharsets.UTF_8), pair.public
+        )
         assertThrows(IllegalArgumentException::class.java) {
-            ViceNotificationStore.decryptRecord(
-                JSONObject().put("version", 1), newDecryptCipher(pair.private)
-            )
+            ViceNotificationStore.decryptRecord(record.copy(version = 1), newDecryptCipher(pair.private))
         }
     }
 

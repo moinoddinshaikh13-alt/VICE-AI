@@ -74,11 +74,33 @@ internal object ViceNotificationStore {
         return cipher.doFinal(ciphertext)
     }
 
+    internal data class EncryptedRecord(
+        val version: Int,
+        val wrappedKey: String,
+        val iv: String,
+        val ciphertext: String
+    ) {
+        fun toJson(): JSONObject = JSONObject()
+            .put("version", version)
+            .put("key", wrappedKey)
+            .put("iv", iv)
+            .put("data", ciphertext)
+
+        companion object {
+            fun fromJson(record: JSONObject): EncryptedRecord = EncryptedRecord(
+                version = record.optInt("version", -1),
+                wrappedKey = record.optString("key", ""),
+                iv = record.optString("iv", ""),
+                ciphertext = record.optString("data", "")
+            )
+        }
+    }
+
     internal fun encryptRecord(
         plaintext: ByteArray,
         publicKey: PublicKey,
         random: SecureRandom = SecureRandom()
-    ): JSONObject {
+    ): EncryptedRecord {
         require(plaintext.isNotEmpty() && plaintext.size <= 4096) {
             "Notification record size is outside the supported limit."
         }
@@ -93,20 +115,21 @@ internal object ViceNotificationStore {
         val wrappingCipher = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding")
         wrappingCipher.init(Cipher.ENCRYPT_MODE, publicKey, OAEP_PARAMETERS, random)
         val wrappedKey = wrappingCipher.doFinal(dataKey.encoded)
-        return JSONObject()
-            .put("version", 2)
-            .put("key", Base64.getEncoder().withoutPadding().encodeToString(wrappedKey))
-            .put("iv", Base64.getEncoder().withoutPadding().encodeToString(iv))
-            .put("data", Base64.getEncoder().withoutPadding().encodeToString(ciphertext))
+        return EncryptedRecord(
+            version = 2,
+            wrappedKey = Base64.getEncoder().withoutPadding().encodeToString(wrappedKey),
+            iv = Base64.getEncoder().withoutPadding().encodeToString(iv),
+            ciphertext = Base64.getEncoder().withoutPadding().encodeToString(ciphertext)
+        )
     }
 
-    internal fun decryptRecord(record: JSONObject, rsaCipher: Cipher): ByteArray {
-        require(record.optInt("version", -1) == 2) {
+    internal fun decryptRecord(record: EncryptedRecord, rsaCipher: Cipher): ByteArray {
+        require(record.version == 2) {
             "Unsupported encrypted notification record version."
         }
-        val wrappedKey = Base64.getDecoder().decode(record.getString("key"))
-        val iv = Base64.getDecoder().decode(record.getString("iv"))
-        val ciphertext = Base64.getDecoder().decode(record.getString("data"))
+        val wrappedKey = Base64.getDecoder().decode(record.wrappedKey)
+        val iv = Base64.getDecoder().decode(record.iv)
+        val ciphertext = Base64.getDecoder().decode(record.ciphertext)
         require(wrappedKey.isNotEmpty() && iv.size == IV_BYTES && ciphertext.size > 16) {
             "Encrypted notification record is malformed."
         }
@@ -212,7 +235,7 @@ internal object ViceNotificationStore {
         for (index in 0 until minOf(entries.length(), MAX_HISTORY)) {
             val entry = entries.getJSONObject(index)
             encrypted.put(
-                encryptRecord(entry.toString().toByteArray(StandardCharsets.UTF_8), publicKey)
+                encryptRecord(entry.toString().toByteArray(StandardCharsets.UTF_8), publicKey).toJson()
             )
         }
         return encrypted
@@ -266,7 +289,7 @@ internal object ViceNotificationStore {
             val cipher = if (index == 0) authenticatedCipher else rsaCipher(
                 Cipher.DECRYPT_MODE, privateKey
             )
-            val plaintext = decryptRecord(records.getJSONObject(index), cipher)
+            val plaintext = decryptRecord(EncryptedRecord.fromJson(records.getJSONObject(index)), cipher)
             JSONObject(String(plaintext, StandardCharsets.UTF_8))
         }
     }
@@ -282,7 +305,7 @@ internal object ViceNotificationStore {
             .put("text", body.take(500))
             .put("time", timestamp)
         val next = JSONArray().put(
-            encryptRecord(record.toString().toByteArray(StandardCharsets.UTF_8), notificationKeyPair().public)
+            encryptRecord(record.toString().toByteArray(StandardCharsets.UTF_8), notificationKeyPair().public).toJson()
         )
         for (index in 0 until minOf(old.length(), MAX_HISTORY - 1)) {
             next.put(old.getJSONObject(index))
