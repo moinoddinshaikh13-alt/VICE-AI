@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Category 01 source implementation and Tier 1 validation are complete (local-model quality acceptance pending); Category 02 source implementation is committed with Tier 1 validation pending; Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Category 01 source implementation and Tier 1 validation are complete (local-model quality acceptance pending); Category 02 source implementation and Tier 1 validation are complete (Windows Tier 2 and hardware acceptance pending); Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1553,3 +1553,11 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Regression file: \`tests/test_language_intent_refinement.py\`.
 - Category spec: \`docs/refinement/problems/02-language-and-intent.md\`.
 - Status: source implementation batch committed; exact-HEAD Tier 1 validation pending. Recorded-audio replay and HP Victus physical acceptance remain pending.
+
+
+## 2026-12-20 — Category 02 Tier 1 closeout
+
+- Final source/test checkpoint: `d20740c14e5e46c2adef8fd73673250c787200d4`.
+- Fast validation Run #74 passed on that exact SHA: **1,606 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50553797242
+- Category 02 is complete for source implementation and Tier 1 validation. The suite covers generic spoken letters/numbers, ASR aliases, Hinglish volume controls, negation, typed clarification continuation/expiry, exact Unicode planner payloads and stable-identity app selection.
+- Windows Tier 2 validation of native Unicode keyboard input and clean package behavior, recorded-audio replay, and physical HP Victus acceptance remain pending. No claim of live ASR accuracy or hardware typing success is made.

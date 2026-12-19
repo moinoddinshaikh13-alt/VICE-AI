@@ -1493,3 +1493,10 @@ Planner clarification now carries a typed missing slot. The broker persists the 
 For exact content, planner validation no longer strips leading/trailing spaces from desktop text. Printable Unicode is preserved and sent using Win32 Unicode keyboard events, avoiding clipboard replacement. Control characters including Enter and Tab remain rejected. Hinglish relative volume requests use the existing allowlisted media-key path.
 
 Automated tests are added in \`tests/test_language_intent_refinement.py\`. The source batch has not yet passed exact-HEAD Tier 1; the category tracker will record the actual CI result after the push. Physical recorded-audio ASR replay, live installed-app inventory, Unicode typing in the user's HP Victus and launch verification remain separate acceptance requirements.
+
+
+### Category 02 Tier 1 validation closeout — 2026-12-20
+
+The Category 02 source/test checkpoint `d20740c14e5e46c2adef8fd73673250c787200d4` passed fast validation Run #74 (run ID `50553797242`): 1,606 tests passed, 14 skipped, compileall passed. The run is tied to the exact source/test SHA: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50553797242.
+
+Category 02 is closed for source implementation and Tier 1 validation. Windows Tier 2/package validation of native Unicode SendInput, recorded-audio ASR replay and physical HP Victus acceptance remain open. Do not infer native Windows behavior or live speech accuracy from Linux fast-CI tests.
