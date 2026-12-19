@@ -60,10 +60,38 @@ class SuppliedUiNotificationContractTests(unittest.TestCase):
         self.assertIn("database.list_pending_notification_toasts(limit=100)", self.source)
         self.assertIn("database.mark_all_notifications_read()", self.source)
 
+    def test_notification_timer_uses_background_worker_and_cached_button_count(self):
+        poll = self.source.split("    def _poll_notifications(self):", 1)[1].split(
+            "    def _read_due_reminder_notifications", 1
+        )[0]
+        button = self.source.split("    def _update_notifications_button", 1)[1].split(
+            "    def _read_notification_poll_state", 1
+        )[0]
+        self.assertIn('_start_background_job("notification_poll"', poll)
+        self.assertNotIn("database.", poll)
+        self.assertNotIn("database.", button)
+
+    def test_reminder_timer_uses_background_worker(self):
+        poll = self.source.split("    def _poll_due_reminders(self):", 1)[1].split(
+            "    def _delete_selected_reminder", 1
+        )[0]
+        self.assertIn('_start_background_job("reminder_poll"', poll)
+        self.assertNotIn("due_reminders(", poll)
+        self.assertNotIn("database.", poll)
+
+    def test_periodic_poll_failures_do_not_write_notifications_from_gui_thread(self):
+        failure = self.source.split("    def _on_background_failed", 1)[1].split(
+            "    def _run_local_diagnostics", 1
+        )[0]
+        self.assertIn('if job_id == "notification_poll":', failure)
+        self.assertIn('if job_id == "reminder_poll":', failure)
+        self.assertIn('if job_id.startswith("notification_toast_dismiss:"):', failure)
+
     def test_reminders_voice_apps_and_system_errors_use_shared_dispatch(self):
         for source in ('"reminder"', '"voice"', '"application"', '"system"', '"workflow"'):
             self.assertIn(source, self.source + self.scheduler)
-        self.assertIn('self._notify_event("Reminder", content, "info", "reminder")', self.source)
+        self.assertIn('notify("Reminder", content, severity="info", source="reminder", windows_toast=False)', self.source)
+        self.assertIn('notify("Recurring reminder", content, severity="info", source="reminder", windows_toast=False)', self.source)
         self.assertIn('self._notify_event("Voice request failed"', self.source)
         self.assertIn('"Application launch accepted"', self.source)
 

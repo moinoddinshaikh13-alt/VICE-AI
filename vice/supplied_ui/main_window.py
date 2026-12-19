@@ -66,6 +66,7 @@ from .background_workers import FunctionWorker, SystemVitalsWorker
 from vice.diagnostics import run_diagnostics, format_diagnostics
 from vice import database
 from vice.notifications import notify
+from vice.windows_notifications import show_windows_toast
 from vice.backup import create_backup, list_backups, restore_backup
 from vice.encrypted_backup import create_encrypted_backup, list_encrypted_backups, restore_encrypted_backup
 from vice.cancellation import EmergencyStopCoordinator
@@ -818,6 +819,8 @@ class ViceMainWindow(QMainWindow):
         self._notification_unread_label = None
         self._notification_empty_label = None
         self._notification_storage_error_reported = False
+        self._notification_unread_count = 0
+        self._reminder_poll_error_reported = False
         self._build_ui()
         self._sync_mode_ui("standard")
         self.broker.activate_mode("standard")
@@ -1200,11 +1203,15 @@ class ViceMainWindow(QMainWindow):
                 f"Notification could not be saved: {safe_user_error(exc)}", 8000
             )
 
-    def _update_notifications_button(self):
-        try:
-            unread = database.unread_notification_count()
-        except Exception:
-            unread = 0
+    def _update_notifications_button(self, unread=None):
+        # Never query SQLite from the GUI thread. Timer-driven polling supplies
+        # this cached count from FunctionWorker.
+        if unread is not None:
+            try:
+                self._notification_unread_count = max(0, int(unread))
+            except (TypeError, ValueError):
+                pass
+        unread = self._notification_unread_count
         self.notifications_btn.setText(
             f"Notifications · {unread}" if unread else "Notifications"
         )
@@ -1212,28 +1219,79 @@ class ViceMainWindow(QMainWindow):
             f"{unread} unread notification(s)" if unread else "Open notification history"
         )
 
+    def _read_notification_poll_state(self):
+        return {
+            "pending": database.list_pending_notification_toasts(limit=100),
+            "unread": database.unread_notification_count(),
+        }
+
+    def _apply_notification_poll_state(self, result):
+        state = result if isinstance(result, dict) else {}
+        pending = list(state.get("pending") or [])
+        added = False
+        for item in pending:
+            notification_id = str(item.get("id", ""))
+            if notification_id and notification_id not in self._notification_queued_ids:
+                self._notification_toast_queue.append(item)
+                self._notification_queued_ids.add(notification_id)
+                added = True
+        self._update_notifications_button(state.get("unread", 0))
+        self._show_next_notification_toasts()
+        if added and self._notification_dialog is not None and self._notification_dialog.isVisible():
+            self._refresh_notification_history_dialog()
+        self._notification_storage_error_reported = False
+
     def _poll_notifications(self):
+        # SQLite can be busy during backups, restores or other worker operations.
+        # Keep that wait outside Qt's event loop so mic/orb controls stay responsive.
+        self._start_background_job("notification_poll", self._read_notification_poll_state)
+
+    def _read_due_reminder_notifications(self):
+        delivered = []
+        for item in due_reminders():
+            content = str(item.get("content") or item.get("title") or "Reminder")
+            notify("Reminder", content, severity="info", source="reminder", windows_toast=False)
+            delivered.append({
+                "title": "Reminder", "message": content,
+                "status": f"Reminder due: {content}",
+            })
+        for item in due_recurring_reminders():
+            content = str(item.get("content") or item.get("title") or "Recurring reminder")
+            next_due = str(item.get("next_due_at") or "")
+            notify("Recurring reminder", content, severity="info", source="reminder", windows_toast=False)
+            delivered.append({
+                "title": "Recurring reminder", "message": content,
+                "status": f"Recurring reminder due: {content}" +
+                          (f" · next: {next_due}" if next_due else ""),
+            })
+        return delivered
+
+    def _load_reminder_lists(self):
+        return {"reminders": get_reminders(), "recurring": get_recurring_reminders()}
+
+    def _apply_due_reminder_notifications(self, result):
+        self._reminder_poll_error_reported = False
+        delivered = list(result or [])
         try:
-            pending = database.list_pending_notification_toasts(limit=100)
-            added = False
-            for item in pending:
-                notification_id = str(item.get("id", ""))
-                if notification_id and notification_id not in self._notification_queued_ids:
-                    self._notification_toast_queue.append(item)
-                    self._notification_queued_ids.add(notification_id)
-                    added = True
-            self._show_next_notification_toasts()
-            self._update_notifications_button()
-            if added and self._notification_dialog is not None and self._notification_dialog.isVisible():
-                self._refresh_notification_history_dialog()
-            self._notification_storage_error_reported = False
-        except Exception as exc:
-            if not self._notification_storage_error_reported:
-                self.statusBar().showMessage(
-                    f"Notification history is temporarily unavailable: {safe_user_error(exc)}",
-                    10000,
-                )
-                self._notification_storage_error_reported = True
+            windows_toast_enabled = load_config().get("windows_notifications_enabled", False) is True
+        except Exception:
+            windows_toast_enabled = False
+        for item in delivered:
+            self.statusBar().showMessage(str(item.get("status") or "Reminder due."), 15000)
+            QApplication.beep()
+            if windows_toast_enabled:
+                try:
+                    show_windows_toast(item.get("title", "Reminder"), item.get("message", ""))
+                except Exception:
+                    pass
+        if delivered:
+            self._start_background_job("reminder_refresh", self._load_reminder_lists)
+
+    def _apply_reminder_lists(self, result):
+        state = result if isinstance(result, dict) else {}
+        self.reminders = list(state.get("reminders") or [])
+        self.recurring_reminders = list(state.get("recurring") or [])
+        self._render_reminders()
 
     def _show_next_notification_toasts(self):
         # Do not let a five-second toast expire invisibly while VICE is minimized
@@ -1268,10 +1326,10 @@ class ViceMainWindow(QMainWindow):
             y += height + 9
 
     def _on_notification_toast_dismissed(self, notification_id):
-        try:
-            database.mark_notification_toast_dismissed(notification_id)
-        except Exception:
-            pass
+        self._start_background_job(
+            f"notification_toast_dismiss:{notification_id}",
+            lambda: database.mark_notification_toast_dismissed(notification_id),
+        )
         toast = self._notification_toasts.pop(str(notification_id), None)
         self._notification_queued_ids.discard(str(notification_id))
         if toast is not None:
@@ -1279,18 +1337,18 @@ class ViceMainWindow(QMainWindow):
         self._show_next_notification_toasts()
         self._update_notifications_button()
 
+    def _mark_all_notifications_read_and_load_history(self):
+        database.mark_all_notifications_read()
+        return self._load_notification_history()
+
     def _open_notifications_panel(self):
-        try:
-            database.mark_all_notifications_read()
-        except Exception as exc:
-            self.statusBar().showMessage(
-                f"Could not update notification read state: {safe_user_error(exc)}", 8000
-            )
+        self._update_notifications_button(0)
         if self._notification_dialog is not None and self._notification_dialog.isVisible():
-            self._refresh_notification_history_dialog()
+            self._start_background_job(
+                "notification_mark_read", self._mark_all_notifications_read_and_load_history
+            )
             self._notification_dialog.raise_()
             self._notification_dialog.activateWindow()
-            self._update_notifications_button()
             return
         dialog = QDialog(self)
         dialog.setWindowTitle("VICE Notifications")
@@ -1330,8 +1388,9 @@ class ViceMainWindow(QMainWindow):
         layout.addWidget(self._notification_empty_label)
         self._notification_dialog = dialog
         dialog.finished.connect(self._on_notification_dialog_closed)
-        self._refresh_notification_history_dialog()
-        self._update_notifications_button()
+        self._start_background_job(
+            "notification_mark_read", self._mark_all_notifications_read_and_load_history
+        )
         dialog.show()
         dialog.raise_()
 
@@ -1341,10 +1400,22 @@ class ViceMainWindow(QMainWindow):
         self._notification_unread_label = None
         self._notification_empty_label = None
 
+    def _load_notification_history(self):
+        return {
+            "records": database.list_notifications(limit=200),
+            "unread": database.unread_notification_count(),
+        }
+
     def _refresh_notification_history_dialog(self):
         if self._notification_history_list is None:
             return
-        records = database.list_notifications(limit=200)
+        self._start_background_job("notification_history", self._load_notification_history)
+
+    def _apply_notification_history(self, result):
+        if self._notification_history_list is None:
+            return
+        result = result if isinstance(result, dict) else {}
+        records = list(result.get("records") or [])
         self._notification_history_list.clear()
         self._notification_empty_label.setVisible(not records)
         for record in records:
@@ -1408,9 +1479,10 @@ class ViceMainWindow(QMainWindow):
             item.setSizeHint(row.sizeHint())
             self._notification_history_list.addItem(item)
             self._notification_history_list.setItemWidget(item, row)
+        unread = result.get("unread", 0)
+        self._update_notifications_button(unread)
         if self._notification_unread_label is not None:
-            unread = database.unread_notification_count()
-            self._notification_unread_label.setText(f"{unread} unread")
+            self._notification_unread_label.setText(f"{self._notification_unread_count} unread")
 
     def _dismiss_notification_from_history(self, notification_id):
         database.dismiss_notification(notification_id)
@@ -3645,7 +3717,15 @@ class ViceMainWindow(QMainWindow):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
             return
-        if job_id == "models":
+        if job_id == "notification_poll":
+            self._apply_notification_poll_state(result)
+        elif job_id in {"notification_history", "notification_mark_read"}:
+            self._apply_notification_history(result)
+        elif job_id == "reminder_poll":
+            self._apply_due_reminder_notifications(result)
+        elif job_id == "reminder_refresh":
+            self._apply_reminder_lists(result)
+        elif job_id == "models":
             if isinstance(result, dict):
                 state = result
                 connected = bool(state.get("reachable"))
@@ -3768,6 +3848,35 @@ class ViceMainWindow(QMainWindow):
     def _on_background_failed(self, job_id: str, error: str):
         worker = self.sender()
         if worker is not None and self._background_workers.get(job_id) is not worker:
+            return
+        if job_id == "notification_poll":
+            if not self._notification_storage_error_reported:
+                self.statusBar().showMessage(
+                    f"Notification history is temporarily unavailable: {safe_user_error(error)}",
+                    10000,
+                )
+                self._notification_storage_error_reported = True
+            return
+        if job_id in {"notification_history", "notification_mark_read"}:
+            self.statusBar().showMessage(
+                f"Notification history could not be refreshed: {safe_user_error(error)}", 10000
+            )
+            if job_id == "notification_mark_read":
+                self._poll_notifications()
+            return
+        if job_id == "reminder_refresh":
+            self.statusBar().showMessage(
+                f"Reminder list refresh failed: {safe_user_error(error)}", 8000
+            )
+            return
+        if job_id == "reminder_poll":
+            if not self._reminder_poll_error_reported:
+                self.statusBar().showMessage(
+                    f"Reminder delivery is temporarily unavailable: {safe_user_error(error)}", 10000
+                )
+                self._reminder_poll_error_reported = True
+            return
+        if job_id.startswith("notification_toast_dismiss:"):
             return
         self._notify_event(f"{job_id.title()} task failed", safe_user_error(error), "error", "system")
         if job_id == "models":
@@ -6185,33 +6294,9 @@ class ViceMainWindow(QMainWindow):
             QMessageBox.warning(self, "Recurring reminder not cancelled", str(exc))
 
     def _poll_due_reminders(self):
-        """Claim and deliver due one-time and recurring reminders on the UI thread."""
-        delivered = False
-        try:
-            for item in due_reminders():
-                content = str(item.get("content") or item.get("title") or "Reminder")
-                self._notify_event("Reminder", content, "info", "reminder")
-                self.statusBar().showMessage(f"Reminder due: {content}", 15000)
-                QApplication.beep()
-                delivered = True
-            for item in due_recurring_reminders():
-                content = str(item.get("content") or item.get("title") or "Recurring reminder")
-                next_due = str(item.get("next_due_at") or "")
-                self._notify_event("Recurring reminder", content, "info", "reminder")
-                self.statusBar().showMessage(
-                    f"Recurring reminder due: {content}" +
-                    (f" · next: {next_due}" if next_due else ""),
-                    15000,
-                )
-                QApplication.beep()
-                delivered = True
-            if delivered:
-                self._refresh_reminder_lists()
-        except Exception as exc:
-            self._notify_event("Reminder delivery failed", safe_user_error(exc), "error", "reminder")
-            self.statusBar().showMessage(
-                f"Reminder delivery error: {safe_user_error(exc)}", 10000
-            )
+        # Reminder claiming and notification persistence can wait on the shared
+        # SQLite lock. Keep both operations away from Qt's event loop.
+        self._start_background_job("reminder_poll", self._read_due_reminder_notifications)
 
     def _delete_selected_reminder(self):
         item = self.rem_list.currentItem()

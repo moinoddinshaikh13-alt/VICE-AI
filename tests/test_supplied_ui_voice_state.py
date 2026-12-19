@@ -411,6 +411,28 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             worker.finished_listening.emit()
             self.assertEqual(window.voice_status_lbl.text(), "Microphone unavailable")
 
+    def test_repeated_microphone_start_stop_cycles_remain_reusable(self):
+        window = _FakeWindow()
+        with patch(
+            "vice.supplied_ui.main_window.SpeechCaptureWorker", _FakeSpeechWorker
+        ), patch(
+            "vice.supplied_ui.main_window.make_mic_icon",
+            side_effect=lambda color, active: (color, active),
+        ):
+            for _ in range(25):
+                ViceMainWindow._start_voice_capture_now(window)
+                worker = window.speech_worker
+                self.assertTrue(worker.isRunning())
+                ViceMainWindow._toggle_voice_mic(window)
+                self.assertTrue(worker.cancelled)
+                worker.running = False
+                worker.finished_listening.emit()
+                self.assertEqual(
+                    window.voice_status_lbl.text(),
+                    "Ready · Click orb or speak a command",
+                )
+                self.assertEqual(window.orb.state, "idle")
+
     def test_voice_stop_reports_stopping_then_returns_to_ready(self):
         window = _FakeWindow()
         worker = _FakeSpeechWorker()
