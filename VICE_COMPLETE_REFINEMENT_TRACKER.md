@@ -1404,7 +1404,7 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - Fast validation Run #39 passed on that exact SHA: 1,551 tests; compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50538495023
 - Category 10 source changes: package provenance (branch/ref, full commit, unique build ID); AES-GCM encrypted Android notification history using Android Keystore with safe plaintext-preference migration; bounded storage inventory for database sidecars and VICE-owned temporary audio.
 - The Category 10 source changes are not a security certification. Active Windows database encryption remains OFF by default, step-up MFA is not implemented, REL-012 has not been reproduced/fixed on the HP Victus, and Windows sleep/resume acceptance remains pending.
-- Latest prior comprehensive validation Run #2136 passed 13/13 on `a9abe2b18381ef91fdd2c45ae2017681c965594e`; it predates Category 10. A new comprehensive run must validate the Category 10 source tree.
+- Comprehensive validation Run #50539847853 passed **13/13 jobs** on exact branch HEAD `560021f2d16249f74e4b11406c8b4cd7ddf36084`, after the Category 10 source/test changes. It covers Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android build, dependency audits/SBOM and Windows clean-install/package smoke. This is CI evidence, not physical-device acceptance or an independent security certification.
 - Do not change live database encryption, migrate user data, alter privacy defaults or claim hardware acceptance without the documented explicit approval/physical evidence.
 
 
@@ -1415,4 +1415,4 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - Regression tests include background-worker dispatch, a Qt event-loop heartbeat while a worker waits, and 25 repeated microphone start/stop cycles.
 - Fast validation Run #42 passed on exact SHA `9c5af6aa88885d3ac508908476568039b47e9266`: 1,556 tests; compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539559892
 - This is a credible source-level correction for a GUI-thread/SQLite-lock stall path. It does not prove the exact long-session HP Victus failure is fixed. Hardware acceptance remains pending.
-- Category 10 remains OPEN for active database encryption migration/default, step-up authentication, sleep/resume/network acceptance, and REL-012 long-session target-device validation.
+- Category 10 remains OPEN for the unresolved P0 database-encryption posture and step-up authentication, plus sleep/resume/network recovery, REL-012 long-session HP Victus reproduction, Android/Windows physical acceptance and independent security review. Tier 2 CI is now passed on the exact documented HEAD.

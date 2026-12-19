@@ -140,7 +140,7 @@ The batch's exact implementation commit and Tier 1 result must be recorded after
 
 ## 11. Category 10 — security, privacy and release execution (2026-12-20)
 
-Category 10 is active and must remain a P0 release gate. The current source batch covers package provenance, encrypted Android notification history and privacy inventory for database sidecars/temporary audio. Fast Run #39 passed 1,551 Python tests on exact source/test SHA `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`. A new comprehensive Tier 2 run is required because the previous 13/13 Run #2136 predates these changes.
+Category 10 is active and must remain a P0 release gate. The current source batch covers package provenance, encrypted Android notification history and privacy inventory for database sidecars/temporary audio. Fast Run #39 passed 1,551 Python tests on exact source/test SHA `2333cc0c6b399de6e6d94d90dbd38e2e33084c19`. Category 10 Tier 2 validation has now passed: Run #50539847853 completed 13/13 jobs on exact branch HEAD `560021f2d16249f74e4b11406c8b4cd7ddf36084`. The matrix includes Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android assembleDebug, dependency audits/SBOM and Windows clean-install/package smoke. This remains CI evidence, not physical-device acceptance.
 
 Do not change the existing Windows database encryption default, migrate live user data, add silent retention/deletion, or claim MFA is present without an explicit migration/security design and recovery tests. Encrypted backups are not equivalent to encrypting the active database. Android notification history is now AES-GCM encrypted at rest with a non-user-auth-bound Android Keystore key; target-phone acceptance remains pending.
 

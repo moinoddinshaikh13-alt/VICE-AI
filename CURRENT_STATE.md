@@ -8,7 +8,7 @@ Last updated: 20 December 2026. This page reflects the active refinement branch,
 - Active development branch: `feature/vice-complete-refinement`
 - Current Category 10 source/test checkpoint: `9c5af6aa88885d3ac508908476568039b47e9266`
 - Fast validation: [Run #42](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539559892) passed on that exact SHA — 1,556 Python tests; compileall passed.
-- Latest comprehensive validation before Category 10: [Run #2136](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50535167544) passed 13/13 on `a9abe2b18381ef91fdd2c45ae2017681c965594e`. It predates the Category 10 source changes; a new comprehensive run is required.
+- Latest comprehensive validation after the Category 10 source changes: [Run #50539847853](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539847853) passed **13/13 jobs** on exact branch HEAD `560021f2d16249f74e4b11406c8b4cd7ddf36084`. It includes Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android build, dependency audits/SBOM and Windows clean-install/package smoke. Physical device acceptance and independent security review remain separate.
 - No merge/rebase to `main` is authorized or performed.
 
 ## Desktop architecture and supported scope
