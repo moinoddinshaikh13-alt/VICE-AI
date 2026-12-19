@@ -219,11 +219,11 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         resume = source.split("    def _resume_actions(self):", 1)[1].split("    def ", 1)[0]
         self.assertIn("self.document_extract_btn.setEnabled", resume)
 
-    def test_unconnected_relax_media_controls_are_disabled_and_labeled(self):
-        self.assertIn("Media controls are not available yet", self.source)
-        self.assertIn('b.setEnabled(False)', self.source)
-        self.assertIn('b.setToolTip("Not available yet")', self.source)
-        self.assertIn("Use /volume for system volume", self.source)
+    def test_relax_media_controls_use_allowlisted_broker_without_claiming_playback(self):
+        self.assertIn("allowlisted Windows media key", self.source)
+        self.assertIn("playback state may not be observable", self.source)
+        self.assertIn("b.clicked.connect(lambda _=False, a=act_id: self._run_media_control(a))", self.source)
+        self.assertIn("def _run_media_control(self, action)", self.source)
 
     def test_reminder_due_times_are_displayed_in_local_timezone(self):
         from datetime import datetime

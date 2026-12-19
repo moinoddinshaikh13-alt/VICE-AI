@@ -1,6 +1,6 @@
 # Category 08 — Modes and Workflow Orchestration
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** SOURCE RECONCILED + IMPLEMENTATION BATCH READY — Tier 1 validation pending; target-device acceptance pending  
 **Priority range:** P0–P2  
 **Problem IDs:** MODE-001…MODE-011
 
@@ -102,3 +102,33 @@ Modes should configure the environment and coordinate real capabilities, not mer
 - Mode activation, active-mode commands, exit and restoration are distinct workflow stages. Each stage needs preconditions, ordered actions, verification, rollback and truthful status.
 
 **Acceptance:** Mode transition/workflow tests prove selecting a mode executes its configured real tasks, shared voice/chat interaction remains available, history is not duplicated or lost, and exiting restores applicable prior settings/windows. Missing apps, unsupported layout/power controls and unobservable media state must be reported honestly.
+
+
+## Source reconciliation and Category 08 implementation batch — 2026-12-20
+
+All eleven IDs were checked against the active branch, the supplied UI, the action broker, the scheduler and existing tests. The confirmed defects were the label-only mode selector, the Study timer resetting to 25 minutes on every entry, missing mode-session restoration, and disabled/incomplete Work/Coding/Relax panels. The implementation uses one shared `ModeWorkflowCoordinator`; it does not create per-mode assistants, histories, schedulers or action brokers.
+
+| ID | Reconciled source status | Implementation/evidence | Remaining acceptance |
+|---|---|---|---|
+| MODE-001 | Implemented in source | `vice/mode_workflows.py` owns validated mode IDs, one original environment snapshot, idempotent transitions, rollback and Standard restoration. | Exercise all transitions on Windows. |
+| MODE-002 | Implemented in source | Standard is the safe startup/default mode; it retains the shared assistant, context, capability facts and supported action broker. | Verify startup/exit on target desktop. |
+| MODE-003 | Implemented in source; device acceptance pending | Existing Gaming workflow checkpoints scheduler state, unloads models, launches the selected game, requires verified window outcome before closing, and recovers scheduler preference. | Installed-game launch and rollback on HP Victus. |
+| MODE-004 | Implemented with explicit layout fallback | Work Mode opens ChatGPT through the default browser and launches discovered VS Code. The UI states that automatic 50/50 tiling is unavailable and instructs manual arrangement; no false tiling-success claim. | Verify browser handoff and VS Code discovery on Windows. |
+| MODE-005 | Implemented in source | Study timer uses an absolute UTC deadline, persists remaining time, supports start/pause/resume/reset, preserves time across mode switches, and recovers paused after restart rather than silently resuming. | Sleep/resume and timer-completion acceptance on Windows. |
+| MODE-006 | Implemented with explicit CLI fallback | Coding Mode enables the existing Think/reasoning toggle, opens installed VS Code, and offers project-folder selection through the VS Code executable when available. If the CLI is unavailable, it explains the manual File > Open Folder fallback; it never installs tools. | Test VS Code variants and project CLI on target PC. |
+| MODE-007 | Implemented with OS capability fallback | Relax Mode checkpoints the current power-plan GUID, activates the built-in Power saver plan only when present and read-back verified, opens the Videos known folder, and exposes allowlisted media keys without claiming playback state. Exit and startup recovery restore the saved power plan. | Verify power-plan availability/restoration and installed media players on Windows. |
+| MODE-008 | Implemented in source | Coordinator retains the original snapshot across non-standard mode switches; Standard/normal exit restores Think state, pauses and preserves Study timer, restores Relax power plan, and startup recovery retries a saved power checkpoint. | Interruptions, app crash and Windows sleep/resume acceptance. |
+| MODE-009 | Implemented in source | Mode descriptions no longer claim notifications are muted, automatic tiling works, or unavailable media state is verified. | UI review on actual display sizes. |
+| MODE-010 | Already implemented; retained | Background scheduler remains opt-in and queue-only: it creates foreground approval work and never executes scheduled actions in the background. Existing scheduler lifecycle, missed-run, single-instance, duplicate-claim and restart tests remain in the full suite. | Windows sign-out/sleep/resume and installed startup-worker acceptance. |
+| MODE-011 | Already implemented; retained | All modes remain panels/workflows of one VICE instance; chat history, context, voice capture and shared request/action broker are not duplicated. | Cross-mode multi-turn hardware acceptance. |
+
+### Safety and recovery boundaries
+
+- Work Mode's browser handoff and VS Code launch are explicit consequences of selecting Work Mode; VS Code still passes through the existing action broker. Automatic window tiling remains unavailable and is not advertised as completed.
+- Coding Mode never installs or downloads tools. Project selection is user initiated; if a safe VS Code CLI executable is not available on PATH, the user receives a manual fallback.
+- Relax Mode changes only the existing built-in Power saver plan, and only after reading the prior GUID and confirming the new active GUID. The prior GUID is checkpointed before mutation and restored on exit/startup. If the plan is missing or read-back fails, VICE reports the limitation and retains recovery evidence.
+- Media keys are allowlisted, but playback state is not independently verifiable. VICE reports the handoff rather than claiming media playback.
+- Study timer is persisted in VICE config; after application restart, remaining time is recovered paused so no background countdown is silently resumed.
+- Mode changes do not change notification preferences, database encryption, microphone privacy settings, scheduler enablement, model downloads or user project files.
+
+The Category 08 implementation batch includes `vice/mode_workflows.py`, `vice/power_profiles.py`, the supplied UI/backend startup recovery, and regression tests in `tests/test_mode_workflows.py`, `tests/test_power_profiles.py`, and `tests/test_supplied_ui_modes.py`. Tier 1 complete-suite validation must pass on the exact category commit before closeout. Full cross-platform/package CI and physical Windows acceptance remain separate gates.

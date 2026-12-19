@@ -2,6 +2,8 @@ import datetime
 import uuid
 import json
 import os
+import shutil
+import subprocess
 import threading
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -72,6 +74,11 @@ from vice.runtime_context import build_runtime_capability_facts
 from vice.config import database_encryption_enabled, load_config, save_config_updates
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
+from vice.mode_workflows import ModeWorkflowCoordinator
+from vice.power_profiles import (
+    activate_power_saver, get_active_power_scheme, restore_power_scheme,
+    PowerProfileUnavailable,
+)
 
 DESKTOP_THEME_PRESETS: Dict[str, Dict[str, str]] = {
     "Liquid Obsidian": {
@@ -757,6 +764,8 @@ class ViceMainWindow(QMainWindow):
         self.ollama = OllamaManager()
         self._emergency_stop_coordinator = EmergencyStopCoordinator()
         self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)
+        self.mode_workflows = ModeWorkflowCoordinator("standard")
+        self._mode_power_checkpoint = None
         self.vitals_monitor = SystemVitalsMonitor()
         self.tts = TTSSpeaker(self)
         self.tts.speaking_started.connect(self._on_tts_started)
@@ -810,6 +819,8 @@ class ViceMainWindow(QMainWindow):
         self._notification_empty_label = None
         self._notification_storage_error_reported = False
         self._build_ui()
+        self._sync_mode_ui("standard")
+        self.broker.activate_mode("standard")
         self._browser_request_counter = 0
         self._browser_requests = {}
         self._browser_proposal = None
@@ -1704,51 +1715,77 @@ class ViceMainWindow(QMainWindow):
         wp_lay = QHBoxLayout(self.work_panel)
         wp_lay.setContentsMargins(0, 0, 0, 0)
         wp_lay.setSpacing(8)
-        wp_lbl = QLabel("Left 50%: ChatGPT   ·   Right 50%: VS Code")
-        wp_lbl.setStyleSheet("color: #94A3B8; font-size: 12.5px;")
-        retile_btn = QPushButton("Window tiling · Not available yet")
-        retile_btn.setObjectName("SoftAccentBtn")
-        retile_btn.setEnabled(False)
-        retile_btn.setToolTip("Window tiling is not connected to the approved window-layout service yet.")
+        wp_lbl = QLabel("Open ChatGPT and VS Code. Automatic 50/50 tiling is unavailable; arrange windows manually.")
+        wp_lbl.setWordWrap(True)
+        wp_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        self.work_chatgpt_btn = QPushButton("Open ChatGPT")
+        self.work_chatgpt_btn.clicked.connect(self._open_work_chatgpt)
+        self.work_vscode_btn = QPushButton("Open VS Code")
+        self.work_vscode_btn.clicked.connect(self._open_work_vscode)
         wp_lay.addWidget(wp_lbl, 1)
-        wp_lay.addWidget(retile_btn)
+        wp_lay.addWidget(self.work_chatgpt_btn)
+        wp_lay.addWidget(self.work_vscode_btn)
         md_lay.addWidget(self.work_panel)
 
-        # Study Focus Timer sub-panel
+        # Study Focus Timer sub-panel. State is persisted and never reset merely
+        # because the user switches modes or reopens the Study panel.
         self.study_panel = QWidget()
         sp_lay = QHBoxLayout(self.study_panel)
         sp_lay.setContentsMargins(0, 0, 0, 0)
         sp_lay.setSpacing(10)
         self.study_seconds = 25 * 60
         self.study_running = False
+        self.study_deadline = None
         self.study_timer_lbl = QLabel("25:00")
         self.study_timer_lbl.setStyleSheet("font-family: Consolas; font-size: 18px; font-weight: 700;")
-        self.study_toggle_btn = QPushButton("Pause Timer")
+        self.study_toggle_btn = QPushButton("Start Timer")
         self.study_toggle_btn.clicked.connect(self._toggle_study_timer)
+        self.study_reset_btn = QPushButton("Reset")
+        self.study_reset_btn.clicked.connect(self._reset_study_timer)
         sp_lay.addWidget(self.study_timer_lbl)
         sp_lay.addStretch()
         sp_lay.addWidget(self.study_toggle_btn)
+        sp_lay.addWidget(self.study_reset_btn)
         md_lay.addWidget(self.study_panel)
 
         self.study_qtimer = QTimer(self)
         self.study_qtimer.timeout.connect(self._tick_study_timer)
+        self._restore_study_timer_state()
 
-        # Relax media sub-panel
+        # Coding Mode prepares the installed editor without installing tools.
+        self.coding_panel = QWidget()
+        cp_lay = QHBoxLayout(self.coding_panel)
+        cp_lay.setContentsMargins(0, 0, 0, 0)
+        cp_lay.setSpacing(8)
+        self.coding_status_lbl = QLabel("Reasoning mode is available. Choose a project folder to open it in VS Code.")
+        self.coding_status_lbl.setWordWrap(True)
+        self.coding_status_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        self.coding_vscode_btn = QPushButton("Open VS Code")
+        self.coding_vscode_btn.clicked.connect(self._open_work_vscode)
+        self.coding_project_btn = QPushButton("Open Project Folder…")
+        self.coding_project_btn.clicked.connect(self._open_coding_project)
+        cp_lay.addWidget(self.coding_status_lbl, 1)
+        cp_lay.addWidget(self.coding_vscode_btn)
+        cp_lay.addWidget(self.coding_project_btn)
+        md_lay.addWidget(self.coding_panel)
+
+        # Relax mode uses reversible power settings and existing Windows media keys.
         self.relax_panel = QWidget()
         rp_lay = QHBoxLayout(self.relax_panel)
         rp_lay.setContentsMargins(0, 0, 0, 0)
         rp_lay.setSpacing(8)
-        media_note = QLabel("Media controls are not available yet. Use /volume for system volume.")
+        media_note = QLabel("Power saver is applied only when Windows confirms it; media playback state is not independently verified.")
         media_note.setWordWrap(True)
         media_note.setStyleSheet("color: #8892a8; font-size: 11px;")
-        rp_lay.addWidget(media_note)
+        self.relax_videos_btn = QPushButton("Open Videos Folder")
+        self.relax_videos_btn.clicked.connect(self._open_videos_folder)
+        rp_lay.addWidget(media_note, 1)
+        rp_lay.addWidget(self.relax_videos_btn)
         for act_id, lbl in [("play_pause", "Play / Pause"), ("volume_down", "Vol -"), ("volume_up", "Vol +"), ("mute", "Mute")]:
             b = QPushButton(lbl)
-            b.setEnabled(False)
-            b.setToolTip("Not available yet")
+            b.setToolTip("Sends an allowlisted Windows media key; playback state may not be observable.")
             b.clicked.connect(lambda _=False, a=act_id: self._run_media_control(a))
             rp_lay.addWidget(b)
-        rp_lay.addStretch()
         md_lay.addWidget(self.relax_panel)
 
         deck_wrap = QHBoxLayout()
@@ -4146,11 +4183,75 @@ class ViceMainWindow(QMainWindow):
     def _activate_desktop_mode(self, mode_id: str):
         if self.broker.stopped:
             return
+        snapshot = {
+            "response_mode": str(self.response_mode),
+            "think_mode": bool(self.think_mode),
+            "study_seconds": int(self.study_seconds),
+            "study_running": bool(self.study_running),
+        }
+        try:
+            transition = self.mode_workflows.begin_transition(mode_id, snapshot)
+        except ValueError:
+            self.voice_status_lbl.setText("Unknown VICE mode.")
+            return
+        if not transition.changed:
+            return
+
+        previous_mode = transition.previous_mode
+        if previous_mode == "study":
+            self._pause_study_timer()
+        if previous_mode == "relax":
+            self._restore_relax_power_profile()
+
+        if mode_id == "standard":
+            restored = transition.restore_snapshot or {}
+            self._restore_mode_preferences(restored)
+            self.broker.activate_mode("standard")
+            self._sync_mode_ui("standard")
+            self.voice_status_lbl.setText("Standard mode · shared VICE assistant ready.")
+            return
+
         resolved_mode, summary = self.broker.activate_mode(mode_id)
+        if resolved_mode != mode_id:
+            self.mode_workflows.rollback(transition)
+            self.voice_status_lbl.setText(summary)
+            return
         self._sync_mode_ui(resolved_mode)
+
+        if mode_id == "study":
+            if self.study_seconds <= 0:
+                self.study_seconds = 25 * 60
+            self._start_study_timer()
+            summary = "Study Mode ready · focus timer started or resumed; notification settings unchanged."
+        elif mode_id == "coding":
+            self._set_coding_reasoning(True)
+            ok, message = self.broker.launch_app("Visual Studio Code", approved=True)
+            summary = (
+                "Coding Mode · VS Code launch verified. Choose a project folder when ready."
+                if ok else f"Coding Mode · {message}"
+            )
+        elif mode_id == "work":
+            chat_opened = self._open_work_chatgpt()
+            vscode_ok, vscode_message = self.broker.launch_app("Visual Studio Code", approved=True)
+            if chat_opened and vscode_ok:
+                summary = "Work Mode · ChatGPT browser handoff requested and VS Code launch verified. Arrange the two windows side by side manually."
+            elif not vscode_ok:
+                summary = f"Work Mode partially prepared · {vscode_message}"
+            else:
+                summary = "Work Mode partially prepared · the default browser did not accept the ChatGPT URL."
+        elif mode_id == "relax":
+            power_message = self._apply_relax_power_profile()
+            videos_ok, videos_message = self.broker.launch_app("Videos", approved=True)
+            summary = (
+                f"Relax Mode · {power_message} Videos folder opened."
+                if videos_ok else f"Relax Mode · {power_message} Videos folder unavailable: {videos_message}"
+            )
+        else:
+            summary = "Gaming Mode · select a game to begin the verified launch workflow."
         self.voice_status_lbl.setText(summary)
 
     def _sync_mode_ui(self, mode_id: str):
+        """Render the active mode; side effects belong to the workflow entry points."""
         for mid, btn in self.mode_buttons.items():
             btn.setProperty("active", mid == mode_id)
             btn.style().unpolish(btn)
@@ -4161,6 +4262,7 @@ class ViceMainWindow(QMainWindow):
         self.gaming_panel.setVisible(mode_id == "gaming")
         self.work_panel.setVisible(mode_id == "work")
         self.study_panel.setVisible(mode_id == "study")
+        self.coding_panel.setVisible(mode_id == "coding")
         self.relax_panel.setVisible(mode_id == "relax")
 
         if not is_standard:
@@ -4172,33 +4274,19 @@ class ViceMainWindow(QMainWindow):
             self.voice_top_spacer.setVisible(True)
             self.voice_bottom_spacer.setVisible(True)
 
+        descriptions = {
+            "gaming": ("Gaming Mode", "Choose a verified installed game; VICE closes only after its window is verified."),
+            "work": ("Work Mode", "Open ChatGPT and VS Code. Automatic window tiling is unavailable; arrange them manually."),
+            "study": ("Study Mode", "Focus timer active. Windows notifications are not muted by this mode."),
+            "coding": ("Coding Mode", "Local reasoning enabled; choose a project folder to open in VS Code. No tools are installed."),
+            "relax": ("Relax Mode", "Reversible Power saver profile and Videos folder; media playback state may be unverified."),
+        }
+        if mode_id in descriptions:
+            self.mode_deck_title.setText(descriptions[mode_id][0])
+            self.mode_deck_sub.setText(descriptions[mode_id][1])
         if mode_id == "gaming":
-            self.mode_deck_title.setText("Gaming Mode")
-            self.mode_deck_sub.setText("Select a game · VICE will safely prepare and close after launch")
             self._populate_games_list()
-        elif mode_id == "work":
-            self.mode_deck_title.setText("Work Mode · 50 / 50 Split Screen")
-            self.mode_deck_sub.setText("ChatGPT + VS Code")
-        elif mode_id == "study":
-            self.mode_deck_title.setText("Study Mode · Focus Mode ON")
-            self.mode_deck_sub.setText("Notifications muted")
-            self.study_seconds = 25 * 60
-            self.study_running = True
-            self.study_toggle_btn.setText("Pause Timer")
-            self.study_timer_lbl.setText("25:00")
-            self.study_qtimer.start(1000)
-        elif mode_id == "coding":
-            self.mode_deck_title.setText("Coding Mode")
-            self.mode_deck_sub.setText("Think reasoning & Focus Mode active")
-            if not self.think_btn.isChecked():
-                self.think_btn.setChecked(True)
-                self._toggle_think()
-        elif mode_id == "relax":
-            self.mode_deck_title.setText("Relax & Media Mode")
-            self.mode_deck_sub.setText(f"Power: {self.broker.power_profile}")
-        else:
-            self.study_qtimer.stop()
-            self.study_running = False
+        self._refresh_study_timer_display()
 
     def _game_icon(self, game):
         from .game_library import game_icon_source
@@ -4503,26 +4591,210 @@ class ViceMainWindow(QMainWindow):
         )
         self._start_background_job("gaming_recovery", self.ollama.warmup_active_model)
 
+    def _restore_mode_preferences(self, snapshot):
+        if not isinstance(snapshot, dict):
+            return
+        mode = str(snapshot.get("response_mode") or "quick").casefold()
+        if mode not in {"quick", "auto", "think"}:
+            mode = "quick"
+        self.response_mode = mode
+        self.think_mode = mode == "think"
+        self.think_btn.setChecked(self.think_mode)
+        try:
+            self._pause_study_timer()
+        except Exception:
+            pass
+
+    def _set_coding_reasoning(self, enabled):
+        desired = bool(enabled)
+        if self.think_btn.isChecked() != desired:
+            self.think_btn.setChecked(desired)
+            self._toggle_think()
+
+    def _open_work_chatgpt(self):
+        return bool(QDesktopServices.openUrl(QUrl("https://chatgpt.com")))
+
+    def _open_work_vscode(self):
+        ok, message = self.broker.launch_app("Visual Studio Code", approved=True)
+        self.voice_status_lbl.setText(message)
+        return bool(ok)
+
+    def _open_coding_project(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, "Select a project folder", str(Path.home())
+        )
+        if not folder:
+            return
+        executable = shutil.which("Code.exe") or shutil.which("code.exe")
+        if not executable or executable.casefold().endswith((".cmd", ".bat")):
+            self.coding_status_lbl.setText(
+                "Project selected, but the VS Code command-line executable is not available on PATH. Open this folder with File > Open Folder in VS Code."
+            )
+            return
+        try:
+            subprocess.Popen([executable, folder], cwd=folder, shell=False)
+            self.coding_status_lbl.setText(f"VS Code project launch requested for: {Path(folder).name}.")
+        except OSError as exc:
+            self.coding_status_lbl.setText(
+                f"Could not open the selected project in VS Code: {safe_user_error(exc)}"
+            )
+
+    def _open_videos_folder(self):
+        ok, message = self.broker.launch_app("Videos", approved=True)
+        self.voice_status_lbl.setText(message)
+        return bool(ok)
+
+    def _apply_relax_power_profile(self):
+        try:
+            previous = get_active_power_scheme()
+            save_config_updates({
+                "vice_mode_power_checkpoint": {"previous_scheme": previous}
+            })
+            self._mode_power_checkpoint = previous
+            activate_power_saver()
+            return "Windows Power saver profile verified."
+        except Exception as exc:
+            return f"Power saver unavailable ({safe_user_error(exc)}); existing plan retained."
+
+    def _restore_relax_power_profile(self):
+        checkpoint = load_config().get("vice_mode_power_checkpoint")
+        if not isinstance(checkpoint, dict):
+            return False
+        previous = str(checkpoint.get("previous_scheme") or "")
+        try:
+            restored = restore_power_scheme(previous)
+            if restored:
+                save_config_updates({"vice_mode_power_checkpoint": None})
+                self._mode_power_checkpoint = None
+                return True
+        except Exception as exc:
+            self.statusBar().showMessage(
+                f"VICE could not restore the previous Windows power plan: {safe_user_error(exc)}",
+                12000,
+            )
+        return False
+
+    def _restore_mode_environment_on_exit(self):
+        if getattr(self, "_gaming_shutdown_requested", False):
+            return
+        if self.mode_workflows.active_mode == "study":
+            self._pause_study_timer()
+        if self.mode_workflows.active_mode == "relax":
+            self._restore_relax_power_profile()
+        snapshot = self.mode_workflows.reset_to_standard()
+        self._restore_mode_preferences(snapshot or {})
+        try:
+            self.broker.activate_mode("standard")
+        except Exception:
+            pass
+
     def _run_media_control(self, action):
         ok, message = self.broker.media_or_volume(action)
         self.voice_status_lbl.setText(message)
         if not ok:
             self.statusBar().showMessage(message, 7000)
 
+    def _restore_study_timer_state(self):
+        state = load_config().get("vice_study_timer", {})
+        if not isinstance(state, dict):
+            state = {}
+        try:
+            remaining = max(0, min(24 * 60 * 60, int(state.get("remaining_seconds", 25 * 60))))
+        except (TypeError, ValueError):
+            remaining = 25 * 60
+        deadline = state.get("deadline_utc")
+        if state.get("running") and deadline:
+            try:
+                parsed = datetime.datetime.fromisoformat(str(deadline))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+                remaining = max(0, min(24 * 60 * 60, int((parsed - datetime.datetime.now(datetime.timezone.utc)).total_seconds())))
+            except (TypeError, ValueError):
+                pass
+        self.study_seconds = remaining
+        # A restarted application never silently resumes a focus timer. The
+        # remaining time is recovered and left paused for the user.
+        self.study_running = False
+        self.study_deadline = None
+        self._persist_study_timer_state()
+
+    def _persist_study_timer_state(self):
+        deadline = self.study_deadline.isoformat() if self.study_running and self.study_deadline else None
+        try:
+            save_config_updates({
+                "vice_study_timer": {
+                    "remaining_seconds": int(max(0, self.study_seconds)),
+                    "running": bool(self.study_running),
+                    "deadline_utc": deadline,
+                }
+            })
+            return True
+        except Exception as exc:
+            # A config write failure must not prevent the timer or VICE shutdown.
+            try:
+                self.statusBar().showMessage(
+                    f"Study timer is active for this session but could not be persisted: {safe_user_error(exc)}",
+                    8000,
+                )
+            except Exception:
+                pass
+            return False
+
+    def _refresh_study_timer_display(self):
+        if self.study_running and self.study_deadline:
+            self.study_seconds = max(
+                0, min(24 * 60 * 60, int(
+                    (self.study_deadline - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
+                ))
+            )
+        minutes, seconds = divmod(max(0, int(self.study_seconds)), 60)
+        self.study_timer_lbl.setText(f"{minutes:02d}:{seconds:02d}")
+        self.study_toggle_btn.setText("Pause Timer" if self.study_running else "Resume Timer" if self.study_seconds else "Start Timer")
+
+    def _start_study_timer(self):
+        if self.study_seconds <= 0:
+            self.study_seconds = 25 * 60
+        self.study_deadline = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=self.study_seconds)
+        self.study_running = True
+        self.study_qtimer.start(1000)
+        self._persist_study_timer_state()
+        self._refresh_study_timer_display()
+
+    def _pause_study_timer(self):
+        if self.study_running and self.study_deadline:
+            self.study_seconds = max(
+                0, min(24 * 60 * 60, int(
+                    (self.study_deadline - datetime.datetime.now(datetime.timezone.utc)).total_seconds()
+                ))
+            )
+        self.study_running = False
+        self.study_deadline = None
+        self.study_qtimer.stop()
+        self._persist_study_timer_state()
+        self._refresh_study_timer_display()
+
     def _toggle_study_timer(self):
-        self.study_running = not self.study_running
         if self.study_running:
-            self.study_qtimer.start(1000)
-            self.study_toggle_btn.setText("Pause Timer")
+            self._pause_study_timer()
         else:
-            self.study_qtimer.stop()
-            self.study_toggle_btn.setText("Resume Timer")
+            self._start_study_timer()
+
+    def _reset_study_timer(self):
+        self.study_qtimer.stop()
+        self.study_seconds = 25 * 60
+        self.study_running = False
+        self.study_deadline = None
+        self._persist_study_timer_state()
+        self._refresh_study_timer_display()
 
     def _tick_study_timer(self):
-        if self.study_seconds > 0:
-            self.study_seconds -= 1
-        m, s = divmod(self.study_seconds, 60)
-        self.study_timer_lbl.setText(f"{m:02d}:{s:02d}")
+        self._refresh_study_timer_display()
+        if self.study_seconds <= 0 and self.study_running:
+            self.study_running = False
+            self.study_deadline = None
+            self.study_qtimer.stop()
+            self._persist_study_timer_state()
+            self._refresh_study_timer_display()
 
     def _apply_voice_command_note(self, action_note: str):
         note = str(action_note or "")
@@ -5991,6 +6263,7 @@ class ViceMainWindow(QMainWindow):
             )
             event.ignore()
             return
+        self._restore_mode_environment_on_exit()
         self._close_floating_orb()
         self._cancel_microphone_handoff()
         # Cancel model streaming first, then invalidate pending action proposals.

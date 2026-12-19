@@ -120,3 +120,10 @@ The comprehensive workflow now supports controlled push-triggered milestone runs
 ## 13. Cross-platform path-identity test correction (2026-12-20)
 
 A comprehensive Windows matrix run exposed that exact string equality is not a valid identity check for Windows filesystem paths: the same temporary directory may be returned through a long username path or an 8.3 short-path alias. File-search tests now compare result count and `os.path.samefile`, preserving the actual behavior contract. Treat this as a test portability fix, not a change to path validation or file-operation permissions. Re-run the full milestone matrix on the corrected SHA.
+
+
+## 11. Category 08 — Modes and Workflow Orchestration (2026-12-20)
+
+Category 08 is implemented as one coherent batch. The shared `ModeWorkflowCoordinator` manages one original environment snapshot across non-standard mode switches and returns it when Standard is restored. The supplied UI now performs supported Work/Coding/Relax actions, keeps Gaming's verified launch workflow, and renders truthful availability. Study timer state is deadline-based and persisted; mode changes pause/preserve it, and application restart recovers it paused. Relax power-plan changes are GUID-allowlisted, read-back verified, checkpointed before mutation and restored on normal exit/startup. Work tiling and unavailable VS Code CLI behavior use explicit manual fallbacks rather than false success.
+
+The batch's exact implementation commit and Tier 1 result must be recorded after push validation. Tier 2 comprehensive platform/package validation and physical HP Victus mode acceptance remain separate. Continue to preserve one assistant/history, no blanket approvals, no unverified playback claims, no model downloads, and no hidden scheduler execution.

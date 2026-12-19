@@ -1378,3 +1378,10 @@ The batch strengthens wake-word PCM normalization and frame validation, explicit
 ## 2026-12-20 — Windows path-identity test portability follow-up
 
 The comprehensive Category 07 milestone run #2134 exposed two Windows-only failures in `tests/test_search_files.py`. The implementation returned the correct files, but the tests compared path strings exactly; Windows runners can represent the same temporary user directory using either the long username path or its 8.3 short-path alias. The assertions now use `os.path.samefile` after checking the result count. This is a test portability correction, not a change to file-search behavior or Category 06 security boundaries. The full matrix is being rerun on the corrected milestone tree.
+
+
+## 2026-12-20 — Category 08 Modes and Workflow Orchestration
+
+Category 08 (MODE-001…MODE-011) has been reconciled against current source and tests. The source batch adds a shared mode-session coordinator, reversible Relax Mode power-plan handling with startup recovery, truthful Work/Coding/Relax behavior and a persistent deadline-based Study timer. Work Mode explicitly falls back to manual window arrangement because automatic tiling is not connected; Coding Mode never installs tools and reports when the VS Code CLI is unavailable; Relax Mode only applies Power saver when the plan exists and active-plan read-back succeeds. Media playback state is not claimed as verified.
+
+The batch also retains the existing verified Gaming Mode sequence, queue-only opt-in workflow scheduler and single shared Chat/Voice assistant/history. Source/test changes are prepared as one Category 08 commit; exact Tier 1 fast-suite validation is pending. Physical HP Victus mode, game, power-plan, project CLI, sleep/resume and display acceptance remain separate. No model downloads, live audio capture, notification preference changes, or broad permission changes were made.

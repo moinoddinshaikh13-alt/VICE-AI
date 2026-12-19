@@ -69,6 +69,23 @@ def recover_gaming_mode_checkpoint():
     save_config_updates(updates)
     return True
 
+def recover_mode_power_checkpoint():
+    """Restore a Relax Mode power-plan checkpoint after an abnormal VICE exit."""
+    config = load_config()
+    checkpoint = config.get("vice_mode_power_checkpoint")
+    restored = False
+    if isinstance(checkpoint, dict):
+        from vice.power_profiles import restore_power_scheme
+        previous = str(checkpoint.get("previous_scheme") or "")
+        if not restore_power_scheme(previous):
+            raise RuntimeError("Windows did not confirm restoration of the pre-Relax power plan.")
+        restored = True
+    updates = {"vice_ui_mode": "standard"}
+    if restored:
+        updates["vice_mode_power_checkpoint"] = None
+    save_config_updates(updates)
+    return restored
+
 
 def _ensure_db():
     database.initialize()

@@ -1297,3 +1297,16 @@ The batch adds complete PCM16 frame normalization/rejection and truthful stream-
 ## 2026-12-20 — Windows path alias test portability
 
 The first Category 07 comprehensive matrix attempt found two test-only Windows path comparisons in `tests/test_search_files.py` that assumed one canonical spelling for the runner's temporary user directory. Windows may return the same file via a long username path or its 8.3 alias. The tests now compare actual file identity with `os.path.samefile`; application search behavior is unchanged. Re-run the full matrix after this correction before recording Category 07's Tier 2 status.
+
+
+## 2026-12-20 — Category 08 Modes and Workflow Orchestration
+
+Category 08 is the next category-level batch after Category 07. The audit found that mode selection previously persisted a label but did not consistently execute or restore the documented environment workflow; the Study timer reset on every Study entry; Work tiling was disabled; Coding was primarily a Think toggle; and Relax media controls were disabled. The batch introduces the shared `ModeWorkflowCoordinator`, preserves one assistant/history/action broker, adds a persisted deadline-based Study timer, and makes Work/Coding/Relax actions real where the existing Windows services support them.
+
+Work Mode opens ChatGPT and discovered VS Code, but automatic side-by-side tiling remains unavailable and is explicitly described as a manual fallback. Coding Mode enables reasoning, launches installed VS Code and lets the user select a project; it uses the VS Code executable only when a safe CLI executable is available and never installs tools. Relax Mode checkpoints the current power-plan GUID, applies the built-in Power saver plan only when available and read-back verified, opens the Videos known folder, and exposes allowlisted media keys without claiming playback verification. The previous power plan is restored on exit and startup recovery. Study timer remaining time is persisted; after restart it is recovered paused, not silently resumed.
+
+Gaming Mode's existing verified-launch and scheduler checkpoint workflow is retained. The background scheduler remains opt-in and queue-only, with foreground approval required. Mode descriptions now avoid claims that notifications are muted or unsupported window/media actions are verified. Exact Tier 1 fast validation is pending for the category implementation commit; comprehensive CI and HP Victus acceptance remain separate gates. No model download, live microphone capture, privacy-setting mutation or broad system permission change was performed.
+
+### Next category priority
+
+After Category 08 closes its exact-SHA fast validation, select the next category by severity/dependency rather than number alone. The P0 Reliability, Privacy and Release category is a high-priority candidate because privacy/security are governing release requirements; inspect its complete spec and reconcile every ID before making changes.

@@ -6,11 +6,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class SuppliedUiPlaceholderTests(unittest.TestCase):
-    def test_unconnected_window_tiling_control_is_visibly_disabled(self):
+    def test_work_mode_explains_manual_layout_fallback_and_opens_apps(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
-        self.assertIn('QPushButton("Window tiling · Not available yet")', source)
-        self.assertIn("retile_btn.setEnabled(False)", source)
-        self.assertNotIn("retile_btn.clicked.connect(self.broker.activate_work_split_screen)", source)
+        self.assertIn("Automatic 50/50 tiling is unavailable; arrange windows manually", source)
+        self.assertIn('QPushButton("Open ChatGPT")', source)
+        self.assertIn('QPushButton("Open VS Code")', source)
+        self.assertIn("def _open_work_chatgpt(self)", source)
+        self.assertIn("def _open_work_vscode(self)", source)
 
 
 if __name__ == "__main__":
