@@ -6,9 +6,10 @@ Last updated: 20 December 2026. This page reflects the active refinement branch,
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active development branch: `feature/vice-complete-refinement`
-- Current Category 10 source/test checkpoint: `786d71d7ccae91cbbb68e9c20d86b91870f92143`
-- Fast validation: [Run #47](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542494224) passed on that exact SHA — 1,563 Python tests, 13 skipped; compileall passed.
-- Latest comprehensive validation after the Category 10 source changes: [Run #50539847853](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539847853) passed **13/13 jobs** on exact branch HEAD `560021f2d16249f74e4b11406c8b4cd7ddf36084`. It includes Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android build, dependency audits/SBOM and Windows clean-install/package smoke. Physical device acceptance and independent security review remain separate.
+- Current Category 10 source/test checkpoint: `9c540c6990ff51520d8500ec92e2bf398fef915e`.
+- Fast validation: [Run #50544325642](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50544325642) passed on that exact SHA — 1,570 tests, 13 skipped; compileall passed.
+- Latest comprehensive validation: [Run #50544523798](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50544523798) passed **13/13 jobs** on exact milestone HEAD `8ccd9d7947330c3f26d3307360457444684d2c4e`. Linux and Windows Python 3.11–3.14 matrices, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits and SBOM, and Windows clean-install/package smoke all passed. The Windows package smoke ran 1,570 tests and uploaded the Phase 1 test package.
+- Phase 1 test package: [artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50544523798/artifacts/17333285507), SHA-256 `75bb40c7b6ec26c29ac30f09815335f28fe7d1ca4d28f3a2fe6559c23d7bfb3b`, 2,171,349 bytes. This is a test package, not a final release candidate.
 - No merge/rebase to `main` is authorized or performed.
 
 ## Desktop architecture and supported scope
@@ -22,7 +23,7 @@ Current implemented areas include local Ollama chat, shared Chat/Voice routing, 
 - Category 06 — Windows/Desktop Control: source batch and fast validation closed; physical Windows inventory, wireless, Explorer and redirected-folder acceptance remain pending.
 - Category 07 — Voice and Audio: source batch and fast validation closed; actual headset/device switching, language quality, long-session and HP Victus acceptance remain pending.
 - Category 08 — Modes and Workflows: source batch and fast validation closed; hardware acceptance and final comprehensive release validation remain separate.
-- Category 10 — Reliability, Privacy, Security and Release: active. Release provenance, encrypted Android notification history and filtered privacy storage inventory are implemented and fast-validated. Category 10 is not complete.
+- Category 10 — Reliability, Privacy, Security and Release: active. Release provenance, encrypted Android notification history, filtered privacy storage inventory, authenticated SQLCipher migration guard and Android companion biometric step-up are implemented and CI-validated. Category 10 is not complete.
 
 ## Security and privacy posture — important limits
 
@@ -31,9 +32,10 @@ Current implemented areas include local Ollama chat, shared Chat/Voice routing, 
 - **The active Windows database is not encrypted by default.** Encrypted backups do not encrypt the live SQLite database. Do not change the existing setting or migrate live user data automatically; use a separately approved, recoverable migration.
 - The database-encryption setting helper now checks the on-disk database mode before persisting a change: enabling requires an existing SQLCipher database that opens with the protected key and passes `PRAGMA quick_check`; disabling refuses an encrypted database. This is a safety guard, not a migration. The live database has not been migrated.
 - Plaintext-to-SQLCipher migration now requires an authenticated AES-GCM `.vicebackup`, validates the VICE archive/config/metadata and SQLite integrity, and checks the backup schema and row counts before SQLCipher staging. Fast Run #47 passed the migration regression tests. No live user database has been migrated.
-- Android notification history is encrypted with AES-GCM using Android Keystore and is retained locally on the phone; it is not forwarded to the PC. The key is not user-auth-bound and physical Poco acceptance remains pending.
-- Step-up MFA/Windows Hello/Android biometric authorization is not yet implemented.
-- The package manifest now records source ref, full commit SHA, build ID, version, package type and payload SHA-256 hashes. Comprehensive artifact/checksum verification is still required for the Category 10 source.
+- Android notification history is encrypted with AES-GCM using Android Keystore and is retained locally on the phone; it is not forwarded to the PC. That history-encryption key is not user-auth-bound; physical Poco acceptance remains pending.
+- Android companion PC-app approvals now require a device-bound P-256 signature released by strong biometric authentication for each approval. The private signing key stays in Android Keystore; the PC verifies the signature over a short-lived device/action/fingerprint-bound challenge. Existing paired phones without this key must be re-paired. Android build/unit tests passed; physical Poco biometric/Keystore acceptance remains pending.
+- Android companion biometric step-up is implemented and CI-validated. Windows Hello step-up for sensitive local desktop actions remains open; it must not be conflated with the companion-phone implementation.
+- The package manifest records source ref, full commit SHA, build ID, version, package type and payload SHA-256 hashes. Run #50544523798 passed Windows clean-install/package smoke and uploaded the Phase 1 test package with SHA-256 recorded above; final release-candidate artifact inspection remains.
 - REL-012 has a source-level correction: periodic notification/reminder SQLite work and notification-history reads now run in background workers, with cached unread count and GUI-thread-only widget updates. Tests cover Qt heartbeat during a blocked worker and 25 repeated microphone start/stop cycles. This is a credible fix for a GUI-thread/database-lock stall path, but the exact long-session HP Victus failure has not been reproduced or accepted; hardware testing remains pending.
 
 ## Validation rules
