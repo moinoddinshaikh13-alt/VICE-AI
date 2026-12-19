@@ -1406,3 +1406,8 @@ Category 10 remains OPEN. Active Windows database encryption remains OFF by defa
 The active refinement branch now contains a Windows desktop step-up implementation using the documented IUserConsentVerifierInterop::RequestVerificationForWindowAsync WinRT desktop API. The verification request is owned by VICE's active HWND and runs off the Qt GUI thread. Only the Verified result authorizes continuation; all other outcomes fail closed. The existing one-use PolicyBroker approval remains mandatory and occurs before the step-up prompt. The step-up is wired into sensitive task-plan and browser-panel approvals. Ordinary explicitly requested low-impact actions do not receive biometric/device-auth prompts.
 
 The implementation is source-level until exact-HEAD CI completes and remains hardware-acceptance pending. Do not claim Windows Hello is configured or tested on the HP Victus until a real prompt is completed there. If Windows Hello is unavailable or unconfigured, VICE blocks the sensitive action instead of falling back to an unprotected execution path.
+
+
+### Windows Hello Qt-thread contract correction — 2026-12-20
+
+The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.

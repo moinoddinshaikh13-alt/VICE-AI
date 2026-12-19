@@ -181,3 +181,8 @@ Sensitive or consequential task-plan and browser-panel operations now require a 
 The step-up set is intentionally limited to sensitive/destructive/privacy-impacting/external/privileged operations; ordinary app launch, window controls, local reads, volume and media controls remain free of extra authentication. The native call runs in a worker thread while a nested Qt event loop keeps the UI responsive. Emergency Stop cancellation is forwarded to the WinRT async operation. Each sensitive step receives a fresh verification; approval is still one-use and action-bound in PolicyBroker.
 
 Source implementation is pending exact-HEAD validation. Automated tests cover operation classification, result-code fail-closed behavior, non-Windows behavior and invalid inputs. Windows Hello hardware availability, actual biometric/PIN prompt, cancellation behavior and HP Victus acceptance must still be tested on the target laptop. This source implementation does not prove that Windows Hello is configured on the device.
+
+
+### Windows Hello Qt-thread contract correction — 2026-12-20
+
+The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.

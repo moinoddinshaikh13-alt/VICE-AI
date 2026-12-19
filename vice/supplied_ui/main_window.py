@@ -716,21 +716,22 @@ class FloatingViceOrb(QWidget):
 class WindowsHelloVerificationWorker(QThread):
     """Run native Windows Hello verification off the Qt GUI thread."""
 
-    completed = Signal(object)
+    completed = Signal()
 
     def __init__(self, hwnd: int, message: str, cancel_event, parent=None):
         super().__init__(parent)
         self.hwnd = int(hwnd)
         self.message = str(message)
         self.cancel_event = cancel_event
+        self.result = None
 
     def run(self):
         from vice.windows_hello import verify_windows_user_consent
-        result = verify_windows_user_consent(
+        self.result = verify_windows_user_consent(
             self.hwnd, self.message, timeout_seconds=120.0,
             cancel_event=self.cancel_event,
         )
-        self.completed.emit(result)
+        self.completed.emit()
 
 
 class ViceMainWindow(QMainWindow):
@@ -5516,14 +5517,13 @@ class ViceMainWindow(QMainWindow):
             self,
         )
         loop = QEventLoop(self)
-        result_holder = {}
-        worker.completed.connect(lambda result: (result_holder.update(result=result), loop.quit()))
+        worker.completed.connect(loop.quit)
         self._windows_hello_worker = worker
         worker.start()
         loop.exec()
         worker.wait(1500)
         self._windows_hello_worker = None
-        return result_holder.get("result")
+        return worker.result
 
     def _confirm_task_plan(self, plan: List[Dict], chat_obj: Dict, surface: str):
         from vice.action_feedback import safe_user_error

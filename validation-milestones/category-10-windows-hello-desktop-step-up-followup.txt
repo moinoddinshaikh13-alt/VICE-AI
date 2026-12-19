@@ -1,0 +1,1 @@
+Category 10 Windows Hello Qt-thread contract correction. Rerun Tier 1 and Tier 2 against this exact source commit.

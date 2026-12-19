@@ -58,3 +58,8 @@ Current implemented areas include local Ollama chat, shared Chat/Voice routing, 
 ## Windows Hello desktop step-up — implementation checkpoint
 
 Sensitive task-plan and browser-panel operations now require explicit VICE approval followed by a fresh native Windows Hello user-consent verification before execution. The verification is HWND-bound, worker-threaded, cancellation-aware and fail-closed; ordinary local actions remain exempt. Exact-HEAD CI and physical HP Victus verification are pending. Network-change recovery, long-session acceptance and all other Category 10 release gates remain open.
+
+
+### Windows Hello Qt-thread contract correction — 2026-12-20
+
+The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.

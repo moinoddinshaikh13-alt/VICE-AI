@@ -1470,3 +1470,8 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - The Qt UI delegates native verification to a worker thread; the event loop remains responsive and Emergency Stop cancels the pending WinRT operation.
 - Regression tests added for the step-up operation boundary, fail-closed result mapping, unsupported platforms and invalid inputs.
 - Category 10 remains open pending exact-HEAD Tier 1/Tier 2 validation, actual Windows Hello availability/prompt testing on the HP Victus, network-change recovery, long-session acceptance, active database encryption decision/migration, physical Poco acceptance and independent security review.
+
+
+### Windows Hello Qt-thread contract correction — 2026-12-20
+
+The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.

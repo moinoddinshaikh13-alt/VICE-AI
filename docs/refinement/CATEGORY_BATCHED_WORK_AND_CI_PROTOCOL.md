@@ -201,3 +201,8 @@ Category 10 remains open: Windows Hello step-up for sensitive local desktop acti
 Windows Hello desktop verification is implemented through IUserConsentVerifierInterop::RequestVerificationForWindowAsync, bound to the VICE main-window HWND. The step-up runs after the existing explicit action approval and before task-plan or browser-panel execution. Only the OS Verified result permits execution. Sensitive/destructive/privacy-impacting/external/privileged operations receive step-up; routine app/window controls, bounded local reads and media/volume controls do not. Native verification runs off the GUI thread, and Emergency Stop cancellation is forwarded to the async WinRT operation.
 
 This is source implementation, not physical acceptance. Require the complete Tier 1 suite on the exact category commit, then Tier 2 at the marker-triggered milestone. HP Victus Windows Hello availability, prompt ownership, cancellation, user verification and fail-closed behavior remain manual hardware acceptance gates.
+
+
+### Windows Hello Qt-thread contract correction — 2026-12-20
+
+The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windows Hello worker connected its completion signal through a lambda, while the existing UI threading contract forbids lambda-connected worker completion signals. The worker now stores its typed result and connects the completion signal directly to the bound QEventLoop.quit slot. The verification still runs off the GUI thread, and the UI reads the result after the nested event loop exits. No policy or security boundary changed. Exact-HEAD validation is being rerun.
