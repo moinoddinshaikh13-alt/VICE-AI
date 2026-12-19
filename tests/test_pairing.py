@@ -107,6 +107,7 @@ class PairedDeviceDatabaseTests(unittest.TestCase):
                 "INSERT INTO paired_devices(device_id,device_name,token_hash,created_at) VALUES(?,?,?,?)",
                 ("legacy-phone", "Old phone", "stored-token-hash", "2026-01-01T00:00:00+00:00"),
             )
+            connection.commit()
         with patch("vice.database.database_path", return_value=legacy_db):
             initialize()
         with closing(sqlite3.connect(legacy_db)) as connection:
