@@ -70,7 +70,7 @@ class LanguageNormalizationTests(unittest.TestCase):
                 result = resolve_application(query, inventory, aliases={})
                 self.assertEqual(result.status, "matched")
                 self.assertEqual(result.application["name"], "EA SPORTS FC 26")
-        this_code = resolve_application("open this code", inventory, aliases={})
+        this_code = resolve_application("this code", inventory, aliases={})
         self.assertEqual(this_code.status, "matched")
         self.assertEqual(this_code.application["name"], "Visual Studio Code")
 

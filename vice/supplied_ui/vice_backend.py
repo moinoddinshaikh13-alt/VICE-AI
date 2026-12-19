@@ -1781,6 +1781,17 @@ class WindowsActionBroker:
         pending_state = self._load_action_state(conversation_id)
         pending_question = pending_state.get("pending_question")
         if isinstance(pending_question, dict) and pending_question.get("kind") == "application_selection":
+            try:
+                choice_created_at = float(pending_question.get("created_at") or 0)
+            except (TypeError, ValueError):
+                choice_created_at = 0
+            if choice_created_at <= 0 or time.time() - choice_created_at > 300:
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+                return (
+                    "That application choice has expired. Please ask me to open the application again so I can show current options.",
+                    "Application choices expired",
+                )
             if request.casefold().strip(" .!?") in {"cancel", "stop", "never mind", "nevermind", "no"}:
                 self._save_action_state(conversation_id, {"pending_question": None})
                 pending_state["pending_question"] = None

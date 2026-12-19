@@ -49,7 +49,7 @@ def parse_media_command(message):
         (r"(?:please\s+)?(?:increase|raise)\s+(?:the\s+)?volume", "volume_up"),
         (r"(?:please\s+)?(?:decrease|lower)\s+(?:the\s+)?volume", "volume_down"),
         (r"(?:please\s+)?mute(?:\s+(?:the\s+)?(?:system\s+)?(?:volume|audio))?", "volume_mute"),
-        (r"(?:please\s+)?(?:thoda\s+)?(?:volume|awaaz|awaz)\s+(?:kam|ghatao|ghata\s+do)\s+(?:karo|kar\s+do)", "volume_down"),
+        (r"(?:please\s+)?(?:thoda\s+)?(?:volume|awaaz|awaz)\s+(?:kam|ghatao|ghata\s+do)(?:\s+(?:karo|kar\s+do))?", "volume_down"),
         (r"(?:please\s+)?(?:thoda\s+)?(?:volume|awaaz|awaz)\s+(?:badhao|barhao|zyada\s+karo|bada\s+karo)", "volume_up"),
         (r"(?:please\s+)?(?:volume|awaaz|awaz)\s+(?:thoda\s+)?(?:kam|ghatao)\s+karo", "volume_down"),
     )
