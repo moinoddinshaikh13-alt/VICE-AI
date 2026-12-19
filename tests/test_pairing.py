@@ -1,4 +1,5 @@
 import time
+import sqlite3
 import unittest
 import tempfile
 from pathlib import Path
@@ -78,14 +79,43 @@ class PairedDeviceDatabaseTests(unittest.TestCase):
         self.token = "very-secret-test-token"
 
     def test_store_hash_touch_and_revoke_device(self):
-        save_paired_device(self.device_id, "Test phone", token_hash(self.token))
+        save_paired_device(self.device_id, "Test phone", token_hash(self.token), "public-step-up-key")
         record = get_paired_device(self.device_id)
         self.assertEqual(record["token_hash"], token_hash(self.token))
+        self.assertEqual(record["step_up_public_key"], "public-step-up-key")
         self.assertNotEqual(record["token_hash"], self.token)
         touch_paired_device(self.device_id)
         self.assertTrue(revoke_paired_device(self.device_id))
         self.assertIsNotNone(get_paired_device(self.device_id)["revoked_at"])
         self.assertFalse(revoke_paired_device(self.device_id))
+
+    def test_legacy_pairing_table_migrates_step_up_column_without_losing_existing_device(self):
+        legacy_db = Path(self.temp.name) / "legacy-pairing.db"
+        with sqlite3.connect(legacy_db) as connection:
+            connection.execute(
+                """CREATE TABLE paired_devices (
+                    device_id TEXT PRIMARY KEY,
+                    device_name TEXT NOT NULL,
+                    token_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    last_seen_at TEXT,
+                    revoked_at TEXT
+                )"""
+            )
+            connection.execute(
+                "INSERT INTO paired_devices(device_id,device_name,token_hash,created_at) VALUES(?,?,?,?)",
+                ("legacy-phone", "Old phone", "stored-token-hash", "2026-01-01T00:00:00+00:00"),
+            )
+        with patch("vice.database.database_path", return_value=legacy_db):
+            initialize()
+        with sqlite3.connect(legacy_db) as connection:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(paired_devices)")}
+            row = connection.execute(
+                "SELECT device_id,device_name,token_hash,step_up_public_key FROM paired_devices WHERE device_id=?",
+                ("legacy-phone",),
+            ).fetchone()
+        self.assertIn("step_up_public_key", columns)
+        self.assertEqual(row, ("legacy-phone", "Old phone", "stored-token-hash", None))
 
     def test_persistent_nonce_replay_is_rejected_even_after_manager_restart(self):
         from vice.database import accept_request_nonce

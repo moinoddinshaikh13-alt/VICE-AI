@@ -39,6 +39,13 @@ data class ViceRemoteAction(
 )
 data class ViceSharedFile(val fileId: String, val name: String, val bytes: Long)
 
+internal object ViceStepUpMessage {
+    fun build(deviceId: String, actionId: String, fingerprint: String, challenge: String): ByteArray {
+        return ("VICE-STEP-UP-V1\n" + deviceId + "\n" + actionId + "\n" +
+            fingerprint + "\n" + challenge).toByteArray(Charsets.UTF_8)
+    }
+}
+
 internal object ViceCertificatePin {
     fun normalize(fingerprint: String): String {
         val normalized = fingerprint.replace(":", "").lowercase()
@@ -127,9 +134,11 @@ class VicePairingClient(private val context: Context) {
                 error
             )
         }
-        val message = "VICE-STEP-UP-V1\n" + deviceId + "\n" + action.actionId +
-            "\n" + action.fingerprint + "\n" + action.stepUpChallenge
-        signature.update(message.toByteArray(Charsets.UTF_8))
+        signature.update(
+            ViceStepUpMessage.build(
+                deviceId, action.actionId, action.fingerprint, action.stepUpChallenge
+            )
+        )
         return signature
     }
 
