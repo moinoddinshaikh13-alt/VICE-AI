@@ -1343,3 +1343,12 @@ A further source review found that the notification and reminder timers were cal
 The periodic notification/reminder work now runs in the existing `FunctionWorker` service. Notification unread counts are cached; notification history reads, mark-read and toast-dismiss persistence are also offloaded. Reminder notifications are persisted in the worker and the existing Windows OS toast behavior is preserved by dispatching the OS toast from the UI thread. UI widget changes remain on the GUI thread.
 
 Fast validation Run #42 passed on exact source/test SHA `9c5af6aa88885d3ac508908476568039b47e9266`: 1,556 tests and compileall. Added regression coverage includes a Qt event-loop heartbeat while a worker is blocked and 25 repeated microphone start/stop cycles. Physical long-session HP Victus testing and GPU/OpenGL context recovery remain pending; do not claim REL-012 fully accepted.
+
+
+## 2026-12-20 — REL-005 database-encryption state guard
+
+The database-encryption setting helper has been hardened so the configuration flag cannot silently diverge from the on-disk database format. Enabling now requires an existing SQLCipher database that opens with the already-protected master key and passes `PRAGMA quick_check`; disabling refuses an encrypted database. The setting operation uses the database maintenance lock and shared config lock, re-reads configuration before writing, and preserves unrelated settings.
+
+Implementation commit: `ea1a6884dc96f531c393c5454ec14ab746859459`. A malformed-config regression test was isolated in follow-up test commit `979bc12dd16af758283b8bacc64c4cc1e6cc7992`. Fast validation Run #46 passed on exact HEAD `979bc12dd16af758283b8bacc64c4cc1e6cc7992`: 1,560 tests passed, 13 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542215075
+
+This is a state-consistency guard, not a migration. The active Windows database remains unencrypted by default; no user database was migrated. Backup-authenticated migration, step-up MFA, sleep/resume/network recovery, REL-012 long-session target-device acceptance, physical Android/Windows acceptance and independent security review remain open. Category 10 remains active.
