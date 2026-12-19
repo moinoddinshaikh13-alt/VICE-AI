@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from vice import sqlcipher_backend as backend
+from vice.encrypted_backup import _pack
 
 
 try:
@@ -19,6 +20,26 @@ except ImportError:
     _SQLCIPHER_AVAILABLE = False
 
 
+
+
+def create_authenticated_migration_backup(database_path, destination, passphrase, config=None):
+    with closing(sqlite3.connect(database_path)) as source, closing(sqlite3.connect(":memory:")) as snapshot:
+        source.backup(snapshot)
+        db_bytes = snapshot.serialize()
+    metadata = {"format": "vice-backup-v2", "database": "vice.db"}
+    config = config or {
+        "ollama_base_url": "http://127.0.0.1:11434",
+        "model": "test-model",
+        "system_prompt": "test",
+        "search_roots": [],
+    }
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("vice.db", db_bytes)
+        archive.writestr("config.json", json.dumps(config))
+        archive.writestr("backup.json", json.dumps(metadata))
+    Path(destination).write_bytes(_pack(payload.getvalue(), passphrase))
+
 @unittest.skipUnless(_SQLCIPHER_AVAILABLE, "sqlcipher3 is not installed")
 class SQLCipherRealDriverTests(unittest.TestCase):
     def setUp(self):
@@ -26,7 +47,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.database = self.root / "vice-test.db"
         self.backup = self.root / "pre-migration.vicebackup"
-        self.backup.write_bytes(b"VICEENC1" + b"test-only-encrypted-backup-marker")
+        self.backup_passphrase = "separate migration recovery passphrase"
         self.key = bytes(range(32))
         self.wrong_key = bytes(reversed(range(32)))
         with closing(sqlite3.connect(self.database)) as connection:
@@ -36,6 +57,9 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                 [("alpha",), ("beta",), ("gamma",)],
             )
             connection.commit()
+        create_authenticated_migration_backup(
+            self.database, self.backup, self.backup_passphrase
+        )
         self.addCleanup(self.temp.cleanup)
 
     def test_driver_exposes_sqlcipher_four(self):
@@ -47,7 +71,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
             connection.close()
 
     def test_plaintext_migration_and_encrypted_readback(self):
-        result = backend.migrate_plaintext_database(self.database, self.key, self.backup)
+        result = backend.migrate_plaintext_database(self.database, self.key, self.backup, self.backup_passphrase)
         self.assertEqual(result["rows"], 3)
         encrypted = backend.connect_encrypted(self.database, self.key)
         try:
@@ -60,12 +84,12 @@ class SQLCipherRealDriverTests(unittest.TestCase):
             encrypted.close()
 
     def test_wrong_key_is_rejected(self):
-        backend.migrate_plaintext_database(self.database, self.key, self.backup)
+        backend.migrate_plaintext_database(self.database, self.key, self.backup, self.backup_passphrase)
         with self.assertRaises(Exception):
             backend.connect_encrypted(self.database, self.wrong_key)
 
     def test_plain_sqlite_cannot_read_encrypted_database(self):
-        backend.migrate_plaintext_database(self.database, self.key, self.backup)
+        backend.migrate_plaintext_database(self.database, self.key, self.backup, self.backup_passphrase)
         with self.assertRaises(sqlite3.DatabaseError):
             with closing(sqlite3.connect(self.database)) as connection:
                 connection.execute("SELECT * FROM notes").fetchall()
@@ -101,7 +125,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         key_path.write_bytes(protect(self.key))
         recovery_path = self.root / "new-key.vicekey"
 
-        backend.migrate_plaintext_database(self.database, self.key, self.backup)
+        backend.migrate_plaintext_database(self.database, self.key, self.backup, self.backup_passphrase)
         result = rotate_encrypted_database_key(
             self.database,
             authenticated_backup,
@@ -150,7 +174,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                 "search_roots": [],
             }), encoding="utf-8")
             migration_guard = root / "migration-guard.vicebackup"
-            migration_guard.write_bytes(b"VICEENC1test-only-guard")
+            migration_guard_passphrase = "separate live migration guard passphrase"
 
             with patch("vice.database.database_path", return_value=live_db), \
                  patch("vice.database.database_encryption_enabled", return_value=False):
@@ -163,7 +187,18 @@ class SQLCipherRealDriverTests(unittest.TestCase):
                         ("test-device", "nonce-to-remove", 1),
                     )
 
-            backend.migrate_plaintext_database(live_db, self.key, migration_guard)
+            create_authenticated_migration_backup(
+                live_db, migration_guard, migration_guard_passphrase,
+                {
+                    "ollama_base_url": "http://127.0.0.1:11434",
+                    "model": "test-model",
+                    "system_prompt": "test",
+                    "search_roots": [],
+                },
+            )
+            backend.migrate_plaintext_database(
+                live_db, self.key, migration_guard, migration_guard_passphrase
+            )
             passphrase = "separate SQLCipher backup passphrase"
 
             with patch("vice.database.database_path", return_value=live_db), \
@@ -279,7 +314,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         key_path.write_bytes(protect(self.key))
         new_key = bytes(reversed(range(32)))
 
-        backend.migrate_plaintext_database(self.database, self.key, self.backup)
+        backend.migrate_plaintext_database(self.database, self.key, self.backup, self.backup_passphrase)
         stage = self.database.with_name(self.database.name + ".key-rotation-stage.tmp")
         copy2(self.database, stage)
         staged = backend.connect_encrypted(stage, self.key)
@@ -316,7 +351,7 @@ class SQLCipherRealDriverTests(unittest.TestCase):
         key_path.write_bytes(protect(self.key))
         new_key = bytes(reversed(range(32)))
 
-        backend.migrate_plaintext_database(self.database, self.key, self.backup)
+        backend.migrate_plaintext_database(self.database, self.key, self.backup, self.backup_passphrase)
         stage = self.database.with_name(self.database.name + ".key-rotation-stage.tmp")
         copy2(self.database, stage)
         staged = backend.connect_encrypted(stage, self.key)

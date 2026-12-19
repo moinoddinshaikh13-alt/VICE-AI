@@ -1,6 +1,7 @@
 import time
 import sqlite3
 import unittest
+from contextlib import closing
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -91,7 +92,7 @@ class PairedDeviceDatabaseTests(unittest.TestCase):
 
     def test_legacy_pairing_table_migrates_step_up_column_without_losing_existing_device(self):
         legacy_db = Path(self.temp.name) / "legacy-pairing.db"
-        with sqlite3.connect(legacy_db) as connection:
+        with closing(sqlite3.connect(legacy_db)) as connection:
             connection.execute(
                 """CREATE TABLE paired_devices (
                     device_id TEXT PRIMARY KEY,
@@ -108,7 +109,7 @@ class PairedDeviceDatabaseTests(unittest.TestCase):
             )
         with patch("vice.database.database_path", return_value=legacy_db):
             initialize()
-        with sqlite3.connect(legacy_db) as connection:
+        with closing(sqlite3.connect(legacy_db)) as connection:
             columns = {row[1] for row in connection.execute("PRAGMA table_info(paired_devices)")}
             row = connection.execute(
                 "SELECT device_id,device_name,token_hash,step_up_public_key FROM paired_devices WHERE device_id=?",
