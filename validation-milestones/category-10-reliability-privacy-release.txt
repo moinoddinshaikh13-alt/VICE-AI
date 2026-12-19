@@ -1,5 +1,23 @@
 Category 10 — Reliability, Privacy, Security and Release
-Implementation source/test SHA: 9c5af6aa88885d3ac508908476568039b47e9266
-Tier 1 fast validation: Run #42 PASSED, 1,556 tests, compileall passed.
-Scope: Release provenance (source ref/full SHA/build ID), AES-GCM encrypted Android notification history with Android Keystore and safe legacy-preference migration, filtered inventory of VICE database sidecars/temp audio, and REL-012 GUI-thread/SQLite-lock responsiveness correction. Notification/reminder polling and history operations use FunctionWorker; unread count is cached; UI updates remain on Qt thread.
-P0 gates remain open: active Windows database encryption migration/default, step-up authentication, long-session HP Victus acceptance, Windows sleep/resume/network recovery and Poco physical acceptance. This marker triggers comprehensive Tier 2 validation; it does not claim hardware acceptance or security certification.
+
+Implementation source/test SHA: f70be5dde8529b3743d25b9fefde021c642f479a
+Tier 1 fast validation: Run #50543469533 PASSED, 1,570 tests, 13 skipped, compileall passed.
+
+Validated implementation scope at this milestone:
+- REL-005 database-encryption state guard: enabling requires an existing SQLCipher database that opens with the protected master key and passes PRAGMA quick_check; disabling refuses an encrypted database. No live database is migrated by this setting helper.
+- REL-006 plaintext-to-SQLCipher migration hardening: migration requires an authenticated AES-256-GCM VICE .vicebackup, validates archive/config/metadata and SQLite integrity, then checks schema and row counts before staging.
+- Companion step-up authentication: Android creates a P-256 signing key in Android Keystore with per-use strong-biometric authorization. The private key never leaves the phone. The PC issues a short-lived random challenge bound to the paired device, action ID and action fingerprint; the server verifies the ECDSA signature before executing the approved action. Invalid signatures are rejected and three failures cancel the pending action.
+- Existing paired-device database schemas are upgraded additively; old paired phones without a step-up key must be re-paired. Android unit coverage verifies the exact challenge message format.
+- The companion action scope remains allowlisted app launch only. This biometric requirement applies to phone-to-PC approvals; ordinary local Windows desktop controls and their sensitive-only approval policy are unchanged.
+
+Tier 2 comprehensive validation is triggered by this milestone commit and must be checked against its exact resulting SHA. A green CI run is not physical-device acceptance.
+
+P0 gates remain open:
+- Active Windows database encryption remains OFF by default. No production/live user database has been migrated. A real target-device backup/migration/restore acceptance is still required.
+- Windows Hello step-up authentication for sensitive local desktop actions is not yet integrated; the implemented biometric step-up currently covers Android companion approvals.
+- REL-012 long-session HP Victus reproduction and responsiveness acceptance remain open.
+- Windows sleep/resume/network recovery acceptance remains open.
+- Physical Poco Android biometric/Keystore behavior and HP Victus Windows ACL/DPAPI/SQLCipher behavior remain to be tested on the actual devices.
+- Independent security review and final release-artifact/checksum inspection remain open.
+
+This milestone requests comprehensive Tier 2 validation; it does not claim hardware acceptance, live database encryption, or independent security certification.
