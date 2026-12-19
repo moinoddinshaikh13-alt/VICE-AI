@@ -54,9 +54,17 @@ class PackageReleaseTests(unittest.TestCase):
                 (evidence / name).write_text(value, encoding="utf-8")
 
             output = temp / "VICE-test.zip"
-            result = build(ROOT, output, apk, evidence)
+            result = build(
+                ROOT, output, apk, evidence,
+                source_ref="refs/heads/feature/vice-complete-refinement",
+                source_commit="a" * 40,
+                build_id="github-123456.1",
+            )
             expected_version = (ROOT / "VERSION.txt").read_text(encoding="utf-8").splitlines()[0].strip()
             self.assertEqual(result["version"], expected_version)
+            self.assertEqual(result["source_ref"], "refs/heads/feature/vice-complete-refinement")
+            self.assertEqual(result["source_commit"], "a" * 40)
+            self.assertEqual(result["build_id"], "github-123456.1")
             self.assertTrue(output.is_file())
             self.assertTrue(output.with_suffix(".zip.sha256").is_file())
 
@@ -117,6 +125,9 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("release-evidence/uv.lock", names)
                 manifest = json.loads(archive.read("VICE_RELEASE_MANIFEST.json"))
                 self.assertEqual(manifest["package_type"], "phase1-test-source-android-debug-and-security-evidence")
+                self.assertEqual(manifest["source_ref"], "refs/heads/feature/vice-complete-refinement")
+                self.assertEqual(manifest["source_commit"], "a" * 40)
+                self.assertEqual(manifest["build_id"], "github-123456.1")
                 for name, digest in manifest["files"].items():
                     import hashlib
                     self.assertEqual(hashlib.sha256(archive.read(name)).hexdigest(), digest)

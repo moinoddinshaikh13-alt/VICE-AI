@@ -258,7 +258,7 @@ jobs:
         shell: pwsh
         run: |
           $packagePath = Join-Path $env:RUNNER_TEMP "VICE_AI-Phase1-Test.zip"
-          python package_release.py --output $packagePath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence')
+          python package_release.py --output $packagePath --evidence-dir (Join-Path $env:GITHUB_WORKSPACE 'release-evidence') --source-ref "$env:GITHUB_REF" --source-commit "$env:GITHUB_SHA" --build-id "github-$($env:GITHUB_RUN_ID).$($env:GITHUB_RUN_ATTEMPT)"
       - name: Exercise Windows installer in disposable runner directory
         shell: pwsh
         run: |

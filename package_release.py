@@ -10,6 +10,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import subprocess
+import uuid
 import zipfile
 
 EXCLUDED_DIRS = {
@@ -102,8 +105,64 @@ def excluded(rel: Path) -> bool:
     return False
 
 
-def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Path | None = None) -> dict:
+def _git_value(source: Path, *arguments: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", *arguments],
+            cwd=source,
+            capture_output=True,
+            text=True,
+            timeout=2,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return result.stdout.strip()
+
+
+def _provenance(source: Path, source_ref=None, source_commit=None, build_id=None) -> dict:
+    """Resolve traceable build identity without requiring network access."""
+    resolved_ref = str(
+        source_ref or os.environ.get("GITHUB_REF_NAME")
+        or _git_value(source, "rev-parse", "--abbrev-ref", "HEAD") or "unknown"
+    ).strip()
+    resolved_commit = str(
+        source_commit or os.environ.get("GITHUB_SHA")
+        or _git_value(source, "rev-parse", "HEAD") or "unknown"
+    ).strip()
+    run_id = str(os.environ.get("GITHUB_RUN_ID", "")).strip()
+    run_attempt = str(os.environ.get("GITHUB_RUN_ATTEMPT", "1")).strip() or "1"
+    resolved_build_id = str(
+        build_id or (f"github-{run_id}.{run_attempt}" if run_id else f"local-{uuid.uuid4().hex}")
+    ).strip()
+    for label, value in (
+        ("source_ref", resolved_ref),
+        ("source_commit", resolved_commit),
+        ("build_id", resolved_build_id),
+    ):
+        if not value or len(value) > 512 or any(ord(char) < 32 for char in value):
+            raise ValueError(f"Release provenance field {label} is invalid.")
+    if resolved_commit != "unknown" and not re.fullmatch(r"[0-9a-fA-F]{40,64}", resolved_commit):
+        raise ValueError("Release source commit must be a full Git SHA-1 or SHA-256 value.")
+    return {
+        "source_ref": resolved_ref,
+        "source_commit": resolved_commit.lower() if resolved_commit != "unknown" else resolved_commit,
+        "build_id": resolved_build_id,
+    }
+
+
+def build(
+    source: Path,
+    output: Path,
+    apk: Path | None = None,
+    evidence_dir: Path | None = None,
+    *,
+    source_ref=None,
+    source_commit=None,
+    build_id=None,
+) -> dict:
     source = source.resolve(strict=True)
+    provenance = _provenance(source, source_ref, source_commit, build_id)
     output = output.expanduser().resolve()
     if output == source or source in output.parents:
         raise ValueError("Package output must be outside the source tree.")
@@ -168,6 +227,7 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
     manifest = {
         "product": "VICE AI",
         "version": version,
+        **provenance,
         "package_type": "phase1-test-source-android-debug-and-security-evidence" if apk and evidence_dir else ("phase1-test-source-and-security-evidence" if evidence_dir else ("phase1-test-source-and-android-debug" if apk else "development-source")),
         "file_count": len(files) + 1,
         "files": {name: sha256(data) for name, data in sorted(files.items())},
@@ -198,7 +258,13 @@ def build(source: Path, output: Path, apk: Path | None = None, evidence_dir: Pat
     digest = sha256(output.read_bytes())
     checksum = output.with_suffix(output.suffix + ".sha256")
     checksum.write_text(f"{digest}  {output.name}\n", encoding="ascii")
-    return {"path": str(output), "sha256": digest, "files": len(files), "version": version}
+    return {
+        "path": str(output),
+        "sha256": digest,
+        "files": len(files),
+        "version": version,
+        **provenance,
+    }
 
 
 def main() -> int:
@@ -207,11 +273,17 @@ def main() -> int:
     parser.add_argument("--output", required=True)
     parser.add_argument("--android-apk")
     parser.add_argument("--evidence-dir")
+    parser.add_argument("--source-ref")
+    parser.add_argument("--source-commit")
+    parser.add_argument("--build-id")
     args = parser.parse_args()
     result = build(
         Path(args.source), Path(args.output),
         Path(args.android_apk) if args.android_apk else None,
-        Path(args.evidence_dir) if args.evidence_dir else None
+        Path(args.evidence_dir) if args.evidence_dir else None,
+        source_ref=args.source_ref,
+        source_commit=args.source_commit,
+        build_id=args.build_id,
     )
     print(json.dumps(result, indent=2))
     return 0
