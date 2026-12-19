@@ -1426,3 +1426,12 @@ The batch also retains the existing verified Gaming Mode sequence, queue-only op
 - The operation is serialized with the database maintenance lock and config update lock, re-reads config before writing, preserves unrelated keys, and uses a unique same-directory atomic staging file.
 - Fast validation Run #46 passed on exact source/test HEAD `979bc12dd16af758283b8bacc64c4cc1e6cc7992`: **1,560 tests passed, 13 skipped; compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542215075
 - This does **not** enable encryption on an existing plaintext database and does not migrate user data. Live Windows database encryption remains OFF by default. Backup-authenticated migration, step-up authentication, sleep/resume/network recovery, REL-012 target-device reproduction, physical acceptance and independent security review remain open.
+
+
+## 2026-12-20 — REL-006 authenticated SQLCipher migration recovery
+
+- Implementation commit: `786d71d7ccae91cbbb68e9c20d86b91870f92143`.
+- The migration path no longer treats a `VICEENC1` magic prefix as proof of a recoverable backup. It requires the backup passphrase, authenticates the AES-256-GCM payload, validates the exact VICE archive entries and metadata, checks the SQLite image integrity, and compares the recovery snapshot's table schema and row counts against the live database before loading the SQLCipher driver or creating a stage.
+- Migration is serialized against VICE's in-process database transactions. Tampered, forged, wrong-passphrase, malformed and structurally mismatched backups fail before the live database is modified.
+- Fast validation Run #47 passed on exact source/test HEAD `786d71d7ccae91cbbb68e9c20d86b91870f92143`: **1,563 tests passed, 13 skipped; compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542494224
+- This is migration-path hardening and regression evidence only. No production/live user database has been migrated. The active Windows database remains unencrypted by default; target-device migration/restore acceptance, step-up MFA, sleep/resume/network recovery, REL-012 HP Victus reproduction, Android/Windows physical acceptance and independent security review remain open.

@@ -1352,3 +1352,12 @@ The database-encryption setting helper has been hardened so the configuration fl
 Implementation commit: `ea1a6884dc96f531c393c5454ec14ab746859459`. A malformed-config regression test was isolated in follow-up test commit `979bc12dd16af758283b8bacc64c4cc1e6cc7992`. Fast validation Run #46 passed on exact HEAD `979bc12dd16af758283b8bacc64c4cc1e6cc7992`: 1,560 tests passed, 13 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542215075
 
 This is a state-consistency guard, not a migration. The active Windows database remains unencrypted by default; no user database was migrated. Backup-authenticated migration, step-up MFA, sleep/resume/network recovery, REL-012 long-session target-device acceptance, physical Android/Windows acceptance and independent security review remain open. Category 10 remains active.
+
+
+## 2026-12-20 — REL-006 authenticated SQLCipher migration recovery
+
+The plaintext-to-SQLCipher migration path no longer trusts an encrypted-backup magic prefix as proof of recovery capability. It now requires the backup passphrase and authenticates the AES-256-GCM envelope, validates the VICE archive structure and metadata, verifies the SQLite database image with `PRAGMA quick_check`, and compares its table schema and row counts with the live database before opening the SQLCipher migration driver or creating a staging file. Migration is serialized against VICE's in-process database transactions. Tampered, forged, wrong-passphrase, malformed and mismatched backups are rejected before the live database is changed.
+
+Implementation commit: `786d71d7ccae91cbbb68e9c20d86b91870f92143`. Fast validation Run #47 passed on exact HEAD `786d71d7ccae91cbbb68e9c20d86b91870f92143`: 1,563 tests passed, 13 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542494224
+
+This is source/CI evidence only. No production user database was migrated. The active Windows database remains unencrypted by default, and physical migration/restore acceptance remains separate. Step-up MFA, sleep/resume/network recovery, REL-012 long-session HP Victus reproduction, Android/Windows physical acceptance and independent security review remain open.

@@ -6,8 +6,8 @@ Last updated: 20 December 2026. This page reflects the active refinement branch,
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active development branch: `feature/vice-complete-refinement`
-- Current Category 10 source/test checkpoint: `979bc12dd16af758283b8bacc64c4cc1e6cc7992`
-- Fast validation: [Run #46](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542215075) passed on that exact SHA — 1,560 Python tests, 13 skipped; compileall passed.
+- Current Category 10 source/test checkpoint: `786d71d7ccae91cbbb68e9c20d86b91870f92143`
+- Fast validation: [Run #47](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50542494224) passed on that exact SHA — 1,563 Python tests, 13 skipped; compileall passed.
 - Latest comprehensive validation after the Category 10 source changes: [Run #50539847853](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50539847853) passed **13/13 jobs** on exact branch HEAD `560021f2d16249f74e4b11406c8b4cd7ddf36084`. It includes Linux/Windows Python matrices, Windows SQLCipher/DPAPI/ACL, Android build, dependency audits/SBOM and Windows clean-install/package smoke. Physical device acceptance and independent security review remain separate.
 - No merge/rebase to `main` is authorized or performed.
 
@@ -30,6 +30,7 @@ Current implemented areas include local Ollama chat, shared Chat/Voice routing, 
 - Encrypted backups are the recommended default; plaintext legacy ZIP backup requires explicit opt-in.
 - **The active Windows database is not encrypted by default.** Encrypted backups do not encrypt the live SQLite database. Do not change the existing setting or migrate live user data automatically; use a separately approved, recoverable migration.
 - The database-encryption setting helper now checks the on-disk database mode before persisting a change: enabling requires an existing SQLCipher database that opens with the protected key and passes `PRAGMA quick_check`; disabling refuses an encrypted database. This is a safety guard, not a migration. The live database has not been migrated.
+- Plaintext-to-SQLCipher migration now requires an authenticated AES-GCM `.vicebackup`, validates the VICE archive/config/metadata and SQLite integrity, and checks the backup schema and row counts before SQLCipher staging. Fast Run #47 passed the migration regression tests. No live user database has been migrated.
 - Android notification history is encrypted with AES-GCM using Android Keystore and is retained locally on the phone; it is not forwarded to the PC. The key is not user-auth-bound and physical Poco acceptance remains pending.
 - Step-up MFA/Windows Hello/Android biometric authorization is not yet implemented.
 - The package manifest now records source ref, full commit SHA, build ID, version, package type and payload SHA-256 hashes. Comprehensive artifact/checksum verification is still required for the Category 10 source.
