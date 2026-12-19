@@ -3929,11 +3929,22 @@ class ViceMainWindow(QMainWindow):
         self.mic_analyzer.start()
         self.speech_worker = SpeechCaptureWorker()
         self.speech_worker.transcribed.connect(self._execute_voice_command)
+        self.speech_worker.stream_opened.connect(self._on_speech_capture_stream_opened)
         self.speech_worker.listening_started.connect(self._on_speech_capture_started)
         self.speech_worker.reconnecting.connect(self._on_speech_capture_reconnecting)
         self.speech_worker.error.connect(self._on_speech_capture_error)
         self.speech_worker.finished_listening.connect(self._on_speech_capture_done)
         self.speech_worker.start()
+
+    def _on_speech_capture_stream_opened(self, worker):
+        if worker is not self.speech_worker or getattr(worker, "cancelled", False):
+            return
+        # The stream is open, but do not show Listening until the first
+        # valid microphone frame has reached the capture pipeline.
+        self.orb.set_orb_state("idle")
+        icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
+        self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
+        self.voice_status_lbl.setText("Microphone stream open · waiting for audio frames…")
 
     def _on_speech_capture_started(self, worker):
         if worker is not self.speech_worker or getattr(worker, "cancelled", False):
@@ -3966,6 +3977,7 @@ class ViceMainWindow(QMainWindow):
         current_status = self.voice_status_lbl.text()
         if current_status.startswith((
             "Starting microphone capture",
+            "Microphone stream open",
             "Listening to microphone input",
             "Microphone reconnecting",
             "Stopping microphone capture",

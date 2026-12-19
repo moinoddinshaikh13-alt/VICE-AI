@@ -26,6 +26,34 @@ MAX_STREAM_RETRIES = 3
 WAKE_PHRASES = frozenset({"vice", "hey vice"})
 
 
+def _normalize_pcm16_frame(data, frame_samples=FRAME_SAMPLES) -> bytes:
+    """Convert supported capture buffers to one complete mono int16 PCM frame.
+
+    PortAudio RawInputStream returns bytes, while the shared resampler and
+    adapters may return array-like or custom bytes-coercible buffers. Normalize
+    once at this boundary before NumPy or Sherpa sees the frame. Empty reads
+    remain a no-frame signal; malformed non-empty frames fail closed.
+    """
+    try:
+        audio = bytes(data)
+    except (TypeError, ValueError, BufferError) as exc:
+        raise ValueError(
+            "Wake-word audio frame is not bytes-compatible PCM data."
+        ) from exc
+    if not audio:
+        return b""
+    if len(audio) % 2:
+        raise ValueError("Wake-word audio frame is not aligned to 16-bit PCM samples.")
+    expected_samples = max(1, int(frame_samples))
+    expected_bytes = expected_samples * 2
+    if len(audio) != expected_bytes:
+        raise ValueError(
+            f"Wake-word audio frame has {len(audio) // 2} samples; "
+            f"expected exactly {expected_samples}."
+        )
+    return audio
+
+
 class WakeWordUnavailable(RuntimeError):
     """Raised when the local wake-word runtime or model is unavailable."""
 
@@ -164,6 +192,7 @@ class WakeWordListener:
             "frame_ms": 80,
             "input_device": None,
             "input_host_api": None,
+            "stream_open": False,
             "audio_frames": 0,
             "audio_level": 0.0,
             "last_audio_at": None,
@@ -207,7 +236,10 @@ class WakeWordListener:
             elif error is not None:
                 self._status["last_error"] = str(error)[:500]
             self._status.update(updates)
-            self.listening = self._status["state"] == "LISTENING"
+            self.listening = bool(
+                self._status["state"] == "LISTENING"
+                and self._status.get("stream_open")
+            )
             snapshot = dict(self._status)
             snapshot["worker_alive"] = bool(self._thread and self._thread.is_alive())
             snapshot["listening"] = self.listening
@@ -247,6 +279,7 @@ class WakeWordListener:
             clear_error=True,
             input_device=None,
             input_host_api=None,
+            stream_open=False,
             audio_frames=0,
             last_audio_at=None,
             retry_count=0,
@@ -338,6 +371,9 @@ class WakeWordListener:
                             device=selected_input,
                         )
                         with native_stream:
+                            # Report an opened stream separately from actual audio.
+                            # LISTENING is withheld until a valid frame is accepted.
+                            self._set_status(stream_open=True)
                             stream_started_at = time.monotonic()
                             first_frame_deadline = stream_started_at + self.first_frame_timeout_seconds
                             ready_announced = False
@@ -379,11 +415,10 @@ class WakeWordListener:
                                 )
                                 if self._stop.is_set() or self._device_changed.is_set():
                                     break
-                                audio = bytes(data)
-                                # RawInputStream is configured for int16 PCM. Normalize
-                                # the boundary once and use these bytes for every
-                                # conversion below; discard a possible trailing byte.
-                                audio = audio[: len(audio) - (len(audio) % 2)]
+                                # Normalize bytes, memoryviews, arrays and adapter
+                                # buffers once. Only a complete int16 frame may reach
+                                # Sherpa or make the listener report healthy capture.
+                                audio = _normalize_pcm16_frame(data, FRAME_SAMPLES)
                                 if not audio:
                                     if not ready_announced and time.monotonic() >= first_frame_deadline:
                                         raise RuntimeError(
@@ -453,6 +488,7 @@ class WakeWordListener:
                                     )
                                     last_status_emit = now
 
+                        self._set_status(stream_open=False)
                         if self._stop.is_set() or self._triggered.is_set():
                             break
                         if self._device_changed.is_set():
@@ -470,6 +506,7 @@ class WakeWordListener:
                         raise RuntimeError("The microphone stream closed unexpectedly.")
 
                     except Exception as exc:
+                        self._set_status(stream_open=False)
                         if self._stop.is_set():
                             break
                         now = time.monotonic()
@@ -523,6 +560,7 @@ class WakeWordListener:
                             logger.exception("Wake-word error callback failed.")
             finally:
                 self.listening = False
+                self._set_status(stream_open=False)
                 if monitor is not None:
                     try:
                         monitor.close()

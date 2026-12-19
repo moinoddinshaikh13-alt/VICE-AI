@@ -47,7 +47,8 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         self.assertIn("Wake-word listener reconnecting:", engine)
         self.assertIn('self.status_error.emit("Wake-word listener listening · say VICE")', engine)
         self.assertIn('if worker_status.get("listening") or state == "LISTENING":', window)
-        self.assertIn('reconnect_state = {"announced": False}', engine)
+        self.assertIn('"announced": False', engine)
+        self.assertIn('"stream_open_announced": False', engine)
         self.assertIn("if reconnect_state[\"announced\"]:", engine)
         self.assertIn('reconnect_state["announced"] = False', engine)
         status_handler = window.split("    def _on_wakeword_status(", 1)[1].split(

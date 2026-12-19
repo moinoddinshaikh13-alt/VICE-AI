@@ -70,6 +70,7 @@ class MicrophoneAnalyzer(QObject):
 class SpeechCaptureWorker(QThread):
     transcribed = Signal(str)
     error = Signal(str)
+    stream_opened = Signal(object)
     listening_started = Signal(object)
     reconnecting = Signal(object, str)
     finished_listening = Signal()
@@ -85,6 +86,11 @@ class SpeechCaptureWorker(QThread):
 
     def stop(self):
         self._cancel.set()
+
+    def _on_stream_open(self):
+        if self._cancel.is_set():
+            return
+        self.stream_opened.emit(self)
 
     def _on_stream_ready(self):
         if self._cancel.is_set():
@@ -118,6 +124,7 @@ class SpeechCaptureWorker(QThread):
                 start_timeout_seconds=max(2.0, min(float(cfg.get("voice_start_timeout_seconds", 8)), 15.0)),
                 input_device=self.device_index if self.device_index is not None else cfg.get("voice_input_device", "default"),
                 cancel_event=self._cancel,
+                on_stream_open=self._on_stream_open,
                 on_stream_ready=self._on_stream_ready,
                 on_stream_reconnecting=self._on_stream_reconnecting,
                 on_audio_spectrum=lambda rms, bass, mid, treble: MicrophoneAnalyzer.publish((rms, bass, mid, treble)),
@@ -189,13 +196,30 @@ class WakeWordWorker(QThread):
                 input_device=cfg.get("voice_input_device", "default"),
                 keyword_model_path=str(keyword_model),
             )
-            reconnect_state = {"announced": False}
+            reconnect_state = {
+                "announced": False,
+                "stream_open_announced": False,
+            }
 
             def on_ready():
                 # A successful stream reopen ends the previous recovery episode.
                 reconnect_state["announced"] = False
                 _lifecycle_transition("LISTENING")
                 self.status_error.emit("Wake-word listener listening · say VICE")
+
+            def on_status(snapshot):
+                # Expose open-but-no-frames state without announcing listening
+                # or stacking duplicate status notifications for one stream.
+                waiting_for_frames = bool(
+                    snapshot.get("stream_open") and not snapshot.get("audio_frames")
+                )
+                if waiting_for_frames and not reconnect_state["stream_open_announced"]:
+                    reconnect_state["stream_open_announced"] = True
+                    self.status_error.emit(
+                        "Microphone stream open · waiting for audio frames…"
+                    )
+                elif not waiting_for_frames:
+                    reconnect_state["stream_open_announced"] = False
 
             def on_reconnecting(message):
                 # Avoid stacking a toast/status update for every backoff retry.
@@ -212,6 +236,7 @@ class WakeWordWorker(QThread):
                 on_error=lambda message: ( _lifecycle_transition("ERROR"), self.status_error.emit(str(message)) ),
                 on_ready=on_ready,
                 on_reconnecting=on_reconnecting,
+                on_status=on_status,
             )
             while not self._stop_event.wait(0.1):
                 if not self._listener.is_alive:

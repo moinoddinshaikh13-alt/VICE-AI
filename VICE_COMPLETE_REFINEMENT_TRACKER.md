@@ -1351,9 +1351,18 @@ The category-level implementation commit must contain all source, tests, workflo
 
 ## 2026-12-20 — Category 06 closeout
 
-Category 06 (DESK-001…DESK-015) is source-implementation complete and fast-CI validated. The consolidated category implementation is on feature/vice-complete-refinement, source/test commit 40def49589e69717048abfceeb50c06eb6e3ac36. GitHub Actions Run #50530211671 passed 500 tests; compileall passed. Evidence: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530211671
+Category 06 (DESK-001…DESK-015) is source-implementation complete and fast-CI validated. The consolidated category implementation is on feature/vice-complete-refinement, source/test commit 1b40f67762e89eaae140965b8f69fba067109e11. GitHub Actions Run #50530358949 passed 500 tests; compileall passed. Evidence: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530358949
 
 The category includes duplicate-preserving Windows app discovery, fresh launch inventory, Unicode/alias matching, known-folder resolution including Videos, exact Explorer folder verification, policy-routed Wi-Fi/Bluetooth operations, and bounded filename/type/modified-date search. Read-only wireless checks do not prompt when explicitly requested; wireless state changes require approval and are reported unverified without a trustworthy postcondition. Routine explicit window controls remain low-risk.
 
 Physical Windows hardware acceptance and full 13-job release validation remain pending; see the Category 06 problem specification. Do not infer those gates from the fast suite. Category 07 is the next category and must be implemented separately as its own category batch/commit.
 
+
+
+## 2026-12-20 — Category 07 Voice and Audio reconciliation and hardening
+
+Category 07 (VOICE-001…VOICE-010) has been reconciled against the active branch's source, callers and tests. The core capture owner, Core Audio endpoint resolver/notifications, wake-word recovery, push-to-talk endpoint handoff, local ASR routing, serialized TTS and shared Chat/Voice request path were already present in source. VOICE-005 and VOICE-009 remain partial at the acceptance level because there is no fixed benchmark corpus or measured HP Victus CPU/GPU/VRAM/latency baseline. Hardware acceptance remains pending for all device-dependent items.
+
+The category hardening batch adds an explicit stream_open fact to wake-word status and prevents the listener from remaining logically LISTENING after the stream closes. Push-to-talk reports stream-open separately from first-valid-frame arrival; the supplied UI stays visually idle until that first frame and then changes to Listening. Wake-word PCM is normalized once at the capture boundary and must be a complete mono int16 frame before Sherpa inference; unsupported buffers, odd-length data and short/oversized frames fail closed into the existing bounded recovery path. Regression tests cover accepted buffer types, malformed frames, stream-open/first-frame distinction and endpoint reopen behavior.
+
+Category 07 source implementation is pending exact-SHA complete fast-suite validation. Do not claim hardware acceptance or a measured ASR/model performance result. Keep all Category 07 changes in one category-level implementation commit and do not mix the next category into it.

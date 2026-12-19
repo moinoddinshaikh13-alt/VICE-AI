@@ -114,6 +114,7 @@ class _FakeSpeechWorker:
     def __init__(self, *_args, **_kwargs):
         self.transcribed = _Signal()
         self.error = _Signal()
+        self.stream_opened = _Signal()
         self.listening_started = _Signal()
         self.reconnecting = _Signal()
         self.finished_listening = _Signal()
@@ -179,6 +180,9 @@ class _FakeWindow:
         self._set_wake_button_state = lambda enabled=False, **kwargs: (
             ViceMainWindow._set_wake_button_state(self, enabled, **kwargs)
         )
+        self._on_speech_capture_stream_opened = lambda worker: (
+            ViceMainWindow._on_speech_capture_stream_opened(self, worker)
+        )
         self._on_speech_capture_started = lambda worker: (
             ViceMainWindow._on_speech_capture_started(self, worker)
         )
@@ -223,15 +227,39 @@ class _FakeWindow:
 
 @unittest.skipUnless(HAS_QT, "PySide6 desktop extra is optional")
 class SpeechCaptureWorkerLifecycleTests(unittest.TestCase):
+    def test_open_stream_waits_for_first_frame_before_showing_listening(self):
+        window = _FakeWindow()
+        worker = _FakeSpeechWorker()
+        window.speech_worker = worker
+
+        window._on_speech_capture_stream_opened(worker)
+        self.assertEqual(window.voice_status_lbl.text(), "Microphone stream open · waiting for audio frames…")
+        self.assertEqual(window.orb.state, "idle")
+
+        window._on_speech_capture_started(worker)
+        self.assertEqual(window.voice_status_lbl.text(), "Listening to microphone input…")
+        self.assertEqual(window.orb.state, "listening")
+
+    def test_open_stream_status_returns_to_ready_when_no_frame_arrives(self):
+        window = _FakeWindow()
+        window.voice_status_lbl.setText("Microphone stream open · waiting for audio frames…")
+
+        window._on_speech_capture_done()
+        self.assertEqual(window.voice_status_lbl.text(), "Ready · Click orb or speak a command")
+        self.assertEqual(window.orb.state, "idle")
+
     def test_worker_publishes_reconnect_and_live_only_after_callbacks(self):
         lifecycle = VoiceLifecycle("READY")
         observed_states = []
         reconnecting = []
+        stream_opened = []
         listening = []
         transcripts = []
         finished = []
 
         def fake_listen_once(*_args, **kwargs):
+            kwargs["on_stream_open"]()
+            observed_states.append(lifecycle.state)
             kwargs["on_stream_reconnecting"](
                 "Windows default microphone changed; reopening the capture stream."
             )
@@ -244,6 +272,7 @@ class SpeechCaptureWorkerLifecycleTests(unittest.TestCase):
             "vice.supplied_ui.voice_engine.load_config", return_value={}
         ), patch("vice.supplied_ui.voice_engine.listen_once", side_effect=fake_listen_once):
             worker = SpeechCaptureWorker()
+            worker.stream_opened.connect(stream_opened.append)
             worker.reconnecting.connect(
                 lambda source, message: reconnecting.append((source, message))
             )
@@ -252,7 +281,8 @@ class SpeechCaptureWorkerLifecycleTests(unittest.TestCase):
             worker.finished_listening.connect(lambda: finished.append(True))
             worker.run()
 
-        self.assertEqual(observed_states, ["INTERRUPTED", "LISTENING"])
+        self.assertEqual(observed_states, ["STARTING", "INTERRUPTED", "LISTENING"])
+        self.assertEqual(stream_opened, [worker])
         self.assertEqual(
             reconnecting,
             [(

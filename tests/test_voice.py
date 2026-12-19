@@ -568,6 +568,7 @@ class PushToTalkEndpointRecoveryTests(unittest.TestCase):
         monitor = FakeMonitor()
         capture_count = {"value": 0}
         reconnecting = []
+        stream_opened = []
 
         def fake_capture(_stream, **kwargs):
             capture_count["value"] += 1
@@ -590,11 +591,13 @@ class PushToTalkEndpointRecoveryTests(unittest.TestCase):
         ):
             result = listen_once(
                 "unused-vosk-model", seconds=3, engine="faster-whisper",
+                on_stream_open=lambda: stream_opened.append(True),
                 on_stream_reconnecting=reconnecting.append,
             )
 
         self.assertEqual(result, "hello there")
         self.assertEqual(opened_devices, [3, 7])
+        self.assertEqual(stream_opened, [True, True])
         self.assertEqual(
             reconnecting,
             ["Windows default microphone changed; reopening the capture stream."],

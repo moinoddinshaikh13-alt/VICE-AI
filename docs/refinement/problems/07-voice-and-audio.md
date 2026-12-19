@@ -1,6 +1,6 @@
 # Category 07 — Voice and Audio
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** RECONCILED — source implementation present; Category 07 hardening batch in progress; device/benchmark acceptance pending  
 **Priority range:** P0–P2  
 **Problem IDs:** VOICE-001…VOICE-010
 
@@ -79,3 +79,25 @@ Voice should behave like a reliable conversational interface to the same VICE as
 **Expected:** Trace the exact exception source and expected buffer type through capture, conversion and wake-word inference. Correct the type mismatch at the boundary; make listener/stream state transitions atomic and truthful; ensure a ready state is emitted only after a valid stream is open and frames are flowing. Bound retries, avoid duplicate/misleading notifications, and recover without restarting VICE where safe. Keep microphone endpoint identity handling intact.
 
 **Acceptance:** Unit tests for accepted buffer types and malformed frames; simulated device removal/re-addition; repeated recovery; three failed attempts; state/notification idempotency; Windows Core Audio hardware test.
+
+
+## Source reconciliation — 2026-12-20
+
+The IDs below were checked against the active refinement branch, current callers and regression tests. "Implemented in source" is not a claim of physical-device acceptance.
+
+| ID | Reconciled status | Source and test evidence | Remaining acceptance |
+|---|---|---|---|
+| VOICE-001 | Implemented in source | `vice/microphone_capture.py` provides one exclusive capture owner for wake word, voice push-to-talk and chat dictation. `tests/test_microphone_capture.py` and `tests/test_microphone_handoff_contract.py` cover exclusivity, cancellation and handoff. | Windows multi-device/long-session test. |
+| VOICE-002 | Implemented in source | `vice/wakeword.py` reserves start atomically, has bounded recovery and terminal states; UI re-enables the wake control when its worker finishes. Covered by `tests/test_wakeword.py`, `tests/test_microphone_handoff_contract.py` and `tests/test_supplied_ui_voice_state.py`. | Repeated real headset removal/re-addition and sleep/resume on Windows. |
+| VOICE-003 | Implemented in source | `vice/core_audio.py` resolves IMMDevice capture endpoint identity, maps exact WASAPI IMMDevice IDs through PortAudio where available, and registers device notifications. Wake word and push-to-talk both call `resolve_input_device`. Covered by `tests/test_core_audio.py`, `tests/test_voice.py` and `tests/test_wakeword.py`. | Physical Windows endpoint switch/unplug/replug acceptance. |
+| VOICE-004 | Implemented in source | Push-to-talk and wake-word handoff use the same capture coordinator and Core Audio resolver; recognized voice requests enter the existing supplied-UI broker/conversation route. Covered by `tests/test_microphone_handoff_contract.py` and `tests/test_supplied_ui_conversation_routing.py`. | Target-device spoken-vs-typed intent/policy comparison. |
+| VOICE-005 | Partially implemented | Local Qwen3-ASR, Faster-Whisper and Parakeet routing includes explicit language capability checks and fallback. `scripts/voice_acceptance.py` records environment/readiness, latency, RTF and optional WER/CER from reference text; metric tests include Hindi/Unicode. Covered by `tests/test_asr.py`, `tests/test_voice.py` and `tests/test_voice_acceptance.py`. | A fixed reproducible reference corpus and measured English/Hindi/Hinglish/noise/accent results on the HP Victus are not present; do not claim ASR accuracy acceptance. |
+| VOICE-006 | Implemented in source | One queued `SpeechController` worker serializes Piper/Windows TTS; Stop Speech uses a queue barrier; utterance-scoped callbacks and UI generation tokens suppress stale completion. Covered by `tests/test_voice_controller.py`, `tests/test_voice.py` and `tests/test_supplied_ui_voice_state.py`. | Physical playback/interrupt latency and audio-device-change acceptance. |
+| VOICE-007 | Implemented in source | Typed chat and recognized voice requests enter the same `WindowsActionBroker.process_request()` and conversation context; voice is not an independent action engine. Covered by `tests/test_supplied_ui_conversation_routing.py` and cross-modal broker contracts. | Multi-turn quality acceptance with the user's installed local model. |
+| VOICE-008 | Implemented in source; state visibility strengthened in this batch | Wake-word health reports worker/listener state, stream-open state, frame count and last-frame time. Push-to-talk now distinguishes stream-open from first-valid-frame arrival; the UI stays visually idle until that first frame. Covered by wake-word lifecycle and supplied-UI voice-state tests. | Verify labels and transitions on the actual Windows desktop/headset. |
+| VOICE-009 | Partially implemented | ASR benchmark tooling records platform/Python/device, readiness, environment snapshots, per-engine latency and RTF. Model lookup is local-cache-only; no implicit Faster-Whisper download or automatic large model replacement. | No measured CPU/GPU/VRAM/latency baseline for the HP Victus is recorded; no model/load-strategy change is authorized by this audit. |
+| VOICE-010 | Implemented in source; PCM boundary hardened in this batch | Wake-word input is normalized to bytes at the capture/inference boundary, with complete 16-bit frame validation, bounded retries, atomic readiness only after a valid frame and idempotent reconnect UI messaging. Covered by `tests/test_wakeword.py`, including bytes/bytearray/memoryview/array/custom buffers and malformed frames. | Physical microphone recovery and endpoint-change acceptance on Windows. |
+
+### Category 07 closeout rule
+
+Source reconciliation is complete, but Category 07 is not closed until the category-level commit passes the complete fast Python suite on its exact SHA. The comprehensive Windows/Python/Android/dependency/package matrix and HP Victus audio acceptance remain separate milestone gates. No live microphone capture, model download or user configuration change was performed by this source audit.

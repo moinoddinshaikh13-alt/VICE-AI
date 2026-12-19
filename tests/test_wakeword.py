@@ -61,6 +61,61 @@ class ModelValidationTests(unittest.TestCase):
                 _create_sherpa_keyword_spotter(Path(root), SimpleNamespace(KeywordSpotter=lambda **_: object()))
 
 
+class PCMFrameNormalizationTests(unittest.TestCase):
+    def test_accepts_supported_bytes_and_array_buffer_types(self):
+        from array import array
+        from vice.wakeword import _normalize_pcm16_frame
+
+        payload = b"\x01\x00" * FRAME_SAMPLES
+        samples = array("h", [1] * FRAME_SAMPLES)
+
+        class ByteCoercible:
+            def __bytes__(self):
+                return payload
+
+        for value in (
+            payload,
+            bytearray(payload),
+            memoryview(payload),
+            samples,
+            ByteCoercible(),
+        ):
+            with self.subTest(buffer_type=type(value).__name__):
+                self.assertEqual(
+                    _normalize_pcm16_frame(value, FRAME_SAMPLES), payload
+                )
+
+    def test_empty_read_remains_a_no_frame_signal(self):
+        from vice.wakeword import _normalize_pcm16_frame
+
+        self.assertEqual(_normalize_pcm16_frame(b"", FRAME_SAMPLES), b"")
+
+    def test_rejects_non_buffer_values_with_actionable_error(self):
+        from vice.wakeword import _normalize_pcm16_frame
+
+        for value in (None, object()):
+            with self.subTest(buffer_type=type(value).__name__):
+                with self.assertRaisesRegex(ValueError, "not bytes-compatible"):
+                    _normalize_pcm16_frame(value, FRAME_SAMPLES)
+
+    def test_rejects_odd_length_pcm_instead_of_silently_truncating(self):
+        from vice.wakeword import _normalize_pcm16_frame
+
+        with self.assertRaisesRegex(ValueError, "not aligned to 16-bit PCM"):
+            _normalize_pcm16_frame(b"\x00" * (FRAME_SAMPLES * 2 - 1), FRAME_SAMPLES)
+
+    def test_rejects_short_or_oversized_frames(self):
+        from vice.wakeword import _normalize_pcm16_frame
+
+        for payload in (
+            b"\x00" * (FRAME_SAMPLES * 2 - 2),
+            b"\x00" * (FRAME_SAMPLES * 2 + 2),
+        ):
+            with self.subTest(size=len(payload)):
+                with self.assertRaisesRegex(ValueError, "expected exactly"):
+                    _normalize_pcm16_frame(payload, FRAME_SAMPLES)
+
+
 class KeywordResultTests(unittest.TestCase):
     def test_normalizes_supported_sherpa_result_shapes(self):
         self.assertEqual(_normalize_keyword_result(" VICE "), "vice")
@@ -84,6 +139,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(listener.state, "STOPPED")
         self.assertFalse(listener.is_alive)
         self.assertFalse(listener.listening)
+        self.assertFalse(listener.status["stream_open"])
         self.assertFalse(listener.stop_requested)
 
     def test_invalid_model_fails_before_creating_worker(self):
@@ -196,7 +252,7 @@ class RuntimeDetectionTests(unittest.TestCase):
                 def __exit__(self, *_args):
                     return False
                 def read(self, count):
-                    return (b"\\x00\\x00" * count, False)
+                    return (b"\x00\x00" * count, False)
 
             class FakeResampledStream:
                 def __init__(self, stream, *, input_rate, output_rate):
@@ -204,7 +260,7 @@ class RuntimeDetectionTests(unittest.TestCase):
                     self.stream = stream
                 def read(self, count):
                     self.stream.read(count * 3)
-                    return (ByteCoercibleFrame(b"\\x00\\x00" * count), False)
+                    return (ByteCoercibleFrame(b"\x00\x00" * count), False)
 
             class FakeSamples:
                 size = FRAME_SAMPLES
@@ -370,7 +426,7 @@ class RuntimeDetectionTests(unittest.TestCase):
                 if read_count["value"] == 1:
                     listener._device_changed.set()
                     return b"", False
-                return b"\\x00\\x00" * count, False
+                return b"\x00\x00" * count, False
 
             class FakeMonitor:
                 closed = False
@@ -429,6 +485,7 @@ class RuntimeDetectionTests(unittest.TestCase):
             errors = []
             failed = threading.Event()
             ready = threading.Event()
+            status_snapshots = []
 
             class FakeNativeStream:
                 def __enter__(self):
@@ -498,11 +555,14 @@ class RuntimeDetectionTests(unittest.TestCase):
                     lambda: None,
                     on_ready=ready.set,
                     on_error=lambda message: (errors.append(message), failed.set()),
+                    on_status=status_snapshots.append,
                 )
                 self.assertTrue(failed.wait(3))
                 listener._thread.join(timeout=2)
 
             self.assertFalse(ready.is_set())
+            self.assertTrue(any(item.get("stream_open") for item in status_snapshots))
+            self.assertFalse(listener.status["stream_open"])
             self.assertEqual(len(attempts), 2)
             self.assertEqual(listener.status["state"], "ERROR")
             self.assertTrue(errors)

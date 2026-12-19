@@ -1263,7 +1263,7 @@ Approval boundaries remain unchanged: read-only Wi-Fi/Bluetooth inventory can be
 
 ## 2026-12-20 — Category 06 validated closeout
 
-Category 06 (Windows/Desktop Control, DESK-001…DESK-015) is source-implementation complete and fast-CI validated. The category-level source/test commit 40def49589e69717048abfceeb50c06eb6e3ac36 passed GitHub Actions Run #50530211671 with 500 tests and successful Python compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530211671
+Category 06 (Windows/Desktop Control, DESK-001…DESK-015) is source-implementation complete and fast-CI validated. The category-level source/test commit 1b40f67762e89eaae140965b8f69fba067109e11 passed GitHub Actions Run #50530358949 with 500 tests and successful Python compileall: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50530358949
 
 The approved sensitive-only approval boundary is preserved. Explicit read-only Wi-Fi/Bluetooth inventory does not receive redundant confirmation; wireless state changes require approval; ordinary explicit window controls remain low-risk. Unverified wireless outcomes are never described as completed. Physical HP Victus/Windows hardware acceptance and full release validation remain separate open gates. Proceed to Category 07 only as a separate category batch and commit.
 
@@ -1276,3 +1276,12 @@ The fast push workflow was strengthened because its previous manually enumerated
 The comprehensive workflow remains a distinct milestone/release gate and must be run explicitly on the active refinement branch when required. It covers Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL tests, Windows Python 3.14 core compatibility, Linux and Windows dependency audits/SBOMs, Android assembleDebug/unit tests, and Windows clean-install/package smoke. A fast pass is not evidence that these platform/build jobs passed, and neither CI tier substitutes for physical HP Victus or Android device acceptance.
 
 Operating rule: focused tests during implementation; complete fast suite on every category implementation commit; comprehensive validation at planned category/platform milestones; final comprehensive validation against the exact release-candidate SHA. Record exact commit SHA, workflow run, test count and outstanding hardware acceptance separately.
+
+
+## 2026-12-20 — Category 07 Voice and Audio reconciliation
+
+Category 07 was audited against the current refinement branch, including the full voice specification, Core Audio endpoint code, capture ownership, wake-word service, push-to-talk capture, ASR/TTS adapters, supplied-UI lifecycle and regression tests. The single microphone owner, exact Core Audio/WASAPI mapping, endpoint-change recovery, bounded wake-word retries, local ASR routing, serialized/interruption-safe TTS and shared Chat/Voice action route are already present in source. Do not rebuild these services or introduce a second capture/action pipeline.
+
+Two acceptance-level gaps remain: ASR benchmark tooling exists (WER/CER, latency, RTF and environment snapshot), but there is no fixed reference corpus or HP Victus benchmark report; CPU/GPU/VRAM/latency acceptance therefore remains pending. Physical endpoint switching, microphone recovery and TTS interruption also require actual Windows device testing.
+
+The Category 07 hardening batch makes stream state more explicit: wake-word status distinguishes an open stream from received audio frames; push-to-talk emits a stream-open state separately from the first valid frame; the supplied UI keeps the listening orb/icon inactive until the first frame arrives. Wake-word PCM conversion is centralized and validates a complete mono int16 frame before inference. Supported bytes/bytearray/memoryview/array/custom buffer types and malformed-frame rejection receive regression coverage. The batch remains one category-level commit. Exact fast-CI and hardware acceptance evidence will be added at closeout; no microphone was activated and no models/configuration were changed by this audit.

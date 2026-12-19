@@ -89,7 +89,7 @@ Key safety contract: explicitly requested read-only Wi-Fi/Bluetooth checks do no
 
 ## 9. Category 06 validated handoff (2026-12-20)
 
-Category 06 is complete for source implementation and fast-CI validation. Exact source/test commit: 40def49589e69717048abfceeb50c06eb6e3ac36. Fast validation Run #50530211671 passed 500 tests and compileall. Physical Windows hardware acceptance and full release validation remain pending.
+Category 06 is complete for source implementation and fast-CI validation. Exact source/test commit: 1b40f67762e89eaae140965b8f69fba067109e11. Fast validation Run #50530358949 passed 500 tests and compileall. Physical Windows hardware acceptance and full release validation remain pending.
 
 Category 07 is next. Start it only after reading its complete specification and reconciling all IDs against current source/tests. Keep it separate from Category 06; do not combine categories to save CI time. Continue one complete category at a time, one implementation commit per category, and update the tracker/master document with evidence.
 
@@ -102,3 +102,9 @@ The previous fast workflow invoked a manually enumerated subset of unittest modu
 The comprehensive validation.yml workflow remains the separate Tier 2/3 gate: four Linux Python versions, four Windows SQLCipher/DPAPI/ACL versions, Windows Python 3.14 core compatibility, dependency lock/audit/SBOM, Windows dependency audit/SBOM, Android assembleDebug/unit tests, and Windows clean-install/package smoke. It remains manually runnable on the active refinement branch and is not implied by a Tier 1 pass.
 
 For category work, run focused tests during development, commit one complete category batch, then require the complete Tier 1 suite on that exact commit. Run Tier 2 at planned category/platform milestones and Tier 3 against the exact final release-candidate SHA. Record the exact SHA, run URL, test count and platform/hardware limitations.
+
+## 11. Category 07 reconciliation and active batch (2026-12-20)
+
+Category 07 (VOICE-001…VOICE-010) was reconciled against source and tests. The existing shared microphone owner, Core Audio/WASAPI endpoint mapping and notifications, wake-word retry/recovery, push-to-talk resolver, ASR provider routing, serialized TTS, and shared Chat/Voice request route are already implemented. VOICE-005 and VOICE-009 remain partial for acceptance: a fixed benchmark corpus and measured HP Victus CPU/GPU/VRAM/latency report do not exist. Hardware acceptance remains pending.
+
+The single Category 07 hardening batch adds explicit stream-open versus first-audio-frame state for wake-word and push-to-talk, keeps the UI from showing Listening before a valid frame, and validates wake-word PCM buffer type, alignment and exact frame length before Sherpa inference. The complete category batch includes source, regression tests, problem-spec status, tracker and master-document evidence in one commit. Run the complete Tier 1 Python suite on that exact commit before closing the category. Run Tier 2 at the voice/platform milestone; never infer hardware acceptance from CI.

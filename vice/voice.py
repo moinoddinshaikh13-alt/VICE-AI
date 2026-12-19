@@ -895,8 +895,8 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                 compute_type: str = "int8_float16", language: str = "auto",
                 initial_prompt: str = "", silence_seconds: float = 0.85,
                 start_timeout_seconds: float = 8, input_device=None, cancel_event=None,
-                on_stream_ready=None, on_audio_level=None, on_audio_spectrum=None,
-                on_stream_reconnecting=None) -> str:
+                on_stream_ready=None, on_stream_open=None, on_audio_level=None,
+                on_audio_spectrum=None, on_stream_reconnecting=None) -> str:
     """Capture until speech ends (or a safety limit), then route to local ASR providers."""
     selected_engine = str(engine or "auto").strip().lower().replace("_", "-")
     if selected_engine == "vosk":
@@ -972,6 +972,11 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                         samplerate=capture_rate, channels=1, dtype="int16",
                         blocksize=capture_frame_samples, device=selected_input,
                     ) as native_stream:
+                        if callable(on_stream_open):
+                            try:
+                                on_stream_open()
+                            except Exception:
+                                logger.debug("Voice stream-open callback failed.", exc_info=True)
                         if cancel_event is not None and cancel_event.is_set():
                             return ""
                         if capture_rate == 16000:
