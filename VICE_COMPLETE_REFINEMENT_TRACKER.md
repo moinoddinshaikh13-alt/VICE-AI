@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Category 01 source implementation and Tier 1 validation are complete (local-model quality acceptance pending); Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Category 01 source implementation and Tier 1 validation are complete (local-model quality acceptance pending); Category 02 source implementation is committed with Tier 1 validation pending; Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1539,3 +1539,17 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Fast validation Run #70 passed on that exact SHA: **1,590 tests run, 1,590 passed, 14 skipped; compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50552184809
 - The local clock fast path now answers simple time/date/day questions concisely and retains detailed timezone/UTC-offset output only when explicitly requested. Conversation guidance and regression coverage were expanded for corrections, optional follow-ups, concise factual answers and Chat/Voice consistency.
 - Category 01 is complete for source implementation and Tier 1 validation. Live local-model quality, ASR interpretation, spoken naturalness and physical HP Victus voice acceptance remain separate acceptance checks; they are not claimed complete.
+
+
+## 2026-12-20 — Category 02 Language and Intent source batch
+
+- Preserved the existing bounded typo correction, inventory-based application resolver, ordered compound planning and structured planner outcomes.
+- Added generic spoken letter/number normalization and the bounded “this code” ASR alias; no named-game special-case launcher was introduced.
+- Added explicit negation normalization and a deterministic pre-proposal guard against excluded app targets/window operations.
+- Added slot-tagged clarification persistence and safe one-turn resume, five-minute expiry, cancellation and superseding new requests.
+- Added stable-identity application-choice state. VICE now presents numbered options, accepts ordinal/publisher descriptions, revalidates the exact current inventory identity and creates the normal approval plan for that exact executable.
+- Preserved exact literal text (including Unicode and leading/trailing spaces) through planner validation. The Windows adapter uses native Unicode SendInput without modifying the clipboard; control characters remain blocked.
+- Added Hinglish relative volume controls through the existing media-key allowlist.
+- Regression file: \`tests/test_language_intent_refinement.py\`.
+- Category spec: \`docs/refinement/problems/02-language-and-intent.md\`.
+- Status: source implementation batch committed; exact-HEAD Tier 1 validation pending. Recorded-audio replay and HP Victus physical acceptance remain pending.

@@ -339,8 +339,8 @@ class PolicyBroker:
         value = str(text)
         if not value or len(value) > 500:
             raise ValueError("Desktop text must contain 1–500 characters.")
-        if not value.isascii():
-            raise ValueError("This keyboard adapter currently supports ASCII text only.")
+        if any(ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("Desktop text cannot contain Enter, Tab or other control characters.")
         from .windows_control import active_window_identity
         identity = active_window_identity()
         if not identity:

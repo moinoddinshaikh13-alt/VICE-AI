@@ -1476,3 +1476,20 @@ Regression tests cover the concise clock outputs, explicit detailed timestamp ou
 The Category 01 source/test commit `ba062d7cfb70ba4cedd8bd8ae635bcd5d3a6d416` passed fast validation Run #70 (run ID `50552184809`): 1,590 tests run, 1,590 passed, 14 skipped, and compileall passed. The run is tied to the exact category source/test SHA: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50552184809.
 
 Category 01 is closed for source implementation and Tier 1 validation. The live local-model quality, real ASR interpretation, spoken naturalness and HP Victus physical acceptance checks remain separate and pending. Do not treat prompt-contract tests as a model-quality benchmark.
+
+
+---
+
+## Category 02 — Language and Intent implementation batch (2026-12-20)
+
+The category audit distinguished existing working behavior from gaps. Existing bounded action-verb typo correction, application-inventory fuzzy matching, English/Hinglish window synonyms, compound app ordering, typed answer/clarification outcomes and the shared Chat/Voice broker were retained. The implementation avoids adding product-specific launch branches.
+
+The resolver now normalizes contiguous spoken letter names and spoken tens/units generically, so forms such as “F C twenty six” normalize to the same inventory query as “FC 26”. “This code” is added as a bounded alias for Visual Studio Code to cover the documented ASR substitution. The same inventory resolver and stable launch identity continue to decide the actual installed target.
+
+Negation is handled in two layers. A leading negative clause is removed only when followed by a distinct explicit positive action; a request containing only a negative command is not classified as an executable action. For contrastive targets such as “open Chrome, not Edge”, the planner output is checked deterministically before proposals are created. A plan that includes the excluded app or prohibited window action is rejected as a whole.
+
+Planner clarification now carries a typed missing slot. The broker persists the original request, question, slot and timestamp; a short user reply resumes the original task through the same planner and policy path. New requests supersede the pending clarification, cancellation clears it, and stale clarifications expire after five minutes. Installed-app ambiguity is similarly stateful: VICE presents concise numbered labels, stores only stable identity tokens, accepts ordinal or publisher descriptors, revalidates the candidate against the current inventory, and then prepares the normal user-approval plan for that exact command.
+
+For exact content, planner validation no longer strips leading/trailing spaces from desktop text. Printable Unicode is preserved and sent using Win32 Unicode keyboard events, avoiding clipboard replacement. Control characters including Enter and Tab remain rejected. Hinglish relative volume requests use the existing allowlisted media-key path.
+
+Automated tests are added in \`tests/test_language_intent_refinement.py\`. The source batch has not yet passed exact-HEAD Tier 1; the category tracker will record the actual CI result after the push. Physical recorded-audio ASR replay, live installed-app inventory, Unicode typing in the user's HP Victus and launch verification remain separate acceptance requirements.

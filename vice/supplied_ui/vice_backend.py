@@ -10,6 +10,7 @@ from pathlib import Path
 import json
 import re
 import threading
+import time
 from typing import Any
 
 from vice.config import load_config, save_config_updates
@@ -677,6 +678,7 @@ class WindowsActionBroker:
             )
         try:
             from vice.task_planner import resolve_explicit_app_launch
+            from vice.application_resolver import resolve_application_identity, normalize_application_query
             for step in step_list:
                 if cancel_event is not None and cancel_event.is_set():
                     raise InterruptedError("Task planning was stopped during proposal preparation.")
@@ -685,7 +687,15 @@ class WindowsActionBroker:
                 destination = str(getattr(step, "destination", "") or "")
                 if operation == "open_app":
                     records = self.discover_apps(refresh=True)
-                    resolution = resolve_application(target, records)
+                    candidate_identity = str(getattr(step, "candidate_identity", "") or "").strip()
+                    if candidate_identity:
+                        resolution = resolve_application_identity(candidate_identity, records)
+                        if resolution.status == "matched" and resolution.application:
+                            selected_name = str(resolution.application.get("name") or resolution.application.get("id") or "")
+                            if normalize_application_query(selected_name) != normalize_application_query(target):
+                                raise ValueError("The selected application identity no longer matches the displayed target.")
+                    else:
+                        resolution = resolve_application(target, records)
                     if resolution.status != "matched" or not resolution.application:
                         if resolution.status == "ambiguous":
                             raise ValueError(
@@ -1741,6 +1751,7 @@ class WindowsActionBroker:
             resolve_known_website_request,
             resolve_action_reference,
             normalize_action_verb,
+            validate_task_plan_constraints,
             last_plan_has_uncertain_outcome,
         )
         website_request, website_url = resolve_known_website_request(request)
@@ -1768,6 +1779,118 @@ class WindowsActionBroker:
         # accept the user's short answer as the missing target and route the
         # original request through the same policy/approval path.
         pending_state = self._load_action_state(conversation_id)
+        pending_question = pending_state.get("pending_question")
+        if isinstance(pending_question, dict) and pending_question.get("kind") == "application_selection":
+            if request.casefold().strip(" .!?") in {"cancel", "stop", "never mind", "nevermind", "no"}:
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+                return "Okay, I cancelled that application choice. Nothing was opened.", "Application choice cancelled"
+            from vice.application_resolver import resolve_application_choice, application_identity_token
+            choice = resolve_application_choice(
+                request, pending_question, self.discover_apps(refresh=True)
+            )
+            if choice.status == "matched" and choice.application:
+                from vice.task_planner import TaskStep
+                selected = choice.application
+                selected_name = str(selected.get("name") or selected.get("id") or "")
+                identity = application_identity_token(selected)
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+                try:
+                    prepared = self.prepare_task_plan((
+                        TaskStep(
+                            "open_app", selected_name,
+                            reason="User selected a displayed installed-application candidate",
+                            candidate_identity=identity,
+                        ),
+                    ), authorization_request=str(pending_question.get("request") or request))
+                except Exception as exc:
+                    return (
+                        build_action_failure(
+                            "preparation_failed",
+                            diagnostic_detail=f"{type(exc).__name__}: {exc}",
+                            suggestion="The selected application was not opened. Refresh the app list and try again.",
+                        ),
+                        "Application selection not prepared",
+                    )
+                return (
+                    f"I matched your selection to {selected_name}. Review and approve the launch before VICE opens it.",
+                    "TASK_PLAN:" + json.dumps(prepared, ensure_ascii=False),
+                )
+            if choice.status == "stale":
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+                return (
+                    "The installed-app list changed while we were choosing. Please ask me to open it again so I can show the current options.",
+                    "Application choices expired",
+                )
+            if choice.status == "ambiguous":
+                labels = pending_question.get("candidates", [])
+                options = "\n".join(
+                    f"{index}. {item.get('label', 'Installed application')}"
+                    for index, item in enumerate(labels, 1) if isinstance(item, dict)
+                )
+                return (
+                    "That description still matches more than one option. Please choose by number or a more specific publisher:\n" + options,
+                    "Application choice needs clarification",
+                )
+            if re.search(r"\b(?:what|which|why|how|tell me|explain)\b", request, re.I) or looks_like_action_request(request):
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+            elif len(request.split()) <= 6:
+                labels = pending_question.get("candidates", [])
+                options = "\n".join(
+                    f"{index}. {item.get('label', 'Installed application')}"
+                    for index, item in enumerate(labels, 1) if isinstance(item, dict)
+                )
+                return (
+                    "I couldn't match that choice. Reply with its number or a distinguishing publisher:\n" + options,
+                    "Application choice needs clarification",
+                )
+            else:
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+
+        pending_question = pending_state.get("pending_question")
+        clarification_resolved = False
+        if isinstance(pending_question, dict) and pending_question.get("kind") == "task_clarification":
+            if request.casefold().strip(" .!?") in {"cancel", "stop", "never mind", "nevermind", "no", "forget it"}:
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+                return "Okay, I cancelled the pending task clarification. Nothing was executed.", "Clarification cancelled"
+            try:
+                created_at = float(pending_question.get("created_at") or 0)
+            except (TypeError, ValueError):
+                created_at = 0
+            if created_at <= 0 or time.time() - created_at > 300:
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+                return (
+                    "That clarification has expired. Please repeat the original request so I can safely re-check it.",
+                    "Clarification expired",
+                )
+            if re.search(r"\b(?:what|which|why|how|tell me|explain)\b", request, re.I) or looks_like_action_request(request):
+                # A new question or explicit new command supersedes the old clarification.
+                self._save_action_state(conversation_id, {"pending_question": None})
+                pending_state["pending_question"] = None
+            else:
+                original = str(pending_question.get("request") or "").strip()
+                slot = str(pending_question.get("slot") or "other")
+                if not original:
+                    self._save_action_state(conversation_id, {"pending_question": None})
+                    pending_state["pending_question"] = None
+                else:
+                    request = (
+                        original
+                        + "\n\nThe user's current clarification for the missing "
+                        + slot
+                        + " detail is: "
+                        + request
+                    )[:2000]
+                    clarification_resolved = True
+                    self._save_action_state(conversation_id, {"pending_question": None})
+                    pending_state["pending_question"] = None
+
         pending_request, pending_resolved = resolve_action_reference(
             request, history, action_state=pending_state
         )
@@ -1841,9 +1964,34 @@ class WindowsActionBroker:
             except Exception:
                 app_resolution = None
             if app_resolution is not None and app_resolution.status == "ambiguous":
-                choices = ", ".join(app_resolution.candidate_labels)
+                from vice.application_resolver import application_identity_token
+                candidates = [
+                    {
+                        "identity": application_identity_token(candidate.application),
+                        "label": str(label)[:240],
+                    }
+                    for candidate, label in zip(app_resolution.matches, app_resolution.candidate_labels)
+                ]
+                saved = self._save_action_state(conversation_id, {
+                    "pending_question": {
+                        "kind": "application_selection",
+                        "request": request[:300],
+                        "candidates": candidates,
+                        "created_at": time.time(),
+                    }
+                })
+                choices = "\n".join(
+                    f"{index}. {item['label']}" for index, item in enumerate(candidates, 1)
+                )
+                if not saved:
+                    return (
+                        "I found several installed matches, but couldn't retain the choice in this conversation. "
+                        "Please retry with the exact application name and publisher:\n" + choices,
+                        "Application name needs clarification",
+                    )
                 return (
-                    f"I found more than one installed application matching that name: {choices}. Which one did you mean?",
+                    "I found more than one installed application matching that name. Which one should I open?\n" + choices
+                    + "\nReply with its number or a distinguishing publisher. Nothing has been opened yet.",
                     "Application name needs clarification",
                 )
             # Verb-led language is not automatically a computer action:
@@ -1868,7 +2016,7 @@ class WindowsActionBroker:
                     )
                 if reference_resolved:
                     self._save_action_state(conversation_id, {"pending_question": None})
-                request_was_resolved = bool(pending_resolved or reference_resolved)
+                request_was_resolved = bool(pending_resolved or reference_resolved or clarification_resolved)
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
                 if cancel_event is not None and cancel_event.is_set():
                     return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
@@ -1904,8 +2052,29 @@ class WindowsActionBroker:
                 clarification = str(interpreted.explanation or "").strip()
                 if not clarification:
                     clarification = "What additional detail should I use to complete the request safely?"
+                clarification_slot = str(getattr(interpreted, "clarification_slot", "") or "other")
+                self._save_action_state(conversation_id, {
+                    "pending_question": {
+                        "kind": "task_clarification",
+                        "request": resolved_request[:2000],
+                        "slot": clarification_slot,
+                        "question": clarification[:500],
+                        "created_at": time.time(),
+                    }
+                })
                 return clarification, "CLARIFICATION_REQUIRED"
             if interpreted.kind == "plan":
+                try:
+                    validate_task_plan_constraints(resolved_request, interpreted.steps, app_records)
+                except ValueError as exc:
+                    return (
+                        build_action_failure(
+                            "not_understood",
+                            detail=str(exc),
+                            suggestion="No actions were prepared. Clarify the target or remove the conflicting instruction.",
+                        ),
+                        "Action not executed",
+                    )
                 if cancel_event is not None and cancel_event.is_set():
                     return "Task planning was stopped. No actions were prepared or executed.", "TASK_CANCELLED"
                 try:

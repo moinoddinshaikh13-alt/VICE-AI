@@ -106,3 +106,8 @@ The uploaded Phase 1 test artifact is artifact ID 17335200860, size 2,209,168 by
 ## Category 10 target-device acceptance
 
 The detailed HP Victus/Poco hardware and independent security review checklist is now stored at docs/refinement/CATEGORY10_HARDWARE_ACCEPTANCE_CHECKLIST.md. Category 10 remains open until those physical gates and the separately approved active-database encryption decision are evidenced. Do not infer them from CI.
+
+
+## 2026-12-20 — Category 02 implementation in progress
+
+The Category 02 source batch adds generic spoken-letter/number normalization, bounded ASR alias handling, deterministic negation checks, slot-tagged clarification resume/expiry/cancellation, stable-identity app disambiguation, exact Unicode text preservation and Hinglish relative-volume routing. Regression tests are committed in \`tests/test_language_intent_refinement.py\`. Exact-HEAD Tier 1 validation is pending; recorded-audio and physical HP Victus acceptance remain open.

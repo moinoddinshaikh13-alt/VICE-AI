@@ -1,6 +1,6 @@
 # Category 02 — Language Understanding and Intent Recognition
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 VALIDATION PENDING; recorded-audio and target-device acceptance remain separate  
 **Priority range:** P0–P2  
 **Problem IDs:** LANG-001…LANG-011
 
@@ -9,7 +9,7 @@
 Users should not need to phrase every request like a formal command. VICE should understand ordinary English, imperfect grammar, spelling errors, abbreviations, informal language, Hinglish and speech-to-text mistakes. It must preserve the exact meaning of sensitive content and ask when confidence is low.
 
 ## LANG-001 — Robust spelling and typo tolerance
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — bounded verb and inventory typo tolerance retained; expanded regression coverage; filename/audio corpus acceptance pending
 
 **Problem:** Existing typo tolerance is limited (notably leading action verbs and application-name matching).
 
@@ -22,7 +22,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Typo test matrix covers verbs, app names, filenames, URLs, negation and ambiguous corrections. No unsafe auto-correction.
 
 ## LANG-002 — ASR transcription error tolerance
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — spoken letter/number normalization and bounded ASR alias coverage; recorded-audio replay pending
 
 **Problem:** Speech recognition can substitute, omit or merge words. Text-only normalization is not enough if the recognizer output is wrong.
 
@@ -33,7 +33,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Replay corpus with known ASR substitutions yields correct intent or a clarification, never an unsafe guess.
 
 ## LANG-003 — Hinglish and colloquial language coverage
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — English/Hinglish action patterns and relative volume controls; recorded-audio acceptance pending
 
 **Problem:** Some selected Hinglish patterns exist, but coverage is incomplete and inconsistent.
 
@@ -44,7 +44,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Same supported request in English, Hinglish and informal phrasing resolves to equivalent intent and policy.
 
 ## LANG-004 — Intent classification must use meaning, not keywords alone
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — typed planner outcomes and deterministic negation guard; local-model intent-quality acceptance pending
 
 **Problem:** Action-like verbs can be misclassified; ordinary requests can be pushed into the action planner and unsupported results can be rejected.
 
@@ -55,7 +55,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Contrastive tests for minimal pairs, negation, hypothetical requests and quoted commands.
 
 ## LANG-005 — Entity and target resolution
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — shared inventory resolver, stable identities and ambiguity handling; hardware inventory acceptance pending
 
 **Problem:** Intent may be understood but the app, game, file, folder, website or window target can still be wrong or ambiguous.
 
@@ -64,7 +64,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Tests cover near-duplicate apps, version names, ASR spacing, typo variants, file duplicates and stale targets.
 
 ## LANG-006 — Multi-intent and compound requests
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — ordered compound/multi-step planning retained and regression-covered; model-quality acceptance pending
 
 **Problem:** Compound requests may be rejected, partially understood or executed in the wrong order.
 
@@ -75,7 +75,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Plan order and targets match user intent; partial failure is reported accurately.
 
 ## LANG-007 — Negation, correction and constraint preservation
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — negative leading-clause normalization and deterministic excluded-target/operation validation
 
 **Problem:** Normalization must not drop “don't”, “not”, “only”, “instead”, “without”, “except” or corrections.
 
@@ -86,7 +86,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Negation/correction tests prove prohibited targets/actions are not proposed.
 
 ## LANG-008 — Natural clarification when interpretation confidence is low
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — slot-tagged clarification state with safe resume, cancellation, expiry and app-choice continuation
 
 **Problem:** Current planner schema does not provide a complete first-class clarification outcome for all supported action types.
 
@@ -95,7 +95,7 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Multi-turn tests validate clarification state, expiration, cancellation and no accidental execution.
 
 ## LANG-009 — Preserve exact user-provided content
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — exact Unicode payload preservation and native Windows Unicode input; physical target acceptance pending
 
 **Problem:** Language correction must never mutate the content of messages, code, paths, URLs, names, passwords or other exact strings.
 
@@ -105,7 +105,7 @@ Users should not need to phrase every request like a formal command. VICE should
 
 
 ## LANG-010 — Disambiguate applications with identical or near-identical names
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — numbered/descriptor choices revalidated against stable installed-app identity
 
 **Problem:** The installed-app inventory can contain two or more legitimate entries with the same display name or very similar names. A name-only match is not enough to choose the correct executable. VICE must not repeatedly ask the same vague question or silently launch the first result.
 
@@ -118,10 +118,25 @@ Users should not need to phrase every request like a formal command. VICE should
 **Acceptance:** Tests with duplicate display names, same-name apps from different publishers/paths, near-duplicates, ambiguous metadata, user selection by ordinal/descriptor, cancellation, stale inventory and no-candidate outcomes. Verify the exact selected executable/package is launched.
 
 ## LANG-011 — Resolve spoken application names, abbreviations and number words
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — generic spoken letter/number normalization and inventory-based ASR substitutions; recorded-audio replay pending
 
 **Problem:** Voice input can represent names as separated letters or spoken numbers (for example, “F C”, “F C twenty six”, or “EA Sports FC twenty six”). Trademark marks and punctuation may also appear in installed names. A clarification can be followed by a more explicit spoken name, but the second request may still be rejected as unsupported.
 
 **Expected:** Combine ASR-aware normalization with known application/game aliases and installed inventory. Support bounded equivalents such as FC 26, EA FC 26, F C twenty six and EA Sports FC twenty six. Normalize irrelevant trademark punctuation without discarding meaningful distinctions. Preserve exact candidate identity and reject ambiguity rather than guessing. Ensure the resolved target can reach the normal launch/Gaming Mode executor.
 
 **Acceptance:** Recorded-audio and text tests for letter names, spoken numbers, punctuation/trademark symbols, ASR substitutions, duplicate installed entries, clarification and verified launch.
+
+
+## 2026-12-20 — Category 02 language and intent implementation batch
+
+The batch keeps the existing bounded fuzzy application resolver and shared task planner. It adds generic spoken-letter grouping and spoken tens/units normalization (for example, “F C twenty six” → “fc 26”), plus the common ASR substitution “this code” as an inventory alias for Visual Studio Code. No FC 26-specific execution path was added.
+
+Explicit negation is now preserved through normalization: a leading negative clause is discarded only when it is followed by a separately explicit positive action (for example, “Don't close it; minimize it” becomes only “minimize it”). Before any proposal is created, a deterministic guard rejects model plans containing an explicitly excluded installed-app target or window operation.
+
+Clarification is now a typed, slot-tagged outcome. The broker stores the original request, missing slot, question and timestamp in per-conversation action state; it resumes only with a current user answer, expires after five minutes, supports cancellation, and re-enters the same planner/policy path. Ambiguous installed-app choices are numbered and stored as non-reversible stable identity tokens; ordinal or publisher selection is revalidated against the current inventory before an ordinary approval plan is prepared.
+
+Literal desktop text no longer loses leading/trailing spaces in planner validation. Printable Unicode is supported through Win32 Unicode SendInput events without touching the clipboard; Enter, Tab and other control characters remain rejected. Hinglish relative volume commands route through the existing allowlisted media-key path.
+
+Regression coverage is in \`tests/test_language_intent_refinement.py\`. Existing source for bounded typo tolerance, compound ordered plans, answer/clarification outcomes, cancellation and the shared Chat/Voice broker was preserved.
+
+**Validation:** exact-HEAD Tier 1 is pending. Recorded-audio ASR replay, real Windows keyboard input, full installed-app inventory acceptance and physical HP Victus testing remain separate.

@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+import hashlib
 import re
 import unicodedata
 
@@ -16,7 +17,7 @@ _UNSAFE_EXECUTABLE = re.compile(
 _ALIAS_PATTERN = re.compile(r"^[\w][\w .+'()&-]{0,63}$", re.UNICODE)
 
 DEFAULT_APPLICATION_ALIASES = {
-    "visual studio code": ("vs code", "vscode", "code"),
+    "visual studio code": ("vs code", "vscode", "code", "this code"),
     "calculator": ("calc",),
     "command prompt": ("cmd",),
     "file explorer": ("files", "explorer"),
@@ -52,14 +53,67 @@ class ApplicationResolution:
         for label in labels:
             counts[label.casefold()] = counts.get(label.casefold(), 0) + 1
         return tuple(
-            f"{label} · {str(item.application.get('candidate_id') or item.application.get('id') or index)[-6:]}"
+            f"{label} · ID {application_identity_token(item.application)[:6]}"
             if counts[label.casefold()] > 1 else label
-            for index, (item, label) in enumerate(zip(self.matches, labels), 1)
+            for item, label in zip(self.matches, labels)
         )
 
+_SPOKEN_TEENS = {
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17,
+    "eighteen": 18, "nineteen": 19,
+}
+_SPOKEN_TENS = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_SPOKEN_UNITS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9,
+}
+
+
 def normalize_application_query(value):
+    """Normalize Unicode, spoken letter names and bounded spoken numbers for inventory matching."""
     text = unicodedata.normalize("NFKC", str(value or "")).casefold()
-    return " ".join(re.findall(r"[^\W_]+", text, flags=re.UNICODE))
+    raw_tokens = re.findall(r"[^\W_]+", text, flags=re.UNICODE)
+    tokens = []
+    index = 0
+    while index < len(raw_tokens):
+        token = raw_tokens[index]
+        if len(token) == 1 and token.isalpha():
+            end = index
+            letters = []
+            while end < len(raw_tokens) and len(raw_tokens[end]) == 1 and raw_tokens[end].isalpha():
+                letters.append(raw_tokens[end])
+                end += 1
+            tokens.append("".join(letters) if len(letters) > 1 else letters[0])
+            index = end
+            continue
+        tokens.append(token)
+        index += 1
+
+    normalized = []
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in _SPOKEN_TENS:
+            number = _SPOKEN_TENS[token]
+            if index + 1 < len(tokens):
+                unit_token = tokens[index + 1]
+                if unit_token in _SPOKEN_UNITS:
+                    number += _SPOKEN_UNITS[unit_token]
+                    index += 1
+                elif unit_token.isdecimal() and 0 <= int(unit_token) <= 9:
+                    number += int(unit_token)
+                    index += 1
+            normalized.append(str(number))
+        elif token in _SPOKEN_TEENS:
+            normalized.append(str(_SPOKEN_TEENS[token]))
+        else:
+            normalized.append(token)
+        index += 1
+    return " ".join(normalized)
 
 def _compact(value):
     return re.sub(r"[\W_]+", "", normalize_application_query(value), flags=re.UNICODE)
@@ -103,6 +157,105 @@ def _stable_identity(record):
         except Exception:
             pass
     return "name:" + unicodedata.normalize("NFKC", str(record.get("name") or record.get("id") or "")).casefold().strip()
+
+def application_identity_token(record):
+    """Return a non-reversible stable token for one discovered launch identity."""
+    identity = _stable_identity(record)
+    return hashlib.sha256(identity.encode("utf-8", errors="replace")).hexdigest()
+
+
+def resolve_application_identity(identity_token, inventory):
+    """Resolve a previously displayed candidate only if it still exists in the live inventory."""
+    token = str(identity_token or "").strip().casefold()
+    if not re.fullmatch(r"[a-f0-9]{64}", token):
+        return ApplicationResolution("not_found")
+    records = build_application_records(inventory if isinstance(inventory, (Mapping, list, tuple)) else [])
+    for record in records:
+        if _is_safe_application(record) and application_identity_token(record) == token:
+            item = dict(record)
+            return ApplicationResolution("matched", item, (ApplicationCandidate(item, 1.0, "stable_identity"),))
+    return ApplicationResolution("not_found")
+
+
+def resolve_application_choice(request, pending, inventory):
+    """Resolve a short answer against a stored candidate list, revalidating each identity."""
+    if not isinstance(pending, Mapping) or pending.get("kind") != "application_selection":
+        return ApplicationResolution("not_found")
+    stored = pending.get("candidates")
+    if not isinstance(stored, (list, tuple)) or not 1 <= len(stored) <= 5:
+        return ApplicationResolution("stale")
+    candidates = []
+    for item in stored:
+        if not isinstance(item, Mapping):
+            return ApplicationResolution("stale")
+        token = str(item.get("identity") or "").strip().casefold()
+        label = str(item.get("label") or "").strip()
+        if not re.fullmatch(r"[a-f0-9]{64}", token) or not label:
+            return ApplicationResolution("stale")
+        candidates.append({"identity": token, "label": label})
+
+    records = build_application_records(inventory if isinstance(inventory, (Mapping, list, tuple)) else [])
+    current = {}
+    for record in records:
+        if not _is_safe_application(record):
+            continue
+        token = application_identity_token(record)
+        if token in {item["identity"] for item in candidates}:
+            current.setdefault(token, dict(record))
+    if any(item["identity"] not in current for item in candidates):
+        return ApplicationResolution("stale")
+
+    answer = str(request or "").strip().strip(".!?")
+    if not answer or len(answer) > 120 or re.search(r"\b(?:what|which|why|how|explain|tell me)\b", answer, re.I):
+        return ApplicationResolution("not_found")
+    answer = re.sub(
+        r"^(?:(?:no)[, ]+)?(?:please\s+)?(?:(?:i\s+(?:mean|meant|choose|want)|choose|select|open|launch|start|use)\s+)+",
+        "", answer, flags=re.I,
+    ).strip()
+    answer = re.sub(r"^(?:the|option)\s+", "", answer, flags=re.I).strip()
+
+    ordinal = re.fullmatch(
+        r"(first|1st|1|one|second|2nd|2|two|third|3rd|3|three|fourth|4th|4|four|fifth|5th|5|five)"
+        r"(?:\s+(?:one|option|app|application))?",
+        answer, re.I,
+    )
+    ordinal_values = {
+        "first": 0, "1st": 0, "1": 0, "one": 0,
+        "second": 1, "2nd": 1, "2": 1, "two": 1,
+        "third": 2, "3rd": 2, "3": 2, "three": 2,
+        "fourth": 3, "4th": 3, "4": 3, "four": 3,
+        "fifth": 4, "5th": 4, "5": 4, "five": 4,
+    }
+    selected = []
+    if ordinal:
+        index = ordinal_values[ordinal.group(1).casefold()]
+        if index < len(candidates):
+            selected = [candidates[index]]
+    else:
+        answer = re.sub(r"\s+(?:one|option|app|application)$", "", answer, flags=re.I).strip()
+        query_tokens = normalize_application_query(answer).split()
+        ignored = {"the", "one", "option", "app", "application", "please", "i", "mean", "meant", "choose", "select"}
+        query_tokens = [token for token in query_tokens if token not in ignored]
+        if not query_tokens:
+            return ApplicationResolution("not_found")
+        for candidate in candidates:
+            record = current[candidate["identity"]]
+            descriptor = " ".join(
+                [candidate["label"]]
+                + [str(record.get(field) or "") for field in (
+                    "name", "id", "publisher", "version", "package_id",
+                    "executable", "shortcut_path", "source",
+                )]
+            )
+            descriptor_tokens = set(normalize_application_query(descriptor).split())
+            if all(token in descriptor_tokens for token in query_tokens):
+                selected.append(candidate)
+    if len(selected) != 1:
+        return ApplicationResolution("ambiguous" if len(selected) > 1 else "not_found")
+    record = current[selected[0]["identity"]]
+    item = dict(record)
+    return ApplicationResolution("matched", item, (ApplicationCandidate(item, 1.0, "clarification"),))
+
 
 def build_application_records(inventory, metadata=None, game_names=()):
     metadata = metadata if isinstance(metadata, Mapping) else {}

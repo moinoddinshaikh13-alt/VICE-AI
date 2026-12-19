@@ -49,6 +49,9 @@ def parse_media_command(message):
         (r"(?:please\s+)?(?:increase|raise)\s+(?:the\s+)?volume", "volume_up"),
         (r"(?:please\s+)?(?:decrease|lower)\s+(?:the\s+)?volume", "volume_down"),
         (r"(?:please\s+)?mute(?:\s+(?:the\s+)?(?:system\s+)?(?:volume|audio))?", "volume_mute"),
+        (r"(?:please\s+)?(?:thoda\s+)?(?:volume|awaaz|awaz)\s+(?:kam|ghatao|ghata\s+do)\s+(?:karo|kar\s+do)", "volume_down"),
+        (r"(?:please\s+)?(?:thoda\s+)?(?:volume|awaaz|awaz)\s+(?:badhao|barhao|zyada\s+karo|bada\s+karo)", "volume_up"),
+        (r"(?:please\s+)?(?:volume|awaaz|awaz)\s+(?:thoda\s+)?(?:kam|ghatao)\s+karo", "volume_down"),
     )
     for pattern, action in patterns:
         match = re.fullmatch(pattern, text, re.I)
@@ -219,24 +222,78 @@ def _require_active_window(
             time.sleep(0.25)
 
 
+def _send_unicode_text(value):
+    """Send literal Unicode code points through Win32 Unicode keyboard events without touching the clipboard."""
+    import ctypes
+    from ctypes import wintypes
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG), ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class KEYBDINPUT(ctypes.Structure):
+        _fields_ = [
+            ("wVk", wintypes.WORD), ("wScan", wintypes.WORD),
+            ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class HARDWAREINPUT(ctypes.Structure):
+        _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
+
+    class INPUT_UNION(ctypes.Union):
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+    class INPUT(ctypes.Structure):
+        _fields_ = [("type", wintypes.DWORD), ("union", INPUT_UNION)]
+
+    encoded = value.encode("utf-16-le")
+    units = [int.from_bytes(encoded[index:index + 2], "little") for index in range(0, len(encoded), 2)]
+    events = (INPUT * (len(units) * 2))()
+    for index, unit in enumerate(units):
+        events[index * 2].type = 1
+        events[index * 2].union.ki = KEYBDINPUT(0, unit, 0x0004, 0, 0)  # KEYEVENTF_UNICODE
+        events[index * 2 + 1].type = 1
+        events[index * 2 + 1].union.ki = KEYBDINPUT(0, unit, 0x0006, 0, 0)  # UNICODE | KEYUP
+
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+    sent = int(user32.SendInput(len(events), events, ctypes.sizeof(INPUT)))
+    if sent != len(events):
+        error = ctypes.get_last_error()
+        raise DesktopControlUnavailable(
+            f"Windows accepted only {sent}/{len(events)} Unicode keyboard events (Win32 error {error}); "
+            "some text may have been entered. Inspect the target before retrying."
+        )
+
+
 def type_text(text, expected_title, cancel_event=None, *, expected_hwnd=None, expected_pid=None):
+    if sys.platform != "win32":
+        raise DesktopControlUnavailable("Desktop keyboard control is supported only on Windows.")
     value = str(text)
     if not value or len(value) > 500:
         raise ValueError("Desktop text must contain 1–500 characters.")
-    if not value.isascii():
-        raise ValueError("This keyboard adapter currently supports ASCII text only; non-ASCII text was not typed.")
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError("Desktop text cannot contain Enter, Tab or other control characters.")
     _require_active_window(
         expected_title, cancel_event=cancel_event,
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
-    gui = _pyautogui()
+    gui = _pyautogui() if value.isascii() else None
     _require_active_window(
         expected_title, cancel_event=cancel_event,
         expected_hwnd=expected_hwnd, expected_pid=expected_pid
     )
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Desktop action cancelled before input was sent.")
-    gui.write(value, interval=0.015)
+    if gui is not None:
+        gui.write(value, interval=0.015)
+    else:
+        _send_unicode_text(value)
     return f"Typed {len(value)} characters into the currently focused window. No Enter key was sent."
 
 

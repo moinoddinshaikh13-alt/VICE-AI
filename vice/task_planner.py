@@ -50,12 +50,43 @@ _ACTION_LEAD = re.compile(
     re.I,
 )
 
+_NEGATED_THEN_POSITIVE = re.compile(
+    r"^\s*(?:please\s+)?(?:don't|do not|never)\s+.+?(?:;|,|\bbut\b|\binstead\b)\s*(?P<positive>.+)$",
+    re.I,
+)
+_NEGATED_OPERATION = re.compile(
+    r"\b(?:don't|do not|never|not)\s+(?P<verb>close|quit|minimi[sz]e|maximi[sz]e|restore|activate)\b",
+    re.I,
+)
+_NEGATED_TARGET_PATTERNS = (
+    re.compile(
+        r"\bnot\s+(?P<target>[^,;.!?]+?)(?=\s*(?:[,;.!?]|$)|\s+\b(?:and|then|but|or)\b)",
+        re.I,
+    ),
+    re.compile(
+        r"\b(?:don't|do not|never)\s+(?:open|launch|start)\s+(?P<target>[^,;.!?]+?)"
+        r"(?=\s*(?:[,;.!?]|$)|\s+\b(?:and|then|but|or)\b)",
+        re.I,
+    ),
+    re.compile(
+        r"\binstead of\s+(?P<target>[^,;.!?]+?)(?=\s*(?:[,;.!?]|$)|\s+\b(?:and|then|but|or)\b)",
+        re.I,
+    ),
+)
+
+
 
 def normalize_action_verb(request: str) -> str:
     """Normalize bounded English/Hinglish command phrasing without guessing targets."""
     text = str(request or "").strip()
     text = re.sub(r"^(?:hey\s+)?vice[\s,:-]+", "", text, flags=re.I).strip()
     text = re.sub(r"^[,:\s]+|[,:\s]+$", "", text)
+    negative_match = _NEGATED_THEN_POSITIVE.match(text)
+    if negative_match:
+        positive = negative_match.group("positive").strip()
+        positive_check = re.sub(r"^(?:just|please|pls)\s+", "", positive, flags=re.I)
+        if _ACTION_LEAD.match(positive_check):
+            text = positive
 
     text = re.sub(
         r"^(?:(?:bro|buddy|pal|dude|mate|man|friend|yo|okay|ok|hey|bhai|yaar|zara|please|pls|just)\b[\s,]*)+",
@@ -427,6 +458,86 @@ class TaskStep:
     target: str
     destination: str = ""
     reason: str = ""
+    # Set only by VICE after a user selects one of the previously displayed
+    # installed-app candidates. The model output schema cannot populate it.
+    candidate_identity: str = ""
+
+
+def validate_task_plan_constraints(request, steps, application_inventory=()):
+    """Reject model plans that contradict explicit user exclusions before proposals exist."""
+    text = str(request or "")
+    step_list = tuple(steps or ())
+    if not text or not step_list:
+        return True
+
+    from vice.application_resolver import (
+        application_identity_token, normalize_application_query, resolve_application,
+    )
+    inventory = application_inventory if isinstance(application_inventory, (dict, list, tuple)) else ()
+    negated_operations = set()
+    operation_map = {
+        "close": "close", "quit": "close",
+        "minimize": "minimize", "minimise": "minimize",
+        "maximize": "maximize", "maximise": "maximize",
+        "restore": "restore", "activate": "activate",
+    }
+    for match in _NEGATED_OPERATION.finditer(text):
+        action = operation_map.get(match.group("verb").casefold())
+        if action:
+            negated_operations.add(action)
+
+    excluded_targets = []
+    for pattern in _NEGATED_TARGET_PATTERNS:
+        for match in pattern.finditer(text):
+            target = str(match.group("target") or "").strip()
+            target = re.sub(r"^(?:the|a|an)\s+", "", target, flags=re.I).strip()
+            target = re.sub(r"\s+(?:please|only)$", "", target, flags=re.I).strip()
+            if not target or target.casefold() in _ACTION_VERBS:
+                continue
+            if target not in excluded_targets:
+                excluded_targets.append(target)
+
+    excluded_names = {normalize_application_query(item) for item in excluded_targets}
+    excluded_identities = set()
+    if inventory:
+        for item in excluded_targets:
+            resolution = resolve_application(item, inventory)
+            if resolution.status == "matched" and resolution.application:
+                excluded_identities.add(application_identity_token(resolution.application))
+            elif resolution.status == "ambiguous":
+                excluded_identities.update(application_identity_token(match.application) for match in resolution.matches)
+
+    for step in step_list:
+        operation = str(getattr(step, "operation", "") or "")
+        if operation == "window_action":
+            destination = str(getattr(step, "destination", "") or "").casefold()
+            if destination in negated_operations:
+                raise ValueError(
+                    f"The proposed plan includes the explicitly excluded '{destination}' window action. "
+                    "No actions were prepared."
+                )
+        if operation != "open_app":
+            continue
+        target = str(getattr(step, "target", "") or "")
+        normalized_target = normalize_application_query(target)
+        if normalized_target and normalized_target in excluded_names:
+            raise ValueError(
+                f"The proposed plan includes the explicitly excluded application target '{target}'. "
+                "No actions were prepared."
+            )
+        if inventory and excluded_identities:
+            resolution = resolve_application(target, inventory)
+            proposed_identities = set()
+            if resolution.status == "matched" and resolution.application:
+                proposed_identities.add(application_identity_token(resolution.application))
+            elif resolution.status == "ambiguous":
+                proposed_identities.update(application_identity_token(match.application) for match in resolution.matches)
+            if proposed_identities.intersection(excluded_identities):
+                raise ValueError(
+                    f"The proposed plan includes an explicitly excluded application target '{target}'. "
+                    "No actions were prepared."
+                )
+    return True
 
 
 @dataclass(frozen=True)
@@ -434,6 +545,7 @@ class InterpretedRequest:
     kind: str
     steps: tuple[TaskStep, ...] = ()
     explanation: str = ""
+    clarification_slot: str = ""
 
 
 class NaturalLanguageTaskPlanner:
@@ -451,9 +563,10 @@ class NaturalLanguageTaskPlanner:
             raise ValueError(f"Request must contain 1–{MAX_REQUEST_CHARS} characters.")
 
         system = (
-            "You are VICE's local task-intent parser. Return JSON only with exactly these keys: "
-            "kind, steps, explanation. kind is chat, answer, plan, clarification, or unsupported. "
-            "For chat and answer use steps=[] and explanation=''. For clarification use steps=[] and a concise user-facing question in explanation. For unsupported use steps=[] and a short "
+            "You are VICE's local task-intent parser. Return JSON only with keys kind, steps, explanation, and optional slot. "
+            "kind is chat, answer, plan, clarification, or unsupported. "
+            "For chat and answer use steps=[] and explanation=''. For clarification use steps=[], a concise user-facing question in explanation, "
+            "and slot=target, destination, date_time, device, content or other. For unsupported use steps=[] and a short "
             "explanation. For plan, steps is an array of at most five objects with keys "
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
@@ -473,6 +586,10 @@ class NaturalLanguageTaskPlanner:
             "read_file and summarize_file target is the exact path stated by the user. "
             "copy_file, move_file and rename_file target is the source path and destination is the destination/name. "
             "create_folder and recycle_file target is the exact path. desktop_type_text target is the exact text to type. "
+            "Preserve that literal exactly, including Unicode and leading/trailing spaces; never normalize, translate, paraphrase or silently correct it. "
+            "Do not include Enter, Tab or other control characters in desktop_type_text. If the exact payload is unclear, ask a clarification. "
+            "Preserve every negation, exclusion, correction and contrast in the current request. Never plan an action or target the user explicitly said not to use. "
+            "If the proposed plan conflicts with an explicit negative constraint, return clarification or chat rather than guessing. "
             "desktop_hotkey target is one allowlisted shortcut: ctrl+c, ctrl+v, ctrl+x, ctrl+a, ctrl+f, ctrl+s, ctrl+z, ctrl+y, alt+tab, win+d, esc, tab, enter, shift+tab. "
             "open_url and read_public_webpage target is a complete HTTP or HTTPS URL. "
             "Do not invent paths, URLs, filenames, dates, or application names. If a required "
@@ -602,9 +719,16 @@ class NaturalLanguageTaskPlanner:
         if kind != "plan":
             if raw.get("steps") not in ([], None):
                 raise ValueError("A non-plan response unexpectedly contained actions.")
-            if kind == "clarification" and not explanation.strip():
-                explanation = "What additional detail should I use to complete the request safely?"
-            return InterpretedRequest(kind, (), explanation[:500])
+            clarification_slot = ""
+            if kind == "clarification":
+                if not explanation.strip():
+                    explanation = "What additional detail should I use to complete the request safely?"
+                clarification_slot = raw.get("slot", "other")
+                if not isinstance(clarification_slot, str) or clarification_slot not in {
+                    "target", "destination", "date_time", "device", "content", "other",
+                }:
+                    clarification_slot = "other"
+            return InterpretedRequest(kind, (), explanation[:500], clarification_slot)
 
         raw_steps = raw.get("steps")
         if not isinstance(raw_steps, list) or not raw_steps or len(raw_steps) > MAX_STEPS:
@@ -628,8 +752,13 @@ class NaturalLanguageTaskPlanner:
                 raise ValueError("A task step has an invalid destination.")
             if not isinstance(reason, str):
                 raise ValueError("A task step has an invalid reason.")
-            target = target.strip()
             destination = destination.strip()
+            if operation == "desktop_type_text":
+                if len(target) > 500 or any(ord(char) < 32 or ord(char) == 127 for char in target):
+                    raise ValueError("Desktop text must be 1–500 printable characters; control keys are not text.")
+                # Do not strip or normalize literal user text: boundary spaces are part of the payload.
+            else:
+                target = target.strip()
             if operation in {"copy_file", "move_file", "rename_file"} and not destination:
                 raise ValueError(f"{operation} requires both a source and destination/name.")
             if operation == "media_key":
@@ -645,8 +774,7 @@ class NaturalLanguageTaskPlanner:
             if operation in {"system_volume", "system_brightness"}:
                 if not target.isdecimal() or not 0 <= int(target) <= 100:
                     raise ValueError(f"{operation} target must be an integer percentage from 0 to 100.")
-            if operation == "desktop_type_text" and (len(target) > 500 or not target.isascii()):
-                raise ValueError("Desktop text entry is limited to 500 ASCII characters.")
+
             if operation == "desktop_hotkey" and target.lower() not in {"ctrl+c", "ctrl+v", "ctrl+x", "ctrl+a", "ctrl+f", "ctrl+s", "ctrl+z", "ctrl+y", "alt+tab", "win+d", "esc", "tab", "shift+tab", "enter"}:
                 raise ValueError("Desktop shortcut is not in the supported allowlist.")
             if operation in {"open_url", "read_public_webpage"}:
