@@ -93,7 +93,8 @@ class SuppliedUiNotificationContractTests(unittest.TestCase):
         self.assertIn('notify("Reminder", content, severity="info", source="reminder", windows_toast=False)', self.source)
         self.assertIn('notify("Recurring reminder", content, severity="info", source="reminder", windows_toast=False)', self.source)
         self.assertIn('self._notify_event("Voice request failed"', self.source)
-        self.assertIn('"Application launch accepted"', self.source)
+        self.assertIn('"Application launch needs attention"', self.source)
+        self.assertNotIn('"Application launch accepted"', self.source)
 
     def test_background_scheduler_uses_the_same_notification_service(self):
         self.assertIn("from .notifications import notify", self.scheduler)
