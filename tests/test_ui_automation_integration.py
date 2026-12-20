@@ -11,6 +11,9 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
     def test_inspection_is_a_supported_explicit_task_operation(self):
         self.assertIn("inspect_ui_controls", SUPPORTED)
 
+    def test_semantic_control_actions_are_supported(self):
+        self.assertIn("ui_control_action", SUPPORTED)
+
     def test_policy_binds_inspection_to_resolved_window_identity(self):
         identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
         with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
@@ -41,6 +44,33 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         log_event.assert_called_once()
         self.assertEqual(actual, result)
         self.assertTrue(actual["read_only"])
+
+    def test_policy_binds_control_action_to_exact_window_and_selector(self):
+        identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
+        selector = {"automation_id": "SaveButton", "control_type": "ControlType.Button", "name": "Save"}
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
+            proposal = PolicyBroker().propose_ui_control_action("Calculator", "invoke", selector)
+        self.assertEqual(proposal.operation, "ui_control_action")
+        self.assertEqual(proposal.target, "Calculator")
+        self.assertEqual(proposal.parameters[:4], ("invoke", "Calculator", "100", "200"))
+        import json
+        self.assertEqual(json.loads(proposal.parameters[4]), selector)
+        self.assertEqual(proposal.parameters[5], "")
+
+    def test_policy_blocks_sensitive_text_entry(self):
+        broker = PolicyBroker()
+        with self.assertRaisesRegex(PermissionError, "sensitive field"):
+            broker.propose_ui_control_action(
+                "Calculator", "set_value",
+                {"control_type": "ControlType.Edit", "automation_id": "PasswordBox", "name": "Password"},
+                "not-a-real-secret",
+            )
+        with self.assertRaisesRegex(ValueError, "1–500"):
+            broker.propose_ui_control_action(
+                "Calculator", "set_value",
+                {"control_type": "ControlType.Edit", "automation_id": "QueryBox", "name": "Query"},
+                "",
+            )
 
     def test_executor_rejects_mismatched_or_unbound_proposals(self):
         invalid = (
