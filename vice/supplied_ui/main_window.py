@@ -60,7 +60,7 @@ from .vice_backend import (
     enable_workflow, remove_workflow,
 )
 from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, WakeWordWorker
-from vice.voice_manager import VOICE_SAMPLE_TEXTS, VOICE_STYLES, VoiceManager
+from vice.voice_manager import VOICE_SAMPLE_TEXTS, VoiceManager
 from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
@@ -2925,6 +2925,8 @@ class ViceMainWindow(QMainWindow):
         self._save_settings()
 
     def _build_personalization_page(self):
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(32, 24, 32, 24)
@@ -3054,7 +3056,8 @@ class ViceMainWindow(QMainWindow):
         lay.addWidget(card)
         lay.addWidget(voice_card)
         lay.addStretch()
-        self._register_page("personalization", page)
+        scroll.setWidget(page)
+        self._register_page("personalization", scroll)
 
     def _refresh_voice_profile_choices(self, preferred_id=None):
         if not hasattr(self, "voice_profile_combo"):
