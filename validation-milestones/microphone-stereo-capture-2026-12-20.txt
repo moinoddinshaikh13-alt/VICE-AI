@@ -1,0 +1,4 @@
+Comprehensive validation requested for stereo microphone channel capture correction.
+Source commit: 2b75fb918ff0702028584b5a4788925d482fd4c6
+Scope: vice/voice.py, vice/wakeword.py, tests/test_voice.py
+This marker requests CI validation only; it does not authorize unrelated changes.
