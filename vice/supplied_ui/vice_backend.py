@@ -814,7 +814,8 @@ class WindowsActionBroker:
                     detail="The application executor did not return a structured verification result.",
                 )
             result = str(execution)
-            self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
+            if execution.verified:
+                self._persist_verified_action_result(conversation_id, "open_app", consumed, result)
             if not execution.verified:
                 return False, build_action_outcome(
                     "open_app", matched_name, success=True, verified=False,
@@ -1071,10 +1072,12 @@ class WindowsActionBroker:
             self._task_step_destinations.pop(str(action_id), None)
         action_result_recorded = False
         if isinstance(result, ActionExecutionResult):
+            if not result.verified:
+                # An accepted-but-unverified side effect must never create a
+                # verified follow-up reference (last_app/last_file/search results).
+                raise ActionVerificationError(str(result))
             self._persist_verified_action_result(conversation_id, operation, proposal, result)
             action_result_recorded = True
-            if not result.verified:
-                raise ActionVerificationError(str(result))
             result = str(result)
         if operation == "summarize_file" and ollama is not None:
             from vice.documents import validate_document_citations
