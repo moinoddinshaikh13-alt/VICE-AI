@@ -3,11 +3,18 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from vice.local_intents import (
-    is_local_query_request, resolve_local_query, resolve_unavailable_live_fact,
+    is_local_query_request, is_unavailable_live_fact_request,
+    resolve_local_query, resolve_unavailable_live_fact,
 )
 
 
 class LocalIntentTests(unittest.TestCase):
+    def test_live_weather_fast_path_detector_is_separate_from_educational_questions(self):
+        self.assertTrue(is_unavailable_live_fact_request("Weather in Pune"))
+        self.assertTrue(is_unavailable_live_fact_request("Will it rain tomorrow?"))
+        self.assertFalse(is_unavailable_live_fact_request("Explain how weather works"))
+        self.assertFalse(is_unavailable_live_fact_request("What causes rain?"))
+
     def test_local_query_intent_detector_matches_read_only_fast_paths_without_executing_them(self):
         for question in (
             "What time is it?",
