@@ -42,6 +42,18 @@ class CanonicalPersonalizationTests(unittest.TestCase):
         self.assertIn("Respond in Marathi by default", prompt)
         self.assertIn("including spoken replies", prompt)
 
+    def test_mode_bar_uses_inline_hidpi_duotone_svg_icons(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        self.assertIn("from PySide6.QtSvg import QSvgRenderer", source)
+        self.assertIn("def render_mode_svg_icon(svg: str, primary_hex: str) -> QIcon:", source)
+        self.assertIn("pixmap.setDevicePixelRatio(dpr)", source)
+        self.assertIn("pixmap.fill(Qt.GlobalColor.transparent)", source)
+        self.assertIn("MODE_ICON_ACTIVE = \"#00E5FF\"", source)
+        self.assertIn("MODE_ICON_INACTIVE = \"#9AA9B8\"", source)
+        for mode in ("standard", "gaming", "work", "study", "coding", "relax"):
+            self.assertIn(f'    "{mode}": """<svg', source)
+        self.assertIn("btn.setIcon(mode_icon_for_state(mid, is_active))", source)
     def test_current_personalization_ui_exposes_voice_controls(self):
         from pathlib import Path
         source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
