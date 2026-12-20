@@ -1,7 +1,7 @@
 # VICE Balanced Live Mode — Architecture and Implementation Design
 
 **Target branch:** `feature/vice-complete-refinement`  
-**Status:** Multi-turn half-duplex source implementation and Tier 1 CI are present; barge-in and physical hardware acceptance remain incomplete.  
+**Status:** Multi-turn half-duplex source implementation is present. Regression coverage includes five consecutive turns, interruption-generation invalidation, TTS stop/stale-completion handling, and resume-after-TTS. Barge-in and physical hardware acceptance remain incomplete.  
 **Operating principle:** Local-first, preserve existing voice, ASR, Ollama, TTS, task-planning, approval, and UI paths.
 
 ## 1. User-visible behaviour
@@ -170,7 +170,11 @@ These are starting defaults, not measured performance claims. Respect existing c
 - Follow-up references are preserved across accepted turns.
 - Uncertain classifier output never triggers a tool.
 - Explicit sleep and idle timeout return to standby.
-- Future barge-in: after implementation, verify TTS and Ollama cancellation and stale-chunk suppression. Current build does not provide speech interruption during TTS.
+- Five consecutive turns: verify one session generation can complete five request/response cycles without another wake phrase.
+- Interruption generation: verify old callbacks cannot update state after a turn is interrupted, while the active session context remains available.
+- TTS stop/replacement: verify stopping or replacing speech invalidates stale completion callbacks and emits one completion notification.
+- TTS-to-listening handoff: verify a completed or manually stopped TTS response returns Live Mode to its listening handoff.
+- Future voice barge-in: after echo-resistant detection is implemented, verify TTS and Ollama cancellation and stale-chunk suppression. Current build does not provide speech interruption during TTS.
 - Device change/removal cancels the turn and safely recovers the selected endpoint.
 - Failure in ASR, Ollama or TTS does not strand the microphone or session state.
 - Emergency stop and app shutdown cancel all workers and release audio resources.
