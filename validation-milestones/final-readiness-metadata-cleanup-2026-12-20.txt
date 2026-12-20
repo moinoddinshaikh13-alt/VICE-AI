@@ -1,0 +1,5 @@
+# Final readiness metadata cleanup — 20 December 2026
+
+The Phase 1 readiness and test-results documents now identify the latest validated application source/test package checkpoint and use the embedded release manifest as the authority for per-build IDs. No application source or test code changed.
+
+Run comprehensive validation and regenerate the final test packages on `feature/vice-complete-refinement`. Do not update `main`.
