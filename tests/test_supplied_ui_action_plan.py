@@ -182,6 +182,40 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertIn("1 requested action for review", reply)
         self.assertTrue(note.startswith("TASK_PLAN:"))
 
+    def test_planner_uses_structured_clarification_for_missing_details(self):
+        from vice.task_planner import NaturalLanguageTaskPlanner
+
+        class ClarificationClient:
+            def __init__(self):
+                self.system = ""
+
+            def chat_json(self, messages, system):
+                self.system = system
+                return {
+                    "kind": "clarification",
+                    "steps": [],
+                    "explanation": "Which folder location should I use?",
+                    "slot": "destination",
+                }
+
+        client = ClarificationClient()
+        result = NaturalLanguageTaskPlanner(client).interpret("create folder Projects")
+        self.assertEqual(result.kind, "clarification")
+        self.assertEqual(result.clarification_slot, "destination")
+        self.assertEqual(result.steps, ())
+        self.assertIn(
+            "detail is missing, choose clarification and ask one concise question",
+            client.system,
+        )
+        self.assertIn(
+            "missing parameters alone are not an unsupported capability",
+            client.system,
+        )
+        self.assertNotIn(
+            "choose unsupported and explain what is missing",
+            client.system,
+        )
+
     def test_unsupported_planner_result_falls_back_to_conversation_without_action(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False)
