@@ -172,3 +172,186 @@ def inspect_foreground_controls(hwnd: int, pid: int, *, approved: bool = False) 
         "truncated": len(payload) >= _MAX_ELEMENTS,
         "read_only": True,
     }
+
+
+_ACTION_MAX_VALUE_CHARS = 500
+import re as _re
+_SENSITIVE_FIELD_HINT = _re.compile(
+    r"(?:password|passcode|one.?time|\botp\b|token|secret|credential|credit.?card|\bcvv\b|\bcvc\b|bank|account|username|e.?mail|phone|mobile|address)",
+    _re.I,
+)
+_UIA_ACTION_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+try {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class ViceUIAWindowIdentity {
+    [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+}
+'@
+    $handle = [IntPtr]([long]$env:VICE_UIA_TARGET_HWND)
+    $expectedPid = [uint32]$env:VICE_UIA_TARGET_PID
+    $selector = ConvertFrom-Json -InputObject $env:VICE_UIA_SELECTOR_JSON
+    $action = [string]$env:VICE_UIA_ACTION
+    $value = [string]$env:VICE_UIA_VALUE
+    $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
+    if ($null -eq $root) { throw 'target_unavailable' }
+    $all = $root.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition)
+    $matches = New-Object 'System.Collections.Generic.List[object]'
+    foreach ($element in $all) {
+        try {
+            $current = $element.Current
+            $match = $current.ControlType.ProgrammaticName -ceq [string]$selector.control_type
+            if ([string]$selector.automation_id) { $match = $match -and ($current.AutomationId -ceq [string]$selector.automation_id) }
+            if ([string]$selector.name) { $match = $match -and ($current.Name -ceq [string]$selector.name) }
+            if ($match) { $matches.Add($element); if ($matches.Count -gt 1) { break } }
+        } catch { }
+    }
+    if ($matches.Count -eq 0) { throw 'control_not_found' }
+    if ($matches.Count -ne 1) { throw 'control_ambiguous' }
+    $element = $matches[0]
+    $current = $element.Current
+    if (-not $current.IsEnabled -or $current.IsOffscreen -or $current.IsPassword) { throw 'control_not_actionable' }
+    $foreground = [ViceUIAWindowIdentity]::GetForegroundWindow()
+    [uint32]$foregroundPid = 0
+    [void][ViceUIAWindowIdentity]::GetWindowThreadProcessId($foreground, [ref]$foregroundPid)
+    if ($foreground.ToInt64() -ne $handle.ToInt64() -or $foregroundPid -ne $expectedPid) { throw 'foreground_changed' }
+    $status = 'accepted_unverified'
+    $message = 'Windows accepted the control invocation; the resulting application state is not independently verified.'
+    switch ($action) {
+        'invoke' {
+            if ($current.ControlType.ProgrammaticName -notin @('ControlType.Button','ControlType.Hyperlink','ControlType.MenuItem','ControlType.TabItem','ControlType.ListItem')) { throw 'unsupported_control_type' }
+            $pattern = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $pattern.Invoke()
+        }
+        'toggle' {
+            if ($current.ControlType.ProgrammaticName -notin @('ControlType.CheckBox','ControlType.ToggleButton')) { throw 'unsupported_control_type' }
+            $pattern = $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
+            $before = $pattern.Current.ToggleState
+            $pattern.Toggle()
+            if ($pattern.Current.ToggleState -eq $before) { throw 'postcondition_not_verified' }
+            $status = 'completed_verified'; $message = 'Control toggled and its new state was verified.'
+        }
+        'select' {
+            if ($current.ControlType.ProgrammaticName -notin @('ControlType.ListItem','ControlType.TabItem','ControlType.TreeItem','ControlType.DataItem','ControlType.RadioButton')) { throw 'unsupported_control_type' }
+            $pattern = $element.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern)
+            $pattern.Select()
+            if (-not $pattern.Current.IsSelected) { throw 'postcondition_not_verified' }
+            $status = 'completed_verified'; $message = 'Control selected and its selected state was verified.'
+        }
+        'set_value' {
+            if ($current.ControlType.ProgrammaticName -notin @('ControlType.Edit','ControlType.ComboBox')) { throw 'unsupported_control_type' }
+            $pattern = $element.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+            if ($pattern.Current.IsReadOnly) { throw 'control_read_only' }
+            $pattern.SetValue($value)
+            if ($pattern.Current.Value -cne $value) { throw 'postcondition_not_verified' }
+            $status = 'completed_verified'; $message = 'Text was entered into the approved control and exact read-back verification passed.'
+        }
+        default { throw 'unsupported_action' }
+    }
+    [ordered]@{ status = $status; message = $message } | ConvertTo-Json -Compress
+    exit 0
+} catch {
+    $reason = [string]$_.Exception.Message
+    $safeReasons = @{
+        target_unavailable='The approved application window is unavailable.'
+        control_not_found='No exact matching UI control was found.'
+        control_ambiguous='More than one UI control matched; no action was taken.'
+        control_not_actionable='The matching control is disabled, off-screen or protected.'
+        foreground_changed='The approved application is no longer the foreground window.'
+        unsupported_control_type='The requested action is not supported by this control type.'
+        postcondition_not_verified='The control action ran but its resulting state could not be verified.'
+        control_read_only='The matching text control is read-only.'
+        unsupported_action='The requested UI Automation action is not supported.'
+    }
+    if (-not $safeReasons.ContainsKey($reason)) { $reason = 'UI Automation provider failed safely.' }
+    [ordered]@{ status='rejected'; message=$safeReasons[$reason] } | ConvertTo-Json -Compress
+    exit 0
+}
+"""
+
+def act_on_foreground_control(
+    hwnd: int, pid: int, selector: dict[str, str], action: str, value: str = "",
+    *, approved: bool = False, cancel_event=None,
+) -> dict[str, str]:
+    """Perform one exact, approval-bound UIA action and verify its postcondition."""
+    if not approved:
+        raise PermissionError("Interacting with application controls requires explicit approval.")
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("UI Automation action was cancelled before provider startup.")
+    if sys.platform != "win32":
+        raise UIAutomationUnavailable("Windows UI Automation is available only on Windows.")
+    try:
+        target_hwnd, target_pid = int(hwnd), int(pid)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("A valid window handle and process ID are required.") from exc
+    if target_hwnd <= 0 or target_pid <= 0:
+        raise ValueError("A valid window handle and process ID are required.")
+    if not isinstance(selector, dict) or set(selector) - {"automation_id", "control_type", "name"}:
+        raise ValueError("The UI control selector is invalid.")
+    normalized = {key: str(selector.get(key) or "").strip() for key in ("automation_id", "control_type", "name")}
+    if not normalized["control_type"].startswith("ControlType."):
+        raise ValueError("A precise UI Automation control type is required.")
+    if not normalized["automation_id"] and not normalized["name"]:
+        raise ValueError("An Automation ID or exact control name is required.")
+    if len(normalized["automation_id"]) > 100 or len(normalized["name"]) > 200:
+        raise ValueError("The UI control selector exceeds its safe length.")
+    action_name = str(action or "").strip().casefold()
+    if action_name not in {"invoke", "toggle", "select", "set_value"}:
+        raise ValueError("Unsupported UI Automation action.")
+    literal = str(value or "")
+    if action_name == "set_value":
+        if not literal or len(literal) > _ACTION_MAX_VALUE_CHARS:
+            raise ValueError("UI control text must contain 1–500 characters.")
+        if any(ord(char) < 32 or ord(char) == 127 for char in literal):
+            raise ValueError("UI control text cannot contain control characters.")
+        if _SENSITIVE_FIELD_HINT.search(" ".join((normalized["automation_id"], normalized["name"]))):
+            raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
+    elif literal:
+        raise ValueError("Only set_value accepts a text value.")
+    from .windows_control import active_window_identity
+    identity = active_window_identity()
+    if not identity or int(identity.get("hwnd", 0)) != target_hwnd or int(identity.get("pid", 0)) != target_pid:
+        raise PermissionError("The approved application is no longer the foreground window.")
+    executable = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+    if not executable:
+        raise UIAutomationUnavailable("Windows PowerShell is unavailable; no UI action was performed.")
+    environment = {
+        **os.environ, "VICE_UIA_TARGET_HWND": str(target_hwnd),
+        "VICE_UIA_TARGET_PID": str(target_pid),
+        "VICE_UIA_SELECTOR_JSON": json.dumps(normalized, ensure_ascii=False, separators=(",", ":")),
+        "VICE_UIA_ACTION": action_name, "VICE_UIA_VALUE": literal,
+    }
+    try:
+        completed = subprocess.run(
+            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _UIA_ACTION_SCRIPT],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=_TIMEOUT_SECONDS, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=environment,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise UIAutomationUnavailable("Windows UI Automation action timed out; its outcome is uncertain.") from exc
+    except OSError as exc:
+        raise UIAutomationUnavailable("Windows UI Automation could not be started.") from exc
+    if cancel_event is not None and cancel_event.is_set():
+        error = InterruptedError("UI Automation action was interrupted; its outcome may have changed.")
+        error.may_have_side_effect = True
+        raise error
+    stdout = str(completed.stdout or "")
+    if len(stdout.encode("utf-8", errors="replace")) > 4096:
+        raise UIAutomationUnavailable("Windows UI Automation returned oversized action metadata.")
+    if completed.returncode != 0:
+        raise UIAutomationUnavailable("Windows UI Automation action failed without a verified result.")
+    try:
+        result = json.loads(stdout.strip() or "{}")
+    except (TypeError, ValueError) as exc:
+        raise UIAutomationUnavailable("Windows UI Automation returned invalid action metadata.") from exc
+    if not isinstance(result, dict) or result.get("status") not in {"completed_verified", "accepted_unverified", "rejected"}:
+        raise UIAutomationUnavailable("Windows UI Automation returned an invalid action outcome.")
+    if result["status"] == "rejected":
+        raise PermissionError(str(result.get("message") or "UI Automation action was rejected."))
+    return {"status": result["status"], "message": str(result.get("message") or "")[:300]}
