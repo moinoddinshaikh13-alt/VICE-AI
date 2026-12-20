@@ -45,7 +45,7 @@ _ACTION_LEAD = re.compile(
     r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u)|i want to|i need to|"
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
-    r"copy|move|rename|create|make|recycle|type|press|click|visit|go to|capture|take|ocr|"
+    r"copy|move|rename|create|make|recycle|type|press|click|select|toggle|fill|visit|go to|capture|take|ocr|"
     r"minimize|maximize|restore|focus|activate|switch\s+to)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
     re.I,
 )
