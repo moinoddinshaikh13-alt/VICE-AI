@@ -153,3 +153,148 @@ def apply_window_layout(exact_title: str, layout: str, monitor_number: int = 1):
         f"Position: ({x},{y}); size: {width}×{height}.\n"
         "Check the window visually; some applications enforce their own minimum sizes."
     )
+
+
+_WORK_TITLE_MATCHES = {
+    "chatgpt": "chatgpt",
+    "vscode": "visual studio code",
+}
+
+
+def _matching_windows(api, marker):
+    needle = _WORK_TITLE_MATCHES[marker]
+    return [
+        window for window in api.getAllWindows()
+        if needle in str(getattr(window, "title", "") or "").strip().casefold()
+        and int(getattr(window, "width", 0) or 0) > 0
+        and int(getattr(window, "height", 0) or 0) > 0
+    ]
+
+
+def _window_state(window):
+    return {
+        "title": str(getattr(window, "title", "") or "").strip(),
+        "left": int(getattr(window, "left", 0)),
+        "top": int(getattr(window, "top", 0)),
+        "width": int(getattr(window, "width", 0)),
+        "height": int(getattr(window, "height", 0)),
+        "minimized": bool(getattr(window, "isMinimized", False)),
+        "maximized": bool(getattr(window, "isMaximized", False)),
+    }
+
+
+def capture_work_mode_layout():
+    """Capture only already-open ChatGPT/VS Code windows before Work Mode moves them."""
+    api = _windows_api()
+    snapshots = []
+    seen = set()
+    for marker in ("chatgpt", "vscode"):
+        for window in _matching_windows(api, marker):
+            state = _window_state(window)
+            identity = (state["title"], state["left"], state["top"], state["width"], state["height"])
+            if state["title"] and identity not in seen:
+                seen.add(identity)
+                snapshots.append(state)
+    return {"windows": snapshots}
+
+
+def _restore_window_state(window, state):
+    if bool(getattr(window, "isMinimized", False)) or bool(getattr(window, "isMaximized", False)):
+        window.restore()
+    window.moveTo(int(state["left"]), int(state["top"]))
+    window.resizeTo(int(state["width"]), int(state["height"]))
+    if state.get("maximized") and hasattr(window, "maximize"):
+        window.maximize()
+    elif state.get("minimized") and hasattr(window, "minimize"):
+        window.minimize()
+
+
+def restore_work_mode_layout(snapshot):
+    """Restore prior geometry only for a still-visible, uniquely titled exact window."""
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("windows"), list):
+        return "No saved Work Mode window layout was available to restore."
+    api = _windows_api()
+    restored, skipped = 0, 0
+    for state in snapshot["windows"][:20]:
+        if not isinstance(state, dict):
+            skipped += 1
+            continue
+        title = str(state.get("title") or "").strip()
+        if not title or len(title) > 180:
+            skipped += 1
+            continue
+        matches = [
+            window for window in api.getAllWindows()
+            if str(getattr(window, "title", "") or "").strip() == title
+            and int(getattr(window, "width", 0) or 0) > 0
+            and int(getattr(window, "height", 0) or 0) > 0
+        ]
+        if len(matches) != 1:
+            skipped += 1
+            continue
+        try:
+            _restore_window_state(matches[0], state)
+            restored += 1
+        except Exception:
+            skipped += 1
+    if restored and not skipped:
+        return f"Restored the previous position of {restored} Work Mode window(s)."
+    if restored:
+        return f"Restored {restored} Work Mode window(s); {skipped} missing or ambiguous window(s) were left unchanged."
+    return "No prior Work Mode windows could be safely identified for restoration."
+
+
+def _apply_work_geometry(window, rect):
+    x, y, width, height = rect
+    if bool(getattr(window, "isMinimized", False)) or bool(getattr(window, "isMaximized", False)):
+        window.restore()
+    window.moveTo(x, y)
+    window.resizeTo(width, height)
+    actual = (
+        int(getattr(window, "left", 0)), int(getattr(window, "top", 0)),
+        int(getattr(window, "width", 0)), int(getattr(window, "height", 0)),
+    )
+    if any(abs(actual[index] - rect[index]) > 2 for index in range(4)):
+        raise WindowLayoutUnavailable("Windows did not confirm the requested window geometry.")
+
+
+def arrange_work_mode_windows(monitor_number=1):
+    """Arrange one uniquely identified ChatGPT and VS Code window side by side."""
+    monitors = _monitor_work_areas()
+    if isinstance(monitor_number, bool) or not isinstance(monitor_number, int) or not 1 <= monitor_number <= len(monitors):
+        raise ValueError(f"Monitor number must be between 1 and {len(monitors)}.")
+    api = _windows_api()
+    browser_matches = _matching_windows(api, "chatgpt")
+    vscode_matches = _matching_windows(api, "vscode")
+    if len(browser_matches) != 1:
+        if not browser_matches:
+            raise LookupError("The ChatGPT browser window is not visible yet.")
+        raise LookupError("More than one ChatGPT browser window is visible; close duplicates and retry.")
+    if len(vscode_matches) != 1:
+        if not vscode_matches:
+            raise LookupError("The Visual Studio Code window is not visible yet.")
+        raise LookupError("More than one Visual Studio Code window is visible; close duplicates and retry.")
+    browser, vscode = browser_matches[0], vscode_matches[0]
+    if browser is vscode:
+        raise LookupError("ChatGPT and VS Code must be separate windows.")
+    before = (_window_state(browser), _window_state(vscode))
+    monitor = monitors[monitor_number - 1]
+    targets = (_layout_rect("left", monitor), _layout_rect("right", monitor))
+    try:
+        _apply_work_geometry(browser, targets[0])
+        _apply_work_geometry(vscode, targets[1])
+    except Exception as exc:
+        for window, state in ((browser, before[0]), (vscode, before[1])):
+            try:
+                _restore_window_state(window, state)
+            except Exception:
+                pass
+        if isinstance(exc, WindowLayoutUnavailable):
+            raise
+        raise WindowLayoutUnavailable(
+            f"Work Mode could not arrange both windows safely ({type(exc).__name__})."
+        ) from exc
+    return (
+        f"Work Mode arranged and verified ChatGPT on the left and VS Code on the right "
+        f"of monitor {monitor_number} ({monitor['width']}×{monitor['height']} work area)."
+    )

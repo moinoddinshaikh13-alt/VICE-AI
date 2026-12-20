@@ -86,6 +86,60 @@ class WindowLayoutTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             wl.apply_window_layout("Browser\nInjected", "left", 1)
 
+
+    def test_work_mode_arranges_unique_chatgpt_and_vscode_windows(self):
+        browser = FakeWindow("ChatGPT", width=900, height=700)
+        vscode = FakeWindow("assignment - Visual Studio Code", width=1000, height=700)
+        with patch.object(wl, "_monitor_work_areas", return_value=[self.monitor]), \
+             patch.object(wl, "_windows_api", return_value=FakeAPI([browser, vscode])):
+            result = wl.arrange_work_mode_windows()
+        self.assertIn("arranged and verified", result)
+        self.assertEqual(browser.left, 8)
+        self.assertEqual(vscode.left, 968)
+        self.assertEqual(browser.width, 944)
+        self.assertEqual(vscode.width, 944)
+
+    def test_work_mode_refuses_missing_or_ambiguous_targets_without_moving_windows(self):
+        browser = FakeWindow("ChatGPT")
+        with patch.object(wl, "_monitor_work_areas", return_value=[self.monitor]), \
+             patch.object(wl, "_windows_api", return_value=FakeAPI([browser])):
+            with self.assertRaisesRegex(LookupError, "Visual Studio Code window is not visible"):
+                wl.arrange_work_mode_windows()
+        self.assertEqual(browser.calls, [])
+        vscode = FakeWindow("Visual Studio Code")
+        with patch.object(wl, "_monitor_work_areas", return_value=[self.monitor]), \
+             patch.object(wl, "_windows_api", return_value=FakeAPI([browser, vscode, FakeWindow("ChatGPT")])):
+            with self.assertRaisesRegex(LookupError, "More than one ChatGPT"):
+                wl.arrange_work_mode_windows()
+        self.assertEqual(browser.calls, [])
+
+    def test_work_mode_rolls_back_first_window_when_second_resize_fails(self):
+        class FailingWindow(FakeWindow):
+            def resizeTo(self, width, height):
+                raise RuntimeError("simulated resize failure")
+        browser = FakeWindow("ChatGPT", left=30, top=40, width=700, height=500)
+        vscode = FailingWindow("Visual Studio Code", left=80, top=90, width=600, height=400)
+        with patch.object(wl, "_monitor_work_areas", return_value=[self.monitor]), \
+             patch.object(wl, "_windows_api", return_value=FakeAPI([browser, vscode])):
+            with self.assertRaises(wl.WindowLayoutUnavailable):
+                wl.arrange_work_mode_windows()
+        self.assertEqual((browser.left, browser.top, browser.width, browser.height), (30, 40, 700, 500))
+
+    def test_work_mode_snapshot_restores_exact_unique_windows(self):
+        browser = FakeWindow("ChatGPT", left=30, top=40, width=700, height=500)
+        vscode = FakeWindow("Visual Studio Code", left=80, top=90, width=600, height=400)
+        api = FakeAPI([browser, vscode])
+        with patch.object(wl, "_windows_api", return_value=api):
+            snapshot = wl.capture_work_mode_layout()
+            browser.moveTo(0, 0)
+            browser.resizeTo(900, 800)
+            vscode.moveTo(10, 10)
+            vscode.resizeTo(900, 800)
+            result = wl.restore_work_mode_layout(snapshot)
+        self.assertIn("Restored the previous position of 2", result)
+        self.assertEqual((browser.left, browser.top, browser.width, browser.height), (30, 40, 700, 500))
+        self.assertEqual((vscode.left, vscode.top, vscode.width, vscode.height), (80, 90, 600, 400))
+
     def test_non_windows_monitor_listing_refused(self):
         with patch.object(wl.sys, "platform", "linux"):
             with self.assertRaises(wl.WindowLayoutUnavailable):

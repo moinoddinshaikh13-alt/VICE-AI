@@ -1016,6 +1016,8 @@ class ViceMainWindow(QMainWindow):
         self._model_switch_pending = False
         self._model_discovery_pending = False
         self._model_discovery_result_handled = False
+        self._work_layout_generation = 0
+        self._work_layout_snapshot = None
 
         self._notification_toasts = {}
         self._notification_toast_queue = []
@@ -1999,7 +2001,7 @@ class ViceMainWindow(QMainWindow):
         wp_lay = QHBoxLayout(self.work_panel)
         wp_lay.setContentsMargins(0, 0, 0, 0)
         wp_lay.setSpacing(8)
-        wp_lbl = QLabel("Open ChatGPT and VS Code. Automatic 50/50 tiling is unavailable; arrange windows manually.")
+        wp_lbl = QLabel("Open ChatGPT and VS Code. VICE arranges them side by side when both windows are visible; prior positions are restored when you leave Work Mode.")
         wp_lbl.setWordWrap(True)
         wp_lbl.setStyleSheet("color: #94A3B8; font-size: 12px;")
         self.work_chatgpt_btn = QPushButton("Open ChatGPT")
@@ -4868,6 +4870,10 @@ class ViceMainWindow(QMainWindow):
             self._pause_study_timer()
         if previous_mode == "relax":
             self._restore_relax_power_profile()
+        if previous_mode == "work":
+            restored_layout = self._restore_work_mode_layout()
+            if restored_layout:
+                self.statusBar().showMessage(restored_layout, 7000)
 
         if mode_id == "standard":
             restored = transition.restore_snapshot or {}
@@ -4897,10 +4903,16 @@ class ViceMainWindow(QMainWindow):
                 if ok else f"Coding Mode · {message}"
             )
         elif mode_id == "work":
+            try:
+                from vice.window_layouts import capture_work_mode_layout
+                self._work_layout_snapshot = capture_work_mode_layout()
+            except Exception:
+                self._work_layout_snapshot = None
             chat_opened = self._open_work_chatgpt()
             vscode_ok, vscode_message = self.broker.launch_app("Visual Studio Code", approved=True)
             if chat_opened and vscode_ok:
-                summary = "Work Mode · ChatGPT browser handoff requested and VS Code launch verified. Arrange the two windows side by side manually."
+                self._schedule_work_mode_layout()
+                summary = "Work Mode · ChatGPT and VS Code launch handoffs accepted. VICE is arranging both windows side by side; it will report if the layout cannot be verified."
             elif not vscode_ok:
                 summary = f"Work Mode partially prepared · {vscode_message}"
             else:
@@ -4944,7 +4956,7 @@ class ViceMainWindow(QMainWindow):
 
         descriptions = {
             "gaming": ("Gaming Mode", "Choose a verified installed game; VICE closes only after its window is verified."),
-            "work": ("Work Mode", "Open ChatGPT and VS Code. Automatic window tiling is unavailable; arrange them manually."),
+            "work": ("Work Mode", "Open ChatGPT and VS Code; VICE arranges them side by side when both windows are visible and restores prior positions on exit."),
             "study": ("Study Mode", "Focus timer active. Windows notifications are not muted by this mode."),
             "coding": ("Coding Mode", "Local reasoning enabled; choose a project folder to open in VS Code. No tools are installed."),
             "relax": ("Relax Mode", "Reversible Power saver profile and Videos folder; media playback state may be unverified."),
@@ -5285,7 +5297,43 @@ class ViceMainWindow(QMainWindow):
     def _open_work_vscode(self):
         ok, message = self.broker.launch_app("Visual Studio Code", approved=True)
         self.voice_status_lbl.setText(message)
+        if ok and self.mode_workflows.active_mode == "work":
+            self._schedule_work_mode_layout()
         return bool(ok)
+
+    def _schedule_work_mode_layout(self):
+        self._work_layout_generation += 1
+        generation = self._work_layout_generation
+        QTimer.singleShot(500, self, lambda: self._attempt_work_mode_layout(generation, 0))
+
+    def _attempt_work_mode_layout(self, generation, attempt):
+        if generation != self._work_layout_generation or self.mode_workflows.active_mode != "work":
+            return
+        try:
+            from vice.window_layouts import arrange_work_mode_windows
+            message = arrange_work_mode_windows()
+        except Exception as exc:
+            if attempt < 8:
+                QTimer.singleShot(500, self, lambda: self._attempt_work_mode_layout(generation, attempt + 1))
+                return
+            self.voice_status_lbl.setText(
+                "Work Mode · both apps were opened, but VICE could not verify the side-by-side layout. "
+                "Arrange the windows manually. " + safe_user_error(exc)
+            )
+            return
+        self.voice_status_lbl.setText(message)
+
+    def _restore_work_mode_layout(self):
+        self._work_layout_generation += 1
+        snapshot = self._work_layout_snapshot
+        self._work_layout_snapshot = None
+        if not isinstance(snapshot, dict):
+            return ""
+        try:
+            from vice.window_layouts import restore_work_mode_layout
+            return restore_work_mode_layout(snapshot)
+        except Exception as exc:
+            return "Work Mode could not restore the previous window positions: " + safe_user_error(exc)
 
     def _open_coding_project(self):
         folder = QFileDialog.getExistingDirectory(
@@ -5345,6 +5393,8 @@ class ViceMainWindow(QMainWindow):
     def _restore_mode_environment_on_exit(self):
         if getattr(self, "_gaming_shutdown_requested", False):
             return
+        if self.mode_workflows.active_mode == "work":
+            self._restore_work_mode_layout()
         if self.mode_workflows.active_mode == "study":
             self._pause_study_timer()
         if self.mode_workflows.active_mode == "relax":
