@@ -20,7 +20,7 @@ _MAX_DEPTH = 5
 _MAX_OUTPUT_BYTES = 64 * 1024
 _TIMEOUT_SECONDS = 8
 
-# Static PowerShell only. The sole argument is a validated decimal HWND.
+# Static PowerShell only. The target HWND is passed as a validated environment value.
 # No element values, text patterns, clipboard contents or screenshots are read.
 _UIA_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
@@ -119,6 +119,14 @@ def inspect_foreground_controls(hwnd: int, pid: int, *, approved: bool = False) 
     except OSError as exc:
         raise UIAutomationUnavailable("Windows UI Automation could not be started.") from exc
 
+    final_identity = active_window_identity()
+    if (
+        not final_identity
+        or int(final_identity.get("hwnd", 0)) != target_hwnd
+        or int(final_identity.get("pid", 0)) != target_pid
+    ):
+        raise PermissionError("The foreground application changed during UI Automation inspection.")
+
     stdout = str(completed.stdout or "")
     stderr = str(completed.stderr or "")
     if len(stdout.encode("utf-8", errors="replace")) > _MAX_OUTPUT_BYTES:
@@ -145,7 +153,7 @@ def inspect_foreground_controls(hwnd: int, pid: int, *, approved: bool = False) 
         if not 0 <= depth <= _MAX_DEPTH:
             continue
         elements.append({
-            "name": str(item.get("name") or "")[:200],
+            "name": "" if bool(item.get("password", False)) else str(item.get("name") or "")[:200],
             "automation_id": str(item.get("automation_id") or "")[:100],
             "control_type": str(item.get("control_type") or "")[:100],
             "enabled": bool(item.get("enabled", False)),
