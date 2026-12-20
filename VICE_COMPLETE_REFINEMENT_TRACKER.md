@@ -1814,3 +1814,17 @@ This closeout includes the corrected test fixture for successful clarification p
 It also includes the verified-reference boundary: only `completed_verified` action results may persist app/file/search follow-up references; accepted-but-unverified direct or planned actions do not. Missing task parameters now produce a structured clarification, while unsupported is reserved for operations outside the supported allowlist.
 
 **Validation limits:** Run #244 is Linux/Python 3.12 Tier 1 evidence plus the Sherpa real-model smoke. It does not establish local Ollama intent quality, ASR replay quality, Windows device behavior, physical HP Victus voice acceptance, or the comprehensive 13-job Tier 2 release matrix. Those remain separate gates. No main-branch update, merge/rebase, PR merge, live database migration or runtime-default change was performed.
+
+
+### 2026-12-21 — Acknowledgement isolation across pending question types
+
+The passing Tier 1 batch exposed one adjacent consistency gap: a short acknowledgement was already protected for `task_clarification`, but could still be considered a target answer for `action_reference` or a failed choice for `application_selection`.
+
+Corrections:
+- `vice/task_planner.py` now leaves a pending action-reference request untouched when the user says a short acknowledgement such as “Thanks, got it”; it is not converted into a target like “close Thanks, got it”.
+- `vice/supplied_ui/vice_backend.py` now reminds the user that an application choice is still pending and asks them to select a numbered option or cancel. It does not send the acknowledgement to application resolution or the planner.
+- Added regression coverage in `tests/test_task_planner_extended.py` and `tests/test_language_intent_refinement.py`.
+
+Implementation/test commits: `e08cda85df6235005ae956c3d5a40f42936d7886`, `8a45569dce1d6cdae153de6c14d863a06c9e6cb3`, `0b86388157e7e4e9e82274eb15bda7cb8840ae64`, `60f392b3f726925b49f68026c1314c09b3f1f821`, `775b13d2740d42b156e45067c1109969e8695e5d`.
+
+**Validation:** Fast Validation Run #249 (ID `50683908980`) was created for exact test commit `775b13d2740d42b156e45067c1109969e8695e5d` and remains pending with no jobs reported yet. Run #244 remains the last completed passing validation (1,750 passed, 16 skipped) on the previous source/test SHA. Do not claim this acknowledgement extension is validated until Run #249 completes successfully.
