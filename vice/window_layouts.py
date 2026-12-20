@@ -171,9 +171,28 @@ def _matching_windows(api, marker):
     ]
 
 
+def _window_process_id(window):
+    """Return the current PID for a PyGetWindow HWND, or None when unavailable."""
+    handle = int(getattr(window, "_hWnd", 0) or 0)
+    if not handle or sys.platform != "win32":
+        return None
+    try:
+        from ctypes import wintypes
+        process_id = wintypes.DWORD()
+        ctypes.windll.user32.GetWindowThreadProcessId(
+            wintypes.HWND(handle), ctypes.byref(process_id)
+        )
+        return int(process_id.value) or None
+    except Exception:
+        return None
+
+
 def _window_state(window):
+    handle = int(getattr(window, "_hWnd", 0) or 0)
     return {
         "title": str(getattr(window, "title", "") or "").strip(),
+        "hwnd": handle or None,
+        "pid": _window_process_id(window),
         "left": int(getattr(window, "left", 0)),
         "top": int(getattr(window, "top", 0)),
         "width": int(getattr(window, "width", 0)),
@@ -213,6 +232,8 @@ def restore_work_mode_layout(snapshot):
     """Restore prior geometry only for a still-visible, uniquely titled exact window."""
     if not isinstance(snapshot, dict) or not isinstance(snapshot.get("windows"), list):
         return "No saved Work Mode window layout was available to restore."
+    if not snapshot["windows"]:
+        return "No previously open ChatGPT or VS Code windows needed restoration."
     api = _windows_api()
     restored, skipped = 0, 0
     for state in snapshot["windows"][:20]:
@@ -223,12 +244,23 @@ def restore_work_mode_layout(snapshot):
         if not title or len(title) > 180:
             skipped += 1
             continue
-        matches = [
-            window for window in api.getAllWindows()
-            if str(getattr(window, "title", "") or "").strip() == title
-            and int(getattr(window, "width", 0) or 0) > 0
-            and int(getattr(window, "height", 0) or 0) > 0
-        ]
+        saved_handle = state.get("hwnd")
+        saved_pid = state.get("pid")
+        if saved_handle and saved_pid:
+            matches = [
+                window for window in api.getAllWindows()
+                if int(getattr(window, "_hWnd", 0) or 0) == int(saved_handle)
+                and _window_process_id(window) == int(saved_pid)
+                and int(getattr(window, "width", 0) or 0) > 0
+                and int(getattr(window, "height", 0) or 0) > 0
+            ]
+        else:
+            matches = [
+                window for window in api.getAllWindows()
+                if str(getattr(window, "title", "") or "").strip() == title
+                and int(getattr(window, "width", 0) or 0) > 0
+                and int(getattr(window, "height", 0) or 0) > 0
+            ]
         if len(matches) != 1:
             skipped += 1
             continue
