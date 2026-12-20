@@ -2,10 +2,33 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from vice.local_intents import resolve_local_query, resolve_unavailable_live_fact
+from vice.local_intents import (
+    is_local_query_request, resolve_local_query, resolve_unavailable_live_fact,
+)
 
 
 class LocalIntentTests(unittest.TestCase):
+    def test_local_query_intent_detector_matches_read_only_fast_paths_without_executing_them(self):
+        for question in (
+            "What time is it?",
+            "Show my PC specs",
+            "List installed apps",
+            "Show open windows",
+            "Check my battery status",
+            "Run diagnostics",
+        ):
+            with self.subTest(question=question):
+                self.assertTrue(is_local_query_request(question))
+        for question in (
+            "Explain time complexity",
+            "What is RAM?",
+            "How do I check battery health?",
+            "open Windows Settings",
+            "I am worried about my computer",
+        ):
+            with self.subTest(question=question):
+                self.assertFalse(is_local_query_request(question))
+
     def test_routes_wifi_connection_status_to_verified_network_report(self):
         with patch("vice.local_intents.network_report", return_value="NETWORK") as report:
             for question in (
