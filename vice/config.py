@@ -81,6 +81,21 @@ def _migrate_config(current):
             f"({CONFIG_SCHEMA_VERSION}); refusing to downgrade or overwrite it."
         )
     changed = False
+    # Balanced Live Mode remains opt-in for existing installations. Add only
+    # missing defaults so a user's explicit preferences are never overwritten.
+    live_defaults = {
+        "live_mode_enabled": False,
+        "live_session_idle_seconds": 25,
+        "live_turn_start_timeout_seconds": 8,
+        "live_turn_max_seconds": 30,
+        "live_barge_in_enabled": True,
+        "live_intent_uncertain_policy": "ignore",
+        "live_show_listening_indicator": True,
+    }
+    for key, default in live_defaults.items():
+        if key not in current:
+            current[key] = default
+            changed = True
     prompt_version = current.get("system_prompt_schema_version", 0)
     if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
         raise ValueError("system_prompt_schema_version must be a non-negative integer.")
