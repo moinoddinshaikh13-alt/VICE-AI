@@ -416,6 +416,24 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         database.log_event(proposal.action_id, "executed", result)
         return result
 
+    if proposal.operation == "inspect_ui_controls":
+        from .ui_automation import inspect_foreground_controls
+        if len(proposal.parameters) != 3 or proposal.parameters[0] != proposal.target:
+            raise PermissionError("UI Automation inspection proposal is invalid.")
+        title, expected_hwnd, expected_pid = proposal.parameters
+        _check_cancelled(cancel_event)
+        result = inspect_foreground_controls(
+            int(expected_hwnd), int(expected_pid), approved=True
+        )
+        _check_cancelled(cancel_event)
+        if result.get("window", {}).get("title") != title:
+            raise PermissionError("The inspected window no longer matches the approved target.")
+        database.log_event(
+            proposal.action_id, "executed",
+            f"read-only UI Automation metadata inspected for window: {title[:120]}",
+        )
+        return result
+
     if proposal.operation == "window_action":
         from .system_controls import window_action
         if len(proposal.parameters) != 4 or proposal.parameters[1] != proposal.target:
