@@ -226,6 +226,52 @@ jobs:
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
       - name: Compile Android companion and run unit tests
         run: gradle --no-daemon -p android :app:assembleDebug :app:testDebugUnitTest
+      - name: Prepare and verify Android test package
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          mkdir -p android-test-package
+          cp "$apk" android-test-package/VICE-Android-Companion-Debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose android-test-package/VICE-Android-Companion-Debug.apk
+          sha256sum android-test-package/VICE-Android-Companion-Debug.apk > android-test-package/VICE-Android-Companion-Debug.apk.sha256
+          version_code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*$/\\1/p' android/app/build.gradle.kts | head -n1)"
+          version_name="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*$/\\1/p' android/app/build.gradle.kts | head -n1)"
+          cat > android-test-package/README-INSTALL.txt <<EOF
+          VICE Android Companion — Debug Test Build
+          ==========================================
+          Package type: Debug test APK (not a production/release build)
+          Application ID: com.viceai.app
+          Version: ${version_name} (${version_code})
+          Minimum Android: API 26 (Android 8.0)
+          Target Android: API 35
+          Source repository: ${GITHUB_REPOSITORY}
+          Source branch: ${GITHUB_REF_NAME}
+          Source commit: ${GITHUB_SHA}
+          GitHub Actions run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          Build attempt: ${GITHUB_RUN_ATTEMPT}
+
+          Install:
+          1. Transfer VICE-Android-Companion-Debug.apk to the Android phone.
+          2. Open the APK and allow installation from that source if Android asks.
+          3. Install and launch VICE.
+          4. This is a debug-signed test build. Do not use it as a production release.
+          5. Existing app data may be affected if the signing key differs from an installed build.
+
+          Integrity:
+          Verify the APK with the adjacent .sha256 file before installing.
+          EOF
+      - name: Upload Android companion test APK, checksum and install notes
+        uses: actions/upload-artifact@v7
+        with:
+          name: vice-android-companion-debug-${{ github.sha }}
+          path: |
+            android-test-package/VICE-Android-Companion-Debug.apk
+            android-test-package/VICE-Android-Companion-Debug.apk.sha256
+            android-test-package/README-INSTALL.txt
+          if-no-files-found: error
+          retention-days: 90
 
 
 
