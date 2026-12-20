@@ -124,9 +124,10 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
             run.return_value = Mock(stdout="[]", stderr="", returncode=0)
             ui_automation.inspect_foreground_controls(100, 200, approved=True)
         args = run.call_args.args[0]
-        self.assertEqual(args[-1], "100")
+        self.assertEqual(args[-1], ui_automation._UIA_SCRIPT)
         self.assertIn("AutomationElement", args[args.index("-Command") + 1])
         self.assertNotIn("valuepattern", args[args.index("-Command") + 1].casefold())
+        self.assertEqual(run.call_args.kwargs["env"]["VICE_UIA_TARGET_HWND"], "100")
         self.assertEqual(run.call_args.kwargs["timeout"], ui_automation._TIMEOUT_SECONDS)
 
 
