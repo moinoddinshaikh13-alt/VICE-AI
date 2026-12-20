@@ -122,5 +122,46 @@ class BalancedLiveSessionTests(unittest.TestCase):
         self.assertTrue(self.session.standby())
 
 
+
+    def test_five_consecutive_turns_work_without_reactivation(self):
+        generation = self.activate_and_listen()
+        requests = [
+            "open Notepad",
+            "type a short note",
+            "save it",
+            "what did I ask you to save?",
+            "close Notepad",
+        ]
+        for index, request in enumerate(requests):
+            with self.subTest(turn=index + 1):
+                self.assertTrue(self.session.begin_transcription(generation))
+                intent = self.session.classify(generation, request)
+                self.assertIn(intent.kind, {"DIRECT_REQUEST", "FOLLOW_UP"})
+                self.assertTrue(self.session.begin_response(generation, intent))
+                self.assertTrue(self.session.speaking(generation))
+                self.assertTrue(self.session.listening(generation))
+        self.assertEqual(self.session.generation, generation)
+        self.assertTrue(self.session.has_context)
+        self.assertEqual(self.session.state, "LISTENING")
+
+
+    def test_interruption_invalidates_old_callbacks_and_keeps_session_context(self):
+        generation = self.activate_and_listen()
+        self.assertTrue(self.session.begin_transcription(generation))
+        intent = self.session.classify(generation, "tell me a story")
+        self.assertTrue(self.session.begin_response(generation, intent))
+        self.assertTrue(self.session.speaking(generation))
+
+        next_generation = self.session.interrupt(generation)
+
+        self.assertIsNotNone(next_generation)
+        self.assertTrue(self.session.has_context)
+        self.assertFalse(self.session.is_current(generation))
+        self.assertFalse(self.session.touch(generation))
+        self.assertFalse(self.session.begin_transcription(generation))
+        self.assertTrue(self.session.listening(next_generation))
+        self.assertTrue(self.session.begin_transcription(next_generation))
+
+
 if __name__ == "__main__":
     unittest.main()
