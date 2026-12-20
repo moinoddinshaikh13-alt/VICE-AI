@@ -96,6 +96,24 @@ def _migrate_config(current):
         if key not in current:
             current[key] = default
             changed = True
+
+    # Validate the opt-in feature's safety-critical settings before any UI or
+    # audio worker consumes them. Invalid values fail closed rather than being
+    # silently coerced into a more permissive behavior.
+    for key in ("live_mode_enabled", "live_barge_in_enabled", "live_show_listening_indicator"):
+        if not isinstance(current[key], bool):
+            raise ValueError(f"{key} must be true or false in config.json.")
+    for key, minimum, maximum in (
+        ("live_session_idle_seconds", 5, 300),
+        ("live_turn_start_timeout_seconds", 2, 30),
+        ("live_turn_max_seconds", 3, 60),
+    ):
+        value = current[key]
+        if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+            raise ValueError(f"{key} must be an integer between {minimum} and {maximum}.")
+    if current["live_intent_uncertain_policy"] != "ignore":
+        raise ValueError("live_intent_uncertain_policy currently supports only 'ignore'.")
+
     prompt_version = current.get("system_prompt_schema_version", 0)
     if isinstance(prompt_version, bool) or not isinstance(prompt_version, int) or prompt_version < 0:
         raise ValueError("system_prompt_schema_version must be a non-negative integer.")
