@@ -4609,7 +4609,7 @@ class ViceMainWindow(QMainWindow):
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
         self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self.mic_analyzer.start()
-        if self._live_mode_active and self._live_session is not None:
+        if getattr(self, "_live_mode_active", False) and getattr(self, "_live_session", None) is not None:
             live_config = load_config()
             self.speech_worker = SpeechCaptureWorker(
                 max_capture_seconds=live_config.get("live_turn_max_seconds", 30),
@@ -4617,7 +4617,7 @@ class ViceMainWindow(QMainWindow):
             )
         else:
             self.speech_worker = SpeechCaptureWorker()
-        if self._live_mode_active and self._live_session is not None:
+        if getattr(self, "_live_mode_active", False) and getattr(self, "_live_session", None) is not None:
             self.speech_worker.transcribed.connect(self._on_live_transcript)
         else:
             self.speech_worker.transcribed.connect(self._execute_voice_command)
@@ -4641,11 +4641,11 @@ class ViceMainWindow(QMainWindow):
     def _on_speech_capture_started(self, worker):
         if worker is not self.speech_worker or getattr(worker, "cancelled", False):
             return
-        if self._live_mode_active and self._live_session is not None:
+        if getattr(self, "_live_mode_active", False) and getattr(self, "_live_session", None) is not None:
             self._live_session.listening(self._live_generation)
             self._live_session.touch(self._live_generation)
         self.orb.set_orb_state("listening")
-        self.voice_status_lbl.setText("Listening · Live Mode" if self._live_mode_active else "Listening to microphone input…")
+        self.voice_status_lbl.setText("Listening · Live Mode" if getattr(self, "_live_mode_active", False) else "Listening to microphone input…")
         self.voice_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
 
     def _on_speech_capture_reconnecting(self, worker, message):
@@ -4663,7 +4663,7 @@ class ViceMainWindow(QMainWindow):
         self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self._notify_event("Voice capture failed", str(message), "error", "voice")
         self.voice_status_lbl.setText(str(message))
-        if self._live_mode_active:
+        if getattr(self, "_live_mode_active", False):
             # A failed device/stream must not create an automatic retry loop.
             self._end_live_session("Live Mode paused after a microphone error.", restore_wake=True)
 
@@ -4681,7 +4681,7 @@ class ViceMainWindow(QMainWindow):
             "Stopping microphone capture",
         )):
             self.voice_status_lbl.setText("Ready · Click orb or speak a command")
-        if self._live_mode_active and self._live_session is not None:
+        if getattr(self, "_live_mode_active", False) and getattr(self, "_live_session", None) is not None:
             if self._live_session.state == "LISTENING":
                 QTimer.singleShot(120, self, self._start_next_live_capture)
         elif self._wake_word_resume_requested:
