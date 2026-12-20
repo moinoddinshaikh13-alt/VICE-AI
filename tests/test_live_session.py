@@ -127,7 +127,7 @@ class BalancedLiveSessionTests(unittest.TestCase):
         generation = self.activate_and_listen()
         requests = [
             "open Notepad",
-            "type a short note",
+            "write a short note",
             "save it",
             "what did I ask you to save?",
             "close Notepad",
