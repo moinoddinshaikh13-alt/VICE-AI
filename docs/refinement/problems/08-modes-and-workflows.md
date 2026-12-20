@@ -148,3 +148,11 @@ The Category 08 implementation batch includes `vice/mode_workflows.py`, `vice/po
 Work Mode now uses the existing bounded Windows window-layout service instead of always requiring manual arrangement. It only moves one uniquely visible window whose title contains ChatGPT and one whose title contains Visual Studio Code; missing or duplicate targets fail closed. The two windows are placed left/right within the selected monitor work area, and geometry is read back before VICE reports success. If the second move fails, VICE attempts to restore both original geometries. Existing matching windows are snapshotted before Work Mode and restored by the original HWND/PID identity when available (with exact-title uniqueness as a fallback); new windows are not forcibly closed.
 
 The UI retries visibility checks asynchronously for a bounded interval so the Qt event loop remains responsive. If VICE cannot identify or verify both windows, it gives a manual-arrangement fallback. Automated tests cover exact matching, missing/duplicate windows, rollback after a partial layout failure, and restoration. Physical multi-monitor/Windows acceptance remains required.
+
+
+### Exact Work Mode follow-up validation — 2026-12-21
+
+- Work Mode implementation and tests: `addeb052fb6ae65fd49daffb01e8b4c9338acca1`, `c3b5f7b73e01e8f100e8eaf592295ec23a3947d8`, `18cc59dda359321088e9f8169117fe939da551b1`, `6d25b5fb0e785fb7fed28e6fe01af23e370b8643`, `adb79662d70ef150ec397018b25f18e77cdfaf11`.
+- Fast Validation Run #260 (ID `50686601609`) passed on exact SHA `adb79662d70ef150ec397018b25f18e77cdfaf11`: **1,760 tests passed, 16 skipped**, compileall and Sherpa real-model smoke passed.
+- Comprehensive Tier 2 Run #2172 (ID `50686778569`) requested by marker commit `f770020d2536bdba894ca36fdd9384266c099eda`; outcome pending/in progress at this update.
+- Physical HP Victus acceptance remains open. No main-branch changes.
