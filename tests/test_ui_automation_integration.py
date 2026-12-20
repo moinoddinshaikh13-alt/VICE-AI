@@ -14,6 +14,12 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
     def test_semantic_control_actions_are_supported(self):
         self.assertIn("ui_control_action", SUPPORTED)
 
+    def test_visual_ocr_click_is_supported_and_always_requires_approval(self):
+        from vice.permission_policy import requires_confirmation, task_plan_requires_per_step_approval
+        self.assertIn("ui_visual_click", SUPPORTED)
+        self.assertTrue(requires_confirmation("ui_visual_click", explicitly_requested=True))
+        self.assertTrue(task_plan_requires_per_step_approval(["ui_visual_click"]))
+
     def test_policy_binds_inspection_to_resolved_window_identity(self):
         identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
         with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
@@ -110,6 +116,32 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
             result = execute_approved(proposal)
         self.assertFalse(result.verified)
         self.assertEqual(result.status, "accepted_unverified")
+
+    def test_policy_binds_visual_click_to_resolved_window(self):
+        identity = {"title": "Notepad", "hwnd": 100, "pid": 200}
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
+            proposal = PolicyBroker().propose_ui_visual_click("Notepad", "Save")
+        self.assertEqual(proposal.operation, "ui_visual_click")
+        self.assertEqual(proposal.target, "Notepad")
+        self.assertEqual(proposal.parameters, ("Save", "Notepad", "100", "200"))
+
+    def test_executor_routes_visual_click_and_keeps_outcome_unverified(self):
+        proposal = SimpleNamespace(
+            operation="ui_visual_click", target="Notepad",
+            parameters=("Save", "Notepad", "100", "200"),
+            action_id="visual-click-test",
+        )
+        with patch(
+            "vice.visual_automation.click_exact_text_in_foreground_window",
+            return_value={"status": "accepted_unverified", "message": "Clicked Save; outcome unverified."},
+        ) as click, patch("vice.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        click.assert_called_once_with(
+            "Notepad", 100, 200, "Save", approved=True, cancel_event=None,
+        )
+        self.assertFalse(result.verified)
+        self.assertEqual(result.status, "accepted_unverified")
+        log_event.assert_called_once()
 
     def test_executor_rejects_mismatched_or_unbound_proposals(self):
         invalid = (

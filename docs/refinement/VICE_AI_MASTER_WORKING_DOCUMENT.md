@@ -1781,3 +1781,9 @@ The semantic action provider now bounds control-tree traversal to 500 visited no
 ### UIA selector provenance hardening
 
 The task-plan validator requires each non-empty UIA control name/Automation ID to be grounded in the current user request. Text entered with ValuePattern must be an exact literal substring of the current request; VICE does not allow the model to invent or paraphrase the field content. A UIA search that reaches the 500-node traversal cap is rejected even if no queued nodes remain, avoiding partial-tree uniqueness claims. Fresh exact-HEAD Fast Validation is required.
+
+## 2026-12-21 — Explicit local OCR visual-click fallback
+
+A separate ui_visual_click operation now supports explicitly requested visual/OCR interaction when a semantic UIA control is unavailable or unsuitable. After explicit approval, VICE captures only the target foreground window client area in memory, runs local Tesseract OCR, and clicks the center of one unique exact high-confidence text match. It saves no screenshot, sends no screen/OCR data remotely, and does not accept model-generated coordinates. It rechecks the exact foreground title/HWND/PID and client geometry immediately before mouse input. Ambiguous, stale, low-confidence, oversized, unsupported or cancelled cases fail closed. The result remains accepted-but-unverified because a click does not prove the requested application outcome.
+
+The visual fallback is text-only and explicit; it does not solve icon-only custom canvases. Remaining desktop automation work includes observation/postcondition orchestration, provider interruption and recovery/idempotency, application compatibility, optional configured local VLM support without auto-download, and target-PC acceptance.

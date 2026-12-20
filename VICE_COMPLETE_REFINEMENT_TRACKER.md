@@ -1864,3 +1864,9 @@ After the first passing Tier 1 run, the action adapter was tightened before furt
 ### UIA selector provenance hardening
 
 The task-plan validator now requires every non-empty control name or Automation ID to appear in the current user request, and requires set_value text to match a literal substring of that request exactly. This prevents model-invented control labels/IDs and paraphrased form contents from reaching the UIA provider. The bounded traversal now also rejects a tree that reaches the 500-node cap even if the traversal queue happens to be empty at that boundary. Exact-HEAD Fast Validation is pending for these additions.
+
+## 2026-12-21 — Explicit local OCR visual-click fallback
+
+Added a separate ui_visual_click operation for cases where the user explicitly asks for visual/OCR interaction and UIA semantics are not suitable. The approved operation resolves one visible window, captures only its client area in memory, uses local Tesseract OCR, and clicks the center of one unique exact high-confidence text match. It does not persist or transmit screenshots/OCR text and never accepts model-generated coordinates. It rejects ambiguous matches, low-confidence/missing text, stale foreground HWND/PID or changed window geometry, oversized capture regions, and cancellation before input. This operation always requires per-step approval and is reported accepted-but-unverified; the application outcome still needs a separate observation.
+
+Added unit tests for unique/ambiguous/no-match OCR, confidence, stale identity, capture bounds, cancellation and planner/approval/executor routing. This is a text-grounded visual fallback only; icon-only/custom canvas vision and observe-decide-act-verify orchestration remain open. Fresh exact-HEAD Fast Validation is required.
