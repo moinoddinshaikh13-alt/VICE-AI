@@ -757,5 +757,60 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertFalse(window.mic_analyzer.active)
 
 
+    def test_live_capture_error_ends_session_without_automatic_restart(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        window._live_idle_timer = type(
+            "_Timer", (), {"stop": lambda self: None}
+        )()
+        window._live_restore_wake = False
+        window._live_capture_pending = False
+        window._end_live_session = lambda message, **kwargs: (
+            setattr(window, "_live_mode_active", False),
+            session.sleep(generation),
+            session.standby(),
+            window.voice_status_lbl.setText(message),
+        )
+        window._notify_event = lambda *args: window.events.append(args)
+
+        ViceMainWindow._on_speech_capture_error(window, "Microphone unavailable")
+
+        self.assertFalse(window._live_mode_active)
+        self.assertEqual(session.state, "STANDBY")
+        self.assertIn("Microphone unavailable", window.voice_status_lbl.text())
+        self.assertEqual(window.events, [])
+
+    def test_live_capture_completion_does_not_resume_after_session_is_ended(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = False
+        window._live_session = session
+        window._live_generation = generation
+        callbacks = []
+        fake_timer = type(
+            "_FakeTimer", (),
+            {"singleShot": staticmethod(
+                lambda _delay, _parent, callback: callbacks.append(callback)
+            )},
+        )
+
+        with patch("vice.supplied_ui.main_window.QTimer", fake_timer):
+            ViceMainWindow._on_speech_capture_done(window)
+
+        self.assertEqual(callbacks, [])
+        self.assertEqual(session.state, "LISTENING")
+
+
 if __name__ == "__main__":
     unittest.main()
