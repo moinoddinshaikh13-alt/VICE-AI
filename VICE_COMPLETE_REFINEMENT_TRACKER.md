@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 01–09 and 11 have recorded source/Tier 1 closeouts. Category 10's repository-side corrections passed comprehensive Tier 2 Run #2160 (13/13 jobs) on the final documentation-inclusive package. The latest workflow run and embedded release manifest/checksum files are authoritative for artifact IDs, source commit and hashes. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
+**Status:** Categories 01–09 and 11 have recorded source/Tier 1 closeouts. The latest Live Mode regression checkpoint passed Fast validation (1,711 tests passed, 16 skipped; compileall and Sherpa real-model smoke passed) and comprehensive Tier 2 Run #2166 (13/13 jobs) on branch HEAD `006545e0c884c6b8d07bb871e11f783c1456158b`. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1734,3 +1734,18 @@ This section supersedes older "Tier 2 pending", artifact-pending and package-pen
 - A comprehensive validation marker was committed at `validation-milestones/2026-12-20-high-dpi-ui-icons.md`. The validation workflow is enabled and configured for this path, but GitHub has not exposed a run for marker commit `a2470f2513efb5f68516d9851306cefbeb57b384` yet. Do not claim Tier 2 was triggered or passed. A manual workflow-dispatch action is not available in the connected GitHub actions for this session.
 - Next automated gate: manually dispatch `.github/workflows/validation.yml` on `feature/vice-complete-refinement` or obtain the workflow run created by the milestone push; then verify all 13 jobs and artifacts against the exact checked-out SHA.
 - The physical HP Victus/Poco tests and independent security review still require target-device/reviewer access. Active Windows DB encryption remains OFF.
+
+
+## 2026-12-20 — Live Mode regression and comprehensive validation closeout
+
+- Branch: `feature/vice-complete-refinement`.
+- Exact validated branch HEAD: `006545e0c884c6b8d07bb871e11f783c1456158b`.
+- Live Mode regression coverage added for five consecutive turns without reactivation, interruption-generation invalidation while preserving session context, TTS stop/replacement invalidating stale completion callbacks, exactly-once completion notification, and resuming capture after TTS ends. The supported intent fixture uses a direct request phrase recognized by the current classifier; classifier policy was not weakened.
+- Fast validation Run #2166 (workflow ID `50655506324`) passed: **1,711 tests passed, 16 skipped**, compileall passed, and the separate Sherpa real-model keyword/acoustic smoke job passed. This is automated CI evidence, not HP Victus microphone acceptance.
+- Comprehensive validation Run #2166 (workflow ID `50655506373`) passed **13/13 jobs** on exact milestone HEAD. Coverage: Linux/Windows Python 3.11–3.14; Windows SQLCipher/DPAPI/ACL; Windows Python 3.14 core compatibility; Android assembleDebug and unit tests; Linux/Windows dependency audits and SBOM; Windows clean-install and Phase 1 package smoke.
+- Windows clean-install job completed the disposable-directory installer exercise and uploaded the Phase 1 package. Artifact ID `17378750043`, size 2,333,465 bytes, outer artifact SHA-256 `c5028312c0f592a8fdf74ae1546cfdd346a758d13cfa55e7631970203fc7c4b4`. The embedded package manifest/checksum remains authoritative for the inner package identity.
+- Android debug companion artifact ID `17378370652`, size 10,077,018 bytes, SHA-256 `7fbec4c3090e256bb4e759599efceca9eee38349d0cc0a9b7ba506d502d123ae`. CI build/unit tests passed; this does not mean installed or physically accepted on the Poco X6 Pro.
+- Dependency evidence artifacts: Windows `17378655096` (SHA-256 `86ee6bc5e3399965eeaecb343e06c7e2629c3ed5b09e93dedebefd13fa9c2582`); Linux `17377417977` (SHA-256 `c3ede0ae204f3340336977e60d44c67cbd0eb4ca81ec012a5a047da2954d4d1c`).
+- Live Mode remains **half-duplex**. Voice-triggered barge-in is not implemented; regression tests validate cancellation/stale-callback safety and handoff, not full-duplex interruption.
+- No merge/rebase/main update, live database migration, or database-encryption activation occurred. Active Windows database encryption remains OFF.
+- Remaining acceptance: HP Victus microphone/wake-word, repeated turns, TTS/echo, ASR latency/resource use, device changes, sleep/resume and long-session responsiveness; Poco X6 Pro install/biometric/companion acceptance; independent security review; and a separately approved live database-encryption decision/migration.
