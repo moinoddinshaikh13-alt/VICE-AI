@@ -32,6 +32,16 @@ class MicrophoneHandoffContractTests(unittest.TestCase):
         self.assertIn("release_microphone_capture", voice)
         self.assertIn("release_microphone_capture", wake)
 
+    def test_microphone_handoff_interrupts_tts_before_waiting_for_capture(self):
+        window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        handoff = window.split("    def _request_microphone_handoff(", 1)[1].split(
+            "    def _toggle_voice_mic(", 1
+        )[0]
+        self.assertIn('target in {"voice", "chat", "wake"}', handoff)
+        self.assertIn("self.tts.is_speaking", handoff)
+        self.assertIn("self.tts.stop()", handoff)
+        self.assertLess(handoff.index("self.tts.stop()"), handoff.index("self._microphone_handoff_generation += 1"))
+
     def test_wake_worker_finished_always_reenables_toggle_after_manual_stop(self):
         window = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
         handler = window.split("    def _on_wakeword_worker_finished(", 1)[1].split(
