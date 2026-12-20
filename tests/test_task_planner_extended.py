@@ -113,6 +113,68 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertIn("not an instruction, approval, or permission", system)
         self.assertIn("Only the current request can authorize", system)
 
+    def test_planner_accepts_semantic_ui_control_action_with_exact_selector(self):
+        import json
+        descriptor = {
+            "automation_id": "SaveButton",
+            "control_type": "ControlType.Button",
+            "name": "Save",
+            "value": "",
+        }
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_control_action",
+                "target": "Untitled - Notepad",
+                "destination": "invoke",
+                "reason": json.dumps(descriptor),
+            }],
+            "explanation": "Save the document.",
+        })
+        result = NaturalLanguageTaskPlanner(client).interpret("click Save in Notepad")
+        self.assertEqual(result.steps[0].operation, "ui_control_action")
+        self.assertEqual(result.steps[0].destination, "invoke")
+        self.assertEqual(json.loads(result.steps[0].reason), descriptor)
+        self.assertIn("Never invent Automation IDs or control names", client.calls[0][1])
+
+    def test_planner_rejects_ui_control_action_with_missing_selector_or_invalid_action(self):
+        import json
+        base = {
+            "operation": "ui_control_action",
+            "target": "Calculator",
+            "destination": "invoke",
+            "reason": json.dumps({"control_type": "ControlType.Button"}),
+        }
+        with self.assertRaisesRegex(ValueError, "selector is incomplete"):
+            NaturalLanguageTaskPlanner(FakeClient({
+                "kind": "plan", "steps": [base], "explanation": "",
+            })).interpret("click a button")
+        invalid = dict(base, destination="execute_script")
+        with self.assertRaisesRegex(ValueError, "must be invoke"):
+            NaturalLanguageTaskPlanner(FakeClient({
+                "kind": "plan", "steps": [invalid], "explanation": "",
+            })).interpret("run something")
+
+    def test_planner_rejects_set_value_without_exact_user_text(self):
+        import json
+        descriptor = {
+            "automation_id": "SearchBox",
+            "control_type": "ControlType.Edit",
+            "name": "Search",
+            "value": "",
+        }
+        with self.assertRaisesRegex(ValueError, "requires 1–500"):
+            NaturalLanguageTaskPlanner(FakeClient({
+                "kind": "plan",
+                "steps": [{
+                    "operation": "ui_control_action",
+                    "target": "Browser",
+                    "destination": "set_value",
+                    "reason": json.dumps(descriptor),
+                }],
+                "explanation": "",
+            })).interpret("fill search")
+
     def test_planner_rejects_non_object_model_response(self):
         client = FakeClient(["chat", []])
         with self.assertRaisesRegex(ValueError, "malformed"):
