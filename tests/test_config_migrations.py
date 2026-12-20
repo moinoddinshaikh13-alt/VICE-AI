@@ -54,6 +54,7 @@ class ConfigMigrationTests(unittest.TestCase):
         invalid_cases = (
             {"live_mode_enabled": "true"},
             {"live_barge_in_enabled": 1},
+            {"live_barge_in_enabled": True},
             {"live_session_idle_seconds": 4},
             {"live_session_idle_seconds": 301},
             {"live_turn_start_timeout_seconds": True},
@@ -67,7 +68,7 @@ class ConfigMigrationTests(unittest.TestCase):
                     "live_session_idle_seconds": 25,
                     "live_turn_start_timeout_seconds": 8,
                     "live_turn_max_seconds": 30,
-                    "live_barge_in_enabled": True,
+                    "live_barge_in_enabled": False,
                     "live_intent_uncertain_policy": "ignore",
                     "live_show_listening_indicator": True,
                 }
