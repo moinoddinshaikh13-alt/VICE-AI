@@ -1703,3 +1703,14 @@ The local-intent module exposes a pure `is_local_query_request()` predicate to i
 Fast validation Run #225 (ID `50682717144`) was observed in progress on the exact implementation/test HEAD above. Do not mark the batch validated until that run completes successfully and its logs confirm the complete regression suite and compilation. This session did not manually dispatch CI and has no local checkout for a local test run.
 
 Next: complete exact-HEAD CI inspection, fix any failing tests before further changes, then extend end-to-end routing coverage for corrections, interrupted requests, multi-step follow-ups and independent completion verification. No changes to `main`, no branch merge/rebase, no PR merge, no live database migration and no runtime-default changes.
+
+
+## 2026-12-21 — Validation failure and completion-verification follow-up
+
+Run #225 (ID `50682717144`) completed with one test failure: 1,744 tests ran, 16 skipped, one failed; compilation passed and the Sherpa real-model smoke passed. The failure was an outdated test double that returned `None` for `_save_action_state`; the fixture was corrected to return `True` when simulating a successful save. Production persistence still fails closed when the storage function returns false or raises. This run does not validate later commits.
+
+A separate audit of completion verification found that accepted-but-unverified `ActionExecutionResult` objects could reach the conversation-reference persistence helper before the verified flag was checked. Both direct application launch and planned-action execution now persist follow-up references only after a verified result. Tests now assert that unverified results do not update verified action context. In addition, the planner prompt's contradictory instruction was corrected: missing required parameters produce a first-class clarification; `unsupported` is reserved for operations outside the supported allowlist.
+
+Latest implementation/test commits: `147a34426ad1c56c12aec9cfda0e36bd232141dc` (verified-reference guard), `d293af9320b0e57fee1c10fb5c7f8ca6a02f0970` (tests), `faa45a32b8d6d0ee02a72bc70365e4172d2ce464` (planner clarification prompt), and `ccd9dd7bda2ac377cd47639d95223acc5fb5c786` (planner regression test). The fixture correction is `11413e4a26695c816fb3cf9b310fdaf5fd6c3c26`.
+
+No Fast Validation run was returned for the latest source/test commits when this addendum was written. Treat the current source/test tree as **unvalidated** until a fresh exact-HEAD run completes. No local checkout was available for local tests. Preserve the rule: an action is eligible to create verified conversational context only after its postcondition is verified; accepted-but-unverified, failed, cancelled or uncertain outcomes must not be promoted to a verified reference.
