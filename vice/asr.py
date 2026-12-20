@@ -15,6 +15,7 @@ import queue
 import subprocess
 import tempfile
 import threading
+import time
 import wave
 from array import array
 from dataclasses import dataclass
@@ -393,10 +394,10 @@ class _QwenASRWorker:
                     "language": language,
                     "prompt": str(prompt or ""),
                 }
+                inference_timeout = _qwen_inference_timeout(_audio_sample_count(audio))
                 try:
                     process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
                     process.stdin.flush()
-                    inference_timeout = _qwen_inference_timeout(_audio_sample_count(audio))
                     response = self._responses.get(timeout=inference_timeout)
                 except (OSError, queue.Empty) as exc:
                     self._stop_locked()
