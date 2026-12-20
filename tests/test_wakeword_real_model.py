@@ -63,7 +63,7 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             self.assertIsNotNone(hey_line, "Installer did not generate the HEY_VICE keyword line.")
             self.assertTrue(hey_line.rsplit("@", 1)[0].strip(), "HEY_VICE has no pronunciation tokens.")
             hey_only_keywords = Path(root) / "hey-vice-only.txt"
-            hey_only_keywords.write_text(hey_line.strip() + "\\n", encoding="utf-8")
+            hey_only_keywords.write_text(hey_line.strip() + "\n", encoding="utf-8")
 
             import sherpa_onnx
 
