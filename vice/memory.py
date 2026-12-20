@@ -94,6 +94,40 @@ def search_memories_semantic(query: str, client, limit: int = 5):
         return search_memories(query, limit)
 
 
+
+def is_memory_request(request: str) -> bool:
+    """Purely classify explicit memory commands without reading or changing memory."""
+    import re
+    text = str(request or "").strip()
+    if not text or len(text) > 2200:
+        return False
+    recall_question = bool(re.match(
+        r"^(?:what do you remember about|do you remember)\\b", text, re.I
+    )) or bool(re.search(
+        r"(?:^(?:tumhe|tumko)\\s+.+?\\s+ke baare mein kya yaad hai|"
+        r"^.+?\\s+ke baare mein kya yaad hai)\\??$",
+        text, re.I,
+    ))
+    if re.match(r"^remember when\\b", text, re.I) or (
+        text.endswith("?") and not recall_question
+    ):
+        return False
+    patterns = (
+        r"(?:hey\\s+)?(?:vice[, ]+)?(?:remember|yaad\\s+rakh(?:na)?)\\s+"
+        r".+?(?:\\s+as\\s+(?:note|preference|project|goal))?[.!]?",
+        r"(?:show|list|view) (?:my )?(?:saved )?memories[.!]?"
+        r"|(?:meri )?(?:saved )?memories dikhao[.!]?"
+        r"|meri yaadein dikhao[.!]?",
+        r"(?:what do you remember about|do you remember) .+?[?]?"
+        r"|(?:tumhe|tumko) .+? ke baare mein kya yaad hai[?]?"
+        r"|.+? ke baare mein kya yaad hai[?]?",
+        r"(?:forget|delete) (?:memory )?#?\\d+[.!]?",
+        r"(?:update|edit) memory #?\\d+ to .+?(?:\\s+as\\s+(?:note|preference|project|goal))?[.!]?",
+    )
+    return any(re.fullmatch(pattern, text, re.I) for pattern in patterns)
+
+
+
 def resolve_memory_request(request: str) -> tuple[bool, str]:
     """Handle explicit natural-language memory commands without implicit extraction.
 
