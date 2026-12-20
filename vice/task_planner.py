@@ -474,6 +474,14 @@ def resolve_action_reference(request, context=None, action_state=None):
             original, re.I,
         )
         answer = text.strip().strip("\\\"' ")
+        acknowledgement = re.sub(r"[\\s.!?,]+", " ", answer.casefold()).strip()
+        if acknowledgement in {
+            "thanks", "thank you", "thanks vice", "thank you vice",
+            "okay", "ok", "got it", "understood", "alright", "all right",
+            "sure", "cool", "thanks got it", "got it thanks",
+            "thank you got it", "got it thank you", "okay got it", "ok got it",
+        }:
+            return text, False
         if (pending_match and answer and len(answer) <= 180
                 and not any(ord(char) < 32 for char in answer)
                 and answer.casefold() not in {"cancel", "stop", "never mind", "no", "yes"}
