@@ -1,0 +1,14 @@
+# UI Automation semantic and visual postcondition validation milestone
+
+Source/test baseline before this marker: 0d84b1bdc78d7ebc4c076279b9a027d139b7bb4d
+
+Scope included in this validation:
+- Approval-bound Windows UI Automation Invoke, Toggle, Select and SetValue operations.
+- Exact selector provenance and exact user-literal validation.
+- Optional UIA Invoke postcondition verification using a distinct visible UIA control name that was absent before and appears uniquely afterward.
+- Explicit local OCR visual-click fallback, restricted to one approved foreground window client area, unique high-confidence exact text, no screenshot persistence, and no model-generated coordinates.
+- Optional visual OCR postcondition verification by a second in-memory capture.
+- Non-idempotent recovery classification for UIA and visual clicks; no automatic replay.
+- Static PowerShell parser test on Windows.
+
+Fast Validation on the source/test baseline passed: 1,803 tests, 17 skipped; compile and the Sherpa real-model wake-word smoke passed. This marker requests the comprehensive Linux/Windows/Android/package matrix on the resulting exact HEAD. Passing CI does not replace physical HP Victus desktop acceptance, Tesseract availability verification, or application-by-application UIA testing.
