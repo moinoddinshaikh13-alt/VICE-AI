@@ -172,6 +172,18 @@ class ClarificationContinuityTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertTrue(_supersedes_pending_clarification(phrase))
 
+    def test_local_notification_and_reminder_commands_supersede_pending_clarification(self):
+        for phrase in (
+            "Show my PC specs",
+            "Show notification history",
+            "List my reminders",
+            "Remind me in 10 minutes to stretch",
+            "Set a timer for 10 minutes",
+            "Show open windows",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertTrue(_supersedes_pending_clarification(phrase))
+
     def test_explicit_new_action_supersedes_pending_clarification(self):
         self.assertTrue(_supersedes_pending_clarification(
             "open Calculator", lambda _text: True
