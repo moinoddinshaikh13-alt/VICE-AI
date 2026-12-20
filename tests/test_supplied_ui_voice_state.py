@@ -671,5 +671,52 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertEqual(len(scheduled), 2)
 
 
+    def test_live_recovery_resumes_capture_when_request_never_starts_inference(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        self.assertTrue(session.begin_transcription(generation))
+        intent = session.classify(generation, "open Notepad")
+        self.assertTrue(session.begin_response(generation, intent))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        window.active_inference = None
+        capture_starts = []
+        window._start_next_live_capture = lambda: capture_starts.append("started")
+
+        ViceMainWindow._recover_live_after_unstarted_request(window)
+
+        self.assertEqual(session.state, "LISTENING")
+        self.assertEqual(capture_starts, ["started"])
+
+    def test_live_recovery_does_not_resume_capture_while_inference_is_running(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        self.assertTrue(session.begin_transcription(generation))
+        intent = session.classify(generation, "open Notepad")
+        self.assertTrue(session.begin_response(generation, intent))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        window.active_inference = type(
+            "_Inference", (), {"isRunning": lambda self: True}
+        )()
+        capture_starts = []
+        window._start_next_live_capture = lambda: capture_starts.append("started")
+
+        ViceMainWindow._recover_live_after_unstarted_request(window)
+
+        self.assertEqual(session.state, "THINKING")
+        self.assertEqual(capture_starts, [])
+
+
 if __name__ == "__main__":
     unittest.main()
