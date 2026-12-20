@@ -840,7 +840,7 @@ class _MonoInputStream:
         data, overflowed = self._stream.read(frame_samples)
         if self._channels == 1:
             return data, overflowed
-        raw = bytes(data) if isinstance(data, (bytes, bytearray, memoryview)) else data.tobytes()
+        raw = bytes(data)
         samples = array("h")
         samples.frombytes(raw[:len(raw) - (len(raw) % 2)])
         usable = len(samples) - (len(samples) % self._channels)

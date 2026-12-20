@@ -1108,6 +1108,22 @@ class MultiChannelCaptureTests(unittest.TestCase):
         self.assertEqual(list(output), [12000, 14000, 13000, 11000])
         self.assertFalse(overflowed)
 
+
+    def test_accepts_cffi_style_buffer_without_tobytes(self):
+        from array import array
+        from vice.voice import _MonoInputStream
+        class CffiBuffer:
+            def __init__(self, payload): self.payload = payload
+            def __bytes__(self): return self.payload
+        class Stream:
+            def read(self, count):
+                return CffiBuffer(array("h", [200, 9000, 300, 8000]).tobytes()), False
+        data, overflowed = _MonoInputStream(Stream(), 2).read(2)
+        output = array("h")
+        output.frombytes(data)
+        self.assertEqual(list(output), [9000, 8000])
+        self.assertFalse(overflowed)
+
     def test_keeps_mono_capture_unchanged(self):
         from vice.voice import _MonoInputStream
         class Stream:
