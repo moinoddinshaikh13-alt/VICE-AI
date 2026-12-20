@@ -3078,7 +3078,12 @@ class ViceMainWindow(QMainWindow):
             self.voice_profile_combo.addItem(label, profile["id"])
         index = self.voice_profile_combo.findData(selected_id)
         if index < 0 and self.voice_profile_combo.count():
-            index = 0
+            index = next(
+                (i for i in range(self.voice_profile_combo.count())
+                 if next((item for item in self._voice_profiles
+                          if item.get("id") == self.voice_profile_combo.itemData(i)), {}).get("installed")),
+                0,
+            )
         if index >= 0:
             self.voice_profile_combo.setCurrentIndex(index)
         self.voice_profile_combo.blockSignals(False)
@@ -3108,6 +3113,7 @@ class ViceMainWindow(QMainWindow):
         self.personalization_cfg["response_language"] = language
         self._save_settings()
         self._refresh_voice_profile_choices()
+        self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
 
     def _on_voice_profile_changed(self, _index):
         self._update_voice_profile_actions()
