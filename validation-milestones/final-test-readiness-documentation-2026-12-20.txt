@@ -1,0 +1,12 @@
+# Final test-readiness documentation and package refresh — 20 December 2026
+
+- Branch: `feature/vice-complete-refinement`
+- Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`
+- Last fully validated package/source HEAD: `ec08e2c7ab3529656999a116649fd2c780ec4823`
+- Fast Run #130 passed 1,675 tests with 16 skipped; compileall passed.
+- Comprehensive Run #2159 passed 13/13 jobs and published Windows source/security and Android debug artifacts.
+- The prior package inspection found stale historical branch/run text in `docs/PHASE1_TEST_READINESS.md` and `docs/refinement/CATEGORY10_HARDWARE_ACCEPTANCE_CHECKLIST.md`. This commit puts the current checkpoint first and labels older readiness content historical.
+- Updates current-state, tracker, master continuity, README and test-results records with Run #2159 artifact/checksum evidence.
+- No application source or test code is changed by this documentation-only update.
+
+Run the full comprehensive validation and regenerate the Windows Phase 1 package and Android debug APK so the final handoff package contains the reconciled documentation. The embedded release manifest is authoritative for the new package's exact source commit/build ID.

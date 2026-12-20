@@ -2,10 +2,14 @@
 
 **Status:** Required before Category 10 can be closed. CI is not physical-device acceptance.
 
-**Latest validated source/test checkpoint:** `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`  
-**Fast CI:** [Run #91 — 1,656 passed, 14 skipped](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944182)  
-**Comprehensive CI:** [Run #2151 — 13/13 jobs passed](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944196)  
-**Latest Phase 1 test package:** artifact ID `17355485690`; 486 manifest entries; inner package SHA-256 `bdf837f632ced346e239760617ff6862919293a9ad3834847559ce75bc48a129`; outer artifact SHA-256 `a7b1a69356876ad730d9615202afffd0dcf41a6e170af4165f99b77181c01cc0`. The package smoke passed 1,656 tests. This is not a final release candidate.
+**Active branch:** `feature/vice-complete-refinement`  
+**Source/test correction commit:** `fbcd9d7f569b2ac831100807618aa82263194e67`  
+**Latest comprehensive package/source HEAD:** `ec08e2c7ab3529656999a116649fd2c780ec4823`  
+**Fast validation:** [Run #130 — 1,675 passed, 16 skipped](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50624929132)  
+**Comprehensive validation:** [Run #2159 — 13/13 jobs passed](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50624929114)  
+**Windows Phase 1 package:** artifact `17366450186`; version `0.85.0.dev0`; manifest file_count `495`; inner SHA-256 `a47a197b61d0ffe183a13344ba34f3501066afbda617efb1a9e5d786519cd951`; outer SHA-256 `3b1c8d95069af140d6b03f427f5b309a45045c734f63fc592334c76b859bafe5`.  
+**Android debug APK:** artifact `17365124583`; version `0.79.0-dev (69)`; SHA-256 `b879e5ef908256d43ad7f9facb218f332c34138abd0a4abe52194ab569e96c90`.  
+These are development/test artifacts, not production releases. Active Windows database encryption remains OFF; do not migrate the live database.
 
 ## 1. HP Victus — Windows Hello
 
@@ -121,4 +125,31 @@ This section supersedes earlier live-status statements above where they conflict
 2. On the HP Victus, test actual spoken `Hey VICE`, repeated wake cycles, ordinary-speech false triggers, orb/PTT microphone handoff and listener restoration, headset/default-device changes, TTS self-trigger prevention, sleep/resume and long-session responsiveness. Capture only sanitized diagnostics; do not upload raw voice.
 3. Measure Qwen3-ASR model-load/inference latency and actual CPU/GPU choice on the RTX 4050; verify fallback remains bounded and does not leave Qwen ASR and Faster-Whisper resident together.
 4. Complete Poco X6 Pro acceptance, independent security review and the separately approved live database-encryption decision/migration. Category 10 remains active until these gates have evidence.
+
+
+
+## Combined HP Victus voice and Qwen3-ASR acceptance sequence
+
+Perform these checks together after installing the current Windows test package. Keep the existing VICE data directory and database intact; make a backup first. Do not enable database encryption during this session.
+
+- [ ] Confirm the wake listener shows ON, the intended Intel Smart Sound microphone endpoint and a live signal percentage while speaking.
+- [ ] Say `Hey VICE` naturally at normal speaking distance for 10 separate attempts; record successes, misses and response latency. Do not click the orb during this first wake-only check.
+- [ ] Because standalone `VICE` is still accepted by the current keyword list, separately record whether ordinary words such as “voice”, “device” or “advice” cause an activation. Do not assume false-trigger immunity until standalone VICE is removed and retested.
+- [ ] After a successful wake, issue a short command, wait for response/TTS to finish, then confirm wake listening automatically resumes. Repeat for at least 10 consecutive cycles.
+- [ ] While wake listening is ON, click the orb for push-to-talk, finish the command and confirm the listener restores automatically. Repeat with an empty/failed capture and after TTS.
+- [ ] Test English, Hindi and Hinglish commands. Confirm the actual ASR engine used, CPU/GPU choice, model-load time, inference time and any fallback reason in local diagnostics.
+- [ ] Confirm a Qwen3-ASR timeout/error falls back within its configured bound, stops the Qwen worker before Faster-Whisper starts, and does not leave both ASR models resident together.
+- [ ] Run a 30-minute session with repeated voice commands; verify no Unicode encoding error, no listener death, no growing UI delay and no microphone percentage becoming stuck.
+- [ ] Test microphone endpoint change/headset removal and reconnection, Windows sleep/resume, and a network transition; confirm the listener and companion reconnect without duplicate workers.
+- [ ] Speak while VICE is using Piper TTS; confirm the assistant does not repeatedly wake itself from its own output.
+- [ ] Preserve sanitized diagnostic logs only. Do not upload raw microphone recordings or private conversation content.
+
+## Combined Poco X6 Pro acceptance sequence
+
+- [ ] Install the current companion debug APK and record Android version/build.
+- [ ] Pair using the one-time pairing flow; verify certificate pinning, request signing, device identity and approval boundaries.
+- [ ] Test biometric step-up for sensitive actions, cancellation and device revocation.
+- [ ] Verify notification history remains protected at rest and that dismissal/unread state behaves correctly.
+- [ ] Test Wi-Fi/network changes, reconnection, duplicate request prevention and desktop Emergency Stop interaction.
+- [ ] Confirm ordinary actions do not trigger unnecessary biometric/approval prompts.
 

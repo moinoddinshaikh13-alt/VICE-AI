@@ -2,15 +2,15 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 01–09 and 11 have source implementation and their recorded Tier 1 closeouts. Category 10's repository-side corrections have passed current-HEAD comprehensive Tier 2 Run #2157 (13/13 jobs) on `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`; the Windows Phase 1 package and Android debug APK were published and checksum/provenance verified. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
+**Status:** Categories 01–09 and 11 have recorded source/Tier 1 closeouts. Category 10's repository-side corrections have passed comprehensive Tier 2 Run #2159 (13/13 jobs) on package HEAD `ec08e2c7ab3529656999a116649fd2c780ec4823`; the Windows Phase 1 package and Android debug APK were published and checksums/provenance verified. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
 
-## 1. Baseline and branch evidence
+## 1. Historical baseline and branch evidence (archived; not the current checkout)
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
-- Source branch: `vice-v1-latest-ui-upload`
+- Historical source branch at initial audit: `vice-v1-latest-ui-upload`
 - Source branch HEAD at audit: `fa592135329b3f630cceef2c537140ab28e1daf8`
 - New refinement branch: `feature/vice-complete-refinement`
 - New branch parent: `fa592135329b3f630cceef2c537140ab28e1daf8`

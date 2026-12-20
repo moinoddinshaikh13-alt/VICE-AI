@@ -1,34 +1,32 @@
 # VICE Phase 1 — test-ready release gate
 
-Current integrated development branch: feature/phase1-8-integrated-completion (0.85.0-dev workstream), tracked by PR #15. PR #15 remains open, draft and unmerged; main has not been modified.
+## Authoritative current checkpoint — 20 December 2026
 
-## Current PR #15 validation boundary — 2026-12-10
+- Repository: `moinoddinshaikh13-alt/VICE-AI`
+- Active branch: `feature/vice-complete-refinement`
+- Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`
+- Latest comprehensive package/source HEAD: `ec08e2c7ab3529656999a116649fd2c780ec4823`
+- Desktop package version: `0.85.0.dev0`; source ref: `refs/heads/feature/vice-complete-refinement`; build ID: `github-50624929114.1`.
+- Fast validation [Run #130](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50624929132): **1,675 passed, 16 skipped; compileall passed**.
+- Comprehensive validation [Run #2159](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50624929114): **13/13 jobs passed**. Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL and core compatibility, Android build/unit tests, dependency audits/SBOM, and Windows clean-install/package smoke all passed.
 
-The latest validated source HEAD is `b018feca`. PR run [#1359](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/48547371827) passed **13/13 jobs**.
+### Current test artifacts
 
-- Linux Python 3.11–3.14: 687 tests passed on each version.
-- Windows Python 3.11–3.14 security matrix: 687 tests passed on each version.
-- Windows Python 3.14 core compatibility: passed.
-- Windows clean-install/package smoke: 687 tests passed; installed application/config imports and Sherpa-ONNX/Pycaw runtime imports passed. Qwen3-ASR and Parakeet readiness checks passed.
-- Android companion debug build/JVM tests: passed.
-- Linux and Windows dependency audits and SBOM generation: passed.
-- Four artifacts were generated: Linux dependency evidence, Windows dependency evidence, Android debug APK, and Phase 1 test package plus checksum.
+- **Windows Phase 1 source/security package:** GitHub artifact ID `17366450186`. Outer artifact SHA-256: `3b1c8d95069af140d6b03f427f5b309a45045c734f63fc592334c76b859bafe5`. Inner `VICE_AI-Phase1-Test.zip` SHA-256: `a47a197b61d0ffe183a13344ba34f3501066afbda617efb1a9e5d786519cd951`. Manifest file_count: `495`. This is a source/test package, not a final installer or release candidate.
+- **Android companion debug APK:** GitHub artifact ID `17365124583`; package ID `com.viceai.app`; version `0.79.0-dev (69)`; APK SHA-256: `b879e5ef908256d43ad7f9facb218f332c34138abd0a4abe52194ab569e96c90`. It is a debug-signed test APK, not a production release.
 
-The same source batch includes:
-- Registry app discovery rejects non-executable targets and obvious installer/updater/uninstaller labels.
-- FC 26 typo matching cannot resolve to an uninstaller/repair/setup entry.
-- Explorer uses ShellExecute for absolute explorer.exe paths and is reported as unverified rather than a false process failure.
-- Parakeet archive extraction uses the explicit data filter on Python 3.12+ while preserving Python 3.11 compatibility.
-- GitHub Actions checkout/setup-python, artifact upload/download, Java, Android SDK and Gradle actions use Node 24-compatible releases. The workflow token is limited to `contents: read`; Gradle uses basic caching. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix.
+### Latest voice and ASR corrections
 
-**Acceptance boundary:** CI proves source, automated tests, dependency evidence, packaging and clean-install smoke. It does not prove microphone/wake-word performance, visual scrolling behavior, successful opening of the user's installed WhatsApp/FC 26 applications, physical Android pairing or independent security review.
+- Sherpa wake-word result is inspected after each decode and its stream is reset immediately; a regression test proves transient results are not lost. Production now uses chunk-16 INT8 encoder/joiner and FP32 decoder; upstream English sample audio passed with both chunk-16 FP32 and INT8 variants.
+- The eSpeak-generated custom `Hey VICE` acoustic test was skipped because the same synthetic voice failed the known-keyword `LIGHT UP` control. Do not treat this as proof of user-voice detection. HP Victus microphone acceptance remains required.
+- Both `VICE` and `HEY VICE` are still in the keyword list; standalone VICE removal was deferred by the user.
+- Qwen3-ASR worker transport forces UTF-8 and escaped JSON-lines, reports model-load/inference timing and CPU/GPU choice, bounds startup/inference waits, and stops/cools down failed workers before Faster-Whisper fallback.
 
-## CI gate — latest source HEAD passed
+### Remaining acceptance boundary
 
-- Run #1359 passed all 13 jobs on source HEAD `b018feca`; 687 tests passed in each full regression suite and in the clean Windows package test.
-- The workflow now runs one full PR matrix per source-branch update. GitHub evaluates path filters against the aggregate PR diff. `paths-ignore` skips PRs whose entire changed-file set is documentation-only; in an existing mixed code PR, a docs-only commit may still retrigger the matrix. `workflow_dispatch` remains available for a manual full run.
-- The feature branch remains two commits behind main. Do not merge or rebase without an explicit branch-history review.
-- No merge to main has been performed or authorized.
+CI does not prove real wake-word recognition with the user's voice, target-device microphone recovery, long-session responsiveness, physical Android pairing/biometrics, independent security certification or live-database migration. Category 10 remains ACTIVE until HP Victus/Poco acceptance and independent security review have evidence. Active Windows database encryption remains OFF; do not migrate the live database. `main` remains untouched.
+
+## Historical implementation notes (archived; do not use their older branch names, SHAs or run numbers as current status)
 
 ## Implemented in source
 

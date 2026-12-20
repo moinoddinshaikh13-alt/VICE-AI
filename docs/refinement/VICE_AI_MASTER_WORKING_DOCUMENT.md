@@ -4,7 +4,7 @@
 **Last consolidated:** 2026-12-20  
 **Repository:** `moinoddinshaikh13-alt/VICE-AI`  
 **Active refinement branch:** `feature/vice-complete-refinement`  
-**Source branch:** `vice-v1-latest-ui-upload`  
+**Historical source branch at initial audit:** `vice-v1-latest-ui-upload`  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical desktop launcher:** `launch_vice.py`
 
@@ -15,9 +15,9 @@
 
 ## Latest verified checkpoint — 2026-12-20
 
-The active branch is `feature/vice-complete-refinement`. Code/test checkpoint `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94` passed comprehensive validation Run #2157 (13/13 jobs), including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM, Android assembleDebug/unit tests and Windows clean-install/package smoke. Subsequent commits reconcile documentation and request a fresh package validation; each generated package's embedded release manifest is authoritative for its exact source commit and build ID. Fast Run #128 passed 1,675 tests with 16 skipped and compileall passed. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
+The active branch is `feature/vice-complete-refinement`. Package/source checkpoint `ec08e2c7ab3529656999a116649fd2c780ec4823` passed comprehensive validation Run #2159 (13/13 jobs), including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM, Android assembleDebug/unit tests and Windows clean-install/package smoke. Subsequent commits reconcile documentation and request a fresh package validation; each generated package's embedded release manifest is authoritative for its exact source commit and build ID. Fast Run #130 passed 1,675 tests with 16 skipped and compileall passed. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
 
-The Windows Phase 1 test package (artifact 17365875169) and Android debug APK (artifact 17364308754) were published. The Windows outer package checksum and inner source ZIP checksum were independently verified against downloaded bytes; the embedded manifest identifies the exact branch and commit. These are test artifacts, not production releases.
+The Windows Phase 1 test package (artifact 17366450186) and Android debug APK (artifact 17365124583) were published. The Windows outer package checksum and inner source ZIP checksum were independently verified against downloaded bytes; the embedded manifest identifies the exact branch and commit. These are test artifacts, not production releases.
 
 **Still open:** physical HP Victus voice/UI/sleep-resume/long-session acceptance; physical Poco X6 Pro biometric/companion acceptance; independent security review; and the separately approved live Windows database-encryption decision/migration. Database encryption remains OFF and no live database migration occurred. Do not merge or rebase `main`.
 

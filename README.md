@@ -3,12 +3,12 @@
 ## Latest verified refinement-branch test package — 20 December 2026
 
 - Active development branch: `feature/vice-complete-refinement`.
-- Last validated code/test checkpoint: `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`. Each generated package's embedded `VICE_RELEASE_MANIFEST.json` is authoritative for the exact commit and build ID contained in that artifact.
-- Comprehensive VICE validation [Run #2157](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306965) passed **13/13 jobs** on that exact commit.
-- Fast validation [Run #128](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306730) passed **1,675 tests, 16 skipped**, with compilation successful. The separate Sherpa real-model job passed its upstream-sample test; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
-- Windows clean-install smoke, release-manifest synchronization, Android assembleDebug and Android unit tests all passed. The workflow published the Windows Phase 1 source/security test package and Android debug APK.
-- Windows outer package artifact: `17365875169`, SHA-256 `b5e29ac156124df176a9846407c03b00001ff3ba1c1f9b254e92d66b498c245d`. Its inner source ZIP SHA-256 is `55c551978949e7f4ec80c45f05ce13752aeac77869e8f4e462f766edcf823171`.
-- Android debug APK artifact: `17364308754`. It is a debug-signed test build, not a production release.
+- Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`; latest comprehensive package/source HEAD: `ec08e2c7ab3529656999a116649fd2c780ec4823`. The embedded `VICE_RELEASE_MANIFEST.json` is authoritative for each artifact's exact source commit and build ID.
+- Comprehensive VICE validation [Run #2159](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50624929114) passed **13/13 jobs**.
+- Fast validation [Run #130](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50624929132) passed **1,675 tests, 16 skipped**, with compilation successful. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
+- Windows Phase 1 source/security package artifact: `17366450186`; outer SHA-256 `3b1c8d95069af140d6b03f427f5b309a45045c734f63fc592334c76b859bafe5`; inner source ZIP SHA-256 `a47a197b61d0ffe183a13344ba34f3501066afbda617efb1a9e5d786519cd951`.
+- Android debug APK artifact: `17365124583`; package ID `com.viceai.app`; version `0.79.0-dev (69)`; APK SHA-256 `b879e5ef908256d43ad7f9facb218f332c34138abd0a4abe52194ab569e96c90`.
+- These are development/test artifacts, not production releases. The Windows source package and Android APK are separate artifacts.
 - Automated CI does not replace physical HP Victus/Poco acceptance or independent security review. Windows database encryption remains OFF; no live database migration was performed.
 - `main` remains untouched; no merge or rebase was performed.
 
