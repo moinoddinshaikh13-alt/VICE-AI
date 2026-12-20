@@ -7001,6 +7001,9 @@ class ViceMainWindow(QMainWindow):
         self._live_capture_pending = False
         self._live_generation = None
         self._live_idle_timer.stop()
+        # Invalidate any queued "start voice capture" handoff so an expired
+        # session cannot leave a one-shot microphone worker running afterward.
+        self._cancel_microphone_handoff()
         if self.speech_worker is not None and self.speech_worker.isRunning():
             self.speech_worker.stop()
         self.mic_analyzer.stop()
