@@ -996,6 +996,20 @@ class WindowsActionBroker:
                 elif operation == "inspect_ui_controls":
                     proposal = self._policy.propose_ui_inspection(target)
                     preview = f"Read visible control names and metadata from the approved window: {proposal.target}"
+                elif operation == "ui_control_action":
+                    import json
+                    try:
+                        selector = json.loads(str(getattr(step, "reason", "") or "{}"))
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError("UI Automation requires an exact control selector from inspected metadata.") from exc
+                    if not isinstance(selector, dict):
+                        raise ValueError("UI Automation control selector is invalid.")
+                    value = str(selector.pop("value", "") or "")
+                    proposal = self._policy.propose_ui_control_action(target, destination, selector, value)
+                    control_label = selector.get("name") or selector.get("automation_id") or "selected control"
+                    preview = f"{destination.replace('_', ' ').title()} {control_label} in {proposal.target}"
+                    if destination == "set_value":
+                        preview += f" with this exact text:\n{value}"
                 elif operation == "window_action":
                     proposal = self._policy.propose_window_action(destination, target)
                     preview = f"{destination.title()} the exact visible window: {target}"
