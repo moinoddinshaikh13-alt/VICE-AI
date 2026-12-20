@@ -28,7 +28,7 @@ jobs:
   fast-python-regressions:
     name: Fast Python safety and action contracts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -38,8 +38,6 @@ jobs:
           cache-dependency-path: |
             requirements-core.txt
             requirements-test.txt
-      # PySide6 tests import Qt modules even when run headlessly; provide the same
-      # native EGL/GL runtime libraries used by the comprehensive Linux matrix.
       - name: Install Linux Qt runtime libraries
         run: |
           sudo apt-get update
@@ -50,7 +48,6 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
-      # Full discovered suite: category regressions are not dependent on a manually maintained module list.
       - name: Run complete Python regression suite with periodic hang diagnostics
         run: >-
           python -c "import faulthandler, sys, unittest;
@@ -58,3 +55,27 @@ jobs:
           suite=unittest.defaultTestLoader.discover('tests');
           result=unittest.TextTestRunner(verbosity=2).run(suite);
           sys.exit(not result.wasSuccessful())"
+
+  sherpa-real-model-smoke:
+    name: Sherpa real-model keyword and acoustic smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Sherpa and local speech synthesis
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes espeak-ng
+          python -m pip install --upgrade pip
+          python -m pip install sherpa-onnx==2.0.4 numpy==2.3.2
+      - name: Install and generate the pinned wake-word model
+        env:
+          LOCALAPPDATA: ${{ runner.temp }}/vice-wakeword-smoke
+        run: python setup_wakeword_model.py
+      - name: Run real acoustic wake-word acceptance smoke
+        env:
+          VICE_WAKEWORD_MODEL_DIR: ${{ runner.temp }}/vice-wakeword-smoke/ViceAI/models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20
+        run: python tests/test_wakeword_real_model.py
