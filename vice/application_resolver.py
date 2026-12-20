@@ -209,7 +209,8 @@ def resolve_application_choice(request, pending, inventory):
     if not answer or len(answer) > 120 or re.search(r"\b(?:what|which|why|how|explain|tell me)\b", answer, re.I):
         return ApplicationResolution("not_found")
     answer = re.sub(
-        r"^(?:(?:no)[, ]+)?(?:please\s+)?(?:(?:i\s+(?:mean|meant|choose|want)|choose|select|open|launch|start|use)\s+)+",
+        r"^(?:(?:no|not that)[, ]+)?(?:please\s+)?(?:(?:i\s+(?:mean|meant|choose|want)|"
+        r"i was referring to|actually|rather|instead|choose|select|open|launch|start|use)[, ]+)+",
         "", answer, flags=re.I,
     ).strip()
     answer = re.sub(r"^(?:the|option)\s+", "", answer, flags=re.I).strip()
