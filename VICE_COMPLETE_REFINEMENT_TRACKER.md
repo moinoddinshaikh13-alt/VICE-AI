@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 01–03 and 09–11 have source implementation and Tier 1 fast-CI closeouts (Category 01 local-model quality and all target-device acceptance remain separate); Categories 04–08 have source/fast-CI closeouts. Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated, but Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Categories 01–03 and 09–11 have source implementation and Tier 1 fast-CI closeouts (Category 01 local-model quality and all target-device acceptance remain separate); Categories 04–08 have source/fast-CI closeouts. Category 10 includes Android notification encryption, privacy inventory, Windows Hello step-up, Windows network recovery and the newly implemented generation-bound Emergency Stop race correction; the latest correction's CI is pending. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1635,3 +1635,13 @@ Current comprehensive validation Run #2149 is running on branch HEAD `90d90da8f8
 - Packaged-source full regression: **1,651 tests passed, 14 skipped**; isolated PySide6 Neural Orb lifecycle test also passed.
 - Phase 1 package artifact ID: `17352688831`; inner package SHA-256: `53068d1e86ae4da000a39ca647367147400d69e9feb746dc1359af28aa7ecf35`; outer artifact ZIP SHA-256: `728724966431fda73062e67ed12d765e03aaffae44d662c0f0fbc56696065a6f`.
 - The package is a Phase 1 test package, not a final release candidate. Category 10 remains open for physical Windows/Android acceptance, independent security review and the separately approved live database-encryption decision/migration. Active Windows database encryption remains OFF.
+
+
+## 2026-12-20 — Category 10 REL-002 Emergency Stop approval-generation correction
+
+- Category-level source/test commit: `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`.
+- The coordinator now supplies generation-bound execution tokens with an atomic side-effect-start boundary.
+- Applied to companion phone actions and desktop app/game/media/task-plan execution; old approvals remain invalid after Stop followed by Resume.
+- Regression tests cover the companion and desktop stop/resume race, stale token rejection and side-effect-start ordering.
+- Fast validation and comprehensive Tier 2 are being triggered on the exact source/test tree; record their final run IDs and results before marking the source batch CI-validated.
+- No live database encryption change, data migration, branch merge or `main` update was performed. Physical HP Victus/Poco acceptance and independent security review remain open.

@@ -1,0 +1,5 @@
+Category 10 REL-002 generation-bound cancellation correction.
+Source/test commit: 9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c
+Validate Linux and Windows Python matrices, SQLCipher/DPAPI/ACL, Android build/unit tests, dependency audits/SBOM, and Windows clean-install/package smoke.
+The regression suite must cover companion and desktop Stop+Resume races before side-effect start.
+Do not enable live database encryption or migrate user data. Do not merge to main.

@@ -1580,3 +1580,16 @@ Comprehensive Run #2149 passed **13/13 jobs** on exact source/test HEAD `90d90da
 The Windows package smoke installed the Phase 1 package in a disposable runner directory, passed core import/config, canonical PySide6 workspace imports, Sherpa-ONNX/Pycaw voice-runtime imports, the isolated Neural Orb lifecycle test, and **1,651 packaged-source tests** (14 skipped). Artifact ID `17352688831`; inner package SHA-256 `53068d1e86ae4da000a39ca647367147400d69e9feb746dc1359af28aa7ecf35`; outer artifact ZIP SHA-256 `728724966431fda73062e67ed12d765e03aaffae44d662c0f0fbc56696065a6f`. This remains a Phase 1 test package, not a final release candidate.
 
 This closes the current source tree's comprehensive CI gate. It does not close Category 10: HP Victus Windows Hello prompt, sleep/resume/network and long-session tests; physical Poco X6 Pro biometric/Keystore acceptance; independent security review; and the separately approved Windows live-database encryption/migration decision remain open. Active database encryption remains OFF and no live user database has been migrated.
+
+
+---
+
+## 2026-12-20 — REL-002 Emergency Stop approval-generation correction
+
+The Category 10 audit found a cancellation race across both the Android companion and direct desktop approval paths: a proposal could be approved, Emergency Stop could be pressed and then resumed, and the execution path could read the new generation's cleared event. That allowed a pre-stop proposal to appear current.
+
+The source/test implementation commit is `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`. Execution now carries the original proposal generation through to the external side-effect boundary. The coordinator serializes that boundary with Emergency Stop using its existing lock. Desktop app/game/media actions, task-plan steps and companion app launches all use the generation-bound token. Stop+Resume does not revive stale approvals.
+
+Regression tests include the companion approval race, direct desktop app-launch race, stale-token-after-resume behavior and side-effect boundary checks. Fast and comprehensive CI results are pending and must be tied to the exact source/test tree before this correction is recorded as validated.
+
+Category 10 remains open for the remaining REL-001/REL-003/REL-004/REL-005/REL-009/REL-010/REL-012 acceptance gates, physical HP Victus/Poco checks, independent security review and the separately approved active Windows database-encryption decision. Active Windows database encryption remains OFF; no live database was migrated.

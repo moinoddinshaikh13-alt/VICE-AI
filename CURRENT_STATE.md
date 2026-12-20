@@ -147,3 +147,14 @@ Category 09 exact source/test HEAD `eb352bd76ebf3a1d48a2b82399b24d861808e4ac` pa
 ## 2026-12-20 — Category 11 Tier 1 validation
 
 Category 11 exact source/test HEAD `b7827fb54d6c89c42169dcc8553bd402d7876c7f` passed fast validation Run #82: 1,651 tests passed, 14 skipped, compileall passed. Windows Tier 2/package validation and physical HP Victus UI, voice, display scaling, multi-monitor and Floating Orb acceptance remain pending.
+
+
+## 2026-12-20 — Category 10 REL-002 implementation checkpoint
+
+- Active branch: `feature/vice-complete-refinement`.
+- Category-level implementation source/test commit: `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`.
+- Corrected the Emergency Stop race where an already-approved desktop or companion action could be revived by Stop followed by Resume before execution began.
+- Execution tokens retain the proposal's original coordinator generation; the side-effect-start boundary is atomic with the coordinator lock.
+- Regression coverage added for companion and desktop stop/resume races, stale approvals and side-effect start.
+- Fast and comprehensive CI are pending; do not mark the source correction validated until exact-tree results pass.
+- Category 10 remains active. Physical HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision/migration remain open. Active Windows DB encryption remains OFF.
