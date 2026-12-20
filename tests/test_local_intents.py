@@ -13,6 +13,7 @@ class LocalIntentTests(unittest.TestCase):
         self.assertTrue(is_unavailable_live_fact_request("Weather in Pune"))
         self.assertTrue(is_unavailable_live_fact_request("Will it rain tomorrow?"))
         self.assertFalse(is_unavailable_live_fact_request("Explain how weather works"))
+        self.assertFalse(is_unavailable_live_fact_request("What is weather?"))
         self.assertFalse(is_unavailable_live_fact_request("What causes rain?"))
 
     def test_local_query_intent_detector_matches_read_only_fast_paths_without_executing_them(self):
