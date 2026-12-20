@@ -8,7 +8,7 @@ This section supersedes older checkpoint values and status statements elsewhere 
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active development branch: `feature/vice-complete-refinement`
-- Latest source/test checkpoint: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70` (Category 10 REL-002 test-fixture correction). Latest validated code/test branch HEAD: `e6676219d710c37491137d790d4b46f9a0e5b875`; current documentation-only branch HEAD: `df01894c2c96b95aa83428236059371142f70354`.
+- Latest source/test checkpoint: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70` (Category 10 REL-002 test-fixture correction). Latest validated code/test branch HEAD: `e6676219d710c37491137d790d4b46f9a0e5b875`. Subsequent commits update documentation and the combined acceptance checklist only; they do not change the validated source/test tree.
 - Documentation-only status/evidence updates have followed the source/test checkpoint; they do not alter the source/test tree. Use the branch HEAD for the current document revision.
 - The historical `VICE_10_TASK_IMPLEMENTATION_TRACKER.md` was explicitly relabeled as a requirements/history reference and its stale authority claims were removed (commits `758bfa41611dc364d7b6f78636c10f0e0a63c9ec` and `b4f6c9eef24220cc3ced0c59ecfa3e3dd6787a08`); it no longer directs work to the obsolete `vice-v1-latest-ui-upload` branch. `VICE_COMPLETE_REFINEMENT_TRACKER.md` remains the active 118-item execution tracker.
 - Latest fast validation: [Run #91](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944182) passed on validated branch HEAD `e6676219d710c37491137d790d4b46f9a0e5b875`: **1,656 tests passed, 14 skipped; compileall passed**.
