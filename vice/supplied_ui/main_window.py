@@ -5292,7 +5292,10 @@ class ViceMainWindow(QMainWindow):
             self._toggle_think()
 
     def _open_work_chatgpt(self):
-        return bool(QDesktopServices.openUrl(QUrl("https://chatgpt.com")))
+        opened = bool(QDesktopServices.openUrl(QUrl("https://chatgpt.com")))
+        if opened and self.mode_workflows.active_mode == "work":
+            self._schedule_work_mode_layout()
+        return opened
 
     def _open_work_vscode(self):
         ok, message = self.broker.launch_app("Visual Studio Code", approved=True)
