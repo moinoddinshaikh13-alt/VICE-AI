@@ -4665,7 +4665,7 @@ class ViceMainWindow(QMainWindow):
         self.voice_status_lbl.setText(str(message))
         if getattr(self, "_live_mode_active", False):
             # A failed device/stream must not create an automatic retry loop.
-            self._end_live_session("Live Mode paused after a microphone error.", restore_wake=True)
+            self._end_live_session(f"Live Mode paused after a microphone error: {message}", restore_wake=True)
 
     def _on_speech_capture_done(self):
         self.mic_analyzer.stop()
