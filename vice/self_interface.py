@@ -266,23 +266,23 @@ def parse_self_interface_request(request):
     if match:
         return _command("search_chats", query=match.group(1).strip().strip("\"'"))
 
-    if re.fullmatch(r"(?:open|show)\s+(?:the\s+)?(?:notifications?|notification panel|notification history panel)", lowered):
+    if re.fullmatch(
+        r"open\s+(?:the\s+)?notifications?|(?:open|show)\s+(?:the\s+)?"
+        r"(?:notification panel|notification history panel|notifications panel)",
+        lowered,
+    ):
         return _command("open_notifications")
-    if re.fullmatch(r"(?:open|show|go to|navigate to|take me to)\s+(?:your\s+|vice'?s\s+|the\s+)?(.+?)(?:\s+workspace)?", text, flags=re.I):
-        target = re.sub(r"\s+", " ", re.sub(r"\s+workspace$", "", match.group(1), flags=re.I)).strip().casefold() if False else None
-        # Re-run the expression explicitly to keep the target extraction local.
-        nav_match = re.fullmatch(
-            r"(?:open|show|go to|navigate to|take me to)\s+(?:your\s+|vice'?s\s+|the\s+)?(.+?)(?:\s+workspace)?",
-            text, flags=re.I,
-        )
-        target = re.sub(r"\s+", " ", nav_match.group(1)).strip().casefold() if nav_match else ""
+    nav_match = re.fullmatch(
+        r"(?:open|show|go to|navigate to|take me to)\s+(?:your\s+|vice'?s\s+|the\s+)?(.+?)(?:\s+workspace)?",
+        text, flags=re.I,
+    )
+    if nav_match:
+        target = re.sub(r"\s+", " ", nav_match.group(1)).strip().casefold()
         workspace = _WORKSPACE_ALIASES.get(target)
         if workspace:
             if workspace in {"browser", "documents"} and "workspace" not in lowered and "vice" not in lowered:
                 return None
             return _command("navigate_workspace", workspace=workspace)
-        if target in {"notifications", "notification panel", "notification history panel"}:
-            return _command("open_notifications")
 
     if re.fullmatch(r"go back to (?:the )?(?:home|home screen|main screen)", lowered):
         return _command("navigate_workspace", workspace="voice")
