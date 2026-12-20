@@ -485,7 +485,7 @@ def resolve_action_reference(request, context=None, action_state=None):
         # Accept an explicit correction as the missing target, not as part of
         # the target string (for example, "No, I meant Edge" -> "close Edge").
         answer = re.sub(
-            r"^(?:(?:no|not that)[, ]+)?(?:i\\s+(?:mean|meant)|actually|rather|instead|"
+            r"^(?:(?:no|not that)[, ]+)?(?:i\s+(?:mean|meant)|actually|rather|instead|"
             r"i was referring to)[, ]+",
             "",
             answer,
