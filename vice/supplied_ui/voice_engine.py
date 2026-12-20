@@ -75,9 +75,12 @@ class SpeechCaptureWorker(QThread):
     reconnecting = Signal(object, str)
     finished_listening = Signal()
 
-    def __init__(self, device_index=None, parent=None):
+    def __init__(self, device_index=None, parent=None, *, max_capture_seconds=None,
+                 start_timeout_seconds=None):
         super().__init__(parent)
         self.device_index = device_index
+        self.max_capture_seconds = max_capture_seconds
+        self.start_timeout_seconds = start_timeout_seconds
         self._cancel = threading.Event()
 
     @property
@@ -111,9 +114,19 @@ class SpeechCaptureWorker(QThread):
             model_path = Path(cfg.get("vosk_model_path", "models/vosk-model-small-en-us-0.15"))
             if not model_path.is_absolute():
                 model_path = Path(__file__).resolve().parents[2] / model_path
+            capture_seconds = (
+                self.max_capture_seconds
+                if self.max_capture_seconds is not None
+                else cfg.get("voice_max_capture_seconds", 30)
+            )
+            start_timeout = (
+                self.start_timeout_seconds
+                if self.start_timeout_seconds is not None
+                else cfg.get("voice_start_timeout_seconds", 8)
+            )
             text = listen_once(
                 str(model_path),
-                seconds=max(3, min(int(cfg.get("voice_max_capture_seconds", 30)), 60)),
+                seconds=max(3, min(int(capture_seconds), 60)),
                 engine=cfg.get("voice_recognition_engine", "auto"),
                 model_size=cfg.get("voice_model_size", "small"),
                 device=cfg.get("voice_device", "auto"),
@@ -121,7 +134,7 @@ class SpeechCaptureWorker(QThread):
                 language=cfg.get("asr_language", "auto"),
                 initial_prompt=cfg.get("voice_initial_prompt", ""),
                 silence_seconds=max(0.35, min(float(cfg.get("voice_silence_seconds", 0.85)), 2.5)),
-                start_timeout_seconds=max(2.0, min(float(cfg.get("voice_start_timeout_seconds", 8)), 15.0)),
+                start_timeout_seconds=max(2.0, min(float(start_timeout), 15.0)),
                 input_device=self.device_index if self.device_index is not None else cfg.get("voice_input_device", "default"),
                 cancel_event=self._cancel,
                 on_stream_open=self._on_stream_open,
