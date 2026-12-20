@@ -456,6 +456,22 @@ class PolicyBroker:
             [action_name, resolved_title, str(identity["hwnd"]), str(identity["pid"]), selector_json, literal],
         )
 
+    def propose_ui_visual_click(self, title, visible_text):
+        """Propose an explicitly approved, local OCR click in one exact window."""
+        query = str(title or "").strip()
+        phrase = " ".join(str(visible_text or "").split())
+        if not query or len(query) > 180:
+            raise ValueError("A valid visible application name or window title is required.")
+        if not phrase or len(phrase) > 100 or any(ord(ch) < 32 or ord(ch) == 127 for ch in phrase):
+            raise ValueError("Visible text must contain 1–100 printable characters.")
+        from .system_controls import resolve_visible_window
+        identity = resolve_visible_window(query)
+        resolved_title = str(identity["title"])
+        return self._create(
+            "ui_visual_click", resolved_title,
+            [phrase, resolved_title, str(identity["hwnd"]), str(identity["pid"])],
+        )
+
     def pending_actions(self):
         """Return bounded, non-secret metadata for currently valid pending approvals."""
         now = monotonic()

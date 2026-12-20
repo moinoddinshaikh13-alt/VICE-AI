@@ -14,7 +14,7 @@ SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
     "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
-    "system_volume", "system_brightness", "window_action", "inspect_ui_controls", "ui_control_action", "media_key", "capture_screenshot", "ocr_image",
+    "system_volume", "system_brightness", "window_action", "inspect_ui_controls", "ui_control_action", "ui_visual_click", "media_key", "capture_screenshot", "ocr_image",
     "wifi_status", "wifi_profiles", "wifi_connect_saved_profile", "wifi_disconnect",
     "bluetooth_devices", "bluetooth_status", "bluetooth_set_enabled"
 }
@@ -45,7 +45,7 @@ _ACTION_LEAD = re.compile(
     r"^\s*(?:(?:please|can (?:you|u)|could (?:you|u)|would (?:you|u)|i want to|i need to|"
     r"i want you to|i need you to|help me)\s+)*"
     r"(?:(?:open|launch|start|close|quit|find|search for|locate|read|summari[sz]e|"
-    r"copy|move|rename|create|make|recycle|type|press|click|select|toggle|fill|visit|go to|capture|take|ocr|"
+    r"copy|move|rename|create|make|recycle|type|press|click|select|toggle|fill|visit|go to|capture|take|ocr|use\s+(?:visual\s+)?ocr|use\s+visual\s+automation|visually\s+click|"
     r"minimize|maximize|restore|focus|activate|switch\s+to)\b|set\s+(?:system\s+)?(?:volume|brightness)\b)",
     re.I,
 )
@@ -729,7 +729,7 @@ class NaturalLanguageTaskPlanner:
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
             "open_url, read_public_webpage, create_folder, rename_file, recycle_file, capture_screenshot, ocr_image, "
-            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, inspect_ui_controls, ui_control_action, media_key, wifi_status, wifi_profiles, wifi_connect_saved_profile, wifi_disconnect, bluetooth_devices, bluetooth_status, bluetooth_set_enabled. "
+            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, inspect_ui_controls, ui_control_action, ui_visual_click, media_key, wifi_status, wifi_profiles, wifi_connect_saved_profile, wifi_disconnect, bluetooth_devices, bluetooth_status, bluetooth_set_enabled. "
             "system_volume and system_brightness target is an integer percentage from 0 to 100. "
             "media_key target must be one of play_pause, next_track, previous_track, stop_media, "
             "volume_mute, volume_down or volume_up. "
@@ -742,6 +742,10 @@ class NaturalLanguageTaskPlanner:
             "Never invent Automation IDs or control names. Use exact control metadata from an approved inspection or ask a clarification. "
             "set_value preserves exact user text and never enters credentials or sensitive fields. A control action targets one unique enabled on-screen control in the approved foreground window. "
             "invoke is unverified unless a separate postcondition is observed. "
+            "ui_visual_click is a separate visual fallback and may be used only when the user explicitly requests visual/OCR/on-screen interaction. "
+            "Its target is the exact visible window title, destination is the exact visible text, and reason must be empty. "
+            "It captures only that window client area in memory, runs local OCR, saves no screenshot, and clicks only one unique high-confidence exact text match. "
+            "Never generate coordinates. It requires explicit approval and remains unverified until a separate observation. "
             + "window_action target is the exact currently visible window title and destination is one of "
             "close, minimize, maximize, restore, activate. Never guess a window title. "
             "close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
@@ -935,6 +939,17 @@ class NaturalLanguageTaskPlanner:
                     raise ValueError("UI Automation inspection does not accept a destination.")
                 if len(target) > 180 or any(ord(char) < 32 for char in target):
                     raise ValueError("UI Automation inspection requires an exact visible window title.")
+            if operation == "ui_visual_click":
+                if not re.search(r"\b(?:visual|visually|ocr|on[- ]screen text|screen text)\b", text, re.I):
+                    raise ValueError("Visual OCR click requires an explicit visual/OCR request.")
+                if len(target) > 180 or any(ord(char) < 32 for char in target):
+                    raise ValueError("Visual OCR click requires an exact visible window title.")
+                if not destination or len(destination) > 100 or any(ord(char) < 32 or ord(char) == 127 for char in destination):
+                    raise ValueError("Visual OCR click requires 1–100 printable visible-text characters.")
+                if destination.casefold() not in text.casefold():
+                    raise ValueError("Visual OCR target text must appear in the current user request.")
+                if reason:
+                    raise ValueError("Visual OCR click does not accept extra model-generated instructions.")
             if operation == "ui_control_action":
                 if destination not in {"invoke", "toggle", "select", "set_value"}:
                     raise ValueError("UI Automation action must be invoke, toggle, select or set_value.")
@@ -975,7 +990,7 @@ class NaturalLanguageTaskPlanner:
                     raise ValueError("Window action must be close, minimize, maximize, restore or activate.")
                 if len(target) > 180 or any(ord(char) < 32 for char in target):
                     raise ValueError("Window action requires an exact visible window title.")
-            elif operation not in {"copy_file", "move_file", "rename_file", "ui_control_action"} and destination:
+            elif operation not in {"copy_file", "move_file", "rename_file", "ui_control_action", "ui_visual_click"} and destination:
                 raise ValueError(f"{operation} does not accept a destination path.")
             if operation in {"system_volume", "system_brightness"}:
                 if not target.isdecimal() or not 0 <= int(target) <= 100:

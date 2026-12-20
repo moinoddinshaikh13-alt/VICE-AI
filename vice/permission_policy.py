@@ -46,7 +46,7 @@ DIRECT_USER_ACTIONS = frozenset({
 # Additional approval is reserved for sensitive, destructive, externally
 # consequential, privileged, or otherwise high-impact operations.
 CONFIRMATION_REQUIRED = frozenset({
-    "recycle_file", "capture_screenshot", "ocr_image",
+    "recycle_file", "capture_screenshot", "ocr_image", "ui_control_action", "ui_visual_click",
     "browser_click", "browser_type", "browser_search", "browser_allow_domain",
     "browser_session_persistence", "browser_session_clear",
     "browser_join_meeting", "enable_camera", "enable_microphone", "share_screen",
@@ -337,6 +337,8 @@ def confirmation_reason(operation: str, *, action: str = "") -> str:
         "create_folder": "This changes the filesystem.",
         "capture_screenshot": "This captures the current desktop and writes a new local image file.",
         "ocr_image": "This reads text from the selected local image using the local OCR engine.",
+        "ui_control_action": "This interacts with a specific desktop control and may change application state.",
+        "ui_visual_click": "This captures the approved window client area in memory and clicks a unique OCR-identified target locally.",
         "desktop_type_text": "This types into the currently focused application.",
         "desktop_hotkey": "This sends a keyboard shortcut to another application.",
         "browser_navigate": "This loads an external page in VICE's isolated browser session.",

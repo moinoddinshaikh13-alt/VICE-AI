@@ -996,6 +996,13 @@ class WindowsActionBroker:
                 elif operation == "inspect_ui_controls":
                     proposal = self._policy.propose_ui_inspection(target)
                     preview = f"Read visible control names and metadata from the approved window: {proposal.target}"
+                elif operation == "ui_visual_click":
+                    proposal = self._policy.propose_ui_visual_click(target, destination)
+                    preview = (
+                        f"Capture only the client area of {proposal.target} in memory, use local OCR to find "
+                        f"the exact text {destination!r}, and click its unique match. No screenshot is saved; "
+                        "the application outcome will remain unverified."
+                    )
                 elif operation == "ui_control_action":
                     import json
                     try:
