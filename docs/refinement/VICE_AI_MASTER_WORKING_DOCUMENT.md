@@ -1605,3 +1605,18 @@ The first comprehensive attempt found that several focused unit tests construct 
 The generation-bound Emergency Stop correction and its test-fixture follow-up are now validated. Fast Run #91 passed 1,656 tests (14 skipped) and compileall. Comprehensive Tier 2 Run #2151 passed 13/13 jobs, including all Linux/Windows Python 3.11–3.14 lanes, Windows SQLCipher/DPAPI/ACL and core compatibility, Android build/unit tests, dependency audits/SBOM and the Windows clean-install/package smoke (1,656 packaged-source tests). The Phase 1 test package has 486 manifest entries, source commit `e6676219d710c37491137d790d4b46f9a0e5b875`, build ID `github-50598944196.1`, and artifact SHA-256 evidence recorded in `CURRENT_STATE.md`.
 
 Category 10 remains active for physical HP Victus/Poco acceptance, independent security review, the separately approved live Windows database-encryption decision/migration and final release-candidate acceptance. No live database was migrated; active Windows DB encryption remains OFF.
+
+
+---
+
+## 2026-12-20 — Refinement branch live status and test readiness
+
+The current working branch is `feature/vice-complete-refinement`, with source checkpoint `475e60b9cded869cf71df81359080159de06189c` before this documentation-only update. Three source commits have landed since the earlier baseline: Qwen3-ASR CUDA free-memory protection (`ad90e1ae`), serialized ASR model residency plus privacy-safe wake microphone diagnostics (`6a695bec`), and opt-in wake-listener resumption after capture/TTS (`475e60b9`).
+
+Fast validation Run #103 (ID `50613065111`) passed on exact source HEAD `475e60b9cded869cf71df81359080159de06189c`: 1,664 tests ran, 14 were skipped, the suite ended OK, and compilation passed. The run has one fast validation job. Comprehensive Tier 2 has not yet been demonstrated on this exact source checkpoint; earlier 13/13 results are historical and apply to their recorded SHAs only.
+
+The current test log also confirms the wake-word setup still generates both `VICE` and `HEY VICE`. The user has explicitly deferred changing this behavior for now. Do not claim standalone VICE removal; test and document the behavior as currently implemented.
+
+This is a controlled hardware-test handoff, not final release approval. HP Victus and Poco X6 Pro acceptance, Windows Hello prompt availability, audio endpoint and acoustic wake behavior, sleep/resume and network transition behavior, long-session reliability, independent security review and the separately approved Windows live-database encryption decision remain open. Keep active database encryption OFF; do not migrate the live database. No PR was merged and `main` was not changed.
+
+**Test start condition:** use the exact branch commit shown in the tracker, preserve the user's existing database/configuration, begin with non-destructive smoke checks, and use disposable files/accounts for sensitive-action tests. Record Windows build, endpoint identity, installed/loaded model inventory, exact commit and sanitized logs. Do not bypass a failed security control. Comprehensive Tier 2 must be run against the exact post-documentation HEAD before calling the release CI gate complete.

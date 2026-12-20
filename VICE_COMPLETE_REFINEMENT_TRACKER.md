@@ -1653,3 +1653,25 @@ Current comprehensive validation Run #2149 is running on branch HEAD `90d90da8f8
 - Updated those fixtures to use a real `EmergencyStopCoordinator` and generation-bearing approved proposals; preserved fail-closed behavior and sanitized user-facing errors.
 - Test correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`.
 - Re-run fast validation and comprehensive Tier 2 against the updated exact source/test tree before recording a pass.
+
+
+## Live status reconciliation — 2026-12-20 (refinement branch)
+
+This section supersedes older branch/CI checkpoint statements above where they conflict. Historical evidence is retained; it is not rewritten as current evidence.
+
+- Active branch: `feature/vice-complete-refinement`.
+- Current source HEAD before this documentation-only reconciliation: `475e60b9cded869cf71df81359080159de06189c`.
+- Latest source commits: `ad90e1ae` (Qwen3-ASR CUDA free-memory guard), `6a695bec` (serialize ASR model residency and expose privacy-safe wake microphone diagnostics), and `475e60b9` (resume opted-in wake listening after capture/TTS when idle).
+- Latest fast validation: GitHub Actions Run #103, ID `50613065111`, exact HEAD `475e60b9cded869cf71df81359080159de06189c`, completed successfully. Job `Fast Python safety and action contracts` passed. Its full regression log reports **1,664 tests run, OK, 14 skipped**; compilation step succeeded. This is fast/Tier 1 evidence only.
+- The CI log confirms the wake-word setup test currently regenerates both `VICE` and `HEY VICE` keyword labels. The user has asked to leave the wake phrase change for now; therefore do not treat standalone `VICE` removal as completed. Hardware tests must record the current behavior accurately.
+- Comprehensive Tier 2 has not yet been demonstrated on exact HEAD `475e60b9`. Earlier 13/13 Tier 2 runs validate earlier source checkpoints only; they must not be represented as validating these three later commits.
+- Current source work has not been physically tested on the HP Victus or Poco X6 Pro. Microphone endpoint selection, acoustic wake detection, TTS/capture handoff, Windows Hello prompt availability, network transitions and long-session behavior remain device acceptance items.
+- No PR merge, main-branch update, rebase or unrelated branch integration was performed. Existing draft PRs remain independent.
+
+### Ready-to-test boundary
+
+The refinement branch is ready for a controlled **test session**, not a final release claim. Before testing on the HP Victus, pull this branch and use a disposable VICE profile/test data where possible. Preserve the existing user database and configuration. Do not enable database encryption, migrate the live database, weaken Windows Hello/Emergency Stop/policy controls, or download/replace models. Record the exact commit, Windows build, audio input endpoint, model inventory and sanitized logs. Start with launch/import and low-risk UI checks, then voice/wake/TTS, app/window controls, network/sleep recovery, and finally sensitive-action step-up using disposable test files. Stop and record a blocker rather than bypassing a failed security control.
+
+### Remaining CI gate
+
+Run the comprehensive Tier 2 matrix against the exact post-reconciliation branch HEAD. Until that run succeeds, label the branch **fast-CI passed; Tier 2 pending**. The existing Run #103 is not a comprehensive Windows/Android package validation.

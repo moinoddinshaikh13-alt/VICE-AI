@@ -88,3 +88,12 @@ The generation-bound cancellation implementation is already covered by regressio
 - [ ] On the companion, a biometric-approved proposal from before Stop cannot execute after Stop followed by Resume.
 - [ ] Confirm a new user request creates a new proposal and normal approval flow works again after Resume.
 - [ ] Confirm Emergency Stop does not cause routine, unrelated low-risk actions to acquire unnecessary confirmation prompts.
+
+
+## Live handoff update — 2026-12-20
+
+The previous checklist checkpoint is historical. Current refinement branch source checkpoint before documentation reconciliation: `475e60b9cded869cf71df81359080159de06189c`. Fast Run #103 (ID `50613065111`) passed on that exact source SHA: 1,664 tests run, 14 skipped, compilation passed. Comprehensive Tier 2 has not yet validated this exact source checkpoint.
+
+**Wake-word behavior to test:** current CI setup output says both `VICE` and `HEY VICE` keywords are regenerated. The user deferred the wake phrase change; standalone VICE is therefore still accepted by current source and is not marked fixed.
+
+Use this checklist for physical testing after checking out the refinement branch. Start with non-destructive smoke tests and disposable test data. Preserve the live database/configuration. Do not enable live database encryption or bypass Windows Hello, Emergency Stop or policy checks. Record the exact branch commit and device evidence. Category 10 remains open until the physical and independent-review gates are completed.
