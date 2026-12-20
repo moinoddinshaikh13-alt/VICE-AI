@@ -111,6 +111,11 @@ def _migrate_config(current):
         value = current[key]
         if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
             raise ValueError(f"{key} must be an integer between {minimum} and {maximum}.")
+    if current["live_barge_in_enabled"]:
+        raise ValueError(
+            "live_barge_in_enabled is not supported by this build; "
+            "disable it until microphone echo cancellation and interruption acceptance are available."
+        )
     if current["live_intent_uncertain_policy"] != "ignore":
         raise ValueError("live_intent_uncertain_policy currently supports only 'ignore'.")
 
