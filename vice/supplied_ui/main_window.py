@@ -2997,6 +2997,27 @@ class ViceMainWindow(QMainWindow):
         self.voice_language_combo.currentIndexChanged.connect(self._on_voice_language_changed)
         vl.addWidget(self.voice_language_combo)
 
+        filter_row = QHBoxLayout()
+        accent_col = QVBoxLayout()
+        accent_col.addWidget(QLabel("Accent"))
+        self.voice_accent_combo = QComboBox()
+        self.voice_accent_combo.addItem("Any accent", "any")
+        for accent in ("American", "British", "Indian", "System voice"):
+            self.voice_accent_combo.addItem(accent, accent.lower())
+        self.voice_accent_combo.currentIndexChanged.connect(self._on_voice_profile_filter_changed)
+        accent_col.addWidget(self.voice_accent_combo)
+        filter_row.addLayout(accent_col)
+        gender_col = QVBoxLayout()
+        gender_col.addWidget(QLabel("Voice type"))
+        self.voice_gender_combo = QComboBox()
+        self.voice_gender_combo.addItem("Any voice type", "any")
+        for gender in ("Female", "Male", "Unspecified"):
+            self.voice_gender_combo.addItem(gender, gender.lower())
+        self.voice_gender_combo.currentIndexChanged.connect(self._on_voice_profile_filter_changed)
+        gender_col.addWidget(self.voice_gender_combo)
+        filter_row.addLayout(gender_col)
+        vl.addLayout(filter_row)
+
         vl.addWidget(QLabel("Voice"))
         self.voice_profile_combo = QComboBox()
         self.voice_manager = VoiceManager(load_config().get("piper_models_dir"))
@@ -3063,6 +3084,8 @@ class ViceMainWindow(QMainWindow):
         if not hasattr(self, "voice_profile_combo"):
             return
         language = str(self.voice_language_combo.currentData() or "auto").lower()
+        accent = str(self.voice_accent_combo.currentData() or "any").lower()
+        gender = str(self.voice_gender_combo.currentData() or "any").lower()
         current_config = load_config()
         selected_id = preferred_id or (
             f"piper:{current_config.get('piper_voice_id')}"
@@ -3073,6 +3096,10 @@ class ViceMainWindow(QMainWindow):
         self.voice_profile_combo.clear()
         for profile in self._voice_profiles:
             if language != "auto" and str(profile.get("language", "")).lower() != language:
+                continue
+            if accent != "any" and str(profile.get("accent", "")).lower() != accent:
+                continue
+            if gender != "any" and str(profile.get("gender", "")).lower() != gender:
                 continue
             availability = "Installed" if profile.get("installed") else "Download"
             if profile.get("engine") == "windows":
@@ -3110,6 +3137,9 @@ class ViceMainWindow(QMainWindow):
             )
         else:
             self.voice_profile_status.setText("No voice is available for this language on this PC.")
+
+    def _on_voice_profile_filter_changed(self, _index):
+        self._refresh_voice_profile_choices()
 
     def _on_voice_language_changed(self, _index):
         language = str(self.voice_language_combo.currentData() or "auto").lower()
