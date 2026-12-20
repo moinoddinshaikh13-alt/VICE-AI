@@ -49,11 +49,14 @@ class CanonicalPersonalizationTests(unittest.TestCase):
             "Response & spoken language",
             "voice_language_combo",
             "voice_profile_combo",
+            "voice_accent_combo",
+            "voice_gender_combo",
             "voice_style_combo",
             "rate_slider",
             "voice_volume_slider",
             "_preview_selected_voice",
             "_install_selected_voice",
+            "_start_background_job(",
         ):
             self.assertIn(control, source)
 
