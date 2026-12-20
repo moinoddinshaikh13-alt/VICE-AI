@@ -126,27 +126,26 @@ def is_local_query_request(request: str) -> bool:
         return False
     if _CLOCK_QUESTION.search(text):
         return True
-    battery_question = re.search(r"\\bwhat(?:'s| is) (?:my )?battery\\b", text, re.I)
+    battery_question = re.search(r"\bwhat(?:'s| is) (?:my )?battery\b", text, re.I)
     educational_instruction = re.search(
-        r"\\b(?:how do i|how to|explain|define|meaning of)\\b", text, re.I
+        r"\b(?:how do i|how to|explain|define|meaning of)\b", text, re.I
     )
-    definition_question = re.search(r"\\bwhat (?:is|are)\\b", text, re.I)
+    definition_question = re.search(r"\bwhat (?:is|are)\b", text, re.I)
     explicit_report_question = (
         battery_question
-        or re.search(r"\\bwhat is using (?:the most )?(?:memory|cpu)\\b", text, re.I)
+        or re.search(r"\bwhat is using (?:the most )?(?:memory|cpu)\b", text, re.I)
         or re.search(
-            r"\\b(?:my )?(?:storage|disk space|drive space|free space|gpu|graphics card|"
-            r"graphics processor|vram|video memory|network|wi-?fi|wifi|startup)\\b"
-            r".*\\b(?:status|usage|utilization|memory|free|used|available|left|space|"
-            r"connected|connection|enabled|disabled)\\b",
+            r"\b(?:my )?(?:storage|disk space|drive space|free space|gpu|graphics card|"
+            r"graphics processor|vram|video memory|network|wi-?fi|wifi|startup)\b"
+            r".*\b(?:status|usage|utilization|memory|free|used|available|left|space|"
+            r"connected|connection|enabled|disabled)\b",
             text, re.I,
         )
-        or re.search(r"\\b(?:running processes|process list|top processes)\\b", text, re.I)
+        or re.search(r"\b(?:running processes|process list|top processes)\b", text, re.I)
     )
     if educational_instruction or (definition_question and not explicit_report_question):
         return False
     return any(pattern.search(text) for _intent, pattern in _RULES)
-
 
 
 def resolve_local_query(request: str) -> str | None:
