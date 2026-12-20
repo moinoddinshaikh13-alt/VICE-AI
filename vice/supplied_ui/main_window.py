@@ -79,6 +79,7 @@ from vice.config import database_encryption_enabled, load_config, save_config_up
 from vice.automation import due_reminders, due_recurring_reminders
 from vice.model_router import response_mode_for_think_toggle
 from vice.mode_workflows import ModeWorkflowCoordinator
+from vice.live_session import BalancedLiveSession
 from vice.power_profiles import (
     activate_power_saver, get_active_power_scheme, restore_power_scheme,
     PowerProfileUnavailable,
@@ -985,6 +986,18 @@ class ViceMainWindow(QMainWindow):
         # Wake listening is temporarily paused while its exclusive microphone
         # is handed to speech capture; resume only after VICE has finished speaking.
         self._wake_word_resume_requested = False
+        live_config = load_config()
+        self._live_mode_enabled = bool(live_config.get("live_mode_enabled", False))
+        self._live_session = BalancedLiveSession(
+            idle_timeout_seconds=live_config.get("live_session_idle_seconds", 25)
+        ) if self._live_mode_enabled else None
+        self._live_mode_active = False
+        self._live_generation = None
+        self._live_restore_wake = False
+        self._live_capture_pending = False
+        self._live_idle_timer = QTimer(self)
+        self._live_idle_timer.setInterval(500)
+        self._live_idle_timer.timeout.connect(self._check_live_idle_timeout)
         self._microphone_handoff_generation = 0
         self._pending_microphone_target = None
         self.active_inference: Optional[InferenceWorker] = None
@@ -4479,6 +4492,9 @@ class ViceMainWindow(QMainWindow):
     # VOICE COMMANDS, MIC & TTS
     # =========================================================================
     def _on_tts_started(self):
+        if self._live_mode_active and self._live_session is not None:
+            self._live_session.speaking(self._live_generation)
+            self._live_session.touch(self._live_generation)
         self.orb.set_orb_state("speaking")
         self.mute_btn.setVisible(True)
         self.voice_status_lbl.setText("Speaking response…")
@@ -4488,7 +4504,9 @@ class ViceMainWindow(QMainWindow):
         self.mute_btn.setVisible(False)
         if not self.broker.stopped:
             self.voice_status_lbl.setText("Ready · Click orb or speak a command")
-        if self._wake_word_resume_requested:
+        if self._live_mode_active:
+            self._continue_live_session_after_response()
+        elif self._wake_word_resume_requested:
             QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _resume_wake_word_if_idle(self):
@@ -4592,7 +4610,10 @@ class ViceMainWindow(QMainWindow):
         self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self.mic_analyzer.start()
         self.speech_worker = SpeechCaptureWorker()
-        self.speech_worker.transcribed.connect(self._execute_voice_command)
+        if self._live_mode_active and self._live_session is not None:
+            self.speech_worker.transcribed.connect(self._on_live_transcript)
+        else:
+            self.speech_worker.transcribed.connect(self._execute_voice_command)
         self.speech_worker.stream_opened.connect(self._on_speech_capture_stream_opened)
         self.speech_worker.listening_started.connect(self._on_speech_capture_started)
         self.speech_worker.reconnecting.connect(self._on_speech_capture_reconnecting)
@@ -4613,8 +4634,11 @@ class ViceMainWindow(QMainWindow):
     def _on_speech_capture_started(self, worker):
         if worker is not self.speech_worker or getattr(worker, "cancelled", False):
             return
+        if self._live_mode_active and self._live_session is not None:
+            self._live_session.listening(self._live_generation)
+            self._live_session.touch(self._live_generation)
         self.orb.set_orb_state("listening")
-        self.voice_status_lbl.setText("Listening to microphone input…")
+        self.voice_status_lbl.setText("Listening · Live Mode" if self._live_mode_active else "Listening to microphone input…")
         self.voice_mic_btn.setIcon(make_mic_icon(self.theme_cfg["accent"], True))
 
     def _on_speech_capture_reconnecting(self, worker, message):
@@ -4647,7 +4671,10 @@ class ViceMainWindow(QMainWindow):
             "Stopping microphone capture",
         )):
             self.voice_status_lbl.setText("Ready · Click orb or speak a command")
-        if self._wake_word_resume_requested:
+        if self._live_mode_active and self._live_session is not None:
+            if self._live_session.state == "LISTENING":
+                QTimer.singleShot(120, self, self._start_next_live_capture)
+        elif self._wake_word_resume_requested:
             QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _send_voice_command(self):
@@ -5491,6 +5518,10 @@ class ViceMainWindow(QMainWindow):
         # Action-routing notes are internal control metadata, not chat/voice copy.
         QTimer.singleShot(40, self, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
+        live_requires_pause = str(action_note).startswith(("APP_LAUNCH:", "TASK_PLAN:"))
+        if self._live_mode_active and live_requires_pause:
+            # Approval dialogs must never compete with an automatically reopened microphone.
+            self._end_live_session("Live Mode paused for an approval step.", restore_wake=True)
         if not suppress_tts and self.personalization_cfg.get("auto_speak", True):
             self.tts.speak_response(
                 spoken_reply,
@@ -5502,7 +5533,10 @@ class ViceMainWindow(QMainWindow):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
         elif chat_available and str(action_note).startswith("TASK_PLAN:"):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
-        if self._wake_word_resume_requested:
+        if self._live_mode_active and not live_requires_pause:
+            if not self.tts.is_speaking:
+                QTimer.singleShot(180, self, self._continue_live_session_after_response)
+        elif self._wake_word_resume_requested:
             QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _on_voice_error(self, err: str):
@@ -5518,7 +5552,9 @@ class ViceMainWindow(QMainWindow):
             self._add_bubble(self.voice_stream_lay, "assistant", user_error, "System")
         self.orb.set_orb_state("idle")
         self.voice_status_lbl.setText("Ready")
-        if self._wake_word_resume_requested:
+        if self._live_mode_active:
+            QTimer.singleShot(180, self, self._continue_live_session_after_response)
+        elif self._wake_word_resume_requested:
             QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _reset_voice_to_idle(self):
@@ -6849,11 +6885,128 @@ class ViceMainWindow(QMainWindow):
                     self._set_wake_button_state(False, state="paused")
                 else:
                     self._set_wake_button_state(False)
-            if command:
+            if self._live_mode_enabled:
+                self._live_restore_wake = True
+                self._wake_word_resume_requested = False
+                self._begin_live_session(command or "")
+            elif command:
                 self._execute_voice_command(command)
             else:
                 self._toggle_voice_mic()
         QTimer.singleShot(100, self, after_release)
+
+    def _begin_live_session(self, wake_transcript=""):
+        if not self._live_mode_enabled or self._live_session is None or self.broker.stopped:
+            return False
+        try:
+            self._live_generation = self._live_session.activate()
+        except RuntimeError:
+            self._live_session.standby()
+            self._live_generation = self._live_session.activate()
+        self._live_mode_active = True
+        self._live_capture_pending = False
+        self._live_idle_timer.start()
+        self.voice_status_lbl.setText("Live Mode active · Listening…")
+        if wake_transcript:
+            if self._live_session.listening(self._live_generation):
+                self._on_live_transcript(wake_transcript)
+        else:
+            self._start_next_live_capture()
+        return True
+
+    def _on_live_transcript(self, transcript):
+        if not self._live_mode_active or self._live_session is None:
+            return
+        generation = self._live_generation
+        if not self._live_session.begin_transcription(generation):
+            return
+        intent = self._live_session.classify(generation, transcript)
+        if intent.kind == "SLEEP":
+            self._end_live_session("Live Mode ended by voice command.", restore_wake=True)
+            return
+        if intent.kind in {"BACKGROUND", "UNCERTAIN"}:
+            self.voice_status_lbl.setText("Live Mode · Listening for a request…")
+            return
+        if not self._live_session.begin_response(generation, intent):
+            self._end_live_session("Live Mode could not safely accept that request.", restore_wake=True)
+            return
+        self.voice_status_lbl.setText("Live Mode · Processing request…")
+        self._execute_voice_command(intent.text)
+        QTimer.singleShot(250, self, self._recover_live_after_unstarted_request)
+
+    def _recover_live_after_unstarted_request(self):
+        if not self._live_mode_active or self._live_session is None:
+            return
+        inference = getattr(self, "active_inference", None)
+        if inference is not None and inference.isRunning():
+            return
+        if self._live_session.state == "THINKING":
+            self._live_session.listening(self._live_generation)
+            self._start_next_live_capture()
+
+    def _start_next_live_capture(self):
+        if not self._live_mode_active or self._live_session is None or self.broker.stopped:
+            return
+        if self._live_capture_pending:
+            return
+        if self._live_session.state != "LISTENING":
+            return
+        if self.speech_worker is not None and self.speech_worker.isRunning():
+            QTimer.singleShot(100, self, self._start_next_live_capture)
+            return
+        if self.chat_speech_worker is not None and self.chat_speech_worker.isRunning():
+            self._end_live_session("Live Mode paused because chat dictation is active.", restore_wake=True)
+            return
+        if self.wake_worker is not None and self.wake_worker.isRunning():
+            self._request_wake_word_stop()
+            QTimer.singleShot(100, self, self._start_next_live_capture)
+            return
+        if bool(getattr(self.tts, "is_speaking", False)):
+            return
+        self._live_capture_pending = True
+        self._request_microphone_handoff("voice")
+        QTimer.singleShot(250, self, self._clear_live_capture_pending_if_started)
+
+    def _clear_live_capture_pending_if_started(self):
+        if self.speech_worker is not None and self.speech_worker.isRunning():
+            self._live_capture_pending = False
+        elif self._live_mode_active:
+            self._live_capture_pending = False
+
+    def _continue_live_session_after_response(self):
+        if not self._live_mode_active or self._live_session is None or self.broker.stopped:
+            return
+        if self.tts.is_speaking:
+            return
+        if self._live_session.state in {"THINKING", "SPEAKING"}:
+            self._live_session.listening(self._live_generation)
+        if self._live_session.state == "LISTENING":
+            self._start_next_live_capture()
+
+    def _check_live_idle_timeout(self):
+        if not self._live_mode_active or self._live_session is None:
+            self._live_idle_timer.stop()
+            return
+        if self._live_session.idle_expired(self._live_generation):
+            self._end_live_session("Live Mode ended after inactivity.", restore_wake=True)
+
+    def _end_live_session(self, message, *, restore_wake=False):
+        if self._live_session is not None and self._live_mode_active:
+            self._live_session.sleep(self._live_generation)
+            self._live_session.standby()
+        self._live_mode_active = False
+        self._live_capture_pending = False
+        self._live_generation = None
+        self._live_idle_timer.stop()
+        if self.speech_worker is not None and self.speech_worker.isRunning():
+            self.speech_worker.stop()
+        self.mic_analyzer.stop()
+        self.voice_status_lbl.setText(str(message))
+        if restore_wake and self._live_restore_wake and not self.broker.stopped:
+            self._live_restore_wake = False
+            QTimer.singleShot(150, self, lambda: self._request_microphone_handoff("wake"))
+        else:
+            self._live_restore_wake = False
 
     @staticmethod
     def _stop_capture_worker(worker, timeout_ms=4000):
@@ -6870,6 +7023,9 @@ class ViceMainWindow(QMainWindow):
             return True
 
     def _emergency_stop(self):
+        if self._live_mode_active:
+            self._end_live_session("Live Mode stopped by Emergency Stop.", restore_wake=False)
+        self._live_restore_wake = False
         self._cancel_microphone_handoff()
         self._stop_generation()
         self._request_generation += 1
@@ -7307,6 +7463,8 @@ class ViceMainWindow(QMainWindow):
         self._restore_mode_environment_on_exit()
         self._close_floating_orb()
         self._cancel_microphone_handoff()
+        if self._live_mode_active:
+            self._end_live_session("Live Mode stopped because VICE is closing.", restore_wake=False)
         # Cancel model streaming first, then invalidate pending action proposals.
         # Never destroy this window while a QThread still references its signals.
         self._stop_generation()
