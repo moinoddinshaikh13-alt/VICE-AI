@@ -2982,7 +2982,7 @@ class ViceMainWindow(QMainWindow):
         voice_help.setWordWrap(True)
         vl.addWidget(voice_help)
 
-        vl.addWidget(QLabel("Spoken language"))
+        vl.addWidget(QLabel("Response & spoken language"))
         self.voice_language_combo = QComboBox()
         self.voice_language_combo.addItem("Auto (follow conversation)", "auto")
         for language in ("English", "Hindi", "Malayalam", "Marathi", "Telugu"):
@@ -3029,7 +3029,8 @@ class ViceMainWindow(QMainWindow):
         self.rate_slider = QSlider(Qt.Orientation.Horizontal)
         self.rate_slider.setRange(70, 150)
         self.rate_slider.setValue(int(float(self.personalization_cfg.get("rate", 1.0)) * 100))
-        self.rate_slider.valueChanged.connect(self._on_voice_rate_changed)
+        self.rate_slider.valueChanged.connect(self._update_voice_rate_label)
+        self.rate_slider.sliderReleased.connect(self._save_voice_rate)
         vl.addWidget(self.rate_slider)
         self._update_voice_rate_label(self.rate_slider.value())
 
@@ -3042,7 +3043,8 @@ class ViceMainWindow(QMainWindow):
         self.voice_volume_slider = QSlider(Qt.Orientation.Horizontal)
         self.voice_volume_slider.setRange(0, 100)
         self.voice_volume_slider.setValue(int(float(load_config().get("voice_volume", 1.0)) * 100))
-        self.voice_volume_slider.valueChanged.connect(self._on_voice_volume_changed)
+        self.voice_volume_slider.valueChanged.connect(self._update_voice_volume_label)
+        self.voice_volume_slider.sliderReleased.connect(self._save_voice_volume)
         vl.addWidget(self.voice_volume_slider)
         self._update_voice_volume_label(self.voice_volume_slider.value())
 
@@ -3128,15 +3130,13 @@ class ViceMainWindow(QMainWindow):
         save_config_updates({"voice_style": str(style).lower()})
         self.tts.reload_from_config()
 
-    def _on_voice_rate_changed(self, value):
-        rate = max(0.7, min(1.5, int(value) / 100.0))
+    def _save_voice_rate(self):
+        rate = max(0.7, min(1.5, self.rate_slider.value() / 100.0))
         self.personalization_cfg["rate"] = rate
-        self.voice_rate_value.setText(f"{rate:.2f}×")
         self._save_settings()
 
-    def _on_voice_volume_changed(self, value):
-        volume = max(0.0, min(1.0, int(value) / 100.0))
-        self.voice_volume_value.setText(f"{int(value)}%")
+    def _save_voice_volume(self):
+        volume = max(0.0, min(1.0, self.voice_volume_slider.value() / 100.0))
         save_config_updates({"voice_volume": volume})
         self.tts.reload_from_config()
 
