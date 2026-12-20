@@ -24,9 +24,9 @@ MODEL_SHA256 = "68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6
 REQUIRED_FILES = (
     "tokens.txt",
     "en.phone",
-    "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
-    "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
-    "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+    "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+    "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+    "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
 )
 
 

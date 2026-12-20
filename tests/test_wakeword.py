@@ -53,6 +53,9 @@ class ModelValidationTests(unittest.TestCase):
         self.assertEqual(captured["num_threads"], 1)
         self.assertEqual(captured["provider"], "cpu")
         self.assertEqual(captured["sample_rate"], SAMPLE_RATE)
+        self.assertIn("chunk-16-left-64.int8.onnx", captured["encoder"])
+        self.assertIn("chunk-16-left-64.onnx", captured["decoder"])
+        self.assertIn("chunk-16-left-64.int8.onnx", captured["joiner"])
         self.assertEqual(captured["keywords_file"], str(model / "keywords.txt"))
 
     def test_incomplete_model_fails_with_setup_guidance(self):

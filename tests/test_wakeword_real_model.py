@@ -60,6 +60,11 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
                 "joiner-epoch-13-avg-2-chunk-16-left-64.onnx",
             ),
+            "chunk16-int8": (
+                "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+                "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+                "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+            ),
             "chunk8-int8": (
                 "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
                 "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
@@ -146,6 +151,16 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             self.assertTrue(hey_line.rsplit("@", 1)[0].strip(), "HEY_VICE has no phoneme tokens.")
             hey_only = root / "hey-vice-only.txt"
             hey_only.write_text(hey_line.strip() + "\n", encoding="utf-8")
+            control_audio = self._audio(self._speech("Light up", "en-us", root, "positive-control-light-up"))
+            control_results = self._detect(
+                model_dir, model_dir / "test_wavs" / "keywords.txt",
+                "chunk16-fp32", control_audio,
+            )
+            if "light_up" not in control_results:
+                self.skipTest(
+                    "eSpeak output did not pass the model known-keyword control; "
+                    f"synthetic voice is not a valid acoustic proxy ({control_results!r})."
+                )
             positive = [
                 self._audio(self._speech("Hey VICE", voice, root, f"positive-{voice}"))
                 for voice in ("en-us", "en-gb")
@@ -155,6 +170,9 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 for word in ("voice", "device", "advice")
             }
             settings = (
+                ("chunk16-int8", 1.0, 0.25),
+                ("chunk16-int8", 1.5, 0.20),
+                ("chunk16-int8", 2.0, 0.15),
                 ("chunk16-fp32", 1.0, 0.25),
                 ("chunk16-fp32", 1.5, 0.20),
                 ("chunk16-fp32", 2.0, 0.15),

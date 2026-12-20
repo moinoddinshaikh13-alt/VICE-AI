@@ -62,9 +62,9 @@ def _sherpa_model_files(model_path: Path) -> tuple[Path, ...]:
     """Required assets for the pinned streaming Zipformer KWS model."""
     return (
         model_path / "tokens.txt",
-        model_path / "encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
-        model_path / "decoder-epoch-13-avg-2-chunk-8-left-64.onnx",
-        model_path / "joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx",
+        model_path / "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+        model_path / "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+        model_path / "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
         model_path / "keywords.txt",
     )
 
