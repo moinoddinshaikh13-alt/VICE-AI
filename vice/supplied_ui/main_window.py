@@ -60,6 +60,7 @@ from .vice_backend import (
     enable_workflow, remove_workflow,
 )
 from .voice_engine import MicrophoneAnalyzer, SpeechCaptureWorker, TTSSpeaker, WakeWordWorker
+from vice.voice_manager import VOICE_SAMPLE_TEXTS, VOICE_STYLES, VoiceManager
 from .browser_ui_service import BrowserTaskWorker
 from .document_ui_service import DocumentTaskWorker
 from .background_workers import FunctionWorker, SystemVitalsWorker
@@ -2934,10 +2935,10 @@ class ViceMainWindow(QMainWindow):
 
         card = QFrame()
         card.setObjectName("Card")
-        card.setMaximumWidth(640)
+        card.setMaximumWidth(760)
         cl = QVBoxLayout(card)
         cl.setContentsMargins(20, 20, 20, 20)
-        cl.setSpacing(14)
+        cl.setSpacing(12)
 
         cl.addWidget(QLabel("Response Style"))
         self.style_combo = QComboBox()
@@ -2948,15 +2949,6 @@ class ViceMainWindow(QMainWindow):
         )
         cl.addWidget(self.style_combo)
 
-        cl.addWidget(QLabel("Speech Rate"))
-        self.rate_slider = QSlider(Qt.Orientation.Horizontal)
-        self.rate_slider.setRange(7, 15)
-        self.rate_slider.setValue(int(float(self.personalization_cfg.get("rate", 1.0)) * 10))
-        self.rate_slider.valueChanged.connect(
-            lambda v: (self.personalization_cfg.update({"rate": v / 10.0}), self._save_settings())
-        )
-        cl.addWidget(self.rate_slider)
-
         self.auto_speak_chk = QCheckBox("Speak VICE responses aloud in Voice / Commands")
         self.auto_speak_chk.setChecked(bool(self.personalization_cfg.get("auto_speak", True)))
         self.auto_speak_chk.toggled.connect(
@@ -2966,7 +2958,7 @@ class ViceMainWindow(QMainWindow):
 
         cl.addWidget(QLabel("Custom Instructions"))
         self.instr_edit = QTextEdit(self.personalization_cfg.get("instructions", ""))
-        self.instr_edit.setMaximumHeight(110)
+        self.instr_edit.setMaximumHeight(100)
         self.instr_edit.textChanged.connect(
             lambda: (
                 self.personalization_cfg.update({"instructions": self.instr_edit.toPlainText()}),
@@ -2975,9 +2967,210 @@ class ViceMainWindow(QMainWindow):
         )
         cl.addWidget(self.instr_edit)
 
+        voice_card = QFrame()
+        voice_card.setObjectName("Card")
+        vl = QVBoxLayout(voice_card)
+        vl.setContentsMargins(20, 20, 20, 20)
+        vl.setSpacing(10)
+        voice_title = QLabel("Voice & Speech")
+        voice_title.setStyleSheet("font-size: 16px; font-weight: 600;")
+        vl.addWidget(voice_title)
+        voice_help = QLabel(
+            "Choose the language VICE replies in, the local speaking voice, its delivery style, speed and volume. "
+            "Only installed voices can be previewed; optional Piper voices are installed only when you request it."
+        )
+        voice_help.setWordWrap(True)
+        vl.addWidget(voice_help)
+
+        vl.addWidget(QLabel("Spoken language"))
+        self.voice_language_combo = QComboBox()
+        self.voice_language_combo.addItem("Auto (follow conversation)", "auto")
+        for language in ("English", "Hindi", "Malayalam", "Marathi", "Telugu"):
+            self.voice_language_combo.addItem(language, language.lower())
+        self.voice_language_combo.setCurrentIndex(max(
+            0, self.voice_language_combo.findData(
+                str(self.personalization_cfg.get("response_language", "auto")).lower()
+            )
+        ))
+        self.voice_language_combo.currentIndexChanged.connect(self._on_voice_language_changed)
+        vl.addWidget(self.voice_language_combo)
+
+        vl.addWidget(QLabel("Voice"))
+        self.voice_profile_combo = QComboBox()
+        self.voice_manager = VoiceManager(load_config().get("piper_models_dir"))
+        self._voice_profiles = self.voice_manager.catalogue()
+        self._refresh_voice_profile_choices()
+        self.voice_profile_combo.currentIndexChanged.connect(self._on_voice_profile_changed)
+        vl.addWidget(self.voice_profile_combo)
+
+        voice_actions = QHBoxLayout()
+        self.voice_preview_btn = QPushButton("Preview voice")
+        self.voice_preview_btn.clicked.connect(self._preview_selected_voice)
+        self.voice_install_btn = QPushButton("Install selected Piper voice")
+        self.voice_install_btn.clicked.connect(self._install_selected_voice)
+        voice_actions.addWidget(self.voice_preview_btn)
+        voice_actions.addWidget(self.voice_install_btn)
+        voice_actions.addStretch()
+        vl.addLayout(voice_actions)
+
+        vl.addWidget(QLabel("Delivery style"))
+        self.voice_style_combo = QComboBox()
+        self.voice_style_combo.addItems(["natural", "friendly", "professional", "calm"])
+        self.voice_style_combo.setCurrentText(str(load_config().get("voice_style", "natural")).lower())
+        self.voice_style_combo.currentTextChanged.connect(self._on_voice_style_changed)
+        vl.addWidget(self.voice_style_combo)
+
+        rate_row = QHBoxLayout()
+        rate_row.addWidget(QLabel("Speaking speed"))
+        self.voice_rate_value = QLabel("")
+        rate_row.addStretch()
+        rate_row.addWidget(self.voice_rate_value)
+        vl.addLayout(rate_row)
+        self.rate_slider = QSlider(Qt.Orientation.Horizontal)
+        self.rate_slider.setRange(70, 150)
+        self.rate_slider.setValue(int(float(self.personalization_cfg.get("rate", 1.0)) * 100))
+        self.rate_slider.valueChanged.connect(self._on_voice_rate_changed)
+        vl.addWidget(self.rate_slider)
+        self._update_voice_rate_label(self.rate_slider.value())
+
+        volume_row = QHBoxLayout()
+        volume_row.addWidget(QLabel("Voice volume"))
+        self.voice_volume_value = QLabel("")
+        volume_row.addStretch()
+        volume_row.addWidget(self.voice_volume_value)
+        vl.addLayout(volume_row)
+        self.voice_volume_slider = QSlider(Qt.Orientation.Horizontal)
+        self.voice_volume_slider.setRange(0, 100)
+        self.voice_volume_slider.setValue(int(float(load_config().get("voice_volume", 1.0)) * 100))
+        self.voice_volume_slider.valueChanged.connect(self._on_voice_volume_changed)
+        vl.addWidget(self.voice_volume_slider)
+        self._update_voice_volume_label(self.voice_volume_slider.value())
+
+        self.voice_profile_status = QLabel("")
+        self.voice_profile_status.setWordWrap(True)
+        vl.addWidget(self.voice_profile_status)
         lay.addWidget(card)
+        lay.addWidget(voice_card)
         lay.addStretch()
         self._register_page("personalization", page)
+
+    def _refresh_voice_profile_choices(self, preferred_id=None):
+        if not hasattr(self, "voice_profile_combo"):
+            return
+        language = str(self.voice_language_combo.currentData() or "auto").lower()
+        current_config = load_config()
+        selected_id = preferred_id or (
+            f"piper:{current_config.get('piper_voice_id')}"
+            if current_config.get("piper_voice_id") else
+            f"windows:{current_config.get('voice_id')}" if current_config.get("voice_id") else ""
+        )
+        self.voice_profile_combo.blockSignals(True)
+        self.voice_profile_combo.clear()
+        for profile in self._voice_profiles:
+            if language != "auto" and str(profile.get("language", "")).lower() != language:
+                continue
+            availability = "Installed" if profile.get("installed") else "Download"
+            if profile.get("engine") == "windows":
+                availability = "Installed · Windows"
+            label = f"{profile.get('display_name', profile.get('name', 'Voice'))} · {availability}"
+            self.voice_profile_combo.addItem(label, profile["id"])
+        index = self.voice_profile_combo.findData(selected_id)
+        if index < 0 and self.voice_profile_combo.count():
+            index = 0
+        if index >= 0:
+            self.voice_profile_combo.setCurrentIndex(index)
+        self.voice_profile_combo.blockSignals(False)
+        self._update_voice_profile_actions()
+
+    def _selected_voice_profile(self):
+        profile_id = self.voice_profile_combo.currentData()
+        return next((item for item in self._voice_profiles if item.get("id") == profile_id), None)
+
+    def _update_voice_profile_actions(self):
+        profile = self._selected_voice_profile()
+        installed = bool(profile and profile.get("installed"))
+        self.voice_preview_btn.setEnabled(installed)
+        self.voice_install_btn.setVisible(bool(profile and profile.get("engine") == "piper"))
+        self.voice_install_btn.setEnabled(bool(profile and profile.get("engine") == "piper" and not installed))
+        if profile:
+            self.voice_profile_status.setText(
+                f"{profile.get('language', 'Unknown language')} · {profile.get('accent', 'System voice')} · "
+                f"{profile.get('gender', 'Unspecified')} · "
+                + ("Installed and ready." if installed else "Optional model; install it to use this voice.")
+            )
+        else:
+            self.voice_profile_status.setText("No voice is available for this language on this PC.")
+
+    def _on_voice_language_changed(self, _index):
+        language = str(self.voice_language_combo.currentData() or "auto").lower()
+        self.personalization_cfg["response_language"] = language
+        self._save_settings()
+        self._refresh_voice_profile_choices()
+
+    def _on_voice_profile_changed(self, _index):
+        self._update_voice_profile_actions()
+        profile = self._selected_voice_profile()
+        if not profile or not profile.get("installed"):
+            return
+        try:
+            selected = self.voice_manager.resolve_selection(profile["id"])
+            save_config_updates(selected)
+            self.tts.reload_from_config()
+            self.voice_profile_status.setText(
+                f"Selected {profile.get('display_name', profile.get('name', 'voice'))}."
+            )
+        except Exception as exc:
+            self.statusBar().showMessage(
+                safe_user_error(exc, fallback="Couldn't apply the selected voice."), 8000
+            )
+
+    def _on_voice_style_changed(self, style):
+        save_config_updates({"voice_style": str(style).lower()})
+        self.tts.reload_from_config()
+
+    def _on_voice_rate_changed(self, value):
+        rate = max(0.7, min(1.5, int(value) / 100.0))
+        self.personalization_cfg["rate"] = rate
+        self.voice_rate_value.setText(f"{rate:.2f}×")
+        self._save_settings()
+
+    def _on_voice_volume_changed(self, value):
+        volume = max(0.0, min(1.0, int(value) / 100.0))
+        self.voice_volume_value.setText(f"{int(value)}%")
+        save_config_updates({"voice_volume": volume})
+        self.tts.reload_from_config()
+
+    def _update_voice_rate_label(self, value):
+        self.voice_rate_value.setText(f"{int(value) / 100.0:.2f}×")
+
+    def _update_voice_volume_label(self, value):
+        self.voice_volume_value.setText(f"{int(value)}%")
+
+    def _preview_selected_voice(self):
+        profile = self._selected_voice_profile()
+        if not profile or not profile.get("installed"):
+            return
+        language = str(profile.get("language", "English"))
+        sample = VOICE_SAMPLE_TEXTS.get(language, VOICE_SAMPLE_TEXTS["English"])
+        self.tts.speak(sample, float(self.personalization_cfg.get("rate", 1.0)))
+
+    def _install_selected_voice(self):
+        profile = self._selected_voice_profile()
+        if not profile or profile.get("engine") != "piper":
+            return
+        self.voice_install_btn.setEnabled(False)
+        try:
+            self.voice_manager.install_voice(profile["model_id"])
+            self._voice_profiles = self.voice_manager.catalogue()
+            self._refresh_voice_profile_choices(preferred_id=profile["id"])
+            self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
+            self.statusBar().showMessage("Voice model installed locally.", 6000)
+        except Exception as exc:
+            self.statusBar().showMessage(
+                safe_user_error(exc, fallback="Couldn't install that voice model."), 10000
+            )
+        finally:
+            self._update_voice_profile_actions()
 
     def _build_settings_page(self):
         scroll = QScrollArea()
