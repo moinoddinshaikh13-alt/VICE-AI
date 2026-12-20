@@ -4,6 +4,7 @@ from pathlib import Path
 from vice.request_outcome import RequestOutcome
 from vice.supplied_ui.vice_backend import (
     WindowsActionBroker,
+    _clear_superseded_pending_question,
     _is_clarification_acknowledgement,
     _persist_task_clarification,
     _supersedes_pending_clarification,
@@ -213,6 +214,72 @@ class ClarificationContinuityTests(unittest.TestCase):
         self.assertLess(clear, slash)
         self.assertLess(clear, local)
         self.assertIn('"Pending clarification could not be cleared"', source[clear:slash])
+
+    def test_pending_context_transition_clears_only_superseded_questions(self):
+        state = {"pending_question": {
+            "kind": "task_clarification",
+            "request": "find a file",
+            "slot": "folder",
+        }}
+        saves = []
+
+        def load(_conversation_id):
+            return state
+
+        def save(conversation_id, updates):
+            saves.append((conversation_id, updates))
+            state.update(updates)
+            return True
+
+        self.assertEqual(_clear_superseded_pending_question(
+            load, save, 42, "What time is it?"
+        ), "cleared")
+        self.assertEqual(saves, [(42, {"pending_question": None})])
+        self.assertIsNone(state["pending_question"])
+
+    def test_pending_context_transition_retains_valid_slot_answers(self):
+        state = {"pending_question": {
+            "kind": "task_clarification",
+            "request": "find a file",
+            "slot": "folder",
+        }}
+        saves = []
+        status = _clear_superseded_pending_question(
+            lambda _conversation_id: state,
+            lambda *args: saves.append(args) or True,
+            42,
+            "Downloads",
+            lambda _text: False,
+        )
+        self.assertEqual(status, "retained")
+        self.assertEqual(saves, [])
+        self.assertIsNotNone(state["pending_question"])
+
+    def test_pending_context_transition_fails_closed_when_clear_cannot_be_saved(self):
+        state = {"pending_question": {"kind": "task_clarification"}}
+        self.assertEqual(_clear_superseded_pending_question(
+            lambda _conversation_id: state,
+            lambda *_args: False,
+            42,
+            "What time is it?",
+        ), "failed")
+        self.assertEqual(_clear_superseded_pending_question(
+            lambda _conversation_id: state,
+            lambda *_args: (_ for _ in ()).throw(OSError("database unavailable")),
+            42,
+            "What time is it?",
+        ), "failed")
+
+    def test_pending_context_transition_ignores_unrelated_pending_kinds(self):
+        state = {"pending_question": {"kind": "other_pending_state"}}
+        saves = []
+        self.assertEqual(_clear_superseded_pending_question(
+            lambda _conversation_id: state,
+            lambda *args: saves.append(args) or True,
+            42,
+            "What time is it?",
+        ), "none")
+        self.assertEqual(saves, [])
 
     def test_backend_does_not_claim_pending_clarification_after_save_failure(self):
         source = (
