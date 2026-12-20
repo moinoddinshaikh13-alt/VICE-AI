@@ -737,7 +737,7 @@ class NaturalLanguageTaskPlanner:
             "desktop_hotkey target is one allowlisted shortcut: ctrl+c, ctrl+v, ctrl+x, ctrl+a, ctrl+f, ctrl+s, ctrl+z, ctrl+y, alt+tab, win+d, esc, tab, enter, shift+tab. "
             "open_url and read_public_webpage target is a complete HTTP or HTTPS URL. "
             "Do not invent paths, URLs, filenames, dates, or application names. If a required "
-            "detail is missing, choose unsupported and explain what is missing. "
+            "detail is missing, choose clarification and ask one concise question identifying the missing slot. Use unsupported only when the requested operation itself is outside the supported allowlist; missing parameters alone are not an unsupported capability. "
             "Never interpret questions like 'how do I open...' as an action; those are chat. "
             "recycle_file moves a file to the Windows Recycle Bin only, never permanent deletion. "
             "capture_screenshot target is a new image filename inside configured search roots; it captures the current desktop only after explicit user approval. "
