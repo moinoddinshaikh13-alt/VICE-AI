@@ -1,0 +1,22 @@
+VICE comprehensive validation milestone
+Date: 2026-12-20
+Branch: feature/vice-complete-refinement
+Source/test commit: 8e3991bc13d35cb20133ebd3198f7dcb4f410884
+
+Fast validation evidence:
+- GitHub Actions run: 50654763733
+- Result: success
+- Fast Python safety and action contracts: success
+- Sherpa real-model keyword and acoustic smoke: success
+- Regression suite: 1,711 tests run, 16 skipped, all remaining tests passed
+- Python compileall: passed
+
+Live Mode regression coverage added in this source/test checkpoint:
+- Five consecutive turns in one session generation.
+- Interruption generation invalidates stale callbacks while preserving session context.
+- TTS stop invalidates stale completion callbacks and emits completion once.
+- Replacing a TTS utterance invalidates the prior utterance's completion callback.
+- TTS completion hands Live Mode back to listening.
+- Voice barge-in during active playback remains unsupported until echo-resistant detection is implemented; do not describe this milestone as full-duplex.
+
+This marker requests the comprehensive 13-job validation workflow against the exact source/test commit above. CI is not physical HP Victus or Poco X6 Pro acceptance. No live database encryption setting, user database, main branch, or release package was changed by this milestone.
