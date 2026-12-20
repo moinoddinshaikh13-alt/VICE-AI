@@ -3001,7 +3001,6 @@ class ViceMainWindow(QMainWindow):
         self.voice_profile_combo = QComboBox()
         self.voice_manager = VoiceManager(load_config().get("piper_models_dir"))
         self._voice_profiles = self.voice_manager.catalogue()
-        self._refresh_voice_profile_choices()
         self.voice_profile_combo.currentIndexChanged.connect(self._on_voice_profile_changed)
         vl.addWidget(self.voice_profile_combo)
 
@@ -3053,6 +3052,7 @@ class ViceMainWindow(QMainWindow):
         self.voice_profile_status = QLabel("")
         self.voice_profile_status.setWordWrap(True)
         vl.addWidget(self.voice_profile_status)
+        self._refresh_voice_profile_choices()
         lay.addWidget(card)
         lay.addWidget(voice_card)
         lay.addStretch()
