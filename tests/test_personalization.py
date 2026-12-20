@@ -50,7 +50,7 @@ class CanonicalPersonalizationTests(unittest.TestCase):
             "voice_language_combo",
             "voice_profile_combo",
             "voice_style_combo",
-            "voice_rate_slider",
+            "rate_slider",
             "voice_volume_slider",
             "_preview_selected_voice",
             "_install_selected_voice",
