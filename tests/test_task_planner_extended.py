@@ -116,7 +116,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
     def test_planner_accepts_semantic_ui_control_action_with_exact_selector(self):
         import json
         descriptor = {
-            "automation_id": "SaveButton",
+            "automation_id": "",
             "control_type": "ControlType.Button",
             "name": "Save",
             "value": "",
