@@ -2,7 +2,11 @@ import unittest
 from pathlib import Path
 
 from vice.request_outcome import RequestOutcome
-from vice.supplied_ui.vice_backend import WindowsActionBroker
+from vice.supplied_ui.vice_backend import (
+    WindowsActionBroker,
+    _is_clarification_acknowledgement,
+    _persist_task_clarification,
+)
 
 
 class RequestOutcomeTests(unittest.TestCase):
@@ -96,6 +100,75 @@ class RequestOutcomeTests(unittest.TestCase):
         )
         self.assertEqual(outcome.kind, "action_plan")
         self.assertEqual(outcome.reason_code, "app_launch")
+
+
+class ClarificationContinuityTests(unittest.TestCase):
+    def test_combined_acknowledgements_do_not_become_missing_slot_values(self):
+        for phrase in (
+            "Thanks, got it",
+            "Got it, thanks!",
+            "Thank you, got it.",
+            "Okay, got it",
+            "Understood, thanks",
+            "Thanks, VICE",
+            "One second, please",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertTrue(_is_clarification_acknowledgement(phrase))
+
+    def test_actual_clarification_answers_are_not_acknowledgements(self):
+        for phrase in (
+            "Downloads",
+            "Documents",
+            "The second folder",
+            "C:/Users/Test/Documents",
+            "Actually, use Downloads instead",
+            "Thanks, use Downloads",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertFalse(_is_clarification_acknowledgement(phrase))
+
+    def test_task_clarification_persistence_keeps_bounded_original_request(self):
+        calls = []
+
+        def save(conversation_id, updates):
+            calls.append((conversation_id, updates))
+            return True
+
+        self.assertTrue(_persist_task_clarification(
+            save, 42, "  find a file  ", "folder", "Which folder should I search?", 123.5
+        ))
+        self.assertEqual(len(calls), 1)
+        conversation_id, updates = calls[0]
+        self.assertEqual(conversation_id, 42)
+        self.assertEqual(updates["pending_question"], {
+            "kind": "task_clarification",
+            "request": "find a file",
+            "slot": "folder",
+            "question": "Which folder should I search?",
+            "created_at": 123.5,
+        })
+
+    def test_task_clarification_persistence_reports_storage_failure(self):
+        self.assertFalse(_persist_task_clarification(
+            lambda *_args, **_kwargs: False, 42, "find a file", "folder", "Which folder?", 123.5
+        ))
+
+        def fail(*_args, **_kwargs):
+            raise OSError("database unavailable")
+
+        self.assertFalse(_persist_task_clarification(
+            fail, 42, "find a file", "folder", "Which folder?", 123.5
+        ))
+
+    def test_backend_does_not_claim_pending_clarification_after_save_failure(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "vice_backend.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("if not _persist_task_clarification(", source)
+        self.assertIn("Clarification could not be saved", source)
+        self.assertIn("Nothing was prepared or executed.", source)
 
 
 if __name__ == "__main__":
