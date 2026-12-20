@@ -1,5 +1,6 @@
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 from vice.request_outcome import RequestOutcome
 from vice.supplied_ui.vice_backend import (
@@ -224,7 +225,7 @@ class ClarificationContinuityTests(unittest.TestCase):
             "created_at": 123.5,
         }}
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        broker._policy = unittest.mock.Mock(emergency_stopped=False, _pending={})
+        broker._policy = Mock(emergency_stopped=False, _pending={})
         broker._load_action_state = lambda _conversation_id: dict(state)
 
         def save(_conversation_id, updates):
@@ -237,7 +238,7 @@ class ClarificationContinuityTests(unittest.TestCase):
              patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
              patch("vice.local_intents.resolve_local_query", return_value="It's 3:00 PM.") as local_query:
             outcome = broker.process_request(
-                "What time is it?", unittest.mock.Mock(), [],
+                "What time is it?", Mock(), [],
                 conversation_id=42, mode="auto",
             )
         self.assertEqual(outcome.message, "It's 3:00 PM.")
