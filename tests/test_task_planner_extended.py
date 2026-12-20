@@ -808,6 +808,21 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             ("Thanks, got it.", False),
         )
 
+    def test_explicit_correction_resolves_pending_action_reference_target(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "pending_question": {
+                "kind": "action_reference",
+                "request": "close it",
+            }
+        }
+        for answer in ("No, I meant Edge", "I meant Edge", "Actually, Edge", "Rather, Edge"):
+            with self.subTest(answer=answer):
+                self.assertEqual(
+                    resolve_action_reference(answer, [], action_state=state),
+                    ("close Edge", True),
+                )
+
     def test_pending_file_clarification_resolves_unique_search_result_name(self):
         from vice.task_planner import resolve_action_reference
         state = {
