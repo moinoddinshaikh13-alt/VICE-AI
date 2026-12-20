@@ -1675,3 +1675,28 @@ The refinement branch is ready for a controlled **test session**, not a final re
 ### Remaining CI gate
 
 Run the comprehensive Tier 2 matrix against the exact post-reconciliation branch HEAD. Until that run succeeds, label the branch **fast-CI passed; Tier 2 pending**. The existing Run #103 is not a comprehensive Windows/Android package validation.
+
+
+## 2026-12-20 — Voice/wake-word and Qwen3-ASR post-closeout correction
+
+This section supersedes earlier live-status statements above where they conflict. Historical Category 07 closeout evidence is retained; the following is an additional runtime correction on the same refinement branch.
+
+- Exact source/test HEAD: `fbcd9d7f569b2ac831100807618aa82263194e67`.
+- Fast validation Run #127 (ID `50623071874`) passed on this exact HEAD: **1,675 tests passed, 16 skipped; compileall passed**. The separate Sherpa real-model job also passed.
+- **Wake-word result lifecycle:** the listener now reads Sherpa's keyword result immediately after each `decode_stream` call and resets the stream as soon as a result is returned. Previously it decoded all queued frames before reading the result, allowing a transient keyword result to be overwritten by a later frame. A regression test reproduces that exact transient-result case and asserts detection/reset occurs on the first decode.
+- **Wake-word model assets:** production now uses the accuracy-oriented chunk-16 INT8 encoder/joiner with the FP32 decoder. The real-model CI smoke validated the upstream English sample audio using both the chunk-16 FP32 and production chunk-16 INT8 variants.
+- The custom eSpeak-generated `Hey VICE` acoustic test was **skipped**, not passed or failed: the same eSpeak voice could not pass the model's known-keyword `LIGHT UP` control, so it was not a valid acoustic proxy. This does not prove the user's microphone/pronunciation works. Real `Hey VICE` recognition and false-trigger behavior remain HP Victus acceptance items.
+- The keyword configuration still accepts both `VICE` and `HEY VICE`. The user previously deferred removing standalone `VICE`; do not claim that removal is complete.
+- **Qwen3-ASR transport:** the worker uses UTF-8 standard streams and ASCII-escaped JSON-lines output. Regression coverage verifies Hindi/Unicode transcription round-trips without Windows ANSI encoding failures.
+- **Qwen3-ASR resource/latency policy:** 2.5 GiB free-VRAM threshold is tested (3 GiB selects CUDA; 2 GiB selects CPU); model-load and inference durations/device are logged; worker startup is bounded to 60 seconds; inference timeout scales from 20 to 60 seconds with audio duration; failed workers are stopped before fallback and temporarily cooled down for 60 seconds to prevent repeated stalls and ASR model overlap.
+- Sherpa remains the low-resource CPU wake detector. Qwen3-ASR is the preferred ASR engine; Faster-Whisper is a fallback, not a concurrently resident second ASR model. The main Ollama conversational model remains separate.
+- Added the Sherpa CLI's missing `click==8.5.1` dependency to the voice optional requirements and project voice extra; the real-model CI job installs the pinned pronunciation/compiler dependencies.
+- No branch merge, main update, live database migration or database-encryption activation was performed. Active Windows database encryption remains OFF.
+
+### Remaining acceptance gates
+
+1. Run comprehensive Tier 2 against the exact milestone HEAD and verify the Windows Phase 1 package and Android debug APK artifacts.
+2. On the HP Victus, test actual spoken `Hey VICE`, repeated wake cycles, ordinary-speech false triggers, orb/PTT microphone handoff and listener restoration, headset/default-device changes, TTS self-trigger prevention, sleep/resume and long-session responsiveness. Capture only sanitized diagnostics; do not upload raw voice.
+3. Measure Qwen3-ASR model-load/inference latency and actual CPU/GPU choice on the RTX 4050; verify fallback remains bounded and does not leave Qwen ASR and Faster-Whisper resident together.
+4. Complete Poco X6 Pro acceptance, independent security review and the separately approved live database-encryption decision/migration. Category 10 remains active until these gates have evidence.
+

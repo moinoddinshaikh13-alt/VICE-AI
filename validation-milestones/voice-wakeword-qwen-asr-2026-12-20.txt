@@ -1,0 +1,28 @@
+# Voice, wake-word and Qwen3-ASR comprehensive validation request
+
+- Branch: `feature/vice-complete-refinement`
+- Exact source/test HEAD: `fbcd9d7f569b2ac831100807618aa82263194e67`
+- Fast validation: Run #127, ID `50623071874`, passed 1,675 tests with 16 skipped; compileall passed.
+- Sherpa real-model smoke: passed on the exact source tree. Upstream English sample audio passed with both chunk-16 FP32 and production chunk-16 INT8 assets. The eSpeak-generated custom `Hey VICE` test was skipped because the known-keyword eSpeak control also failed; physical microphone acceptance remains required.
+
+## Included source corrections
+
+- Check Sherpa `get_result()` after each `decode_stream()` and reset immediately after a result, preventing transient wake events from being overwritten.
+- Switch production wake-word assets to chunk-16 INT8 encoder/joiner and FP32 decoder.
+- Add regression coverage for transient keyword results, stream reset, Qwen Unicode JSON-lines transport, VRAM threshold selection and bounded latency.
+- Force UTF-8 for the isolated Qwen worker; use ASCII-escaped JSON output.
+- Bound Qwen worker startup/inference waits and cool down failed workers before falling back to Faster-Whisper.
+- Add model-load/inference timing and CPU/GPU reason diagnostics.
+- Declare Click for Sherpa's keyword compiler in voice optional dependencies.
+
+## Required comprehensive jobs
+
+Run the full Linux/Windows Python 3.11–3.14 matrix, Windows SQLCipher/DPAPI/ACL and compatibility checks, Android assembleDebug/unit tests, Linux/Windows dependency audits and SBOM, Windows clean-install/package smoke, and publish the Windows Phase 1 test package plus Android debug APK with checksums/provenance.
+
+## Acceptance boundaries
+
+- Do not claim real user-voice wake detection from the synthetic test; the eSpeak control was not representative.
+- The keyword list currently accepts both `VICE` and `HEY VICE`; standalone VICE removal was deferred by the user.
+- HP Victus/Poco physical acceptance and independent security review remain open.
+- Active Windows database encryption remains OFF; do not migrate the live database.
+- Do not merge branches or update `main`.
