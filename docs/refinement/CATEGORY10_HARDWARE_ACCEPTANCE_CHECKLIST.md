@@ -2,9 +2,9 @@
 
 **Status:** Required before Category 10 can be closed. CI is not physical-device acceptance.
 
-**Validated source milestone:** `50d9b76537bf77561d9cf7bb256ef052419bbd9d`  
-**Comprehensive CI:** [Run #50549792809 — 13/13 jobs passed](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50549792809)  
-**Test package:** artifact ID `17335200860`; inner package SHA-256 `ed95a16280848f02acc0422c67adffca3a01bbd406176bc1241b978a38ae60c9`.
+**Latest comprehensive source/test milestone:** `90d90da8f84bf57bb861c915183d632bdfff9a11`  
+**Comprehensive CI:** [Run #50594024962 — 13/13 jobs passed](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962)  
+**Latest Phase 1 test package:** artifact ID `17352688831`; inner package SHA-256 `53068d1e86ae4da000a39ca647367147400d69e9feb746dc1359af28aa7ecf35`; outer artifact SHA-256 `728724966431fda73062e67ed12d765e03aaffae44d662c0f0fbc56696065a6f`. The package smoke passed 1,651 tests (14 skipped). This is not a final release candidate.
 
 ## 1. HP Victus — Windows Hello
 

@@ -1626,3 +1626,12 @@ Current comprehensive validation Run #2149 is running on branch HEAD `90d90da8f8
 - Comprehensive Tier 2 Run #2149 is in progress on that exact source/test SHA. Twelve of thirteen jobs passed at the last check; Windows clean-install/package smoke remains in progress. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962
 - Documentation-only reconciliation HEAD: `bf063fb0182b9674876ac6d0da8a79b7cf1a1d4b`; it does not change the validated source/test tree.
 - Categories 01–09 and 11 are source/Tier 1 closed. Category 10 remains active for physical Windows/Android acceptance, independent security review and the separately approved live database-encryption decision/migration. Active Windows DB encryption remains OFF.
+
+
+## 2026-12-20 — Comprehensive Tier 2 validation closeout
+
+- Comprehensive Run #2149 passed **13/13 jobs** on exact source/test HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962
+- Linux and Windows Python 3.11–3.14 lanes, Windows SQLCipher/DPAPI/ACL and core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits/SBOM, and Windows clean-install/package smoke all passed.
+- Packaged-source full regression: **1,651 tests passed, 14 skipped**; isolated PySide6 Neural Orb lifecycle test also passed.
+- Phase 1 package artifact ID: `17352688831`; inner package SHA-256: `53068d1e86ae4da000a39ca647367147400d69e9feb746dc1359af28aa7ecf35`; outer artifact ZIP SHA-256: `728724966431fda73062e67ed12d765e03aaffae44d662c0f0fbc56696065a6f`.
+- The package is a Phase 1 test package, not a final release candidate. Category 10 remains open for physical Windows/Android acceptance, independent security review and the separately approved live database-encryption decision/migration. Active Windows database encryption remains OFF.
