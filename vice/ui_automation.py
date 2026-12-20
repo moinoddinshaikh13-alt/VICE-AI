@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any
 
 
@@ -336,6 +337,77 @@ public static class ViceUIAWindowIdentity {
 }
 """
 
+def _terminate_ui_provider(process) -> None:
+    """Stop a bounded PowerShell provider process after cancellation or timeout."""
+    if process.poll() is not None:
+        return
+    try:
+        process.terminate()
+    except Exception:
+        pass
+    try:
+        process.communicate(timeout=1.0)
+    except subprocess.TimeoutExpired:
+        try:
+            process.kill()
+        except Exception:
+            pass
+        try:
+            process.communicate(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _run_powershell_action(executable: str, payload: str, cancel_event=None):
+    """Run the side-effecting UIA provider with a cancellable bounded wait."""
+    command = [
+        executable, "-NoLogo", "-NoProfile", "-NonInteractive",
+        "-Command", _UIA_ACTION_SCRIPT,
+    ]
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    try:
+        try:
+            stdout, stderr = process.communicate(input=payload, timeout=0.1)
+        except subprocess.TimeoutExpired:
+            deadline = time.monotonic() + _TIMEOUT_SECONDS
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    _terminate_ui_provider(process)
+                    error = InterruptedError(
+                        "Emergency Stop terminated the Windows UI Automation provider; the action outcome may have changed."
+                    )
+                    error.may_have_side_effect = True
+                    raise error
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    _terminate_ui_provider(process)
+                    error = UIAutomationUnavailable(
+                        "Windows UI Automation action timed out; its outcome is uncertain and must not be replayed."
+                    )
+                    error.may_have_side_effect = True
+                    raise error
+                try:
+                    stdout, stderr = process.communicate(timeout=min(0.1, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+    except (InterruptedError, UIAutomationUnavailable):
+        raise
+    except OSError:
+        _terminate_ui_provider(process)
+        raise
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def act_on_foreground_control(
     hwnd: int, pid: int, selector: dict[str, str], action: str, value: str = "",
     expected_text: str = "", *, approved: bool = False, cancel_event=None,
@@ -404,14 +476,11 @@ def act_on_foreground_control(
         "expected_text": expected,
     }, ensure_ascii=False, separators=(",", ":"))
     try:
-        completed = subprocess.run(
-            [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _UIA_ACTION_SCRIPT],
-            input=payload, capture_output=True, text=True, encoding="utf-8", errors="replace",
-            timeout=_TIMEOUT_SECONDS, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise UIAutomationUnavailable("Windows UI Automation action timed out; its outcome is uncertain.") from exc
+        completed = _run_powershell_action(executable, payload, cancel_event)
+    except InterruptedError:
+        raise
+    except UIAutomationUnavailable:
+        raise
     except OSError as exc:
         raise UIAutomationUnavailable("Windows UI Automation could not be started.") from exc
     if cancel_event is not None and cancel_event.is_set():
