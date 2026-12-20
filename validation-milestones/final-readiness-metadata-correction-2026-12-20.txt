@@ -1,0 +1,11 @@
+# Final readiness metadata correction — 20 December 2026
+
+- Active branch: `feature/vice-complete-refinement`
+- Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`
+- Latest fully validated application source/test package checkpoint: `8c55f21c5a9748a3cc17f83fa8b14120a20dbf3a`
+- Fast Run #131 passed 1,675 tests with 16 skipped; compileall passed.
+- Comprehensive Run #2160 passed 13/13 jobs.
+- Corrected the final stale package-source and hardcoded build-ID references in the Phase 1 readiness and test-results documents. Each generated package's embedded release manifest is authoritative.
+- No application source or test code changed.
+
+Run comprehensive validation and regenerate the final Windows and Android test artifacts with the corrected readiness metadata. Do not update `main`.
