@@ -1,7 +1,7 @@
 # VICE Balanced Live Mode — Architecture and Implementation Design
 
 **Target branch:** `feature/vice-complete-refinement`  
-**Status:** Design baseline; implementation and hardware acceptance are not yet complete.  
+**Status:** Multi-turn half-duplex source implementation and Tier 1 CI are present; barge-in and physical hardware acceptance remain incomplete.  
 **Operating principle:** Local-first, preserve existing voice, ASR, Ollama, TTS, task-planning, approval, and UI paths.
 
 ## 1. User-visible behaviour
@@ -10,7 +10,7 @@ Balanced Live Mode starts when the existing wake-word service confirms `HEY VICE
 
 - The user can speak successive turns without repeating the wake word.
 - VICE retains the current conversation context and accepts natural follow-ups.
-- VICE can be interrupted while speaking; interruption cancels TTS and any cancellable response generation, then returns to listening.
+- Current implementation is half-duplex: VICE listens between spoken responses. User-triggered Stop Speech and Emergency Stop remain available; voice-triggered barge-in is not implemented.
 - Speech that is not a plausible request to VICE does not invoke tools or desktop actions.
 - Silence eventually closes the session and returns to standby wake-word detection.
 - “Go to sleep, VICE” and the existing UI stop control close the session immediately.
@@ -101,7 +101,7 @@ The classifier must not produce an executable plan or tool arguments. Its only o
 
 ## 6. Barge-in and full-duplex behaviour
 
-**Not implemented in the current integration.** Current Live Mode is half-duplex: capture ends before response playback, and speech during TTS does not interrupt it. Keep `live_barge_in_enabled` false until the interruption path below is implemented and physically tested. True full duplex is not assumed. The future implementation should use half-duplex audio ownership with a separately validated interruption monitor:
+**Not implemented in the current integration.** Current Live Mode is half-duplex: capture ends before response playback, and speech during TTS does not interrupt it. Configuration validation now rejects `live_barge_in_enabled: true` so a manually edited config cannot imply unsupported functionality. Keep it false until the interruption path below is implemented and physically tested. True full duplex is not assumed. The future implementation should use half-duplex audio ownership with a separately validated interruption monitor:
 
 1. While TTS speaks, monitor microphone frames using a lightweight VAD path.
 2. Require sustained near-end speech evidence (not a single noisy frame) before interrupting.
