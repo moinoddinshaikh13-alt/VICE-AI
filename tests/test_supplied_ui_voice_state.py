@@ -602,5 +602,72 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             self.assertEqual(window.wake_btn.objectName(), "WakeOff")
 
 
+    def test_live_mode_background_speech_does_not_dispatch(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+
+        ViceMainWindow._on_live_transcript(window, "I think we should leave now")
+
+        self.assertEqual(window.commands, [])
+        self.assertEqual(session.state, "LISTENING")
+
+    def test_live_mode_direct_request_dispatches_through_existing_command_path(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        scheduled = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                scheduled.append(callback)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._on_live_transcript(window, "open Notepad")
+
+        self.assertEqual(window.commands, ["open Notepad"])
+        self.assertEqual(session.state, "THINKING")
+        self.assertEqual(len(scheduled), 1)
+
+    def test_live_mode_follow_up_uses_context_from_previous_request(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        scheduled = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                scheduled.append(callback)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._on_live_transcript(window, "open Notepad")
+            self.assertTrue(session.listening(generation))
+            ViceMainWindow._on_live_transcript(window, "close it")
+
+        self.assertEqual(window.commands, ["open Notepad", "close it"])
+        self.assertEqual(session.state, "THINKING")
+        self.assertEqual(len(scheduled), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
