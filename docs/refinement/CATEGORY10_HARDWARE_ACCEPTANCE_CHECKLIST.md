@@ -151,3 +151,13 @@ Perform these checks together after installing the current Windows test package.
 - [ ] Test Wi-Fi/network changes, reconnection, duplicate request prevention and desktop Emergency Stop interaction.
 - [ ] Confirm ordinary actions do not trigger unnecessary biometric/approval prompts.
 
+
+
+## 2026-12-20 — High-DPI mode/sidebar SVG regression validation
+
+- Exact source/test HEAD: `2c88622d372c654d00767cd4ba5623d9f5b8cf6c` on `feature/vice-complete-refinement`.
+- The supplied PySide6 UI retains the existing inline SVG renderer and six mode icons plus seven registered sidebar icon assets. Regression coverage now checks high-DPI QPixmap/devicePixelRatio rendering, transparent background and antialiasing, active/inactive mode colours, all six modes, and the seven sidebar navigation destinations/collapsed-state behaviour.
+- Fast validation Run #160 (ID `50634278994`) passed on this exact SHA: **1,682 tests passed, 16 skipped**, compileall passed. The Sherpa real-model keyword/acoustic smoke job also completed successfully.
+- The real-model smoke output confirms both `VICE` and `HEY VICE` keyword labels are still generated. Standalone VICE removal remains deferred by the user and is not marked complete. Synthetic acoustic results must be interpreted from the job log; a passing job alone is not proof of the user's microphone/pronunciation on the HP Victus.
+- This fast result does not replace comprehensive Tier 2. Trigger and inspect the 13-job Windows/Linux/Android/security/package matrix against the exact source/test SHA before declaring the UI batch fully validated.
+- Physical Windows display scaling, multi-monitor layout, sidebar interaction, wake-word recognition, Windows Hello, and Poco X6 Pro acceptance remain outside CI. Active Windows database encryption remains OFF; no live database migration or branch merge is authorized by this checkpoint.
