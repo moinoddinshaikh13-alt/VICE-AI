@@ -745,7 +745,8 @@ class NaturalLanguageTaskPlanner:
             "ui_visual_click is a separate visual fallback and may be used only when the user explicitly requests visual/OCR/on-screen interaction. "
             "Its target is the exact visible window title, destination is the exact visible text, and reason must be empty. "
             "It captures only that window client area in memory, runs local OCR, saves no screenshot, and clicks only one unique high-confidence exact text match. "
-            "Never generate coordinates. It requires explicit approval and remains unverified until a separate observation. "
+            "reason may contain a distinct expected visible-text postcondition explicitly named by the user; it is verified only if absent before and uniquely present after the click. "
+            "Never generate coordinates. It requires explicit approval; without a grounded postcondition it remains unverified. "
             + "window_action target is the exact currently visible window title and destination is one of "
             "close, minimize, maximize, restore, activate. Never guess a window title. "
             "close sends a normal close request and may leave a save-confirmation dialog open; never force-kill. "
@@ -948,8 +949,14 @@ class NaturalLanguageTaskPlanner:
                     raise ValueError("Visual OCR click requires 1–100 printable visible-text characters.")
                 if destination.casefold() not in text.casefold():
                     raise ValueError("Visual OCR target text must appear in the current user request.")
-                if reason:
-                    raise ValueError("Visual OCR click does not accept extra model-generated instructions.")
+                expected_text = reason.strip()
+                if expected_text:
+                    if len(expected_text) > 100 or any(ord(char) < 32 or ord(char) == 127 for char in expected_text):
+                        raise ValueError("Expected visual postcondition must contain 1–100 printable characters.")
+                    if expected_text.casefold() not in text.casefold():
+                        raise ValueError("Expected visual postcondition must appear in the current user request.")
+                    if expected_text.casefold() == destination.casefold():
+                        raise ValueError("Expected visual postcondition must differ from the clicked text.")
             if operation == "ui_control_action":
                 if destination not in {"invoke", "toggle", "select", "set_value"}:
                     raise ValueError("UI Automation action must be invoke, toggle, select or set_value.")

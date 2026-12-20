@@ -464,7 +464,7 @@ class PolicyBroker:
             [action_name, resolved_title, str(identity["hwnd"]), str(identity["pid"]), selector_json, literal, expected],
         )
 
-    def propose_ui_visual_click(self, title, visible_text):
+    def propose_ui_visual_click(self, title, visible_text, expected_text=""):
         """Propose an explicitly approved, local OCR click in one exact window."""
         query = str(title or "").strip()
         phrase = " ".join(str(visible_text or "").split())
@@ -472,12 +472,18 @@ class PolicyBroker:
             raise ValueError("A valid visible application name or window title is required.")
         if not phrase or len(phrase) > 100 or any(ord(ch) < 32 or ord(ch) == 127 for ch in phrase):
             raise ValueError("Visible text must contain 1–100 printable characters.")
+        expected = " ".join(str(expected_text or "").split())
+        if expected:
+            if len(expected) > 100 or any(ord(ch) < 32 or ord(ch) == 127 for ch in expected):
+                raise ValueError("Expected visible text must contain 1–100 printable characters.")
+            if expected.casefold() == phrase.casefold():
+                raise ValueError("Expected visible text must differ from the clicked text.")
         from .system_controls import resolve_visible_window
         identity = resolve_visible_window(query)
         resolved_title = str(identity["title"])
         return self._create(
             "ui_visual_click", resolved_title,
-            [phrase, resolved_title, str(identity["hwnd"]), str(identity["pid"])],
+            [phrase, resolved_title, str(identity["hwnd"]), str(identity["pid"]), expected],
         )
 
     def pending_actions(self):

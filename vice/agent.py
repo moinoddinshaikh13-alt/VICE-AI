@@ -436,17 +436,21 @@ def execute_approved(proposal, browser=None, cancel_event=None):
 
     if proposal.operation == "ui_visual_click":
         from .visual_automation import click_exact_text_in_foreground_window
-        if len(proposal.parameters) != 4 or proposal.parameters[1] != proposal.target:
+        if len(proposal.parameters) != 5 or proposal.parameters[1] != proposal.target:
             raise PermissionError("Visual click proposal is invalid.")
-        phrase, title, expected_hwnd, expected_pid = proposal.parameters
+        phrase, title, expected_hwnd, expected_pid, expected_text = proposal.parameters
         _check_cancelled(cancel_event)
         outcome = click_exact_text_in_foreground_window(
             title, int(expected_hwnd), int(expected_pid), phrase,
-            approved=True, cancel_event=cancel_event,
+            expected_text=expected_text, approved=True, cancel_event=cancel_event,
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)
-        database.log_event(proposal.action_id, "unverified", outcome["message"][:300])
-        return ActionExecutionResult(ActionExecutionResult.ACCEPTED_UNVERIFIED, outcome["message"])
+        verified = outcome["status"] == ActionExecutionResult.COMPLETED_VERIFIED
+        database.log_event(proposal.action_id, "executed" if verified else "unverified", outcome["message"][:300])
+        return ActionExecutionResult(
+            ActionExecutionResult.COMPLETED_VERIFIED if verified else ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            outcome["message"],
+        )
 
     if proposal.operation == "ui_control_action":
         import json

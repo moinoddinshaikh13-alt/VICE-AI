@@ -134,12 +134,13 @@ def _exact_ocr_matches(data: dict, phrase: str) -> list[tuple[int, int, int, int
 
 def click_exact_text_in_foreground_window(
     title: str, hwnd: int, pid: int, phrase: str, *,
-    approved: bool = False, cancel_event=None,
+    expected_text: str = "", approved: bool = False, cancel_event=None,
 ) -> dict[str, str]:
-    """Click one unique exact OCR phrase in the approved foreground window.
+    """Click one unique exact OCR phrase and optionally verify a new visible phrase.
 
     Only the target client area is captured, locally and in memory. No screenshot
-    or OCR transcript is saved. The click is accepted-but-unverified.
+    or OCR transcript is saved. Verification is limited to a distinct exact
+    phrase that was absent before the click and appears uniquely afterward.
     """
     if not approved:
         raise PermissionError("Visual desktop interaction requires explicit approval.")
@@ -147,17 +148,38 @@ def click_exact_text_in_foreground_window(
         raise VisualAutomationUnavailable("Visual desktop automation is available only on Windows.")
     target_title = str(title or "").strip()
     needle = " ".join(str(phrase or "").split())
+    expected = " ".join(str(expected_text or "").split())
     if not target_title or len(target_title) > 180:
         raise ValueError("A valid approved window title is required.")
     if not needle or len(needle) > _MAX_TEXT_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in needle):
         raise ValueError("Visible text must contain 1–100 printable characters.")
+    if expected:
+        if len(expected) > _MAX_TEXT_CHARS or any(ord(ch) < 32 or ord(ch) == 127 for ch in expected):
+            raise ValueError("Expected visible text must contain 1–100 printable characters.")
+        if expected.casefold() == needle.casefold():
+            raise ValueError("Expected visible text must differ from the clicked text.")
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Visual click was cancelled before screen capture.")
+
     from .windows_control import active_window_identity
     try:
         target_hwnd, target_pid = int(hwnd), int(pid)
     except (TypeError, ValueError) as exc:
         raise ValueError("A valid window handle and process ID are required.") from exc
+
+    def same_window() -> bool:
+        try:
+            identity = active_window_identity()
+            return bool(
+                identity
+                and str(identity.get("title") or "") == target_title
+                and int(identity.get("hwnd", 0)) == target_hwnd
+                and int(identity.get("pid", 0)) == target_pid
+                and active_window_client_rect(target_hwnd) == rect
+            )
+        except Exception:
+            return False
+
     identity = active_window_identity()
     if (not identity or str(identity.get("title") or "") != target_title
             or int(identity.get("hwnd", 0)) != target_hwnd
@@ -167,28 +189,30 @@ def click_exact_text_in_foreground_window(
     left, top, width, height = rect
     if left < 0 or top < 0 or width <= 0 or height <= 0 or width * height > _MAX_CAPTURE_PIXELS:
         raise VisualAutomationUnavailable("The approved window client area is outside safe capture bounds.")
-    image = _capture_client_image(rect)
-    try:
-        if tuple(getattr(image, "size", ())) != (width, height):
-            raise VisualAutomationUnavailable("Captured client-area dimensions did not match the approved window.")
-        words = _ocr_words(image)
-    finally:
-        close = getattr(image, "close", None)
-        if callable(close):
-            close()
+
+    def capture_words():
+        image = _capture_client_image(rect)
+        try:
+            if tuple(getattr(image, "size", ())) != (width, height):
+                raise VisualAutomationUnavailable("Captured client-area dimensions did not match the approved window.")
+            return _ocr_words(image)
+        finally:
+            close = getattr(image, "close", None)
+            if callable(close):
+                close()
+
+    words_before = capture_words()
     if cancel_event is not None and cancel_event.is_set():
         raise InterruptedError("Visual click was cancelled before mouse input.")
-    matches = _exact_ocr_matches(words, needle)
+    matches = _exact_ocr_matches(words_before, needle)
     if not matches:
         raise PermissionError("The exact requested text was not found in the approved window; no click was sent.")
     if len(matches) != 1:
         raise PermissionError("The requested text appears more than once; no click was sent.")
-    current = active_window_identity()
-    current_rect = active_window_client_rect(target_hwnd)
-    if (not current or str(current.get("title") or "") != target_title
-            or int(current.get("hwnd", 0)) != target_hwnd
-            or int(current.get("pid", 0)) != target_pid or current_rect != rect):
+    expected_before = _exact_ocr_matches(words_before, expected) if expected else []
+    if not same_window():
         raise PermissionError("The approved window changed during visual inspection; no click was sent.")
+
     x1, y1, x2, y2 = matches[0]
     x, y = left + (x1 + x2) // 2, top + (y1 + y2) // 2
     if not (left <= x < left + width and top <= y < top + height):
@@ -208,7 +232,34 @@ def click_exact_text_in_foreground_window(
         error = InterruptedError("Emergency Stop was requested during visual input; the click outcome may have changed.")
         error.may_have_side_effect = True
         raise error
+
+    if expected and not expected_before and same_window():
+        try:
+            words_after = capture_words()
+            if cancel_event is not None and cancel_event.is_set():
+                error = InterruptedError("Emergency Stop was requested during visual verification; the click may have changed state.")
+                error.may_have_side_effect = True
+                raise error
+            if same_window():
+                expected_after = _exact_ocr_matches(words_after, expected)
+                if len(expected_after) == 1:
+                    return {
+                        "status": "completed_verified",
+                        "message": (
+                            f"Clicked the unique visible text {needle!r}; the new visible text "
+                            f"{expected!r} appeared and the visual postcondition was verified."
+                        ),
+                    }
+        except InterruptedError:
+            raise
+        except Exception:
+            # The click has already happened; verification failure must not trigger a retry.
+            pass
+
     return {
         "status": "accepted_unverified",
-        "message": f"Clicked the unique visible text {needle!r}; the application outcome remains unverified.",
+        "message": (
+            f"Clicked the unique visible text {needle!r}; "
+            + (f"the expected text {expected!r} was not verified." if expected else "the application outcome remains unverified.")
+        ),
     }
