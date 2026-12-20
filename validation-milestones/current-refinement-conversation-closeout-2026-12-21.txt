@@ -1,0 +1,7 @@
+Current refinement branch comprehensive validation — 2026-12-21
+
+Source/test checkpoint: 863488b10aa95391317e5114aeb69ff40791600b (Tier 1 Run #254 passed: 1,754 tests, 16 skipped; Python compilation and Sherpa real-model keyword/acoustic smoke passed).
+
+Validate the current branch HEAD, including the source checkpoint above and the documentation-only closeout commits after it. Required Tier 2 scope: Linux and Windows Python 3.11–3.14 regression matrices; Windows SQLCipher/DPAPI/ACL and Python 3.14 core compatibility; dependency audit and SBOM generation; Android assembleDebug/unit tests; Windows clean-install/package smoke; release manifest synchronization and package checksums.
+
+This milestone is a validation request only. Do not modify main, merge/rebase/cherry-pick branches, migrate or enable encryption for the live Windows database, download models, access user data/audio, or claim physical HP Victus/Poco acceptance. The package is a test artifact, not a production release.
