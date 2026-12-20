@@ -344,6 +344,29 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         self.assertEqual(ollama._client.calls, [])
         broker.prepare_task_plan.assert_not_called()
 
+    def test_acknowledgement_keeps_pending_application_selection_intact(self):
+        inventory = _duplicate_inventory()
+        broker, state = self._make_broker(inventory)
+        pending = {
+            "kind": "application_selection",
+            "request": "open Example App",
+            "created_at": time.time(),
+            "candidates": [],
+        }
+        state["pending_question"] = pending
+        ollama = _FakeOllama([])
+        with ExitStack() as stack:
+            self._patch_backend(stack, inventory)
+            reply, note = broker.process_request(
+                "Thanks, got it.", ollama, [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(note, "Application choice still pending")
+        self.assertIn("choose one of the numbered options", reply)
+        self.assertEqual(state["pending_question"], pending)
+        self.assertEqual(ollama._client.calls, [])
+        broker.prepare_task_plan.assert_not_called()
+
     def test_expired_clarification_does_not_resume_or_prepare_actions(self):
         broker, state = self._make_broker([])
         state["pending_question"] = {
