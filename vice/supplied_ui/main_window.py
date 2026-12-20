@@ -3140,6 +3140,7 @@ class ViceMainWindow(QMainWindow):
 
     def _on_voice_profile_filter_changed(self, _index):
         self._refresh_voice_profile_choices()
+        self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
 
     def _on_voice_language_changed(self, _index):
         language = str(self.voice_language_combo.currentData() or "auto").lower()
