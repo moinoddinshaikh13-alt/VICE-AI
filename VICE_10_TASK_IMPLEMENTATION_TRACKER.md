@@ -2,7 +2,7 @@
 
 > **Historical requirements reference — not the active execution tracker.** This file preserves the original ten user-approved UI/product task requirements and historical implementation notes. It is not the source of truth for current branch, current task status, the 118-item catalogue, or current CI evidence. The active branch is `feature/vice-complete-refinement`. For current work, first read `docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md`, `CURRENT_STATE.md`, and `VICE_COMPLETE_REFINEMENT_TRACKER.md`; use the relevant current category specification and acceptance checklist. Historical branch names and status claims below must not be treated as current verification.
 
-> **Purpose:** This is the durable source of truth for the ten user-approved improvements. A future ChatGPT session or developer must read this file before continuing. It records the user's full intent, not merely task titles.
+> **Purpose:** Preserve the original ten user-approved UI/product requirements and historical notes. Consult this only for the original task intent; current execution order and status are governed by `VICE_COMPLETE_REFINEMENT_TRACKER.md` and the current category specifications.
 
 ## Historical active-branch migration notice — 2026-12-17 (superseded; retained for audit history)
 
@@ -11,7 +11,7 @@
 - Canonical desktop UI is the standalone supplied UI (`vice/supplied_ui/main_window.py`, launched by `launch_vice.py`). Do not route normal startup through `vice/pyside6_app.py`, `vice/pyside6_v10.py`, or `main.py --pyside6`; do not add rollback/fallback UI modes or a second main-window implementation.
 - GFG functionality is retired and must remain absent. Preserve unrelated Study Mode and Study Focus Timer functionality. Do not reintroduce GFG-specific pages, automation, integrations, or settings.
 - For Tasks 1, 9 and 10, selectively port compatible service/policy/test changes and reimplement UI-specific behavior in `ViceMainWindow`. Do not merge the source branch wholesale. Verify every target-branch file before editing.
-- The tracker order and task requirements below remain authoritative. Update statuses only from evidence on the active branch; source-branch CI results are recorded as historical evidence, not target-branch validation.
+- The ten-task ordering and requirements below preserve historical product intent only; they do not override the current 118-item category execution tracker or current category specifications. Record current status and evidence only in `VICE_COMPLETE_REFINEMENT_TRACKER.md` and `CURRENT_STATE.md`.
 >
 > **Implementation order is fixed:** **1 → 9 → 10 → 3 → 7 → 8 → 4 → 5 → 2 → 6**.
 >
