@@ -1734,3 +1734,10 @@ This validates the current conversation clarification lifecycle, deterministic f
 The earlier Run #225 failure and Run #243's single incorrect memory-story test expectation were both investigated and corrected; Run #244 is the successful exact-SHA closeout. No source/test changes were made after the validated SHA; subsequent tracker/master updates are documentation-only.
 
 Tier 1 does not establish local Ollama conversational quality, recorded-audio/ASR replay quality, Windows hardware behavior, physical HP Victus acceptance or comprehensive Tier 2 release validation. These remain distinct acceptance gates. The branch remains `feature/vice-complete-refinement`; main was not changed or merged.
+
+
+## 2026-12-21 — Acknowledgement isolation across pending clarification types
+
+Acknowledgements are now isolated across all three pending-question types. A short acknowledgement during an `action_reference` clarification is not converted into an app/window/file target. A short acknowledgement during `application_selection` repeats the selection prompt and preserves the displayed choices. Existing `task_clarification` handling continues to retain the original missing slot. Added regression tests cover the action-reference resolver and the application-selection broker flow.
+
+Fast Validation Run #249 (ID `50683908980`) targets exact test commit `775b13d2740d42b156e45067c1109969e8695e5d` and is currently pending without job results. The preceding Run #244 passed 1,750 tests, 16 skipped, compileall and Sherpa smoke on its own exact source/test SHA. Do not extend that pass claim to the newer acknowledgement commits until Run #249 completes.
