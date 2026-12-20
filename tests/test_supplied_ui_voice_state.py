@@ -785,7 +785,8 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertFalse(window._live_mode_active)
         self.assertEqual(session.state, "STANDBY")
         self.assertIn("Microphone unavailable", window.voice_status_lbl.text())
-        self.assertEqual(window.events, [])
+        self.assertEqual(len(window.events), 1)
+        self.assertIn("Microphone unavailable", window.events[0][1])
 
     def test_live_capture_completion_does_not_resume_after_session_is_ended(self):
         from vice.live_session import BalancedLiveSession
