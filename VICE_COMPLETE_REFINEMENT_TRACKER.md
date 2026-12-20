@@ -1761,3 +1761,23 @@ This section supersedes older "Tier 2 pending", artifact-pending and package-pen
 - Fast validation Run #209 (ID `50676987930`) passed on source/test SHA `68843bb1742c3711258440ca1fd6932ee082f0b5`: **1,727 tests passed, 16 skipped; compileall passed**. Sherpa real-model keyword/acoustic smoke passed.
 - Comprehensive validation Run #2170 (ID `50677002702`) is running against documentation-inclusive HEAD `7f56c5a7f7080253e4943fa435388f344343e1e8`. Do not call Tier 2 complete until all jobs and the clean-install/package gate pass on this exact SHA.
 - Physical Windows UI Automation provider acceptance remains pending on the HP Victus; CI mocks validate policy/adapter contracts but cannot prove provider behavior against installed applications. HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision remain open. Windows database encryption remains OFF.
+
+
+## 2026-12-21 — Conversation clarification lifecycle and stale-context correction
+
+The continuation from the prior session's acknowledgement fix exposed a second conversation-state defect: special fast paths could answer a new request before the pending clarification was inspected. For example, after VICE asks which folder to search, a local question such as “What time is it?” could be answered while the old folder question remained persisted; a later short answer could then be consumed by the wrong request.
+
+Changes on `feature/vice-complete-refinement`:
+
+- `vice/supplied_ui/vice_backend.py`: added a bounded acknowledgement recognizer for combined acknowledgements such as “Thanks, got it”; task clarification persistence is now checked and fails safely when it cannot be saved.
+- Added a pending-context transition before slash-command, self-interface, local-report, notification, reminder, capability and other fast-path routing. Clearly new questions/commands supersede pending task clarification, application selection or action-reference state. Short slot answers retain the pending state for the existing safe continuation path.
+- The transition clears persisted state before routing the new request. If clearing fails, the request is not prepared or executed and VICE reports the storage problem instead of leaving ambiguous state.
+- `vice/local_intents.py`: added pure `is_local_query_request()` classification so read-only local fast paths can supersede stale clarification without executing the report twice.
+- `tests/test_request_outcomes.py`: added coverage for acknowledgement normalization, actual slot answers, clarification persistence failure, question/action supersession, local/notification/reminder commands, pending-state retention/clearing, unrelated pending-state kinds and fail-closed storage behavior.
+- `tests/test_local_intents.py`: added pure local-query classification coverage, including educational-query exclusions.
+
+Relevant implementation/test commits include `0ee11e8`, `ba81e26`, `242f917`, `baaebf9`, `dcafb5a`, `8facf7b`, `3fcdf1e`, `c0b5689`, `ee63121`, `8b1ed3f`, `5bd7a69`, `131976e` and exact test checkpoint `3c2e310f293b793eb77838a5910160c2715cf260`.
+
+**Validation:** Fast validation Run #225 (ID `50682717144`) was observed in progress on exact test HEAD `3c2e310f293b793eb77838a5910160c2715cf260`; no pass/fail conclusion is recorded yet. No local repository checkout is attached to this session, so tests were not run locally. No manual workflow dispatch, PR merge, branch merge/rebase, main update, database migration or runtime-default change was performed.
+
+**Remaining:** inspect Run #225 to completion and fix any failures before stacking further conversation-pipeline changes. Then add broader end-to-end request-routing tests for stale clarifications across all fast paths, corrections, interruptions, multi-step follow-ups and independent action completion verification. Physical local-model/voice quality remains a separate HP Victus acceptance gate.
