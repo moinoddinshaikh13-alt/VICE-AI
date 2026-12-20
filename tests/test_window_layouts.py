@@ -140,6 +140,30 @@ class WindowLayoutTests(unittest.TestCase):
         self.assertEqual((browser.left, browser.top, browser.width, browser.height), (30, 40, 700, 500))
         self.assertEqual((vscode.left, vscode.top, vscode.width, vscode.height), (80, 90, 600, 400))
 
+    def test_work_mode_restoration_prefers_original_hwnd_and_pid_after_title_changes(self):
+        browser = FakeWindow("ChatGPT", left=30, top=40, width=700, height=500)
+        vscode = FakeWindow("Visual Studio Code", left=80, top=90, width=600, height=400)
+        browser._hWnd = 101
+        vscode._hWnd = 202
+        api = FakeAPI([browser, vscode])
+        process_ids = {101: 1001, 202: 2002}
+        with patch.object(wl, "_windows_api", return_value=api), patch.object(
+            wl, "_window_process_id", side_effect=lambda window: process_ids.get(getattr(window, "_hWnd", None))
+        ):
+            snapshot = wl.capture_work_mode_layout()
+            browser.title = "ChatGPT — new conversation"
+            browser.moveTo(0, 0)
+            browser.resizeTo(900, 800)
+            result = wl.restore_work_mode_layout(snapshot)
+        self.assertIn("Restored the previous position of 2", result)
+        self.assertEqual((browser.left, browser.top, browser.width, browser.height), (30, 40, 700, 500))
+
+    def test_empty_work_mode_snapshot_is_a_noop(self):
+        with patch.object(wl, "_windows_api") as api:
+            result = wl.restore_work_mode_layout({"windows": []})
+        api.assert_not_called()
+        self.assertIn("No previously open", result)
+
     def test_non_windows_monitor_listing_refused(self):
         with patch.object(wl.sys, "platform", "linux"):
             with self.assertRaises(wl.WindowLayoutUnavailable):
