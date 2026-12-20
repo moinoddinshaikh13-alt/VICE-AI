@@ -4656,6 +4656,9 @@ class ViceMainWindow(QMainWindow):
         self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self._notify_event("Voice capture failed", str(message), "error", "voice")
         self.voice_status_lbl.setText(str(message))
+        if self._live_mode_active:
+            # A failed device/stream must not create an automatic retry loop.
+            self._end_live_session("Live Mode paused after a microphone error.", restore_wake=True)
 
     def _on_speech_capture_done(self):
         self.mic_analyzer.stop()
