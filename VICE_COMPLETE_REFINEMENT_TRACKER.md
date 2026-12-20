@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 01–03 and 09–11 have source implementation and Tier 1 fast-CI closeouts (Category 01 local-model quality and all target-device acceptance remain separate); Categories 04–08 have source/fast-CI closeouts. Category 10 includes Android notification encryption, privacy inventory, Windows Hello step-up, Windows network recovery and the newly implemented generation-bound Emergency Stop race correction; the latest correction's CI is pending. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Categories 01–09 and 11 have source implementation and their recorded Tier 1 closeouts. Category 10's REL-002 generation-bound Emergency Stop correction has passed fast Run #91 and comprehensive Tier 2 Run #2151 (13/13 jobs). Category 10 remains ACTIVE only for physical HP Victus/Poco acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
