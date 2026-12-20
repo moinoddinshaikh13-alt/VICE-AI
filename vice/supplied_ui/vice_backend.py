@@ -66,12 +66,13 @@ _ACKNOWLEDGEMENT_PHRASES = frozenset({
     "alright got it", "all right got it", "sure got it",
     "understood thanks", "thanks understood", "okay understood", "ok understood",
     "no problem thanks", "thanks no problem",
+    "one second please", "hold on please", "wait a second please",
 })
 
 
 def _is_clarification_acknowledgement(request: str) -> bool:
     """Recognize short acknowledgements without consuming clarification answers."""
-    normalized = re.sub(r"[\\s.!?,]+", " ", str(request or "").casefold()).strip()
+    normalized = re.sub(r"[\s.!?,]+", " ", str(request or "").casefold()).strip()
     return normalized in _ACKNOWLEDGEMENT_PHRASES
 
 
