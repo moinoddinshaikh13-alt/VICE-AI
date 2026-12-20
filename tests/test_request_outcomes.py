@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from vice.request_outcome import RequestOutcome
+from vice.memory import is_memory_request
 from vice.supplied_ui.vice_backend import (
     WindowsActionBroker,
     _clear_superseded_pending_question,
@@ -199,9 +200,13 @@ class ClarificationContinuityTests(unittest.TestCase):
             "open Calculator", lambda _text: True
         ))
 
-    def test_memory_recall_story_is_not_mistaken_for_a_memory_command(self):
-        self.assertFalse(_supersedes_pending_clarification(
-            "Remember when we started VICE?", lambda _text: False
+    def test_memory_recall_story_is_not_mistaken_for_an_explicit_memory_write(self):
+        phrase = "Remember when we started VICE?"
+        self.assertFalse(is_memory_request(phrase))
+        # It is still a new conversational question, so it supersedes the old
+        # task clarification without being treated as a memory-save command.
+        self.assertTrue(_supersedes_pending_clarification(
+            phrase, lambda _text: False
         ))
 
     def test_short_slot_answers_do_not_supersede_pending_clarification(self):
