@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 01–09 and 11 have recorded source/Tier 1 closeouts. Category 10's repository-side corrections have passed comprehensive Tier 2 Run #2159 (13/13 jobs) on package HEAD `ec08e2c7ab3529656999a116649fd2c780ec4823`; the Windows Phase 1 package and Android debug APK were published and checksums/provenance verified. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
+**Status:** Categories 01–09 and 11 have recorded source/Tier 1 closeouts. Category 10's repository-side corrections passed comprehensive Tier 2 Run #2160 (13/13 jobs) on the final documentation-inclusive package. The latest workflow run and embedded release manifest/checksum files are authoritative for artifact IDs, source commit and hashes. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
