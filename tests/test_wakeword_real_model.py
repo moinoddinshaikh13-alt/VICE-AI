@@ -15,7 +15,6 @@ import wave
 from pathlib import Path
 
 import numpy as np
-import sherpa_onnx
 
 
 MODEL_DIR = os.environ.get("VICE_WAKEWORD_MODEL_DIR")
@@ -51,6 +50,8 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                     audio,
                 ).astype(np.float32)
             audio = np.concatenate((audio, np.zeros(int(0.66 * 16000), dtype=np.float32)))
+
+            import sherpa_onnx
 
             spotter = sherpa_onnx.KeywordSpotter(
                 tokens=str(model_dir / "tokens.txt"),
