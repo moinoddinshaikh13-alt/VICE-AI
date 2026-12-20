@@ -1,0 +1,7 @@
+# Final current-state and package validation — 2026-12-20
+
+Re-run the comprehensive VICE validation after correcting the README/current-state/master-document provenance wording. The previously validated code/test checkpoint is `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`, which passed Run #2157 (13/13 jobs) and Run #128 (1,675 passed, 16 skipped; compileall passed). The docs-only commits after that checkpoint must not be misrepresented as source-code changes. The package builder's embedded `VICE_RELEASE_MANIFEST.json` is the authoritative source for the exact commit/build ID of each newly produced artifact.
+
+Required: full Linux/Windows Python 3.11–3.14 matrix; Windows SQLCipher/DPAPI/ACL and Python 3.14 core checks; dependency audits and SBOM; Android assembleDebug/unit tests and debug APK upload; Windows clean-install smoke, release manifest synchronization, and Phase 1 package upload with checksums.
+
+The eSpeak-generated Hey VICE acoustic test must remain skipped if the known-keyword control fails. Do not claim real microphone acceptance. Do not change `main`, enable/migrate the live Windows database, or infer HP Victus/Poco hardware acceptance from CI.

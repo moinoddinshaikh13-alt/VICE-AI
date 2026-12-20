@@ -15,7 +15,7 @@
 
 ## Latest verified checkpoint — 2026-12-20
 
-The active branch is `feature/vice-complete-refinement`, exact HEAD `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`. Comprehensive validation Run #2157 passed 13/13 jobs on that exact commit, including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM, Android assembleDebug/unit tests and Windows clean-install/package smoke. Fast Run #128 passed 1,675 tests with 16 skipped and compileall passed. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
+The active branch is `feature/vice-complete-refinement`. Code/test checkpoint `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94` passed comprehensive validation Run #2157 (13/13 jobs), including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM, Android assembleDebug/unit tests and Windows clean-install/package smoke. Subsequent commits reconcile documentation and request a fresh package validation; each generated package's embedded release manifest is authoritative for its exact source commit and build ID. Fast Run #128 passed 1,675 tests with 16 skipped and compileall passed. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
 
 The Windows Phase 1 test package (artifact 17365875169) and Android debug APK (artifact 17364308754) were published. The Windows outer package checksum and inner source ZIP checksum were independently verified against downloaded bytes; the embedded manifest identifies the exact branch and commit. These are test artifacts, not production releases.
 

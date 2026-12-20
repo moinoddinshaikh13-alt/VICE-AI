@@ -3,7 +3,7 @@
 ## Latest verified refinement-branch test package — 20 December 2026
 
 - Active development branch: `feature/vice-complete-refinement`.
-- Exact source commit packaged and validated: `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`.
+- Last validated code/test checkpoint: `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`. Each generated package's embedded `VICE_RELEASE_MANIFEST.json` is authoritative for the exact commit and build ID contained in that artifact.
 - Comprehensive VICE validation [Run #2157](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306965) passed **13/13 jobs** on that exact commit.
 - Fast validation [Run #128](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306730) passed **1,675 tests, 16 skipped**, with compilation successful. The separate Sherpa real-model job passed its upstream-sample test; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
 - Windows clean-install smoke, release-manifest synchronization, Android assembleDebug and Android unit tests all passed. The workflow published the Windows Phase 1 source/security test package and Android debug APK.
