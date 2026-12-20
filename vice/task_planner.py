@@ -14,7 +14,7 @@ SUPPORTED = {
     "open_app", "search_files", "read_file", "summarize_file",
     "copy_file", "move_file", "open_url", "read_public_webpage",
     "create_folder", "rename_file", "recycle_file", "desktop_type_text", "desktop_hotkey",
-    "system_volume", "system_brightness", "window_action", "media_key", "capture_screenshot", "ocr_image",
+    "system_volume", "system_brightness", "window_action", "inspect_ui_controls", "media_key", "capture_screenshot", "ocr_image",
     "wifi_status", "wifi_profiles", "wifi_connect_saved_profile", "wifi_disconnect",
     "bluetooth_devices", "bluetooth_status", "bluetooth_set_enabled"
 }
@@ -712,7 +712,7 @@ class NaturalLanguageTaskPlanner:
             "operation,target,destination,reason. Supported operations only: "
             "open_app, search_files, read_file, summarize_file, copy_file, move_file, "
             "open_url, read_public_webpage, create_folder, rename_file, recycle_file, capture_screenshot, ocr_image, "
-            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, media_key, wifi_status, wifi_profiles, wifi_connect_saved_profile, wifi_disconnect, bluetooth_devices, bluetooth_status, bluetooth_set_enabled. "
+            "desktop_type_text, desktop_hotkey, system_volume, system_brightness, window_action, inspect_ui_controls, media_key, wifi_status, wifi_profiles, wifi_connect_saved_profile, wifi_disconnect, bluetooth_devices, bluetooth_status, bluetooth_set_enabled. "
             "system_volume and system_brightness target is an integer percentage from 0 to 100. "
             "media_key target must be one of play_pause, next_track, previous_track, stop_media, "
             "volume_mute, volume_down or volume_up. "
@@ -905,6 +905,11 @@ class NaturalLanguageTaskPlanner:
             if operation == "media_key":
                 if target not in {"play_pause", "next_track", "previous_track", "stop_media", "volume_mute", "volume_down", "volume_up"}:
                     raise ValueError("Media action is not in the supported Windows media-key allowlist.")
+            if operation == "inspect_ui_controls":
+                if destination:
+                    raise ValueError("UI Automation inspection does not accept a destination.")
+                if len(target) > 180 or any(ord(char) < 32 for char in target):
+                    raise ValueError("UI Automation inspection requires an exact visible window title.")
             if operation == "window_action":
                 if destination not in {"close", "minimize", "maximize", "restore", "activate"}:
                     raise ValueError("Window action must be close, minimize, maximize, restore or activate.")
