@@ -302,6 +302,55 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must appear in the current user request"):
             NaturalLanguageTaskPlanner(client).interpret("Use visual OCR to click Save in Notepad")
 
+    def test_planner_accepts_grounded_expected_text_postcondition_for_invoke(self):
+        import json
+        descriptor = {
+            "automation_id": "",
+            "control_type": "ControlType.Button",
+            "name": "Save",
+            "value": "",
+            "expected_text": "Saved",
+        }
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_control_action",
+                "target": "Notepad",
+                "destination": "invoke",
+                "reason": json.dumps(descriptor),
+            }],
+            "explanation": "",
+        })
+        result = NaturalLanguageTaskPlanner(client).interpret(
+            "click Save in Notepad and verify Saved appears"
+        )
+        self.assertEqual(json.loads(result.steps[0].reason), descriptor)
+
+    def test_planner_rejects_expected_text_not_grounded_or_for_wrong_action(self):
+        import json
+        descriptor = {
+            "automation_id": "",
+            "control_type": "ControlType.Button",
+            "name": "Save",
+            "value": "",
+            "expected_text": "Saved",
+        }
+        def run(request, action="invoke"):
+            return NaturalLanguageTaskPlanner(FakeClient({
+                "kind": "plan",
+                "steps": [{
+                    "operation": "ui_control_action",
+                    "target": "Notepad",
+                    "destination": action,
+                    "reason": json.dumps(descriptor),
+                }],
+                "explanation": "",
+            })).interpret(request)
+        with self.assertRaisesRegex(ValueError, "must appear in the current user request"):
+            run("click Save in Notepad")
+        with self.assertRaisesRegex(ValueError, "only for invoke"):
+            run("toggle Save in Notepad and verify Saved appears", action="toggle")
+
     def test_planner_rejects_non_object_model_response(self):
         client = FakeClient(["chat", []])
         with self.assertRaisesRegex(ValueError, "malformed"):

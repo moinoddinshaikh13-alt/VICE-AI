@@ -1798,3 +1798,8 @@ The visual fallback is text-only and explicit; it does not solve icon-only custo
 ### Visual OCR dependency and recovery safeguards
 
 The visual-click provider checks for the Tesseract executable before OCR and fails closed if it is missing. The optional desktop installer reports the missing engine but does not silently install external software. Both semantic UIA actions and OCR visual clicks are classified as non-idempotent; recovery never automatically replays them and instead requires manual state inspection followed by a fresh request.
+
+
+### Explicit UIA Invoke postcondition verification
+
+Invoke actions can now optionally include an expected visible-text postcondition, but only when the user explicitly states the expected phrase. The provider confirms the phrase was not already visible before the action, then polls the same approved foreground window's bounded UIA tree and reports verified only if exactly one visible matching control name appears afterward. No field values or screenshots are read. Without a grounded expected phrase, Invoke remains accepted-but-unverified.

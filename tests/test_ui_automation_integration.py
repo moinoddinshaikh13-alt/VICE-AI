@@ -20,12 +20,6 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         self.assertTrue(requires_confirmation("ui_visual_click", explicitly_requested=True))
         self.assertTrue(task_plan_requires_per_step_approval(["ui_visual_click"]))
 
-    def test_visual_ocr_click_is_supported_and_always_requires_approval(self):
-        from vice.permission_policy import requires_confirmation, task_plan_requires_per_step_approval
-        self.assertIn("ui_visual_click", SUPPORTED)
-        self.assertTrue(requires_confirmation("ui_visual_click", explicitly_requested=True))
-        self.assertTrue(task_plan_requires_per_step_approval(["ui_visual_click"]))
-
     def test_policy_binds_inspection_to_resolved_window_identity(self):
         identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
         with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
@@ -68,6 +62,16 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         import json
         self.assertEqual(json.loads(proposal.parameters[4]), selector)
         self.assertEqual(proposal.parameters[5], "")
+        self.assertEqual(proposal.parameters[6], "")
+
+    def test_policy_binds_expected_postcondition_for_invoke(self):
+        identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
+        selector = {"automation_id": "", "control_type": "ControlType.Button", "name": "Save"}
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
+            proposal = PolicyBroker().propose_ui_control_action(
+                "Calculator", "invoke", selector, expected_text="Saved",
+            )
+        self.assertEqual(proposal.parameters[6], "Saved")
 
     def test_policy_blocks_sensitive_text_entry(self):
         broker = PolicyBroker()
@@ -90,7 +94,7 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
             target="Calculator",
             parameters=(
                 "toggle", "Calculator", "100", "200",
-                '{"automation_id":"SyncToggle","control_type":"ControlType.CheckBox","name":"Sync"}', "",
+                '{"automation_id":"SyncToggle","control_type":"ControlType.CheckBox","name":"Sync"}', "", "",
             ),
             action_id="ui-action-verified",
         )
@@ -102,7 +106,7 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         act.assert_called_once_with(
             100, 200,
             {"automation_id": "SyncToggle", "control_type": "ControlType.CheckBox", "name": "Sync"},
-            "toggle", "", approved=True, cancel_event=None,
+            "toggle", "", "", approved=True, cancel_event=None,
         )
         self.assertTrue(result.verified)
         self.assertEqual(result.status, "completed_verified")
@@ -112,7 +116,7 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         proposal = SimpleNamespace(
             operation="ui_control_action", target="Calculator",
             parameters=("invoke", "Calculator", "100", "200",
-                        '{"control_type":"ControlType.Button","name":"Submit"}', ""),
+                        '{"control_type":"ControlType.Button","name":"Submit"}', "", ""),
             action_id="ui-action-unverified",
         )
         with patch(
@@ -122,6 +126,26 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
             result = execute_approved(proposal)
         self.assertFalse(result.verified)
         self.assertEqual(result.status, "accepted_unverified")
+
+    def test_executor_passes_expected_text_postcondition_to_uia(self):
+        proposal = SimpleNamespace(
+            operation="ui_control_action", target="Calculator",
+            parameters=(
+                "invoke", "Calculator", "100", "200",
+                '{"control_type":"ControlType.Button","name":"Save"}', "", "Saved",
+            ),
+            action_id="ui-action-postcondition",
+        )
+        with patch(
+            "vice.ui_automation.act_on_foreground_control",
+            return_value={"status": "completed_verified", "message": "Expected text appeared."},
+        ) as act, patch("vice.database.log_event"):
+            result = execute_approved(proposal)
+        act.assert_called_once_with(
+            100, 200, {"control_type": "ControlType.Button", "name": "Save"},
+            "invoke", "", "Saved", approved=True, cancel_event=None,
+        )
+        self.assertTrue(result.verified)
 
     def test_policy_binds_visual_click_to_resolved_window(self):
         identity = {"title": "Notepad", "hwnd": 100, "pid": 200}

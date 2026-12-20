@@ -180,12 +180,43 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
         self.assertEqual(payload["selector"]["automation_id"], "SyncToggle")
         self.assertEqual(payload["action"], "toggle")
         self.assertEqual(payload["value"], "")
+        self.assertEqual(payload["expected_text"], "")
         self.assertNotIn("env", run.call_args.kwargs)
         cancellation.mark_side_effect_started.assert_called_once()
         self.assertIn("TreeWalker", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("control_search_limit", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("$visited -ge 500", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("foreground_changed", ui_automation._UIA_ACTION_SCRIPT)
+
+    def test_invoke_expected_postcondition_is_bound_to_provider_payload(self):
+        completed = Mock(
+            stdout=json.dumps({"status": "completed_verified", "message": "Expected text appeared."}),
+            stderr="", returncode=0,
+        )
+        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed) as run:
+            actual = ui_automation.act_on_foreground_control(
+                100, 200, {"control_type": "ControlType.Button", "name": "Save"},
+                "invoke", expected_text="Saved", approved=True,
+            )
+        self.assertEqual(actual["status"], "completed_verified")
+        payload = json.loads(run.call_args.kwargs["input"])
+        self.assertEqual(payload["expected_text"], "Saved")
+        self.assertIn("Get-VisibleTextCount", ui_automation._UIA_ACTION_SCRIPT)
+        self.assertIn("$expectedTextBefore", ui_automation._UIA_ACTION_SCRIPT)
+        self.assertIn("$expectedTextAfter", ui_automation._UIA_ACTION_SCRIPT)
+
+    def test_expected_postcondition_is_only_allowed_for_distinct_invoke_text(self):
+        with self._patch_windows():
+            with self.assertRaisesRegex(ValueError, "only for invoke"):
+                ui_automation.act_on_foreground_control(
+                    100, 200, {"control_type": "ControlType.CheckBox", "name": "Sync"},
+                    "toggle", expected_text="Enabled", approved=True,
+                )
+            with self.assertRaisesRegex(ValueError, "differ from the invoked control name"):
+                ui_automation.act_on_foreground_control(
+                    100, 200, {"control_type": "ControlType.Button", "name": "Save"},
+                    "invoke", expected_text="Save", approved=True,
+                )
 
     def test_control_action_invocation_is_not_claimed_verified(self):
         completed = Mock(

@@ -1881,3 +1881,8 @@ Added unit tests for unique/ambiguous/no-match OCR, confidence, stale identity, 
 ### Visual OCR dependency and recovery safeguards
 
 The visual-click provider now preflights the Tesseract executable and fails with an explicit setup message before any click if the engine is missing. The optional desktop installer checks for Tesseract and informs the user; it does not silently download or install third-party software. Both semantic UIA actions and visual OCR clicks are classified as non-idempotent for recovery, so interrupted or uncertain outcomes require manual state inspection and a fresh user request rather than automatic replay.
+
+
+### Explicit UIA Invoke postcondition verification
+
+The semantic UIA action now accepts an optional expected visible-text postcondition for Invoke actions. The planner requires that phrase to be explicitly present in the current user request and distinct from the invoked control name. The PowerShell provider checks that the expected text was absent before invocation, then polls the approved window's bounded UIA control tree for one exact visible match afterward. It reports verified only when the expected phrase appears exactly once and the original foreground window remains active; otherwise the invocation stays accepted-but-unverified. This uses only UIA control names (not field values), keeps the 500-node limit, and does not capture screenshots. Fresh exact-HEAD validation is required.
