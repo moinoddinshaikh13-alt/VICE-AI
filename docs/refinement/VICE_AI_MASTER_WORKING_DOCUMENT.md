@@ -13,6 +13,16 @@
 
 ---
 
+## Latest verified checkpoint — 2026-12-20
+
+The active branch is `feature/vice-complete-refinement`, exact HEAD `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`. Comprehensive validation Run #2157 passed 13/13 jobs on that exact commit, including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM, Android assembleDebug/unit tests and Windows clean-install/package smoke. Fast Run #128 passed 1,675 tests with 16 skipped and compileall passed. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
+
+The Windows Phase 1 test package (artifact 17365875169) and Android debug APK (artifact 17364308754) were published. The Windows outer package checksum and inner source ZIP checksum were independently verified against downloaded bytes; the embedded manifest identifies the exact branch and commit. These are test artifacts, not production releases.
+
+**Still open:** physical HP Victus voice/UI/sleep-resume/long-session acceptance; physical Poco X6 Pro biometric/companion acceptance; independent security review; and the separately approved live Windows database-encryption decision/migration. Database encryption remains OFF and no live database migration occurred. Do not merge or rebase `main`.
+
+---
+
 ## 1. Mission and project identity
 
 VICE AI is the user's existing, local-first, voice-first personal AI assistant for Windows, with an existing Android companion foundation in the same repository. This is a continuation and systematic refinement of that project, **not a rebuild from scratch**.

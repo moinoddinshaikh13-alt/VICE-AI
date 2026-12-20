@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Categories 01–09 and 11 have source implementation and their recorded Tier 1 closeouts. Category 10's REL-002 generation-bound Emergency Stop correction has passed fast Run #91 and comprehensive Tier 2 Run #2151 (13/13 jobs). Category 10 remains ACTIVE only for physical HP Victus/Poco acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
+**Status:** Categories 01–09 and 11 have source implementation and their recorded Tier 1 closeouts. Category 10's repository-side corrections have passed current-HEAD comprehensive Tier 2 Run #2157 (13/13 jobs) on `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`; the Windows Phase 1 package and Android debug APK were published and checksum/provenance verified. Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1700,3 +1700,18 @@ This section supersedes earlier live-status statements above where they conflict
 3. Measure Qwen3-ASR model-load/inference latency and actual CPU/GPU choice on the RTX 4050; verify fallback remains bounded and does not leave Qwen ASR and Faster-Whisper resident together.
 4. Complete Poco X6 Pro acceptance, independent security review and the separately approved live database-encryption decision/migration. Category 10 remains active until these gates have evidence.
 
+
+
+## 2026-12-20 — Exact-HEAD comprehensive validation and package closeout
+
+This section supersedes older "Tier 2 pending", artifact-pending and package-pending statements above. Historical category evidence remains historical.
+
+- Branch: `feature/vice-complete-refinement`.
+- Exact source/test HEAD: `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`.
+- Comprehensive validation [Run #2157](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306965): **13/13 jobs passed**. The Windows clean-install smoke and Phase 1 package upload step passed.
+- Fast validation [Run #128](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306730): **1,675 tests passed, 16 skipped; compileall passed**. Separate Sherpa real-model smoke: upstream English sample test passed; synthetic Hey VICE test skipped because the eSpeak LIGHT UP control did not pass.
+- Windows package artifact `17365875169`: outer ZIP SHA-256 `b5e29ac156124df176a9846407c03b00001ff3ba1c1f9b254e92d66b498c245d`; inner source ZIP SHA-256 `55c551978949e7f4ec80c45f05ce13752aeac77869e8f4e462f766edcf823171`. Both were verified against the downloaded bytes and embedded checksum.
+- Inner package manifest: source commit `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`; build ID `github-50623306965.1`; 492 payload files plus the manifest (493 entries).
+- Android debug APK artifact `17364308754` published after assembleDebug and unit tests passed. Debug-signed test build only.
+- Physical HP Victus/Poco acceptance and independent security review are not covered by CI and remain open. Windows live database encryption remains OFF; no live migration was performed.
+- Do not merge/rebase `main`. The next execution step is a controlled HP Victus/Poco acceptance session using this exact commit and disposable test data; do not upload raw voice, databases, keys or personal logs.

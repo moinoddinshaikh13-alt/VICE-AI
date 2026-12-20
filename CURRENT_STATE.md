@@ -1,23 +1,21 @@
 # VICE AI — Current State
 
-Last updated: 20 December 2026. This page reflects the active refinement branch, not the older source-branch snapshot.
+Last updated: 20 December 2026. This page reflects the active refinement branch and exact current validation/package evidence.
 
 ## Current live checkpoint — 20 December 2026
 
-This section supersedes older checkpoint values and status statements elsewhere in this page. Historical run and SHA records below remain historical evidence.
+This checkpoint supersedes all earlier run numbers, source SHAs, artifact IDs and pending-CI statements elsewhere in this file. Older entries are retained as historical evidence only.
 
-- Repository: `moinoddinshaikh13-alt/VICE-AI`
-- Active development branch: `feature/vice-complete-refinement`
-- Latest source/test checkpoint: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70` (Category 10 REL-002 test-fixture correction). Latest validated code/test branch HEAD: `e6676219d710c37491137d790d4b46f9a0e5b875`. Subsequent commits update documentation and the combined acceptance checklist only; they do not change the validated source/test tree.
-- Documentation-only status/evidence updates have followed the source/test checkpoint; they do not alter the source/test tree. Use the branch HEAD for the current document revision.
-- The historical `VICE_10_TASK_IMPLEMENTATION_TRACKER.md` was explicitly relabeled as a requirements/history reference and its stale authority claims were removed (commits `758bfa41611dc364d7b6f78636c10f0e0a63c9ec` and `b4f6c9eef24220cc3ced0c59ecfa3e3dd6787a08`); it no longer directs work to the obsolete `vice-v1-latest-ui-upload` branch. `VICE_COMPLETE_REFINEMENT_TRACKER.md` remains the active 118-item execution tracker.
-- Latest fast validation: [Run #91](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944182) passed on validated branch HEAD `e6676219d710c37491137d790d4b46f9a0e5b875`: **1,656 tests passed, 14 skipped; compileall passed**.
-- Comprehensive Tier 2 validation: [Run #2151](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944196) **passed 13/13 jobs** on validated branch HEAD `e6676219d710c37491137d790d4b46f9a0e5b875`, including Linux and Windows Python 3.11–3.14 (1,656 tests in each lane), Windows SQLCipher/DPAPI/ACL and core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits/SBOM and Windows clean-install/package smoke (1,656 packaged-source tests). Phase 1 test artifact ID `17355485690`; manifest entries: 486; source commit `e6676219d710c37491137d790d4b46f9a0e5b875`; build ID `github-50598944196.1`; inner package SHA-256 `bdf837f632ced346e239760617ff6862919293a9ad3834847559ce75bc48a129`; outer artifact SHA-256 `a7b1a69356876ad730d9615202afffd0dcf41a6e170af4165f99b77181c01cc0`. This is a Phase 1 test package, not a final release candidate.
-- Category status: Categories 01–09 and 11 have source/Tier 1 closeouts. Category 10's current repository-side source corrections, including REL-002 approval-generation cancellation, have passed fast and comprehensive CI; Category 10 remains ACTIVE for target-device acceptance, independent security review and the separately approved live-database encryption/migration decision.
-- Category 11’s stale RECORDED labels were reconciled in the requirements spec to reflect its source implementation and Run #82 closeout. Its Windows Tier 2/package and physical UI/voice/display/Orb acceptance remain separate.
-- Category 10 still requires HP Victus Windows Hello prompt verification, real sleep/resume and network-transition tests, REL-012 long-session responsiveness, Poco X6 Pro biometric/Keystore acceptance, independent security review and the separately approved Windows database-encryption decision/migration. **Active Windows database encryption remains OFF; no live user database has been migrated.**
-- No merge or rebase to `main` is authorized or performed. Physical acceptance must not be inferred from GitHub Actions.
-
+- Repository: `moinoddinshaikh13-alt/VICE-AI`.
+- Active development branch: `feature/vice-complete-refinement`.
+- Exact current branch HEAD and packaged source/test commit: `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94`.
+- Comprehensive Tier 2 validation: [Run #2157](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306965) completed successfully on that exact HEAD: **13/13 jobs passed**. This includes Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL and Python 3.14 core compatibility, Linux/Windows dependency audits and CycloneDX SBOMs, Android assembleDebug/unit tests, and Windows clean-install/package smoke.
+- Fast validation: [Run #128](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50623306730) passed **1,675 tests, 16 skipped**, and compileall passed. Its separate Sherpa real-model job passed the upstream English sample test; the synthetic eSpeak-generated Hey VICE test was skipped because the known-keyword LIGHT UP control did not pass. Do not describe that synthetic test as passed.
+- Windows Phase 1 source/security package artifact: ID `17365875169`, 2,297,711 bytes, outer SHA-256 `b5e29ac156124df176a9846407c03b00001ff3ba1c1f9b254e92d66b498c245d`. Downloaded and inspected locally; outer checksum matched. Inner `VICE_AI-Phase1-Test.zip` SHA-256 `55c551978949e7f4ec80c45f05ce13752aeac77869e8f4e462f766edcf823171`; its checksum file matched. Inner archive contains 493 entries: 492 manifest-listed payload files plus `VICE_RELEASE_MANIFEST.json`. Manifest source ref is `refs/heads/feature/vice-complete-refinement`, source commit is the exact HEAD above, and build ID is `github-50623306965.1`.
+- Android companion debug APK artifact: ID `17364308754`, 10,077,024 bytes. Android build and unit tests passed. This is a debug-signed test artifact, not a production-signed release.
+- Category status: Categories 01–09 and 11 have source/Tier 1 closeouts. Category 10's repository-side corrections have passed current-HEAD Tier 2; Category 10 remains ACTIVE for HP Victus/Poco physical acceptance, independent security review and the separately approved live Windows database-encryption decision/migration.
+- The wake-word configuration still accepts both `VICE` and `HEY VICE`; standalone VICE removal was deferred. Real Hey VICE microphone recognition, false-trigger behavior, endpoint changes, TTS/capture handoff, sleep/resume and long-session performance remain physical acceptance items.
+- No merge/rebase to `main`, live database migration or database-encryption activation was performed. **Active Windows database encryption remains OFF.**
 
 ## Desktop architecture and supported scope
 
