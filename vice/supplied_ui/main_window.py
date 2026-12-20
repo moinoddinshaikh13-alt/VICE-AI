@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import threading
+from math import ceil
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -562,7 +563,7 @@ def render_mode_svg_icon(svg: str, primary_hex: str) -> QIcon:
     except (RuntimeError, TypeError, ValueError):
         dpr = 1.0
     logical_size = 18
-    physical_size = max(18, int(round(logical_size * dpr)))
+    physical_size = max(18, int(ceil(logical_size * dpr)))
     source = svg.replace("__PRIMARY__", str(primary_hex))
     renderer = QSvgRenderer(QByteArray(source.encode("utf-8")))
     pixmap = QPixmap(physical_size, physical_size)
