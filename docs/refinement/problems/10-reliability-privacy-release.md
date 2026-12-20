@@ -9,77 +9,77 @@
 VICE must remain stable during long sessions, interruptions, device changes, sleep/resume and shutdown. User data and privacy must be protected. A release must be traceable and genuinely launchable, not merely pass a source-level test.
 
 ## REL-001 — Worker/thread lifecycle and Qt safety
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED; CI-VALIDATED; PHYSICAL ACCEPTANCE OPEN
 
 **Expected:** No unsafe UI updates from worker threads, leaked workers, duplicate callbacks, stale completion or deadlocks. All Qt UI changes occur on the correct thread.
 
 **Acceptance:** Thread/race stress tests, repeated open/close and shutdown checks.
 
 ## REL-002 — Cancellation and shutdown
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED; CI-VALIDATED
 
 **Expected:** Cancel streaming, audio, browser, task and scheduler work in a defined order. Late callbacks cannot mutate closed UI or execute cancelled actions.
 
 **Acceptance:** Shutdown during each worker state, repeated shutdown and cancellation race tests.
 
 ## REL-003 — Sleep, resume and device recovery
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED; CI-VALIDATED; PHYSICAL ACCEPTANCE OPEN
 
 **Expected:** Detect/resynchronize affected services after Windows sleep, network change, audio device change and display changes. Show truthful degraded/recovered status.
 
 **Acceptance:** Windows laptop sleep/resume and hardware acceptance.
 
 ## REL-004 — Security boundaries and prompt injection
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SECURITY CONTROLS IMPLEMENTED; INDEPENDENT REVIEW OPEN
 
 **Expected:** External webpage/document content is untrusted data, not instructions. Maintain isolated browser, public URL validation, DNS pinning, file roots, allowlists, approval provenance and one-use proposals.
 
 **Acceptance:** Adversarial documents/pages and malicious model output cannot trigger unapproved actions or leak data.
 
 ## REL-005 — Privacy and local data handling
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** PRIVACY CONTROLS IMPLEMENTED; LIVE DATABASE DECISION OPEN
 
 **Expected:** Keep local-first defaults, explicit memory writes, bounded logs, safe backups and no hidden audio retention. Document encryption status and data locations accurately.
 
 **Acceptance:** Storage inventory, deletion, backup/restore and retention tests.
 
 ## REL-006 — Database and schema integrity
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** MIGRATION SAFEGUARDS IMPLEMENTED; LIVE-DATA ACCEPTANCE OPEN
 
 **Expected:** No schema migration without a documented need, backup/recovery plan and compatibility tests. Preserve user data across upgrades.
 
 **Acceptance:** Existing DB upgrade, rollback, integrity and backup restore tests.
 
 ## REL-007 — Dependency and environment reproducibility
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** CI-VALIDATED
 
 **Expected:** Supported Python versions, shared environment, dependencies and native DLL/Tcl/audio requirements are declared and reproducible. No hidden dependency on a developer machine.
 
 **Acceptance:** Clean Windows 11 install and import/runtime smoke tests.
 
 ## REL-008 — Release manifest and provenance
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** PACKAGE PROVENANCE CI-VALIDATED; FINAL RELEASE OPEN
 
 **Expected:** Release manifest hashes exactly match payload; release records branch, commit, build ID, version and package type. Runtime data, secrets and model caches are excluded unless explicitly approved.
 
 **Acceptance:** Reproducible package and SHA-256 verification.
 
 ## REL-009 — Clean install and launcher correctness
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** CLEAN-INSTALL CI-VALIDATED; EXISTING-DATA UPGRADE ACCEPTANCE OPEN
 
 **Expected:** Correct package launches through installer and `launch_vice.py`, includes all required source/dependencies, uses supplied UI and preserves existing config/database.
 
 **Acceptance:** Clean install, upgrade-over-existing-data and launch tests on Windows.
 
 ## REL-010 — CI and hardware acceptance evidence
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** CI-VALIDATED; PHYSICAL ACCEPTANCE OPEN
 
 **Expected:** Distinguish unit tests, integration tests, CI, package smoke tests and physical HP Victus acceptance. Never present old CI success as proof of a newer commit.
 
 **Acceptance:** Every release record includes exact commit/run/artifact hash and separate hardware checklist.
 
 ## REL-011 — Documentation and state reconciliation
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** DOCUMENTATION RECONCILED
 
 **Problem:** Existing project documents contain conflicting checkpoint SHAs, workflow run references and capability descriptions.
 
@@ -90,7 +90,7 @@ VICE must remain stable during long sessions, interruptions, device changes, sle
 **Implementation update (2026-12-18):** The user-facing workflow recovery command now consumes the actual recovery assessment fields: disposition, workflow status, completed/failed/uncertain/unknown steps and automatic-retry policy. It no longer reads nonexistent recoverable/reason fields. It explains whether inspection or a fresh request is required and explicitly states that no retry was executed. Source/test commit: e3c6ec292c3b4320f29e5fa6c6520805c237289a; exact-HEAD CI validation was pending at this documentation checkpoint.
 
 ## REL-012 — Preserve UI and voice-control responsiveness during prolonged sessions
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED; CI-VALIDATED; HP VICTUS ACCEPTANCE OPEN
 
 **Problem:** After VICE had been running for some time, the microphone control stopped responding, and clicking either the microphone button or Neural Orb did nothing. This is broader than an audio-recognition failure: the visible controls themselves appeared unresponsive.
 
@@ -155,7 +155,7 @@ Comprehensive Tier 2 Run #50544523798 passed 13/13 jobs on exact milestone HEAD 
 
 The active desktop Qt application now installs `WindowsPowerEventFilter` for native `WM_POWERBROADCAST` messages. Suspend events update monitor state; resume variants are debounced for 1.5 seconds because Windows audio endpoints may still be initializing. The filter then calls `notify_capture_device_change()`. Core Audio notification callbacks only signal active capture owners; they do not call COM or manipulate PortAudio streams on the native-event thread. The voice capture owner is responsible for reopening the stream through its existing recovery path.
 
-Regression coverage classifies suspend, critical resume, suspend resume and automatic resume events, rejects unrelated messages, and verifies the monitor is not installed off Windows. Fast Run #50546111016 passed on exact resume-recovery source SHA `813fcc29b29bfe328b4e6e2180ac67509fbdef17`: 1,573 tests, 13 skipped, compileall passed. Current-HEAD comprehensive Run #50547122550 then passed 13/13 jobs on `d0595202bd7ee516de4634c182e6570134ea97bc`. This does not demonstrate a real sleep/resume cycle on the HP Victus. Network-change resynchronization remains unimplemented.
+Regression coverage classifies suspend, critical resume, suspend resume and automatic resume events, rejects unrelated messages, and verifies the monitor is not installed off Windows. Fast Run #50546111016 passed on exact resume-recovery source SHA `813fcc29b29bfe328b4e6e2180ac67509fbdef17`: 1,573 tests, 13 skipped, compileall passed. Current-HEAD comprehensive Run #50547122550 then passed 13/13 jobs on `d0595202bd7ee516de4634c182e6570134ea97bc`. This does not demonstrate a real sleep/resume cycle on the HP Victus. This earlier status is superseded by the later REL-003 network-topology follow-up below: source resynchronization is now implemented and Tier 2 validated; physical adapter, DHCP, default-route and browser/companion continuity acceptance remains open.
 
 
 ### Android notification-history biometric encryption follow-up — 2026-12-20
@@ -192,7 +192,7 @@ The first Tier 1/Tier 2 attempt exposed a regression-contract failure: the Windo
 
 The desktop app now registers Windows IP Helper notifications for interface, unicast-address and route changes. Native callbacks only emit a thread-safe Qt signal; the GUI thread debounces bursts for 1.5 seconds, refreshes local Ollama model discovery and the VICE browser-session status, and reports the state change. VICE does not issue DNS/connectivity probes, send telemetry, reload a page, replay a form, retry an upload or repeat any interrupted external action. Chromium can establish fresh network connections on the next user-requested operation while preserving the existing browser context.
 
-Regression tests cover all three registrations, signal delivery, teardown, partial-registration rollback, non-Windows no-op behavior and the UI resynchronization contract. Exact-HEAD Tier 1/Tier 2 validation is pending. This is source-level detection and safe local-state refresh, not proof of real network recovery on the HP Victus; adapter switching, DHCP/address renewal, default-route changes, browser continuity and companion reachability still require physical acceptance.
+Regression tests cover all three registrations, signal delivery, teardown, partial-registration rollback, non-Windows no-op behavior and the UI resynchronization contract. Fast Run #91 and comprehensive Tier 2 Run #2151 passed on the current source/test tree. This is source-level detection and safe local-state refresh, not proof of real network recovery on the HP Victus; adapter switching, DHCP/address renewal, default-route changes, browser continuity and companion reachability still require physical acceptance.
 
 
 ### Network-resynchronization test assertion correction — 2026-12-20
@@ -246,4 +246,16 @@ The token is now used by companion-phone app launches, direct desktop app/game/m
 Implementation commit: `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`. Fast and comprehensive validation are being run against this exact source/test tree. This closes the identified source-level race only after those runs pass; it does not replace physical-device or independent security acceptance.
 
 
-**Validation follow-up:** The first comprehensive attempt exposed test fixtures that constructed `WindowsActionBroker` with `__new__` and omitted the coordinator/generation fields that production initialization always supplies. Those fixtures are now updated to use a real `EmergencyStopCoordinator` and generation-bearing approved proposals. The direct-launch race test also asserts VICE's intentionally sanitized failure response rather than requiring internal exception text to be shown to users. Test-fixture correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`. The corrected exact-tree fast and comprehensive runs are being requested.
+**Validation follow-up:** The first comprehensive attempt exposed test fixtures that constructed `WindowsActionBroker` with `__new__` and omitted the coordinator/generation fields that production initialization always supplies. Those fixtures are now updated to use a real `EmergencyStopCoordinator` and generation-bearing approved proposals. The direct-launch race test also asserts VICE's intentionally sanitized failure response rather than requiring internal exception text to be shown to users. Test-fixture correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`. The corrected exact-tree fast Run #91 and comprehensive Tier 2 Run #2151 have both passed.
+
+
+## 2026-12-20 — Category 10 source implementation and CI closeout
+
+All currently identified repository-side Category 10 corrections are implemented and the current source/test tree has passed fast and comprehensive CI. REL-001 worker/thread contracts, REL-002 generation-bound cancellation, REL-003 Windows resume/network recovery, REL-005 privacy controls, REL-006 authenticated migration safeguards, REL-007 dependency reproducibility, REL-008 package provenance, REL-009 clean-install smoke, REL-010 validation evidence, REL-011 documentation reconciliation and REL-012 GUI responsiveness source changes have regression/CI evidence.
+
+**Category 10 is still not closed.** Remaining work is acceptance, not permission to infer success from CI:
+- HP Victus: Windows Hello prompt/Verified/cancel behavior, real sleep/resume, network/DHCP/default-route recovery and long-session microphone/UI responsiveness.
+- Poco X6 Pro: strong biometric/Keystore operation, notification-history protection, invalid-signature behavior and unpair/revocation.
+- Independent adversarial security review.
+- A separate explicit decision and verified recovery plan before any migration of the active Windows database; encryption remains OFF and no live user database has been migrated.
+- Final release-candidate packaging/upgrade acceptance after the above gates.

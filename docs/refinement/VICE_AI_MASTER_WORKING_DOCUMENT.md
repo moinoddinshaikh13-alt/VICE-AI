@@ -1590,7 +1590,7 @@ The Category 10 audit found a cancellation race across both the Android companio
 
 The source/test implementation commit is `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`. Execution now carries the original proposal generation through to the external side-effect boundary. The coordinator serializes that boundary with Emergency Stop using its existing lock. Desktop app/game/media actions, task-plan steps and companion app launches all use the generation-bound token. Stop+Resume does not revive stale approvals.
 
-Regression tests include the companion approval race, direct desktop app-launch race, stale-token-after-resume behavior and side-effect boundary checks. Fast and comprehensive CI results are pending and must be tied to the exact source/test tree before this correction is recorded as validated.
+Regression tests include the companion approval race, direct desktop app-launch race, stale-token-after-resume behavior and side-effect boundary checks. Fast validation Run #91 passed (1,656 tests, 14 skipped; compileall passed), and comprehensive Tier 2 Run #2151 passed 13/13 jobs on validated branch HEAD `e6676219d710c37491137d790d4b46f9a0e5b875`. The Phase 1 test package contains 486 manifest entries; artifact ID `17355485690`; inner SHA-256 `bdf837f632ced346e239760617ff6862919293a9ad3834847559ce75bc48a129`; outer SHA-256 `a7b1a69356876ad730d9615202afffd0dcf41a6e170af4165f99b77181c01cc0`. This is CI evidence, not physical acceptance or a final release candidate.
 
 Category 10 remains open for the remaining REL-001/REL-003/REL-004/REL-005/REL-009/REL-010/REL-012 acceptance gates, physical HP Victus/Poco checks, independent security review and the separately approved active Windows database-encryption decision. Active Windows database encryption remains OFF; no live database was migrated.
 
@@ -1598,3 +1598,10 @@ Category 10 remains open for the remaining REL-001/REL-003/REL-004/REL-005/REL-0
 ### REL-002 validation fixture correction — 2026-12-20
 
 The first comprehensive attempt found that several focused unit tests construct a partial `WindowsActionBroker` with `__new__`, bypassing the normal initializer that creates the shared cancellation coordinator. Those fixtures were updated to provide a real coordinator and generation-bearing approved proposals. The source protection was not weakened. The direct-launch regression now asserts the safe, sanitized UI failure instead of exposing the internal cancellation exception. Test correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`. Exact-tree validation is being rerun.
+
+
+### Category 10 REL-002 validation closeout — 2026-12-20
+
+The generation-bound Emergency Stop correction and its test-fixture follow-up are now validated. Fast Run #91 passed 1,656 tests (14 skipped) and compileall. Comprehensive Tier 2 Run #2151 passed 13/13 jobs, including all Linux/Windows Python 3.11–3.14 lanes, Windows SQLCipher/DPAPI/ACL and core compatibility, Android build/unit tests, dependency audits/SBOM and the Windows clean-install/package smoke (1,656 packaged-source tests). The Phase 1 test package has 486 manifest entries, source commit `e6676219d710c37491137d790d4b46f9a0e5b875`, build ID `github-50598944196.1`, and artifact SHA-256 evidence recorded in `CURRENT_STATE.md`.
+
+Category 10 remains active for physical HP Victus/Poco acceptance, independent security review, the separately approved live Windows database-encryption decision/migration and final release-candidate acceptance. No live database was migrated; active Windows DB encryption remains OFF.

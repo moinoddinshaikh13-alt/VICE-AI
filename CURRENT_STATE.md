@@ -8,11 +8,11 @@ This section supersedes older checkpoint values and status statements elsewhere 
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active development branch: `feature/vice-complete-refinement`
-- Latest source/test HEAD: `90d90da8f84bf57bb861c915183d632bdfff9a11` (Category 11 comprehensive validation request).
+- Latest source/test checkpoint: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70` (Category 10 REL-002 test-fixture correction). Latest validated branch HEAD: `e6676219d710c37491137d790d4b46f9a0e5b875` (documentation and validation-milestone update; same source/test tree).
 - Documentation-only status/evidence updates have followed the source/test checkpoint; they do not alter the source/test tree. Use the branch HEAD for the current document revision.
 - The historical `VICE_10_TASK_IMPLEMENTATION_TRACKER.md` was explicitly relabeled as a requirements/history reference and its stale authority claims were removed (commits `758bfa41611dc364d7b6f78636c10f0e0a63c9ec` and `b4f6c9eef24220cc3ced0c59ecfa3e3dd6787a08`); it no longer directs work to the obsolete `vice-v1-latest-ui-upload` branch. `VICE_COMPLETE_REFINEMENT_TRACKER.md` remains the active 118-item execution tracker.
-- Latest fast validation: [Run #83](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024950) passed on exact source/test HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`: **1,651 tests passed, 14 skipped; compileall passed**.
-- Comprehensive Tier 2 validation: [Run #2149](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962) **passed 13/13 jobs** on exact source/test HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`. Linux and Windows Python 3.11–3.14 lanes, Windows SQLCipher/DPAPI/ACL and core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits/SBOM and Windows clean-install/package smoke all passed. The packaged-source regression suite passed **1,651 tests** (14 skipped). Phase 1 test artifact ID `17352688831`; inner package SHA-256 `53068d1e86ae4da000a39ca647367147400d69e9feb746dc1359af28aa7ecf35`; outer artifact SHA-256 `728724966431fda73062e67ed12d765e03aaffae44d662c0f0fbc56696065a6f`. This is a Phase 1 test package, not a final release candidate.
+- Latest fast validation: [Run #91](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944182) passed on validated branch HEAD `e6676219d710c37491137d790d4b46f9a0e5b875`: **1,656 tests passed, 14 skipped; compileall passed**.
+- Comprehensive Tier 2 validation: [Run #2151](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944196) **passed 13/13 jobs** on validated branch HEAD `e6676219d710c37491137d790d4b46f9a0e5b875`, including Linux and Windows Python 3.11–3.14 (1,656 tests in each lane), Windows SQLCipher/DPAPI/ACL and core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits/SBOM and Windows clean-install/package smoke (1,656 packaged-source tests). Phase 1 test artifact ID `17355485690`; manifest entries: 486; source commit `e6676219d710c37491137d790d4b46f9a0e5b875`; build ID `github-50598944196.1`; inner package SHA-256 `bdf837f632ced346e239760617ff6862919293a9ad3834847559ce75bc48a129`; outer artifact SHA-256 `a7b1a69356876ad730d9615202afffd0dcf41a6e170af4165f99b77181c01cc0`. This is a Phase 1 test package, not a final release candidate.
 - Category status: Categories 01–09 and 11 have source implementation and Tier 1 fast-CI closeouts; Categories 04–08 have their respective source/fast-CI closeouts. Category 10 has substantial source and Tier 1/Tier 2 evidence but remains ACTIVE for target-device, security and release acceptance.
 - Category 11’s stale RECORDED labels were reconciled in the requirements spec to reflect its source implementation and Run #82 closeout. Its Windows Tier 2/package and physical UI/voice/display/Orb acceptance remain separate.
 - Category 10 still requires HP Victus Windows Hello prompt verification, real sleep/resume and network-transition tests, REL-012 long-session responsiveness, Poco X6 Pro biometric/Keystore acceptance, independent security review and the separately approved Windows database-encryption decision/migration. **Active Windows database encryption remains OFF; no live user database has been migrated.**
@@ -166,3 +166,13 @@ Category 11 exact source/test HEAD `b7827fb54d6c89c42169dcc8553bd402d7876c7f` pa
 - Kept the generation-bound cancellation implementation and fail-closed side-effect boundary unchanged.
 - Test correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`.
 - Corrected fast validation and comprehensive Tier 2 runs are pending.
+
+
+## 2026-12-20 — Category 10 REL-002 validated closeout
+
+- Source implementation: `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`.
+- Test-fixture correction: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`.
+- Fast validation Run #91: 1,656 passed, 14 skipped; compileall passed.
+- Comprehensive Tier 2 Run #2151: 13/13 jobs passed, including the packaged-source smoke test (1,656 passed).
+- The old-approval-after-Stop+Resume race is corrected for companion and desktop actions. The side-effect boundary is serialized against Emergency Stop.
+- Category 10 remains open for physical HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision/migration. Active Windows DB encryption remains OFF.
