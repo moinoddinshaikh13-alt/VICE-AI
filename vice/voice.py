@@ -54,6 +54,20 @@ _WHISPER_MODELS = {}
 _WHISPER_MODEL_LOCK = threading.Lock()
 _CUDA_DLL_HANDLES = []
 
+def release_faster_whisper_models():
+    """Unload cached Faster-Whisper models before switching to another ASR engine.
+
+    Clearing the cache drops VICE's references to CTranslate2 model instances;
+    Python/native runtimes release their allocations when those instances are
+    collected. The function never touches Ollama or the Sherpa CPU wake detector.
+    """
+    with _WHISPER_MODEL_LOCK:
+        released = len(_WHISPER_MODELS)
+        _WHISPER_MODELS.clear()
+    return released
+
+
+
 
 def _prepare_cuda_dll_search():
     """Expose pip-installed NVIDIA DLL folders before CTranslate2 is imported."""

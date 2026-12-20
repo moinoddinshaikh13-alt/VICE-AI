@@ -79,6 +79,45 @@ class ASRRoutingTests(unittest.TestCase):
     def setUp(self):
         self.audio = array("h", [100] * 16000)
 
+    def test_switching_to_faster_whisper_stops_persistent_qwen_worker(self):
+        with patch("vice.asr._QWEN_WORKER.shutdown") as shutdown, patch(
+            "vice.asr._run_faster_whisper",
+            return_value=ASRResult("open the browser", "faster-whisper", "en"),
+        ):
+            result = transcribe_audio(
+                self.audio, engine="faster-whisper", language="en",
+                faster_whisper_transcriber=Mock(return_value="open the browser"),
+            )
+        self.assertEqual(result.engine, "faster-whisper")
+        shutdown.assert_called_once_with()
+
+    def test_switching_to_qwen_releases_cached_faster_whisper_weights(self):
+        with patch("vice.asr._release_faster_whisper_models") as release, patch(
+            "vice.asr._QWEN_WORKER.transcribe",
+            return_value=ASRResult("open the browser", "qwen3-asr", "en"),
+        ):
+            result = transcribe_audio(self.audio, engine="qwen3-asr", language="en")
+        self.assertEqual(result.engine, "qwen3-asr")
+        release.assert_called_once_with()
+
+    def test_auto_stops_qwen_before_loading_faster_whisper_fallback(self):
+        from unittest.mock import call
+        events = Mock()
+        def run_faster(*args, **kwargs):
+            events("faster-start")
+            return ASRResult("open the browser", "faster-whisper", "en")
+
+        with patch("vice.asr._release_faster_whisper_models") as release, patch(
+            "vice.asr._QWEN_WORKER.transcribe",
+            side_effect=ASRUnavailable("Qwen unavailable"),
+        ), patch("vice.asr._QWEN_WORKER.shutdown", side_effect=lambda: events("qwen-stop")), patch(
+            "vice.asr._run_faster_whisper", side_effect=run_faster,
+        ):
+            result = transcribe_audio(self.audio, engine="auto", language="en")
+        self.assertEqual(result.engine, "faster-whisper")
+        release.assert_called_once_with()
+        self.assertEqual(events.call_args_list, [call("qwen-stop"), call("faster-start")])
+
     def test_vosk_is_never_used_for_full_sentence_transcription(self):
         with patch("vice.asr._QWEN_WORKER.transcribe") as qwen, patch(
             "vice.asr._parakeet_transcribe"

@@ -368,6 +368,18 @@ _QWEN_WORKER = _QwenASRWorker()
 _PARAKEET_RECOGNIZER = None
 _PARAKEET_LOCK = threading.Lock()
 
+def _release_faster_whisper_models() -> None:
+    """Drop cached Faster-Whisper weights before another ASR provider is loaded."""
+    try:
+        from .voice import release_faster_whisper_models
+        released = release_faster_whisper_models()
+        if released:
+            logger.info("Released %s cached Faster-Whisper model(s) before ASR engine switch.", released)
+    except Exception:
+        logger.debug("Could not release cached Faster-Whisper models.", exc_info=True)
+
+
+
 
 def _parakeet_transcribe(audio) -> ASRResult:
     # Share the same PCM normalization and alignment checks used by Qwen and
@@ -453,6 +465,9 @@ def transcribe_audio(
             "Vosk is reserved for wake-word compatibility in VICE; it is not a full-sentence ASR engine."
         )
     if selected == "faster-whisper":
+        # The persistent Qwen subprocess can otherwise keep its CUDA context and
+        # weights resident while CTranslate2 loads another GPU model.
+        _QWEN_WORKER.shutdown()
         result = _run_faster_whisper(
             faster_whisper_transcriber, audio, model_size=model_size,
             language=language_code, initial_prompt=prompt,
@@ -462,6 +477,8 @@ def transcribe_audio(
             raise ASRUnavailable("Faster-Whisper returned an empty or unusable transcript.")
         return result
     if selected == "qwen3-asr":
+        # Keep only one GPU-capable ASR model resident at a time.
+        _release_faster_whisper_models()
         if language_code and language_code not in QWEN_LANGUAGES:
             raise ASRUnavailable(
                 f"Qwen3-ASR does not list '{language_code}' as a supported language. Use Auto or Faster-Whisper."
@@ -477,6 +494,8 @@ def transcribe_audio(
             raise ASRUnavailable("Qwen3-ASR returned an empty or unusable transcript.")
         return result
     if selected == "parakeet":
+        _QWEN_WORKER.shutdown()
+        _release_faster_whisper_models()
         if language_code is None:
             raise ASRUnavailable(
                 "Parakeet requires an explicitly selected supported language, such as English. "
@@ -493,6 +512,9 @@ def transcribe_audio(
     if selected != "auto":
         raise ASRUnavailable(f"Unknown speech-recognition engine: {engine}")
 
+    # Auto starts with Qwen when eligible. Remove any cached Faster-Whisper
+    # weights first so Qwen's startup VRAM headroom check is meaningful.
+    _release_faster_whisper_models()
     qwen_result = None
     qwen_error = None
     parakeet_error = None
@@ -514,6 +536,9 @@ def transcribe_audio(
             qwen_error = str(exc)
             logger.info("Qwen3-ASR unavailable; evaluating local fallbacks: %s", exc)
 
+    # Qwen has either failed or produced an unusable/unsupported result.
+    # Stop its persistent process before loading a fallback model.
+    _QWEN_WORKER.shutdown()
     detected_language = language_code or _get_qwen_language(qwen_result)
     if detected_language in PARAKEET_LANGUAGES and PARAKEET_AUTO_ENABLED:
         try:

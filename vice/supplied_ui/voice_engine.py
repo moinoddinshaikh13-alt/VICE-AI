@@ -200,6 +200,7 @@ class WakeWordWorker(QThread):
                 "announced": False,
                 "stream_open_announced": False,
             }
+            last_diagnostic_emit = 0.0
 
             def on_ready():
                 # A successful stream reopen ends the previous recovery episode.
@@ -208,6 +209,7 @@ class WakeWordWorker(QThread):
                 self.status_error.emit("Wake-word listener listening · say VICE")
 
             def on_status(snapshot):
+                nonlocal last_diagnostic_emit
                 # Expose open-but-no-frames state without announcing listening
                 # or stacking duplicate status notifications for one stream.
                 waiting_for_frames = bool(
@@ -218,8 +220,31 @@ class WakeWordWorker(QThread):
                     self.status_error.emit(
                         "Microphone stream open · waiting for audio frames…"
                     )
+                    return
                 elif not waiting_for_frames:
                     reconnect_state["stream_open_announced"] = False
+
+                # Sherpa reports status snapshots at audio cadence. Throttle the
+                # UI to 1 Hz and expose only device/level metadata, never PCM.
+                if snapshot.get("state") != "LISTENING":
+                    return
+                now = time.monotonic()
+                if now - last_diagnostic_emit < 1.0:
+                    return
+                last_diagnostic_emit = now
+                level = max(0.0, min(1.0, float(snapshot.get("audio_level") or 0.0)))
+                if level < 0.025:
+                    signal = "very low"
+                elif level < 0.08:
+                    signal = "low"
+                else:
+                    signal = "active"
+                device = str(snapshot.get("input_device") or "Windows default microphone")
+                host = str(snapshot.get("input_host_api") or "audio input")
+                self.status_error.emit(
+                    f"Wake-word active · {device} ({host}) · mic signal {signal} "
+                    f"({level * 100:.0f}%) · {int(snapshot.get('audio_frames') or 0)} frames"
+                )
 
             def on_reconnecting(message):
                 # Avoid stacking a toast/status update for every backoff retry.
