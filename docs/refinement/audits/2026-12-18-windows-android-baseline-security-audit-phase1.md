@@ -293,3 +293,9 @@ Inspected `.gitignore`, `package_release.py`, `vice/runtime_logging.py`, `requir
 - The full transitive dependency license/cost/security audit and actual pip-audit/SBOM result review are still pending.
 
 **Decision:** keep all network egress explicit and narrow; add a user-visible local/external processing indicator and an auditable egress inventory before release. Do not add telemetry or automatic cloud fallback.
+
+## 2026-12-21 — Tier 2 validation reconciliation
+
+Comprehensive Run #2172 (ID `50686778569`) completed **13/13 jobs successfully** on marker SHA `f770020d2536bdba894ca36fdd9384266c099eda`. Coverage included Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Linux/Windows dependency audit and SBOM, Android `assembleDebug`, and Windows clean-install/package smoke. [Run #2172](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50686778569).
+
+The current refinement branch HEAD `8d725f0440ec68aa174b1b8fb32f7f86c760018a` is a documentation-only descendant of the validated checkpoint. This does not change the audit's source findings or prove physical Windows/Android security posture. The audit remains in progress; no live user data was accessed or changed.
