@@ -15,9 +15,11 @@
 
 ## Latest verified checkpoint — 2026-12-20
 
-The active branch is `feature/vice-complete-refinement`. Package/source checkpoint `8c55f21c5a9748a3cc17f83fa8b14120a20dbf3a` passed comprehensive validation Run #2160 (13/13 jobs), including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, dependency audits/SBOM, Android assembleDebug/unit tests and Windows clean-install/package smoke. Subsequent commits reconcile documentation and request a fresh package validation; each generated package's embedded release manifest is authoritative for its exact source commit and build ID. Fast Run #131 passed 1,675 tests with 16 skipped and compileall passed. The Sherpa real-model upstream sample test passed; the synthetic eSpeak Hey VICE test was skipped because its known-keyword control failed.
+The active branch is `feature/vice-complete-refinement`, exact HEAD `006545e0c884c6b8d07bb871e11f783c1456158b`. Fast validation Run #2166 passed **1,711 tests, 16 skipped**, compileall and the Sherpa real-model smoke. Comprehensive Tier 2 Run #2166 passed **13/13 jobs**, including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Android assembleDebug/unit tests, dependency audits/SBOM and Windows clean-install/Phase 1 package smoke.
 
-The Windows Phase 1 test package and Android debug APK were regenerated in Run #2160. Their artifact IDs, source commit, build ID and checksums are intentionally read from the latest workflow run and embedded manifests/checksum files, not hardcoded here. These are test artifacts, not production releases.
+Phase 1 Windows package artifact ID `17378750043`, outer SHA-256 `c5028312c0f592a8fdf74ae1546cfdd346a758d13cfa55e7631970203fc7c4b4`. Android debug APK artifact ID `17378370652`, SHA-256 `7fbec4c3090e256bb4e759599efceca9eee38349d0cc0a9b7ba506d502d123ae`. These are test artifacts, not production releases; the Android APK has not been installed/accepted on the Poco.
+
+Live Mode automated coverage includes five-turn continuity, interruption generation invalidation, stale TTS completion suppression and return to listening after TTS. The feature remains half-duplex; voice-triggered barge-in is not implemented.
 
 **Still open:** physical HP Victus voice/UI/sleep-resume/long-session acceptance; physical Poco X6 Pro biometric/companion acceptance; independent security review; and the separately approved live Windows database-encryption decision/migration. Database encryption remains OFF and no live database migration occurred. Do not merge or rebase `main`.
 
