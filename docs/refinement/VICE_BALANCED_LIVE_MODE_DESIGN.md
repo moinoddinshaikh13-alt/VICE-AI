@@ -60,7 +60,7 @@ Keep device lifecycle separate from conversation-session state. The session coor
 | `TRANSCRIBING` | One bounded utterance is being sent to selected local ASR | `INTENT_CHECK`, `LISTENING`, `ERROR` |
 | `INTENT_CHECK` | Transcript classified as VICE-directed, unrelated, or uncertain | `THINKING`, `LISTENING`, `SLEEPING` |
 | `THINKING` | Existing Ollama/backend conversation request is running | `SPEAKING`, `LISTENING`, `INTERRUPTED`, `SLEEPING`, `ERROR` |
-| `SPEAKING` | TTS output is active; barge-in monitor remains active | `LISTENING`, `INTERRUPTED`, `SLEEPING`, `ERROR` |
+| `SPEAKING` | TTS output is active; microphone remains half-duplex and does not monitor barge-in | `LISTENING`, `SLEEPING`, `ERROR` |
 | `INTERRUPTED` | Current response/TTS cancelled; discard stale chunks by turn ID | `LISTENING`, `SLEEPING`, `ERROR` |
 | `SLEEPING` | Close active capture and restore KWS ownership | `STANDBY`, `ERROR` |
 | `ERROR` | Fail-safe cleanup and user-visible diagnostic | `STANDBY`, `ACTIVATING` |
@@ -101,7 +101,7 @@ The classifier must not produce an executable plan or tool arguments. Its only o
 
 ## 6. Barge-in and full-duplex behaviour
 
-True full duplex is not assumed. Implement half-duplex audio ownership with an interruption monitor first:
+**Not implemented in the current integration.** Current Live Mode is half-duplex: capture ends before response playback, and speech during TTS does not interrupt it. Keep `live_barge_in_enabled` false until the interruption path below is implemented and physically tested. True full duplex is not assumed. The future implementation should use half-duplex audio ownership with a separately validated interruption monitor:
 
 1. While TTS speaks, monitor microphone frames using a lightweight VAD path.
 2. Require sustained near-end speech evidence (not a single noisy frame) before interrupting.
@@ -133,7 +133,7 @@ Initial conservative defaults for a first implementation; validate on the HP Vic
 | `live_session_idle_seconds` | 25 s | Return to standby after silence |
 | `live_turn_start_timeout_seconds` | 8 s | Avoid indefinite waits |
 | `live_turn_max_seconds` | 30 s | Reuse bounded capture safety |
-| `live_barge_in_enabled` | `true` | Allow user interruption |
+| `live_barge_in_enabled` | `false` | Keep interruption disabled until implemented and accepted |
 | `live_intent_uncertain_policy` | `ignore` | Fail closed for ambiguous speech |
 | `live_show_listening_indicator` | `true` | Make microphone state visible |
 
@@ -170,7 +170,7 @@ These are starting defaults, not measured performance claims. Respect existing c
 - Follow-up references are preserved across accepted turns.
 - Uncertain classifier output never triggers a tool.
 - Explicit sleep and idle timeout return to standby.
-- Barge-in cancels TTS and Ollama generation; stale chunks are ignored.
+- Future barge-in: after implementation, verify TTS and Ollama cancellation and stale-chunk suppression. Current build does not provide speech interruption during TTS.
 - Device change/removal cancels the turn and safely recovers the selected endpoint.
 - Failure in ASR, Ollama or TTS does not strand the microphone or session state.
 - Emergency stop and app shutdown cancel all workers and release audio resources.
