@@ -20,7 +20,7 @@ def main() -> int:
     sys.stdout = sys.stderr
 
     def emit(payload):
-        protocol.write(json.dumps(payload, ensure_ascii=False) + "\n")
+        protocol.write(json.dumps(payload, ensure_ascii=True) + "\n")
         protocol.flush()
 
     try:
@@ -43,7 +43,7 @@ def main() -> int:
             try:
                 free_bytes, _total_bytes = torch.cuda.mem_get_info(0)
                 cuda_free_gib = round(float(free_bytes) / (1024 ** 3), 2)
-                if free_bytes >= int(4.0 * 1024**3):
+                if free_bytes >= int(2.5 * 1024**3):
                     device_map = "cuda:0"
                     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
                     device_name = "cuda:0"
@@ -51,7 +51,7 @@ def main() -> int:
                 else:
                     cpu_reason = (
                         f"Only {cuda_free_gib:.2f} GiB VRAM is free; "
-                        "Qwen requires 4 GiB headroom and is using CPU to protect Ollama."
+                        "Qwen requires 2.5 GiB free VRAM and is using CPU to protect Ollama."
                     )
             except Exception as exc:
                 cpu_reason = f"CUDA memory check failed ({type(exc).__name__}); using CPU."
