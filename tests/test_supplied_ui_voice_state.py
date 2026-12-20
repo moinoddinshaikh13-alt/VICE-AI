@@ -718,5 +718,44 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertEqual(capture_starts, [])
 
 
+    def test_ending_live_session_invalidates_pending_microphone_handoff(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        window._live_idle_timer = type(
+            "_Timer", (), {"stopped": False, "stop": lambda self: setattr(self, "stopped", True)}
+        )()
+        window._live_restore_wake = False
+        window._live_capture_pending = True
+        window._pending_microphone_target = "voice"
+        cancellations = []
+
+        def cancel_handoff():
+            cancellations.append(True)
+            window._pending_microphone_target = None
+
+        window._cancel_microphone_handoff = cancel_handoff
+        worker = _FakeSpeechWorker()
+        worker.running = True
+        window.speech_worker = worker
+
+        ViceMainWindow._end_live_session(window, "Live Mode ended.")
+
+        self.assertFalse(window._live_mode_active)
+        self.assertFalse(window._live_capture_pending)
+        self.assertEqual(window._pending_microphone_target, None)
+        self.assertEqual(cancellations, [True])
+        self.assertTrue(worker.cancelled)
+        self.assertEqual(session.state, "STANDBY")
+        self.assertTrue(window._live_idle_timer.stopped)
+        self.assertFalse(window.mic_analyzer.active)
+
+
 if __name__ == "__main__":
     unittest.main()
