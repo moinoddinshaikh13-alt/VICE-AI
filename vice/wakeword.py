@@ -360,6 +360,8 @@ class WakeWordListener:
                         capture_rate = _select_capture_sample_rate(
                             sd, selected_input, target_rate=SAMPLE_RATE
                         )
+                        from .voice import _select_capture_channels, _MonoInputStream
+                        capture_channels = _select_capture_channels(sd, selected_input)
                         native_blocksize = max(
                             1, int(round(FRAME_SAMPLES * capture_rate / SAMPLE_RATE))
                         )
@@ -367,7 +369,7 @@ class WakeWordListener:
                             samplerate=capture_rate,
                             blocksize=native_blocksize,
                             dtype="int16",
-                            channels=1,
+                            channels=capture_channels,
                             device=selected_input,
                         )
                         with native_stream:
@@ -392,14 +394,15 @@ class WakeWordListener:
                                 on_detector("Sherpa-ONNX CPU KWS")
 
                             from .voice import _ResampledInputStream
+                            mono_stream = _MonoInputStream(native_stream, capture_channels)
                             stream = (
                                 _ResampledInputStream(
-                                    native_stream,
+                                    mono_stream,
                                     input_rate=capture_rate,
                                     output_rate=SAMPLE_RATE,
                                 )
                                 if capture_rate != SAMPLE_RATE
-                                else native_stream
+                                else mono_stream
                             )
 
                             from array import array

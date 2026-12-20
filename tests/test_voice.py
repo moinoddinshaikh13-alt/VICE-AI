@@ -1092,6 +1092,51 @@ class SpeechControllerStopTests(unittest.TestCase):
             finally:
                 controller.shutdown()
 
+class MultiChannelCaptureTests(unittest.TestCase):
+    def test_selects_stronger_microphone_array_channel(self):
+        from array import array
+        from vice.voice import _MonoInputStream
+        class Stream:
+            read_available = 4
+            def read(self, count):
+                # Four frames: channel 0 is quiet; channel 1 carries speech.
+                values = array("h", [100, 12000, 80, 14000, 90, 13000, 110, 11000])
+                return values.tobytes(), False
+        data, overflowed = _MonoInputStream(Stream(), 2).read(4)
+        output = array("h")
+        output.frombytes(data)
+        self.assertEqual(list(output), [12000, 14000, 13000, 11000])
+        self.assertFalse(overflowed)
+
+    def test_keeps_mono_capture_unchanged(self):
+        from vice.voice import _MonoInputStream
+        class Stream:
+            def read(self, count):
+                return b"\\x01\\x00" * count, True
+        data, overflowed = _MonoInputStream(Stream(), 1).read(3)
+        self.assertEqual(data, b"\\x01\\x00" * 3)
+        self.assertTrue(overflowed)
+
+    def test_selects_stereo_when_device_and_driver_accept_it(self):
+        from vice.voice import _select_capture_channels
+        class Audio:
+            def query_devices(self, device=None, kind=None):
+                return {"max_input_channels": 2, "default_samplerate": 48000}
+            def check_input_settings(self, **kwargs):
+                self.kwargs = kwargs
+        audio = Audio()
+        self.assertEqual(_select_capture_channels(audio, 4), 2)
+        self.assertEqual(audio.kwargs["channels"], 2)
+
+    def test_falls_back_to_mono_when_stereo_is_unsupported(self):
+        from vice.voice import _select_capture_channels
+        class Audio:
+            def query_devices(self, device=None, kind=None):
+                return {"max_input_channels": 2, "default_samplerate": 48000}
+            def check_input_settings(self, **kwargs):
+                raise ValueError("stereo unsupported")
+        self.assertEqual(_select_capture_channels(Audio(), 4), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

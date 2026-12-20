@@ -804,6 +804,59 @@ def normalize_asr_language(language):
 
 
 
+def _select_capture_channels(sd, device):
+    """Prefer stereo capture when supported so microphone-array channels are not discarded."""
+    query = getattr(sd, "query_devices", None)
+    check = getattr(sd, "check_input_settings", None)
+    if not callable(query) or not callable(check):
+        return 1
+    try:
+        info = query(device, "input") if device is not None else query(kind="input")
+        maximum = max(1, min(2, int(info.get("max_input_channels", 1))))
+        rate = int(round(float(info.get("default_samplerate") or 16000)))
+    except Exception:
+        return 1
+    if maximum >= 2:
+        try:
+            check(device=device, channels=2, dtype="int16", samplerate=rate)
+            return 2
+        except Exception:
+            pass
+    return 1
+
+
+class _MonoInputStream:
+    """Convert interleaved int16 input to the strongest mono channel per frame."""
+    def __init__(self, stream, channels):
+        self._stream = stream
+        self._channels = max(1, int(channels))
+
+    @property
+    def read_available(self):
+        return self._stream.read_available
+
+    def read(self, frame_samples):
+        from array import array
+        data, overflowed = self._stream.read(frame_samples)
+        if self._channels == 1:
+            return data, overflowed
+        raw = bytes(data) if isinstance(data, (bytes, bytearray, memoryview)) else data.tobytes()
+        samples = array("h")
+        samples.frombytes(raw[:len(raw) - (len(raw) % 2)])
+        usable = len(samples) - (len(samples) % self._channels)
+        if usable <= 0:
+            return b"", overflowed
+        frames = usable // self._channels
+        energy = [0] * self._channels
+        for frame_index in range(frames):
+            offset = frame_index * self._channels
+            for channel in range(self._channels):
+                value = samples[offset + channel]
+                energy[channel] += value * value
+        strongest = max(range(self._channels), key=lambda channel: energy[channel])
+        mono = array("h", (samples[index * self._channels + strongest] for index in range(frames)))
+        return mono.tobytes(), overflowed
+
 def _select_capture_sample_rate(sd, device, *, target_rate=16000):
     """Use 16 kHz directly when supported; otherwise use the device's native rate."""
     check_input_settings = getattr(sd, "check_input_settings", None)
@@ -981,9 +1034,10 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                     raise
                 try:
                     capture_rate = _select_capture_sample_rate(sd, selected_input)
+                    capture_channels = _select_capture_channels(sd, selected_input)
                     capture_frame_samples = int(capture_rate * 30 / 1000)
                     with sd.InputStream(
-                        samplerate=capture_rate, channels=1, dtype="int16",
+                        samplerate=capture_rate, channels=capture_channels, dtype="int16",
                         blocksize=capture_frame_samples, device=selected_input,
                     ) as native_stream:
                         if callable(on_stream_open):
@@ -993,8 +1047,9 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                                 logger.debug("Voice stream-open callback failed.", exc_info=True)
                         if cancel_event is not None and cancel_event.is_set():
                             return ""
+                        mono_stream = _MonoInputStream(native_stream, capture_channels)
                         if capture_rate == 16000:
-                            stream = native_stream
+                            stream = mono_stream
                             audio = _capture_speech_frames(
                                 stream, sample_rate=16000, frame_ms=30,
                                 max_seconds=max_seconds, silence_seconds=silence_seconds,
@@ -1008,7 +1063,7 @@ def listen_once(model_path: str, seconds: int = 30, *, engine: str = "auto",
                             )
                         else:
                             stream = _ResampledInputStream(
-                                native_stream, input_rate=capture_rate, output_rate=16000
+                                mono_stream, input_rate=capture_rate, output_rate=16000
                             )
                             audio = _capture_speech_frames(
                                 stream, sample_rate=16000, frame_ms=30,
