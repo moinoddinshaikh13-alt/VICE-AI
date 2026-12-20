@@ -225,7 +225,7 @@ public static class ViceUIAWindowIdentity {
         } catch { }
     }
     if ($matches.Count -gt 1) { throw 'control_ambiguous' }
-    if ($queue.Count -gt 0) { throw 'control_search_limit' }
+    if ($queue.Count -gt 0 -or $visited -ge 500) { throw 'control_search_limit' }
     if ($matches.Count -eq 0) { throw 'control_not_found' }
     $element = $matches[0]
     $current = $element.Current

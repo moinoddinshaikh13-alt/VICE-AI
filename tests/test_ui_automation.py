@@ -184,6 +184,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
         cancellation.mark_side_effect_started.assert_called_once()
         self.assertIn("TreeWalker", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("control_search_limit", ui_automation._UIA_ACTION_SCRIPT)
+        self.assertIn("$visited -ge 500", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("foreground_changed", ui_automation._UIA_ACTION_SCRIPT)
 
     def test_control_action_invocation_is_not_claimed_verified(self):

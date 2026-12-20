@@ -175,6 +175,43 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
                 "explanation": "",
             })).interpret("fill search")
 
+    def test_ui_control_selectors_and_text_must_be_grounded_in_current_request(self):
+        import json
+        def plan(descriptor, action="invoke"):
+            return NaturalLanguageTaskPlanner(FakeClient({
+                "kind": "plan",
+                "steps": [{
+                    "operation": "ui_control_action",
+                    "target": "Notepad",
+                    "destination": action,
+                    "reason": json.dumps(descriptor),
+                }],
+                "explanation": "",
+            })).interpret("click Save in Notepad")
+        with self.assertRaisesRegex(ValueError, "must be present in the current user request"):
+            plan({
+                "automation_id": "DeleteButton",
+                "control_type": "ControlType.Button",
+                "name": "Delete",
+                "value": "",
+            })
+        with self.assertRaisesRegex(ValueError, "exact literal from the current user request"):
+            NaturalLanguageTaskPlanner(FakeClient({
+                "kind": "plan",
+                "steps": [{
+                    "operation": "ui_control_action",
+                    "target": "Browser",
+                    "destination": "set_value",
+                    "reason": json.dumps({
+                        "automation_id": "",
+                        "control_type": "ControlType.Edit",
+                        "name": "Search",
+                        "value": "not the requested phrase",
+                    }),
+                }],
+                "explanation": "",
+            })).interpret("fill Search with cats")
+
     def test_planner_rejects_non_object_model_response(self):
         client = FakeClient(["chat", []])
         with self.assertRaisesRegex(ValueError, "malformed"):

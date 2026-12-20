@@ -1860,3 +1860,7 @@ Added adapter, policy/executor integration and task-planner validation tests. Th
 ### Semantic UIA hardening follow-up
 
 After the first passing Tier 1 run, the action adapter was tightened before further feature work: selector traversal now uses a bounded 500-node Control View walk (rather than materializing an unbounded FindAll result); UIA action payloads, including literal text, are sent over subprocess stdin instead of process environment variables; the cancellation token's side-effect boundary is marked only after the target identity and provider prerequisites have been checked; and TogglePattern is permitted on standard Button controls as well as CheckBox controls. A fresh exact-HEAD Fast Validation run is required for these follow-up edits.
+
+### UIA selector provenance hardening
+
+The task-plan validator now requires every non-empty control name or Automation ID to appear in the current user request, and requires set_value text to match a literal substring of that request exactly. This prevents model-invented control labels/IDs and paraphrased form contents from reaching the UIA provider. The bounded traversal now also rejects a tree that reaches the 500-node cap even if the traversal queue happens to be empty at that boundary. Exact-HEAD Fast Validation is pending for these additions.

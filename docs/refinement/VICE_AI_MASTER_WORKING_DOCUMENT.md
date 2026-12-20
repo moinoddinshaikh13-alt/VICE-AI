@@ -1777,3 +1777,7 @@ This is not the completion of desktop UI automation. Follow-up work must add bet
 ### Semantic UIA hardening follow-up
 
 The semantic action provider now bounds control-tree traversal to 500 visited nodes and rejects incomplete searches rather than acting on a potentially ambiguous partial result. Selector/action/value data is passed over subprocess stdin rather than environment variables. The action's side-effect cancellation marker is moved to the last safe point after foreground identity and provider checks. Standard Button controls may expose TogglePattern, so toggle support includes Button and CheckBox control types. These changes require a new exact-HEAD Fast Validation result; physical Windows acceptance remains separate.
+
+### UIA selector provenance hardening
+
+The task-plan validator requires each non-empty UIA control name/Automation ID to be grounded in the current user request. Text entered with ValuePattern must be an exact literal substring of the current request; VICE does not allow the model to invent or paraphrase the field content. A UIA search that reaches the 500-node traversal cap is rejected even if no queued nodes remain, avoiding partial-tree uniqueness claims. Fresh exact-HEAD Fast Validation is required.

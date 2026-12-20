@@ -958,9 +958,16 @@ class NaturalLanguageTaskPlanner:
                     or (not automation_id.strip() and not control_name.strip())
                 ):
                     raise ValueError("UI Automation control selector is incomplete or invalid.")
+                for selector_key, selector_text in (("automation_id", automation_id), ("name", control_name)):
+                    if selector_text and selector_text.casefold() not in text.casefold():
+                        raise ValueError(
+                            f"UI Automation {selector_key} must be present in the current user request; VICE cannot invent selectors."
+                        )
                 if destination == "set_value":
                     if not control_value or len(control_value) > 500 or any(ord(char) < 32 or ord(char) == 127 for char in control_value):
                         raise ValueError("UI Automation set_value requires 1–500 printable characters.")
+                    if control_value not in text:
+                        raise ValueError("UI Automation text must be the exact literal from the current user request.")
                 elif control_value:
                     raise ValueError("Only set_value may include a UI control value.")
             if operation == "window_action":
