@@ -1827,4 +1827,10 @@ Corrections:
 
 Implementation/test commits: `e08cda85df6235005ae956c3d5a40f42936d7886`, `8a45569dce1d6cdae153de6c14d863a06c9e6cb3`, `0b86388157e7e4e9e82274eb15bda7cb8840ae64`, `60f392b3f726925b49f68026c1314c09b3f1f821`, `775b13d2740d42b156e45067c1109969e8695e5d`.
 
-**Validation:** Fast Validation Run #249 (ID `50683908980`) was created for exact test commit `775b13d2740d42b156e45067c1109969e8695e5d` and remains pending with no jobs reported yet. Run #244 remains the last completed passing validation (1,750 passed, 16 skipped) on the previous source/test SHA. Do not claim this acknowledgement extension is validated until Run #249 completes successfully.
+**Validation:** Fast Validation Run #249 (ID `50683908980`) passed on exact test commit `775b13d2740d42b156e45067c1109969e8695e5d`: **1,752 tests passed, 16 skipped**, Python compilation passed, and the Sherpa real-model smoke job passed. The synthetic eSpeak keyword case was skipped because the generated sample did not pass the model's known-keyword control; the upstream English sample test passed.
+
+### 2026-12-21 — Explicit correction handling for pending action references
+
+A follow-up review found that the application-selection resolver already accepted correction phrasing (for example, “No, I meant Edge”), but the pending action-reference resolver could preserve the correction prefix as part of the target. It now strips a small allowlist of explicit correction prefixes only while answering a live action-reference clarification. A correction such as “No, I meant Edge” resolves the target of the original request; it does not create a new action or bypass normal planning/approval. Added regression tests for action-reference corrections and application-selection corrections.
+
+Source/test commits: `c079f1ffbad80e1aeed8f15d9d90f1704e252865`, `d229510b0c7856664ba7faabf7a26d0325da527c`, `0f0f39e58c2613ccf19169c6bb43e8bb1c1ae4bf`, `11c46e0b2b0e0289a912052761c7d04857533632`. Fast Validation Run #253 (ID `50684920997`) is running against exact commit `11c46e0b2b0e0289a912052761c7d04857533632`; do not mark this correction batch validated until it completes.
