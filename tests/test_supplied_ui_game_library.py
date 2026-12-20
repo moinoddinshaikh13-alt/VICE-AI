@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from vice.agent import ActionExecutionResult
+from vice.cancellation import EmergencyStopCoordinator
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 from vice.supplied_ui.game_library import (
     game_icon_source, game_launch_identity, is_supported_game_label,
@@ -59,11 +60,12 @@ class SuppliedGameLibraryTests(unittest.TestCase):
             captured["command"] = command
             return SimpleNamespace(action_id="approval-1", fingerprint="fingerprint-1")
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._cancel_event = threading.Event()
         broker._policy = SimpleNamespace(
             emergency_stopped=False,
             propose_open=propose_open,
-            approve=lambda action_id, fingerprint: SimpleNamespace(action_id=action_id),
+            approve=lambda action_id, fingerprint: SimpleNamespace(action_id=action_id, generation=0),
         )
         command = ["explorer.exe", "shell:AppsFolder" + chr(92) + "Publisher.Game!App"]
         with patch.object(broker, "discover_games", return_value=[

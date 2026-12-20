@@ -299,7 +299,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             ok, message = self.broker.launch_app("notepad", approved=True)
 
         self.assertFalse(ok)
-        self.assertIn("Emergency Stop", message)
+        self.assertIn("not confirmed", message.casefold())
         execute.assert_not_called()
         self.assertFalse(self.broker.stopped)
 

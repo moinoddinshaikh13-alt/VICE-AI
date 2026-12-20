@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from vice.agent import ActionExecutionResult
+from vice.cancellation import EmergencyStopCoordinator
 
 from vice.supplied_ui.vice_backend import WindowsActionBroker, recover_gaming_mode_checkpoint
 
@@ -65,13 +66,14 @@ class GamingModeUiContractTests(unittest.TestCase):
         import threading
 
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._cancel_event = threading.Event()
         broker._policy = SimpleNamespace(
             emergency_stopped=False,
             propose_open=lambda name, command: SimpleNamespace(
                 action_id="test-action", fingerprint="test-fingerprint"
             ),
-            approve=lambda action_id, fingerprint: SimpleNamespace(action_id=action_id),
+            approve=lambda action_id, fingerprint: SimpleNamespace(action_id=action_id, generation=0),
             pending_actions=lambda: [],
         )
         game = {

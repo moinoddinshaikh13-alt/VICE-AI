@@ -4,18 +4,20 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from vice.agent import ActionExecutionResult, ActionVerificationError, execute_approved
+from vice.cancellation import EmergencyStopCoordinator
 from vice.supplied_ui.vice_backend import WindowsActionBroker
 
 
 class VerifiedActionResultTests(unittest.TestCase):
     def test_empty_executor_result_is_not_reported_as_completed(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._policy = Mock()
         broker._policy.emergency_stopped = False
         broker._policy._pending = {
             "action-1": SimpleNamespace(action_id="action-1", fingerprint="fingerprint")
         }
-        broker._policy.approve.return_value = object()
+        broker._policy.approve.return_value = SimpleNamespace(generation=0)
         broker._task_step_kinds = {"action-1": "open_app"}
         broker._cancel_event = threading.Event()
 
@@ -27,12 +29,13 @@ class VerifiedActionResultTests(unittest.TestCase):
 
     def test_empty_search_result_is_a_verified_no_matches_result(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._policy = Mock()
         broker._policy.emergency_stopped = False
         broker._policy._pending = {
             "action-search": SimpleNamespace(action_id="action-search", fingerprint="fingerprint")
         }
-        broker._policy.approve.return_value = object()
+        broker._policy.approve.return_value = SimpleNamespace(generation=0)
         broker._task_step_kinds = {"action-search": "search_files"}
         broker._cancel_event = threading.Event()
 
@@ -43,12 +46,13 @@ class VerifiedActionResultTests(unittest.TestCase):
 
     def test_empty_non_search_collection_is_not_reported_as_completed(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._policy = Mock()
         broker._policy.emergency_stopped = False
         broker._policy._pending = {
             "action-open": SimpleNamespace(action_id="action-open", fingerprint="fingerprint")
         }
-        broker._policy.approve.return_value = object()
+        broker._policy.approve.return_value = SimpleNamespace(generation=0)
         broker._task_step_kinds = {"action-open": "open_app"}
         broker._cancel_event = threading.Event()
 
@@ -60,12 +64,13 @@ class VerifiedActionResultTests(unittest.TestCase):
 
     def test_executor_exception_is_propagated_for_failure_reporting(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._policy = Mock()
         broker._policy.emergency_stopped = False
         broker._policy._pending = {
             "action-2": SimpleNamespace(action_id="action-2", fingerprint="fingerprint")
         }
-        broker._policy.approve.return_value = object()
+        broker._policy.approve.return_value = SimpleNamespace(generation=0)
         broker._task_step_kinds = {"action-2": "open_app"}
         broker._cancel_event = threading.Event()
 
@@ -81,12 +86,13 @@ class VerifiedActionResultTests(unittest.TestCase):
 
     def test_executor_marks_generic_exception_uncertain_after_side_effect_started(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._policy = Mock()
         broker._policy.emergency_stopped = False
         broker._policy._pending = {
             "action-3": SimpleNamespace(action_id="action-3", fingerprint="fingerprint")
         }
-        broker._policy.approve.return_value = object()
+        broker._policy.approve.return_value = SimpleNamespace(generation=0)
         broker._task_step_kinds = {"action-3": "copy_file"}
         broker._cancel_event = threading.Event()
 
@@ -233,12 +239,13 @@ class VerifiedActionResultTests(unittest.TestCase):
 
     def test_accepted_unverified_result_is_never_reported_as_completed(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._coordinator = EmergencyStopCoordinator()
         broker._policy = Mock()
         broker._policy.emergency_stopped = False
         broker._policy._pending = {
             "action-4": SimpleNamespace(action_id="action-4", fingerprint="fingerprint")
         }
-        broker._policy.approve.return_value = object()
+        broker._policy.approve.return_value = SimpleNamespace(generation=0)
         broker._task_step_kinds = {"action-4": "desktop_type_text"}
         broker._cancel_event = threading.Event()
         broker._persist_verified_action_result = Mock()
