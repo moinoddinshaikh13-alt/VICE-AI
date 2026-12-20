@@ -285,5 +285,59 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
         self.assertIn("vice/supplied_ui/main_window.py", inventory)
         self.assertNotIn("vice_ai_desktop/main_window.py", inventory)
 
+
+    def test_mode_svg_icon_renderer_is_high_dpi_transparent_and_antialiased(self):
+        self.assertIn("from PySide6.QtSvg import QSvgRenderer", self.source)
+        renderer = self.source.split("def render_mode_svg_icon(", 1)[1].split(
+            "\ndef mode_icon_for_state", 1
+        )[0]
+        self.assertIn("QSvgRenderer(QByteArray(source.encode(\"utf-8\")))", renderer)
+        self.assertIn("QPixmap(physical_size, physical_size)", renderer)
+        self.assertIn("pixmap.setDevicePixelRatio(dpr)", renderer)
+        self.assertIn("pixmap.fill(Qt.GlobalColor.transparent)", renderer)
+        self.assertIn("QPainter.RenderHint.Antialiasing", renderer)
+        self.assertIn("renderer.render(painter", renderer)
+        self.assertIn("return QIcon(pixmap)", renderer)
+
+    def test_all_six_modes_have_detailed_inline_svg_icons_and_active_colours(self):
+        expected = {"standard", "gaming", "work", "study", "coding", "relax"}
+        block = self.source.split("MODE_ICON_SVGS = {", 1)[1].split(
+            "\n}\n", 1
+        )[0]
+        registered = set(re.findall(r'^    "([a-z_]+)": """<svg', block, re.MULTILINE))
+        self.assertEqual(registered, expected)
+        for mode in expected:
+            svg = re.search(
+                rf'^    "{mode}": """(.*?)"""',
+                block,
+                re.MULTILINE | re.DOTALL,
+            )
+            self.assertIsNotNone(svg, mode)
+            self.assertIn("__PRIMARY__", svg.group(1), mode)
+            self.assertGreaterEqual(svg.group(1).count("<path"), 1, mode)
+        self.assertIn('MODE_ICON_ACTIVE = "#00E5FF"', self.source)
+        self.assertIn('MODE_ICON_INACTIVE = "#9AA9B8"', self.source)
+        self.assertIn("MODE_ICON_ACTIVE if active else MODE_ICON_INACTIVE", self.source)
+
+    def test_sidebar_svg_icons_cover_every_navigation_destination_and_collapse_state(self):
+        expected = {
+            "voice", "chats", "applications", "connectors", "skills",
+            "reminders", "profile", "personalization", "settings", "tools",
+        }
+        block = self.source.split("SIDEBAR_ICON_SVGS = {", 1)[1].split(
+            "\n}\n", 1
+        )[0]
+        registered = set(re.findall(r'^    "([a-z_]+)": """<svg', block, re.MULTILINE))
+        self.assertEqual(registered, expected)
+        toggle = self.source.split("    def _toggle_sidebar(self):", 1)[1].split(
+            "\n    def _toggle_chats_submenu", 1
+        )[0]
+        self.assertIn("self._sidebar_icon(key, is_active)", toggle)
+        self.assertIn('btn.setText("" if self.sidebar_collapsed else full)', toggle)
+        self.assertIn("btn.setToolTip(full if self.sidebar_collapsed else \"\")", toggle)
+        self.assertIn("QSize(21, 21) if self.sidebar_collapsed else QSize(19, 19)", toggle)
+        self.assertIn("self.chats_submenu.setVisible(not self.sidebar_collapsed and self.chats_expanded)", toggle)
+        self.assertIn("def _sidebar_icon(self, key: str, active: bool = False) -> QIcon:", self.source)
+
 if __name__ == "__main__":
     unittest.main()
