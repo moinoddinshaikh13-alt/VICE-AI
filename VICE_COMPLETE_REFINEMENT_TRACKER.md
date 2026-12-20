@@ -1725,3 +1725,12 @@ This section supersedes older "Tier 2 pending", artifact-pending and package-pen
 - The real-model smoke output confirms both `VICE` and `HEY VICE` keyword labels are still generated. Standalone VICE removal remains deferred by the user and is not marked complete. Synthetic acoustic results must be interpreted from the job log; a passing job alone is not proof of the user's microphone/pronunciation on the HP Victus.
 - This fast result does not replace comprehensive Tier 2. Trigger and inspect the 13-job Windows/Linux/Android/security/package matrix against the exact source/test SHA before declaring the UI batch fully validated.
 - Physical Windows display scaling, multi-monitor layout, sidebar interaction, wake-word recognition, Windows Hello, and Poco X6 Pro acceptance remain outside CI. Active Windows database encryption remains OFF; no live database migration or branch merge is authorized by this checkpoint.
+
+
+## 2026-12-20 — UI icon validation handoff correction
+
+- Documentation/milestone branch HEAD: `a2470f2513efb5f68516d9851306cefbeb57b384`; source/test SHA remains `2c88622d372c654d00767cd4ba5623d9f5b8cf6c`.
+- Fast Run #160 passed on the exact source/test SHA with 1,682 tests passed, 16 skipped, compileall passed; Sherpa real-model smoke job passed.
+- A comprehensive validation marker was committed at `validation-milestones/2026-12-20-high-dpi-ui-icons.md`. The validation workflow is enabled and configured for this path, but GitHub has not exposed a run for marker commit `a2470f2513efb5f68516d9851306cefbeb57b384` yet. Do not claim Tier 2 was triggered or passed. A manual workflow-dispatch action is not available in the connected GitHub actions for this session.
+- Next automated gate: manually dispatch `.github/workflows/validation.yml` on `feature/vice-complete-refinement` or obtain the workflow run created by the milestone push; then verify all 13 jobs and artifacts against the exact checked-out SHA.
+- The physical HP Victus/Poco tests and independent security review still require target-device/reviewer access. Active Windows DB encryption remains OFF.
