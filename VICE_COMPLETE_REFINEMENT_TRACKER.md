@@ -1886,3 +1886,8 @@ The visual-click provider now preflights the Tesseract executable and fails with
 ### Explicit UIA Invoke postcondition verification
 
 The semantic UIA action now accepts an optional expected visible-text postcondition for Invoke actions. The planner requires that phrase to be explicitly present in the current user request and distinct from the invoked control name. The PowerShell provider checks that the expected text was absent before invocation, then polls the approved window's bounded UIA control tree for one exact visible match afterward. It reports verified only when the expected phrase appears exactly once and the original foreground window remains active; otherwise the invocation stays accepted-but-unverified. This uses only UIA control names (not field values), keeps the 500-node limit, and does not capture screenshots. Fresh exact-HEAD validation is required.
+
+
+### Visual OCR postcondition verification
+
+The visual-click action now accepts an optional expected visible-text phrase, but only when it is distinct from the clicked text and explicitly present in the current request. VICE first confirms the expected phrase was not already visible, sends the approved click, then captures the same approved client area again in memory and runs local OCR. It reports verified only when the expected phrase appears exactly once afterward and the same foreground window/geometry is still active. If verification cannot be performed, the click remains accepted-but-unverified and is never replayed automatically. Added regression tests for successful postcondition verification and pre-existing expected text. Windows CI now parses both static PowerShell UIA scripts to catch syntax errors before device acceptance.

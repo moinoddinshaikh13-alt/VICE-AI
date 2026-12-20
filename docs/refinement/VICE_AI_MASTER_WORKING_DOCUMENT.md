@@ -1803,3 +1803,8 @@ The visual-click provider checks for the Tesseract executable before OCR and fai
 ### Explicit UIA Invoke postcondition verification
 
 Invoke actions can now optionally include an expected visible-text postcondition, but only when the user explicitly states the expected phrase. The provider confirms the phrase was not already visible before the action, then polls the same approved foreground window's bounded UIA tree and reports verified only if exactly one visible matching control name appears afterward. No field values or screenshots are read. Without a grounded expected phrase, Invoke remains accepted-but-unverified.
+
+
+### Visual OCR postcondition verification
+
+Visual clicks can optionally verify a distinct expected visible phrase. The phrase must be grounded in the current user request and absent from the pre-click OCR snapshot. After the click, VICE captures only the same approved client area again in memory and reports verified only when one exact high-confidence match appears while the foreground identity and geometry remain unchanged. Otherwise the click remains unverified and recovery does not replay it. Windows CI also parses the static PowerShell UIA scripts; this does not replace a real desktop test.

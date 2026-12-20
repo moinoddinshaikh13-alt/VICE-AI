@@ -250,6 +250,28 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
                     "invoke", approved=True,
                 )
 
+    def test_uia_powershell_scripts_parse_on_windows(self):
+        import shutil
+        import subprocess
+        import sys
+        if sys.platform != "win32":
+            self.skipTest("PowerShell parser validation runs on Windows.")
+        executable = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
+        if not executable:
+            self.skipTest("PowerShell executable is unavailable.")
+        parser = (
+            "$source=[Console]::In.ReadToEnd(); $tokens=$null; $errors=$null; "
+            "[System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors) | Out-Null; "
+            "if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_ }; exit 1 }"
+        )
+        for script in (ui_automation._UIA_SCRIPT, ui_automation._UIA_ACTION_SCRIPT):
+            with self.subTest(script=script[:20]):
+                result = subprocess.run(
+                    [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", parser],
+                    input=script, capture_output=True, text=True, timeout=10, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_powershell_receives_only_validated_handle_and_static_script(self):
         payload = []
         with self._patch_windows(), self._run(payload), patch(

@@ -229,6 +229,38 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         self.assertEqual(result.steps[0].destination, "Save")
         self.assertTrue(looks_like_action_request(request))
 
+    def test_planner_accepts_grounded_visual_postcondition(self):
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_visual_click",
+                "target": "Notepad",
+                "destination": "Save",
+                "reason": "Saved",
+            }],
+            "explanation": "",
+        })
+        result = NaturalLanguageTaskPlanner(client).interpret(
+            "Use visual OCR to click Save in Notepad and verify Saved appears"
+        )
+        self.assertEqual(result.steps[0].reason, "Saved")
+
+    def test_planner_rejects_visual_postcondition_not_in_request(self):
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_visual_click",
+                "target": "Notepad",
+                "destination": "Save",
+                "reason": "Done",
+            }],
+            "explanation": "",
+        })
+        with self.assertRaisesRegex(ValueError, "must appear in the current user request"):
+            NaturalLanguageTaskPlanner(client).interpret(
+                "Use visual OCR to click Save in Notepad"
+            )
+
     def test_planner_rejects_visual_click_without_explicit_visual_request(self):
         client = FakeClient({
             "kind": "plan",

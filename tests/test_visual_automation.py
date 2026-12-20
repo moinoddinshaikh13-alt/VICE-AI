@@ -71,6 +71,42 @@ class VisualAutomationTests(unittest.TestCase):
         self.assertEqual(result["status"], "accepted_unverified")
         self.assertIn("outcome remains unverified", result["message"])
 
+    def test_verifies_new_expected_text_after_unique_visual_click(self):
+        before = self._data(["Save"])
+        after = self._data(["Saved"])
+        images = [FakeImage(), FakeImage()]
+        identities = [self.IDENTITY] * 4
+        rects = [self.RECT] * 4
+        stack, _ = self._providers(before, identities=identities, rects=rects)
+        event = Mock()
+        event.is_set.return_value = False
+        with patch("vice.visual_automation._capture_client_image", side_effect=images) as capture, patch(
+            "vice.visual_automation._ocr_words", side_effect=[before, after]
+        ), patch("vice.visual_automation._click_point") as click:
+            with stack[0], stack[1], stack[2]:
+                result = visual_automation.click_exact_text_in_foreground_window(
+                    "Notepad", 100, 200, "Save", expected_text="Saved",
+                    approved=True, cancel_event=event,
+                )
+        self.assertEqual(result["status"], "completed_verified")
+        self.assertIn("visual postcondition was verified", result["message"])
+        self.assertEqual(capture.call_count, 2)
+        click.assert_called_once_with(140, 240)
+        for image in images:
+            image.close.assert_called_once()
+        event.mark_side_effect_started.assert_called_once()
+
+    def test_visual_postcondition_already_visible_before_click_is_not_claimed_verified(self):
+        before = self._data(["Save", "Saved"], positions=[(20, 30, 40, 20), (80, 30, 45, 20)])
+        stack, _ = self._providers(before)
+        with patch("vice.visual_automation._click_point"):
+            with stack[0], stack[1], stack[2], stack[3] as capture, stack[4]:
+                result = visual_automation.click_exact_text_in_foreground_window(
+                    "Notepad", 100, 200, "Save", expected_text="Saved", approved=True,
+                )
+        self.assertEqual(result["status"], "accepted_unverified")
+        capture.assert_called_once_with(self.RECT)
+
     def test_rejects_ambiguous_text_without_clicking(self):
         data = self._data(
             ["Save", "Save"],

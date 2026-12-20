@@ -153,12 +153,18 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
             proposal = PolicyBroker().propose_ui_visual_click("Notepad", "Save")
         self.assertEqual(proposal.operation, "ui_visual_click")
         self.assertEqual(proposal.target, "Notepad")
-        self.assertEqual(proposal.parameters, ("Save", "Notepad", "100", "200"))
+        self.assertEqual(proposal.parameters, ("Save", "Notepad", "100", "200", ""))
+
+    def test_policy_binds_visual_expected_text_postcondition(self):
+        identity = {"title": "Notepad", "hwnd": 100, "pid": 200}
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
+            proposal = PolicyBroker().propose_ui_visual_click("Notepad", "Save", "Saved")
+        self.assertEqual(proposal.parameters, ("Save", "Notepad", "100", "200", "Saved"))
 
     def test_executor_routes_visual_click_and_keeps_outcome_unverified(self):
         proposal = SimpleNamespace(
             operation="ui_visual_click", target="Notepad",
-            parameters=("Save", "Notepad", "100", "200"),
+            parameters=("Save", "Notepad", "100", "200", ""),
             action_id="visual-click-test",
         )
         with patch(
@@ -167,7 +173,7 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         ) as click, patch("vice.database.log_event") as log_event:
             result = execute_approved(proposal)
         click.assert_called_once_with(
-            "Notepad", 100, 200, "Save", approved=True, cancel_event=None,
+            "Notepad", 100, 200, "Save", expected_text="", approved=True, cancel_event=None,
         )
         self.assertFalse(result.verified)
         self.assertEqual(result.status, "accepted_unverified")
@@ -196,6 +202,24 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         self.assertFalse(result.verified)
         self.assertEqual(result.status, "accepted_unverified")
         log_event.assert_called_once()
+
+    def test_executor_preserves_verified_visual_postcondition(self):
+        proposal = SimpleNamespace(
+            operation="ui_visual_click", target="Notepad",
+            parameters=("Save", "Notepad", "100", "200", "Saved"),
+            action_id="visual-click-verified",
+        )
+        with patch(
+            "vice.visual_automation.click_exact_text_in_foreground_window",
+            return_value={"status": "completed_verified", "message": "Saved appeared."},
+        ) as click, patch("vice.database.log_event"):
+            result = execute_approved(proposal)
+        click.assert_called_once_with(
+            "Notepad", 100, 200, "Save", expected_text="Saved",
+            approved=True, cancel_event=None,
+        )
+        self.assertTrue(result.verified)
+        self.assertEqual(result.status, "completed_verified")
 
     def test_executor_rejects_mismatched_or_unbound_proposals(self):
         invalid = (
