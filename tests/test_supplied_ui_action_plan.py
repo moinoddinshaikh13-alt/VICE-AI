@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from vice.supplied_ui.vice_backend import WindowsActionBroker
-from vice.agent import ActionExecutionResult
+from vice.agent import ActionExecutionResult, ActionVerificationError
 from vice.task_planner import InterpretedRequest, TaskStep
 
 
@@ -319,8 +319,25 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
 
         self.assertFalse(ok)
         self.assertIn("couldn't verify", message.casefold())
-        persist.assert_called_once()
+        persist.assert_not_called()
         self.assertEqual(self.broker._policy.pending_actions(), [])
+
+    def test_unverified_planned_action_does_not_persist_verified_follow_up_state(self):
+        prepared = self.broker.prepare_task_plan((
+            TaskStep("create_folder", str(self.root / "unverified-folder")),
+        ))
+        execution = ActionExecutionResult(
+            ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            "The operation was accepted but its postcondition could not be verified.",
+        )
+        with patch(
+            "vice.supplied_ui.vice_backend.execute_approved",
+            return_value=execution,
+        ), patch.object(self.broker, "_persist_verified_action_result") as persist:
+            with self.assertRaises(ActionVerificationError):
+                self.broker.execute_task_proposal(prepared[0]["action_id"])
+        persist.assert_not_called()
+        self.assertFalse((self.root / "unverified-folder").exists())
 
     def test_unverified_app_launch_in_plan_is_uncertain_and_stops_remaining_steps(self):
         with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
