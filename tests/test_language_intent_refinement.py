@@ -1,5 +1,6 @@
 import ctypes
 import threading
+import time
 import unittest
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -319,6 +320,29 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         self.assertIn("missing target detail", planner_user_text)
         self.assertIsNone(state["pending_question"])
         self.assertIn("authorization_request", broker.prepare_task_plan.call_args.kwargs)
+
+    def test_acknowledgement_does_not_consume_pending_task_clarification(self):
+        broker, state = self._make_broker([])
+        pending = {
+            "kind": "task_clarification",
+            "request": "find my assignment PDF",
+            "slot": "target",
+            "question": "Which folder should I search?",
+            "created_at": time.time(),
+        }
+        state["pending_question"] = pending
+        ollama = _FakeOllama([])
+        with ExitStack() as stack:
+            self._patch_backend(stack, [])
+            reply, note = broker.process_request(
+                "Thanks, got it.", ollama, [],
+                conversation_id="42", mode="auto",
+            )
+        self.assertEqual(note, "Clarification still pending")
+        self.assertIn("Which folder should I search?", reply)
+        self.assertEqual(state["pending_question"], pending)
+        self.assertEqual(ollama._client.calls, [])
+        broker.prepare_task_plan.assert_not_called()
 
     def test_expired_clarification_does_not_resume_or_prepare_actions(self):
         broker, state = self._make_broker([])
