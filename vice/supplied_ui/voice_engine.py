@@ -307,6 +307,11 @@ class TTSSpeaker(QObject):
     def error(self):
         return self._controller.error
 
+    @property
+    def is_speaking(self):
+        with self._lock:
+            return bool(self._speaking)
+
     def speak(self, text, rate=1.0):
         value = str(text or "").strip()
         if not value:

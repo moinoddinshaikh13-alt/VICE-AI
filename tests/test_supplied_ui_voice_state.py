@@ -170,6 +170,12 @@ class _FakeWindow:
         self.speech_worker = None
         self.chat_speech_worker = None
         self.wake_worker = None
+        self._wake_word_resume_requested = False
+        self._pending_microphone_target = None
+        self.active_inference = None
+        self.tts = type("_TTS", (), {"is_speaking": False})()
+        self.handoff_targets = []
+        self._request_microphone_handoff = self.handoff_targets.append
         self.broker = _Broker()
         self._status_bar = _StatusBar()
         self._cancel_microphone_handoff = lambda: None
@@ -216,6 +222,9 @@ class _FakeWindow:
         )
         self._on_wakeword_worker_finished = lambda worker=None: (
             ViceMainWindow._on_wakeword_worker_finished(self, worker)
+        )
+        self._resume_wake_word_if_idle = lambda: (
+            ViceMainWindow._resume_wake_word_if_idle(self)
         )
 
     def statusBar(self):
@@ -481,6 +490,56 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             worker.finished_listening.emit()
             self.assertEqual(window.chat_mic_btn.tooltip, "Dictate a message")
             self.assertTrue(window.chat_mic_btn.enabled)
+
+    def test_wake_word_resumes_after_voice_capture_and_tts_release(self):
+        window = _FakeWindow()
+        window._wake_word_resume_requested = True
+        window.voice_status_lbl.setText("Ready")
+        self.assertTrue(ViceMainWindow._resume_wake_word_if_idle(window))
+        self.assertEqual(window.handoff_targets, ["wake"])
+        self.assertIsNone(window._pending_microphone_target)
+
+    def test_wake_word_resume_waits_while_tts_or_inference_is_active(self):
+        window = _FakeWindow()
+        window._wake_word_resume_requested = True
+        window.tts.is_speaking = True
+        self.assertFalse(ViceMainWindow._resume_wake_word_if_idle(window))
+        self.assertEqual(window.handoff_targets, [])
+        window.tts.is_speaking = False
+        window.active_inference = type(
+            "_Inference", (), {"isRunning": lambda self: True}
+        )()
+        self.assertFalse(ViceMainWindow._resume_wake_word_if_idle(window))
+        self.assertEqual(window.handoff_targets, [])
+
+    def test_paused_wake_button_click_cancels_automatic_resume(self):
+        window = _FakeWindow()
+        window._wake_word_resume_requested = True
+        window.wake_btn.setObjectName("WakePaused")
+        ViceMainWindow._toggle_wake_word(window)
+        self.assertFalse(window._wake_word_resume_requested)
+        self.assertEqual(window.wake_btn.objectName(), "WakeOff")
+
+    def test_wake_word_stop_preserves_paused_state_when_auto_resume_is_pending(self):
+        window = _FakeWindow()
+        window._wake_word_resume_requested = True
+        worker = _FakeWakeWorker()
+        worker.running = True
+        window.wake_worker = worker
+        callbacks = []
+        fake_timer = type(
+            "_FakeTimer",
+            (),
+            {"singleShot": staticmethod(
+                lambda _delay, _parent, callback: callbacks.append(callback)
+            )},
+        )
+        with patch("vice.supplied_ui.main_window.QTimer", fake_timer):
+            ViceMainWindow._request_wake_word_stop(window)
+            worker.running = False
+            callbacks[0]()
+        self.assertEqual(window.wake_btn.objectName(), "WakePaused")
+        self.assertTrue(window.wake_btn.enabled)
 
     def test_wake_word_stop_reports_stopping_until_worker_finishes(self):
         window = _FakeWindow()

@@ -813,6 +813,9 @@ class ViceMainWindow(QMainWindow):
         self.speech_worker: Optional[SpeechCaptureWorker] = None
         self.chat_speech_worker: Optional[SpeechCaptureWorker] = None
         self.wake_worker: Optional[WakeWordWorker] = None
+        # Wake listening is temporarily paused while its exclusive microphone
+        # is handed to speech capture; resume only after VICE has finished speaking.
+        self._wake_word_resume_requested = False
         self._microphone_handoff_generation = 0
         self._pending_microphone_target = None
         self.active_inference: Optional[InferenceWorker] = None
@@ -4057,6 +4060,29 @@ class ViceMainWindow(QMainWindow):
         self.mute_btn.setVisible(False)
         if not self.broker.stopped:
             self.voice_status_lbl.setText("Ready · Click orb or speak a command")
+        if self._wake_word_resume_requested:
+            QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
+
+    def _resume_wake_word_if_idle(self):
+        """Restore an opted-in wake listener after speech capture and TTS release."""
+        if not self._wake_word_resume_requested or self.broker.stopped:
+            return False
+        if self.wake_worker is not None and self.wake_worker.isRunning():
+            return False
+        if self.speech_worker is not None and self.speech_worker.isRunning():
+            return False
+        if self.chat_speech_worker is not None and self.chat_speech_worker.isRunning():
+            return False
+        inference = getattr(self, "active_inference", None)
+        if inference is not None and inference.isRunning():
+            return False
+        if bool(getattr(self.tts, "is_speaking", False)):
+            return False
+        if self._pending_microphone_target is not None:
+            return False
+        self.voice_status_lbl.setText("Restoring wake-word listener…")
+        self._request_microphone_handoff("wake")
+        return True
 
     def _toggle_think(self):
         self.think_mode = self.think_btn.isChecked()
@@ -4085,6 +4111,11 @@ class ViceMainWindow(QMainWindow):
                 self._pending_microphone_target = None
                 return
             if target != "wake" and self.wake_worker is not None and self.wake_worker.isRunning():
+                if target == "voice" and self.wake_btn.objectName() in {
+                    "WakeOn", "WakeStarting", "WakeReconnecting"
+                }:
+                    self._wake_word_resume_requested = True
+                    self._set_wake_button_state(False, state="paused")
                 self._request_wake_word_stop()
                 QTimer.singleShot(80, self, continue_handoff)
                 return
@@ -4184,6 +4215,8 @@ class ViceMainWindow(QMainWindow):
             "Stopping microphone capture",
         )):
             self.voice_status_lbl.setText("Ready · Click orb or speak a command")
+        if self._wake_word_resume_requested:
+            QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _send_voice_command(self):
         text = self.voice_input.text().strip()
@@ -5035,6 +5068,8 @@ class ViceMainWindow(QMainWindow):
             self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
         elif chat_available and str(action_note).startswith("TASK_PLAN:"):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
+        if self._wake_word_resume_requested:
+            QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _on_voice_error(self, err: str):
         from vice.action_feedback import safe_user_error
@@ -5049,6 +5084,8 @@ class ViceMainWindow(QMainWindow):
             self._add_bubble(self.voice_stream_lay, "assistant", user_error, "System")
         self.orb.set_orb_state("idle")
         self.voice_status_lbl.setText("Ready")
+        if self._wake_word_resume_requested:
+            QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
 
     def _reset_voice_to_idle(self):
         self.tts.stop()
@@ -6250,6 +6287,7 @@ class ViceMainWindow(QMainWindow):
             "listening": ("Enable Wake Word · VICE   ON", "WakeOn"),
             "reconnecting": ("Wake Word · VICE  RECONNECTING", "WakeReconnecting"),
             "stopping": ("Wake Word · VICE  STOPPING", "WakeStopping"),
+            "paused": ("Wake Word · VICE  PAUSED · will resume", "WakePaused"),
         }
         label, object_name = states.get(selected, states["off"])
         self.wake_btn.setText(label)
@@ -6258,10 +6296,22 @@ class ViceMainWindow(QMainWindow):
         self.wake_btn.style().polish(self.wake_btn)
 
     def _toggle_wake_word(self):
+        # While VICE is processing a wake-triggered request, one click cancels
+        # automatic restoration instead of starting a competing microphone stream.
+        if self.wake_btn.objectName() == "WakePaused":
+            self._wake_word_resume_requested = False
+            if self.wake_worker is not None and self.wake_worker.isRunning():
+                self._request_wake_word_stop()
+            else:
+                self._set_wake_button_state(False)
+                self.wake_btn.setEnabled(True)
+                self.voice_status_lbl.setText("Wake-word auto-resume cancelled.")
+            return
         # A listener can fail and exit while the button still says ON. Treat every
         # active lifecycle state as stoppable; only LISTENING is shown as ON.
         active_states = {"WakeOn", "WakeStarting", "WakeReconnecting", "WakeStopping"}
         if self.wake_btn.objectName() in active_states or (self.wake_worker and self.wake_worker.isRunning()):
+            self._wake_word_resume_requested = False
             self._cancel_microphone_handoff()
             self._request_wake_word_stop()
             return
@@ -6270,6 +6320,7 @@ class ViceMainWindow(QMainWindow):
         self._request_microphone_handoff("wake")
 
     def _start_wake_word_now(self):
+        self._wake_word_resume_requested = False
         worker = WakeWordWorker(self)
         self.wake_worker = worker
         worker.wake_detected.connect(self._on_wakeword_detected)
@@ -6307,14 +6358,19 @@ class ViceMainWindow(QMainWindow):
             # cannot leave the button permanently disabled.
             self.wake_worker = None
             self.wake_btn.setEnabled(True)
-            if self.wake_btn.objectName() != "WakeOff":
+            if self._wake_word_resume_requested:
+                self._set_wake_button_state(False, state="paused")
+            elif self.wake_btn.objectName() != "WakeOff":
                 self._set_wake_button_state(False)
 
     def _request_wake_word_stop(self):
         worker = self.wake_worker
         if worker is None or not worker.isRunning():
             self.wake_worker = None
-            self._set_wake_button_state(False)
+            if self._wake_word_resume_requested:
+                self._set_wake_button_state(False, state="paused")
+            else:
+                self._set_wake_button_state(False)
             self.wake_btn.setEnabled(True)
             return
         worker.stop()
@@ -6328,15 +6384,19 @@ class ViceMainWindow(QMainWindow):
             if self.wake_worker is worker:
                 self.wake_worker = None
                 self.wake_btn.setEnabled(True)
-                self._set_wake_button_state(False)
+                if self._wake_word_resume_requested:
+                    self._set_wake_button_state(False, state="paused")
+                else:
+                    self._set_wake_button_state(False)
         QTimer.singleShot(80, self, finalize)
 
     def _on_wakeword_detected(self, command):
+        self._wake_word_resume_requested = True
         worker = self.wake_worker
         if worker is not None:
             worker.stop()
-        self._set_wake_button_state(False, state="stopping")
-        self.wake_btn.setEnabled(False)
+        self._set_wake_button_state(False, state="paused")
+        self.wake_btn.setEnabled(True)
         self._navigate("voice")
         handoff_generation = self._microphone_handoff_generation
 
@@ -6349,7 +6409,10 @@ class ViceMainWindow(QMainWindow):
             if self.wake_worker is worker:
                 self.wake_worker = None
                 self.wake_btn.setEnabled(True)
-                self._set_wake_button_state(False)
+                if self._wake_word_resume_requested:
+                    self._set_wake_button_state(False, state="paused")
+                else:
+                    self._set_wake_button_state(False)
             if command:
                 self._execute_voice_command(command)
             else:
