@@ -1,0 +1,14 @@
+# Comprehensive validation request — 2026-12-20
+
+Run the full VICE validation matrix against the exact current refinement branch HEAD.
+
+Scope:
+- Qwen3-ASR CUDA free-memory guard and CPU fallback.
+- Serialized ASR model residency and model handoff.
+- Privacy-safe wake microphone diagnostics.
+- Opted-in wake listener resume after capture, inference and TTS.
+- Existing complete regression suite, Windows API tests, Android build/unit tests, dependency audits/SBOM and Windows clean-install/package smoke.
+
+This marker requests CI validation only. It does not authorize changing wake phrases, downloading or replacing user models, changing live user data, enabling active Windows database encryption, merging PRs or updating main.
+
+Current intended wake phrase behavior is unchanged: both VICE and HEY VICE are currently generated/accepted. Physical HP Victus and Poco X6 Pro acceptance remains separate from CI.
