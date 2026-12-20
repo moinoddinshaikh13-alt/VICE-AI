@@ -164,19 +164,26 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
             stdout=json.dumps({"status": "completed_verified", "message": "Control state verified."}),
             stderr="", returncode=0,
         )
+        cancellation = Mock()
+        cancellation.is_set.return_value = False
         with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed) as run:
             actual = ui_automation.act_on_foreground_control(
                 100, 200,
                 {"control_type": "ControlType.CheckBox", "automation_id": "SyncToggle", "name": "Sync"},
-                "toggle", approved=True,
+                "toggle", approved=True, cancel_event=cancellation,
             )
         self.assertEqual(actual["status"], "completed_verified")
         self.assertEqual(run.call_args.args[0][-1], ui_automation._UIA_ACTION_SCRIPT)
-        environment = run.call_args.kwargs["env"]
-        self.assertEqual(environment["VICE_UIA_TARGET_HWND"], "100")
-        self.assertEqual(environment["VICE_UIA_TARGET_PID"], "200")
-        self.assertEqual(json.loads(environment["VICE_UIA_SELECTOR_JSON"])["automation_id"], "SyncToggle")
-        self.assertIn("FindAll", ui_automation._UIA_ACTION_SCRIPT)
+        payload = json.loads(run.call_args.kwargs["input"])
+        self.assertEqual(payload["hwnd"], 100)
+        self.assertEqual(payload["pid"], 200)
+        self.assertEqual(payload["selector"]["automation_id"], "SyncToggle")
+        self.assertEqual(payload["action"], "toggle")
+        self.assertEqual(payload["value"], "")
+        self.assertNotIn("env", run.call_args.kwargs)
+        cancellation.mark_side_effect_started.assert_called_once()
+        self.assertIn("TreeWalker", ui_automation._UIA_ACTION_SCRIPT)
+        self.assertIn("control_search_limit", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("foreground_changed", ui_automation._UIA_ACTION_SCRIPT)
 
     def test_control_action_invocation_is_not_claimed_verified(self):

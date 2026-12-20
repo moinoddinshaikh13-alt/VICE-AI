@@ -193,16 +193,22 @@ public static class ViceUIAWindowIdentity {
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }
 '@
-    $handle = [IntPtr]([long]$env:VICE_UIA_TARGET_HWND)
-    $expectedPid = [uint32]$env:VICE_UIA_TARGET_PID
-    $selector = ConvertFrom-Json -InputObject $env:VICE_UIA_SELECTOR_JSON
-    $action = [string]$env:VICE_UIA_ACTION
-    $value = [string]$env:VICE_UIA_VALUE
+    $payload = ConvertFrom-Json -InputObject ([Console]::In.ReadToEnd())
+    $handle = [IntPtr]([long]$payload.hwnd)
+    $expectedPid = [uint32]$payload.pid
+    $selector = $payload.selector
+    $action = [string]$payload.action
+    $value = [string]$payload.value
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
     if ($null -eq $root) { throw 'target_unavailable' }
-    $all = $root.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition)
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $queue = New-Object 'System.Collections.Generic.Queue[object]'
+    $queue.Enqueue($root)
     $matches = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($element in $all) {
+    $visited = 0
+    while ($queue.Count -gt 0 -and $visited -lt 500) {
+        $element = $queue.Dequeue()
+        $visited++
         try {
             $current = $element.Current
             $match = $current.ControlType.ProgrammaticName -ceq [string]$selector.control_type
@@ -210,9 +216,17 @@ public static class ViceUIAWindowIdentity {
             if ([string]$selector.name) { $match = $match -and ($current.Name -ceq [string]$selector.name) }
             if ($match) { $matches.Add($element); if ($matches.Count -gt 1) { break } }
         } catch { }
+        try {
+            $child = $walker.GetFirstChild($element)
+            while ($null -ne $child -and ($visited + $queue.Count) -lt 500) {
+                $queue.Enqueue($child)
+                $child = $walker.GetNextSibling($child)
+            }
+        } catch { }
     }
+    if ($matches.Count -gt 1) { throw 'control_ambiguous' }
+    if ($queue.Count -gt 0) { throw 'control_search_limit' }
     if ($matches.Count -eq 0) { throw 'control_not_found' }
-    if ($matches.Count -ne 1) { throw 'control_ambiguous' }
     $element = $matches[0]
     $current = $element.Current
     if (-not $current.IsEnabled -or $current.IsOffscreen -or $current.IsPassword) { throw 'control_not_actionable' }
@@ -229,7 +243,7 @@ public static class ViceUIAWindowIdentity {
             $pattern.Invoke()
         }
         'toggle' {
-            if ($current.ControlType.ProgrammaticName -notin @('ControlType.CheckBox','ControlType.ToggleButton')) { throw 'unsupported_control_type' }
+            if ($current.ControlType.ProgrammaticName -notin @('ControlType.CheckBox','ControlType.Button')) { throw 'unsupported_control_type' }
             $pattern = $element.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
             $before = $pattern.Current.ToggleState
             $pattern.Toggle()
@@ -262,6 +276,7 @@ public static class ViceUIAWindowIdentity {
         control_not_found='No exact matching UI control was found.'
         control_ambiguous='More than one UI control matched; no action was taken.'
         control_not_actionable='The matching control is disabled, off-screen or protected.'
+        control_search_limit='The control tree is too large to resolve this selector safely.'
         foreground_changed='The approved application is no longer the foreground window.'
         unsupported_control_type='The requested action is not supported by this control type.'
         postcondition_not_verified='The control action ran but its resulting state could not be verified.'
@@ -320,18 +335,24 @@ def act_on_foreground_control(
     executable = shutil.which("powershell.exe") or shutil.which("pwsh.exe")
     if not executable:
         raise UIAutomationUnavailable("Windows PowerShell is unavailable; no UI action was performed.")
-    environment = {
-        **os.environ, "VICE_UIA_TARGET_HWND": str(target_hwnd),
-        "VICE_UIA_TARGET_PID": str(target_pid),
-        "VICE_UIA_SELECTOR_JSON": json.dumps(normalized, ensure_ascii=False, separators=(",", ":")),
-        "VICE_UIA_ACTION": action_name, "VICE_UIA_VALUE": literal,
-    }
+    if cancel_event is not None and cancel_event.is_set():
+        raise InterruptedError("UI Automation action was cancelled before provider startup.")
+    marker = getattr(cancel_event, "mark_side_effect_started", None)
+    if callable(marker):
+        marker()
+    payload = json.dumps({
+        "hwnd": target_hwnd,
+        "pid": target_pid,
+        "selector": normalized,
+        "action": action_name,
+        "value": literal,
+    }, ensure_ascii=False, separators=(",", ":"))
     try:
         completed = subprocess.run(
             [executable, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", _UIA_ACTION_SCRIPT],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            input=payload, capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=_TIMEOUT_SECONDS, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=environment,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
     except subprocess.TimeoutExpired as exc:
         raise UIAutomationUnavailable("Windows UI Automation action timed out; its outcome is uncertain.") from exc

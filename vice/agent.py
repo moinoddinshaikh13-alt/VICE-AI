@@ -447,7 +447,6 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         if not isinstance(selector, dict):
             raise PermissionError("UI Automation selector metadata is invalid.")
         _check_cancelled(cancel_event)
-        _mark_side_effect_started(cancel_event)
         outcome = act_on_foreground_control(
             int(expected_hwnd), int(expected_pid), selector, action, value,
             approved=True, cancel_event=cancel_event,
