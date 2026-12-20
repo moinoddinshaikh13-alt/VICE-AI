@@ -83,7 +83,7 @@ def _supersedes_pending_clarification(request: str, is_action_request=None) -> b
         return False
     if text.startswith("/"):
         return True
-    if re.search(r"\\b(?:what|which|why|how|who|where|when|tell me|explain)\\b", text, re.I):
+    if re.search(r"\b(?:what|which|why|how|who|where|when|tell me|explain)\b", text, re.I):
         return True
     if callable(is_action_request):
         try:
