@@ -1784,7 +1784,7 @@ class ViceMainWindow(QMainWindow):
             ("coding", "Coding"),
             ("relax", "Relax"),
         ]:
-            m_btn = QPushButton(f"\\u2009\\u2009{m_label}")
+            m_btn = QPushButton(f"  {m_label}")
             m_btn.setObjectName("ModeTabBtn")
             m_btn.setFixedHeight(36)
             m_btn.setMinimumWidth(0)
