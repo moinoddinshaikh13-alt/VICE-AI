@@ -28,6 +28,28 @@ class ConfigMigrationTests(unittest.TestCase):
         for key, value in original.items():
             self.assertEqual(stored[key], value)
 
+    def test_live_mode_defaults_are_added_without_overwriting_user_values(self):
+        original = {
+            "model": "qwen3:4b",
+            "live_mode_enabled": True,
+            "live_session_idle_seconds": 40,
+            "private_extension": {"keep": True},
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "config.json"
+            path.write_text(json.dumps(original), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path):
+                loaded = config.load_config()
+            stored = json.loads(path.read_text(encoding="utf-8"))
+        self.assertTrue(loaded["live_mode_enabled"])
+        self.assertEqual(loaded["live_session_idle_seconds"], 40)
+        self.assertEqual(loaded["live_turn_start_timeout_seconds"], 8)
+        self.assertEqual(loaded["live_turn_max_seconds"], 30)
+        self.assertTrue(loaded["live_barge_in_enabled"])
+        self.assertEqual(loaded["live_intent_uncertain_policy"], "ignore")
+        self.assertTrue(loaded["live_show_listening_indicator"])
+        self.assertEqual(stored["private_extension"], original["private_extension"])
+
     def test_legacy_response_preferences_migrate_into_one_canonical_key(self):
         original = {
             "response_style": "detailed",
