@@ -72,6 +72,45 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
                 "",
             )
 
+    def test_executor_routes_semantic_control_action_and_preserves_verified_status(self):
+        proposal = SimpleNamespace(
+            operation="ui_control_action",
+            target="Calculator",
+            parameters=(
+                "toggle", "Calculator", "100", "200",
+                '{"automation_id":"SyncToggle","control_type":"ControlType.CheckBox","name":"Sync"}', "",
+            ),
+            action_id="ui-action-verified",
+        )
+        with patch(
+            "vice.ui_automation.act_on_foreground_control",
+            return_value={"status": "completed_verified", "message": "Toggle verified."},
+        ) as act, patch("vice.database.log_event") as log_event:
+            result = execute_approved(proposal)
+        act.assert_called_once_with(
+            100, 200,
+            {"automation_id": "SyncToggle", "control_type": "ControlType.CheckBox", "name": "Sync"},
+            "toggle", "", approved=True, cancel_event=None,
+        )
+        self.assertTrue(result.verified)
+        self.assertEqual(result.status, "completed_verified")
+        log_event.assert_called_once()
+
+    def test_executor_keeps_invoke_action_unverified(self):
+        proposal = SimpleNamespace(
+            operation="ui_control_action", target="Calculator",
+            parameters=("invoke", "Calculator", "100", "200",
+                        '{"control_type":"ControlType.Button","name":"Submit"}', ""),
+            action_id="ui-action-unverified",
+        )
+        with patch(
+            "vice.ui_automation.act_on_foreground_control",
+            return_value={"status": "accepted_unverified", "message": "Invocation accepted."},
+        ), patch("vice.database.log_event"):
+            result = execute_approved(proposal)
+        self.assertFalse(result.verified)
+        self.assertEqual(result.status, "accepted_unverified")
+
     def test_executor_rejects_mismatched_or_unbound_proposals(self):
         invalid = (
             SimpleNamespace(operation="inspect_ui_controls", target="Other",
