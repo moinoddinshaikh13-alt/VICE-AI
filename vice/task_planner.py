@@ -482,6 +482,15 @@ def resolve_action_reference(request, context=None, action_state=None):
             "thank you got it", "got it thank you", "okay got it", "ok got it",
         }:
             return text, False
+        # Accept an explicit correction as the missing target, not as part of
+        # the target string (for example, "No, I meant Edge" -> "close Edge").
+        answer = re.sub(
+            r"^(?:(?:no|not that)[, ]+)?(?:i\\s+(?:mean|meant)|actually|rather|instead|"
+            r"i was referring to)[, ]+",
+            "",
+            answer,
+            flags=re.I,
+        ).strip()
         if (pending_match and answer and len(answer) <= 180
                 and not any(ord(char) < 32 for char in answer)
                 and answer.casefold() not in {"cancel", "stop", "never mind", "no", "yes"}
