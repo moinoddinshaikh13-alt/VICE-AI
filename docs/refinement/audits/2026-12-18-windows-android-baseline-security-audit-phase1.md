@@ -299,3 +299,27 @@ Inspected `.gitignore`, `package_release.py`, `vice/runtime_logging.py`, `requir
 Comprehensive Run #2172 (ID `50686778569`) completed **13/13 jobs successfully** on marker SHA `f770020d2536bdba894ca36fdd9384266c099eda`. Coverage included Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Linux/Windows dependency audit and SBOM, Android `assembleDebug`, and Windows clean-install/package smoke. [Run #2172](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50686778569).
 
 The current refinement branch HEAD `8d725f0440ec68aa174b1b8fb32f7f86c760018a` is a documentation-only descendant of the validated checkpoint. This does not change the audit's source findings or prove physical Windows/Android security posture. The audit remains in progress; no live user data was accessed or changed.
+
+## 2026-12-21 — Android companion privacy and authentication source review
+
+Read-only review of the current refinement branch's Android manifest, `VicePairingClient.kt`, `ViceRequestSigning.kt`, `ViceNotificationListener.kt`, `ViceNotificationStore.kt`, `ViceLocalSpeech.kt` and the relevant `MainActivity.kt` flows found these controls:
+
+- Manifest disables Android app backup (`allowBackup=false`) and cleartext traffic (`usesCleartextTraffic=false`). Internet, biometric and microphone permissions are declared; notification access is a separately user-enabled Android system permission.
+- Pairing and subsequent PC requests use HTTPS with an exact SHA-256 certificate fingerprint pin, certificate validity checking, redirects disabled, and bounded connect/read timeouts. The UI instructs the user to compare the fingerprint with the value printed by the PC console.
+- The Android client stores the paired token encrypted with AES-GCM using an Android Keystore key. Requests include HMAC-SHA256 signatures, timestamps and fresh random nonces.
+- Sensitive remote app approval uses a P-256 Android Keystore signing key requiring strong biometric authentication; the signed challenge binds device ID, action ID, action fingerprint and server challenge.
+- Optional notification history remains on the phone. Each record is encrypted with AES-GCM and its data key is wrapped by an Android Keystore RSA key whose private operation requires strong biometric authentication. The listener does not forward notification contents to the PC; the reviewed failure log contains only the exception class, not notification text.
+- Android speech capture uses `SpeechRecognizer.createOnDeviceSpeechRecognizer` and checks on-device recognition availability; the reviewed path does not fall back to network recognition. TTS selects only a voice marked as not requiring network connectivity and refuses network-voice fallback.
+
+### Android residual risks / acceptance
+
+1. **Pin authenticity is critical.** The custom TLS trust manager intentionally replaces hostname verification with exact certificate pin validation. This means the user must compare the fingerprint through a trusted PC-local channel before pairing; accepting a fingerprint supplied only by an untrusted message would defeat the trust bootstrap. Certificate rotation requires a controlled re-pair/pin update.
+2. Strong biometric and Keystore behavior, key invalidation after biometric-enrollment changes, notification-history unlock/clear, token revocation and TLS failure behavior still need physical Poco X6 Pro acceptance.
+3. Android on-device recognition availability and offline TTS voice availability depend on the installed Android build/language assets. If unavailable, the app should report unavailable rather than silently use network processing.
+4. No Android app runtime traffic capture, emulator adversarial test or physical-device test was performed in this source review.
+
+### Windows logging callsite spot review
+
+A focused source review of pairing-server, voice and ASR logging callsites found no intentional logging of prompts, transcripts, notification bodies or request tokens. Pairing-server exception paths use the privacy formatter; ASR logs model/device/timing and failure reasons rather than transcript text; voice logs callback failures and VAD fallback diagnostics. The formatter redacts common credential fields, bearer tokens, URL credentials/query strings and local paths, and suppresses exception detail. This is a spot review, **not yet a complete repository-wide callsite audit**. Windows ACLs and age-based log retention remain open.
+
+**Evidence boundary:** This is source inspection only. It does not establish actual Android Keystore/biometric hardware security, PC certificate fingerprint authenticity, network traffic behavior, Windows ACLs or security against a compromised OS. No device data was read or changed.
