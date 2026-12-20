@@ -1688,3 +1688,18 @@ This section supersedes earlier live-status statements above where they conflict
 - Fast validation Run #209 (ID `50676987930`) passed on source/test SHA `68843bb1742c3711258440ca1fd6932ee082f0b5`: **1,727 tests passed, 16 skipped; compileall passed**. Sherpa real-model keyword/acoustic smoke passed.
 - Comprehensive validation Run #2170 (ID `50677002702`) is running against documentation-inclusive HEAD `7f56c5a7f7080253e4943fa435388f344343e1e8`. Do not call Tier 2 complete until all jobs and the clean-install/package gate pass on this exact SHA.
 - Physical Windows UI Automation provider acceptance remains pending on the HP Victus; CI mocks validate policy/adapter contracts but cannot prove provider behavior against installed applications. HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision remain open. Windows database encryption remains OFF.
+
+
+## 2026-12-21 — Conversation clarification lifecycle continuation
+
+This addendum supersedes the older conversational-pipeline checkpoint where they conflict. Current implementation/test checkpoint: `3c2e310f293b793eb77838a5910160c2715cf260` on `feature/vice-complete-refinement`. The tracker contains the detailed commit-by-commit record.
+
+The acknowledgement correction now recognizes combined short acknowledgements without consuming them as missing slot values. Pending task clarification is persisted with an explicit success check; if persistence fails, VICE does not claim a question is pending and does not prepare or execute an action.
+
+A second defect was corrected: pending clarification/application-selection/action-reference state is now inspected before special fast-path routing. A clearly new question, slash command, explicit action, local read-only report, notification request, reminder/timer request or self-interface request clears the old pending state before the new request is routed. Short slot answers retain the existing pending state and continue through the established planner/policy path. If the pending-state clear cannot be saved, VICE fails closed and does not route an action.
+
+The local-intent module exposes a pure `is_local_query_request()` predicate to identify read-only report fast paths without executing a report during classification. Regression coverage was added for question/command supersession, notification/reminder/local-report fast paths, valid short answers, acknowledgement phrases, save/clear failures and pending-state isolation.
+
+Fast validation Run #225 (ID `50682717144`) was observed in progress on the exact implementation/test HEAD above. Do not mark the batch validated until that run completes successfully and its logs confirm the complete regression suite and compilation. This session did not manually dispatch CI and has no local checkout for a local test run.
+
+Next: complete exact-HEAD CI inspection, fix any failing tests before further changes, then extend end-to-end routing coverage for corrections, interrupted requests, multi-step follow-ups and independent completion verification. No changes to `main`, no branch merge/rebase, no PR merge, no live database migration and no runtime-default changes.
