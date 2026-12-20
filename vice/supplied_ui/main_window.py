@@ -4908,7 +4908,7 @@ class ViceMainWindow(QMainWindow):
                 self._work_layout_snapshot = capture_work_mode_layout()
             except Exception:
                 self._work_layout_snapshot = None
-            chat_opened = self._open_work_chatgpt()
+            chat_opened = self._open_work_chatgpt(schedule_layout=False)
             vscode_ok, vscode_message = self.broker.launch_app("Visual Studio Code", approved=True)
             if chat_opened and vscode_ok:
                 self._schedule_work_mode_layout()
@@ -5291,9 +5291,9 @@ class ViceMainWindow(QMainWindow):
             self.think_btn.setChecked(desired)
             self._toggle_think()
 
-    def _open_work_chatgpt(self):
+    def _open_work_chatgpt(self, *, schedule_layout=True):
         opened = bool(QDesktopServices.openUrl(QUrl("https://chatgpt.com")))
-        if opened and self.mode_workflows.active_mode == "work":
+        if opened and schedule_layout and self.mode_workflows.active_mode == "work":
             self._schedule_work_mode_layout()
         return opened
 
@@ -5320,7 +5320,7 @@ class ViceMainWindow(QMainWindow):
                 QTimer.singleShot(500, self, lambda: self._attempt_work_mode_layout(generation, attempt + 1))
                 return
             self.voice_status_lbl.setText(
-                "Work Mode · both apps were opened, but VICE could not verify the side-by-side layout. "
+                "Work Mode · VICE could not verify that both ChatGPT and VS Code windows are visible and arranged. "
                 "Arrange the windows manually. " + safe_user_error(exc)
             )
             return
