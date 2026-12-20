@@ -8,9 +8,10 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from PySide6.QtCore import QFileInfo, QEvent, QEventLoop, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
+from PySide6.QtCore import QByteArray, QFileInfo, QEvent, QEventLoop, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
 from vice.action_feedback import safe_user_error
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
@@ -501,6 +502,93 @@ def _format_rate(bps: int) -> str:
         return f"{bps / 1024:.1f} KB/s"
     return f"{bps / (1024 * 1024):.2f} MB/s"
 
+
+
+MODE_ICON_SVGS = {
+    "standard": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M12 1.7 14.35 8.1 20.8 5.7 17.9 12l4.4 4.5-6.6.2L12 22.3l-2.4-6.1-6.6-.2L7.4 12 4.5 5.7l6.45 2.4Z" fill="__PRIMARY__" opacity=".27"/>
+      <path d="M12 2.7 14.1 8.6 20 6.4l-2.7 5.6 4 4.1-6 .2-3.3 5.4-2.2-5.7-6-.2 4-4.1-2.7-5.6 5.9 2.2Z" fill="none" stroke="__PRIMARY__" stroke-width="1.15" stroke-linejoin="round"/>
+      <path d="m12 7.1 1.15 3.75L17 12l-3.85 1.15L12 17l-1.15-3.85L7 12l3.85-1.15Z" fill="__PRIMARY__"/>
+      <circle cx="12" cy="12" r="1.35" fill="#FFFFFF" opacity=".88"/>
+    </svg>""",
+    "gaming": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M7.1 7.2h9.8c2.2 0 3.6 1.4 4.1 3.6l1.1 5.1c.4 2-1.8 3.5-3.4 2.4l-3.1-2.2H8.4l-3.1 2.2c-1.6 1.1-3.8-.4-3.4-2.4L3 10.8c.5-2.2 1.9-3.6 4.1-3.6Z" fill="__PRIMARY__" opacity=".28"/>
+      <path d="M7.2 6.7h9.6c2.4 0 3.9 1.5 4.5 3.9l1 4.8c.4 2.1-1.9 3.6-3.6 2.4l-3-2.1H8.3l-3 2.1c-1.7 1.2-4-.3-3.6-2.4l1-4.8c.6-2.4 2.1-3.9 4.5-3.9Z" fill="none" stroke="__PRIMARY__" stroke-width="1.25" stroke-linejoin="round"/>
+      <path d="M7.2 9.4v5.2M4.6 12h5.2" stroke="__PRIMARY__" stroke-width="1.7" stroke-linecap="round"/>
+      <circle cx="16.5" cy="10.8" r="1.05" fill="__PRIMARY__"/><circle cx="18.6" cy="13" r="1.05" fill="__PRIMARY__"/>
+      <path d="M15.8 15.1h3.3" stroke="__PRIMARY__" stroke-width=".7" opacity=".65" stroke-linecap="round"/>
+    </svg>""",
+    "work": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M4.1 7.4h15.8c1 0 1.8.8 1.8 1.8v9.2c0 1-.8 1.8-1.8 1.8H4.1c-1 0-1.8-.8-1.8-1.8V9.2c0-1 .8-1.8 1.8-1.8Z" fill="__PRIMARY__" opacity=".25"/>
+      <path d="M8 7V5.4c0-.9.7-1.6 1.6-1.6h4.8c.9 0 1.6.7 1.6 1.6V7" fill="none" stroke="__PRIMARY__" stroke-width="1.35"/>
+      <path d="M3.1 8.2h17.8c.7 0 1.2.5 1.2 1.2v8.8c0 .9-.7 1.6-1.6 1.6H3.5c-.9 0-1.6-.7-1.6-1.6V9.4c0-.7.5-1.2 1.2-1.2Z" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <path d="M2.5 11.2 12 14l9.5-2.8v3.1L12 17.1l-9.5-2.8Z" fill="__PRIMARY__" opacity=".4"/>
+      <path d="M9.4 8.3h5.2v2.2H9.4z" rx="1" fill="__PRIMARY__"/>
+      <path d="M10.2 9.1h3.6" stroke="#FFFFFF" stroke-width=".7" opacity=".85" stroke-linecap="round"/>
+    </svg>""",
+    "study": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M2.1 5.6c3.7-.9 6.8-.2 9.9 2.1 3.1-2.3 6.2-3 9.9-2.1v13.1c-3.7-.9-6.8-.2-9.9 2.1-3.1-2.3-6.2-3-9.9-2.1Z" fill="__PRIMARY__" opacity=".25"/>
+      <path d="M2.3 5.3c3.5-.8 6.6-.1 9.7 2.2 3.1-2.3 6.2-3 9.7-2.2v13.4c-3.5-.8-6.6-.1-9.7 2.2-3.1-2.3-6.2-3-9.7-2.2Z" fill="none" stroke="__PRIMARY__" stroke-width="1.25" stroke-linejoin="round"/>
+      <path d="M12 7.5v13.1" stroke="__PRIMARY__" stroke-width="1.2"/>
+      <path d="M4.5 8.2c2.2-.3 4.1.2 5.8 1.2M4.5 11.1c2.2-.3 4.1.2 5.8 1.2M19.5 8.2c-2.2-.3-4.1.2-5.8 1.2M19.5 11.1c-2.2-.3-4.1.2-5.8 1.2" fill="none" stroke="__PRIMARY__" stroke-width=".8" opacity=".8" stroke-linecap="round"/>
+      <path d="M10.1 6.7h3.8v5.2l-1.9-1.1-1.9 1.1Z" fill="__PRIMARY__"/>
+    </svg>""",
+    "coding": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <rect x="2" y="3.1" width="20" height="17.8" rx="3" fill="__PRIMARY__" opacity=".24"/>
+      <rect x="2.2" y="3.2" width="19.6" height="17.6" rx="2.7" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <path d="M2.7 7.4h18.6" stroke="__PRIMARY__" stroke-width="1.1" opacity=".85"/>
+      <circle cx="5.1" cy="5.3" r=".7" fill="__PRIMARY__"/><circle cx="7.5" cy="5.3" r=".7" fill="__PRIMARY__" opacity=".65"/><circle cx="9.9" cy="5.3" r=".7" fill="__PRIMARY__" opacity=".4"/>
+      <path d="m8.8 10.1-3 2.8 3 2.8M13 16l2.1-6.2" fill="none" stroke="__PRIMARY__" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M17.1 17h2.3" stroke="__PRIMARY__" stroke-width="1.2" stroke-linecap="round" opacity=".8"/>
+    </svg>""",
+    "relax": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <rect x="1.6" y="3.1" width="20.8" height="15.2" rx="3.2" fill="__PRIMARY__" opacity=".26"/>
+      <rect x="1.8" y="2.8" width="20.4" height="15.4" rx="3" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <path d="M8.1 21h7.8M12 18.3V21" stroke="__PRIMARY__" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="m9.5 7.1 6.1 3.4-6.1 3.5Z" fill="__PRIMARY__"/>
+      <path d="m10.2 8.5 4 2.1-4 2.2Z" fill="#FFFFFF" opacity=".38"/>
+      <path d="M4.1 5.2h15.8" stroke="__PRIMARY__" stroke-width=".7" opacity=".5" stroke-linecap="round"/>
+    </svg>""",
+}
+
+
+def render_mode_svg_icon(svg: str, primary_hex: str) -> QIcon:
+    """Render an inline SVG to a transparent, high-DPI icon pixmap."""
+    dpr = 1.0
+    try:
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            dpr = max(1.0, float(screen.devicePixelRatio()))
+    except (RuntimeError, TypeError, ValueError):
+        dpr = 1.0
+    logical_size = 18
+    physical_size = max(18, int(round(logical_size * dpr)))
+    source = svg.replace("__PRIMARY__", str(primary_hex))
+    renderer = QSvgRenderer(QByteArray(source.encode("utf-8")))
+    pixmap = QPixmap(physical_size, physical_size)
+    pixmap.setDevicePixelRatio(dpr)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    if renderer.isValid():
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        renderer.render(painter, QRectF(0.0, 0.0, logical_size, logical_size))
+        painter.end()
+    return QIcon(pixmap)
+
+
+MODE_ICON_ACTIVE = "#00E5FF"
+MODE_ICON_INACTIVE = "#9AA9B8"
+
+
+def mode_icon_for_state(mode_id: str, active: bool) -> QIcon:
+    svg = MODE_ICON_SVGS.get(str(mode_id))
+    if not svg:
+        return QIcon()
+    return render_mode_svg_icon(
+        svg,
+        MODE_ICON_ACTIVE if active else MODE_ICON_INACTIVE,
+    )
 
 class InferenceWorker(QThread):
     completed = Signal(str, str)
@@ -1690,6 +1778,8 @@ class ViceMainWindow(QMainWindow):
             m_btn.setFixedHeight(36)
             m_btn.setMinimumWidth(0)
             m_btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            m_btn.setIconSize(QSize(18, 18))
+            m_btn.setIcon(mode_icon_for_state(m_id, m_id == "standard"))
             m_btn.setProperty("active", m_id == "standard")
             m_btn.clicked.connect(lambda _=False, mid=m_id: self._activate_desktop_mode(mid))
             self.mode_buttons[m_id] = m_btn
@@ -4698,7 +4788,9 @@ class ViceMainWindow(QMainWindow):
     def _sync_mode_ui(self, mode_id: str):
         """Render the active mode; side effects belong to the workflow entry points."""
         for mid, btn in self.mode_buttons.items():
-            btn.setProperty("active", mid == mode_id)
+            is_active = mid == mode_id
+            btn.setProperty("active", is_active)
+            btn.setIcon(mode_icon_for_state(mid, is_active))
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
