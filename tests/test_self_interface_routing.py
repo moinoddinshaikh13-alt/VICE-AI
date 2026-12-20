@@ -49,7 +49,10 @@ class SelfInterfaceRoutingTests(unittest.TestCase):
         self.assertEqual(outcome.kind, "self_interface")
         payload = json.loads(outcome.action_note.split(":", 1)[1])
         self.assertEqual(payload["action_id"], "show_chat_search_results")
-        self.assertEqual(payload["parameters"]["matches"], matches)
+        self.assertEqual(payload["parameters"]["matches"], [
+            {"id": 7, "title": "Python project", "snippet": "We discussed Python."},
+        ])
+        self.assertNotIn("updated_at", payload["parameters"]["matches"][0])
 
     def test_parameterized_self_interface_previews_evaluate_only_selected_command(self):
         cases = (

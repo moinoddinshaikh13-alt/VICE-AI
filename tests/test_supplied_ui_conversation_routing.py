@@ -502,8 +502,14 @@ class SharedConversationRoutingTests(unittest.TestCase):
                 "VICE, open settings", FakeOllama(), [],
                 conversation_id="42", mode="auto",
             )
-        self.assertEqual(note, "OPEN_SETTINGS")
-        self.assertIn("Settings", reply)
+        self.assertTrue(note.startswith("SELF_UI:"))
+        self.assertTrue(note.startswith("SELF_UI:"))
+        payload = json.loads(note.split(":", 1)[1])
+        self.assertEqual(payload, {
+            "action_id": "navigate_workspace",
+            "parameters": {"workspace": "settings"},
+        })
+        self.assertIn("settings", reply.casefold())
 
     def test_media_commands_return_a_confirmation_plan_not_immediate_execution(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
