@@ -130,6 +130,29 @@ def _supersedes_pending_clarification(request: str, is_action_request=None) -> b
     return False
 
 
+def _clear_superseded_pending_question(
+    load_action_state, save_action_state, conversation_id, request, is_action_request=None,
+) -> str:
+    """Clear stale pending context before fast paths; report storage failure explicitly."""
+    try:
+        state = load_action_state(conversation_id)
+    except Exception:
+        return "unavailable"
+    pending = state.get("pending_question") if isinstance(state, dict) else None
+    if not isinstance(pending, dict) or pending.get("kind") not in {
+        "task_clarification", "application_selection", "action_reference",
+    }:
+        return "none"
+    if not _supersedes_pending_clarification(request, is_action_request):
+        return "retained"
+    try:
+        return "cleared" if save_action_state(
+            conversation_id, {"pending_question": None}
+        ) else "failed"
+    except Exception:
+        return "failed"
+
+
 def _persist_task_clarification(
     save_action_state, conversation_id, request, slot, question, created_at,
 ) -> bool:
@@ -1527,22 +1550,20 @@ class WindowsActionBroker:
             from vice.task_planner import looks_like_action_request as early_action_detector
         except Exception:
             pass
-        early_state = self._load_action_state(conversation_id)
-        early_pending = early_state.get("pending_question")
-        if (
-            isinstance(early_pending, dict)
-            and early_pending.get("kind") in {
-                "task_clarification", "application_selection", "action_reference",
-            }
-            and _supersedes_pending_clarification(request, early_action_detector)
-        ):
-            if not self._save_action_state(conversation_id, {"pending_question": None}):
-                return (
-                    "I recognized a new request, but couldn't safely clear the previous pending clarification. "
-                    "Nothing was prepared or executed. Please repeat your new request after restarting the conversation, "
-                    "or say 'cancel' to clear the pending request.",
-                    "Pending clarification could not be cleared",
-                )
+        pending_clear_status = _clear_superseded_pending_question(
+            self._load_action_state,
+            self._save_action_state,
+            conversation_id,
+            request,
+            early_action_detector,
+        )
+        if pending_clear_status == "failed":
+            return (
+                "I recognized a new request, but couldn't safely clear the previous pending clarification. "
+                "Nothing was prepared or executed. Please repeat your new request after restarting the conversation, "
+                "or say 'cancel' to clear the pending request.",
+                "Pending clarification could not be cleared",
+            )
 
         from vice.command_router import parse_slash_command
         summary_command = None
