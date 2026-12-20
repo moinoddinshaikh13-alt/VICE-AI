@@ -1749,3 +1749,15 @@ This section supersedes older "Tier 2 pending", artifact-pending and package-pen
 - Live Mode remains **half-duplex**. Voice-triggered barge-in is not implemented; regression tests validate cancellation/stale-callback safety and handoff, not full-duplex interruption.
 - No merge/rebase/main update, live database migration, or database-encryption activation occurred. Active Windows database encryption remains OFF.
 - Remaining acceptance: HP Victus microphone/wake-word, repeated turns, TTS/echo, ASR latency/resource use, device changes, sleep/resume and long-session responsiveness; Poco X6 Pro install/biometric/companion acceptance; independent security review; and a separately approved live database-encryption decision/migration.
+
+
+## 2026-12-21 — Approval-bound Windows UI Automation inspection
+
+- Feature branch: `feature/vice-complete-refinement`; no main-branch merge/rebase.
+- Added `vice/ui_automation.py`: bounded Windows UI Automation control-tree metadata inspection through static PowerShell and the Windows UIAutomation assemblies. No ValuePattern/TextPattern reads, clicks, typing, clipboard access or screenshots are performed.
+- Integrated `inspect_ui_controls` as a supported task operation. `PolicyBroker.propose_ui_inspection` resolves the visible target and binds its exact title/HWND/PID; the normal one-use approval lifecycle is required before `execute_approved` can inspect it.
+- The adapter rechecks foreground HWND/PID before and after inspection; it bounds runtime, output bytes, element count and depth; password-control names are suppressed. Returned control names are untrusted data, not instructions.
+- Added adapter and integration tests covering approval gating, target identity, focus changes, output bounds, timeout, password-name suppression, executor binding and task-operation registration.
+- Fast validation Run #209 (ID `50676987930`) passed on source/test SHA `68843bb1742c3711258440ca1fd6932ee082f0b5`: **1,727 tests passed, 16 skipped; compileall passed**. Sherpa real-model keyword/acoustic smoke passed.
+- Comprehensive validation Run #2170 (ID `50677002702`) is running against documentation-inclusive HEAD `7f56c5a7f7080253e4943fa435388f344343e1e8`. Do not call Tier 2 complete until all jobs and the clean-install/package gate pass on this exact SHA.
+- Physical Windows UI Automation provider acceptance remains pending on the HP Victus; CI mocks validate policy/adapter contracts but cannot prove provider behavior against installed applications. HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision remain open. Windows database encryption remains OFF.
