@@ -215,6 +215,50 @@ class ClarificationContinuityTests(unittest.TestCase):
         self.assertLess(clear, local)
         self.assertIn('"Pending clarification could not be cleared"', source[clear:slash])
 
+    def test_new_local_question_clears_old_clarification_before_local_fast_path_returns(self):
+        state = {"pending_question": {
+            "kind": "task_clarification",
+            "request": "find a file",
+            "slot": "folder",
+            "question": "Which folder should I search?",
+            "created_at": 123.5,
+        }}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = unittest.mock.Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state = lambda _conversation_id: dict(state)
+
+        def save(_conversation_id, updates):
+            state.update(updates)
+            return True
+
+        broker._save_action_state = save
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME FACTS"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value="It's 3:00 PM.") as local_query:
+            outcome = broker.process_request(
+                "What time is it?", unittest.mock.Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertEqual(outcome.message, "It's 3:00 PM.")
+        self.assertIsNone(state["pending_question"])
+        local_query.assert_called_once_with("What time is it?")
+
+    def test_failed_pending_clear_blocks_fast_path_answer_and_action_routing(self):
+        state = {"pending_question": {"kind": "task_clarification"}}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = unittest.mock.Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, _updates: False
+        with patch("vice.local_intents.resolve_local_query") as local_query:
+            outcome = broker.process_request(
+                "What time is it?", unittest.mock.Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertEqual(outcome.kind, "clarification")
+        self.assertIn("couldn't safely clear", outcome.message)
+        local_query.assert_not_called()
+
     def test_pending_context_transition_clears_only_superseded_questions(self):
         state = {"pending_question": {
             "kind": "task_clarification",
