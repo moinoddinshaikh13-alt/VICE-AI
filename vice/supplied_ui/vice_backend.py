@@ -85,6 +85,41 @@ def _supersedes_pending_clarification(request: str, is_action_request=None) -> b
         return True
     if re.search(r"\b(?:what|which|why|how|who|where|when|tell me|explain)\b", text, re.I):
         return True
+    # Deterministic fast-path parsers are safe to call here: they classify
+    # intent only and do not execute the requested operation.
+    try:
+        from vice.local_intents import is_local_query_request
+        if is_local_query_request(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.notifications import parse_notification_request
+        if parse_notification_request(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.natural_reminders import (
+            is_reminder_request, is_timer_alarm_request,
+            parse_reminder_management_request,
+        )
+        if (
+            is_reminder_request(text)
+            or is_timer_alarm_request(text)
+            or parse_reminder_management_request(text) is not None
+        ):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.self_interface import (
+            is_self_interface_inventory_request, parse_self_interface_request,
+        )
+        if is_self_interface_inventory_request(text) or parse_self_interface_request(text):
+            return True
+    except Exception:
+        pass
     if callable(is_action_request):
         try:
             return bool(is_action_request(text))
