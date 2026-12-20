@@ -1012,11 +1012,18 @@ class WindowsActionBroker:
                     if not isinstance(selector, dict):
                         raise ValueError("UI Automation control selector is invalid.")
                     value = str(selector.pop("value", "") or "")
-                    proposal = self._policy.propose_ui_control_action(target, destination, selector, value)
+                    expected_text = str(selector.pop("expected_text", "") or "")
+                    proposal = self._policy.propose_ui_control_action(
+                        target, destination, selector, value, expected_text,
+                    )
                     control_label = selector.get("name") or selector.get("automation_id") or "selected control"
                     preview = f"{destination.replace('_', ' ').title()} {control_label} in {proposal.target}"
                     if destination == "set_value":
                         preview += f" with this exact text:\n{value}"
+                    elif destination == "invoke" and expected_text:
+                        preview += f" and verify that the new visible text {expected_text!r} appears"
+                    elif destination == "invoke":
+                        preview += " (the application outcome will remain unverified)"
                 elif operation == "window_action":
                     proposal = self._policy.propose_window_action(destination, target)
                     preview = f"{destination.title()} the exact visible window: {target}"

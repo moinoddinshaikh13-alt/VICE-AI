@@ -420,7 +420,7 @@ class PolicyBroker:
             [resolved_title, str(identity["hwnd"]), str(identity["pid"])],
         )
 
-    def propose_ui_control_action(self, title, action, selector, value=""):
+    def propose_ui_control_action(self, title, action, selector, value="", expected_text=""):
         """Bind one semantic UIA action to an exact visible window and control selector."""
         query = str(title or "").strip()
         action_name = str(action or "").strip().casefold()
@@ -447,13 +447,21 @@ class PolicyBroker:
                 raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
         elif literal:
             raise ValueError("Only set_value accepts a text value.")
+        expected = str(expected_text or "").strip()
+        if expected:
+            if action_name != "invoke":
+                raise ValueError("Expected visible text postconditions are supported only for invoke.")
+            if len(expected) > 100 or any(ord(ch) < 32 or ord(ch) == 127 for ch in expected):
+                raise ValueError("Expected visible text must contain 1–100 printable characters.")
+            if expected.casefold() == normalized["name"].casefold():
+                raise ValueError("Expected visible text must differ from the invoked control name.")
         from .system_controls import resolve_visible_window
         identity = resolve_visible_window(query)
         resolved_title = str(identity["title"])
         selector_json = json.dumps(normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return self._create(
             "ui_control_action", resolved_title,
-            [action_name, resolved_title, str(identity["hwnd"]), str(identity["pid"]), selector_json, literal],
+            [action_name, resolved_title, str(identity["hwnd"]), str(identity["pid"]), selector_json, literal, expected],
         )
 
     def propose_ui_visual_click(self, title, visible_text):

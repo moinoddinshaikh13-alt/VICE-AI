@@ -451,9 +451,9 @@ def execute_approved(proposal, browser=None, cancel_event=None):
     if proposal.operation == "ui_control_action":
         import json
         from .ui_automation import act_on_foreground_control
-        if len(proposal.parameters) != 6 or proposal.parameters[1] != proposal.target:
+        if len(proposal.parameters) != 7 or proposal.parameters[1] != proposal.target:
             raise PermissionError("UI Automation action proposal is invalid.")
-        action, title, expected_hwnd, expected_pid, selector_json, value = proposal.parameters
+        action, title, expected_hwnd, expected_pid, selector_json, value, expected_text = proposal.parameters
         try:
             selector = json.loads(selector_json)
         except (TypeError, ValueError) as exc:
@@ -462,7 +462,7 @@ def execute_approved(proposal, browser=None, cancel_event=None):
             raise PermissionError("UI Automation selector metadata is invalid.")
         _check_cancelled(cancel_event)
         outcome = act_on_foreground_control(
-            int(expected_hwnd), int(expected_pid), selector, action, value,
+            int(expected_hwnd), int(expected_pid), selector, action, value, expected_text,
             approved=True, cancel_event=cancel_event,
         )
         _check_cancelled(cancel_event, may_have_side_effect=True)

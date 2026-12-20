@@ -741,7 +741,7 @@ class NaturalLanguageTaskPlanner:
             "and reason is a JSON selector with control_type plus automation_id and/or exact name; include value only for set_value. "
             "Never invent Automation IDs or control names. Use exact control metadata from an approved inspection or ask a clarification. "
             "set_value preserves exact user text and never enters credentials or sensitive fields. A control action targets one unique enabled on-screen control in the approved foreground window. "
-            "invoke is unverified unless a separate postcondition is observed. "
+            "invoke is unverified unless a separate postcondition is observed. Include expected_text only when the user names a distinct visible confirmation phrase; it must be grounded in the current request. VICE will verify it was absent before invocation and appeared afterward. "
             "ui_visual_click is a separate visual fallback and may be used only when the user explicitly requests visual/OCR/on-screen interaction. "
             "Its target is the exact visible window title, destination is the exact visible text, and reason must be empty. "
             "It captures only that window client area in memory, runs local OCR, saves no screenshot, and clicks only one unique high-confidence exact text match. "
@@ -959,17 +959,20 @@ class NaturalLanguageTaskPlanner:
                     descriptor = json.loads(reason)
                 except (TypeError, ValueError) as exc:
                     raise ValueError("UI Automation action requires a valid JSON control selector.") from exc
-                if not isinstance(descriptor, dict) or not set(descriptor).issubset({"automation_id", "control_type", "name", "value"}):
+                if not isinstance(descriptor, dict) or not set(descriptor).issubset({"automation_id", "control_type", "name", "value", "expected_text"}):
                     raise ValueError("UI Automation control selector contains unsupported fields.")
                 control_type = descriptor.get("control_type", "")
                 automation_id = descriptor.get("automation_id", "")
                 control_name = descriptor.get("name", "")
                 control_value = descriptor.get("value", "")
+                expected_text = descriptor.get("expected_text", "")
                 if (
                     not isinstance(control_type, str) or not control_type.startswith("ControlType.") or len(control_type) > 100
                     or not isinstance(automation_id, str) or len(automation_id) > 100
                     or not isinstance(control_name, str) or len(control_name) > 200
                     or not isinstance(control_value, str)
+                    or not isinstance(expected_text, str) or len(expected_text) > 100
+                    or any(ord(char) < 32 or ord(char) == 127 for char in expected_text)
                     or (not automation_id.strip() and not control_name.strip())
                 ):
                     raise ValueError("UI Automation control selector is incomplete or invalid.")
@@ -985,6 +988,13 @@ class NaturalLanguageTaskPlanner:
                         raise ValueError("UI Automation text must be the exact literal from the current user request.")
                 elif control_value:
                     raise ValueError("Only set_value may include a UI control value.")
+                if expected_text:
+                    if destination != "invoke":
+                        raise ValueError("Expected visible text postconditions are supported only for invoke.")
+                    if expected_text.casefold() not in text.casefold():
+                        raise ValueError("Expected visible text must appear in the current user request.")
+                    if expected_text.casefold() == control_name.casefold():
+                        raise ValueError("Expected visible text must differ from the invoked control name.")
             if operation == "window_action":
                 if destination not in {"close", "minimize", "maximize", "restore", "activate"}:
                     raise ValueError("Window action must be close, minimize, maximize, restore or activate.")

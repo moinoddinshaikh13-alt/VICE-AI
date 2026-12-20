@@ -199,8 +199,39 @@ public static class ViceUIAWindowIdentity {
     $selector = $payload.selector
     $action = [string]$payload.action
     $value = [string]$payload.value
+    $expectedText = [string]$payload.expected_text
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
     if ($null -eq $root) { throw 'target_unavailable' }
+    function Get-VisibleTextCount($rootElement, [string]$needle) {
+        if (-not $needle) { return 0 }
+        $textWalker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+        $textQueue = New-Object 'System.Collections.Generic.Queue[object]'
+        $textQueue.Enqueue($rootElement)
+        $textCount = 0
+        $textVisited = 0
+        while ($textQueue.Count -gt 0 -and $textVisited -lt 500) {
+            $textElement = $textQueue.Dequeue()
+            $textVisited++
+            try {
+                $textCurrent = $textElement.Current
+                if ($textCurrent.Name -ieq $needle -and -not $textCurrent.IsOffscreen -and -not $textCurrent.IsPassword) {
+                    $textCount++
+                    if ($textCount -gt 1) { return 2 }
+                }
+            } catch { }
+            try {
+                $textChild = $textWalker.GetFirstChild($textElement)
+                while ($null -ne $textChild -and ($textVisited + $textQueue.Count) -lt 500) {
+                    $textQueue.Enqueue($textChild)
+                    $textChild = $textWalker.GetNextSibling($textChild)
+                }
+            } catch { }
+        }
+        if ($textQueue.Count -gt 0 -or $textVisited -ge 500) { return -1 }
+        return $textCount
+    }
+    $expectedTextBefore = 0
+    if ($expectedText) { $expectedTextBefore = Get-VisibleTextCount $root $expectedText }
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
     $queue = New-Object 'System.Collections.Generic.Queue[object]'
     $queue.Enqueue($root)
@@ -241,6 +272,22 @@ public static class ViceUIAWindowIdentity {
             if ($current.ControlType.ProgrammaticName -notin @('ControlType.Button','ControlType.Hyperlink','ControlType.MenuItem','ControlType.TabItem','ControlType.ListItem')) { throw 'unsupported_control_type' }
             $pattern = $element.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
             $pattern.Invoke()
+            if ($expectedText -and $expectedTextBefore -eq 0) {
+                for ($attempt = 0; $attempt -lt 6; $attempt++) {
+                    Start-Sleep -Milliseconds 200
+                    $activeNow = [ViceUIAWindowIdentity]::GetForegroundWindow()
+                    [uint32]$activeNowPid = 0
+                    [void][ViceUIAWindowIdentity]::GetWindowThreadProcessId($activeNow, [ref]$activeNowPid)
+                    if ($activeNow.ToInt64() -ne $handle.ToInt64() -or $activeNowPid -ne $expectedPid) { break }
+                    $expectedTextAfter = Get-VisibleTextCount $root $expectedText
+                    if ($expectedTextAfter -eq 1) {
+                        $status = 'completed_verified'
+                        $message = 'Control invoked and the expected new visible text appeared; the UIA postcondition was verified.'
+                        break
+                    }
+                    if ($expectedTextAfter -eq 2 -or $expectedTextAfter -eq -1) { break }
+                }
+            }
         }
         'toggle' {
             if ($current.ControlType.ProgrammaticName -notin @('ControlType.CheckBox','ControlType.Button')) { throw 'unsupported_control_type' }
@@ -291,7 +338,7 @@ public static class ViceUIAWindowIdentity {
 
 def act_on_foreground_control(
     hwnd: int, pid: int, selector: dict[str, str], action: str, value: str = "",
-    *, approved: bool = False, cancel_event=None,
+    expected_text: str = "", *, approved: bool = False, cancel_event=None,
 ) -> dict[str, str]:
     """Perform one exact, approval-bound UIA action and verify its postcondition."""
     if not approved:
@@ -328,6 +375,14 @@ def act_on_foreground_control(
             raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
     elif literal:
         raise ValueError("Only set_value accepts a text value.")
+    expected = str(expected_text or "").strip()
+    if expected:
+        if action_name != "invoke":
+            raise ValueError("Expected visible text postconditions are supported only for invoke.")
+        if len(expected) > 100 or any(ord(char) < 32 or ord(char) == 127 for char in expected):
+            raise ValueError("Expected visible text must contain 1–100 printable characters.")
+        if expected.casefold() == normalized["name"].casefold():
+            raise ValueError("Expected visible text must differ from the invoked control name.")
     from .windows_control import active_window_identity
     identity = active_window_identity()
     if not identity or int(identity.get("hwnd", 0)) != target_hwnd or int(identity.get("pid", 0)) != target_pid:
@@ -346,6 +401,7 @@ def act_on_foreground_control(
         "selector": normalized,
         "action": action_name,
         "value": literal,
+        "expected_text": expected,
     }, ensure_ascii=False, separators=(",", ":"))
     try:
         completed = subprocess.run(
