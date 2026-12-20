@@ -1,0 +1,3 @@
+Comprehensive validation requested for Qwen3-ASR Unicode protocol and GPU headroom correction.
+Source commit: c48c9c7e2d08e95e876dbe39173b1afdb2aa2d42
+Scope: Qwen JSON-lines output now ASCII-escaped for Windows pipe safety; CUDA selection threshold lowered to 2.5 GiB free VRAM to reduce unnecessary CPU inference while retaining memory headroom.
