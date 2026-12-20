@@ -167,5 +167,55 @@ class SpeechControllerTests(unittest.TestCase):
         sink.assert_not_called()
 
 
+
+    def test_stop_invalidates_stale_tts_completion_and_emits_finished_once(self):
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \\
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \\
+             patch("vice.supplied_ui.voice_engine.SpeechController") as controller_type:
+            manager.return_value.voices_dir = Path("voices")
+            controller = controller_type.return_value
+            speaker = TTSSpeaker()
+
+        finished = []
+        speaker.speaking_finished.connect(lambda: finished.append("finished"))
+        with speaker._lock:
+            speaker._speaking = True
+            speaker._speech_generation = 4
+
+        speaker.stop()
+        self.assertFalse(speaker.is_speaking)
+        self.assertEqual(finished, ["finished"])
+        speaker._on_finished(4)
+        self.assertEqual(finished, ["finished"])
+        controller.stop.assert_called_once()
+
+
+    def test_replacing_tts_utterance_invalidates_previous_completion(self):
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \\
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \\
+             patch("vice.supplied_ui.voice_engine.SpeechController") as controller_type:
+            manager.return_value.voices_dir = Path("voices")
+            controller = controller_type.return_value
+            speaker = TTSSpeaker()
+
+        finished = []
+        speaker.speaking_finished.connect(lambda: finished.append("finished"))
+        speaker.speak("first response")
+        first_generation = speaker._speech_generation
+        speaker.speak("replacement response")
+        second_generation = speaker._speech_generation
+
+        self.assertGreater(second_generation, first_generation)
+        self.assertTrue(speaker.is_speaking)
+        speaker._on_finished(first_generation)
+        self.assertTrue(speaker.is_speaking)
+        self.assertEqual(finished, [])
+        controller.stop.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
