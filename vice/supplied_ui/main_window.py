@@ -5930,12 +5930,14 @@ class ViceMainWindow(QMainWindow):
             self.style_combo.setCurrentText(style)
             return f"Response style set to {self.personalization_cfg.get('style', style)}."
         if action_id == "adjust_speech_rate":
-            value = max(7, min(15, self.rate_slider.value() + parameters["delta"]))
+            value = max(70, min(150, self.rate_slider.value() + int(parameters["delta"]) * 10))
             self.rate_slider.setValue(value)
-            return f"Speech rate set to {self.personalization_cfg.get('rate', value / 10.0):.1f}×."
+            self._save_voice_rate()
+            return f"Speech rate set to {self.personalization_cfg.get('rate', value / 100.0):.2f}×."
         if action_id == "set_speech_rate":
-            self.rate_slider.setValue(int(round(parameters["rate"] * 10)))
-            return f"Speech rate set to {self.personalization_cfg.get('rate', parameters['rate']):.1f}×."
+            self.rate_slider.setValue(int(round(float(parameters["rate"]) * 100)))
+            self._save_voice_rate()
+            return f"Speech rate set to {self.personalization_cfg.get('rate', parameters['rate']):.2f}×."
         if action_id == "set_auto_speak":
             enabled = parameters["enabled"]
             self.auto_speak_chk.setChecked(enabled)
