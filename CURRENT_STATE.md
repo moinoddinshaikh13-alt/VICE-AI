@@ -176,3 +176,8 @@ Category 11 exact source/test HEAD `b7827fb54d6c89c42169dcc8553bd402d7876c7f` pa
 - Comprehensive Tier 2 Run #2151: 13/13 jobs passed, including the packaged-source smoke test (1,656 passed).
 - The old-approval-after-Stop+Resume race is corrected for companion and desktop actions. The side-effect boundary is serialized against Emergency Stop.
 - Category 10 remains open for physical HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision/migration. Active Windows DB encryption remains OFF.
+
+
+## Android companion debug test APK publication — 2026-12-20
+
+The comprehensive validation workflow now publishes the Android companion's actual Gradle debug APK as a separate GitHub Actions artifact after `:app:assembleDebug` and `:app:testDebugUnitTest` succeed. The artifact contains `VICE-Android-Companion-Debug.apk`, a SHA-256 checksum, and installation/build-provenance notes (application ID, version, minimum/target SDK, source branch/commit and workflow run). The workflow verifies the APK signature before upload and fails if the APK or any required package file is missing. Artifact retention is 90 days. This is a debug-signed test build, not a production release. The first artifact is pending a successful run of the updated workflow; do not claim it exists until the artifact is listed and downloaded/verified.
