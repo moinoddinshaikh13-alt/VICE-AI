@@ -30,7 +30,8 @@ class WorkflowRetryGuidanceTests(unittest.TestCase):
 
     def test_non_idempotent_actions_are_never_blindly_repeated(self):
         for operation in ("open_app", "open_url", "browser_click", "browser_type",
-                          "browser_search", "desktop_type_text", "desktop_hotkey"):
+                          "browser_search", "desktop_type_text", "desktop_hotkey",
+                          "ui_control_action", "ui_visual_click"):
             with self.subTest(operation=operation):
                 result = recovery_guidance(operation)
                 self.assertEqual(result["category"], "non_idempotent_manual_review")

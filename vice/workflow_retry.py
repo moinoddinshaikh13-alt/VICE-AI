@@ -34,6 +34,8 @@ NON_IDEMPOTENT_OPERATIONS = frozenset({
     "browser_history",
     "desktop_type_text",
     "desktop_hotkey",
+    "ui_control_action",
+    "ui_visual_click",
 })
 
 

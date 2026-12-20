@@ -58,11 +58,22 @@ def _capture_client_image(rect: tuple[int, int, int, int]):
         raise VisualAutomationUnavailable("The approved window could not be captured locally.") from exc
 
 
+def _tesseract_binary_available(command: str) -> bool:
+    import os
+    import shutil
+    return bool(shutil.which(str(command)) or os.path.isfile(str(command)))
+
+
 def _ocr_words(image):
     try:
         import pytesseract
     except ImportError as exc:
         raise VisualAutomationUnavailable("The optional local OCR dependency is not installed.") from exc
+    command = str(getattr(pytesseract.pytesseract, "tesseract_cmd", "tesseract"))
+    if not _tesseract_binary_available(command):
+        raise VisualAutomationUnavailable(
+            "The Tesseract OCR engine is not installed or not on PATH. Install the free Tesseract engine; no click was sent."
+        )
     try:
         return pytesseract.image_to_data(
             image, output_type=pytesseract.Output.DICT,

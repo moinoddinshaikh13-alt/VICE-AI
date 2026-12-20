@@ -1876,3 +1876,8 @@ Added unit tests for unique/ambiguous/no-match OCR, confidence, stale identity, 
 Added a separate ui_visual_click operation for cases where the user explicitly asks for visual/OCR interaction and UIA semantics are not suitable. The approved operation resolves one visible window, captures only its client area in memory, uses local Tesseract OCR, and clicks the center of one unique exact high-confidence text match. It does not persist or transmit screenshots/OCR text and never accepts model-generated coordinates. It rejects ambiguous matches, low-confidence/missing text, stale foreground HWND/PID or changed window geometry, oversized capture regions, and cancellation before input. This operation always requires per-step approval and is reported accepted-but-unverified; the application outcome still needs a separate observation.
 
 Added unit tests for unique/ambiguous/no-match OCR, confidence, stale identity, capture bounds, cancellation and planner/approval/executor routing. This is a text-grounded visual fallback only; icon-only/custom canvas vision and observe-decide-act-verify orchestration remain open. Fresh exact-HEAD Fast Validation is required.
+
+
+### Visual OCR dependency and recovery safeguards
+
+The visual-click provider now preflights the Tesseract executable and fails with an explicit setup message before any click if the engine is missing. The optional desktop installer checks for Tesseract and informs the user; it does not silently download or install third-party software. Both semantic UIA actions and visual OCR clicks are classified as non-idempotent for recovery, so interrupted or uncertain outcomes require manual state inspection and a fresh user request rather than automatic replay.

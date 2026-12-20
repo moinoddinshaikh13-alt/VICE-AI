@@ -1793,3 +1793,8 @@ The visual fallback is text-only and explicit; it does not solve icon-only custo
 A separate ui_visual_click operation now supports explicitly requested visual/OCR interaction when a semantic UIA control is unavailable or unsuitable. After explicit approval, VICE captures only the target foreground window client area in memory, runs local Tesseract OCR, and clicks the center of one unique exact high-confidence text match. It saves no screenshot, sends no screen/OCR data remotely, and does not accept model-generated coordinates. It rechecks the exact foreground title/HWND/PID and client geometry immediately before mouse input. Ambiguous, stale, low-confidence, oversized, unsupported or cancelled cases fail closed. The result remains accepted-but-unverified because a click does not prove the requested application outcome.
 
 The visual fallback is text-only and explicit; it does not solve icon-only custom canvases. Remaining desktop automation work includes observation/postcondition orchestration, provider interruption and recovery/idempotency, application compatibility, optional configured local VLM support without auto-download, and target-PC acceptance.
+
+
+### Visual OCR dependency and recovery safeguards
+
+The visual-click provider checks for the Tesseract executable before OCR and fails closed if it is missing. The optional desktop installer reports the missing engine but does not silently install external software. Both semantic UIA actions and OCR visual clicks are classified as non-idempotent; recovery never automatically replays them and instead requires manual state inspection followed by a fresh request.

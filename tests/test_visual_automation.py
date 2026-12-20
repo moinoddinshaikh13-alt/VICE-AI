@@ -121,6 +121,18 @@ class VisualAutomationTests(unittest.TestCase):
         click.assert_not_called()
         event.mark_side_effect_started.assert_not_called()
 
+    def test_missing_tesseract_engine_fails_closed_before_ocr(self):
+        from types import SimpleNamespace
+        fake_tesseract = SimpleNamespace(
+            pytesseract=SimpleNamespace(tesseract_cmd="tesseract"),
+            Output=SimpleNamespace(DICT="dict"),
+        )
+        with patch.dict("sys.modules", {"pytesseract": fake_tesseract}), patch(
+            "vice.visual_automation._tesseract_binary_available", return_value=False
+        ):
+            with self.assertRaisesRegex(visual_automation.VisualAutomationUnavailable, "Tesseract OCR engine"):
+                visual_automation._ocr_words(FakeImage())
+
     def test_rejects_capture_dimensions_that_do_not_match_window(self):
         image = FakeImage(size=(10, 10))
         stack, _ = self._providers(self._data(["Save"]), image=image)

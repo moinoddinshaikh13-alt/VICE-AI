@@ -12,6 +12,14 @@
       pause
       exit /b 1
     )
+    where tesseract >nul 2>nul
+    if errorlevel 1 (
+      echo [INFO] Tesseract OCR engine was not detected.
+      echo Visual OCR automation requires the free Tesseract executable on PATH.
+      echo Install Tesseract OCR separately, then restart VICE.
+    ) else (
+      echo Tesseract OCR engine detected.
+    )
     echo Optional Windows desktop controls are installed. Restart VICE.
     pause
     endlocal
