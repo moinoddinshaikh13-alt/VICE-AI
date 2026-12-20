@@ -8,6 +8,7 @@ contain private information.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -26,7 +27,7 @@ $ErrorActionPreference = 'Stop'
 try {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
-    $handle = [IntPtr]([long]$args[0])
+    $handle = [IntPtr]([long]$env:VICE_UIA_TARGET_HWND)
     $root = [System.Windows.Automation.AutomationElement]::FromHandle($handle)
     if ($null -eq $root) { exit 3 }
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
@@ -102,8 +103,7 @@ def inspect_foreground_controls(hwnd: int, pid: int, *, approved: bool = False) 
         completed = subprocess.run(
             [
                 executable, "-NoLogo", "-NoProfile", "-NonInteractive",
-                "-ExecutionPolicy", "Bypass", "-Command", _UIA_SCRIPT,
-                str(target_hwnd),
+                "-Command", _UIA_SCRIPT,
             ],
             capture_output=True,
             text=True,
@@ -112,6 +112,7 @@ def inspect_foreground_controls(hwnd: int, pid: int, *, approved: bool = False) 
             timeout=_TIMEOUT_SECONDS,
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env={**os.environ, "VICE_UIA_TARGET_HWND": str(target_hwnd)},
         )
     except subprocess.TimeoutExpired as exc:
         raise UIAutomationUnavailable("Windows UI Automation inspection timed out.") from exc
