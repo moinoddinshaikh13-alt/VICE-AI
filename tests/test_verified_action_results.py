@@ -256,7 +256,7 @@ class VerifiedActionResultTests(unittest.TestCase):
         with patch("vice.supplied_ui.vice_backend.execute_approved", return_value=result):
             with self.assertRaises(ActionVerificationError):
                 broker.execute_task_proposal("action-4")
-        broker._persist_verified_action_result.assert_called_once()
+        broker._persist_verified_action_result.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
