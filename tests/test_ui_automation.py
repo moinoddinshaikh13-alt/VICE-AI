@@ -94,7 +94,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
         payload = [{"name": "x" * 200, "depth": 0}] * (ui_automation._MAX_ELEMENTS + 1)
         windows, powershell, identity = self._patch_windows()
         with windows, powershell, identity, self._run(payload):
-            with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "oversized"):
+            with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "invalid control tree"):
                 ui_automation.inspect_foreground_controls(100, 200, approved=True)
 
     def test_invalid_json_is_rejected(self):
