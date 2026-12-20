@@ -50,6 +50,31 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertTrue(loaded["live_show_listening_indicator"])
         self.assertEqual(stored["private_extension"], original["private_extension"])
 
+    def test_live_mode_rejects_invalid_safety_settings(self):
+        invalid_cases = (
+            {"live_mode_enabled": "true"},
+            {"live_barge_in_enabled": 1},
+            {"live_session_idle_seconds": 4},
+            {"live_session_idle_seconds": 301},
+            {"live_turn_start_timeout_seconds": True},
+            {"live_turn_max_seconds": 61},
+            {"live_intent_uncertain_policy": "execute"},
+        )
+        for override in invalid_cases:
+            with self.subTest(override=override):
+                values = {
+                    "live_mode_enabled": False,
+                    "live_session_idle_seconds": 25,
+                    "live_turn_start_timeout_seconds": 8,
+                    "live_turn_max_seconds": 30,
+                    "live_barge_in_enabled": True,
+                    "live_intent_uncertain_policy": "ignore",
+                    "live_show_listening_indicator": True,
+                }
+                values.update(override)
+                with self.assertRaises(ValueError):
+                    config._migrate_config(values)
+
     def test_legacy_response_preferences_migrate_into_one_canonical_key(self):
         original = {
             "response_style": "detailed",
