@@ -158,7 +158,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
     def test_planner_rejects_set_value_without_exact_user_text(self):
         import json
         descriptor = {
-            "automation_id": "SearchBox",
+            "automation_id": "",
             "control_type": "ControlType.Edit",
             "name": "Search",
             "value": "",
