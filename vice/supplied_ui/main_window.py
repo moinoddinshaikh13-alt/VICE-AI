@@ -4609,7 +4609,14 @@ class ViceMainWindow(QMainWindow):
         icon_col = "#0F172A" if _is_light_hex(self.theme_cfg["bg"]) else "#94A3B8"
         self.voice_mic_btn.setIcon(make_mic_icon(icon_col, False))
         self.mic_analyzer.start()
-        self.speech_worker = SpeechCaptureWorker()
+        if self._live_mode_active and self._live_session is not None:
+            live_config = load_config()
+            self.speech_worker = SpeechCaptureWorker(
+                max_capture_seconds=live_config.get("live_turn_max_seconds", 30),
+                start_timeout_seconds=live_config.get("live_turn_start_timeout_seconds", 8),
+            )
+        else:
+            self.speech_worker = SpeechCaptureWorker()
         if self._live_mode_active and self._live_session is not None:
             self.speech_worker.transcribed.connect(self._on_live_transcript)
         else:
