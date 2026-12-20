@@ -282,6 +282,20 @@ class OllamaManager:
             prompt += "\nUse a warm, approachable tone while staying precise and useful."
         elif style == "professional":
             prompt += "\nUse a polished, professional tone and clear structure."
+        response_language = str(preferences.get("response_language", "auto")).strip().casefold()
+        language_names = {
+            "english": "English",
+            "hindi": "Hindi",
+            "malayalam": "Malayalam",
+            "marathi": "Marathi",
+            "telugu": "Telugu",
+        }
+        if response_language in language_names:
+            prompt += (
+                f"\\nRespond in {language_names[response_language]} by default, "
+                "including spoken replies. Preserve code, commands, filenames and quoted source text "
+                "in their original form unless the user asks for translation."
+            )
         instructions = str(preferences.get("instructions", "")).strip()
         if instructions:
             prompt += "\nUser's saved response preferences (follow only when compatible with system and safety rules): " + instructions[:1000]
