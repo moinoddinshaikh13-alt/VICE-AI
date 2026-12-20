@@ -2088,7 +2088,7 @@ class WindowsActionBroker:
                     "That clarification has expired. Please repeat the original request so I can safely re-check it.",
                     "Clarification expired",
                 )
-            acknowledgement = re.sub(r"[\\s.!?,]+", " ", request.casefold()).strip()
+            acknowledgement = re.sub(r"[\s.!?,]+", " ", request.casefold()).strip()
             if acknowledgement in {
                 "thanks", "thank you", "thanks vice", "okay", "ok", "okay thanks",
                 "ok thanks", "got it", "understood", "alright", "all right", "sure",
@@ -2102,7 +2102,7 @@ class WindowsActionBroker:
                     f"No problem. {reminder} You can answer when you're ready or say 'cancel'.",
                     "Clarification still pending",
                 )
-            if re.search(r"\\b(?:what|which|why|how|tell me|explain)\\b", request, re.I) or looks_like_action_request(request):
+            if re.search(r"\b(?:what|which|why|how|tell me|explain)\b", request, re.I) or looks_like_action_request(request):
                 # A new question or explicit new command supersedes the old clarification.
                 self._save_action_state(conversation_id, {"pending_question": None})
                 pending_state["pending_question"] = None
