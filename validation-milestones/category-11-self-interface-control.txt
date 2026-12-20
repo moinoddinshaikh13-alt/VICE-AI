@@ -1,0 +1,5 @@
+Category 11 — VICE Self-Interface Control
+Implementation SHA: b7827fb54d6c89c42169dcc8553bd402d7876c7f
+Tier 1 fast validation: Run #82 PASSED, 1,651 tests passed, 14 skipped, compileall passed.
+Scope: typed Chat/Voice self-interface commands, broker/UI validation, GUI-thread enforcement, Emergency Stop policy, workspace/preferences/voice/modes/chat/window/Orb/state operations, native confirmation for chat deletion and bounded local chat search.
+This marker intentionally triggers the comprehensive Tier 2 matrix and clean-package smoke. It does not claim physical HP Victus UI, microphone, display-scaling, multi-monitor or Floating Orb acceptance.
