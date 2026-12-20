@@ -17,6 +17,7 @@ from vice.asr import (
     QWEN_REQUIRED_FILES,
     _QwenASRWorker,
     _qwen_worker_environment,
+    _qwen_inference_timeout,
     _language_code,
     _audio_bytes,
     _usable_transcript,
@@ -316,6 +317,12 @@ class ASRRoutingTests(unittest.TestCase):
 
 
 class ASRWorkerTransportTests(unittest.TestCase):
+    def test_qwen_inference_timeout_is_bounded_and_scales_with_audio_duration(self):
+        self.assertEqual(_qwen_inference_timeout(16000), 20.0)
+        self.assertEqual(_qwen_inference_timeout(160000), 30.0)
+        self.assertEqual(_qwen_inference_timeout(640000), 60.0)
+        self.assertEqual(_qwen_inference_timeout(0), 20.0)
+
     def test_qwen_worker_protocol_forces_utf8_stdio_on_windows(self):
         with patch.dict(os.environ, {
             "PYTHONIOENCODING": "cp1252",

@@ -24,6 +24,12 @@ from .audio_temp import cleanup_stale_audio_files
 
 logger = logging.getLogger(__name__)
 
+QWEN_WORKER_STARTUP_TIMEOUT_SECONDS = 60
+QWEN_INFERENCE_TIMEOUT_MIN_SECONDS = 20
+QWEN_INFERENCE_TIMEOUT_MAX_SECONDS = 60
+QWEN_INFERENCE_TIMEOUT_PER_AUDIO_SECOND = 3.0
+QWEN_FAILURE_COOLDOWN_SECONDS = 60
+
 QWEN_MODEL_ID = "Qwen/Qwen3-ASR-0.6B-hf"
 QWEN_MODEL_REVISION = "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c"
 QWEN_REQUIRED_FILES = (
@@ -81,6 +87,18 @@ def qwen_environment_python() -> Path:
 
 def qwen_model_directory() -> Path:
     return _data_root() / "models" / "Qwen3-ASR-0.6B-hf"
+
+
+def _qwen_inference_timeout(audio_sample_count: int) -> float:
+    """Bound ASR latency while allowing proportionally longer dictation."""
+    duration = max(0.1, float(audio_sample_count) / 16000.0)
+    return min(
+        float(QWEN_INFERENCE_TIMEOUT_MAX_SECONDS),
+        max(
+            float(QWEN_INFERENCE_TIMEOUT_MIN_SECONDS),
+            duration * QWEN_INFERENCE_TIMEOUT_PER_AUDIO_SECOND,
+        ),
+    )
 
 
 def _qwen_worker_environment() -> dict[str, str]:
@@ -238,7 +256,13 @@ class _QwenASRWorker:
         self._responses = queue.Queue()
         self._reader = None
         self.device = "not loaded"
+        self._retry_after = 0.0
+        self._last_failure_reason = ""
         atexit.register(self.shutdown)
+
+    def _set_cooldown(self, reason: str) -> None:
+        self._last_failure_reason = str(reason or "previous worker failure")
+        self._retry_after = time.monotonic() + QWEN_FAILURE_COOLDOWN_SECONDS
 
     def _read_responses(self, process, response_queue):
         try:
@@ -328,25 +352,38 @@ class _QwenASRWorker:
         )
         self._reader.start()
         try:
-            ready = self._responses.get(timeout=180)
+            ready = self._responses.get(timeout=QWEN_WORKER_STARTUP_TIMEOUT_SECONDS)
         except queue.Empty as exc:
             self._stop_locked()
-            raise ASRUnavailable("Qwen ASR worker did not finish loading within 180 seconds.") from exc
+            self._set_cooldown("worker startup timed out")
+            raise ASRUnavailable(
+                f"Qwen ASR worker did not finish loading within {QWEN_WORKER_STARTUP_TIMEOUT_SECONDS} seconds."
+            ) from exc
         if not ready.get("ready"):
             self._stop_locked()
-            raise ASRUnavailable(str(ready.get("error") or "Qwen ASR worker failed to initialize."))
+            reason = str(ready.get("error") or "Qwen ASR worker failed to initialize.")
+            self._set_cooldown(reason)
+            raise ASRUnavailable(reason)
         self.device = str(ready.get("device") or "unknown")
+        cpu_reason = str(ready.get("cpu_reason") or "")
         logger.info(
             "Qwen3-ASR worker ready on %s (model load %.3fs; free VRAM %s GiB).",
             self.device,
             float(ready.get("load_seconds") or 0.0),
             ready.get("cuda_free_gib"),
         )
+        if cpu_reason:
+            logger.warning("Qwen3-ASR is using CPU; voice transcription may be slower: %s", cpu_reason)
 
     def transcribe(self, audio, *, language=None, prompt="") -> ASRResult:
         wav_path = _write_audio_wav(audio)
         try:
             with self._lock:
+                if time.monotonic() < self._retry_after:
+                    raise ASRUnavailable(
+                        "Qwen3-ASR is temporarily bypassed after a recent failure; "
+                        f"retry reason: {self._last_failure_reason}."
+                    )
                 self._start_locked()
                 process = self._process
                 if process is None or process.poll() is not None:
@@ -359,12 +396,21 @@ class _QwenASRWorker:
                 try:
                     process.stdin.write(json.dumps(request, ensure_ascii=False) + "\n")
                     process.stdin.flush()
-                    response = self._responses.get(timeout=120)
+                    inference_timeout = _qwen_inference_timeout(_audio_sample_count(audio))
+                    response = self._responses.get(timeout=inference_timeout)
                 except (OSError, queue.Empty) as exc:
                     self._stop_locked()
-                    raise ASRUnavailable(f"Qwen ASR inference failed or timed out: {exc}") from exc
+                    self._set_cooldown("inference timed out or worker pipe failed")
+                    raise ASRUnavailable(
+                        f"Qwen ASR inference failed or timed out after {inference_timeout:.1f}s: {exc}"
+                    ) from exc
                 if not response.get("ok"):
-                    raise ASRUnavailable(str(response.get("error") or "Qwen ASR inference failed."))
+                    self._stop_locked()
+                    reason = str(response.get("error") or "Qwen ASR inference failed.")
+                    self._set_cooldown(reason)
+                    raise ASRUnavailable(reason)
+                self._retry_after = 0.0
+                self._last_failure_reason = ""
                 logger.info(
                     "Qwen3-ASR transcription completed in %.3fs on %s.",
                     float(response.get("inference_seconds") or 0.0),
