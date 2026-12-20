@@ -1,8 +1,10 @@
 # VICE — 10-Task Implementation Tracker
 
+> **Historical requirements reference — not the active execution tracker.** This file preserves the original ten user-approved UI/product task requirements and historical implementation notes. It is not the source of truth for current branch, current task status, the 118-item catalogue, or current CI evidence. The active branch is `feature/vice-complete-refinement`. For current work, first read `docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md`, `CURRENT_STATE.md`, and `VICE_COMPLETE_REFINEMENT_TRACKER.md`; use the relevant current category specification and acceptance checklist. Historical branch names and status claims below must not be treated as current verification.
+
 > **Purpose:** This is the durable source of truth for the ten user-approved improvements. A future ChatGPT session or developer must read this file before continuing. It records the user's full intent, not merely task titles.
 
-## Active-branch migration notice — 2026-12-17
+## Historical active-branch migration notice — 2026-12-17 (superseded; retained for audit history)
 
 - Canonical active branch for all future work: `vice-v1-latest-ui-upload`.
 - This tracker was copied from `feature/vice-v10-ui-rebuild` as the authoritative detailed task specification. Its historical implementation notes describe work performed on that source branch; they are not proof that those changes exist on the active branch.
