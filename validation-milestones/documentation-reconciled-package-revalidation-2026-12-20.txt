@@ -1,0 +1,14 @@
+# Documentation-reconciled Phase 1 package revalidation — 2026-12-20
+
+Purpose: re-run the full comprehensive validation and rebuild the Windows Phase 1 package after correcting stale current-state, tracker, master-document and README checkpoint references.
+
+The immediately preceding code/test checkpoint `203f4d17e3a3f7df5e71cea82d13b3d578a1ef94` already passed fast validation Run #128 (1,675 passed, 16 skipped; compileall passed) and comprehensive Tier 2 Run #2157 (13/13 jobs). The source/test code is unchanged by the documentation reconciliation. This milestone intentionally runs the full matrix against the new exact branch HEAD so the newly corrected documentation is included in the published package.
+
+Required gates:
+- Linux and Windows Python 3.11–3.14 regression/compile checks.
+- Windows SQLCipher/DPAPI/ACL and Python 3.14 core compatibility.
+- Linux and Windows dependency audit and CycloneDX SBOM.
+- Android assembleDebug and unit tests; upload the debug APK, checksum and provenance.
+- Windows clean-install smoke, source release-manifest synchronization and Phase 1 source/security package upload with checksum.
+
+Keep `main` untouched. Do not migrate or encrypt the live Windows database. Do not claim physical HP Victus or Poco X6 Pro acceptance from CI. Preserve the explicit synthetic Hey VICE acoustic-test skip: eSpeak did not pass the known-keyword control, so it is not a valid physical-microphone proxy.
