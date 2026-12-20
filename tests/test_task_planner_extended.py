@@ -795,6 +795,19 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         )
 
 
+    def test_acknowledgement_does_not_become_a_pending_action_reference_target(self):
+        from vice.task_planner import resolve_action_reference
+        state = {
+            "pending_question": {
+                "kind": "action_reference",
+                "request": "close it",
+            }
+        }
+        self.assertEqual(
+            resolve_action_reference("Thanks, got it.", [], action_state=state),
+            ("Thanks, got it.", False),
+        )
+
     def test_pending_file_clarification_resolves_unique_search_result_name(self):
         from vice.task_planner import resolve_action_reference
         state = {
