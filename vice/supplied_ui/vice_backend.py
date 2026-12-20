@@ -2182,6 +2182,11 @@ class WindowsActionBroker:
                 self._save_action_state(conversation_id, {"pending_question": None})
                 pending_state["pending_question"] = None
                 return "Okay, I cancelled that application choice. Nothing was opened.", "Application choice cancelled"
+            if _is_clarification_acknowledgement(request):
+                return (
+                    "No problem. The application choice is still pending. Please choose one of the numbered options or say 'cancel'.",
+                    "Application choice still pending",
+                )
             from vice.application_resolver import resolve_application_choice, application_identity_token
             choice = resolve_application_choice(
                 request, pending_question, self.discover_apps(refresh=True)
