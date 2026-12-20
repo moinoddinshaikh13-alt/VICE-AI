@@ -456,7 +456,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         broker._policy = Mock(emergency_stopped=False, _pending={})
         broker._task_step_kinds = {}
         broker._load_action_state = lambda _conversation_id: {}
-        broker._save_action_state = lambda _conversation_id, _updates: None
+        broker._save_action_state = lambda _conversation_id, _updates: True
         planner = Mock()
         planner.interpret.return_value = InterpretedRequest(
             "clarification", (), "Which folder location should I use?"
