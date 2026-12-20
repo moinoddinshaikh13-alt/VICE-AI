@@ -16,6 +16,7 @@ from vice.asr import (
     QWEN_LANGUAGES,
     QWEN_REQUIRED_FILES,
     _QwenASRWorker,
+    _qwen_worker_environment,
     _language_code,
     _audio_bytes,
     _usable_transcript,
@@ -315,6 +316,19 @@ class ASRRoutingTests(unittest.TestCase):
 
 
 class ASRWorkerTransportTests(unittest.TestCase):
+    def test_qwen_worker_protocol_forces_utf8_stdio_on_windows(self):
+        with patch.dict(os.environ, {
+            "PYTHONIOENCODING": "cp1252",
+            "HF_HUB_OFFLINE": "0",
+            "TRANSFORMERS_OFFLINE": "0",
+            "TOKENIZERS_PARALLELISM": "true",
+        }):
+            environment = _qwen_worker_environment()
+        self.assertEqual(environment["PYTHONIOENCODING"], "utf-8")
+        self.assertEqual(environment["HF_HUB_OFFLINE"], "1")
+        self.assertEqual(environment["TRANSFORMERS_OFFLINE"], "1")
+        self.assertEqual(environment["TOKENIZERS_PARALLELISM"], "false")
+
     def test_qwen_worker_reader_keeps_responses_in_its_process_queue(self):
         worker = _QwenASRWorker()
         old_queue = Queue()

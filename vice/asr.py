@@ -83,6 +83,18 @@ def qwen_model_directory() -> Path:
     return _data_root() / "models" / "Qwen3-ASR-0.6B-hf"
 
 
+def _qwen_worker_environment() -> dict[str, str]:
+    """Build a deterministic UTF-8 environment for the isolated worker protocol."""
+    environment = os.environ.copy()
+    environment["HF_HUB_OFFLINE"] = "1"
+    environment["TRANSFORMERS_OFFLINE"] = "1"
+    environment["TOKENIZERS_PARALLELISM"] = "false"
+    # The worker exchanges JSON containing user prompts and file paths. Windows
+    # console defaults such as cp1252 must never reinterpret the pipe as ANSI.
+    environment["PYTHONIOENCODING"] = "utf-8"
+    return environment
+
+
 def parakeet_model_directory() -> Path:
     return _data_root() / "models" / PARAKEET_MODEL_NAME
 
@@ -292,10 +304,7 @@ class _QwenASRWorker:
             raise ASRUnavailable("VICE's Qwen ASR worker script is missing.")
 
         self._responses = queue.Queue()
-        environment = os.environ.copy()
-        environment["HF_HUB_OFFLINE"] = "1"
-        environment["TRANSFORMERS_OFFLINE"] = "1"
-        environment["TOKENIZERS_PARALLELISM"] = "false"
+        environment = _qwen_worker_environment()
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
         try:
             process = subprocess.Popen(
