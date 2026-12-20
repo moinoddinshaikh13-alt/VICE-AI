@@ -434,6 +434,32 @@ def execute_approved(proposal, browser=None, cancel_event=None):
         )
         return result
 
+    if proposal.operation == "ui_control_action":
+        import json
+        from .ui_automation import act_on_foreground_control
+        if len(proposal.parameters) != 6 or proposal.parameters[1] != proposal.target:
+            raise PermissionError("UI Automation action proposal is invalid.")
+        action, title, expected_hwnd, expected_pid, selector_json, value = proposal.parameters
+        try:
+            selector = json.loads(selector_json)
+        except (TypeError, ValueError) as exc:
+            raise PermissionError("UI Automation selector metadata is invalid.") from exc
+        if not isinstance(selector, dict):
+            raise PermissionError("UI Automation selector metadata is invalid.")
+        _check_cancelled(cancel_event)
+        _mark_side_effect_started(cancel_event)
+        outcome = act_on_foreground_control(
+            int(expected_hwnd), int(expected_pid), selector, action, value,
+            approved=True, cancel_event=cancel_event,
+        )
+        _check_cancelled(cancel_event, may_have_side_effect=True)
+        verified = outcome["status"] == ActionExecutionResult.COMPLETED_VERIFIED
+        database.log_event(proposal.action_id, "executed" if verified else "unverified", outcome["message"][:300])
+        return ActionExecutionResult(
+            ActionExecutionResult.COMPLETED_VERIFIED if verified else ActionExecutionResult.ACCEPTED_UNVERIFIED,
+            outcome["message"],
+        )
+
     if proposal.operation == "window_action":
         from .system_controls import window_action
         if len(proposal.parameters) != 4 or proposal.parameters[1] != proposal.target:
