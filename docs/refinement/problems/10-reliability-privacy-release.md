@@ -259,3 +259,9 @@ All currently identified repository-side Category 10 corrections are implemented
 - Independent adversarial security review.
 - A separate explicit decision and verified recovery plan before any migration of the active Windows database; encryption remains OFF and no live user database has been migrated.
 - Final release-candidate packaging/upgrade acceptance after the above gates.
+
+## 2026-12-21 — Work Mode Tier 2 validation reconciliation
+
+Comprehensive validation Run #2172 (ID `50686778569`) is **completed successfully: 13/13 jobs passed**. The run validated marker commit `f770020d2536bdba894ca36fdd9384266c099eda` and covered Linux Python 3.11–3.14; Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL; Windows Python 3.14 core compatibility; Linux and Windows dependency audit/SBOM; Android `assembleDebug`; and Windows clean-install smoke plus Phase 1 package/checksum upload. [Run #2172](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50686778569).
+
+The active refinement branch is now at `8d725f0440ec68aa174b1b8fb32f7f86c760018a`; the sole commit after the validated marker is documentation-only. Tier 2 is therefore recorded as passed for the Work Mode source/test checkpoint. Physical HP Victus acceptance remains open; CI does not establish actual window-title matching, multi-monitor/DPI behavior, app minimum-size compatibility or restoration on the user's desktop.
