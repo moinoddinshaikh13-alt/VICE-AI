@@ -4,6 +4,7 @@ from unittest.mock import patch
 from vice.application_resolver import (
     add_application_alias, build_application_records, get_application_aliases,
     rank_application_entries, remove_application_alias, resolve_application,
+    application_identity_token, resolve_application_choice,
 )
 from vice.supplied_ui.application_library import application_launch_identity
 
@@ -126,6 +127,30 @@ class ApplicationResolverTests(unittest.TestCase):
         result = resolve_application("my custom tool", [record])
         self.assertEqual(result.status, "matched")
         self.assertEqual(result.application["name"], "Example Utility")
+
+    def test_application_choice_accepts_explicit_correction_prefixes(self):
+        edge = {
+            "name": "Microsoft Edge",
+            "cmd": ["C:/Program Files/Microsoft/Edge/Application/msedge.exe"],
+            "publisher": "Microsoft Corporation",
+        }
+        chrome = {
+            "name": "Google Chrome",
+            "cmd": ["C:/Program Files/Google/Chrome/Application/chrome.exe"],
+            "publisher": "Google LLC",
+        }
+        pending = {
+            "kind": "application_selection",
+            "candidates": [
+                {"identity": application_identity_token(edge), "label": "Microsoft Edge — Microsoft Corporation"},
+                {"identity": application_identity_token(chrome), "label": "Google Chrome — Google LLC"},
+            ],
+        }
+        for answer in ("No, I meant Edge", "I meant Microsoft Edge", "Actually, Edge"):
+            with self.subTest(answer=answer):
+                result = resolve_application_choice(answer, pending, [edge, chrome])
+                self.assertEqual(result.status, "matched")
+                self.assertEqual(result.application["name"], "Microsoft Edge")
 
     def test_unicode_application_names_and_aliases_are_supported(self):
         record = {
