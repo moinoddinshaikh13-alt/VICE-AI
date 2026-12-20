@@ -407,6 +407,19 @@ class PolicyBroker:
             [action, resolved_title, str(identity["hwnd"]), str(identity["pid"])]
         )
 
+    def propose_ui_inspection(self, title):
+        """Create an approval-bound read-only inspection of one visible window."""
+        query = str(title or "").strip()
+        if not query or len(query) > 180:
+            raise ValueError("A valid visible application name or window title is required.")
+        from .system_controls import resolve_visible_window
+        identity = resolve_visible_window(query)
+        resolved_title = str(identity["title"])
+        return self._create(
+            "inspect_ui_controls", resolved_title,
+            [resolved_title, str(identity["hwnd"]), str(identity["pid"])],
+        )
+
     def pending_actions(self):
         """Return bounded, non-secret metadata for currently valid pending approvals."""
         now = monotonic()
