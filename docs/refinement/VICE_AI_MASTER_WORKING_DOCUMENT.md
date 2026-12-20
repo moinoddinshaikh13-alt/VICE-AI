@@ -1740,4 +1740,10 @@ Tier 1 does not establish local Ollama conversational quality, recorded-audio/AS
 
 Acknowledgements are now isolated across all three pending-question types. A short acknowledgement during an `action_reference` clarification is not converted into an app/window/file target. A short acknowledgement during `application_selection` repeats the selection prompt and preserves the displayed choices. Existing `task_clarification` handling continues to retain the original missing slot. Added regression tests cover the action-reference resolver and the application-selection broker flow.
 
-Fast Validation Run #249 (ID `50683908980`) targets exact test commit `775b13d2740d42b156e45067c1109969e8695e5d` and is currently pending without job results. The preceding Run #244 passed 1,750 tests, 16 skipped, compileall and Sherpa smoke on its own exact source/test SHA. Do not extend that pass claim to the newer acknowledgement commits until Run #249 completes.
+Fast Validation Run #249 (ID `50683908980`) passed on exact test commit `775b13d2740d42b156e45067c1109969e8695e5d`: **1,752 tests passed, 16 skipped**, compileall passed, and the Sherpa real-model smoke job passed. The synthetic eSpeak keyword case was skipped because it did not pass the model's known-keyword control; the upstream English sample test passed.
+
+## 2026-12-21 — Explicit correction handling for pending action references
+
+The application-selection resolver already accepts correction phrases, but the pending action-reference resolver could treat “No, I meant Edge” as part of the target. Added bounded correction-prefix normalization only within an active action-reference clarification, with regression coverage for action-reference and application-selection corrections. The normalized target still follows the original request through the standard planner and approval path; no action is executed by normalization.
+
+Fast Validation Run #253 (ID `50684920997`) targets exact source/test commit `11c46e0b2b0e0289a912052761c7d04857533632` and is in progress. Run #249 passed on its own exact SHA with 1,752 tests passed, 16 skipped, compileall and Sherpa smoke.
