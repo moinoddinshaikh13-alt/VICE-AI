@@ -108,22 +108,23 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
             self.skipTest("Upstream sample keywords are not present.")
         with tempfile.TemporaryDirectory(prefix="vice-kws-upstream-") as temp:
             root = Path(temp)
-            for filename, expected in (("en_0.wav", "light_up"), ("en_1.wav", "lovely_child")):
-                source = sample_dir / filename
-                if not source.is_file():
-                    self.skipTest(f"Upstream sample {filename} is not present.")
-                normalized = root / f"{filename}.16k.wav"
-                subprocess.run(
-                    ["sox", str(source), "-c", "1", "-r", "16000", "-b", "16", str(normalized)],
-                    check=True, timeout=20, capture_output=True,
-                )
-                results = self._detect(
-                    model_dir, keywords, "chunk16-fp32", self._audio(normalized)
-                )
-                self.assertIn(
-                    expected, results,
-                    f"Upstream sample {filename} was not detected; got {results!r}.",
-                )
+            for variant in ("chunk16-fp32", "chunk16-int8"):
+                for filename, expected in (("en_0.wav", "light_up"), ("en_1.wav", "lovely_child")):
+                    source = sample_dir / filename
+                    if not source.is_file():
+                        self.skipTest(f"Upstream sample {filename} is not present.")
+                    normalized = root / f"{filename}.16k.wav"
+                    subprocess.run(
+                        ["sox", str(source), "-c", "1", "-r", "16000", "-b", "16", str(normalized)],
+                        check=True, timeout=20, capture_output=True,
+                    )
+                    results = self._detect(
+                        model_dir, keywords, variant, self._audio(normalized)
+                    )
+                    self.assertIn(
+                        expected, results,
+                        f"{variant} did not detect {filename}; got {results!r}.",
+                    )
 
     def test_hey_vice_detects_without_voice_device_or_advice_false_triggers(self):
         model_dir = Path(MODEL_DIR)
