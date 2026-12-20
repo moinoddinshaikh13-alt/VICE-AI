@@ -2,7 +2,7 @@
 
 # VICE AI — Complete Refinement Tracker
 
-**Status:** Category 01 source implementation and Tier 1 validation are complete (local-model quality acceptance pending); Category 02 source implementation and Tier 1 validation are complete (Windows Tier 2 and hardware acceptance pending); Categories 06–08 have source/fast-CI closeouts; Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated. Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
+**Status:** Categories 01–03 and 09–11 have source implementation and Tier 1 fast-CI closeouts (Category 01 local-model quality and all target-device acceptance remain separate); Categories 04–08 have source/fast-CI closeouts. Category 10 source corrections for Android notification encryption, privacy inventory, Windows Hello step-up and Windows network topology recovery are implemented and Tier 1/Tier 2 CI-validated, but Category 10 remains ACTIVE pending physical Windows Hello/network/long-session/Android acceptance, the approved Windows database-encryption decision/migration, and independent security review.  
 **Scope:** Continue and refine the existing VICE AI project. This is not a rebuild.  
 **Canonical desktop UI:** `vice/supplied_ui/main_window.py`  
 **Canonical launcher:** `launch_vice.py`
@@ -1602,3 +1602,11 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Fast validation Run #77 passed on exact HEAD: **1,628 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50556122533
 - Category 09 is complete for source implementation and Tier 1 validation. Tests cover natural/slash notification history, severity filters, separate toast preference, 60-second warning/error deduplication, read/toast-dismissal behavior, optional OS-toast failure, routine-success suppression and the canonical single-toast/history-panel contract.
 - Windows Tier 2 and physical display scaling/multi-monitor/Floating Orb acceptance remain open.
+
+
+## 2026-12-20 — Category 11 Tier 1 closeout
+
+- Exact source/test checkpoint: `b7827fb54d6c89c42169dcc8553bd402d7876c7f`.
+- Fast validation Run #82 passed on exact HEAD: **1,651 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50593828257
+- Category 11 is complete for source implementation and Tier 1 validation. This covers typed command inventory, Chat/Voice broker routing, GUI-thread enforcement, emergency-stop boundaries, native confirmation for chat deletion, local search, mode/workspace/preference/voice/window/Orb controls and state queries.
+- Windows Tier 2/package validation and physical HP Victus acceptance remain open. Do not infer microphone state transitions, actual display scaling, multi-monitor behavior or Orb positioning from Linux fast CI.
