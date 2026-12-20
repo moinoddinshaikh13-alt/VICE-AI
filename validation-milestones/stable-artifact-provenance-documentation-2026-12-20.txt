@@ -1,0 +1,11 @@
+# Stable artifact provenance documentation — 20 December 2026
+
+- Branch: `feature/vice-complete-refinement`
+- Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`
+- Latest fully validated documentation-inclusive package/source checkpoint: `8c55f21c5a9748a3cc17f83fa8b14120a20dbf3a`
+- Fast Run #131 passed 1,675 tests with 16 skipped; compileall passed.
+- Comprehensive Run #2160 passed 13/13 jobs, including Windows clean-install/package smoke and Android debug build.
+- This documentation-only update removes hardcoded artifact IDs and checksums from current-state/readiness pages. Every package rebuild has new artifact IDs; the embedded `VICE_RELEASE_MANIFEST.json`, package checksum file and current workflow run are the source of truth.
+- No application source or test code is changed.
+
+Run comprehensive validation and regenerate both test artifacts so the package contains the stable manifest-authoritative documentation. Do not update `main`.
