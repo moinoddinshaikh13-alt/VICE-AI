@@ -76,6 +76,25 @@ def _is_clarification_acknowledgement(request: str) -> bool:
     return normalized in _ACKNOWLEDGEMENT_PHRASES
 
 
+def _supersedes_pending_clarification(request: str, is_action_request=None) -> bool:
+    """Identify a clearly new question/command that must not become an old slot answer."""
+    text = str(request or "").strip()
+    if not text:
+        return False
+    if text.startswith("/"):
+        return True
+    if re.search(r"\\b(?:what|which|why|how|who|where|when|tell me|explain)\\b", text, re.I):
+        return True
+    if callable(is_action_request):
+        try:
+            return bool(is_action_request(text))
+        except Exception:
+            # A classifier failure must not cause an unrelated turn to be consumed
+            # as a clarification answer. Explicit question/slash checks still apply.
+            return False
+    return False
+
+
 def _persist_task_clarification(
     save_action_state, conversation_id, request, slot, question, created_at,
 ) -> bool:
@@ -1463,6 +1482,32 @@ class WindowsActionBroker:
         original_request = request
         if not request:
             return "I didn't catch that. Please try again.", ""
+
+        # Resolve stale clarification ownership before any fast-path handler can
+        # return (local facts, reminders, notifications, capability answers, etc.).
+        # A clearly new question/command supersedes the old pending slot; it must
+        # never be consumed as the missing detail on a later turn.
+        early_action_detector = None
+        try:
+            from vice.task_planner import looks_like_action_request as early_action_detector
+        except Exception:
+            pass
+        early_state = self._load_action_state(conversation_id)
+        early_pending = early_state.get("pending_question")
+        if (
+            isinstance(early_pending, dict)
+            and early_pending.get("kind") in {
+                "task_clarification", "application_selection", "action_reference",
+            }
+            and _supersedes_pending_clarification(request, early_action_detector)
+        ):
+            if not self._save_action_state(conversation_id, {"pending_question": None}):
+                return (
+                    "I recognized a new request, but couldn't safely clear the previous pending clarification. "
+                    "Nothing was prepared or executed. Please repeat your new request after restarting the conversation, "
+                    "or say 'cancel' to clear the pending request.",
+                    "Pending clarification could not be cleared",
+                )
 
         from vice.command_router import parse_slash_command
         summary_command = None
