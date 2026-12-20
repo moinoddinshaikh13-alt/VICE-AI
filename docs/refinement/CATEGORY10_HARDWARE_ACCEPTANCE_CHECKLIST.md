@@ -2,9 +2,10 @@
 
 **Status:** Required before Category 10 can be closed. CI is not physical-device acceptance.
 
-**Latest comprehensive source/test milestone:** `90d90da8f84bf57bb861c915183d632bdfff9a11`  
-**Comprehensive CI:** [Run #50594024962 — 13/13 jobs passed](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962)  
-**Latest Phase 1 test package:** artifact ID `17352688831`; inner package SHA-256 `53068d1e86ae4da000a39ca647367147400d69e9feb746dc1359af28aa7ecf35`; outer artifact SHA-256 `728724966431fda73062e67ed12d765e03aaffae44d662c0f0fbc56696065a6f`. The package smoke passed 1,651 tests (14 skipped). This is not a final release candidate.
+**Latest validated source/test checkpoint:** `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`  
+**Fast CI:** [Run #91 — 1,656 passed, 14 skipped](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944182)  
+**Comprehensive CI:** [Run #2151 — 13/13 jobs passed](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50598944196)  
+**Latest Phase 1 test package:** artifact ID `17355485690`; 486 manifest entries; inner package SHA-256 `bdf837f632ced346e239760617ff6862919293a9ad3834847559ce75bc48a129`; outer artifact SHA-256 `a7b1a69356876ad730d9615202afffd0dcf41a6e170af4165f99b77181c01cc0`. The package smoke passed 1,656 tests. This is not a final release candidate.
 
 ## 1. HP Victus — Windows Hello
 
@@ -17,6 +18,7 @@ Record the exact Windows version/build using `winver` before testing. The user's
 - [ ] Complete Windows Hello verification. Confirm only the exact approved action executes once.
 - [ ] Repeat and cancel the Windows Hello prompt. Confirm the action does not execute.
 - [ ] Repeat with Emergency Stop while the prompt is pending. Confirm the proposal is invalidated and no action executes.
+- [ ] Approve a disposable sensitive action, then activate Emergency Stop and Resume before execution begins. Confirm the old approval remains invalid and a fresh request/approval is required.
 - [ ] If VICE reports `interface_unavailable`, `NotConfiguredForUser`, `DisabledByPolicy`, timeout or any native error, record the status and stop. Do not bypass the step-up or substitute a weaker confirmation.
 - [ ] Confirm no PIN, biometric template or credential material is written to VICE logs/config/database.
 
@@ -47,6 +49,7 @@ Use a non-sensitive browser page and do not leave a payment, message or form sub
 - [ ] Install the exact companion APK from the validated package/build.
 - [ ] Pair and verify the P-256 step-up public key registration.
 - [ ] Approve a test PC action with strong biometric authentication; verify the action/device/fingerprint-bound challenge.
+- [ ] Approve a disposable phone-triggered app launch, then activate Emergency Stop and Resume before execution begins. Confirm the old phone approval cannot launch the app.
 - [ ] Reject/cancel a prompt and confirm no PC action executes.
 - [ ] Verify three invalid signatures cancel the pending proposal.
 - [ ] Verify notification history decrypts only after strong biometric authentication and hides after the 60-second window.
@@ -75,3 +78,13 @@ Use a non-sensitive browser page and do not leave a payment, message or form sub
 - Do not disable Windows Hello, Emergency Stop, PolicyBroker checks, firewall protections or privacy safeguards to make a test pass.
 - Do not enable active database encryption or migrate the live database without explicit approval and a verified recovery plan.
 - No paid service, hosted API, telemetry or automatic external-network retry is introduced by this acceptance procedure.
+
+
+## 7. REL-002 approval-generation acceptance
+
+The generation-bound cancellation implementation is already covered by regression tests and passed Fast Run #91 and Tier 2 Run #2151. The physical acceptance session should still confirm the expected user-facing behavior on both endpoints:
+
+- [ ] On desktop, a proposal approved before Emergency Stop cannot execute after Stop followed by Resume.
+- [ ] On the companion, a biometric-approved proposal from before Stop cannot execute after Stop followed by Resume.
+- [ ] Confirm a new user request creates a new proposal and normal approval flow works again after Resume.
+- [ ] Confirm Emergency Stop does not cause routine, unrelated low-risk actions to acquire unnecessary confirmation prompts.
