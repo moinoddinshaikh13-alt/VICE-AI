@@ -78,8 +78,13 @@ def classify_live_intent(text: str, *, has_context: bool = False) -> LiveIntent:
         if not remainder:
             return LiveIntent("UNCERTAIN", value, "wake phrase without a request")
         return LiveIntent("DIRECT_REQUEST", remainder, "explicit VICE address")
-    if has_context and _FOLLOW_UP.match(value):
-        return LiveIntent("FOLLOW_UP", value, "contextual follow-up")
+    if _FOLLOW_UP.match(value):
+        if has_context:
+            return LiveIntent("FOLLOW_UP", value, "contextual follow-up")
+        # Pronoun-based commands such as "close it" have no safe target
+        # without a live conversational referent. Do not promote them to
+        # standalone commands merely because they begin with a verb.
+        return LiveIntent("BACKGROUND", value, "follow-up without active context")
     if _DIRECT_VERBS.match(value) or _QUESTION_START.match(value):
         return LiveIntent("DIRECT_REQUEST", value, "clear request or question")
     # Statements and conversational fragments are not promoted to actions.
