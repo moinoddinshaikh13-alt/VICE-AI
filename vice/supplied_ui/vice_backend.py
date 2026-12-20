@@ -56,6 +56,43 @@ SETTINGS_FILE = Path("__VICE_CONFIG_SETTINGS__")
 GAMES_FILE = Path("__VICE_CONFIG_GAMES__")
 
 
+_ACKNOWLEDGEMENT_PHRASES = frozenset({
+    "thanks", "thank you", "thanks vice", "thank you vice",
+    "okay", "ok", "okay thanks", "ok thanks", "thanks okay", "thanks ok",
+    "got it", "understood", "alright", "all right", "sure", "cool",
+    "no problem", "hmm", "hm", "one second", "hold on", "wait a second",
+    "thanks got it", "got it thanks", "thank you got it", "got it thank you",
+    "thanks i got it", "i got it thanks", "okay got it", "ok got it",
+    "alright got it", "all right got it", "sure got it",
+    "understood thanks", "thanks understood", "okay understood", "ok understood",
+    "no problem thanks", "thanks no problem",
+})
+
+
+def _is_clarification_acknowledgement(request: str) -> bool:
+    """Recognize short acknowledgements without consuming clarification answers."""
+    normalized = re.sub(r"[\\s.!?,]+", " ", str(request or "").casefold()).strip()
+    return normalized in _ACKNOWLEDGEMENT_PHRASES
+
+
+def _persist_task_clarification(
+    save_action_state, conversation_id, request, slot, question, created_at,
+) -> bool:
+    """Persist a bounded clarification checkpoint and expose storage failure."""
+    pending = {
+        "kind": "task_clarification",
+        "request": str(request or "").strip()[:2000],
+        "slot": str(slot or "other").strip()[:80] or "other",
+        "question": str(question or "").strip()[:500],
+        "created_at": float(created_at),
+    }
+    try:
+        return bool(save_action_state(conversation_id, {"pending_question": pending}))
+    except Exception:
+        return False
+
+
+
 def recover_gaming_mode_checkpoint():
     """Restore the workflow scheduler preference after VICE exits for Gaming Mode."""
     config = load_config()
@@ -2088,12 +2125,7 @@ class WindowsActionBroker:
                     "That clarification has expired. Please repeat the original request so I can safely re-check it.",
                     "Clarification expired",
                 )
-            acknowledgement = re.sub(r"[\s.!?,]+", " ", request.casefold()).strip()
-            if acknowledgement in {
-                "thanks", "thank you", "thanks vice", "okay", "ok", "okay thanks",
-                "ok thanks", "got it", "understood", "alright", "all right", "sure",
-                "cool", "no problem", "hmm", "hm", "one second", "hold on", "wait a second",
-            }:
+            if _is_clarification_acknowledgement(request):
                 # Acknowledgements are conversational turns, not missing slot values.
                 # Keep the clarification alive and do not send them to the action planner.
                 question = str(pending_question.get("question") or "").strip()
@@ -2287,15 +2319,20 @@ class WindowsActionBroker:
                 if not clarification:
                     clarification = "What additional detail should I use to complete the request safely?"
                 clarification_slot = str(getattr(interpreted, "clarification_slot", "") or "other")
-                self._save_action_state(conversation_id, {
-                    "pending_question": {
-                        "kind": "task_clarification",
-                        "request": resolved_request[:2000],
-                        "slot": clarification_slot,
-                        "question": clarification[:500],
-                        "created_at": time.time(),
-                    }
-                })
+                if not _persist_task_clarification(
+                    self._save_action_state,
+                    conversation_id,
+                    resolved_request,
+                    clarification_slot,
+                    clarification,
+                    time.time(),
+                ):
+                    return (
+                        "I need one more detail, but couldn't save this clarification in the current conversation. "
+                        "To avoid losing your request, please repeat the full request and include that detail. "
+                        "Nothing was prepared or executed.",
+                        "Clarification could not be saved",
+                    )
                 return clarification, "CLARIFICATION_REQUIRED"
             if interpreted.kind == "plan":
                 try:
