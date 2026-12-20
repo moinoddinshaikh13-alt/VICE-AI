@@ -3167,19 +3167,39 @@ class ViceMainWindow(QMainWindow):
         profile = self._selected_voice_profile()
         if not profile or profile.get("engine") != "piper":
             return
+        worker = getattr(self, "voice_install_worker", None)
+        if worker is not None and worker.isRunning():
+            return
+        profile_id = str(profile["id"])
+        model_id = str(profile["model_id"])
         self.voice_install_btn.setEnabled(False)
-        try:
-            self.voice_manager.install_voice(profile["model_id"])
-            self._voice_profiles = self.voice_manager.catalogue()
-            self._refresh_voice_profile_choices(preferred_id=profile["id"])
-            self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
-            self.statusBar().showMessage("Voice model installed locally.", 6000)
-        except Exception as exc:
-            self.statusBar().showMessage(
-                safe_user_error(exc, fallback="Couldn't install that voice model."), 10000
-            )
-        finally:
-            self._update_voice_profile_actions()
+        self.voice_profile_status.setText("Installing the selected voice locally…")
+        worker = FunctionWorker(
+            "voice-install", lambda: self.voice_manager.install_voice(model_id), self
+        )
+        worker.completed.connect(self._on_voice_install_completed)
+        worker.failed.connect(self._on_voice_install_failed)
+        self.voice_install_worker = worker
+        self._voice_install_profile_id = profile_id
+        worker.start()
+
+    def _on_voice_install_completed(self, job_id, _result):
+        if job_id != "voice-install":
+            return
+        self._voice_profiles = self.voice_manager.catalogue()
+        profile_id = getattr(self, "_voice_install_profile_id", None)
+        self._refresh_voice_profile_choices(preferred_id=profile_id)
+        self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
+        self.statusBar().showMessage("Voice model installed locally.", 6000)
+
+    def _on_voice_install_failed(self, job_id, message):
+        if job_id != "voice-install":
+            return
+        self.voice_profile_status.setText("Voice installation failed. Check the local runtime and try again.")
+        self.statusBar().showMessage(
+            safe_user_error(message, fallback="Couldn't install that voice model."), 10000
+        )
+        self._update_voice_profile_actions()
 
     def _build_settings_page(self):
         scroll = QScrollArea()
