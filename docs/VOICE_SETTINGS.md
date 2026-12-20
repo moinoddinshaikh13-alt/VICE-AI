@@ -26,7 +26,7 @@ This section tracks the conversational-intelligence and voice-first phases from 
 ### Implemented in this branch
 - Modular local voice catalogue for Piper neural voices and installed Windows system voices.
 - Piper is preferred when the selected model and runtime are installed; Windows pyttsx3 remains the fallback.
-- Voice discovery, preview and explicit selection in the existing Settings drawer.
+- Voice discovery, preview and explicit selection in Personalization → Voice & Speech. The page exposes response/spoken language, installed Windows and Piper profiles, delivery style, speaking speed and volume; optional Piper downloads run in a managed background worker.
 - Persisted voice engine, selected voice, speaking speed and delivery-style preferences.
 - Natural, Friendly, Professional and Calm delivery presets; Piper adjusts pace/voice variation and Windows TTS adjusts pacing.
 - Six voice models in the optional starter pack: US English Amy/Ryan, UK English Alba/Alan, and Hindi (India) Pratham/Priyamvada.
