@@ -46,9 +46,7 @@ class VisualAutomationTests(unittest.TestCase):
 
     def test_requires_explicit_approval(self):
         with self.assertRaisesRegex(PermissionError, "explicit approval"):
-            visual_automation.click_exact_text_in_foreground_window(
-                "Notepad", 100, 200, "Save",
-            )
+            visual_automation.click_exact_text_in_foreground_window("Notepad", 100, 200, "Save")
 
     def test_fails_closed_off_windows(self):
         with patch("vice.visual_automation.sys.platform", "linux"):
@@ -58,8 +56,7 @@ class VisualAutomationTests(unittest.TestCase):
                 )
 
     def test_clicks_center_of_unique_exact_local_ocr_match(self):
-        data = self._data(["Save"])
-        stack, image = self._providers(data)
+        stack, image = self._providers(self._data(["Save"]))
         event = Mock()
         event.is_set.return_value = False
         with patch("vice.visual_automation._click_point") as click:
@@ -90,10 +87,7 @@ class VisualAutomationTests(unittest.TestCase):
         click.assert_not_called()
 
     def test_rejects_low_confidence_or_non_exact_text(self):
-        for data in (
-            self._data(["Save"], confidence=[20]),
-            self._data(["SaveAs"]),
-        ):
+        for data in (self._data(["Save"], confidence=[20]), self._data(["SaveAs"])):
             stack, _ = self._providers(data)
             with patch("vice.visual_automation._click_point") as click:
                 with stack[0], stack[1], stack[2], stack[3], stack[4]:

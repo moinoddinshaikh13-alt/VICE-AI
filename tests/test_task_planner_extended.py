@@ -257,6 +257,51 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must appear in the current user request"):
             NaturalLanguageTaskPlanner(client).interpret("Use visual OCR to click Save in Notepad")
 
+    def test_planner_accepts_explicit_visual_ocr_click(self):
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_visual_click",
+                "target": "Notepad",
+                "destination": "Save",
+                "reason": "",
+            }],
+            "explanation": "Use local OCR to click Save.",
+        })
+        request = "Use visual OCR to click Save in Notepad"
+        result = NaturalLanguageTaskPlanner(client).interpret(request)
+        self.assertEqual(result.steps[0].operation, "ui_visual_click")
+        self.assertEqual(result.steps[0].destination, "Save")
+        self.assertTrue(looks_like_action_request(request))
+
+    def test_planner_rejects_visual_click_without_explicit_visual_request(self):
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_visual_click",
+                "target": "Notepad",
+                "destination": "Save",
+                "reason": "",
+            }],
+            "explanation": "",
+        })
+        with self.assertRaisesRegex(ValueError, "explicit visual/OCR request"):
+            NaturalLanguageTaskPlanner(client).interpret("click Save in Notepad")
+
+    def test_planner_rejects_visual_click_target_not_named_by_user(self):
+        client = FakeClient({
+            "kind": "plan",
+            "steps": [{
+                "operation": "ui_visual_click",
+                "target": "Notepad",
+                "destination": "Delete",
+                "reason": "",
+            }],
+            "explanation": "",
+        })
+        with self.assertRaisesRegex(ValueError, "must appear in the current user request"):
+            NaturalLanguageTaskPlanner(client).interpret("Use visual OCR to click Save in Notepad")
+
     def test_planner_rejects_non_object_model_response(self):
         client = FakeClient(["chat", []])
         with self.assertRaisesRegex(ValueError, "malformed"):
