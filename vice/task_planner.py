@@ -474,7 +474,7 @@ def resolve_action_reference(request, context=None, action_state=None):
             original, re.I,
         )
         answer = text.strip().strip("\\\"' ")
-        acknowledgement = re.sub(r"[\\s.!?,]+", " ", answer.casefold()).strip()
+        acknowledgement = re.sub(r"[\s.!?,]+", " ", answer.casefold()).strip()
         if acknowledgement in {
             "thanks", "thank you", "thanks vice", "thank you vice",
             "okay", "ok", "got it", "understood", "alright", "all right",
