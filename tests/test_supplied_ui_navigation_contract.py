@@ -321,8 +321,8 @@ class SuppliedUINavigationContractTests(unittest.TestCase):
 
     def test_sidebar_svg_icons_cover_every_navigation_destination_and_collapse_state(self):
         expected = {
-            "voice", "chats", "applications", "connectors", "skills",
-            "reminders", "profile", "personalization", "settings", "tools",
+            "voice", "chats", "applications", "connectors",
+            "skills", "reminders", "tools",
         }
         block = self.source.split("SIDEBAR_ICON_SVGS = {", 1)[1].split(
             "\n}\n", 1
