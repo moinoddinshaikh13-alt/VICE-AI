@@ -281,17 +281,28 @@ class RuntimeDetectionTests(unittest.TestCase):
                     self.sample_rate = sample_rate
 
             class FakeSpotter:
+                def __init__(self):
+                    self.decode_count = 0
+                    self.reset_count = 0
+                    self.result = ""
                 def create_stream(self):
                     return FakeKeywordStream()
                 def is_ready(self, _stream):
-                    return False
+                    return self.decode_count < 2
                 def decode_stream(self, _stream):
-                    pass
+                    self.decode_count += 1
+                    # The first decode produces a valid result; the next would
+                    # clear it. VICE must inspect/reset immediately after decode 1.
+                    self.result = "HEY VICE" if self.decode_count == 1 else ""
                 def get_result(self, _stream):
-                    return "VICE"
+                    return self.result
+                def reset_stream(self, _stream):
+                    self.reset_count += 1
+                    self.result = ""
 
+            spotter = FakeSpotter()
             fake_sherpa = ModuleType("sherpa_onnx")
-            fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: spotter
 
             fake_audio = ModuleType("sounddevice")
             devices = [{
@@ -348,6 +359,8 @@ class RuntimeDetectionTests(unittest.TestCase):
             self.assertEqual(detector_names, ["Sherpa-ONNX CPU KWS"])
             self.assertEqual(listener.status["state"], "TRIGGERED")
             self.assertGreaterEqual(listener.status["audio_frames"], 1)
+            self.assertEqual(spotter.decode_count, 1)
+            self.assertEqual(spotter.reset_count, 1)
             self.assertEqual(errors, [])
 
     def test_listener_reopens_on_core_audio_default_device_change(self):
@@ -378,15 +391,22 @@ class RuntimeDetectionTests(unittest.TestCase):
                     pass
 
             class FakeSpotter:
+                def __init__(self):
+                    self.decoded = False
+                    self.result = ""
                 def create_stream(self):
                     return FakeKeywordStream()
                 def is_ready(self, _stream):
-                    return False
+                    return bool(opened_devices and opened_devices[-1] == 7 and not self.decoded)
                 def decode_stream(self, _stream):
-                    pass
+                    self.decoded = True
+                    self.result = "VICE"
                 def get_result(self, _stream):
-                    return "VICE" if opened_devices and opened_devices[-1] == 7 else ""
+                    return self.result
+                def reset_stream(self, _stream):
+                    self.result = ""
 
+            spotter = FakeSpotter()
             fake_numpy = ModuleType("numpy")
             fake_numpy.int16 = object()
             fake_numpy.float32 = object()
@@ -399,7 +419,7 @@ class RuntimeDetectionTests(unittest.TestCase):
             fake_numpy.frombuffer = lambda *_args, **_kwargs: FakeSamples()
 
             fake_sherpa = ModuleType("sherpa_onnx")
-            fake_sherpa.KeywordSpotter = lambda **_kwargs: FakeSpotter()
+            fake_sherpa.KeywordSpotter = lambda **_kwargs: spotter
             fake_audio = ModuleType("sounddevice")
             devices = [
                 {"name": f"Mic {index}", "max_input_channels": 1,

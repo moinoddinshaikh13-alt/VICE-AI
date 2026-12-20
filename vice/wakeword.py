@@ -437,8 +437,18 @@ class WakeWordListener:
                                 if samples.size == 0:
                                     continue
                                 keyword_stream.accept_waveform(SAMPLE_RATE, samples)
+                                detected_keyword = ""
                                 while spotter.is_ready(keyword_stream):
                                     spotter.decode_stream(keyword_stream)
+                                    # Sherpa's result is transient: inspect it after
+                                    # every decode and reset immediately, or a later
+                                    # chunk can overwrite a valid wake event.
+                                    candidate = spotter.get_result(keyword_stream)
+                                    if candidate:
+                                        spotter.reset_stream(keyword_stream)
+                                        if _is_vice_keyword(candidate):
+                                            detected_keyword = candidate
+                                            break
 
                                 now = time.monotonic()
                                 pcm_samples = array("h")
@@ -466,8 +476,7 @@ class WakeWordListener:
                                 if overflowed:
                                     logger.debug("Wake-word input overflow; continuing with next audio frame.")
 
-                                result = spotter.get_result(keyword_stream)
-                                if _is_vice_keyword(result):
+                                if detected_keyword:
                                     with self._lock:
                                         self._status["detections"] += 1
                                         self._status["last_detection_at"] = now
