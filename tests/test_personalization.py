@@ -30,5 +30,33 @@ class CanonicalPersonalizationTests(unittest.TestCase):
         self.assertNotIn('"custom_instructions": self.custom_instructions_edit', source)
 
 
+    def test_selected_response_language_is_applied_to_local_prompt(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        manager.config = {}
+        config = {
+            "system_prompt": "Base prompt",
+            "vice_ui_personalization": {"response_language": "marathi"},
+        }
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value=config):
+            prompt = manager._system_prompt()
+        self.assertIn("Respond in Marathi by default", prompt)
+        self.assertIn("including spoken replies", prompt)
+
+    def test_current_personalization_ui_exposes_voice_controls(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
+        for control in (
+            "Response & spoken language",
+            "voice_language_combo",
+            "voice_profile_combo",
+            "voice_style_combo",
+            "voice_rate_slider",
+            "voice_volume_slider",
+            "_preview_selected_voice",
+            "_install_selected_voice",
+        ):
+            self.assertIn(control, source)
+
+
 if __name__ == "__main__":
     unittest.main()
