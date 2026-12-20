@@ -1714,3 +1714,12 @@ A separate audit of completion verification found that accepted-but-unverified `
 Latest implementation/test commits: `147a34426ad1c56c12aec9cfda0e36bd232141dc` (verified-reference guard), `d293af9320b0e57fee1c10fb5c7f8ca6a02f0970` (tests), `faa45a32b8d6d0ee02a72bc70365e4172d2ce464` (planner clarification prompt), and `ccd9dd7bda2ac377cd47639d95223acc5fb5c786` (planner regression test). The fixture correction is `11413e4a26695c816fb3cf9b310fdaf5fd6c3c26`.
 
 No Fast Validation run was returned for the latest source/test commits when this addendum was written. Treat the current source/test tree as **unvalidated** until a fresh exact-HEAD run completes. No local checkout was available for local tests. Preserve the rule: an action is eligible to create verified conversational context only after its postcondition is verified; accepted-but-unverified, failed, cancelled or uncertain outcomes must not be promoted to a verified reference.
+
+
+## 2026-12-21 — End-to-end pending-state and verified-reference tests
+
+The conversation-routing batch now includes integration tests for a local question arriving while a task clarification is pending. The test asserts that the previous clarification is cleared before the local fast path returns its answer; if the clear cannot be saved, VICE blocks the fast path. Additional tests cover short slot-answer retention and supersession by local PC reports, notification history, reminders, timers, self-interface commands, slash commands and explicit actions.
+
+The completion-verification audit also found and fixed a reference-persistence ordering issue. Accepted-but-unverified direct app launches and planned actions no longer call the helper that stores verified app/file/search references. A prior test expectation that contradicted this rule was updated to assert no persistence. The task planner prompt now consistently selects a first-class clarification when required parameters are missing; unsupported is reserved for operations outside the supported allowlist.
+
+Latest source/test correction commit: `1035307dc8a2962121eb74a341b871e96f974745`. Relevant source/test commits are detailed in the tracker. The current code tree remains **unvalidated**: Run #225 failed on an outdated test double before later fixture, source and test corrections; no newer workflow run or commit status was returned for the latest commit. Do not mark this batch complete until fresh exact-HEAD Fast Validation passes. No local test execution was possible without a checkout. No changes to main or merges/rebases were made.
