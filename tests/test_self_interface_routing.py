@@ -51,6 +51,29 @@ class SelfInterfaceRoutingTests(unittest.TestCase):
         self.assertEqual(payload["action_id"], "show_chat_search_results")
         self.assertEqual(payload["parameters"]["matches"], matches)
 
+    def test_parameterized_self_interface_previews_evaluate_only_selected_command(self):
+        cases = (
+            ("open your settings", "Opening the settings workspace."),
+            ("switch to Study Mode", "Switching to Study Mode."),
+            ("make your responses shorter", "Setting response style to concise."),
+        )
+        for request, expected in cases:
+            with self.subTest(request=request):
+                outcome = self.broker.process_request(
+                    request, None, [], conversation_id="42", mode="auto"
+                )
+                self.assertEqual(outcome.kind, "self_interface")
+                self.assertEqual(outcome.message, expected)
+
+        matches = [{"id": 7, "title": "Python project", "snippet": "We discussed Python."}]
+        with patch("vice.database.search_conversations", return_value=matches):
+            outcome = self.broker.process_request(
+                "find the chat where we discussed Python",
+                None, [], conversation_id="42", mode="auto",
+            )
+        self.assertEqual(outcome.kind, "self_interface")
+        self.assertEqual(outcome.message, "I found 1 matching conversation(s).")
+
     def test_chat_search_no_match_returns_truthful_answer(self):
         with patch("vice.database.search_conversations", return_value=[]):
             outcome = self.broker.process_request(
