@@ -102,6 +102,19 @@ _EDUCATIONAL_LIVE_FACT = re.compile(
 )
 
 
+
+def is_unavailable_live_fact_request(request: str) -> bool:
+    """Classify explicit live-weather questions that need an external source."""
+    text = str(request or "").strip()
+    if not text or len(text) > 500:
+        return False
+    educational = re.search(
+        r"\\b(?:how does|how do|explain|define|what causes|why does)\\b", text, re.I
+    )
+    return bool(_LIVE_WEATHER_QUESTION.search(text)) and not bool(educational)
+
+
+
 def resolve_unavailable_live_fact(request: str) -> str | None:
     """Refuse to guess current weather when no verified live source is configured."""
     text = str(request or "").strip()
