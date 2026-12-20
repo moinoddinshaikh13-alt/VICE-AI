@@ -1723,3 +1723,14 @@ The conversation-routing batch now includes integration tests for a local questi
 The completion-verification audit also found and fixed a reference-persistence ordering issue. Accepted-but-unverified direct app launches and planned actions no longer call the helper that stores verified app/file/search references. A prior test expectation that contradicted this rule was updated to assert no persistence. The task planner prompt now consistently selects a first-class clarification when required parameters are missing; unsupported is reserved for operations outside the supported allowlist.
 
 Latest source/test correction commit: `1035307dc8a2962121eb74a341b871e96f974745`. Relevant source/test commits are detailed in the tracker. The current code tree remains **unvalidated**: Run #225 failed on an outdated test double before later fixture, source and test corrections; no newer workflow run or commit status was returned for the latest commit. Do not mark this batch complete until fresh exact-HEAD Fast Validation passes. No local test execution was possible without a checkout. No changes to main or merges/rebases were made.
+
+
+## 2026-12-21 — Conversation clarification Tier 1 validation closeout
+
+Tier 1 Fast Validation Run #244 passed on exact source/test SHA `65764b52a7097fd0fb96c3ecb2a503c8552960c9`: **1,750 tests passed, 16 skipped**, compileall passed, and Sherpa real-model keyword/acoustic smoke passed. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50683591219
+
+This validates the current conversation clarification lifecycle, deterministic fast-path supersession, local/live-weather intent classification, explicit memory command classification, voice/media/wireless/system command classification, end-to-end stale clarification clearing, and the verified-reference persistence guard. The planner prompt now consistently asks a structured clarification when required parameters are missing.
+
+The earlier Run #225 failure and Run #243's single incorrect memory-story test expectation were both investigated and corrected; Run #244 is the successful exact-SHA closeout. No source/test changes were made after the validated SHA; subsequent tracker/master updates are documentation-only.
+
+Tier 1 does not establish local Ollama conversational quality, recorded-audio/ASR replay quality, Windows hardware behavior, physical HP Victus acceptance or comprehensive Tier 2 release validation. These remain distinct acceptance gates. The branch remains `feature/vice-complete-refinement`; main was not changed or merged.
