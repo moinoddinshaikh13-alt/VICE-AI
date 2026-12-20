@@ -6,7 +6,7 @@
 - Active branch: `feature/vice-complete-refinement`
 - Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`
 - Latest fully validated application source/test package checkpoint: `8c55f21c5a9748a3cc17f83fa8b14120a20dbf3a`; exact current package commit and build ID are authoritative in its embedded release manifest
-- Desktop package version: `0.85.0.dev0`; source ref: `refs/heads/feature/vice-complete-refinement`; build ID: `github-50624929114.1`.
+- Desktop package version: `0.85.0.dev0`; source ref: `refs/heads/feature/vice-complete-refinement`; build ID is read from the embedded release manifest for each generated package.
 - Fast validation [Run #131](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50626436871): **1,675 passed, 16 skipped; compileall passed**.
 - Comprehensive validation [Run #2160](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50626436916): **13/13 jobs passed**. Linux and Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL and core compatibility, Android build/unit tests, dependency audits/SBOM, and Windows clean-install/package smoke all passed.
 
