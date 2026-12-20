@@ -14,7 +14,6 @@ import unittest
 import wave
 from pathlib import Path
 
-import numpy as np
 
 
 MODEL_DIR = os.environ.get("VICE_WAKEWORD_MODEL_DIR")
@@ -36,6 +35,8 @@ class RealWakeWordAcousticSmokeTests(unittest.TestCase):
                 timeout=20,
                 capture_output=True,
             )
+            import numpy as np
+
             with wave.open(str(wav_path), "rb") as source:
                 self.assertEqual(source.getnchannels(), 1)
                 self.assertEqual(source.getsampwidth(), 2)
