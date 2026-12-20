@@ -83,13 +83,49 @@ def _supersedes_pending_clarification(request: str, is_action_request=None) -> b
         return False
     if text.startswith("/"):
         return True
-    if re.search(r"\b(?:what|which|why|how|who|where|when|tell me|explain)\b", text, re.I):
+    if re.search(r"\b(?:what|which|why|how|who|where|when|tell me|explain|can|could|does|do|is|are|will|should)\b", text, re.I):
         return True
     # Deterministic fast-path parsers are safe to call here: they classify
     # intent only and do not execute the requested operation.
     try:
         from vice.local_intents import is_local_query_request
         if is_local_query_request(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.local_intents import is_unavailable_live_fact_request
+        if is_unavailable_live_fact_request(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.voice_manager import parse_voice_command
+        if parse_voice_command(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.memory import is_memory_request
+        if is_memory_request(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.windows_control import parse_media_command
+        if parse_media_command(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.wireless_controls import parse_wireless_command
+        if parse_wireless_command(text):
+            return True
+    except Exception:
+        pass
+    try:
+        from vice.system_controls import parse_system_control_command
+        if parse_system_control_command(text):
             return True
     except Exception:
         pass
