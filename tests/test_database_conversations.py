@@ -163,5 +163,25 @@ class ConversationTitleTests(unittest.TestCase):
             database.save_conversation_action_state(999999, {"last_app": {"name": "Notepad"}})
 
 
+    def test_search_conversations_matches_message_content_and_escapes_like_wildcards(self):
+        first = database.create_conversation("Project notes")
+        second = database.create_conversation("Database notes")
+        title_match = database.create_conversation("Python roadmap")
+        database.add_message("user", "We discussed Python runtime compatibility here.", first)
+        database.add_message("assistant", "The Python tests passed.", first)
+        database.add_message("user", "We discussed SQLite backups.", second)
+
+        results = database.search_conversations("Python", limit=10)
+        result_ids = {item["id"] for item in results}
+        self.assertEqual(result_ids, {first, title_match})
+        message_match = next(item for item in results if item["id"] == first)
+        self.assertIn("Python", message_match["snippet"])
+        self.assertTrue(message_match["title"])
+
+        self.assertEqual(database.search_conversations("%"), [])
+        self.assertEqual(database.search_conversations(""), [])
+        self.assertEqual(len(database.search_conversations("Python", limit=1)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

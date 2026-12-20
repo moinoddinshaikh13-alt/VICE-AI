@@ -259,6 +259,50 @@ def list_conversations():
     return conversations
 
 
+def search_conversations(query, limit=10):
+    """Search local conversation titles and message text; return bounded snippets."""
+    query = str(query or "").strip()
+    if not query or len(query) > 120 or any(ord(char) < 32 for char in query):
+        return []
+    limit = max(1, min(int(limit), 20))
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
+    with _db() as db:
+        rows = db.execute(
+            "SELECT c.id,c.title,c.updated_at,"
+            "COALESCE((SELECT m.content FROM messages m "
+            "WHERE m.conversation_id=c.id AND lower(m.content) LIKE lower(?) ESCAPE char(92) "
+            "ORDER BY m.id DESC LIMIT 1),'') "
+            "FROM conversations c "
+            "WHERE lower(c.title) LIKE lower(?) ESCAPE char(92) "
+            "OR EXISTS(SELECT 1 FROM messages m WHERE m.conversation_id=c.id "
+            "AND lower(m.content) LIKE lower(?) ESCAPE char(92)) "
+            "ORDER BY c.updated_at DESC,c.id DESC LIMIT ?",
+            (pattern, pattern, pattern, limit),
+        ).fetchall()
+    needle = query.casefold()
+    results = []
+    for conversation_id, title, updated_at, content in rows:
+        content = str(content or "")
+        if content:
+            index = content.casefold().find(needle)
+            start = max(0, index - 70) if index >= 0 else 0
+            snippet = " ".join(content[start:start + 220].split())
+            if start:
+                snippet = "…" + snippet
+            if index >= 0 and start + 220 < len(content):
+                snippet += "…"
+        else:
+            snippet = "Matched conversation title."
+        results.append({
+            "id": int(conversation_id),
+            "title": str(title or "Untitled chat")[:100],
+            "updated_at": str(updated_at or ""),
+            "snippet": snippet[:220],
+        })
+    return results
+
+
 def rename_conversation(conversation_id, title):
     title = str(title or "").strip()
     if not title or len(title) > 100:

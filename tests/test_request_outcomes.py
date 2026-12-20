@@ -22,6 +22,7 @@ class RequestOutcomeTests(unittest.TestCase):
             ("Here is the current setting.", "System controls", "answer"),
             ("Prepared actions.", "TASK_PLAN:[{}]", "action_plan"),
             ("Opening Notepad.", "APP_LAUNCH:Notepad", "action_plan"),
+            ("Opening Settings.", 'SELF_UI:{"action_id":"navigate_workspace","parameters":{"workspace":"settings"}}', "self_interface"),
             ("Which file should I use?", "CLARIFICATION_REQUIRED", "clarification"),
             ("This command is unsupported.", "Unknown command", "unsupported_capability"),
             ("VICE blocked this under policy.", "Action not executed", "policy_blocked"),

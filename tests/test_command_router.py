@@ -143,6 +143,10 @@ class SlashCommandRouterTests(unittest.TestCase):
         self.assertIn("copy_file", reply)
         self.assertEqual(note, "Permission policy")
 
+    def test_self_interface_inventory_command_is_read_only(self):
+        self.assertEqual(parse_slash_command("/self")["kind"], "self_interface_inventory")
+        self.assertEqual(parse_slash_command("/self extra")["kind"], "invalid")
+
     def test_notifications_history_command_uses_shared_history_without_calling_model(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = type("Policy", (), {"emergency_stopped": False})()

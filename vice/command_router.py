@@ -42,6 +42,7 @@ _COMMANDS = {
     "permissions": ("/permissions", "Explain VICE action approval rules."),
     "notifications": ("/notifications [errors|warnings]", "Show recent VICE notification history."),
     "toaststatus": ("/toast-status", "Show the Windows toast notification opt-in setting."),
+    "self": ("/self", "List supported VICE self-interface controls."),
     "security": ("/security", "Show a read-only local security status report."),
     "audit": ("/audit", "Show a read-only local security status report."),
     "diagnostics": ("/diagnostics", "Run local VICE diagnostics."),
@@ -215,6 +216,10 @@ def parse_slash_command(request: str):
         if argument and severity is None:
             return {"kind": "invalid", "name": name, "argument": argument}
         return {"kind": "notifications_history", "limit": 10, "severity": severity}
+    if name == "self":
+        if argument:
+            return {"kind": "invalid", "name": name, "argument": argument}
+        return {"kind": "self_interface_inventory"}
     if name == "toaststatus":
         if argument:
             return {"kind": "invalid", "name": name, "argument": argument}

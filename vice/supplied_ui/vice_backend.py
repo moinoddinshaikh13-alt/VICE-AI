@@ -1408,6 +1408,7 @@ class WindowsActionBroker:
         backup_inspect_command = None
         privacy_command = False
         notification_request = None
+        self_interface_inventory_command = False
         permissions_command = False
         slash_command = parse_slash_command(request)
         if slash_command is not None:
@@ -1434,6 +1435,8 @@ class WindowsActionBroker:
                 }
             elif kind == "notifications_setting":
                 notification_request = {"kind": "settings"}
+            elif kind == "self_interface_inventory":
+                self_interface_inventory_command = True
             elif kind == "permissions":
                 permissions_command = True
             elif kind == "reply":
@@ -1455,6 +1458,115 @@ class WindowsActionBroker:
                 request = str(slash_command.get("request") or "").strip()
                 if not request:
                     return "That command did not contain a usable request. Nothing was executed.", "Invalid command"
+
+        from vice.self_interface import (
+            format_self_interface_inventory,
+            is_safe_during_emergency_stop,
+            is_self_interface_inventory_request,
+            parse_self_interface_request,
+            validate_self_interface_command,
+        )
+        if self_interface_inventory_command or is_self_interface_inventory_request(request):
+            return format_self_interface_inventory(), "Self-interface capabilities"
+
+        self_command = parse_self_interface_request(request)
+        if self_command:
+            command_kind = self_command.get("kind")
+            if command_kind == "clarification":
+                return RequestOutcome(
+                    "clarification",
+                    self_command["message"],
+                    "Self-interface clarification",
+                    reason_code="self_interface_clarification",
+                )
+            if command_kind == "unsupported":
+                return RequestOutcome(
+                    "unsupported_capability",
+                    self_command["message"],
+                    "Self-interface capability unavailable",
+                    reason_code="self_interface_unavailable",
+                )
+            if command_kind == "command":
+                action_id = str(self_command.get("action_id") or "")
+                parameters = dict(self_command.get("parameters") or {})
+                if action_id == "search_chats":
+                    query = str(parameters.get("query") or "")
+                    try:
+                        matches = database.search_conversations(query, limit=10)
+                    except Exception:
+                        return RequestOutcome(
+                            "unavailable_service",
+                            "VICE could not search its local conversation history right now.",
+                            "Chat search unavailable",
+                            reason_code="local_chat_search_unavailable",
+                        )
+                    if not matches:
+                        return RequestOutcome(
+                            "answer",
+                            f"I couldn't find a saved conversation matching “{query}”.",
+                            "Chat search",
+                            reason_code="chat_search_no_matches",
+                        )
+                    action_id = "show_chat_search_results"
+                    parameters = {"query": query, "matches": matches}
+                elif action_id in {"rename_current_chat", "delete_current_chat"}:
+                    parameters["conversation_id"] = str(conversation_id) if conversation_id is not None else None
+                try:
+                    payload = validate_self_interface_command({
+                        "action_id": action_id,
+                        "parameters": parameters,
+                    })
+                except (TypeError, ValueError) as exc:
+                    return RequestOutcome(
+                        "clarification",
+                        str(exc),
+                        "Self-interface command needs clarification",
+                        reason_code="invalid_self_interface_parameters",
+                    )
+                if self.stopped and not is_safe_during_emergency_stop(payload):
+                    return RequestOutcome(
+                        "policy_blocked",
+                        "Emergency Stop is active. VICE will not start microphone capture, enable wake-word listening or change modes until you resume actions.",
+                        "REQUEST_POLICY_BLOCKED",
+                        reason_code="emergency_stop",
+                    )
+                previews = {
+                    "navigate_workspace": f"Opening the {payload['parameters']['workspace']} workspace.",
+                    "open_notifications": "Opening VICE's notification history panel.",
+                    "set_think_mode": "Updating Think mode.",
+                    "set_wake_word": "Updating wake-word listening.",
+                    "set_capture_mode": "Switching the microphone capture mode.",
+                    "start_voice_capture": "Starting push-to-talk capture.",
+                    "stop_voice_capture": "Stopping active microphone and wake-word capture.",
+                    "stop_speaking": "Stopping VICE speech output.",
+                    "stop_generation": "Stopping the current response generation.",
+                    "set_mode": f"Switching to {payload['parameters']['mode'].title()} Mode.",
+                    "set_response_style": f"Setting response style to {payload['parameters']['style']}.",
+                    "adjust_speech_rate": "Adjusting VICE speech rate.",
+                    "set_speech_rate": "Updating VICE speech rate.",
+                    "set_auto_speak": "Updating automatic voice responses.",
+                    "new_chat": "I'll save this reply, then start a new chat.",
+                    "select_previous_chat": "I'll open your most recently updated other conversation.",
+                    "rename_current_chat": "I'll rename this conversation.",
+                    "delete_current_chat": "I'll ask you to confirm before deleting this conversation.",
+                    "show_chat_search_results": f"I found {len(payload['parameters']['matches'])} matching conversation(s).",
+                    "minimize_window": "Minimizing the VICE window.",
+                    "restore_window": "Restoring the VICE window.",
+                    "hide_window_keep_orb": "Hiding the main window while keeping the Floating Orb visible.",
+                    "show_window": "Showing the VICE window.",
+                    "set_orb_enabled": "Updating Floating Orb visibility.",
+                    "set_orb_size": "Updating Floating Orb size.",
+                    "adjust_orb_size": "Adjusting Floating Orb size.",
+                    "move_orb_bottom_right": "Moving the Floating Orb to the bottom-right corner.",
+                    "query_state": "Checking the current VICE interface state.",
+                }
+                note = "SELF_UI:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                return RequestOutcome(
+                    "self_interface",
+                    previews.get(action_id, "Updating the VICE interface."),
+                    note,
+                    reason_code=action_id,
+                )
 
         if notification_request is None:
             from vice.notifications import parse_notification_request

@@ -4992,7 +4992,7 @@ class ViceMainWindow(QMainWindow):
                     8000,
                 )
 
-    def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None):
+    def _on_voice_done(self, prompt: str, reply: str, action_note: str, chat_obj=None, *, suppress_tts=False):
         from vice.action_feedback import build_action_progress
         spoken_reply = reply
         reply = build_action_progress(action_note, user_request=prompt) or reply
@@ -5024,7 +5024,7 @@ class ViceMainWindow(QMainWindow):
         # Action-routing notes are internal control metadata, not chat/voice copy.
         QTimer.singleShot(40, self, lambda: self.voice_scroll.verticalScrollBar().setValue(self.voice_scroll.verticalScrollBar().maximum()))
         self.voice_status_lbl.setText("Ready · Click orb or speak a command")
-        if self.personalization_cfg.get("auto_speak", True):
+        if not suppress_tts and self.personalization_cfg.get("auto_speak", True):
             self.tts.speak_response(
                 spoken_reply,
                 float(self.personalization_cfg.get("rate", 1.0)),
@@ -5414,23 +5414,384 @@ class ViceMainWindow(QMainWindow):
             "unavailable_service": "A required local service is currently unavailable.",
             "cancelled": "The request was cancelled; no further steps were run.",
             "error": "VICE could not complete the request.",
+            "self_interface": "Updating VICE's interface…",
         }
         message = messages.get(str(getattr(outcome, "kind", "") or ""))
         if message:
             self.statusBar().showMessage(message, 5000)
+
+    def _decode_self_interface_action_note(self, action_note):
+        note = str(action_note or "")
+        if not note.startswith("SELF_UI:"):
+            return None
+        try:
+            from vice.self_interface import validate_self_interface_command
+            payload = json.loads(note.split(":", 1)[1])
+            return validate_self_interface_command(payload)
+        except Exception:
+            return {"action_id": "_invalid", "parameters": {}}
 
     def _finish_chat_request(self, chat_obj: Dict, reply: str, action_note: str = "", *, outcome=None):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
         self._active_stream_label = None
         self._apply_request_outcome_status(outcome)
-        self._on_chat_reply(chat_obj, reply, action_note)
+        command = self._decode_self_interface_action_note(action_note)
+        if command is None:
+            self._on_chat_reply(chat_obj, reply, action_note)
+            return
+        if command["action_id"] == "_invalid":
+            self._on_chat_reply(
+                chat_obj,
+                "VICE rejected an invalid internal interface command. No interface action was taken.",
+                "Self-interface command rejected",
+            )
+            return
+        deferred = {
+            "new_chat", "select_previous_chat", "rename_current_chat",
+            "delete_current_chat", "show_chat_search_results",
+        }
+        if command["action_id"] in deferred:
+            self._on_chat_reply(chat_obj, reply, "Self-interface action")
+            result = self._execute_self_interface_command(command)
+            if result:
+                self.statusBar().showMessage(result, 9000)
+            return
+        result = self._execute_self_interface_command(command)
+        self._on_chat_reply(chat_obj, result, "Self-interface action")
 
     def _finish_voice_request(self, prompt: str, reply: str, action_note: str, chat_obj=None, *, outcome=None):
         self._set_generation_controls(False)
         self._active_generation_cancel = None
         self._apply_request_outcome_status(outcome)
-        self._on_voice_done(prompt, reply, action_note, chat_obj)
+        command = self._decode_self_interface_action_note(action_note)
+        if command is None:
+            self._on_voice_done(prompt, reply, action_note, chat_obj)
+            return
+        if command["action_id"] == "_invalid":
+            self._on_voice_done(
+                prompt,
+                "VICE rejected an invalid internal interface command. No interface action was taken.",
+                "Self-interface command rejected",
+                chat_obj,
+                suppress_tts=True,
+            )
+            return
+        deferred = {
+            "new_chat", "select_previous_chat", "rename_current_chat",
+            "delete_current_chat", "show_chat_search_results",
+        }
+        if command["action_id"] in deferred:
+            self._on_voice_done(prompt, reply, "Self-interface action", chat_obj)
+            result = self._execute_self_interface_command(command)
+            if result:
+                self.statusBar().showMessage(result, 9000)
+            return
+        result = self._execute_self_interface_command(command)
+        suppress_tts = command["action_id"] in {
+            "stop_speaking", "stop_voice_capture", "start_voice_capture",
+            "set_wake_word", "set_capture_mode", "stop_generation",
+        }
+        self._on_voice_done(
+            prompt, result, "Self-interface action", chat_obj,
+            suppress_tts=suppress_tts,
+        )
+
+    def _active_workspace_key(self):
+        current = self.stack.currentIndex()
+        return next(
+            (key for key, index in self.page_indices.items() if index == current),
+            "unknown",
+        )
+
+    def _self_interface_voice_state(self):
+        wake_state = self.wake_btn.objectName() if hasattr(self, "wake_btn") else "WakeOff"
+        wake_worker = getattr(self, "wake_worker", None)
+        if wake_state == "WakeOn":
+            return "Wake-word listening is active."
+        if wake_worker is not None and wake_worker.isRunning():
+            return "Wake-word listener is starting, stopping or recovering."
+        speech_worker = getattr(self, "speech_worker", None)
+        if speech_worker is not None and speech_worker.isRunning():
+            return "Push-to-talk microphone capture is active or starting."
+        chat_worker = getattr(self, "chat_speech_worker", None)
+        if chat_worker is not None and chat_worker.isRunning():
+            return "Chat dictation capture is active."
+        return "Microphone capture is idle and wake-word listening is off."
+
+    def _ensure_floating_orb_visible(self):
+        if not self.floating_orb_enabled:
+            self.floating_orb_toggle.setChecked(True)
+        if self._floating_orb is None:
+            self._floating_orb = FloatingViceOrb(
+                self.floating_orb_size,
+                self._restore_from_floating_orb,
+                self._on_floating_orb_moved,
+            )
+        self._place_floating_orb(self._floating_orb)
+        self._floating_orb.show()
+        self._floating_orb.raise_()
+        return self._floating_orb
+
+    def _schedule_self_interface_chat_delete(self, conversation_id):
+        target_id = str(conversation_id or "")
+        def confirm_and_delete():
+            if self._inference_workers:
+                QTimer.singleShot(80, self, confirm_and_delete)
+                return
+            if not target_id or str(self.active_chat_id) != target_id:
+                self.statusBar().showMessage(
+                    "The active conversation changed; nothing was deleted. Please repeat the request in the intended chat.",
+                    9000,
+                )
+                return
+            chat = next((item for item in self.chats if str(item.get("id")) == target_id), None)
+            title = str((chat or {}).get("title") or "this conversation")
+            answer = QMessageBox.question(
+                self,
+                "Delete conversation",
+                f"Delete “{title}”? This also removes its saved messages and conversation context.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                self._delete_active_chat()
+                self.statusBar().showMessage("Conversation deleted. VICE is ready in the remaining or a new chat.", 9000)
+            else:
+                self.statusBar().showMessage("Deletion cancelled. The conversation was kept.", 7000)
+        QTimer.singleShot(0, self, confirm_and_delete)
+
+    def _execute_self_interface_command(self, payload):
+        from vice.self_interface import validate_self_interface_command
+        try:
+            command = validate_self_interface_command(payload)
+        except Exception:
+            return "VICE rejected an invalid internal interface command. No interface action was taken."
+        if QThread.currentThread() != self.thread():
+            return "The VICE interface command was blocked because it did not reach the Qt GUI thread."
+        action_id = command["action_id"]
+        parameters = command["parameters"]
+
+        if action_id == "navigate_workspace":
+            workspace = parameters["workspace"]
+            self._navigate(workspace)
+            return (
+                f"Opened the {workspace.replace('_', ' ').title()} workspace."
+                if self._active_workspace_key() == workspace
+                else f"I couldn't verify that the {workspace} workspace opened."
+            )
+        if action_id == "open_notifications":
+            self._open_notifications_panel()
+            dialog = getattr(self, "_notification_dialog", None)
+            return "Opened VICE notification history." if dialog is not None and dialog.isVisible() else "VICE couldn't open the notification history panel."
+        if action_id == "set_think_mode":
+            enabled = parameters["enabled"]
+            if self.think_btn.isChecked() != enabled:
+                self.think_btn.setChecked(enabled)
+            if bool(self.think_mode) != enabled:
+                return "VICE couldn't verify the Think mode change."
+            return f"Think mode is now {'on' if enabled else 'off'}; response routing is {self.response_mode}."
+        if action_id == "set_wake_word":
+            enabled = parameters["enabled"]
+            if enabled and self.broker.stopped:
+                return "Wake-word listening cannot start while Emergency Stop is active."
+            worker = getattr(self, "wake_worker", None)
+            state = self.wake_btn.objectName()
+            active = state in {"WakeOn", "WakeStarting", "WakeReconnecting", "WakeStopping"} or (
+                worker is not None and worker.isRunning()
+            )
+            if enabled:
+                if state == "WakeOn":
+                    return "Wake-word listening is already active."
+                if active:
+                    return "Wake-word listener is already starting or recovering."
+                self._toggle_wake_word()
+                return "Wake-word start requested. VICE will show it as active only after live capture is confirmed."
+            if not active:
+                return "Wake-word listening is already off."
+            self._request_wake_word_stop()
+            return "Wake-word stop requested; VICE will show OFF after the microphone is released."
+        if action_id == "set_capture_mode":
+            mode = parameters["mode"]
+            if mode == "wake_word":
+                return self._execute_self_interface_command({
+                    "action_id": "set_wake_word", "parameters": {"enabled": True}
+                })
+            worker = getattr(self, "wake_worker", None)
+            wake_state = self.wake_btn.objectName()
+            if (worker is not None and worker.isRunning()) or wake_state in {"WakeOn", "WakeStarting", "WakeReconnecting", "WakeStopping"}:
+                self._request_wake_word_stop()
+            self._navigate("voice")
+            return "Push-to-talk is selected. Use the microphone button when you want to start capture."
+        if action_id == "start_voice_capture":
+            if self.broker.stopped:
+                return "Microphone capture cannot start while Emergency Stop is active."
+            self._request_microphone_handoff("voice")
+            return "Push-to-talk capture requested. VICE will show Listening only after the first valid audio frame."
+        if action_id == "stop_voice_capture":
+            self._cancel_microphone_handoff()
+            stopped = False
+            wake_worker = getattr(self, "wake_worker", None)
+            if wake_worker is not None and wake_worker.isRunning():
+                self._request_wake_word_stop()
+                stopped = True
+            speech_worker = getattr(self, "speech_worker", None)
+            if speech_worker is not None and speech_worker.isRunning():
+                speech_worker.stop()
+                self.mic_analyzer.stop()
+                self.orb.set_orb_state("idle")
+                self.voice_status_lbl.setText("Stopping microphone capture…")
+                stopped = True
+            chat_worker = getattr(self, "chat_speech_worker", None)
+            if chat_worker is not None and chat_worker.isRunning():
+                self._toggle_chat_mic()
+                stopped = True
+            return "Stopping active microphone capture and wake-word listening." if stopped else "Microphone capture and wake-word listening are already idle."
+        if action_id == "stop_speaking":
+            self.tts.stop()
+            return "VICE speech output stop requested."
+        if action_id == "stop_generation":
+            self._stop_generation()
+            return "Current response generation stop requested."
+        if action_id == "set_mode":
+            mode = parameters["mode"]
+            if self.broker.stopped:
+                return "Mode changes are paused while Emergency Stop is active."
+            self._activate_desktop_mode(mode)
+            if str(self.broker.active_mode).casefold() != mode:
+                return f"VICE couldn't verify the {mode.title()} Mode transition."
+            self._navigate("voice")
+            return str(self.voice_status_lbl.text() or f"{mode.title()} Mode is active.")
+        if action_id == "set_response_style":
+            style = parameters["style"]
+            self.style_combo.setCurrentText(style)
+            return f"Response style set to {self.personalization_cfg.get('style', style)}."
+        if action_id == "adjust_speech_rate":
+            value = max(7, min(15, self.rate_slider.value() + parameters["delta"]))
+            self.rate_slider.setValue(value)
+            return f"Speech rate set to {self.personalization_cfg.get('rate', value / 10.0):.1f}×."
+        if action_id == "set_speech_rate":
+            self.rate_slider.setValue(int(round(parameters["rate"] * 10)))
+            return f"Speech rate set to {self.personalization_cfg.get('rate', parameters['rate']):.1f}×."
+        if action_id == "set_auto_speak":
+            enabled = parameters["enabled"]
+            self.auto_speak_chk.setChecked(enabled)
+            return f"Automatic voice responses are now {'on' if self.personalization_cfg.get('auto_speak') else 'off'}."
+        if action_id == "new_chat":
+            self._create_new_chat()
+            return "New chat created."
+        if action_id == "select_previous_chat":
+            self.chats = load_chats()
+            target = next((item for item in self.chats if str(item.get("id")) != str(self.active_chat_id)), None)
+            if target is None:
+                return "There isn't another saved conversation to open."
+            self.active_chat_id = str(target["id"])
+            self._load_active_chat()
+            self._navigate("chats")
+            return f"Opened previous conversation: {target.get('title') or 'Untitled chat'}."
+        if action_id == "rename_current_chat":
+            conversation_id = str(parameters.get("conversation_id") or "")
+            if not conversation_id or conversation_id != str(self.active_chat_id):
+                return "The active chat changed or is unavailable; no conversation was renamed."
+            chat = next((item for item in self.chats if str(item.get("id")) == conversation_id), None)
+            if chat is None:
+                return "The active conversation could not be found; no rename was made."
+            title = parameters["title"]
+            if not rename_chat(chat["id"], title):
+                return "VICE couldn't save the new conversation title."
+            chat["title"] = title
+            self._render_recent_chats()
+            self._load_active_chat()
+            return f"Conversation renamed to “{title}”."
+        if action_id == "delete_current_chat":
+            conversation_id = str(parameters.get("conversation_id") or "")
+            if not conversation_id or conversation_id != str(self.active_chat_id):
+                return "The active chat changed or is unavailable; no conversation was deleted."
+            self._schedule_self_interface_chat_delete(conversation_id)
+            return "A confirmation dialog will appear before the current conversation is deleted."
+        if action_id == "show_chat_search_results":
+            matches = parameters["matches"]
+            labels = [
+                f"{item['title']} · #{item['id']} — {item.get('snippet', '')[:90]}"
+                for item in matches
+            ]
+            if len(matches) == 1:
+                selected = matches[0]
+            else:
+                choice, accepted = QInputDialog.getItem(
+                    self, "Find conversation", f"Select a conversation mentioning “{parameters['query']}”:",
+                    labels, 0, False,
+                )
+                if not accepted:
+                    return "Chat search completed; no conversation was opened."
+                selected = matches[labels.index(choice)]
+            self.chats = load_chats()
+            target = next((item for item in self.chats if str(item.get("id")) == str(selected["id"])), None)
+            if target is None:
+                return "The matching conversation no longer exists."
+            self.active_chat_id = str(target["id"])
+            self._load_active_chat()
+            self._navigate("chats")
+            return f"Opened matching conversation: {target.get('title') or selected['title']}."
+        if action_id == "minimize_window":
+            self.showMinimized()
+            return "VICE window minimized."
+        if action_id == "restore_window":
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+            return "VICE window restored."
+        if action_id == "hide_window_keep_orb":
+            self._ensure_floating_orb_visible()
+            self.hide()
+            return "Main VICE window hidden; Floating Orb remains visible."
+        if action_id == "show_window":
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+            return "Main VICE window shown."
+        if action_id == "set_orb_enabled":
+            enabled = parameters["enabled"]
+            self.floating_orb_toggle.setChecked(enabled)
+            if enabled:
+                self._ensure_floating_orb_visible()
+                return "Floating Orb is visible."
+            return "Floating Orb is hidden."
+        if action_id == "set_orb_size":
+            self.floating_orb_size_slider.setValue(parameters["size"])
+            return f"Floating Orb size saved as {self.floating_orb_size} pixels."
+        if action_id == "adjust_orb_size":
+            value = max(44, min(104, self.floating_orb_size_slider.value() + parameters["delta"]))
+            self.floating_orb_size_slider.setValue(value)
+            return f"Floating Orb size set to {self.floating_orb_size} pixels."
+        if action_id == "move_orb_bottom_right":
+            self.floating_orb_toggle.setChecked(True)
+            self.floating_orb_position = self._default_orb_position()
+            self._ensure_floating_orb_visible()
+            self._save_settings()
+            return "Floating Orb moved to the bottom-right corner."
+        if action_id == "query_state":
+            target = parameters["target"]
+            mode = str(self.broker.active_mode or "unknown").title()
+            workspace = self._active_workspace_key()
+            think = f"Think mode is {'on' if self.think_mode else 'off'} (response mode: {self.response_mode})."
+            voice = self._self_interface_voice_state()
+            orb = (
+                f"Floating Orb is {'visible' if self._floating_orb is not None and self._floating_orb.isVisible() else 'hidden'} "
+                f"and {'enabled' if self.floating_orb_enabled else 'disabled'}."
+            )
+            states = {
+                "mode": f"Current VICE mode: {mode}.",
+                "voice": voice,
+                "think": think,
+                "workspace": f"Current VICE workspace: {workspace}.",
+                "orb": orb,
+                "all": f"Mode: {mode}. Workspace: {workspace}. {think} {voice} {orb}",
+            }
+            return states[target]
+        return "VICE does not expose that self-interface operation. No action was taken."
+
+
 
     def _chat_still_exists(self, chat_obj):
         chat_id = str((chat_obj or {}).get("id", ""))

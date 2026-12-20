@@ -11,7 +11,7 @@ class RequestOutcome(tuple):
     KINDS = frozenset({
         "chat", "answer", "action_plan", "clarification",
         "unsupported_capability", "policy_blocked", "unavailable_service",
-        "cancelled", "error",
+        "cancelled", "error", "self_interface",
     })
 
     def __new__(cls, kind, message, action_note="", *, reason_code=None):
@@ -47,7 +47,9 @@ class RequestOutcome(tuple):
         lowered_note = note.casefold()
         lowered_text = text.casefold()
 
-        if note.startswith(("TASK_PLAN:", "APP_LAUNCH:")):
+        if note.startswith("SELF_UI:"):
+            kind = "self_interface"
+        elif note.startswith(("TASK_PLAN:", "APP_LAUNCH:")):
             kind = "action_plan"
         elif note == "TASK_CANCELLED":
             kind = "cancelled"
@@ -82,7 +84,9 @@ class RequestOutcome(tuple):
         else:
             kind = "answer"
 
-        if note.startswith("TASK_PLAN:"):
+        if note.startswith("SELF_UI:"):
+            reason = "self_interface"
+        elif note.startswith("TASK_PLAN:"):
             reason = "action_plan"
         elif note.startswith("APP_LAUNCH:"):
             reason = "app_launch"
