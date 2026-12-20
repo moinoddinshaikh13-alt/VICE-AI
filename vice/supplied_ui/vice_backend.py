@@ -292,7 +292,7 @@ class OllamaManager:
         }
         if response_language in language_names:
             prompt += (
-                f"\\nRespond in {language_names[response_language]} by default, "
+                f"\nRespond in {language_names[response_language]} by default, "
                 "including spoken replies. Preserve code, commands, filenames and quoted source text "
                 "in their original form unless the user asks for translation."
             )
