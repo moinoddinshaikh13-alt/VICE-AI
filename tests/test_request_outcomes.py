@@ -248,7 +248,7 @@ class ClarificationContinuityTests(unittest.TestCase):
     def test_failed_pending_clear_blocks_fast_path_answer_and_action_routing(self):
         state = {"pending_question": {"kind": "task_clarification"}}
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        broker._policy = unittest.mock.Mock(emergency_stopped=False, _pending={})
+        broker._policy = Mock(emergency_stopped=False, _pending={})
         broker._load_action_state = lambda _conversation_id: dict(state)
         broker._save_action_state = lambda _conversation_id, _updates: False
         with patch("vice.local_intents.resolve_local_query") as local_query:
