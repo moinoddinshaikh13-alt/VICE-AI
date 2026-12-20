@@ -4099,7 +4099,11 @@ class ViceMainWindow(QMainWindow):
         self._pending_microphone_target = None
 
     def _request_microphone_handoff(self, target):
-        """Serialize wake-word, Voice and Chat dictation capture ownership."""
+        """Serialize microphone ownership and interrupt VICE speech for user input."""
+        # User input takes priority over generated speech. Stop TTS before
+        # waiting for microphone ownership so playback cannot talk over capture.
+        if target in {"voice", "chat", "wake"} and self.tts.is_speaking:
+            self.tts.stop()
         self._microphone_handoff_generation += 1
         generation = self._microphone_handoff_generation
         self._pending_microphone_target = str(target)
