@@ -841,6 +841,9 @@ class WindowsActionBroker:
                         if operation in {"wifi_status", "wifi_profiles", "bluetooth_devices", "bluetooth_status"}
                         else f"Change wireless device state: {target} ({destination})"
                     )
+                elif operation == "inspect_ui_controls":
+                    proposal = self._policy.propose_ui_inspection(target)
+                    preview = f"Read visible control names and metadata from the approved window: {proposal.target}"
                 elif operation == "window_action":
                     proposal = self._policy.propose_window_action(destination, target)
                     preview = f"{destination.title()} the exact visible window: {target}"
