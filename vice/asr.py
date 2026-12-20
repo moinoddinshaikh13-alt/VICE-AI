@@ -327,7 +327,12 @@ class _QwenASRWorker:
             self._stop_locked()
             raise ASRUnavailable(str(ready.get("error") or "Qwen ASR worker failed to initialize."))
         self.device = str(ready.get("device") or "unknown")
-        logger.info("Qwen3-ASR worker ready on %s.", self.device)
+        logger.info(
+            "Qwen3-ASR worker ready on %s (model load %.3fs; free VRAM %s GiB).",
+            self.device,
+            float(ready.get("load_seconds") or 0.0),
+            ready.get("cuda_free_gib"),
+        )
 
     def transcribe(self, audio, *, language=None, prompt="") -> ASRResult:
         wav_path = _write_audio_wav(audio)
@@ -351,6 +356,11 @@ class _QwenASRWorker:
                     raise ASRUnavailable(f"Qwen ASR inference failed or timed out: {exc}") from exc
                 if not response.get("ok"):
                     raise ASRUnavailable(str(response.get("error") or "Qwen ASR inference failed."))
+                logger.info(
+                    "Qwen3-ASR transcription completed in %.3fs on %s.",
+                    float(response.get("inference_seconds") or 0.0),
+                    str(response.get("device") or self.device),
+                )
                 return ASRResult(
                     text=str(response.get("text") or "").strip(),
                     engine="qwen3-asr",
