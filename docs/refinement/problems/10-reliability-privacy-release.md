@@ -244,3 +244,6 @@ The correction adds an execution token bound to the proposal's original coordina
 The token is now used by companion-phone app launches, direct desktop app/game/media actions and multi-step task-plan execution. Regression coverage exercises a phone approval followed by Stop+Resume before execution, the equivalent desktop app-launch race, stale-token behavior after Resume, and the atomic side-effect boundary.
 
 Implementation commit: `9c90d7e756b5b6ca6134a2c72d0ba0308d41c63c`. Fast and comprehensive validation are being run against this exact source/test tree. This closes the identified source-level race only after those runs pass; it does not replace physical-device or independent security acceptance.
+
+
+**Validation follow-up:** The first comprehensive attempt exposed test fixtures that constructed `WindowsActionBroker` with `__new__` and omitted the coordinator/generation fields that production initialization always supplies. Those fixtures are now updated to use a real `EmergencyStopCoordinator` and generation-bearing approved proposals. The direct-launch race test also asserts VICE's intentionally sanitized failure response rather than requiring internal exception text to be shown to users. Test-fixture correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`. The corrected exact-tree fast and comprehensive runs are being requested.

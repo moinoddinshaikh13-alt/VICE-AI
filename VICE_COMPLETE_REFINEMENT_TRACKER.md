@@ -1645,3 +1645,11 @@ Current comprehensive validation Run #2149 is running on branch HEAD `90d90da8f8
 - Regression tests cover the companion and desktop stop/resume race, stale token rejection and side-effect-start ordering.
 - Fast validation and comprehensive Tier 2 are being triggered on the exact source/test tree; record their final run IDs and results before marking the source batch CI-validated.
 - No live database encryption change, data migration, branch merge or `main` update was performed. Physical HP Victus/Poco acceptance and independent security review remain open.
+
+
+## 2026-12-20 — REL-002 validation fixture correction
+
+- Initial Tier 2 run exposed partial test doubles created with `WindowsActionBroker.__new__` that omitted the coordinator and proposal generation. Production-created brokers already receive both from normal initialization.
+- Updated those fixtures to use a real `EmergencyStopCoordinator` and generation-bearing approved proposals; preserved fail-closed behavior and sanitized user-facing errors.
+- Test correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`.
+- Re-run fast validation and comprehensive Tier 2 against the updated exact source/test tree before recording a pass.

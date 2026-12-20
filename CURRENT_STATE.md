@@ -158,3 +158,11 @@ Category 11 exact source/test HEAD `b7827fb54d6c89c42169dcc8553bd402d7876c7f` pa
 - Regression coverage added for companion and desktop stop/resume races, stale approvals and side-effect start.
 - Fast and comprehensive CI are pending; do not mark the source correction validated until exact-tree results pass.
 - Category 10 remains active. Physical HP Victus/Poco acceptance, independent security review and the separately approved live database-encryption decision/migration remain open. Active Windows DB encryption remains OFF.
+
+
+## 2026-12-20 — REL-002 test-fixture correction
+
+- Updated focused tests that bypassed `WindowsActionBroker.__init__` so they now supply the shared `EmergencyStopCoordinator` and an approved proposal generation.
+- Kept the generation-bound cancellation implementation and fail-closed side-effect boundary unchanged.
+- Test correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`.
+- Corrected fast validation and comprehensive Tier 2 runs are pending.

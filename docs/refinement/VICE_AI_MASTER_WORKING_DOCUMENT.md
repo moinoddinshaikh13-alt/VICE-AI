@@ -1593,3 +1593,8 @@ The source/test implementation commit is `9c90d7e756b5b6ca6134a2c72d0ba0308d41c6
 Regression tests include the companion approval race, direct desktop app-launch race, stale-token-after-resume behavior and side-effect boundary checks. Fast and comprehensive CI results are pending and must be tied to the exact source/test tree before this correction is recorded as validated.
 
 Category 10 remains open for the remaining REL-001/REL-003/REL-004/REL-005/REL-009/REL-010/REL-012 acceptance gates, physical HP Victus/Poco checks, independent security review and the separately approved active Windows database-encryption decision. Active Windows database encryption remains OFF; no live database was migrated.
+
+
+### REL-002 validation fixture correction — 2026-12-20
+
+The first comprehensive attempt found that several focused unit tests construct a partial `WindowsActionBroker` with `__new__`, bypassing the normal initializer that creates the shared cancellation coordinator. Those fixtures were updated to provide a real coordinator and generation-bearing approved proposals. The source protection was not weakened. The direct-launch regression now asserts the safe, sanitized UI failure instead of exposing the internal cancellation exception. Test correction commit: `bb87f2c5d8c265bb59d6a9f5b3757913e45e1f70`. Exact-tree validation is being rerun.
