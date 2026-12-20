@@ -1624,7 +1624,7 @@ Current comprehensive validation Run #2149 is running on branch HEAD `90d90da8f8
 - Source/test HEAD: `90d90da8f84bf57bb861c915183d632bdfff9a11`.
 - Latest fast Run #83 passed: 1,651 tests, 14 skipped, compileall passed. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024950
 - Comprehensive Tier 2 Run #2149 is in progress on that exact source/test SHA. Twelve of thirteen jobs passed at the last check; Windows clean-install/package smoke remains in progress. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962
-- Documentation-only reconciliation HEAD: `bf063fb0182b9674876ac6d0da8a79b7cf1a1d4b`; it does not change the validated source/test tree.
+- Documentation-only status/evidence updates do not change the validated source/test tree; use the branch HEAD for the latest document revision.
 - Categories 01–09 and 11 are source/Tier 1 closed. Category 10 remains active for physical Windows/Android acceptance, independent security review and the separately approved live database-encryption decision/migration. Active Windows DB encryption remains OFF.
 
 
