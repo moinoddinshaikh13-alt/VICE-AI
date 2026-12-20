@@ -323,10 +323,12 @@ QPushButton#NavBtn {{
     background-color: {surface};
     border: 1px solid {border};
     border-radius: 11px;
-    padding: 8px 12px;
+    padding: 7px 10px;
     color: {text_secondary};
+    font-size: 12px;
     font-weight: 500;
 }}
+QPushButton#NavBtn::menu-indicator {{ image: none; }}
 QPushButton#NavBtn:hover {{
     background-color: {hover};
     border-color: {border_strong};
@@ -549,6 +551,72 @@ MODE_ICON_SVGS = {
       <path d="m9.5 7.1 6.1 3.4-6.1 3.5Z" fill="__PRIMARY__"/>
       <path d="m10.2 8.5 4 2.1-4 2.2Z" fill="#FFFFFF" opacity=".38"/>
       <path d="M4.1 5.2h15.8" stroke="__PRIMARY__" stroke-width=".7" opacity=".5" stroke-linecap="round"/>
+    </svg>""",
+}
+
+
+
+SIDEBAR_ICON_SVGS = {
+    "voice": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M9 4.7a3 3 0 0 1 6 0v6.1a3 3 0 0 1-6 0Z" fill="__PRIMARY__" opacity=".28"/>
+      <rect x="9" y="2.8" width="6" height="11.2" rx="3" fill="none" stroke="__PRIMARY__" stroke-width="1.35"/>
+      <path d="M6.2 10.2v.9a5.8 5.8 0 0 0 11.6 0v-.9M12 17v3.2M8.8 20.2h6.4" fill="none" stroke="__PRIMARY__" stroke-width="1.45" stroke-linecap="round"/>
+      <path d="M3.3 8.2v4.2M20.7 8.2v4.2" stroke="__PRIMARY__" stroke-width="1.2" opacity=".55" stroke-linecap="round"/>
+      <path d="M10.4 5.1v5.4" stroke="#FFFFFF" stroke-width=".75" opacity=".55" stroke-linecap="round"/>
+    </svg>""",
+    "chats": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M3 6.8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H9l-4.6 3v-3.5A4 4 0 0 1 3 10.8Z" fill="__PRIMARY__" opacity=".26"/>
+      <path d="M3 7a4 4 0 0 1 4-4h7.5a4 4 0 0 1 4 4v3.5a4 4 0 0 1-4 4H9l-4.5 2.8v-3.3A4 4 0 0 1 3 10.5Z" fill="none" stroke="__PRIMARY__" stroke-width="1.25" stroke-linejoin="round"/>
+      <path d="M8 8h5.5M8 10.7h3.8" stroke="__PRIMARY__" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M16.4 15.2h1.2a3.2 3.2 0 0 0 3.2-3.2v-.4" fill="none" stroke="__PRIMARY__" stroke-width="1.2" opacity=".75" stroke-linecap="round"/>
+      <path d="m17.4 17.3 2.4 1.5v-2" fill="__PRIMARY__" opacity=".5"/>
+    </svg>""",
+    "applications": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <rect x="2.5" y="2.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".28"/>
+      <rect x="13.5" y="2.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".48"/>
+      <rect x="2.5" y="13.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".48"/>
+      <rect x="13.5" y="13.5" width="8" height="8" rx="2" fill="__PRIMARY__" opacity=".28"/>
+      <rect x="3" y="3" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
+      <rect x="14" y="3" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
+      <rect x="3" y="14" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
+      <rect x="14" y="14" width="7" height="7" rx="1.7" fill="none" stroke="__PRIMARY__" stroke-width="1.15"/>
+      <path d="M5 5h3M16 5h3M5 16h3M16 16h3" stroke="#FFFFFF" stroke-width=".7" opacity=".5" stroke-linecap="round"/>
+    </svg>""",
+    "connectors": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="3.2" opacity=".22" stroke-linecap="round"/>
+      <path d="m7 7 10 10M17 7 7 17" stroke="__PRIMARY__" stroke-width="1.35" stroke-linecap="round"/>
+      <circle cx="6.2" cy="6.2" r="3.2" fill="__PRIMARY__" opacity=".28"/>
+      <circle cx="17.8" cy="6.2" r="3.2" fill="__PRIMARY__" opacity=".28"/>
+      <circle cx="6.2" cy="17.8" r="3.2" fill="__PRIMARY__" opacity=".28"/>
+      <circle cx="17.8" cy="17.8" r="3.2" fill="__PRIMARY__" opacity=".28"/>
+      <circle cx="6.2" cy="6.2" r="2.25" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <circle cx="17.8" cy="6.2" r="2.25" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <circle cx="6.2" cy="17.8" r="2.25" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <circle cx="17.8" cy="17.8" r="2.25" fill="none" stroke="__PRIMARY__" stroke-width="1.25"/>
+      <circle cx="12" cy="12" r="2.2" fill="__PRIMARY__"/>
+    </svg>""",
+    "skills": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="m9 2 1.5 5.5L16 9l-5.5 1.5L9 16l-1.5-5.5L2 9l5.5-1.5Z" fill="__PRIMARY__" opacity=".3"/>
+      <path d="m9 2.8 1.3 4.9L15.2 9l-4.9 1.3L9 15.2l-1.3-4.9L2.8 9l4.9-1.3Z" fill="none" stroke="__PRIMARY__" stroke-width="1.1" stroke-linejoin="round"/>
+      <path d="m18 12 1 3.1 3 1-3 1-1 3-1-3-3-1 3-1Z" fill="__PRIMARY__" opacity=".65"/>
+      <path d="m18 12.8.8 2.5 2.4.8-2.4.8-.8 2.4-.8-2.4-2.4-.8 2.4-.8Z" fill="none" stroke="__PRIMARY__" stroke-width=".85"/>
+      <circle cx="17.8" cy="4.2" r="1.1" fill="__PRIMARY__"/>
+    </svg>""",
+    "reminders": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="M6 16.8V11a6 6 0 0 1 12 0v5.8l1.7 2H4.3Z" fill="__PRIMARY__" opacity=".28"/>
+      <path d="M6.2 16.6V11a5.8 5.8 0 0 1 11.6 0v5.6l1.5 2H4.7Z" fill="none" stroke="__PRIMARY__" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M9.5 20a2.7 2.7 0 0 0 4.9 0" fill="none" stroke="__PRIMARY__" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M12 2.5v1.4" stroke="__PRIMARY__" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M8.4 11.2c0-2 1.2-3.4 3.1-3.8" stroke="#FFFFFF" stroke-width=".8" opacity=".55" fill="none" stroke-linecap="round"/>
+      <circle cx="19.2" cy="5.1" r="2.2" fill="__PRIMARY__"/>
+      <path d="M19.2 3.9v1.4l.9.5" stroke="#FFFFFF" stroke-width=".7" fill="none" stroke-linecap="round"/>
+    </svg>""",
+    "tools": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+      <path d="m14.2 5.1 4.7 4.7-9.8 9.8a2.1 2.1 0 0 1-3-3Z" fill="__PRIMARY__" opacity=".28"/>
+      <path d="M14.4 4.2a5 5 0 0 0 5.4 6.7L10 20.7a2.1 2.1 0 0 1-3-3l9.8-9.8a5 5 0 0 0-2.4-3.7Z" fill="none" stroke="__PRIMARY__" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="m4.2 3.5 5.8 5.8-2.7 2.7-5.8-5.8 2.7-2.7Z" fill="__PRIMARY__" opacity=".55"/>
+      <path d="m3.4 3.2 6.1 6.1M2.5 5.9l3.1-3.1" stroke="__PRIMARY__" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="7.5" cy="18.5" r="1" fill="#FFFFFF" opacity=".75"/>
     </svg>""",
 }
 
@@ -1029,7 +1097,7 @@ class ViceMainWindow(QMainWindow):
         self.left_sidebar = QFrame()
         self.left_sidebar.setObjectName("Sidebar")
         self.left_sidebar.setMinimumWidth(70)
-        self.left_sidebar.setMaximumWidth(258)
+        self.left_sidebar.setMaximumWidth(236)
         self.left_sidebar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         left_lay = QVBoxLayout(self.left_sidebar)
         left_lay.setContentsMargins(8, 8, 8, 8)
@@ -1064,6 +1132,7 @@ class ViceMainWindow(QMainWindow):
         left_lay.addWidget(nav_scroll, 1)
 
         self.nav_buttons: Dict[str, QPushButton] = {}
+        self.nav_icon_cache: Dict[tuple, QIcon] = {}
         nav_specs = [
             ("voice", "Voice"),
             ("chats", "Chats"),
@@ -1079,6 +1148,9 @@ class ViceMainWindow(QMainWindow):
                 row.setSpacing(2)
                 btn = QPushButton(label)
                 btn.setObjectName("NavBtn")
+                btn.setIconSize(QSize(19, 19))
+                btn.setIcon(self._sidebar_icon(key, False))
+                btn.setProperty("full_label", label)
                 btn.setFixedHeight(42)
                 btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
                 btn.clicked.connect(lambda _=False, k=key: self._navigate(k))
@@ -3880,9 +3952,21 @@ class ViceMainWindow(QMainWindow):
     # =========================================================================
     # NAVIGATION & SIDEBAR
     # =========================================================================
+    def _sidebar_icon(self, key: str, active: bool = False) -> QIcon:
+        """Return a cached, high-DPI inline SVG icon for a navigation destination."""
+        color = MODE_ICON_ACTIVE if active else MODE_ICON_INACTIVE
+        cache_key = (str(key), bool(active), color)
+        cached = self.nav_icon_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        svg = SIDEBAR_ICON_SVGS.get(str(key))
+        icon = render_mode_svg_icon(svg, color) if svg else QIcon()
+        self.nav_icon_cache[cache_key] = icon
+        return icon
+
     def _toggle_sidebar(self):
         self.sidebar_collapsed = not self.sidebar_collapsed
-        self.left_sidebar.setFixedWidth(70 if self.sidebar_collapsed else 258)
+        self.left_sidebar.setFixedWidth(68 if self.sidebar_collapsed else 232)
         self.brand_lbl.setVisible(not self.sidebar_collapsed)
         self.chats_caret_btn.setVisible(not self.sidebar_collapsed)
         self.chats_submenu.setVisible(not self.sidebar_collapsed and self.chats_expanded)
@@ -3893,22 +3977,19 @@ class ViceMainWindow(QMainWindow):
             else f"{profile_name} · {profile_role} ▾"
         )
         self.profile_btn.setToolTip(f"{profile_name} · {profile_role}" if self.sidebar_collapsed else "")
-        nav_icons = {
-            "voice": "◉", "chats": "▤", "applications": "▦",
-            "connectors": "⌘", "skills": "✧",
-            "reminders": "◷", "tools": "⚙",
-        }
         for key, btn in self.nav_buttons.items():
             full = btn.property("full_label") or btn.text()
-            btn.setText(nav_icons.get(key, "•") if self.sidebar_collapsed else full)
+            is_active = bool(btn.property("active"))
+            btn.setIcon(self._sidebar_icon(key, is_active))
+            btn.setText("" if self.sidebar_collapsed else full)
             btn.setToolTip(full if self.sidebar_collapsed else "")
-            if self.sidebar_collapsed:
-                btn.setFixedHeight(42)
-                btn.setStyleSheet("text-align: center; padding: 8px 0;")
-            else:
-                btn.setFixedHeight(42)
-                btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-                btn.setStyleSheet("")
+            btn.setIconSize(QSize(21, 21) if self.sidebar_collapsed else QSize(19, 19))
+            btn.setFixedHeight(42)
+            btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            btn.setStyleSheet(
+                "text-align: center; padding: 7px 0;" if self.sidebar_collapsed
+                else "text-align: left; padding: 7px 10px;"
+            )
 
     def _toggle_chats_submenu(self):
         self.chats_expanded = not self.chats_expanded
@@ -3936,6 +4017,7 @@ class ViceMainWindow(QMainWindow):
             if not btn.property("full_label"):
                 btn.setProperty("full_label", btn.text())
             btn.setProperty("active", k == key)
+            btn.setIcon(self._sidebar_icon(k, k == key))
             btn.style().unpolish(btn)
             btn.style().polish(btn)
 
