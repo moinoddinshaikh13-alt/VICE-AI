@@ -139,7 +139,7 @@ Literal desktop text no longer loses leading/trailing spaces in planner validati
 
 Regression coverage is in \`tests/test_language_intent_refinement.py\`. Existing source for bounded typo tolerance, compound ordered plans, answer/clarification outcomes, cancellation and the shared Chat/Voice broker was preserved.
 
-**Validation:** exact-HEAD Tier 1 is pending. Recorded-audio ASR replay, real Windows keyboard input, full installed-app inventory acceptance and physical HP Victus testing remain separate.
+**Validation:** exact source/test HEAD `d20740c14e5e46c2adef8fd73673250c787200d4` passed Tier 1 Fast Run #74 (1,606 tests passed, 14 skipped; compileall passed): https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50553797242. Recorded-audio ASR replay, native Windows Unicode keyboard input, full installed-app inventory and physical HP Victus acceptance remain separate.
 
 
 ### Category 02 Tier 1 validation closeout — 2026-12-20

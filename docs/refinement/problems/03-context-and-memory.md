@@ -117,7 +117,7 @@ Conversation summaries now explicitly preserve named entities, corrections, deci
 
 Regression coverage is added in \`tests/test_context_memory_refinement.py\`; the existing action-state database round-trip test now includes \`previous_app\`.
 
-**Validation:** exact-HEAD Tier 1 is pending. The previous-app switching, file-result selection, retry and summary contracts have automated coverage; live Windows window switching, file inventory changes and long-session conversation quality remain target-device acceptance.
+**Validation:** source/test HEAD `e651ac1da567cf2fd713a020d6180339b2423c54` passed Tier 1 Fast Run #75 (1,614 tests passed, 14 skipped; compileall passed): https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50555085517. Live Windows window switching, file inventory changes and long-session conversation quality remain target-device acceptance.
 
 
 ### Category 03 Tier 1 validation closeout — 2026-12-20

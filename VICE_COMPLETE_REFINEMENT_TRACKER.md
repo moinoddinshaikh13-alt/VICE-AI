@@ -1610,3 +1610,10 @@ The detailed HP Victus/Poco hardware and independent security review checklist i
 - Fast validation Run #82 passed on exact HEAD: **1,651 tests passed, 14 skipped, compileall passed**. https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50593828257
 - Category 11 is complete for source implementation and Tier 1 validation. This covers typed command inventory, Chat/Voice broker routing, GUI-thread enforcement, emergency-stop boundaries, native confirmation for chat deletion, local search, mode/workspace/preference/voice/window/Orb controls and state queries.
 - Windows Tier 2/package validation and physical HP Victus acceptance remain open. Do not infer microphone state transitions, actual display scaling, multi-monitor behavior or Orb positioning from Linux fast CI.
+
+
+## 2026-12-20 — Category status and evidence reconciliation
+
+The per-category specifications for 01, 02, 03 and 09 contained stale “Tier 1 pending” sentences below their later successful closeout sections. Those sentences have been replaced with the exact successful run IDs, tested commit SHAs and remaining acceptance boundaries. Category 11's original RECORDED labels have been reconciled to its source implementation and Tier 1 closeout: Run #82 passed 1,651 tests (14 skipped) with compileall on exact source/test HEAD `b7827fb54d6c89c42169dcc8553bd402d7876c7f`. No hardware acceptance is inferred from this CI evidence.
+
+Current comprehensive validation Run #2149 is running on branch HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`. At the last check, 12 of 13 jobs had completed successfully; Windows clean-install smoke/package job was still running. Record final outcome only after that job completes.

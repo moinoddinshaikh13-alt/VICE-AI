@@ -1549,3 +1549,12 @@ Category 09 is closed for source implementation and Tier 1 validation. Windows T
 The Category 11 source/test checkpoint `b7827fb54d6c89c42169dcc8553bd402d7876c7f` passed fast validation Run #82 (run ID `50593828257`): 1,651 tests passed, 14 skipped, compileall passed. Exact run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50593828257.
 
 Category 11 is closed for source implementation and Tier 1 validation. Windows Tier 2/package validation and physical HP Victus UI, voice, display-scaling, multi-monitor and Floating Orb acceptance remain separate. Asynchronous voice lifecycle actions are not represented as completed until the owning service reports the postcondition.
+
+
+---
+
+## 2026-12-20 — Category evidence and status reconciliation
+
+The Category 01, 02, 03 and 09 specifications had stale Tier 1 “pending” statements that contradicted their later successful closeout records. Their validation paragraphs now point to the exact passing run and tested source/test SHA. Category 11's per-item RECORDED labels and header have been updated to reflect the typed source implementation and Run #82 fast-CI closeout; its Windows Tier 2/package and physical UI/voice/display acceptance remain open.
+
+Comprehensive validation Run #2149 is running on exact branch HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`. Twelve of thirteen jobs passed at the last check; Windows clean-install smoke/package is still in progress. Its result must be checked before documenting Tier 2 completion.

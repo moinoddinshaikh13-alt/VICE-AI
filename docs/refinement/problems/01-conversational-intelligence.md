@@ -110,7 +110,7 @@ The concrete CONV-009 defect was in the deterministic local clock fast path: rou
 
 Regression coverage was updated in \`tests/test_local_intents.py\`, \`tests/test_supplied_ui_conversation_routing.py\` and \`tests/test_conversational_behavior.py\`. Existing shared broker, action-feedback, capability and planner behavior was not rewritten.
 
-**Validation:** source and regression changes are committed together; exact-HEAD Tier 1 is pending. The local model's real conversational quality, spoken output quality and physical HP Victus acceptance are not established by prompt-contract tests and remain separate acceptance checks.
+**Validation:** source/test commit `ba062d7cfb70ba4cedd8bd8ae635bcd5d3a6d416` passed Tier 1 Fast Run #70 (1,590 tests passed, 14 skipped; compileall passed): https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50552184809. This Linux/Python fast run validates source contracts and deterministic clock behavior only. Local Ollama conversational quality, spoken naturalness, ASR quality and physical HP Victus acceptance remain separate.
 
 
 ### Category 01 Tier 1 validation closeout — 2026-12-20

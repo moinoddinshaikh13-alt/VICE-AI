@@ -102,7 +102,7 @@ The canonical supplied UI was audited for UI-010: it has one five-second transie
 
 Regression coverage is in \`tests/test_notification_history_policy.py\`, updated \`tests/test_command_router.py\`, and \`tests/test_ui_notification_contract.py\`.
 
-**Validation:** exact-HEAD Tier 1 is pending. Physical display-scaling/multi-monitor/Orb acceptance remains separate.
+**Validation:** source/test HEAD `eb352bd76ebf3a1d48a2b82399b24d861808e4ac` passed Tier 1 Fast Run #77 (1,628 tests passed, 14 skipped; compileall passed): https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50556122533. Physical display scaling, multi-monitor and Floating Orb transition acceptance remain separate.
 
 
 ### Category 09 Tier 1 validation closeout — 2026-12-20

@@ -1,6 +1,6 @@
 # Category 11 — VICE Self-Interface Control and Internal Voice Operations
 
-**Status:** RECORDED / AUDIT REQUIRED  
+**Status:** SOURCE IMPLEMENTATION COMPLETE — TIER 1 FAST CI PASSED; Windows Tier 2/package and physical UI/voice acceptance remain separate  
 **Priority range:** P0–P1  
 **Problem IDs:** SELF-001…SELF-010
 
@@ -11,7 +11,7 @@ VICE must be able to understand, navigate and operate its own canonical PySide6 
 This is a first-class self-operation capability, not permission to bypass application policy or to let the language model click arbitrary coordinates. Prefer explicit, typed internal UI commands and state-aware application APIs. UI actions must run on the correct Qt/UI thread, report their actual postconditions, and preserve the existing canonical interface and architecture.
 
 ## SELF-001 — No complete self-interface command surface
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — typed allowlisted command inventory, stable IDs and bounded parameter validation; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** VICE does not appear to have a complete, discoverable command surface for operating its own interface. A voice or chat request about VICE's own panels and controls may be treated as unsupported or as a generic conversation rather than an executable in-app operation.
 
@@ -24,7 +24,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Every supported self-interface operation has a stable command ID, declared parameters, current-state query, execution method and observable postcondition. Unsupported operations receive a truthful explanation.
 
 ## SELF-002 — Internal navigation by voice or chat
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — typed workspace/panel navigation through canonical UI handlers; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** VICE may not reliably navigate its own pages, drawers, panels, tabs or sections from a natural-language request.
 
@@ -35,7 +35,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Tests cover every implemented navigation destination, aliases, back navigation, already-open views, unknown destinations and navigation during streaming/approval.
 
 ## SELF-003 — Self-settings read and modification
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — validated Think, capture, response style, speech rate and auto-speak setting commands; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** VICE may not be able to inspect or change its own exposed settings through natural language, or may confuse a setting's requested value with its actual applied value.
 
@@ -46,7 +46,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Read/write tests for each supported setting, invalid values, persistence/restart behaviour, rejected changes and truthful state reporting.
 
 ## SELF-004 — Voice-session self-control
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — shared voice lifecycle controls for capture, wake-word, speech and generation; asynchronous state remains owner-confirmed; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** Voice actions that control VICE's own listening, speaking and capture lifecycle may not be reliably available through VICE's own voice/chat command path.
 
@@ -59,7 +59,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** State-machine tests plus Windows hardware tests for start/stop, mute, interruption, device removal/recovery and repeated commands.
 
 ## SELF-005 — Chat and conversation management from within VICE
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — conversation create/select/search/rename/delete routes; deletion retains native confirmation; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** VICE may not be able to manage its own chat workspace through natural-language requests.
 
@@ -70,7 +70,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Chat create/select/search/rename/delete tests, ambiguity handling, active-stream switching and persistence tests.
 
 ## SELF-006 — Mode and workspace control from inside VICE
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — existing shared mode coordinator route with supported-mode validation; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** VICE may not reliably activate and operate its own modes/workspaces from voice or chat.
 
@@ -81,7 +81,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Cross-check UI, chat and voice mode transitions; test rollback, repeated activation, unavailable mode and state persistence.
 
 ## SELF-007 — Own window and Orb controls
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — canonical window and Floating Orb control routes; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** VICE may not be able to control its own window lifecycle and floating Orb consistently through natural requests.
 
@@ -92,7 +92,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Minimize/restore/focus/hide/show/Orb position/size tests across multi-monitor and display-scaling configurations.
 
 ## SELF-008 — UI state awareness and postcondition verification
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — authoritative state queries and GUI-thread revalidation; async controls report requested state until owner confirmation; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** Even when VICE can issue an internal UI command, it may not know whether the requested panel, toggle, mode or setting actually changed. This can cause false success messages or contradictory status.
 
@@ -103,7 +103,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Tests deliberately simulate failed, delayed and partial UI operations; the assistant response must match the actual service and UI state.
 
 ## SELF-009 — Shared voice/chat self-operation intent and context
-**Priority:** P1 · **Status:** RECORDED
+**Priority:** P1 · **Status:** SOURCE IMPLEMENTED — shared broker command path for typed Chat and Voice, with verified context and policy boundaries; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** Self-interface commands may be understood differently depending on whether they arrive through typed chat, push-to-talk or wake-word voice. Follow-up references such as “open that,” “turn it back on,” or “go to the previous one” may lose their target.
 
@@ -112,7 +112,7 @@ This is a first-class self-operation capability, not permission to bypass applic
 **Acceptance:** Equivalent typed/voice test suites for aliases, Hinglish, ASR errors, follow-ups, ambiguity, corrections and stale references.
 
 ## SELF-010 — Safe, non-coordinate-based internal UI action architecture
-**Priority:** P0 · **Status:** RECORDED
+**Priority:** P0 · **Status:** SOURCE IMPLEMENTED — typed allowlisted actions, Qt GUI-thread execution, no coordinate-click path and Emergency Stop policy; Tier 1 validated; platform/device acceptance pending
 
 **Problem:** Self-control must not depend on fragile screen-coordinate clicking, uncontrolled keyboard injection or unrestricted model-generated scripts. Such approaches can hit the wrong control after layout changes and can bypass ownership and thread-safety boundaries.
 
@@ -151,3 +151,8 @@ This is a first-class self-operation capability, not permission to bypass applic
 - Complete Python regression suite: **1,651 tests run, 1,651 passed, 14 skipped**; compileall passed.
 - The exact-HEAD suite covers typed Chat/Voice self-interface routing, all declared command families, parameter validation, Emergency Stop policy, native delete confirmation contract, GUI-thread guard, no coordinate-click path, sanitized local chat search and lazy preview evaluation.
 - Windows Tier 2/package validation and physical HP Victus UI/voice/display/Orb acceptance remain separate. Asynchronous microphone/wake-word operations report requested state until their owning lifecycle confirms completion.
+
+
+### Status reconciliation — 2026-12-20
+
+The source implementation and Tier 1 closeout above supersede the original RECORDED labels in this requirements catalogue. Fast Run #82 passed on exact source/test HEAD `b7827fb54d6c89c42169dcc8553bd402d7876c7f` (1,651 tests passed, 14 skipped; compileall passed): https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50593828257. This is source/fast-CI evidence. It does not certify Windows GUI-thread behavior on the HP Victus, microphone/wake-word lifecycle, voice-device recovery, display scaling or multi-monitor Orb behavior. Windows Tier 2/package validation remains separately tracked.
