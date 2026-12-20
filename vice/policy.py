@@ -420,6 +420,42 @@ class PolicyBroker:
             [resolved_title, str(identity["hwnd"]), str(identity["pid"])],
         )
 
+    def propose_ui_control_action(self, title, action, selector, value=""):
+        """Bind one semantic UIA action to an exact visible window and control selector."""
+        query = str(title or "").strip()
+        action_name = str(action or "").strip().casefold()
+        if not query or len(query) > 180:
+            raise ValueError("A valid visible application name or window title is required.")
+        if action_name not in {"invoke", "toggle", "select", "set_value"}:
+            raise ValueError("Unsupported UI Automation action.")
+        if not isinstance(selector, dict) or set(selector) - {"automation_id", "control_type", "name"}:
+            raise ValueError("The UI control selector is invalid.")
+        normalized = {key: str(selector.get(key) or "").strip() for key in ("automation_id", "control_type", "name")}
+        if not normalized["control_type"].startswith("ControlType."):
+            raise ValueError("A precise UI Automation control type is required.")
+        if not normalized["automation_id"] and not normalized["name"]:
+            raise ValueError("An Automation ID or exact control name is required.")
+        if len(normalized["automation_id"]) > 100 or len(normalized["name"]) > 200:
+            raise ValueError("The UI control selector exceeds its safe length.")
+        literal = str(value or "")
+        if action_name == "set_value":
+            import re
+            if not literal or len(literal) > 500 or any(ord(ch) < 32 or ord(ch) == 127 for ch in literal):
+                raise ValueError("UI control text must contain 1–500 printable characters.")
+            sensitive = re.compile(r"(?:password|passcode|one.?time|\botp\b|token|secret|credential|credit.?card|\bcvv\b|\bcvc\b|bank|account|username|e.?mail|phone|mobile|address)", re.I)
+            if sensitive.search(" ".join((normalized["automation_id"], normalized["name"]))):
+                raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
+        elif literal:
+            raise ValueError("Only set_value accepts a text value.")
+        from .system_controls import resolve_visible_window
+        identity = resolve_visible_window(query)
+        resolved_title = str(identity["title"])
+        selector_json = json.dumps(normalized, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return self._create(
+            "ui_control_action", resolved_title,
+            [action_name, resolved_title, str(identity["hwnd"]), str(identity["pid"]), selector_json, literal],
+        )
+
     def pending_actions(self):
         """Return bounded, non-secret metadata for currently valid pending approvals."""
         now = monotonic()
