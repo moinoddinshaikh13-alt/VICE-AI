@@ -653,6 +653,7 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         window._live_mode_active = True
         window._live_session = session
         window._live_generation = generation
+        window._recover_live_after_unstarted_request = lambda: None
         scheduled = []
 
         class _FakeTimer:
