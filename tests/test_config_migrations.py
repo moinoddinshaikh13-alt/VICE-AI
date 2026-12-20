@@ -45,7 +45,7 @@ class ConfigMigrationTests(unittest.TestCase):
         self.assertEqual(loaded["live_session_idle_seconds"], 40)
         self.assertEqual(loaded["live_turn_start_timeout_seconds"], 8)
         self.assertEqual(loaded["live_turn_max_seconds"], 30)
-        self.assertTrue(loaded["live_barge_in_enabled"])
+        self.assertFalse(loaded["live_barge_in_enabled"])
         self.assertEqual(loaded["live_intent_uncertain_policy"], "ignore")
         self.assertTrue(loaded["live_show_listening_indicator"])
         self.assertEqual(stored["private_extension"], original["private_extension"])
