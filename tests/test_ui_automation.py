@@ -54,6 +54,31 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(PermissionError, "no longer the foreground"):
                 ui_automation.inspect_foreground_controls(100, 200, approved=True)
 
+    def test_foreground_change_during_inspection_is_rejected(self):
+        with self._patch_windows(), self._run([]), patch(
+            "vice.windows_control.active_window_identity",
+            side_effect=[
+                self._approved_identity(),
+                {"title": "Other window", "hwnd": 101, "pid": 201},
+            ],
+        ):
+            with self.assertRaisesRegex(PermissionError, "changed during"):
+                ui_automation.inspect_foreground_controls(100, 200, approved=True)
+
+    def test_password_control_name_is_not_exposed(self):
+        payload = [{
+            "name": "potentially sensitive value",
+            "automation_id": "PasswordBox",
+            "control_type": "ControlType.Edit",
+            "enabled": True,
+            "offscreen": False,
+            "password": True,
+            "depth": 1,
+        }]
+        with self._patch_windows(), self._run(payload):
+            result = ui_automation.inspect_foreground_controls(100, 200, approved=True)
+        self.assertEqual(result["elements"][0]["name"], "")
+
     def test_missing_powershell_fails_without_running_process(self):
         with self._patch_windows(), patch("vice.ui_automation.shutil.which", return_value=None):
             with patch("vice.ui_automation.subprocess.run") as run:
