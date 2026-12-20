@@ -6,6 +6,7 @@ from vice.supplied_ui.vice_backend import (
     WindowsActionBroker,
     _is_clarification_acknowledgement,
     _persist_task_clarification,
+    _supersedes_pending_clarification,
 )
 
 
@@ -160,6 +161,46 @@ class ClarificationContinuityTests(unittest.TestCase):
         self.assertFalse(_persist_task_clarification(
             fail, 42, "find a file", "folder", "Which folder?", 123.5
         ))
+
+    def test_new_questions_supersede_pending_clarifications_before_fast_paths(self):
+        for phrase in (
+            "What time is it?",
+            "Where is my Downloads folder?",
+            "Tell me the weather",
+            "/help",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertTrue(_supersedes_pending_clarification(phrase))
+
+    def test_explicit_new_action_supersedes_pending_clarification(self):
+        self.assertTrue(_supersedes_pending_clarification(
+            "open Calculator", lambda _text: True
+        ))
+
+    def test_short_slot_answers_do_not_supersede_pending_clarification(self):
+        for phrase in ("Downloads", "Documents", "the second folder", "C:/Temp"):
+            with self.subTest(phrase=phrase):
+                self.assertFalse(_supersedes_pending_clarification(
+                    phrase, lambda _text: False
+                ))
+
+    def test_supersession_classifier_does_not_match_question_word_substrings(self):
+        self.assertFalse(_supersedes_pending_clarification(
+            "somewhat unusual folder", lambda _text: False
+        ))
+
+    def test_pending_state_is_cleared_before_fast_path_handlers(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "vice_backend.py"
+        ).read_text(encoding="utf-8")
+        entry = source.index("def _process_request_legacy")
+        clear = source.index("# Resolve stale clarification ownership", entry)
+        slash = source.index("parse_slash_command(request)", entry)
+        local = source.index("resolve_local_query(request)", entry)
+        self.assertLess(clear, slash)
+        self.assertLess(clear, local)
+        self.assertIn('"Pending clarification could not be cleared"', source[clear:slash])
 
     def test_backend_does_not_claim_pending_clarification_after_save_failure(self):
         source = (
