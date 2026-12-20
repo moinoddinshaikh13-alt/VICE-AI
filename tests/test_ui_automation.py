@@ -139,6 +139,78 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "timed out"):
                 ui_automation.inspect_foreground_controls(100, 200, approved=True)
 
+    def test_control_action_requires_approval_and_exact_selector(self):
+        with self.assertRaisesRegex(PermissionError, "explicit approval"):
+            ui_automation.act_on_foreground_control(
+                100, 200, {"control_type": "ControlType.Button", "name": "Save"}, "invoke"
+            )
+        with self._patch_windows():
+            with self.assertRaisesRegex(ValueError, "Automation ID or exact control name"):
+                ui_automation.act_on_foreground_control(
+                    100, 200, {"control_type": "ControlType.Button"}, "invoke", approved=True
+                )
+
+    def test_control_action_rejects_sensitive_text_fields(self):
+        with self._patch_windows():
+            with self.assertRaisesRegex(PermissionError, "sensitive field"):
+                ui_automation.act_on_foreground_control(
+                    100, 200,
+                    {"control_type": "ControlType.Edit", "automation_id": "PasswordBox", "name": "Password"},
+                    "set_value", "not-a-real-secret", approved=True,
+                )
+
+    def test_control_action_uses_static_script_and_exact_selector(self):
+        completed = Mock(
+            stdout=json.dumps({"status": "completed_verified", "message": "Control state verified."}),
+            stderr="", returncode=0,
+        )
+        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed) as run:
+            actual = ui_automation.act_on_foreground_control(
+                100, 200,
+                {"control_type": "ControlType.CheckBox", "automation_id": "SyncToggle", "name": "Sync"},
+                "toggle", approved=True,
+            )
+        self.assertEqual(actual["status"], "completed_verified")
+        self.assertEqual(run.call_args.args[0][-1], ui_automation._UIA_ACTION_SCRIPT)
+        environment = run.call_args.kwargs["env"]
+        self.assertEqual(environment["VICE_UIA_TARGET_HWND"], "100")
+        self.assertEqual(environment["VICE_UIA_TARGET_PID"], "200")
+        self.assertEqual(json.loads(environment["VICE_UIA_SELECTOR_JSON"])["automation_id"], "SyncToggle")
+        self.assertIn("FindAll", ui_automation._UIA_ACTION_SCRIPT)
+        self.assertIn("foreground_changed", ui_automation._UIA_ACTION_SCRIPT)
+
+    def test_control_action_invocation_is_not_claimed_verified(self):
+        completed = Mock(
+            stdout=json.dumps({"status": "accepted_unverified", "message": "Invocation accepted; state unverified."}),
+            stderr="", returncode=0,
+        )
+        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed):
+            actual = ui_automation.act_on_foreground_control(
+                100, 200, {"control_type": "ControlType.Button", "name": "Submit"},
+                "invoke", approved=True,
+            )
+        self.assertEqual(actual["status"], "accepted_unverified")
+
+    def test_control_action_cancellation_prevents_provider_start(self):
+        cancelled = Mock()
+        cancelled.is_set.return_value = True
+        with self._patch_windows(), patch("vice.ui_automation.subprocess.run") as run:
+            with self.assertRaisesRegex(InterruptedError, "cancelled before"):
+                ui_automation.act_on_foreground_control(
+                    100, 200, {"control_type": "ControlType.Button", "name": "Save"},
+                    "invoke", approved=True, cancel_event=cancelled,
+                )
+            run.assert_not_called()
+
+    def test_control_action_rejects_malformed_provider_result(self):
+        completed = Mock(stdout="not-json", stderr="", returncode=0)
+        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed):
+            with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "invalid action metadata"):
+                ui_automation.act_on_foreground_control(
+                    100, 200, {"control_type": "ControlType.Button", "name": "Save"},
+                    "invoke", approved=True,
+                )
+
     def test_powershell_receives_only_validated_handle_and_static_script(self):
         payload = []
         with self._patch_windows(), self._run(payload), patch(
