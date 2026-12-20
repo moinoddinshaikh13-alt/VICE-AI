@@ -73,7 +73,7 @@ jobs:
           python -m pip install sherpa-onnx==2.0.4 numpy==2.3.2 click==8.5.1 pypinyin==0.55.0 sentencepiece==0.2.3
       - name: Download and verify the pinned English wake-word model
         env:
-          VICE_KWS_MODEL_DIR: ${{ runner.temp }}/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+          VICE_KWS_MODEL_DIR: ${{ runner.temp }}/sherpa-kws-extract/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
         run: |
           set -euo pipefail
           archive="${{ runner.temp }}/vice-kws-english.tar.bz2"
