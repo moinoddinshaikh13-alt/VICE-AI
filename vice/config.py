@@ -88,7 +88,7 @@ def _migrate_config(current):
         "live_session_idle_seconds": 25,
         "live_turn_start_timeout_seconds": 8,
         "live_turn_max_seconds": 30,
-        "live_barge_in_enabled": True,
+        "live_barge_in_enabled": False,
         "live_intent_uncertain_policy": "ignore",
         "live_show_listening_indicator": True,
     }
