@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from PySide6.QtCore import QByteArray, QFileInfo, QEvent, QEventLoop, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, Signal, Slot, QDateTime, QUrl, QPropertyAnimation, QEasingCurve
-from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QDesktopServices
+from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QRadialGradient, QDesktopServices
 from vice.action_feedback import safe_user_error
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
@@ -572,6 +572,17 @@ def render_mode_svg_icon(svg: str, primary_hex: str) -> QIcon:
         painter = QPainter(pixmap)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
+        if str(primary_hex).upper() == "#00E5FF":
+            glow = QColor(primary_hex)
+            glow.setAlpha(58)
+            fade = QColor(primary_hex)
+            fade.setAlpha(0)
+            gradient = QRadialGradient(QPointF(9.0, 9.0), 10.0)
+            gradient.setColorAt(0.0, glow)
+            gradient.setColorAt(1.0, fade)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(gradient)
+            painter.drawEllipse(QRectF(0.0, 0.0, logical_size, logical_size))
         renderer.render(painter, QRectF(0.0, 0.0, logical_size, logical_size))
         painter.end()
     return QIcon(pixmap)
@@ -1773,7 +1784,7 @@ class ViceMainWindow(QMainWindow):
             ("coding", "Coding"),
             ("relax", "Relax"),
         ]:
-            m_btn = QPushButton(m_label)
+            m_btn = QPushButton(f"\\u2009\\u2009{m_label}")
             m_btn.setObjectName("ModeTabBtn")
             m_btn.setFixedHeight(36)
             m_btn.setMinimumWidth(0)
