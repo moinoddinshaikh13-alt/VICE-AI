@@ -409,7 +409,9 @@ class PairingServerIntegrationTests(unittest.TestCase):
         release = threading.Event()
         responses = {}
 
-        def slow_execute(_proposal):
+        def slow_execute(_proposal, cancel_event=None):
+            self.assertIsNotNone(cancel_event)
+            self.assertFalse(cancel_event.is_set())
             entered.set()
             if not release.wait(5):
                 raise TimeoutError("test did not release the approved action")
@@ -678,6 +680,44 @@ class PairingServerIntegrationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("rejected", result["message"].lower())
         execute.assert_not_called()
+        self.assertNotIn(proposal["action_id"], self.owner.pending_actions)
+
+    def test_emergency_stop_winning_after_biometric_approval_blocks_phone_launch(self):
+        device_id, token = self.pair_device()
+        body = json.dumps({"operation":"open_app", "app":"notepad"}).encode()
+        propose_headers = self.auth_headers(
+            "POST", "/v1/action/propose", body, device_id, token,
+            {"Content-Type":"application/json"},
+        )
+        with patch("vice.pairing_server.discover_applications", return_value={"notepad":["notepad.exe"]}):
+            status, proposal = self.request("POST", "/v1/action/propose", body, propose_headers)
+        self.assertEqual(status, 200)
+
+        approve_body = json.dumps(self.approval_payload(device_id, proposal)).encode()
+        approve_headers = self.auth_headers(
+            "POST", "/v1/action/approve", approve_body, device_id, token,
+            {"Content-Type":"application/json"},
+        )
+        original_approve = self.owner.broker.approve
+
+        def approve_then_stop_and_resume(action_id, fingerprint):
+            approved = original_approve(action_id, fingerprint)
+            # Reproduce Emergency Stop and Resume winning after policy approval
+            # but before execution receives its cancellation token.
+            self.owner.broker.stop()
+            self.owner.broker.resume()
+            return approved
+
+        with patch.object(self.owner.broker, "approve", side_effect=approve_then_stop_and_resume), \
+             patch("vice.agent.launch_application") as launch:
+            status, result = self.request(
+                "POST", "/v1/action/approve", approve_body, approve_headers
+            )
+
+        self.assertEqual(status, 409)
+        self.assertEqual(result["error"], "action_failed")
+        launch.assert_not_called()
+        self.assertFalse(self.owner.broker.emergency_stopped)
         self.assertNotIn(proposal["action_id"], self.owner.pending_actions)
 
     def test_companion_emergency_stop_blocks_new_actions(self):

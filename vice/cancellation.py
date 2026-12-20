@@ -15,6 +15,21 @@ class CancellationSnapshot:
     event: threading.Event
 
 
+class ExecutionCancellationToken:
+    """Cancellation view that atomically gates the start of external side effects."""
+
+    def __init__(self, coordinator: "EmergencyStopCoordinator", snapshot: CancellationSnapshot):
+        self._coordinator = coordinator
+        self._snapshot = snapshot
+
+    def is_set(self) -> bool:
+        return self._coordinator.is_cancelled(self._snapshot)
+
+    def mark_side_effect_started(self) -> None:
+        """Linearize action start against Emergency Stop; raise if stop won the race."""
+        self._coordinator.mark_side_effect_started(self._snapshot)
+
+
 class EmergencyStopCoordinator:
     """Thread-safe process-local Emergency Stop boundary shared by VICE services."""
 
@@ -48,7 +63,30 @@ class EmergencyStopCoordinator:
                 or snapshot.event.is_set()
             )
 
-    def require_running(self, snapshot: CancellationSnapshot | None = None) -> None:
+    def execution_token(
+        self, generation: int | None = None
+    ) -> ExecutionCancellationToken:
+        """Create a token bound to the generation that authorized the operation.
+
+        A stop followed by resume must not revive a proposal from an older
+        generation, even if the token is created after the resume.
+        """
+        with self._lock:
+            authorized_generation = self._generation if generation is None else int(generation)
+            snapshot = CancellationSnapshot(authorized_generation, self._event)
+        return ExecutionCancellationToken(self, snapshot)
+
+    def mark_side_effect_started(self, snapshot: CancellationSnapshot) -> None:
+        """Atomically authorize the side-effect start only while this generation runs."""
+        with self._lock:
+            if (
+                self._stopped
+                or snapshot.generation != self._generation
+                or snapshot.event.is_set()
+            ):
+                raise InterruptedError("Action cancelled by VICE Emergency Stop.")
+
+    def require_running(self, snapshot: CancellationSnapshot | None = None):
         if self.stopped or (snapshot is not None and self.is_cancelled(snapshot)):
             raise PermissionError("VICE Emergency Stop is active; this operation is cancelled.")
 

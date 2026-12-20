@@ -282,6 +282,27 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         persist.assert_called_once()
         self.assertEqual(self.broker._policy.pending_actions(), [])
 
+    def test_direct_app_launch_cannot_be_revived_by_emergency_stop_resume_race(self):
+        original_approve = self.broker._policy.approve
+
+        def approve_then_stop_and_resume(action_id, fingerprint):
+            approved = original_approve(action_id, fingerprint)
+            self.broker._policy.stop()
+            self.broker._policy.resume()
+            return approved
+
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[
+            {"id": "Notepad", "name": "Notepad", "cmd": ["notepad.exe"]},
+        ]), patch.object(
+            self.broker._policy, "approve", side_effect=approve_then_stop_and_resume
+        ), patch("vice.supplied_ui.vice_backend.execute_approved") as execute:
+            ok, message = self.broker.launch_app("notepad", approved=True)
+
+        self.assertFalse(ok)
+        self.assertIn("Emergency Stop", message)
+        execute.assert_not_called()
+        self.assertFalse(self.broker.stopped)
+
     def test_unverified_direct_app_launch_is_not_reported_as_success(self):
         execution = ActionExecutionResult(
             ActionExecutionResult.ACCEPTED_UNVERIFIED,

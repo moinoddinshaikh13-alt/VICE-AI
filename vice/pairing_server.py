@@ -726,7 +726,13 @@ class VicePairingServer:
                             raise PermissionError("Biometric step-up verification failed. Nothing was executed.")
                         owner.pending_actions.pop(action_id, None)
                     proposal = owner.broker.approve(action_id, fingerprint)
-                    result = execute_approved(proposal)
+                    # Bind execution to the current cancellation generation. The token's
+                    # side-effect boundary is serialized with Emergency Stop, closing the
+                    # approval-to-launch race for companion-triggered actions.
+                    cancel_token = owner.broker.coordinator.execution_token(
+                        generation=proposal.generation
+                    )
+                    result = execute_approved(proposal, cancel_event=cancel_token)
                     self._send(200, {"ok":True,"result":result})
 
             def _reject_action(self, device, payload):

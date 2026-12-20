@@ -438,6 +438,13 @@ class WindowsActionBroker:
     def stopped(self):
         return bool(self._policy.emergency_stopped)
 
+    def _execution_token(self, proposal):
+        """Bind an approved action to the exact generation that created it."""
+        token = self._coordinator.execution_token(generation=proposal.generation)
+        if token.is_set():
+            raise InterruptedError("Approved action was invalidated by VICE Emergency Stop.")
+        return token
+
     def emergency_stop(self):
         self._ensure_task_step_state()
         self._cancel_event.set()
@@ -670,9 +677,8 @@ class WindowsActionBroker:
                     suggestion="Application launch requires your explicit confirmation; nothing was opened.",
                 )
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            if self.stopped or self._cancel_event.is_set():
-                raise PermissionError("Emergency Stop was activated before the application launch began.")
-            execution = execute_approved(consumed, cancel_event=self._cancel_event)
+            cancel_token = self._execution_token(consumed)
+            execution = execute_approved(consumed, cancel_event=cancel_token)
             if not isinstance(execution, ActionExecutionResult):
                 return False, build_action_failure(
                     "verification_failed",
@@ -890,7 +896,8 @@ class WindowsActionBroker:
         operation = getattr(self, "_task_step_kinds", {}).get(str(action_id), "")
         try:
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            if self.stopped or self._cancel_event.is_set():
+            execution_token = self._execution_token(approved)
+            if execution_token.is_set():
                 raise InterruptedError("The approved action was stopped before execution began.")
             if cancel_event is not None and cancel_event.is_set():
                 raise InterruptedError("The approved task was cancelled before the action began.")
@@ -898,11 +905,14 @@ class WindowsActionBroker:
                 side_effect_started = False
 
                 def is_set(inner_self):
-                    return bool(self._cancel_event.is_set() or (
+                    return bool(execution_token.is_set() or (
                         cancel_event is not None and cancel_event.is_set()
                     ))
 
                 def mark_side_effect_started(inner_self):
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise InterruptedError("The approved task was cancelled before the action began.")
+                    execution_token.mark_side_effect_started()
                     inner_self.side_effect_started = True
 
             combined_cancel = _CombinedCancelEvent()
@@ -2491,9 +2501,8 @@ class WindowsActionBroker:
                 )
             proposal = self._policy.propose_open(str(game.get("name", "Game")), command)
             consumed = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            if self.stopped or self._cancel_event.is_set():
-                raise PermissionError("Emergency Stop was activated before the game launch began.")
-            execution = execute_approved(consumed, cancel_event=self._cancel_event)
+            cancel_token = self._execution_token(consumed)
+            execution = execute_approved(consumed, cancel_event=cancel_token)
             if not isinstance(execution, ActionExecutionResult):
                 return False, build_action_failure(
                     "verification_failed",
@@ -2520,9 +2529,8 @@ class WindowsActionBroker:
             normalized = "volume_mute" if str(action).strip().lower() == "mute" else action
             proposal = self._policy.propose_media_key(normalized)
             approved = self._policy.approve(proposal.action_id, proposal.fingerprint)
-            if self.stopped or self._cancel_event.is_set():
-                raise PermissionError("Emergency Stop was activated before the media action began.")
-            execution = execute_approved(approved, cancel_event=self._cancel_event)
+            cancel_token = self._execution_token(approved)
+            execution = execute_approved(approved, cancel_event=cancel_token)
             if not isinstance(execution, ActionExecutionResult):
                 return False, build_action_failure(
                     "verification_failed",
