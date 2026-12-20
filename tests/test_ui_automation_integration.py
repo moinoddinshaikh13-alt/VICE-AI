@@ -13,7 +13,7 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
 
     def test_policy_binds_inspection_to_resolved_window_identity(self):
         identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
-        with patch("vice.system_controls.resolve_visible_window", return_value=identity):
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity), patch("vice.database.log_event"):
             proposal = PolicyBroker().propose_ui_inspection("Calculator")
         self.assertEqual(proposal.operation, "inspect_ui_controls")
         self.assertEqual(proposal.target, "Calculator")
