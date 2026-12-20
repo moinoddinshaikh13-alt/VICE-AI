@@ -1803,3 +1803,14 @@ Additional end-to-end routing tests now exercise a pending folder clarification 
 The planner prompt regression test now asserts that a missing required detail yields a typed clarification, while unsupported is reserved for an operation outside the allowlist. The current implementation/test set includes the stale-state transition, acknowledgement/persistence, local/notification/reminder classification, verified-reference boundary and planner prompt correction.
 
 **Current validation remains pending.** Run #225 failed on the earlier fixture-only mismatch (1,744 tests, 16 skipped, one failure); Sherpa smoke and compileall passed. The fixture was corrected, and subsequent source/test commits added the verified-reference guard, planner prompt correction and dynamic routing tests. No workflow run or commit status was returned for the latest test commit `1035307dc8a2962121eb74a341b871e96f974745`. Do not report the current tree as passing. The next gate is a fresh Fast Validation run on the exact current branch HEAD; this session has no local checkout and no workflow-dispatch action available. No PR/branch merge, rebase or main update was performed.
+
+
+### 2026-12-21 — Conversation clarification and verified-reference Tier 1 closeout
+
+Tier 1 Fast Validation **Run #244 passed** on exact source/test commit `65764b52a7097fd0fb96c3ecb2a503c8552960c9`: **1,750 tests passed, 16 skipped**, compileall passed, and the Sherpa real-model keyword/acoustic smoke job passed. Run: https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50683591219
+
+This closeout includes the corrected test fixture for successful clarification persistence, pending-context clearing before the full set of deterministic fast paths (local/live facts, voice, explicit memory, media, wireless, system controls, notifications, reminders/timers, self-interface, slash commands and explicit action requests), end-to-end stale-clarification routing tests, and the distinction between conversational memory-recall questions and explicit memory writes.
+
+It also includes the verified-reference boundary: only `completed_verified` action results may persist app/file/search follow-up references; accepted-but-unverified direct or planned actions do not. Missing task parameters now produce a structured clarification, while unsupported is reserved for operations outside the supported allowlist.
+
+**Validation limits:** Run #244 is Linux/Python 3.12 Tier 1 evidence plus the Sherpa real-model smoke. It does not establish local Ollama intent quality, ASR replay quality, Windows device behavior, physical HP Victus voice acceptance, or the comprehensive 13-job Tier 2 release matrix. Those remain separate gates. No main-branch update, merge/rebase, PR merge, live database migration or runtime-default change was performed.
