@@ -1,6 +1,7 @@
 import json
 import subprocess
 import unittest
+from contextlib import ExitStack, contextmanager
 from unittest.mock import patch, Mock
 
 from vice import ui_automation
@@ -18,12 +19,16 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
         )
         return patch("vice.ui_automation.subprocess.run", return_value=completed)
 
+    @contextmanager
     def _patch_windows(self):
-        return (
-            patch("vice.ui_automation.sys.platform", "win32"),
-            patch("vice.ui_automation.shutil.which", return_value="powershell.exe"),
-            patch("vice.windows_control.active_window_identity", return_value=self._approved_identity()),
-        )
+        with ExitStack() as stack:
+            stack.enter_context(patch("vice.ui_automation.sys.platform", "win32"))
+            stack.enter_context(patch("vice.ui_automation.shutil.which", return_value="powershell.exe"))
+            stack.enter_context(patch(
+                "vice.windows_control.active_window_identity",
+                return_value=self._approved_identity(),
+            ))
+            yield
 
     def test_inspection_requires_explicit_approval(self):
         with self.assertRaisesRegex(PermissionError, "explicit approval"):
@@ -42,8 +47,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
                         ui_automation.inspect_foreground_controls(hwnd, pid, approved=True)
 
     def test_stale_or_non_foreground_window_is_rejected(self):
-        windows, powershell, identity = self._patch_windows()
-        with windows, powershell, patch(
+        with self._patch_windows(), patch(
             "vice.windows_control.active_window_identity",
             return_value={"title": "Other window", "hwnd": 101, "pid": 201},
         ):
@@ -51,8 +55,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
                 ui_automation.inspect_foreground_controls(100, 200, approved=True)
 
     def test_missing_powershell_fails_without_running_process(self):
-        windows, powershell, identity = self._patch_windows()
-        with windows, patch("vice.ui_automation.shutil.which", return_value=None):
+        with self._patch_windows(), patch("vice.ui_automation.shutil.which", return_value=None):
             with patch("vice.ui_automation.subprocess.run") as run:
                 with self.assertRaises(ui_automation.UIAutomationUnavailable):
                     ui_automation.inspect_foreground_controls(100, 200, approved=True)
@@ -79,8 +82,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
                 "depth": 2,
             },
         ]
-        windows, powershell, identity = self._patch_windows()
-        with windows, powershell, identity, self._run(payload):
+        with self._patch_windows(), self._run(payload):
             result = ui_automation.inspect_foreground_controls(100, 200, approved=True)
         self.assertEqual(result["window"]["hwnd"], 100)
         self.assertEqual(result["window"]["pid"], 200)
@@ -99,8 +101,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
 
     def test_invalid_json_is_rejected(self):
         completed = Mock(stdout="not-json", stderr="", returncode=0)
-        windows, powershell, identity = self._patch_windows()
-        with windows, powershell, identity, patch(
+        with self._patch_windows(), patch(
             "vice.ui_automation.subprocess.run", return_value=completed
         ):
             with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "invalid control metadata"):
@@ -117,8 +118,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
 
     def test_powershell_receives_only_validated_handle_and_static_script(self):
         payload = []
-        windows, powershell, identity = self._patch_windows()
-        with windows, powershell, identity, self._run(payload), patch(
+        with self._patch_windows(), self._run(payload), patch(
             "vice.ui_automation.subprocess.run"
         ) as run:
             run.return_value = Mock(stdout="[]", stderr="", returncode=0)
