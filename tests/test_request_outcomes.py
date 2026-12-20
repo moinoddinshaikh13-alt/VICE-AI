@@ -182,6 +182,14 @@ class ClarificationContinuityTests(unittest.TestCase):
             "Remind me in 10 minutes to stretch",
             "Set a timer for 10 minutes",
             "Show open windows",
+            "Weather in Pune",
+            "Please speak slower",
+            "volume up",
+            "show saved Wi-Fi networks",
+            "set volume to 40%",
+            "remember my project is VICE as project",
+            "show my saved memories",
+            "Does VICE support offline use?",
         ):
             with self.subTest(phrase=phrase):
                 self.assertTrue(_supersedes_pending_clarification(phrase))
@@ -189,6 +197,11 @@ class ClarificationContinuityTests(unittest.TestCase):
     def test_explicit_new_action_supersedes_pending_clarification(self):
         self.assertTrue(_supersedes_pending_clarification(
             "open Calculator", lambda _text: True
+        ))
+
+    def test_memory_recall_story_is_not_mistaken_for_a_memory_command(self):
+        self.assertFalse(_supersedes_pending_clarification(
+            "Remember when we started VICE?", lambda _text: False
         ))
 
     def test_short_slot_answers_do_not_supersede_pending_clarification(self):
