@@ -813,5 +813,27 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         self.assertEqual(session.state, "LISTENING")
 
 
+    def test_tts_completion_resumes_live_session_after_speech_stops(self):
+        window = _FakeWindow()
+
+        class _Visibility:
+            def __init__(self):
+                self.visible = True
+
+            def setVisible(self, value):
+                self.visible = bool(value)
+
+        window.mute_btn = _Visibility()
+        window._live_mode_active = True
+        resumed = []
+        window._continue_live_session_after_response = lambda: resumed.append(True)
+
+        ViceMainWindow._on_tts_finished(window)
+
+        self.assertFalse(window.mute_btn.visible)
+        self.assertEqual(window.voice_status_lbl.text(), "Ready · Click orb or speak a command")
+        self.assertEqual(resumed, [True])
+
+
 if __name__ == "__main__":
     unittest.main()
