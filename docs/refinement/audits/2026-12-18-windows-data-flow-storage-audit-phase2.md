@@ -616,3 +616,14 @@ The original findings above are retained as the 2026-12-18 baseline. A read-only
 5. **P2 — User-selected exports are plaintext and outside managed-storage inventory.** This is an explicit export boundary, not an accidental scan omission. UI copy should make the destination and sensitivity clear.
 
 **Evidence boundary:** This reconciliation is source/test-definition inspection through GitHub. The referenced tests were not executed locally in this session. The successful comprehensive Run #2172 validates the broad regression/package matrix on its marker SHA, but does not prove actual user-PC ACLs, active database encryption, private backup contents, cloud-sync behavior or independent security posture. No user database, config, backup, logs or audio was opened or modified.
+
+### Additional P0 implementation dependency — encrypted first-run is not wired into the installer
+
+A further read-only check of the installer and Python packaging metadata found:
+
+- `sqlcipher3==0.6.5` is declared only in `security-requirements.txt` and the optional `security` extra in `pyproject.toml`; it is not in `requirements-core.txt` / `requirements.txt`.
+- `install_and_run.bat` installs the normal desktop environment and copies `config.example.json` to `config.json`; it does not install the SQLCipher security extra.
+- `install_security_extras.bat` is a separate manual action and explicitly says encryption is not enabled automatically.
+- The example config sets database encryption false. In encrypted mode, `database.connect_database()` calls `load_existing_master_key()`, which intentionally refuses to create a replacement key. A new encrypted install therefore needs a deliberate bootstrap step that creates and protects the key before the first database initialization; simply changing the example flag would fail closed.
+
+**Decision/design required before default-on:** define a supported Windows SQLCipher install path for Python 3.11–3.14 and the target architecture; validate dependency installation and import at install time; bootstrap a DPAPI key exactly once for a genuinely empty new profile; distinguish fresh profiles from existing plaintext databases; and make existing-profile migration a separate explicit, backup-backed workflow. The installer must never mistake an existing plaintext database for a fresh install or generate a replacement key for an encrypted database. Add crash/retry, missing-key, key-loss, rollback and clean-install tests. No installer, dependency or encryption-default change was made in this audit.
