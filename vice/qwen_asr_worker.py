@@ -31,21 +31,32 @@ def main() -> int:
         if not (model_dir / "config.json").is_file():
             raise RuntimeError("Qwen model directory has no config.json; run setup_asr_models.bat.")
 
+        # Keep Ollama's conversational model and Windows graphics responsive.
+        # Qwen3-ASR only claims the GPU when at least 4 GiB is currently free;
+        # otherwise it runs on CPU rather than evicting or competing with Ollama.
         device_map = "cpu"
         dtype = torch.float32
         device_name = "cpu"
+        cuda_free_gib = None
+        cpu_reason = "CUDA is unavailable."
         if torch.cuda.is_available():
             try:
                 free_bytes, _total_bytes = torch.cuda.mem_get_info(0)
-                # Leave headroom for Ollama and Windows display/driver allocations.
+                cuda_free_gib = round(float(free_bytes) / (1024 ** 3), 2)
                 if free_bytes >= int(4.0 * 1024**3):
                     device_map = "cuda:0"
                     dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
                     device_name = "cuda:0"
-            except Exception:
-                device_map = "cpu"
-                dtype = torch.float32
-                device_name = "cpu"
+                    cpu_reason = ""
+                else:
+                    cpu_reason = (
+                        f"Only {cuda_free_gib:.2f} GiB VRAM is free; "
+                        "Qwen requires 4 GiB headroom and is using CPU to protect Ollama."
+                    )
+            except Exception as exc:
+                cpu_reason = f"CUDA memory check failed ({type(exc).__name__}); using CPU."
+        if device_map == "cpu":
+            print(f"Qwen3-ASR CPU mode: {cpu_reason}", file=sys.stderr)
 
         processor = AutoProcessor.from_pretrained(
             str(model_dir), local_files_only=True
@@ -78,7 +89,10 @@ def main() -> int:
                 local_files_only=True,
             )
         model.eval()
-        emit({"ready": True, "device": device_name, "dtype": str(model.dtype)})
+        emit({
+            "ready": True, "device": device_name, "dtype": str(model.dtype),
+            "cuda_free_gib": cuda_free_gib, "cpu_reason": cpu_reason,
+        })
 
         for line in sys.stdin:
             line = line.strip()
