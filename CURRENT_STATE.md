@@ -2,16 +2,21 @@
 
 Last updated: 20 December 2026. This page reflects the active refinement branch, not the older source-branch snapshot.
 
-## Repository and checkpoint
+## Current live checkpoint — 20 December 2026
+
+This section supersedes older checkpoint values and status statements elsewhere in this page. Historical run and SHA records below remain historical evidence.
 
 - Repository: `moinoddinshaikh13-alt/VICE-AI`
 - Active development branch: `feature/vice-complete-refinement`
-- Current source/test checkpoint: `1241825488591aece887845189db962da4329cc4` (Windows Hello step-up, Windows network recovery, regression tests and package integration).
-- Current validated milestone HEAD: `50d9b76537bf77561d9cf7bb256ef052419bbd9d` (documentation/milestone marker commit with source/test tree from `1241825488591aece887845189db962da4329cc4`).
-- Latest source fast validation: [Run #50549568732](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50549568732) passed on exact source/test SHA `1241825488591aece887845189db962da4329cc4` — **1,588 tests** and compileall passed.
-- Latest comprehensive validation: [Run #50549792809](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50549792809) passed **13/13 jobs** on exact milestone HEAD `50d9b76537bf77561d9cf7bb256ef052419bbd9d`, including Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL, Windows 3.14 core compatibility, Android assembleDebug/unit tests, Linux/Windows dependency audits/SBOM and Windows clean-install/package smoke. Windows 3.11/3.12/3.13/3.14 core/3.14 SQLCipher and the packaged clean-install smoke each passed 1,588 tests.
-- Latest Phase 1 test package: [artifact](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50549792809/artifacts/17335200860), inner package SHA-256 `ed95a16280848f02acc0422c67adffca3a01bbd406176bc1241b978a38ae60c9` (2,244,521 bytes); outer artifact ZIP digest `c86d57309e3ce1a607c015ce31167c5a09a7fb4be5744f163abe695353515b0d` (2,209,168 bytes). Manifest source SHA is `50d9b76537bf77561d9cf7bb256ef052419bbd9d`, build ID `github-50549792809.1`, 474 entries. This is a test package, not a final release candidate.
-- No merge/rebase to `main` is authorized or performed.
+- Latest source/test HEAD: `90d90da8f84bf57bb861c915183d632bdfff9a11` (Category 11 comprehensive validation request).
+- Latest documentation-only HEAD: `bf063fb0182b9674876ac6d0da8a79b7cf1a1d4b` (category status/evidence reconciliation; no source or test changes).
+- Latest fast validation: [Run #83](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024950) passed on exact source/test HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`: **1,651 tests passed, 14 skipped; compileall passed**.
+- Comprehensive Tier 2 validation: [Run #2149](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50594024962) is still in progress on exact source/test HEAD `90d90da8f84bf57bb861c915183d632bdfff9a11`. At last check, 12 of 13 jobs passed; Windows clean-install smoke and Phase 1 package remained in progress. Do not report Tier 2 complete until this job finishes.
+- Category status: Categories 01–09 and 11 have source implementation and Tier 1 fast-CI closeouts; Categories 04–08 have their respective source/fast-CI closeouts. Category 10 has substantial source and Tier 1/Tier 2 evidence but remains ACTIVE for target-device, security and release acceptance.
+- Category 11’s stale RECORDED labels were reconciled in the requirements spec to reflect its source implementation and Run #82 closeout. Its Windows Tier 2/package and physical UI/voice/display/Orb acceptance remain separate.
+- Category 10 still requires HP Victus Windows Hello prompt verification, real sleep/resume and network-transition tests, REL-012 long-session responsiveness, Poco X6 Pro biometric/Keystore acceptance, independent security review and the separately approved Windows database-encryption decision/migration. **Active Windows database encryption remains OFF; no live user database has been migrated.**
+- No merge or rebase to `main` is authorized or performed. Physical acceptance must not be inferred from GitHub Actions.
+
 
 ## Desktop architecture and supported scope
 
