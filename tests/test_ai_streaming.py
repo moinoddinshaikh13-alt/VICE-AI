@@ -181,7 +181,7 @@ class StreamingChatTests(unittest.TestCase):
         continuation = "functions can return values. You can use that result later."
         self.assertEqual(
             _continuation_delta(previous, continuation),
-            "You can use that result later.",
+            " You can use that result later.",
         )
 
     def test_continuation_overlap_preserves_nonmatching_text(self):
@@ -212,7 +212,7 @@ class StreamingChatTests(unittest.TestCase):
             "The important point is that Python functions can return values. "
             "You can use that result later.",
         )
-        self.assertEqual(chunks[-1], "You can use that result later.")
+        self.assertEqual(chunks[-1], " You can use that result later.")
         self.assertNotIn("functions can return values.", chunks[-1])
 
     def test_continues_when_ollama_reports_output_length_limit(self):
