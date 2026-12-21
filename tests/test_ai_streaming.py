@@ -232,7 +232,7 @@ class StreamingChatTests(unittest.TestCase):
         self.assertNotIn("functions can return values.", chunks[-1])
         continuation_instruction = post.call_args_list[1].kwargs["json"]["messages"][-1]["content"]
         self.assertIn("complete text already displayed to the user", continuation_instruction)
-        self.assertIn("do not repeat, paraphrase, summarize, recap", continuation_instruction)
+        self.assertIn("Do not repeat, paraphrase, summarize, recap", continuation_instruction)
         self.assertIn("shortest genuinely new completion", continuation_instruction)
 
     def test_multiple_continuations_deduplicate_each_boundary(self):
