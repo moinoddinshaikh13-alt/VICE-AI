@@ -47,23 +47,17 @@ class DependencyPinTests(unittest.TestCase):
     def test_test_extra_matches_requirements_test_manifest(self):
         pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         extra = pyproject["project"]["optional-dependencies"]["tests"]
-        manifest = self._pins("requirements-test.txt")
+        manifest = [
+            line.strip() for line in (ROOT / "requirements-test.txt").read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
 
-        def normalize(requirement):
-            return re.split(r"[<=>\\[]", requirement.strip().lower(), 1)[0].replace("_", "-")
+        def parts(requirement):
+            match = re.match(r"^([A-Za-z0-9_.-]+)(?:\\[[^]]+\\])?(.*)$", requirement.strip())
+            self.assertIsNotNone(match, requirement)
+            return match.group(1).lower().replace("_", "-"), match.group(2).strip()
 
-        self.assertEqual({normalize(item) for item in extra}, {normalize(item) for item in manifest})
-        exact_extra = {
-            normalize(item): re.search(r"==([^; ]+)", item).group(1)
-            for item in extra if "==" in item
-        }
-        exact_manifest = {
-            normalize(item): re.search(r"==([^; ]+)", item).group(1)
-            for item in manifest if "==" in item
-        }
-        for name, version in exact_manifest.items():
-            if name in exact_extra:
-                self.assertEqual(exact_extra[name], version, f"{name} differs between test dependency declarations")
+        self.assertEqual({parts(item) for item in extra}, {parts(item) for item in manifest})
 
     def test_security_tool_pin_is_patched_and_consistent(self):
         self.assertIn("uv==0.13.4", self._pins("dev-security-requirements.txt"))
