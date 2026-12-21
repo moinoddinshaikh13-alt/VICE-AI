@@ -3,9 +3,9 @@
 **Date:** 21 December 2026  
 **Repository:** `moinoddinshaikh13-alt/VICE-AI`  
 **Working branch:** `vice-reset`  
-**Audited HEAD:** `d48cec10c5986a4d18203d50ab5931bf241d4d8d`  
+**First-pass audited HEAD:** `d48cec10c5986a4d18203d50ab5931bf241d4d8d` (historical; final verification targets current `vice-reset` HEAD)  
 **Application source inherited from:** `feature/vice-complete-refinement` at `e36b560f83789246e921650b50b727f66107ee03`  
-**Status:** Phase 0 closed and verified (closure evidence refreshed 21 December 2026); Phase 1 first-pass audit in progress. No application source was changed in this audit.
+**Status:** Phase 0 closed and verified; Phase 1 REOPENED for final source-level verification. This document contains a first-pass map, not exhaustive proof of all runtime paths. No application source was changed in this audit.
 
 ---
 
@@ -517,7 +517,7 @@ Phase 0 is formally closed on the basis of the baseline criteria in the master p
 
 ## 22. Phase 1 completion and hand-off — 21 December 2026
 
-**Phase 1 is complete.** The required architecture audit deliverable is now present and cross-checked against the current branch source:
+**Historical first-pass result only — Phase 1 is reopened.** The architecture map is useful, but the previous completion claim is withdrawn until exhaustive caller and test mapping is completed:
 - Active desktop entry and UI ownership.
 - Chat/typed-Voice shared broker route and normal local-LLM response path.
 - Prompt layers, recent conversation context and persistent-memory separation.
@@ -556,4 +556,22 @@ Phase 0 is formally closed on the basis of the baseline criteria in the master p
 
 Continue the existing Phase 2 work; do not restart or rewrite it. The next high-value work is a reproducible local-model conversation evaluation using the preserved user prompt examples and realistic multi-turn cases, then improve spoken response latency/quality without replacing Piper/Windows fallback or adding model downloads. Keep action outcomes and permissions controlled by the broker, not the language model.
 
-**Phase 1 exit decision:** architecture and runtime audit deliverables satisfied. Phase 1 closed; implementation of findings continues in the owning phases.
+**Current exit decision:** not yet satisfied. The source-level verification checkpoint is recorded in the master plan. Do not treat this section's prior closure wording as current.
+
+
+## 23. Phase 1 reopened — current-source verification notes
+
+**Current branch HEAD checked:** `0f483335f531206b46a4343230e8858da9b1a59b` on `vice-reset`. The old audited HEAD above is historical and must not be used as proof of current source state.
+
+Source inspection confirms the following initial call-site facts:
+- `ViceMainWindow._send_chat_message` routes chat through `self.broker.process_request`.
+- The voice dispatch path also calls `self.broker.process_request`; both receive runtime facts with a surface marker.
+- `WindowsActionBroker.process_request` is a compatibility/typed-outcome wrapper around `_process_request_legacy`.
+- `OllamaManager.respond` builds bounded conversation context, selects a model, constructs the system prompt with runtime facts and uses the local Ollama chat or streaming adapter.
+- Long-term memory is explicitly user-controlled in `vice/memory.py`; the normal `respond` path does not itself retrieve long-term memory. Explicit memory commands are routed through the broker.
+- Browser Workspace has a dedicated UI service with navigation, search, inspection and approval paths. `BrowserWorkflowPlanner` is a separate planner; its normal supplied-UI/broker integration has not been demonstrated.
+- Desktop UI automation has explicit inspection/action operations and integration tests for selector binding, approval and outcome verification.
+
+Relevant test modules found include `test_supplied_ui_conversation_routing.py`, `test_runtime_context_integration.py`, `test_conversation_context.py`, `test_live_session.py`, `test_browser_workspace_service.py` and `test_ui_automation_integration.py`. This is a focused sample, not yet a complete path-to-test matrix.
+
+**Open verification work:** repository-wide callers for legacy/compatibility APIs; all alternate model/voice/UI entry points; action planning through executor and typed result; browser planner callsites; config/dependency/error-path reconciliation; dead/disconnected path classification; complete test coverage mapping. Do not remove or consolidate code during this audit.
