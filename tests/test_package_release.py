@@ -93,6 +93,7 @@ class PackageReleaseTests(unittest.TestCase):
                 self.assertIn("tests/test_ui_automation_integration.py", names)
                 self.assertIn("tests/test_visual_automation.py", names)
                 self.assertIn("tests/test_windows_control.py", names)
+                self.assertIn("tests/test_supplied_ui_action_plan.py", names)
                 self.assertIn("vice/cancellation.py", names)
                 self.assertIn("vice/privacy_storage.py", names)
                 self.assertIn("tests/test_privacy_storage.py", names)
