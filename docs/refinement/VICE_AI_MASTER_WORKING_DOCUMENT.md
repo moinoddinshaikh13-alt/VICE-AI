@@ -1820,3 +1820,13 @@ All UIA and visual actions require per-step approval. Generic SetValue also reje
 Fast validation Run #50730638158 passed on exact source/test HEAD f1ea3e11c8ec7f81ad4150453cec432ff538323a (1,806 tests passed, 17 skipped, compileall passed, and real-model Sherpa smoke passed). Tier 2 full platform/package validation must pass on the final code/docs checkpoint before CI closeout.
 
 Known limits are explicit: icon-only/custom-canvas controls without accessible UIA metadata or readable text, elevated apps across integrity boundaries, and unaccepted multi-monitor/DPI/application-specific provider combinations. Continuous screen capture and silent vision-model downloads remain out of scope. Physical HP Victus acceptance is still required; see docs/refinement/problems/11-desktop-ui-automation.md.
+
+
+
+## 2026-12-21 — Desktop UI automation Tier 2 closeout
+
+Tier 2 validation Run #50730866410 passed **13/13 jobs** on validation marker commit 5d34b58a128422664a1f533b03c64a81c379ece2. Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL, Windows Python 3.14 core/PySide6, Linux/Windows dependency audits and SBOMs, Android companion assembleDebug, and Windows clean-install/package smoke all passed. The clean-install job built the Phase 1 package, ran the installer in a disposable Windows directory, verified app/config and PySide6 workspace imports, installed voice/desktop test dependencies, ran the packaged-source regression suite, and uploaded the package/checksum.
+
+Tier 1 Run #50730638158 passed on implementation source/test SHA f1ea3e11c8ec7f81ad4150453cec432ff538323a with 1,806 tests passed, 17 skipped, compileall and real-model Sherpa smoke passed. Code integration, regression coverage and package inclusion are validated for supported UIA, OCR-text, existing Win32 and browser interaction paths.
+
+Physical HP Victus acceptance is still pending and must follow the checklist in docs/refinement/problems/11-desktop-ui-automation.md. Icon-only/custom-canvas controls without UIA metadata or readable text, elevated-app integrity boundaries, and multi-monitor/DPI cases remain explicit limits. No merge to main was performed.
