@@ -700,3 +700,18 @@ The full comparison, source links, risks and A/B acceptance plan are recorded in
 - Phase 0 remains closed. Phase 1 remains open; the exhaustive 113-module import/dynamic-reference/call graph is not complete. Phase 2 model-quality acceptance remains pending.
 
 The branch remains isolated as `vice-reset`, PR #28 remains draft, and no merge/integration has occurred.
+
+## 2026-12-22 — Phase 2 model selection and configuration migration
+
+**User-selected conversation model:** `qwen3:4b-instruct-2507-q4_K_M` only. Quick, Think and Auto must all resolve to this same configured model; do not use the previous `qwen3:4b` model for normal conversation or the Phase 2 quality baseline.
+
+Changes committed on `vice-reset`:
+- Bumped the config schema to version 2.
+- Added a one-time, idempotent migration that changes only exact occurrences of the former shipped default (`qwen3:4b`) in `model`, `fast_model` and `reasoning_model`. Custom model names and unrelated preferences are preserved.
+- Set all three model fields in `config.example.json` to the selected instruct model.
+- Added regression tests for migration, idempotence, preservation of custom model selections, and the updated example config.
+- Updated the Phase 2 evaluation protocol to use only the selected model for full and targeted runs; removed the old model comparison instructions.
+
+**Validation status:** source files were updated on GitHub after the local checkout was confirmed at `e6d7611c`. The new tests have not yet been executed in the user's Windows environment or in a verified CI run. Do not treat the migration as validated until the focused config tests and full fast validation workflow pass. The real local Ollama benchmark remains pending.
+
+Phase 0 remains closed. Phase 1 remains open. Phase 2 remains in progress. PR #28 remains draft and unmerged.
