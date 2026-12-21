@@ -53,8 +53,9 @@ class ThinkStreamFilter:
                 elif self._inside:
                     self._inside = False
                     self._trim_after_thinking = True
-                # A closing tag outside a block is a stray template delimiter;
-                # drop it rather than exposing model-control markup.
+                else:
+                    # A closing tag outside a block is stray template markup.
+                    visible.append(self._take(self._pending[:position]))
                 self._pending = self._pending[position + len(marker):]
                 continue
 
@@ -83,6 +84,77 @@ class ThinkStreamFilter:
         self._inside = False
         self._trim_after_thinking = False
         return result
+
+
+class EchoFilter:
+    """Suppress copied VICE tool-protocol lines without hiding ordinary prose."""
+
+    _STARTS = ("[called ", "Tool use: ", "Tool result: ")
+    _LINE = __import__("re").compile(
+        r"^[ \t]*(?:\[called [\w.-]+(?: [^\n]*)?\]|Tool (?:use|result): [^\n]*)[ \t]*$"
+    )
+
+    def __init__(self):
+        self._buffer = ""
+
+    @classmethod
+    def _echo_at(cls, line: str, open_line: bool) -> int:
+        called = line.find("[called ")
+        if called >= 0:
+            return called
+        stripped = line.lstrip(" \t")
+        leading = len(line) - len(stripped)
+        if any(stripped.startswith(start) for start in cls._STARTS[1:]):
+            return leading
+        if open_line:
+            for start in cls._STARTS:
+                for size in range(min(len(start) - 1, len(line)), 0, -1):
+                    tail = line[-size:]
+                    if start.startswith(tail):
+                        position = len(line) - size
+                        if start == "[called " or not line[:position].strip():
+                            return position
+        return -1
+
+    def push(self, text: str) -> str:
+        """Filter complete or potentially echoed protocol lines incrementally."""
+        if not isinstance(text, str) or not text:
+            return ""
+        self._buffer += text
+        output = []
+        while True:
+            newline = self._buffer.find("\\n")
+            line = self._buffer if newline < 0 else self._buffer[:newline]
+            at = self._echo_at(line, newline < 0)
+            if at < 0 and newline < 0:
+                at = len(line.rstrip(" \\t"))
+            if at < 0:
+                output.append(line + "\\n")
+                self._buffer = self._buffer[newline + 1:]
+                continue
+
+            prefix_end = len(line[:at].rstrip(" \\t"))
+            output.append(line[:prefix_end])
+            if newline < 0:
+                self._buffer = line[prefix_end:]
+                return "".join(output)
+
+            held = line[prefix_end:]
+            echo_offset = max(0, at - prefix_end)
+            if not self._LINE.fullmatch(held[echo_offset:]):
+                output.append(held + "\\n")
+            elif prefix_end:
+                output.append("\\n")
+            self._buffer = self._buffer[newline + 1:]
+
+            if not self._buffer:
+                return "".join(output)
+
+    def flush(self) -> str:
+        """Release pending ordinary text, but drop a complete echoed protocol line."""
+        held = self._buffer
+        self._buffer = ""
+        return "" if self._LINE.fullmatch(held) else held
 
 
 def strip_internal_thinking(value: str) -> str:
