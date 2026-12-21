@@ -68,3 +68,19 @@ CI cannot establish real microphone/room/acoustic behaviour. On the HP Victus, t
 - No local-model quality benchmark has been run.
 
 **Do not mark the conversation/voice workstream accepted until automated validation and physical Windows acceptance both pass.**
+
+
+## First validation attempt and correction
+
+Fast validation Run #408 and comprehensive Run #2182 exercised the implementation but exposed four test-contract mismatches:
+- Two prompt tests asserted wording that was intentionally revised.
+- One runtime-context test asserted the old no-argument helper signature and did not account for explicit Chat/Voice surface selection.
+- One backend prompt test expected the old system prompt without the new Chat response-surface policy.
+
+The failures were assertions only; they did not indicate Python syntax/import failures. The production behaviour was not rolled back. The affected tests were updated to assert the new intended contract in commits:
+- `904aaa9f90b2769a561b95831cc34ff7979554f6`
+- `c23d189e7bbde81e70c96eacd128f8f6b0a21f47`
+- `554d451233aca1e11fea7d3a30db03bbd6f9c262`
+- `7ce7ccc7f27dbee716d882aa350f0784809546c9`
+
+The corrected test suite is being rerun on the current branch head. Treat the first attempt as failed, not passed.
