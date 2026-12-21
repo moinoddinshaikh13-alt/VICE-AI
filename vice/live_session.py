@@ -198,7 +198,7 @@ class BalancedLiveSession:
             return intent
 
     def begin_response(self, generation: int, intent: LiveIntent) -> bool:
-        if intent.kind not in {"DIRECT_REQUEST", "FOLLOW_UP"}:
+        if intent.kind not in {"DIRECT_REQUEST", "FOLLOW_UP", "CONVERSATION"}:
             return False
         with self._lock:
             if generation != self._generation or self._cancel.is_set():
