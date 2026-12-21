@@ -209,3 +209,30 @@ Therefore, the source graph is materially broader than the initial selected-file
 4. Cross-reference each runtime path with test modules and CI jobs.
 5. Compare imports and resource paths with dependency requirement files, PyInstaller/package configuration and `VICE_RELEASE_MANIFEST.json`.
 6. Record unresolved/dynamic edges explicitly before any Phase 1 exit decision.
+
+## 13. Initial runtime-path to regression-test map
+
+The following test modules and test names were inspected at the audited source ref. This is test-source mapping only; these tests were **not executed** during this pass.
+
+| Runtime path / boundary | Inspected regression suite | Coverage evidenced in test names/source |
+|---|---|---|
+| Shared supplied UI Chat/Voice broker | `tests/test_supplied_ui_conversation_routing.py` | Shared broker entry point, transcript ownership, runtime facts, Chat/Voice output surface, natural conversation vs action planning, reminders, workflow routing, approvals |
+| Bounded conversation context | `tests/test_conversation_context.py` | Ordering, budgets, truncation markers, summaries, cache invalidation, redaction, disabled summaries, invalid model-summary fallback |
+| Task planner / action safety | `tests/test_task_planner_extended.py` | Prompt-injection boundaries, untrusted metadata, UI selector grounding, explicit visual requests, deterministic routing, app aliases and misspellings |
+| Android companion | `tests/test_pairing_server.py` | Per-device chat isolation, unpair suppression, pairing/revocation, rate limits, step-up auth, approval, upload/download controls, loopback defaults |
+| Document workspace | `tests/test_document_workspace_service.py` | Explicit file read, root restrictions, model analysis, bounded segments, cancellation, citation validation, safe export |
+| ASR routing | `tests/test_asr.py` | Qwen/Parakeet/Faster-Whisper selection, language catalogues, unsupported Hindi/Parakeet policy, offline model readiness, fallback and worker protocol |
+| Wake-word and capture recovery | `tests/test_wakeword.py` | Sherpa model readiness, CPU spotter, strict keyword acceptance, bounded retry, Core Audio default-device change/reopen |
+| Voice lifecycle | `tests/test_voice_lifecycle.py` | Valid state transitions, recovery, concurrency and invalid-state rejection |
+| Local model selection | `tests/test_model_router.py` | Quick/Auto/Think behavior, model discovery, missing-model fallback and configured aliases |
+| Ollama inventory / readiness | `tests/test_ollama_model_inventory.py` | Reachable vs unavailable, installed/loaded distinction, no false readiness or inference probe |
+| Action permission boundary | `tests/test_permission_policy.py` | Exact user provenance, target matching, external/state-changing confirmation, sensitive operations and approval rules |
+| Browser workspace | `tests/test_browser_automation.py` | URL binding, allowlisted navigation, safe click inventory, exact form text, pinned proxy, popup and mutation blocking |
+
+### Coverage gaps still requiring a test-path audit
+
+- There is no test suite in this sample that proves provider abstraction, BYOK key lifecycle, cloud spend limits or complete outbound-data policy; these are not implemented yet.
+- The inspected model-router suite validates local model choice, not provider choice.
+- Existing tests verify many mocked contracts but do not establish real target-device ASR accuracy, model conversational quality, wake-word false-accept rate, audio latency or complete UI automation acceptance.
+- A test's existence does not prove it is run by the relevant CI job. The CI workflow-to-test mapping remains outstanding.
+- Remaining runtime services and legacy/diagnostic entry points need equivalent test mapping, especially scheduler, packaging, backup/security, application discovery, Windows automation and release manifests.
