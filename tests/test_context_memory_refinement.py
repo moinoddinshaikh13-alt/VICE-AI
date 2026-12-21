@@ -199,7 +199,7 @@ class ContextMemoryReferenceTests(unittest.TestCase):
         self.assertIn("Saved user memory is historical user-provided context", prompt)
         self.assertIn("Current runtime facts and verified action results take precedence", prompt)
         self.assertIn("Use saved memory only when relevant", prompt)
-        self.assertIn("Do not ask a question just to keep the conversation going", prompt)
+        self.assertIn("Do not ask for details the conversation or runtime facts already provide", prompt)
         self.assertIn("If the user corrects you", prompt)
 
 
