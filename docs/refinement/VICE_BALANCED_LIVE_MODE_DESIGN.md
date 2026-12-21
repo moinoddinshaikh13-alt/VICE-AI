@@ -254,3 +254,23 @@ Ollama's official Chat API documents streaming and structured output support. We
 
 ### Validation status
 Tests have been added but have not yet been executed locally or in CI. Do not mark this change validated until focused tests, full regression and CI pass, followed by HP Victus listening tests.
+
+
+## 16. VICE RESET decision D-003 — expose the existing continuous-session preference
+
+The audit found that continuous Live Mode is not the default and is not exposed by a visible UI setting:
+- Config migration adds `live_mode_enabled: false` for installations without an explicit value.
+- When false, a wake-word event runs one command and restarts the wake listener afterward.
+- When true, one wake word begins the bounded Live Session, which listens for the next conversational turn after each response until idle timeout or explicit stop.
+
+The correction should:
+- Add a clear persisted “Continue conversation after one wake word” checkbox in Voice & Speech settings.
+- Show a concise explanation of the local bounded session and its inactivity timeout.
+- Preserve the existing config value; do not silently turn continuous microphone capture on for installations that have it disabled.
+- When enabled, one wake phrase starts the Live Session; when disabled, one-shot wake behaviour remains.
+- Expose the setting in runtime facts so VICE can explain its current mode accurately.
+- Keep explicit stop, idle timeout, approval pause, Emergency Stop and microphone ownership semantics intact.
+- Make short social turns (Hi, Hello, Thanks, Okay, Wow) eligible conversation turns while keeping empty/noise-like utterances ignored.
+- Do not claim full-duplex barge-in; it remains unsupported.
+
+This is a UI/integration correction to an existing opt-in capability, not a new audio engine. It should be validated with both setting states, persistence across restart and actual wake-word use on Windows.
