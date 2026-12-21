@@ -1,6 +1,6 @@
 import unittest
 
-from vice.response_stream import ThinkStreamFilter, strip_internal_thinking
+from vice.response_stream import ThinkStreamFilter, sanitize_response_text, strip_internal_thinking
 
 
 class ThinkStreamFilterTests(unittest.TestCase):
@@ -35,6 +35,10 @@ class ThinkStreamFilterTests(unittest.TestCase):
             strip_internal_thinking("A</think><thinking>private</thinking> B <thought>x</thought> C"),
             "AB C",
         )
+
+    def test_complete_reply_sanitizer_applies_thinking_and_echo_filters(self):
+        value = "Visible <thought>private</thought> text. [called read_window {target}]"
+        self.assertEqual(sanitize_response_text(value), "Visible text.")
 
     def test_tag_matching_is_case_insensitive(self):
         self.assertEqual(
