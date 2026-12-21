@@ -6,6 +6,8 @@ filter handles inline tags even when their delimiters cross token boundaries.
 """
 from __future__ import annotations
 
+import re
+
 
 class ThinkStreamFilter:
     """Remove inline <think>...</think> regions without leaking partial tags."""
@@ -90,7 +92,7 @@ class EchoFilter:
     """Suppress copied VICE tool-protocol lines without hiding ordinary prose."""
 
     _STARTS = ("[called ", "Tool use: ", "Tool result: ")
-    _LINE = __import__("re").compile(
+    _LINE = re.compile(
         r"^[ \t]*(?:\[called [\w.-]+(?: [^\n]*)?\]|Tool (?:use|result): [^\n]*)[ \t]*$"
     )
 
