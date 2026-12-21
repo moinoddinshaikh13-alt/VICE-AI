@@ -153,3 +153,25 @@ At this audit checkpoint:
 - No database, credential, permission or user data was changed.
 - No branch was merged, rebased or force-pushed.
 - No physical HP Victus or Poco acceptance is claimed.
+
+
+## 2026-12-22 — Reset governance artifacts created
+
+The following reset-specific documents are now the current working controls and are linked from `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`:
+
+- `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime paths, module/import scan, selected test mapping and package-manifest evidence.
+- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — configuration architecture, 49 example keys, dependency parity and release manifest.
+- `docs/VICE_RESET_TASK_TRACKER.md` — phase and task statuses with exit criteria.
+- `docs/VICE_RESET_DECISION_REGISTER.md` — accepted, approved-not-implemented and open architecture decisions.
+
+Historical trackers and prior branch plans remain preserved. They are not current reset status authorities. Unique requirements and evidence must be reconciled into the reset tracker before any historical file is retired or marked superseded.
+
+## Current unresolved governance / audit gaps
+
+- The full AST-level dependency graph is not complete. Relative imports, dynamic import targets, process worker protocols and Qt signal/call edges remain open.
+- The configuration example is not an exhaustive runtime-key registry; dynamically created and UI-written keys still need a complete map.
+- The committed release manifest is behind the current source tree: 128 tracked paths are not represented in its 391 listed entries. Regenerate through the package builder, not by hand.
+- Test modules have been mapped for representative execution paths, but the complete workflow-to-test matrix and current CI results are not established by this documentation-only batch.
+- Windows package smoke, ACL checks and user-device acceptance remain external validation requirements.
+
+No historical document was deleted or bulk-moved.
