@@ -446,9 +446,10 @@ Update this table as work progresses. Do not mark a phase complete without evide
 
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
-| 0 Baseline | **Verified** | Branch provenance and source HEAD checked; audit commit `091166cb374c8fb92e953616366799734ca80b9e` | Continue rechecking live state before each batch |
-| 1 Architecture audit | **In progress — first-pass findings recorded** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`; source map and initial conversation/voice findings | Complete caller/test audit; research semantic live intent and concise spoken output; validate capability/browser adapters |
-| 2 Conversation intelligence | Not started | | |
+| 0 Baseline | **Verified** | Branch provenance and source HEAD checked; audit recorded | Continue rechecking live state before each batch |
+| 1 Architecture audit | **In progress — first-pass findings recorded** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`; source map, conversation/voice, browser and ASR findings | Finish remaining integration review; continue response-surface and capability adapter research |
+| 2 Conversation intelligence | **In progress — initial Live Mode conversation routing fix implemented** | D-001 in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`; tests added, not executed | Validate tests/CI and implement concise natural spoken response |
+
 | 3 Memory | Not started | | |
 | 4 Capability awareness | Not started | | |
 | 5 Live voice | Not started | | |
@@ -475,12 +476,15 @@ For every work batch, record:
 ### Latest VICE RESET session checkpoint — 21 December 2026
 
 - Working branch: `vice-reset`.
-- Current known HEAD after the first-pass audit record: `091166cb374c8fb92e953616366799734ca80b9e`.
-- Phase 0 baseline is verified; Phase 1 remains in progress.
-- First-pass architecture findings are recorded in [VICE RESET Phase 0/1 Architecture Audit](VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md).
-- Source commit `e36b560f83789246e921650b50b727f66107ee03` inherited Fast Run #406 (2/2 jobs) and Comprehensive Run #2181 (13/13 jobs). These do not validate later documentation commits or physical hardware.
-- No application source code has been changed on `vice-reset` during this bootstrap/audit batch.
-- Key initial findings: Live Mode's deterministic gate ignores many ordinary conversational statements; the current spoken-response adapter sanitizes text but does not create a concise spoken version; voice-triggered barge-in is not implemented. These findings require research and complete integration review before implementation.
+- Current known HEAD: `0b57221ae608b4ff35e4801d91d7421143da2d90` (verify again before the next work batch).
+- Phase 0 baseline is verified; Phase 1 first-pass architecture audit is recorded in [VICE RESET Phase 0/1 Architecture Audit](VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md).
+- Source commit `e36b560f83789246e921650b50b727f66107ee03` inherited Fast Run #406 (2/2 jobs) and Comprehensive Run #2181 (13/13 jobs). These do not validate VICE RESET's new source changes or physical hardware.
+- First implementation batch: active Live Mode now allows substantive conversational statements to enter the existing shared Chat/Voice broker path; short noise remains ignored. The task planner and PolicyBroker remain the action/permission boundary. Details and trade-off are recorded in [Balanced Live Mode design, decision D-001](refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md).
+- Regression tests were added/updated in `tests/test_live_session.py`, `tests/test_supplied_ui_voice_state.py` and `tests/test_supplied_ui_conversation_routing.py`.
+- **Tests are not yet executed and no CI run is associated with the new branch commits.** Do not call this fix validated. Physical HP Victus testing is also outstanding.
+- No other application source code has been changed in this batch. The next high-priority conversation fix is a separate concise spoken-response surface; then investigate incremental TTS and ASR false-transcript rejection.
+- Known trade-off: during an explicitly active bounded Live Mode session, nearby substantive speech may receive a conversational response. This does not grant action permission or bypass existing action routing.
+
 
 ## 10. Definition of done
 
