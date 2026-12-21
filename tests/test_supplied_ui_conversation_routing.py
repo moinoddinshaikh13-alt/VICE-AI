@@ -370,6 +370,8 @@ class SharedConversationRoutingTests(unittest.TestCase):
     def test_unresolved_open_it_again_asks_for_target_before_planning(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
+        broker._load_action_state_strict = lambda _conversation_id: {}
+        broker._save_action_state = lambda _conversation_id, _updates: True
         ollama = FakeOllama()
         with patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \
