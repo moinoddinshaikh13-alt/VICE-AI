@@ -231,6 +231,39 @@ class StreamingChatTests(unittest.TestCase):
         self.assertEqual(chunks[-1], " You can use that result later.")
         self.assertNotIn("functions can return values.", chunks[-1])
 
+    def test_multiple_continuations_deduplicate_each_boundary(self):
+        responses = [
+            _FakeResponse([json.dumps({
+                "message": {"content": "Python functions can return values."},
+                "done": True, "done_reason": "length",
+            })]),
+            _FakeResponse([json.dumps({
+                "message": {"content": "functions can return values. Callers can store them."},
+                "done": True, "done_reason": "length",
+            })]),
+            _FakeResponse([json.dumps({
+                "message": {"content": "Callers can store them. They can also pass them onward."},
+                "done": True, "done_reason": "stop",
+            })]),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses) as post:
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain functions"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(
+            answer,
+            "Python functions can return values. Callers can store them. "
+            "They can also pass them onward.",
+        )
+        self.assertEqual(post.call_count, 3)
+        self.assertEqual(
+            chunks[-2:],
+            [" Callers can store them.", " They can also pass them onward."],
+        )
+
     def test_continues_when_ollama_reports_output_length_limit(self):
         responses = [
             _FakeResponse([
