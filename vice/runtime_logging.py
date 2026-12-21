@@ -15,25 +15,25 @@ from .windows_acl import secure_current_user_acl
 
 
 _SECRET_ASSIGNMENT = re.compile(
-    r"(?i)\\b(password|passwd|token|api[_-]?key|secret|authorization|cookie)"
-    r"(\\s*[:=]\\s*)([^\\s,;]+)"
+    r"(?i)\b(password|passwd|token|api[_-]?key|secret|authorization|cookie)"
+    r"(\s*[:=]\s*)([^\s,;]+)"
 )
-_BEARER = re.compile(r"(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+")
-_URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\\s]+:[^/@\\s]+@")
-_URL_QUERY = re.compile(r"(https?://[^\\s?#]+)\\?[^\\s#]*")
-_POSIX_USER_PATH = re.compile(r"(?<![\\w])/(?:home|Users)/[^\\s]+")
-_PRIVATE_PATH = re.compile(r"(?i)\\b[A-Z]:\\\\(?:[^\\s:]+\\\\)+[^\\s:]*")
-_WINDOWS_SLASH_PATH = re.compile(r"(?i)\\b[A-Z]:/(?:[^/\\s]+/)*[^/\\s]*")
-_UNC_PATH = re.compile(r"(?<![\\w])\\\\\\\\[^\\\\/\\s]+\\\\[^\\\\/\\s]+(?:\\\\[^\\\\/\\s]*)*")
+_BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
+_URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
+_URL_QUERY = re.compile(r"(https?://[^\s?#]+)\?[^\s#]*")
+_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^\s]+")
+_PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\(?:[^\s:]+\\)+[^\s:]*")
+_WINDOWS_SLASH_PATH = re.compile(r"(?i)\b[A-Z]:/(?:[^/\s]+/)*[^/\s]*")
+_UNC_PATH = re.compile(r"(?<![\w])\\\\[^\\/\s]+\\[^\\/\s]+(?:\\[^\\/\s]*)*")
 
 
 def _redact_message(value):
     """Remove common secret-bearing fields and personal machine paths."""
     text = str(value)
     text = _BEARER.sub("Bearer [REDACTED]", text)
-    text = _SECRET_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", text)
-    text = _URL_CREDENTIALS.sub(r"\\1[REDACTED]@", text)
-    text = _URL_QUERY.sub(r"\\1?[REDACTED]", text)
+    text = _SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", text)
+    text = _URL_CREDENTIALS.sub(r"\1[REDACTED]@", text)
+    text = _URL_QUERY.sub(r"\1?[REDACTED]", text)
     # Consume complete Windows paths, including UNC and slash-separated forms,
     # before narrower user-path matchers can leave a filename or share name.
     text = _UNC_PATH.sub("[NETWORK-PATH]", text)
