@@ -602,7 +602,7 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             self.assertEqual(window.wake_btn.objectName(), "WakeOff")
 
 
-    def test_live_mode_background_speech_does_not_dispatch(self):
+    def test_live_mode_short_noise_does_not_dispatch(self):
         from vice.live_session import BalancedLiveSession
 
         window = _FakeWindow()
@@ -613,10 +613,35 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
         window._live_session = session
         window._live_generation = generation
 
-        ViceMainWindow._on_live_transcript(window, "I think we should leave now")
+        ViceMainWindow._on_live_transcript(window, "um")
 
         self.assertEqual(window.commands, [])
         self.assertEqual(session.state, "LISTENING")
+
+    def test_live_mode_natural_statement_dispatches_as_conversation(self):
+        from vice.live_session import BalancedLiveSession
+
+        window = _FakeWindow()
+        session = BalancedLiveSession()
+        generation = session.activate()
+        self.assertTrue(session.listening(generation))
+        window._live_mode_active = True
+        window._live_session = session
+        window._live_generation = generation
+        window._recover_live_after_unstarted_request = lambda: None
+        scheduled = []
+
+        class _FakeTimer:
+            @staticmethod
+            def singleShot(_delay, _parent, callback):
+                scheduled.append(callback)
+
+        with patch("vice.supplied_ui.main_window.QTimer", _FakeTimer):
+            ViceMainWindow._on_live_transcript(window, "I'm exhausted today")
+
+        self.assertEqual(window.commands, ["I'm exhausted today"])
+        self.assertEqual(session.state, "THINKING")
+        self.assertEqual(len(scheduled), 1)
 
     def test_live_mode_direct_request_dispatches_through_existing_command_path(self):
         from vice.live_session import BalancedLiveSession
