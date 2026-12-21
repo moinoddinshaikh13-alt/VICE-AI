@@ -244,6 +244,7 @@ class ExtendedTaskPlannerTests(unittest.TestCase):
             "Use visual OCR to click Save in Notepad and verify Saved appears"
         )
         self.assertEqual(result.steps[0].reason, "Saved")
+        self.assertIn("reason is empty unless the user explicitly names", client.calls[0][1])
 
     def test_planner_rejects_visual_postcondition_not_in_request(self):
         client = FakeClient({
