@@ -1891,3 +1891,20 @@ The semantic UIA action now accepts an optional expected visible-text postcondit
 ### Visual OCR postcondition verification
 
 The visual-click action now accepts an optional expected visible-text phrase, but only when it is distinct from the clicked text and explicitly present in the current request. VICE first confirms the expected phrase was not already visible, sends the approved click, then captures the same approved client area again in memory and runs local OCR. It reports verified only when the expected phrase appears exactly once afterward and the same foreground window/geometry is still active. If verification cannot be performed, the click remains accepted-but-unverified and is never replayed automatically. Added regression tests for successful postcondition verification and pre-existing expected text. Windows CI now parses both static PowerShell UIA scripts to catch syntax errors before device acceptance.
+
+
+
+## 2026-12-21 — Desktop UI automation hardening and packaging
+
+This supersedes the earlier "first semantic-action slice" status where later work below closes a listed gap.
+
+- **Semantic UIA:** bounded Control View traversal (maximum 500 visited controls), exact unique selectors, foreground HWND/PID revalidation, enabled/on-screen/password-control checks, and Invoke/Toggle/Select/SetValue patterns. Action payloads are sent to a static PowerShell provider over standard input. Provider execution is bounded and can be terminated on Emergency Stop; timeout/cancellation after the side-effect boundary is marked uncertain.
+- **Postconditions:** Toggle/Select/SetValue require provider read-back. Invoke supports a distinct user-grounded expected visible-text phrase and is verified only if absent before and uniquely present afterward; otherwise it remains accepted-unverified.
+- **Visual fallback:** explicit approval, client-area-only in-memory capture, local Tesseract OCR, unique exact high-confidence text match, no model-generated coordinates, no screenshot/transcript persistence or transmission, and optional absent-before/unique-after visible-text verification.
+- **Policy and recovery:** every UIA/visual action requires per-step approval; proposals bind the exact foreground window; UIA selectors and SetValue literals are validated against the current request; sensitive field names and credential/personal-data-like values are rejected. Both operations are non-idempotent: uncertain actions stop the plan and are never automatically replayed.
+- **Packaging:** release-package requirements now explicitly include the UIA and visual-automation modules, desktop inspection/window-control dependencies, OCR system requirements, and the associated tests. The installer already reconciles the pinned Pillow/pytesseract system dependencies, pyautogui desktop extras, and separately installed Tesseract engine with an explicit setup message.
+- **Planner contract:** clarified that visual-click reason is empty unless the user explicitly names a distinct expected visible-text postcondition.
+
+Fast validation Run #50729803517 passed on checkpoint 6ce77cf667f73b47cec39c84e613d7bc9153c05c: **1,806 tests passed, 17 skipped**, including compileall and the real-model Sherpa wake-word smoke. A further sensitive-input guard and regression tests were committed afterward; Fast Validation Run #50729997722 is validating the current source/test head e14ce482c5f51dbb81e9714caf5ac57689429ec2. Do not use the earlier passing run as evidence for that later SHA.
+
+**Remaining acceptance boundary:** icon-only/custom-canvas controls without UIA metadata or visible text are not supported; elevated-app access is not bypassed; multi-monitor/DPI and app-provider compatibility require physical HP Victus acceptance. No continuous capture or vision-model download was introduced. See docs/refinement/problems/11-desktop-ui-automation.md for the scope and target-device acceptance checklist. Tier 2 validation on the final exact HEAD is still required.
