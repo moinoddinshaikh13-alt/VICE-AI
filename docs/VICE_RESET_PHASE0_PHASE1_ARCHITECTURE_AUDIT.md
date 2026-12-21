@@ -575,3 +575,36 @@ Source inspection confirms the following initial call-site facts:
 Relevant test modules found include `test_supplied_ui_conversation_routing.py`, `test_runtime_context_integration.py`, `test_conversation_context.py`, `test_live_session.py`, `test_browser_workspace_service.py` and `test_ui_automation_integration.py`. This is a focused sample, not yet a complete path-to-test matrix.
 
 **Open verification work:** repository-wide callers for legacy/compatibility APIs; all alternate model/voice/UI entry points; action planning through executor and typed result; browser planner callsites; config/dependency/error-path reconciliation; dead/disconnected path classification; complete test coverage mapping. Do not remove or consolidate code during this audit.
+
+
+## 24. Expanded runtime, configuration, dependency and CI evidence
+
+This section expands the first-pass source map and records the evidence boundaries.
+
+### 24.1 Active request and execution routes
+
+**Chat** — `ViceMainWindow._send_chat_message` builds the chat transcript, snapshots runtime facts, creates an `InferenceWorker`, calls `broker.process_request`, and adapts completion/failure into the chat transcript. **Typed voice input** — `_send_voice_command` forwards text to `_execute_voice_command`. **Recognized speech** — `SpeechCaptureWorker.transcribed` connects to `_execute_voice_command`. Voice and chat both call the same broker entry point with distinct `VICE_OUTPUT_SURFACE` values and distinct UI completion/TTS adapters.
+
+The broker's public `process_request` wraps `_process_request_legacy` to preserve the legacy two-value tuple API while adding `RequestOutcome`. The legacy implementation is therefore compatibility-required at present, not classified as dead. It handles explicit voice preference commands, runtime capability queries, explicit memory commands, local intents, reminders/workflows, application resolution, pending references/clarifications, task planning and finally the normal Ollama response path.
+
+### 24.2 Task planner, policy and executor
+
+`NaturalLanguageTaskPlanner` produces typed steps; task-plan constraints are validated before proposals are prepared. PolicyBroker resolves exact visible-window identity for inspection and control actions and binds HWND/PID plus selector data. `vice.agent.execute_proposal` rechecks operation parameters, cancellation and target identity before invoking the UI Automation adapter. UI completion is classified as verified or accepted-unverified based on the executor's returned postcondition. The UI asks for per-step approval and checks Emergency Stop before execution. This is an integrated path with dedicated tests, but live Windows application compatibility and stale-control race behaviour still require hardware acceptance.
+
+### 24.3 Browser path classification
+
+The active supplied UI path is `main_window.py → BrowserTaskWorker → BrowserWorkspaceService → PolicyBroker/BrowserAutomation`. Browser worker operations are allowlisted and serialized on one worker thread; queued generation is checked against Emergency Stop state. `BrowserWorkflowPlanner` is a separate class in `vice/browser_planner.py`; the supplied UI/backend source inspected for this pass did not show it as part of the active workspace request path. `test_browser_planner.py` tests that planner independently. Classification: **separate/unused-by-current-supplied-UI path (integration not proven)**, not safe to delete until all repository and external callers are checked.
+
+### 24.4 Configuration and dependency boundaries
+
+The example config keeps Live Mode, summaries, semantic memory, notifications, database encryption and workflow scheduling disabled by default. Core dependencies are separated from optional browser Playwright, PySide6/desktop, document, notification, Piper, voice and isolated Qwen ASR dependencies. Qwen ASR Torch is separately installed. This is an intentional modular-install architecture; feature claims and runtime capability reporting must be based on actual installed/healthy services, not merely config keys or module presence.
+
+### 24.5 Workflow trigger and validation interpretation
+
+Fast validation runs on source pushes to `vice-reset` except documentation-only changes; it compiles source/tests, runs the full unittest suite and Sherpa real-model smoke. Comprehensive validation runs on milestone paths, manual dispatch, and PRs targeting a fixed base-branch allowlist. That allowlist currently omits `feature/vice-complete-refinement`, the base branch of draft PR #28. A successful #2185 run on `7cb7b810...` and #422 on `de9ed67...` are valid evidence for those exact code commits, not for the current documentation-only HEAD `1696a62a...`. No physical HP Victus acceptance is implied.
+
+### 24.6 Test map and residual work
+
+Dedicated tests exist for conversation context, memory commands, shared chat/voice routing, runtime facts, action outcomes, live session state, microphone capture/handoff, ASR, wake word, browser workspace/planner, UI automation and policy binding. The full CI suite discovers all tests, but this audit has not yet exhaustively mapped each branch of each runtime service to one or more tests.
+
+The remaining Phase 1 work is an automated repository-wide reference/call graph for all 113 Python modules, a launch/packaging entry-point classification for parallel UI modules, a config-key-to-runtime-consumer matrix, and explicit untested-branch notes. Keep Phase 1 OPEN until that evidence is committed. Do not delete legacy code or consolidate modules based only on absence from the primary supplied UI route.
