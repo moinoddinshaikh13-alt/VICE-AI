@@ -1,0 +1,240 @@
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "conversation_acceptance.py"
+SPEC = importlib.util.spec_from_file_location("vice_conversation_acceptance", SCRIPT)
+conversation_acceptance = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(conversation_acceptance)
+
+
+class _FakeResponse:
+    def __init__(self, lines):
+        self.lines = lines
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def raise_for_status(self):
+        return None
+
+    def iter_lines(self, decode_unicode=False):
+        return self.lines
+
+
+class _FakeSession:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def post(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
+        return self.responses.pop(0)
+
+
+class _FakeClient:
+    model = "qwen3:4b"
+    base_url = "http://127.0.0.1:11434"
+    timeout = 30
+    num_ctx = 8192
+
+    def __init__(self, responses):
+        self.session = _FakeSession(responses)
+
+
+def _line(content="", *, done=False, done_reason=None, **metrics):
+    payload = {"message": {"content": content}, "done": done}
+    if done_reason is not None:
+        payload["done_reason"] = done_reason
+    payload.update(metrics)
+    return json.dumps(payload)
+
+
+class ConversationAcceptanceTests(unittest.TestCase):
+    def test_scenario_ids_are_unique_and_each_scenario_has_turns(self):
+        ids = [item["id"] for item in conversation_acceptance.SCENARIOS]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertTrue(all(item["turns"] for item in conversation_acceptance.SCENARIOS))
+
+    def test_streaming_captures_response_and_ollama_metrics(self):
+        client = _FakeClient([
+            _FakeResponse([
+                _line("Hello ", done=False),
+                _line(
+                    "there.",
+                    done=True,
+                    done_reason="stop",
+                    total_duration=2_000_000_000,
+                    load_duration=100_000_000,
+                    prompt_eval_count=80,
+                    prompt_eval_duration=200_000_000,
+                    eval_count=5,
+                    eval_duration=500_000_000,
+                ),
+            ])
+        ])
+        result = conversation_acceptance._stream_chat(
+            client,
+            [{"role": "user", "content": "Hi"}],
+            "You are VICE.",
+        )
+        self.assertEqual(result["text"], "Hello there.")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["metrics"]["prompt_eval_count"], 80)
+        self.assertEqual(result["metrics"]["eval_count"], 5)
+        self.assertEqual(result["metrics"]["generation_tokens_per_second"], 10.0)
+        payload = client.session.calls[0][1]["json"]
+        self.assertTrue(client.session.calls[0][1]["stream"])
+        self.assertEqual(payload["think"], False)
+        self.assertEqual(payload["options"]["num_ctx"], 8192)
+        self.assertEqual(payload["options"]["num_predict"], 512)
+
+    def test_output_limit_continuation_is_bounded_and_aggregates_metrics(self):
+        client = _FakeClient([
+            _FakeResponse([
+                _line(
+                    "First part.",
+                    done=True,
+                    done_reason="length",
+                    total_duration=1_000_000_000,
+                    prompt_eval_count=20,
+                    prompt_eval_duration=100_000_000,
+                    eval_count=10,
+                    eval_duration=500_000_000,
+                )
+            ]),
+            _FakeResponse([
+                _line(
+                    " Final part.",
+                    done=True,
+                    done_reason="stop",
+                    total_duration=800_000_000,
+                    prompt_eval_count=30,
+                    prompt_eval_duration=100_000_000,
+                    eval_count=8,
+                    eval_duration=400_000_000,
+                )
+            ]),
+        ])
+        result = conversation_acceptance._stream_chat(
+            client,
+            [{"role": "user", "content": "Explain fully"}],
+            "You are VICE.",
+        )
+        self.assertEqual(result["text"], "First part. Final part.")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["continuations"], 1)
+        self.assertEqual(result["metrics"]["prompt_eval_count"], 50)
+        self.assertEqual(result["metrics"]["eval_count"], 18)
+        second_messages = client.session.calls[1][1]["json"]["messages"]
+        self.assertIn({"role": "assistant", "content": "First part."}, second_messages)
+        self.assertIn("Continue the previous answer", second_messages[-1]["content"])
+
+    def test_unterminated_stream_is_rejected_as_incomplete(self):
+        client = _FakeClient([
+            _FakeResponse([_line("Partial answer", done=False)])
+        ])
+        with self.assertRaisesRegex(RuntimeError, "without a completion signal"):
+            conversation_acceptance._stream_chat(
+                client,
+                [{"role": "user", "content": "Explain"}],
+                "You are VICE.",
+            )
+
+    def test_model_snapshot_rejects_missing_model_without_any_pull_request(self):
+        class TagsOnlySession:
+            def get(self, url, timeout):
+                response = Mock()
+                response.raise_for_status.return_value = None
+                response.json.return_value = {"models": [{"name": "other:latest"}]}
+                return response
+
+        client = _FakeClient([])
+        client.session = TagsOnlySession()
+        with self.assertRaisesRegex(RuntimeError, "No download was attempted"):
+            conversation_acceptance._model_snapshot(client)
+
+    def test_model_snapshot_records_local_digest_and_version(self):
+        class InventorySession:
+            def get(self, url, timeout):
+                response = Mock()
+                response.raise_for_status.return_value = None
+                if url.endswith("/api/tags"):
+                    response.json.return_value = {
+                        "models": [{
+                            "name": "qwen3:4b",
+                            "digest": "abc123",
+                            "size": 1234,
+                            "details": {"family": "qwen3"},
+                        }]
+                    }
+                else:
+                    response.json.return_value = {"version": "0.40.17"}
+                return response
+
+        client = _FakeClient([])
+        client.session = InventorySession()
+        info, version = conversation_acceptance._model_snapshot(client)
+        self.assertEqual(info["digest"], "abc123")
+        self.assertEqual(info["size_bytes"], 1234)
+        self.assertEqual(version, "0.40.17")
+
+    def test_stream_error_is_not_returned_as_a_successful_answer(self):
+        client = _FakeClient([
+            _FakeResponse([json.dumps({"error": "model is not installed"})])
+        ])
+        with self.assertRaisesRegex(RuntimeError, "model is not installed"):
+            conversation_acceptance._stream_chat(
+                client,
+                [{"role": "user", "content": "Hi"}],
+                "You are VICE.",
+            )
+
+    def test_scenario_keeps_assistant_turns_for_follow_up_context(self):
+        client = Mock()
+        outputs = iter([
+            {"text": "A function is a reusable block.", "complete": True,
+             "done_reason": "stop", "wall_seconds": 1.0,
+             "time_to_first_token_seconds": 0.2, "continuations": 0,
+             "metrics": {"prompt_eval_count": 10, "eval_count": 8}},
+            {"text": "Here is an example.", "complete": True,
+             "done_reason": "stop", "wall_seconds": 1.0,
+             "time_to_first_token_seconds": 0.2, "continuations": 0,
+             "metrics": {"prompt_eval_count": 20, "eval_count": 8}},
+        ])
+        seen_messages = []
+
+        def fake_stream(_client, messages, _prompt, *, num_predict):
+            seen_messages.append([dict(item) for item in messages])
+            return next(outputs)
+
+        original = conversation_acceptance._stream_chat
+        conversation_acceptance._stream_chat = fake_stream
+        try:
+            scenario = {
+                "id": "two_turns",
+                "expected": "Use context.",
+                "turns": ["Explain a function.", "Give me an example."],
+            }
+            result = conversation_acceptance._run_scenario(
+                client, scenario, "You are VICE.", num_predict=512
+            )
+        finally:
+            conversation_acceptance._stream_chat = original
+
+        self.assertEqual(len(result["turns"]), 2)
+        self.assertEqual(seen_messages[1][0]["content"], "Explain a function.")
+        self.assertEqual(
+            seen_messages[1][1],
+            {"role": "assistant", "content": "A function is a reusable block."},
+        )
+        self.assertEqual(seen_messages[1][2]["content"], "Give me an example.")
+
+
+if __name__ == "__main__":
+    unittest.main()

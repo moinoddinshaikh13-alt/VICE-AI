@@ -119,3 +119,14 @@ Regression coverage was updated in \`tests/test_local_intents.py\`, \`tests/test
 - Fast validation Run #70: [#50552184809](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50552184809) — **passed**.
 - Complete discovered Python regression suite: **1,590 tests run, 1,590 passed, 14 skipped**; compileall passed.
 - This validates the source contracts and deterministic clock behavior on the Linux/Python 3.12 fast runner. It does not establish live Ollama model quality, spoken naturalness, ASR quality or physical HP Victus acceptance.
+
+
+## 2026-12-21 — Tier 2 local-model conversation acceptance harness
+
+The source-level Category 01 batch is not the same as model-quality acceptance. Added a reproducible local acceptance tool at `scripts/conversation_acceptance.py` and focused tests at `tests/test_conversation_acceptance.py`.
+
+It tests natural follow-ups, context references, topic switching, casual/emotional turns, Hinglish, length adaptation, uncertainty about live facts, correction handling, untrusted webpage text and honest AI identity. Both Chat and Voice prompt surfaces are evaluated with the same scenarios.
+
+The tool uses the actual current prompt builder and local Ollama streaming path. It records the model digest, prompt hash, time-to-first-token, total latency, prompt/generation token counts and throughput. Missing models are rejected without downloading. No production prompt, sampling option, model router, action path or audio pipeline is changed.
+
+**Validation status:** focused mocked tests 8/8 passed and Python syntax compilation passed in the authoring environment. GitHub Actions, local Qwen model outputs, human scoring and physical voice/TTS acceptance remain pending. CONV-001…CONV-009 therefore remain model-quality pending until those results are reviewed.

@@ -615,3 +615,12 @@ The remaining Phase 1 work is an automated repository-wide reference/call graph 
 The default launcher chain is confirmed as `launch_vice.py → vice.supplied_ui.main.main → ViceMainWindow`. `main.py` retains an explicit `--pyside6-legacy` diagnostic path and launches the supplied UI by default. `package_release.py` deliberately includes both the supplied UI modules and `vice/pyside6_app.py`; release tests assert these entries. Thus the legacy PySide6 workspace is not dead code on current evidence. The older UI is an explicit diagnostic/compatibility surface and must remain until a separately approved retirement/migration.
 
 A local repository clone was attempted for static reference analysis but failed because this runtime could not resolve github.com. The GitHub connector allowed targeted remote file inspection but did not provide a local filesystem for ripgrep, pyright, call-graph generation or test execution. Consequently, the complete 113-module call graph and local test execution remain unverified. This limitation is explicit; remote CI results are used only for the commits they actually tested.
+
+
+## Phase 1 status recheck — 2026-12-21
+
+The repository tree at pre-change branch HEAD `ff0ce265ad5a0353a57afb4f9597fb32d708ef8f` contains 113 Python modules under `vice/` and 170 Python test files. This is an inventory count, not a completed call graph.
+
+**Phase 1 remains open.** The complete static import graph, dynamic import/registration references, actual desktop entry points, worker ownership, packaging inclusion and configuration-consumer map have not all been exhaustively verified in this checkpoint. Do not infer that a module is active merely because it exists or has tests. Continue tracing from real launchers and runtime wiring, and record dynamically registered paths separately.
+
+The next product-facing work may proceed only as a bounded Phase 2 evaluation task that does not depend on changing the unverified architecture: establish local-model conversation quality and latency baselines using the existing prompt builder. No runtime prompt or model settings are changed by that harness.

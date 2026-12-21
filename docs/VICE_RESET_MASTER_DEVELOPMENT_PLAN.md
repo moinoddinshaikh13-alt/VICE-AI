@@ -659,3 +659,18 @@ Additional source inspection established:
 
 
 **Latest documentation checkpoint:** launch/packaging entry-point classification and expanded route/config/CI evidence were committed on `vice-reset`; last verified HEAD before this checkpoint update was `1f8cd2b302ffe560909d6e6468e6da00e772d734`. Application source remains unchanged. Phase 1 is still open for the explicitly listed local static-analysis/call-graph and test-execution limitations.
+
+
+## 2026-12-21 continuation checkpoint — conversational quality baseline
+
+The VICE RESET branch remains isolated on `vice-reset`; PR #28 remains a draft and must not be merged without explicit approval.
+
+**Phase status**
+- Phase 0 remains closed.
+- Phase 1 remains open. A repository-tree recheck at pre-change HEAD `ff0ce265ad5a0353a57afb4f9597fb32d708ef8f` found 113 Python modules under `vice/`. The full import/dynamic-reference/call graph and exhaustive entry-point verification have not been completed; do not mark Phase 1 complete.
+- Phase 2 source foundations exist and Tier 1 CI has passed, but local-model conversational quality remains unaccepted.
+- Physical HP Victus voice acceptance remains separate from automated CI.
+
+**Next bounded task:** establish a reproducible local Ollama baseline before changing prompt text, sampling settings or model selection. Added `scripts/conversation_acceptance.py`, `tests/test_conversation_acceptance.py` and `docs/VICE_CONVERSATION_EVALUATION_PROTOCOL.md`. The harness uses the actual VICE prompt builder, checks that the exact model is already installed, sends requests only to loopback Ollama, preserves multi-turn history, measures first-token/total latency and Ollama token metrics, and writes a local report. It does not alter runtime behavior, download models, execute PC actions or test TTS/ASR.
+
+The harness is source/test tooling only. Its local mocked test run passed 8/8 tests and syntax compilation; GitHub Actions validation and real model runs on the HP Victus are still pending. Do not tune the production prompt until the baseline report is reviewed.

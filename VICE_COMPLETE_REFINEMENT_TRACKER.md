@@ -1922,3 +1922,17 @@ The Windows clean-install job built the Phase 1 package, ran the installer in a 
 **Implementation status:** code integration, regression coverage, package inclusion and CI validation are complete for the supported UIA + OCR-text + existing Win32/browser interaction paths. The feature remains approval-gated and local; uncertain side effects are never automatically replayed.
 
 **Not claimed complete:** physical HP Victus acceptance. The user must still exercise the checklist in docs/refinement/problems/11-desktop-ui-automation.md. Icon-only/custom-canvas controls without accessible metadata or visible text, elevated-app integrity boundaries, and multi-monitor/DPI-specific cases remain explicit limitations. No branch merge was performed; main remained unchanged at ea4f009e4a3f0e968cc13d650d823a320ff8f9d6.
+
+
+## 2026-12-21 — Phase 2 conversation quality baseline harness
+
+Added a non-runtime acceptance harness on `vice-reset`:
+- `scripts/conversation_acceptance.py`
+- `tests/test_conversation_acceptance.py`
+- `docs/VICE_CONVERSATION_EVALUATION_PROTOCOL.md`
+
+The harness evaluates ten fixed multi-turn scenarios across Chat and Voice output-surface policies. It reuses `OllamaManager._system_prompt()`, `conversation_system_prompt()`, `build_fallback_chat_runtime_facts()` and the existing loopback-only `OllamaClient` request settings. It pins one exact already-installed model per run and refuses to pull a missing model. It records model digest, prompt hash, first-token latency, wall latency, prompt/evaluation token counts and throughput, plus a human review rubric.
+
+**No production behavior was changed.** No new runtime dependency, prompt rule, model download, action execution, database write or audio capture was added. The script uses `think: false` and leaves temperature/top-p at the installed model defaults to establish a comparable conversational baseline.
+
+Local mocked validation: syntax compilation passed and 8/8 focused tests passed. This is not yet GitHub CI validation, real Ollama model evaluation, spoken-audio acceptance or full Phase 2 acceptance. Run the documented benchmark on the target Windows PC, inspect the report, then research and change one measured variable at a time.
