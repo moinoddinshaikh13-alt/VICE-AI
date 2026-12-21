@@ -689,7 +689,9 @@ class SharedConversationRoutingTests(unittest.TestCase):
             "- Conversely, never imply a configured or supported feature is currently ready unless the runtime facts confirm readiness.\n"
             "- When state is unknown, say it is unknown; do not turn uncertainty into a false refusal or a false success claim.\n"
             "- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation.\n\n"
-            "RUNTIME SNAPSHOT",
+            "RUNTIME SNAPSHOT\\n\\nCHAT RESPONSE SURFACE POLICY:"
+            "\\n- Use readable written formatting and enough detail for the request."
+            "\\n- Use headings, lists, code or examples when they genuinely improve clarity; do not add structure to simple conversational replies.",
             think=False,
         )
 
