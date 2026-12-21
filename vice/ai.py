@@ -306,7 +306,6 @@ class OllamaClient:
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 return stopped_answer()
-            request_parts = []
             visible_request_parts = []
             think_filter = ThinkStreamFilter()
             echo_filter = EchoFilter()
@@ -351,7 +350,6 @@ class OllamaClient:
                         # ignored. Inline <think> regions are filtered incrementally.
                         chunk = message.get("content") or ""
                         if chunk:
-                            request_parts.append(chunk)
                             visible = echo_filter.push(think_filter.push(chunk))
                             if visible:
                                 visible_request_parts.append(visible)
