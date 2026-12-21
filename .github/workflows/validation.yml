@@ -127,6 +127,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -139,6 +141,8 @@ jobs:
       - name: Commit generated universal lockfile on VICE RESET
         if: github.event_name == 'push' && github.ref == 'refs/heads/vice-reset'
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           git add uv.lock
           if git diff --cached --quiet; then
@@ -148,7 +152,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'deps: commit universal uv lock'
-          git push origin HEAD:refs/heads/vice-reset
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" push origin HEAD:refs/heads/vice-reset
       - name: Export resolved install set
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
