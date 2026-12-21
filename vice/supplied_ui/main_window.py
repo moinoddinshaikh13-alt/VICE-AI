@@ -7241,33 +7241,47 @@ class ViceMainWindow(QMainWindow):
             return
         self.apps_list.setCurrentItem(item)
         name = str(item.data(Qt.ItemDataRole.UserRole + 2) or item.text())
+        candidate_identity = str(item.data(Qt.ItemDataRole.UserRole + 3) or "")
         menu = QMenu(self)
         add_action = menu.addAction("Add spoken alias…")
-        add_action.triggered.connect(lambda _checked=False: self._add_spoken_alias(name, game=False))
-        aliases = self.broker.get_application_aliases(name, game=False)
+        add_action.triggered.connect(
+            lambda _checked=False: self._add_spoken_alias(
+                name, game=False, candidate_identity=candidate_identity
+            )
+        )
+        aliases = self.broker.get_application_aliases(
+            name, game=False, candidate_identity=candidate_identity
+        )
         if aliases:
             remove_menu = menu.addMenu("Remove spoken alias")
             for alias in aliases:
                 action = remove_menu.addAction(str(alias))
                 action.triggered.connect(
-                    lambda _checked=False, value=str(alias): self._remove_spoken_alias(name, value, game=False)
+                    lambda _checked=False, value=str(alias): self._remove_spoken_alias(
+                        name, value, game=False, candidate_identity=candidate_identity
+                    )
                 )
         menu.exec(self.apps_list.mapToGlobal(position))
 
-    def _add_spoken_alias(self, name, *, game=False):
+    def _add_spoken_alias(self, name, *, game=False, candidate_identity=""):
         alias, accepted = QInputDialog.getText(
             self, "Add spoken alias", f"Another name you may use for {name}:"
         )
         if not accepted:
             return
-        success, message = self.broker.add_application_alias(name, alias, game=game)
+        success, message = self.broker.add_application_alias(
+            name, alias, game=game, candidate_identity=candidate_identity
+        )
         self.statusBar().showMessage(message, 8000)
 
-    def _remove_spoken_alias(self, name, alias, *, game=False):
-        success, message = self.broker.remove_application_alias(name, alias, game=game)
+    def _remove_spoken_alias(self, name, alias, *, game=False, candidate_identity=""):
+        success, message = self.broker.remove_application_alias(
+            name, alias, game=game, candidate_identity=candidate_identity
+        )
         self.statusBar().showMessage(message, 8000)
 
     def _filter_apps(self, query=""):
+        from vice.application_resolver import application_identity_token
         from .application_library import filter_application_entries
         needle = self.apps_search.text() if query is None else str(query)
         entries = filter_application_entries(
@@ -7283,6 +7297,7 @@ class ViceMainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, application.get("id"))
             item.setData(Qt.ItemDataRole.UserRole + 1, application.get("cmd"))
             item.setData(Qt.ItemDataRole.UserRole + 2, name)
+            item.setData(Qt.ItemDataRole.UserRole + 3, application_identity_token(application))
             item.setToolTip(f"{name}\\n{category}\\nClick to launch.")
             item.setSizeHint(QSize(128, 116))
             self.apps_list.addItem(item)
@@ -7324,8 +7339,11 @@ class ViceMainWindow(QMainWindow):
             return
         # A tile/button selection is explicit user intent for this exact target.
         # The PolicyBroker proposal, one-use approval and verified executor remain.
+        candidate_identity = str(item.data(Qt.ItemDataRole.UserRole + 3) or "")
         self._confirm_app_launch(
-            target, chat_obj, "apps", explicit_user_selection=True
+            target, chat_obj, "apps",
+            explicit_user_selection=True,
+            candidate_identity=candidate_identity,
         )
 
     def _add_reminder_text(self, title: str, due_at: str = ""):
