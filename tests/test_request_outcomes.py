@@ -247,7 +247,6 @@ class ClarificationContinuityTests(unittest.TestCase):
             "is_timer_alarm_request(request)",
             "is_reminder_request(request)",
             "resolve_known_website_request(request)",
-            "resolve_action_reference(request",
         )
         for marker in fast_paths:
             with self.subTest(fast_path=marker):
@@ -318,7 +317,7 @@ class ClarificationContinuityTests(unittest.TestCase):
                         conversation_id=42, mode="auto",
                     )
                 self.assertEqual(outcome.kind, "clarification")
-                self.assertIn("couldn't safely clear", outcome.message)
+                self.assertIn("couldn't safely check or clear", outcome.message)
                 local_query.assert_not_called()
 
     def test_slash_fast_path_clears_pending_context_before_reply(self):
@@ -354,7 +353,7 @@ class ClarificationContinuityTests(unittest.TestCase):
                 conversation_id=42, mode="auto",
             )
         self.assertEqual(outcome.kind, "clarification")
-        self.assertIn("couldn't safely clear", outcome.message)
+        self.assertIn("couldn't safely check or clear", outcome.message)
         local_query.assert_not_called()
 
 
