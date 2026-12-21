@@ -224,3 +224,33 @@ This intentionally favours natural interaction after an explicit wake event over
 
 ### Validation status
 The tests have been added but have not yet been executed on a local checkout or by CI. Do not mark this correction validated until targeted tests and the relevant CI jobs pass. Physical HP Victus testing is still required.
+
+
+## 15. VICE RESET decision D-002 — separate spoken and written presentation (2026-12-21)
+
+The audit confirmed that voice requests used the same model response as Chat and that `build_voice_response()` mainly applies action/approval/diagnostic safety checks and text cleanup. It does not create a shorter spoken response. The UI streams generated text to the display, but TTS starts after the complete response is available.
+
+The first presentation correction adds an explicit runtime output-surface marker:
+- Chat caller supplies `VICE_OUTPUT_SURFACE: CHAT`.
+- Voice caller supplies `VICE_OUTPUT_SURFACE: VOICE`.
+- `OllamaManager._system_prompt()` appends a surface-specific presentation policy after the authoritative runtime facts.
+- Voice defaults to one to three short spoken sentences for simple turns; complex or explicitly detailed requests retain needed explanation.
+- Material caveats, uncertainty, approval requests and verified action outcomes must never be removed for brevity.
+- Chat retains readable written formatting and sufficient detail.
+- Quick/Auto/Think remains an inference/model-routing choice, not an output-surface setting.
+- No second summarization model call or JSON mode was introduced, so the existing streaming path and first-token behaviour are preserved.
+
+This is a prompt-level presentation change, not a claim that Piper/Windows TTS has become more expressive or that voice barge-in is implemented. Physical listening tests are still required to assess prosody, pacing and perceived naturalness.
+
+### Research basis
+Ollama's official Chat API documents streaming and structured output support. We chose a single-pass surface-specific system policy first to avoid an additional inference call and preserve incremental text streaming. Structured dual-output generation remains an alternative only if measured tests show that the one-pass approach is insufficient:
+- https://github.com/ollama/ollama/blob/main/docs/api.md
+
+### Automated regression coverage added
+- Voice surface prompt contains concise spoken-response rules and preserves caveats.
+- Chat surface prompt retains written formatting rules and does not receive voice-only instructions.
+- Both UI callers set the correct surface marker.
+- Conversational prompt guidance now requires semantic consistency with presentation adapted to the active surface.
+
+### Validation status
+Tests have been added but have not yet been executed locally or in CI. Do not mark this change validated until focused tests, full regression and CI pass, followed by HP Victus listening tests.
