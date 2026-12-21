@@ -163,7 +163,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         self.assertEqual(proposal.parameters, ("play_pause",))
         with patch("vice.windows_control.send_media_key", return_value="media key sent") as send, \
              patch.object(self.broker, "_save_action_state") as save_state:
-            result = self.broker.execute_task_plan([prepared[0]["action_id"]])
+            result = self.broker.execute_task_plan([prepared[0]["action_id"]], conversation_id=42)
         send.assert_called_once_with("play_pause")
         self.assertIn("may have started", result)
         self.assertNotIn("\x1eVICE_STEP_1\x1e", result)
@@ -506,7 +506,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False, _pending={})
         broker._task_step_kinds = {}
-        broker._load_action_state = lambda _conversation_id: {}
+        broker._load_action_state_strict = lambda _conversation_id: {}
         broker._save_action_state = lambda _conversation_id, _updates: None
         planner = Mock()
         planner.interpret.return_value = InterpretedRequest(
@@ -540,7 +540,7 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False, _pending={})
         broker._task_step_kinds = {}
-        broker._load_action_state = lambda _conversation_id: {}
+        broker._load_action_state_strict = lambda _conversation_id: {}
         broker._save_action_state = lambda _conversation_id, _updates: True
         planner = Mock()
         planner.interpret.return_value = InterpretedRequest(
