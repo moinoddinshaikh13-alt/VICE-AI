@@ -2,7 +2,7 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Last repository checkpoint audited:** `c57b21fcec83b018d98e5e636dd0368f18618f6c` (documentation-only reconciliation; source validation remains tied to the earlier exact code commits)  
+**Last repository checkpoint audited:** `1c677554bbf4e739c299279a1bf6b0f9bd7cd832` (latest recorded decision-register update; source/CI evidence remains tied to each exact run SHA)  
 **Updated:** 22 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
@@ -33,18 +33,18 @@
 
 | ID | Task | Status | Evidence / next action |
 |---|---|---|---|
-| P1-01 | Verify branch and baseline | CI VALIDATED / baseline recorded | Continue to re-check live head before writes |
-| P1-02 | Trace default desktop launch and shared Chat/Voice path | IMPLEMENTED — UNVERIFIED | First-pass graph in `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md`; expand dynamic/relative edges |
-| P1-03 | Inventory all 114 `vice/` modules | IMPLEMENTED — UNVERIFIED | All modules fetched/scanned; AST and relative import resolution outstanding |
-| P1-04 | Trace Android, documents, browser and voice paths | IMPLEMENTED — UNVERIFIED | First-pass graph; complete call-site and network edge map outstanding |
-| P1-05 | Build exact config key consumer/writer map | IN PROGRESS | `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`; 48 example keys grouped, exact consumers and dynamic keys outstanding |
-| P1-06 | Audit dependency manifests and Python support | IN PROGRESS | Core parity observed; test-extra mismatch needs resolution; audit remaining manifests/lock |
-| P1-07 | Audit package/release manifest | IN PROGRESS | 128 tracked files absent from checked-in manifest; regenerate only via controlled package build |
-| P1-08 | Map runtime paths to tests and CI jobs | IN PROGRESS | Representative suites mapped; workflow definitions inspected; exact run-to-test evidence still outstanding |
-| P1-09 | Resolve relative imports, dynamic imports and worker/process edges | OPEN | Use AST-level audit and worker target map |
-| P1-10 | Classify docs and reconcile authority/stale references | IN PROGRESS | Existing documentation audit; preserve historical records; complete file-by-file classification |
-| P1-11 | Create reset tracker and decision register | CI VALIDATED | This tracker and `docs/VICE_RESET_DECISION_REGISTER.md` |
-| P1-12 | Final Phase 1 review and exit decision | OPEN | Cannot close until P1-02 through P1-10 have evidence and blockers are dispositioned |
+| P1-01 | Verify branch and baseline | CI VALIDATED / baseline recorded | Branch isolation and PR #28 state rechecked; continue live head checks before writes |
+| P1-02 | Trace default desktop launch and shared Chat/Voice path | CI VALIDATED | Default supplied UI, shared broker, output surfaces, local inference and action boundaries documented; fast full-suite validation passed |
+| P1-03 | Inventory all 114 `vice/` modules | CI VALIDATED | AST parsed 300 Python files including all 114 VICE modules; 859 internal import edges; zero syntax errors and zero unresolved relative imports; Run #513 artifact |
+| P1-04 | Trace Android, documents, browser and voice paths | CI VALIDATED | Separate Android, document, browser, ASR, wake-word, TTS and legacy paths mapped to tests; Android and Python path suites passed in Run #2187 |
+| P1-05 | Build exact config key consumer/writer map | CI VALIDATED | 48 example keys mapped to static reads/writes and test references; 75 config-like keys observed including runtime-only state; 2 template keys have no active read (app_name unused; live_show_listening_indicator inert) |
+| P1-06 | Audit dependency manifests and Python support | IN PROGRESS | Core manifests identical; optional extras/test specs reconciled and regression-tested; Pillow range fixed; uv updated to 0.13.4 after three advisories. Commit/check universal uv.lock and pass Linux/Windows dependency audit/SBOM in next comprehensive run |
+| P1-07 | Audit package/release manifest | IN PROGRESS | 110 required package paths present; 134 tracked paths are absent from the older checked-in manifest snapshot. Package builder regenerates archive manifest; Windows package/installer smoke was skipped in Run #2187 and must pass in the next comprehensive run |
+| P1-08 | Map runtime paths to tests and CI jobs | CI VALIDATED | 172 test modules / 1,900 AST test methods mapped to full unittest discovery; Fast Run #513 passed 1,901 tests plus Sherpa real-model smoke. Comprehensive Run #2187 platform suites passed; final package/dependency gate pending |
+| P1-09 | Resolve relative imports, dynamic imports and worker/process edges | CI VALIDATED | AST: 859 internal edges, 0 unresolved relative imports, 56 dynamic/discovery sites and 32 process sites; Qwen JSONL worker, scheduler, UIA, app launch/discovery, setup, power, ACL and wireless boundaries classified |
+| P1-10 | Classify docs and reconcile authority/stale references | CI VALIDATED | File-by-file catalogue for 121 docs; README, CURRENT_STATE, inherited tracker and charter scope notices added; no historical files deleted or bulk-moved |
+| P1-11 | Create reset tracker and decision register | CI VALIDATED | This tracker and `docs/VICE_RESET_DECISION_REGISTER.md`; ADR-012 dependency parity accepted, ADR-013 lockfile workflow recorded |
+| P1-12 | Final Phase 1 review and exit decision | IN PROGRESS | Await successful comprehensive dependency audit, committed universal uv.lock, Windows package/installer smoke and final exact-HEAD recheck |
 
 ## Cross-phase priority register
 
@@ -65,3 +65,4 @@
 - 2026-12-22: Created reset-specific task register; recorded Phase 1 audit evidence and explicit open gaps. No source code or runtime state changed.
 
 - 2026-12-22: Reconciled master/documentation audit contradictions; corrected config example count to 48; confirmed reset tracker and decision register are current authorities. Phase 1 remains IN PROGRESS; no source validation or hardware acceptance was claimed.
+- 2026-12-22: Completed the 300-file Python AST scan, configuration key read/write/test map, process/worker boundary map and 121-file documentation catalogue. Fast Validation #513 passed 1,901 tests and Sherpa real-model smoke. Comprehensive #2187 exposed three vulnerabilities in uv 0.10.0; the project/workflow pin is now 0.13.4. Phase 1 remains open pending universal lock commit, clean Linux/Windows dependency audit and package/installer smoke.
