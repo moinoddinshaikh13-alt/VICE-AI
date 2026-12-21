@@ -715,3 +715,11 @@ Changes committed on `vice-reset`:
 **Validation status:** source files were updated on GitHub after the local checkout was confirmed at `e6d7611c`. The new tests have not yet been executed in the user's Windows environment or in a verified CI run. Do not treat the migration as validated until the focused config tests and full fast validation workflow pass. The real local Ollama benchmark remains pending.
 
 Phase 0 remains closed. Phase 1 remains open. Phase 2 remains in progress. PR #28 remains draft and unmerged.
+
+### Application discovery regression correction — 22 December 2026
+
+- The user's full local regression run executed 1,897 tests and exposed one failure: test_app_paths_entries_are_not_nested_when_merged.
+- Root cause: Start Menu shortcuts were inserted first, while registry and Windows App Paths merges only filled missing names. A Chrome .lnk therefore masked the registered chrome.exe.
+- Corrective change on vice-reset: registry and App Paths results now replace an existing single-file Start Menu .lnk only when the later source supplies a single .exe. Other existing commands (including packaged-app and multi-part shell launch commands) retain precedence; missing names are still added.
+- The existing regression test directly covers the Chrome executable preference. Re-run focused app tests and the full unittest suite before treating this correction as validated.
+- Current config migration commit 8e7556f5af063a4e6f7bc23e5f2559b9b41e78eb had 9/9 focused config tests passing. The 1,897-test suite result belongs to the user's local environment and is not yet fully green.
