@@ -174,3 +174,38 @@ The configuration audit must distinguish `config.example.json` defaults from set
 - Not confirmed: every outbound network call in VICE is loopback/local. This requires a complete network-client and subprocess audit.
 - Not confirmed: every model-input path has a future BYOK/cloud egress policy. The document, Android, semantic-memory and any background/legacy paths must be included in that work.
 - Not confirmed: the source dependency graph is complete. All 114 modules still require systematic import/caller and packaging reachability coverage.
+
+## 11. Repository-wide Python module import scan — 22 December 2026
+
+All **114 tracked `vice/**/*.py` source modules** were fetched from this exact branch and scanned in bounded batches. The scan looked for absolute `from x import` / `import x` statements that resolve to another tracked `vice` module, plus obvious `importlib.import_module`, `__import__`, `runpy.run_module`, `subprocess.run` and `subprocess.Popen` markers.
+
+The scan confirmed that most internal dependencies are concentrated in the supplied UI and backend orchestration layer. The highest-density observed import clusters include:
+- `vice/supplied_ui/main_window.py` → action feedback, request outcomes, voice, diagnostics, notifications, backup, cancellation, capabilities, runtime context, configuration, automation, model routing, live session, power profiles, window layout, application resolution and permission policy.
+- `vice/supplied_ui/vice_backend.py` → config, Ollama client, application discovery/resolution, policy, cancellation, agent execution, system monitoring, reminders, conversation context, model routing, request outcomes, workflow storage/recovery, task planning, local intents, memory, Windows controls, notifications, privacy storage, backups, security reporting and related services.
+- `vice/supplied_ui/document_ui_service.py` → database, agent, config, document validation/export, policy, cancellation and supplied backend.
+- `vice/supplied_ui/browser_ui_service.py` → browser automation, policy and cancellation.
+- `vice/supplied_ui/voice_engine.py` → config, voice capture, wake-word, voice manager and lifecycle.
+- Other observed links include application resolution to application/game libraries, task planning to application resolution, and request outcomes to action feedback.
+
+The scan also found process-boundary sites in application launch/discovery, ASR worker startup, scheduler startup, UI automation, power profiles, Windows ACL/security and wireless controls. These must be treated as separate execution edges, not ordinary Python imports.
+
+### Important scan limitation
+
+This pass used a line-oriented import-pattern scan, not Python's AST/importlib resolution. It does **not** yet resolve:
+- relative imports such as `from .module import ...` and package-relative imports;
+- conditional/optional imports and `TYPE_CHECKING`-only edges;
+- runtime imports assembled from strings or plugin registries;
+- subprocess executable/script targets and worker message protocols;
+- Qt signal/slot connections and object construction/call graphs;
+- package data, hidden imports and release-manifest reachability.
+
+Therefore, the source graph is materially broader than the initial selected-file pass, but it is still not declared exhaustive. Phase 1 remains open.
+
+## 12. Next graph closure actions
+
+1. Resolve every relative import and classify each edge as runtime, optional, test-only or type-only.
+2. Trace process and worker boundaries, especially Qwen ASR, scheduler, UI automation, app launch, browser automation and packaged helper scripts.
+3. Trace runtime constructors/call sites for the default UI, legacy UI, Android server and background worker.
+4. Cross-reference each runtime path with test modules and CI jobs.
+5. Compare imports and resource paths with dependency requirement files, PyInstaller/package configuration and `VICE_RELEASE_MANIFEST.json`.
+6. Record unresolved/dynamic edges explicitly before any Phase 1 exit decision.
