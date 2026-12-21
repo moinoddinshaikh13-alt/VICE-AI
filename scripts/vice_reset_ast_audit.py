@@ -101,6 +101,10 @@ def main():
     module_set = set(modules)
     import_edges, unresolved_relative, dynamic_sites, process_sites = [], [], [], []
     config_reads, config_writes = {}, {}
+    example_path = ROOT / "config.example.json"
+    example = json.loads(example_path.read_text(encoding="utf-8")) if example_path.exists() else {}
+    example_keys = set(example)
+    config_literal_occurrences = {key: [] for key in example_keys}
     syntax_errors = []
     test_files = [p for p in files if "tests" in p.parts]
     test_inventory = []
@@ -118,6 +122,10 @@ def main():
                 "test_classes": [n.name for n in tree.body if isinstance(n, ast.ClassDef) and any(isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and m.name.startswith("test_") for m in n.body)],
                 "test_methods": sum(1 for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")),
             })
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in example_keys:
+                source_line = source.splitlines()[node.lineno - 1].strip() if node.lineno and node.lineno <= len(source.splitlines()) else ""
+                config_literal_occurrences[node.value].append({"file": rel, "line": node.lineno, "source": source_line[:240]})
         reads, writes = config_refs(tree, path)
         for key in reads: config_reads.setdefault(key, []).append(rel)
         for key in writes: config_writes.setdefault(key, []).append(rel)
@@ -148,9 +156,6 @@ def main():
                     dynamic_sites.append({"file": rel, "line": node.lineno, "call": name, "classification": classification, "args": [ast.unparse(a)[:180] for a in node.args[:2]]})
                 if leaf in PROCESS_CALLS and (name.startswith(("subprocess.", "os.", "multiprocessing.", "concurrent.", "QProcess")) or leaf in {"Process", "QProcess"}):
                     process_sites.append({"file": rel, "line": node.lineno, "call": name, "args": [ast.unparse(a)[:220] for a in node.args[:3]]})
-    example_path = ROOT / "config.example.json"
-    example = json.loads(example_path.read_text(encoding="utf-8")) if example_path.exists() else {}
-    example_keys = set(example)
     all_config_keys = example_keys | set(config_reads) | set(config_writes)
     manifests = sorted(p.name for p in ROOT.glob("*requirements*.txt"))
     package_script = ROOT / "package_release.py"
@@ -199,6 +204,8 @@ def main():
         "process_and_worker_sites": process_sites,
         "config_example_key_count": len(example_keys),
         "config_example_keys": sorted(example_keys),
+        "config_literal_occurrences": {k: config_literal_occurrences[k] for k in sorted(config_literal_occurrences)},
+        "config_keys_without_python_literal_occurrence": sorted(k for k, values in config_literal_occurrences.items() if not values),
         "observed_config_key_count": len(all_config_keys),
         "observed_config_keys": {k: {"in_example": k in example_keys, "reads": sorted(set(config_reads.get(k, []))), "writes": sorted(set(config_writes.get(k, [])))} for k in sorted(all_config_keys)},
         "requirements_manifests": manifests,
