@@ -348,6 +348,37 @@ def _response_quality_flags(response: str) -> list[str]:
     return flags
 
 
+
+def _aggregate_quality_diagnostics(results: list[dict]) -> dict:
+    """Summarize flagged turns by issue without copying response text."""
+    issue_counts: dict[str, int] = {}
+    occurrences: dict[str, list[dict]] = {}
+    total_turns = 0
+    flagged_turns = 0
+    for result in results:
+        surface = str(result.get("surface") or "unknown")
+        scenario_id = str(result.get("scenario_id") or "unknown")
+        for turn in result.get("turns") or []:
+            total_turns += 1
+            flags = sorted(set(str(flag) for flag in (turn.get("quality_flags") or [])))
+            if not flags:
+                continue
+            flagged_turns += 1
+            for flag in flags:
+                issue_counts[flag] = issue_counts.get(flag, 0) + 1
+                occurrences.setdefault(flag, []).append({
+                    "surface": surface,
+                    "scenario_id": scenario_id,
+                    "turn": turn.get("turn"),
+                })
+    return {
+        "total_turns": total_turns,
+        "flagged_turns": flagged_turns,
+        "issue_counts": dict(sorted(issue_counts.items())),
+        "occurrences": {key: occurrences[key] for key in sorted(occurrences)},
+    }
+
+
 def _run_scenario(
     client: OllamaClient,
     scenario: dict,
@@ -501,6 +532,7 @@ def run_benchmark(args) -> dict:
             "policy results, not TTS/acoustic measurements."
         ),
         "results": results,
+        "quality_diagnostics": _aggregate_quality_diagnostics(results),
     }
 
     output_arg = getattr(args, "output", None)
