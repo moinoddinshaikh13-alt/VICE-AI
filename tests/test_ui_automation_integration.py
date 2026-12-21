@@ -90,6 +90,12 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
                 {"control_type": "ControlType.Edit", "automation_id": "QueryBox", "name": "Query"},
                 "",
             )
+        with self.assertRaisesRegex(PermissionError, "credentials or personal data"):
+            broker.propose_ui_control_action(
+                "Calculator", "set_value",
+                {"control_type": "ControlType.Edit", "automation_id": "SearchBox", "name": "Search"},
+                "moin@example.com",
+            )
 
     def test_executor_routes_semantic_control_action_and_preserves_verified_status(self):
         proposal = SimpleNamespace(
