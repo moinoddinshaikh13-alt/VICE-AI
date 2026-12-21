@@ -22,6 +22,8 @@ This means the current Piper path is **not streaming generated audio while the m
 
 The project already includes sounddevice, NumPy and microphone capture support in its optional voice requirements. A PCM streaming output path may therefore be possible without adding a second audio playback library, but it needs a Windows device/latency smoke test.
 
+The current live session is also **half-duplex**: microphone capture is stopped while VICE speaks, and the session returns to listening after TTS completion. A streaming TTS engine alone will not provide voice barge-in. True interruption requires a separate, carefully tested path for continuous microphone capture, acoustic echo cancellation, speech-vs-speaker-output discrimination, VAD and immediate playback cancellation. Keep this separate from the TTS model choice.
+
 ## 2. Candidate comparison
 
 | Candidate | Quality/voice capability | Streaming | Resource and Windows fit | License / main risk |
