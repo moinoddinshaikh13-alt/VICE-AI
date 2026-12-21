@@ -1,7 +1,21 @@
 # Windows ACL integration inspection update
 
-The previous comprehensive run showed that the SDDL string retrieval returned an empty value on Windows runners. The integration test now enumerates the actual `Get-Acl` access entries and translates each identity reference to a SID, then asserts that the resulting SID set is exactly the current user and LocalSystem. It also fails explicitly if PowerShell returns no access entries.
+The Windows ACL integration test no longer depends on PowerShell's optional
+Microsoft.PowerShell.Security module. The earlier Windows runner failures
+showed that `Get-Acl` could not be loaded even though the command was
+discoverable. The test now captures the DACL through `icacls /save` and reads
+the current user's SID through `whoami /user`.
 
-This is a test-inspection correction only; production ACL hardening behavior is unchanged.
+The saved DACL uses SDDL trustee identifiers. Well-known principals can be
+represented by two-character aliases rather than numeric SIDs; in particular,
+`SY` represents LocalSystem (S-1-5-18), while `WD` represents Everyone
+(S-1-1-0). The test now normalizes those aliases before asserting that the
+DACL contains exactly the current user and LocalSystem. A focused parser
+regression test covers the alias normalization.
 
-Validation acceptance: all Windows Python matrix jobs must pass the real file and directory ACL integration test, and the complete comprehensive workflow must pass before this issue is marked closed.
+This is a test-inspection correction only. The production ACL-hardening
+implementation and its current-user-plus-SYSTEM policy are unchanged.
+
+Validation acceptance: all Windows Python matrix jobs must pass the real file
+and directory ACL integration test, and the complete comprehensive workflow
+must pass before this issue is marked closed.
