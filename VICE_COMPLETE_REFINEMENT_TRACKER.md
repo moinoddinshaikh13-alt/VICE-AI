@@ -1,3 +1,5 @@
+> **Scope notice — VICE RESET:** This is the inherited refinement-branch tracker. Its category status and CI evidence refer to `feature/vice-complete-refinement`, not the isolated `vice-reset` branch. For VICE RESET, the current status authority is [docs/VICE_RESET_TASK_TRACKER.md](docs/VICE_RESET_TASK_TRACKER.md), with decisions in [docs/VICE_RESET_DECISION_REGISTER.md](docs/VICE_RESET_DECISION_REGISTER.md). Preserve this tracker as historical/reference evidence; do not use it to set reset phase status.
+
 > **MANDATORY:** Before any future VICE AI work, read the complete [Master Project, Decisions & Working Continuity Document](docs/refinement/VICE_AI_MASTER_WORKING_DOCUMENT.md). It defines the project scope, non-negotiable requirements, approval boundaries, how change decisions are made, and the session-start/completion checklists. Then read this tracker and the latest relevant audit. Do not begin from chat summaries alone.
 
 # VICE AI — Complete Refinement Tracker
