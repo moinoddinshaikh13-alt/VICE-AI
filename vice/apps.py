@@ -876,6 +876,26 @@ def _discover_ea_games():
     return found
 
 
+def _merge_discovered_applications(found, discovered, prefer_executable=False):
+    """Merge app sources while preferring a registered executable over a Start Menu shortcut."""
+    for name, command in (discovered or {}).items():
+        key = str(name or "").casefold()
+        incoming = list(command) if isinstance(command, (list, tuple)) else [str(command)]
+        existing = found.get(key)
+        existing_is_shortcut = (
+            isinstance(existing, (list, tuple))
+            and len(existing) == 1
+            and ntpath.splitext(str(existing[0]))[1].casefold() == ".lnk"
+        )
+        incoming_is_executable = (
+            len(incoming) == 1
+            and ntpath.splitext(str(incoming[0]))[1].casefold() == ".exe"
+        )
+        if prefer_executable and existing_is_shortcut and incoming_is_executable:
+            found[key] = incoming
+        else:
+            found.setdefault(key, incoming)
+
 def _discover_applications_uncached(progress_callback=None):
     """Discover apps in bounded, observable stages; callback receives stage text."""
     global _APP_DISCOVERED_GAME_NAMES, _APP_METADATA_CACHE
@@ -952,13 +972,15 @@ def _discover_applications_uncached(progress_callback=None):
     report("Checking installed desktop programs…")
     # Registry metadata covers conventional desktop installers that do not
     # create a Start Menu shortcut (for example some game launcher installs).
-    found.update({key: value for key, value in _discover_registry_apps().items()
-                  if key not in found})
+    _merge_discovered_applications(
+        found, _discover_registry_apps(), prefer_executable=True,
+    )
     report("Checking Windows App Paths…")
     # Windows App Paths registrations cover apps whose installers omit
     # Start Menu shortcuts and conventional uninstall DisplayIcon metadata.
-    found.update({key: value for key, value in _discover_app_paths().items()
-                  if key not in found})
+    _merge_discovered_applications(
+        found, _discover_app_paths(), prefer_executable=True,
+    )
     report("Checking supported EA game registrations…")
     # Capture game names during this same inventory pass so the Applications
     # view can keep games separate without running a second full game scan.
