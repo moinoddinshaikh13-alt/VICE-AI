@@ -370,3 +370,14 @@ Keep the current Piper/Windows fallback intact. Do not download models or add de
 4. Review model/voice asset license and distribution obligations before any optional engine integration.
 
 A TTS replacement is not accepted on demo quality alone; it must preserve offline operation, fast startup, interruption and existing voice settings.
+
+
+## 15. Language-style behaviour refinement
+
+The active conversation guidance now explicitly asks VICE to match the user's preferred language/style when clear, including natural English/Hinglish mixing. This is a prompt-level behaviour instruction only; it does not claim that every ASR engine can reliably transcribe every mixed-language utterance. ASR language detection and language preference remain separate issues to validate.
+
+Commits:
+- `619672da6bcbe411af7b53e3d4a2e7f268a8e6da` — language/style guidance.
+- `49f6c43ec34bea5bb75de517abfa40896ac467d2` — regression assertion.
+
+Tests remain unexecuted.
