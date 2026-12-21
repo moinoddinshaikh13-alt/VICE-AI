@@ -99,6 +99,7 @@ class EchoFilter:
     def __init__(self):
         self._buffer = ""
         self._held_prefix = False
+        self._line_has_visible_text = False
 
     @classmethod
     def _echo_at(cls, line: str, open_line: bool) -> int:
@@ -135,11 +136,14 @@ class EchoFilter:
             if at < 0:
                 self._held_prefix = False
                 output.append(line + "\n")
+                self._line_has_visible_text = False
                 self._buffer = self._buffer[newline + 1:]
                 continue
 
             prefix_end = len(line[:at].rstrip(" \t"))
             output.append(line[:prefix_end])
+            if prefix_end and line[:prefix_end].strip():
+                self._line_has_visible_text = True
             if newline < 0:
                 self._held_prefix = self._held_prefix or bool(prefix_end)
                 self._buffer = line[prefix_end:]
@@ -149,9 +153,10 @@ class EchoFilter:
             echo_offset = max(0, at - prefix_end)
             if not self._LINE.fullmatch(held[echo_offset:]):
                 output.append(held + "\n")
-            elif prefix_end or self._held_prefix:
+            elif prefix_end or self._held_prefix or self._line_has_visible_text:
                 output.append("\n")
             self._held_prefix = False
+            self._line_has_visible_text = False
             self._buffer = self._buffer[newline + 1:]
 
             if not self._buffer:
@@ -162,6 +167,7 @@ class EchoFilter:
         held = self._buffer
         self._buffer = ""
         self._held_prefix = False
+        self._line_has_visible_text = False
         return "" if self._LINE.fullmatch(held) else held
 
 
