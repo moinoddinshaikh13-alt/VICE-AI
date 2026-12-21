@@ -96,6 +96,26 @@ class SharedConversationRoutingTests(unittest.TestCase):
         )
         self.assertEqual(ollama.calls[0][1]["runtime_facts"], facts)
 
+    def test_natural_statement_falls_through_to_conversation_without_action_planning(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = FakePolicy()
+        ollama = FakeOllama()
+        history = [{"role": "user", "content": "I'm exhausted today"}]
+
+        with patch("vice.task_planner.NaturalLanguageTaskPlanner.interpret") as interpret:
+            reply, note = broker.process_request(
+                "I'm exhausted today",
+                ollama,
+                history,
+                conversation_id="42",
+                mode="auto",
+            )
+
+        self.assertEqual(reply, "shared response")
+        self.assertEqual(note, "")
+        self.assertEqual(len(ollama.calls), 1)
+        interpret.assert_not_called()
+
     def test_local_reports_bypass_the_chat_model_for_both_entry_points(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
