@@ -608,3 +608,10 @@ Fast validation runs on source pushes to `vice-reset` except documentation-only 
 Dedicated tests exist for conversation context, memory commands, shared chat/voice routing, runtime facts, action outcomes, live session state, microphone capture/handoff, ASR, wake word, browser workspace/planner, UI automation and policy binding. The full CI suite discovers all tests, but this audit has not yet exhaustively mapped each branch of each runtime service to one or more tests.
 
 The remaining Phase 1 work is an automated repository-wide reference/call graph for all 113 Python modules, a launch/packaging entry-point classification for parallel UI modules, a config-key-to-runtime-consumer matrix, and explicit untested-branch notes. Keep Phase 1 OPEN until that evidence is committed. Do not delete legacy code or consolidate modules based only on absence from the primary supplied UI route.
+
+
+### 24.7 Launch, diagnostic UI and release packaging
+
+The default launcher chain is confirmed as `launch_vice.py → vice.supplied_ui.main.main → ViceMainWindow`. `main.py` retains an explicit `--pyside6-legacy` diagnostic path and launches the supplied UI by default. `package_release.py` deliberately includes both the supplied UI modules and `vice/pyside6_app.py`; release tests assert these entries. Thus the legacy PySide6 workspace is not dead code on current evidence. The older UI is an explicit diagnostic/compatibility surface and must remain until a separately approved retirement/migration.
+
+A local repository clone was attempted for static reference analysis but failed because this runtime could not resolve github.com. The GitHub connector allowed targeted remote file inspection but did not provide a local filesystem for ripgrep, pyright, call-graph generation or test execution. Consequently, the complete 113-module call graph and local test execution remain unverified. This limitation is explicit; remote CI results are used only for the commits they actually tested.
