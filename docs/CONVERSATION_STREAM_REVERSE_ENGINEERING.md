@@ -42,12 +42,14 @@ Previously, `vice/ai.py::OllamaClient.chat_stream` forwarded `message.content` d
 
 ## Implemented adaptation
 
-- Added `vice/response_stream.py::ThinkStreamFilter`, an incremental, case-insensitive parser for inline `<think>` and `</think>` tags.
+- Added `vice/response_stream.py::ThinkStreamFilter`, an incremental, case-insensitive parser for inline `<think>`, `<thinking>` and `<thought>` tags.
 - Partial tag prefixes are held until they can be classified; a tag split across arbitrary token boundaries is not exposed.
-- Reasoning text is discarded while the filter is inside a thinking region. An unterminated reasoning region is discarded at flush rather than leaked.
+- Reasoning text is discarded while the filter is inside a thinking region. An unterminated reasoning region is discarded at flush rather than leaked; stray closing tags are discarded and post-thought whitespace is normalized.
+- Added `EchoFilter` for the narrowly defined `[called ...]`, `Tool use: ...` and `Tool result: ...` transcript echoes. It buffers partial prefixes across chunks and preserves ordinary bracketed prose.
+- Added `sanitize_response_text` so non-streamed replies use the same thinking and tool-echo policy.
 - The Ollama adapter intentionally reads only `message.content`; it never forwards `message.thinking`.
 - Each generation segment gets a fresh filter. Continuation overlap removal is applied to filtered user-visible text, and only that filtered segment is added to the continuation history.
-- The same filtered text is used for the returned answer and the existing shared `on_chunk` callback, so persisted Chat output and Voice delivery cannot diverge by exposing a separate thought channel.
+- The same filtered text is used for the returned answer and the existing shared `on_chunk` callback, so Chat and Voice cannot diverge by exposing a separate thought or copied tool-protocol channel.
 - Non-streaming chat and image-chat responses also pass through the same inline-thought sanitizer.
 - The conversation acceptance harness mirrors the runtime filter so its saved transcripts measure what the user-facing runtime would display.
 
@@ -69,7 +71,7 @@ No external dependency or paid service was added. Existing continuation limits, 
 
 This is the first isolated part of the Roamies response pipeline, not a claim that the entire Roamies stack has been ported.
 
-- A generalized echo/repetition filter is not added yet. VICE retains its existing continuation-boundary overlap remover; broad stream deduplication needs its own false-positive tests before it can safely suppress legitimate repeated wording.
+- The Roamies `ReplyStream` per-agent-turn duplicate suppression and emote-event dispatch are not ported. VICE's Ollama adapter exposes one text callback per generation segment, not the same agent/tool event boundaries; suppressing repeated full turns without those boundaries could delete legitimate repeated answers. VICE retains its existing continuation-boundary overlap remover.
 - VICE's existing task/action orchestration remains unchanged; OpenUltron's agent loop is not copied.
 - The benchmark still needs human quality review for naturalness, Hinglish, factual honesty and conversational follow-ups.
 - A model's `done_reason=stop` is a transport stop signal, not proof that a natural-language sentence is complete. The earlier unfinished-sentence observation remains an evaluation issue; this patch does not claim to solve semantic completeness.
