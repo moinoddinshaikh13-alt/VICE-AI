@@ -513,3 +513,47 @@ Phase 0 is formally closed on the basis of the baseline criteria in the master p
 - Physical HP Victus acceptance is not a Phase 0 deliverable; it remains required for later hardware-dependent acceptance.
 
 **Exit decision:** baseline branch provenance, source isolation, rollback reference, roadmap/engineering rules, and current validation state are documented. Phase 0 is closed. Phase 1 remains in progress and must not be marked complete from this baseline closure.
+
+
+## 22. Phase 1 completion and hand-off — 21 December 2026
+
+**Phase 1 is complete.** The required architecture audit deliverable is now present and cross-checked against the current branch source:
+- Active desktop entry and UI ownership.
+- Chat/typed-Voice shared broker route and normal local-LLM response path.
+- Prompt layers, recent conversation context and persistent-memory separation.
+- Model inventory/selection and runtime capability facts.
+- Intent routing, action broker, typed outcomes and clarification/action-state handling.
+- Application discovery/launch identity, task planning and UI automation inspection/action.
+- Browser Workspace UI, Playwright execution and the separate planner's missing normal-route integration.
+- Wake word, Core Audio/capture, VAD, ASR, Live Session, TTS and interruption boundaries.
+- Background UI workers, cancellation/generation handling and transcript ownership.
+- Existing test modules, validation boundaries, hardware-only acceptance gaps and phase ownership for each finding.
+
+### Consolidated integration-gap hand-off
+
+| Area | Current verified state | Owning phase |
+|---|---|---|
+| Natural conversation and follow-ups | First Live Mode routing and response-surface changes implemented; model quality not yet accepted | Phase 2 |
+| Persistent memory retrieval | Explicit memory operations exist; ordinary turns do not automatically retrieve saved memories | Phase 3 |
+| Capability/service awareness | Product registry plus selected runtime facts; health and environment coverage incomplete | Phase 4 |
+| Voice capture and turn-taking | Components exist; ASR confidence, silence hallucination, endpoint signal and barge-in need work | Phase 5 |
+| App discovery and desktop automation | Launch/action paths exist; app-family presentation and trusted inspect-then-act remain incomplete | Phase 6 |
+| Web search integration | Browser Workspace exists; normal conversational search route is not fully wired | Phase 7 |
+| Latency/resource efficiency | No complete reproducible target-device baseline across LLM/ASR/TTS | Phase 8 |
+| Responsive UI | Previously reported layout/theme/title issues remain in inventory | Phase 9 |
+| Security and Android | CI covers selected controls/build; end-to-end privacy/security and companion integration acceptance remain | Phase 10 |
+| Whole-product acceptance | Must combine automated evidence with physical Windows user journeys | Phase 11 |
+
+### CI confirmation
+
+- Fast Validation #422 (ID `50838726348`): **success, 2/2 jobs**, on `de9ed67aad073e6ad912fd80857622c0e3c86c04`.
+- Comprehensive Validation #2185 (ID `50838750908`): **success, 13/13 jobs**, on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`.
+- Comprehensive jobs included Linux Python 3.11–3.14, Windows Python 3.11–3.14 core and SQLCipher/DPAPI/ACL checks, Android assembleDebug, dependency audit/SBOM and Windows clean-install/package smoke.
+- These runs cover the code-bearing Live Conversation change and corrected test fixture. Subsequent Phase 0/1 commits are documentation-only.
+- Physical HP Victus microphone, wake, ASR, TTS, interruption and UI automation acceptance remains unverified.
+
+### Handoff to Phase 2
+
+Continue the existing Phase 2 work; do not restart or rewrite it. The next high-value work is a reproducible local-model conversation evaluation using the preserved user prompt examples and realistic multi-turn cases, then improve spoken response latency/quality without replacing Piper/Windows fallback or adding model downloads. Keep action outcomes and permissions controlled by the broker, not the language model.
+
+**Phase 1 exit decision:** architecture and runtime audit deliverables satisfied. Phase 1 closed; implementation of findings continues in the owning phases.
