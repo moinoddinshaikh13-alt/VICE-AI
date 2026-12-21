@@ -162,3 +162,13 @@ def strip_internal_thinking(value: str) -> str:
     filter_ = ThinkStreamFilter()
     visible = filter_.push(str(value or ""))
     return (visible + filter_.flush()).strip()
+
+def sanitize_response_text(value: str) -> str:
+    """Apply the same thinking and tool-transcript filters to a complete reply."""
+    think = ThinkStreamFilter()
+    echo = EchoFilter()
+    visible = echo.push(think.push(str(value or "")))
+    visible += echo.push(think.flush())
+    visible += echo.flush()
+    return visible.strip()
+
