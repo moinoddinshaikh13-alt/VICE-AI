@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from vice.ai import OllamaClient, conversation_system_prompt, _continuation_delta
-from vice.response_stream import ThinkStreamFilter
+from vice.response_stream import EchoFilter, ThinkStreamFilter
 from vice.config import load_config
 from vice.runtime_context import build_fallback_chat_runtime_facts
 from vice.supplied_ui.vice_backend import OllamaManager
@@ -205,6 +205,7 @@ def _stream_chat(
         request_parts: list[str] = []
         visible_request_parts: list[str] = []
         think_filter = ThinkStreamFilter()
+        echo_filter = EchoFilter()
         request_done = False
         request_done_reason = ""
         payload = {
@@ -247,7 +248,7 @@ def _stream_chat(
                     if first_token_seconds is None:
                         first_token_seconds = time.perf_counter() - started
                     request_parts.append(chunk)
-                    visible = think_filter.push(chunk)
+                    visible = echo_filter.push(think_filter.push(chunk))
                     if visible:
                         visible_request_parts.append(visible)
                         if continuations == 0:
@@ -261,7 +262,8 @@ def _stream_chat(
                         if isinstance(value, (int, float)) and not isinstance(value, bool):
                             aggregate[field] += value
                     break
-            trailing_visible = think_filter.flush()
+            trailing_visible = echo_filter.push(think_filter.flush())
+            trailing_visible += echo_filter.flush()
             if trailing_visible:
                 visible_request_parts.append(trailing_visible)
                 if continuations == 0:
