@@ -1630,7 +1630,7 @@ class WindowsActionBroker:
         )
         if pending_clear_status == "failed":
             return (
-                "I recognized a new request, but couldn't safely clear the previous pending clarification. "
+                "I recognized a new request, but couldn't safely check or clear the previous pending clarification. "
                 "Nothing was prepared or executed. Please repeat your new request after restarting the conversation, "
                 "or say 'cancel' to clear the pending request.",
                 "Pending clarification could not be cleared",
