@@ -186,6 +186,9 @@ class _FakeWindow:
         self._set_wake_button_state = lambda enabled=False, **kwargs: (
             ViceMainWindow._set_wake_button_state(self, enabled, **kwargs)
         )
+        self._update_live_mode_setting_status = lambda: (
+            ViceMainWindow._update_live_mode_setting_status(self)
+        )
         self._on_speech_capture_stream_opened = lambda worker: (
             ViceMainWindow._on_speech_capture_stream_opened(self, worker)
         )
