@@ -17,7 +17,7 @@ def database_exclusive():
 def connect_database(path=None):
     """Open VICE's configured database using SQLCipher only when explicitly enabled."""
     target = path or database_path()
-    target_path = Path(target)
+    target_path = path if isinstance(path, Path) else Path(target)
     if os.name == "nt" and str(target) != ":memory:":
         # The database, WAL and shared-memory files can contain private
         # conversations and paired-device state. Protect the containing folder
