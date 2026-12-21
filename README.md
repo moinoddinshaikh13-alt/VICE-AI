@@ -2,6 +2,8 @@
 
 ## Latest verified refinement-branch test package — 20 December 2026
 
+> **Scope notice — VICE RESET:** The status snapshot and branch/CI claims in this README describe the inherited `feature/vice-complete-refinement` workstream, not the isolated `vice-reset` branch. For VICE RESET, use [the reset master plan](docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md), [the reset task tracker](docs/VICE_RESET_TASK_TRACKER.md), and [the reset documentation catalogue](docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md). The two branches remain separate; this notice does not merge or supersede their histories.
+
 - Active development branch: `feature/vice-complete-refinement`.
 - Application source/test correction commit: `fbcd9d7f569b2ac831100807618aa82263194e67`; latest fully validated documentation-inclusive package/source checkpoint: `8c55f21c5a9748a3cc17f83fa8b14120a20dbf3a`. Each generated package's embedded release manifest is authoritative for its exact source commit and build ID.
 - Comprehensive VICE validation [Run #2160](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50626436916) passed **13/13 jobs**.
@@ -14,7 +16,7 @@
 
 - The supplied PySide6 workspace remains the default desktop interface. Chat and Voice share the active conversation and common request broker.
 - Study Mode and Study Focus Timer remain in scope. GFG/class automation remains retired and must not be reintroduced.
-- `CURRENT_STATE.md` is the authoritative current-state page; `VICE_COMPLETE_REFINEMENT_TRACKER.md` is the active 118-item execution tracker. This README's older version notes below are historical unless superseded by a newer checkpoint.
+- For the inherited refinement branch, `CURRENT_STATE.md` and `VICE_COMPLETE_REFINEMENT_TRACKER.md` describe that workstream. They are not the status authorities for `vice-reset`; use the reset master and tracker linked above.
 - The current snapshot is supervised development/test software, not a stable production release and not a claim that all roadmap phases are complete.
 
 ## Current development snapshot — 0.85.0-dev
