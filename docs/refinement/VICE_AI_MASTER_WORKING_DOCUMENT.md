@@ -1808,3 +1808,15 @@ Invoke actions can now optionally include an expected visible-text postcondition
 ### Visual OCR postcondition verification
 
 Visual clicks can optionally verify a distinct expected visible phrase. The phrase must be grounded in the current user request and absent from the pre-click OCR snapshot. After the click, VICE captures only the same approved client area again in memory and reports verified only when one exact high-confidence match appears while the foreground identity and geometry remain unchanged. Otherwise the click remains unverified and recovery does not replay it. Windows CI also parses the static PowerShell UIA scripts; this does not replace a real desktop test.
+
+
+
+## 2026-12-21 — Desktop UI automation hardening and acceptance boundary
+
+The desktop UI automation work now has three local interaction paths behind the existing PolicyBroker/WindowsActionBroker: read-only UIA inspection; exact, approval-bound UIA Invoke/Toggle/Select/SetValue; and an explicitly requested OCR-assisted exact-text click fallback. The UIA provider traverses at most 500 controls, revalidates foreground HWND/PID, rejects ambiguous/disabled/off-screen/password controls, accepts action payloads through standard input to a static PowerShell script, and uses bounded cancellable execution. Toggle/Select/SetValue require provider read-back. Invoke and visual click support a user-grounded expected visible-text postcondition; absent-before/unique-after is required to claim verification. Otherwise results remain unverified and the plan stops.
+
+All UIA and visual actions require per-step approval. Generic SetValue also rejects credential/personal-data-like values and sensitive field identifiers. Screenshots/OCR transcripts are not persisted or transmitted by the visual-click path. UIA and visual clicks are non-idempotent and are never automatically replayed after interruption or uncertain outcomes. Release packaging explicitly requires the new modules and their regression tests/dependencies.
+
+Fast validation Run #50729803517 passed on checkpoint 6ce77cf667f73b47cec39c84e613d7bc9153c05c (1,806 tests passed, 17 skipped). The additional sensitive-input guard is on later source/test head e14ce482c5f51dbb81e9714caf5ac57689429ec2; Run #50729997722 is validating that exact code head. Tier 2 must pass on the final code/docs checkpoint before CI closeout.
+
+Known limits are explicit: icon-only/custom-canvas controls without accessible UIA metadata or readable text, elevated apps across integrity boundaries, and unaccepted multi-monitor/DPI/application-specific provider combinations. Continuous screen capture and silent vision-model downloads remain out of scope. Physical HP Victus acceptance is still required; see docs/refinement/problems/11-desktop-ui-automation.md.
