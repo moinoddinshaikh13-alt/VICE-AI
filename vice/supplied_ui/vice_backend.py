@@ -2473,13 +2473,42 @@ class WindowsActionBroker:
         if (
             isinstance(pending_question, dict)
             and pending_question.get("kind") == "action_reference"
-            and _is_pending_meta_question(request)
         ):
-            return (
-                "I mean the specific application, window or file you want me to act on. "
-                "Your previous request is still pending; name the target or say 'cancel'.",
-                "Action target clarification",
-            )
+            try:
+                target_created_at = float(pending_question.get("created_at") or 0)
+            except (TypeError, ValueError):
+                target_created_at = 0
+            if target_created_at <= 0 or time.time() - target_created_at > 300:
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("expired action target")
+                return (
+                    "That target clarification expired. Please repeat the original request "
+                    "and name the application, window or file.",
+                    "Action target clarification expired",
+                )
+            if request.casefold().strip(" .!?") in {"cancel", "stop", "never mind", "nevermind", "no", "forget it"}:
+                if not self._clear_pending_question(
+                    conversation_id, pending_state, expected_pending=pending_question
+                ):
+                    return self._pending_state_clear_failure("pending action target")
+                return (
+                    "Okay, I cancelled the pending target clarification. Nothing was executed.",
+                    "Action target clarification cancelled",
+                )
+            if _is_clarification_acknowledgement(request):
+                return (
+                    "No problem. I still need the application, window or file you want me to act on. "
+                    "Your original request is still pending; name the target or say 'cancel'.",
+                    "Action target clarification still pending",
+                )
+            if _is_pending_meta_question(request):
+                return (
+                    "I mean the specific application, window or file you want me to act on. "
+                    "Your previous request is still pending; name the target or say 'cancel'.",
+                    "Action target clarification",
+                )
 
         pending_request, pending_resolved = resolve_action_reference(
             request, history, action_state=pending_state
@@ -2599,16 +2628,30 @@ class WindowsActionBroker:
                     r"\s+(?:it|that|this|wo|ye|isko|usko)(?:\s+again)?\b",
                     request, re.I,
                 ) and not reference_resolved:
-                    self._save_action_state(conversation_id, {
-                        "pending_question": {"request": request[:300], "kind": "action_reference"}
+                    saved = self._save_action_state(conversation_id, {
+                        "pending_question": {
+                            "request": request[:300],
+                            "kind": "action_reference",
+                            "created_at": time.time(),
+                        }
                     })
+                    if not saved:
+                        return (
+                            "I couldn't safely save the pending target clarification. "
+                            "Nothing was prepared or executed. Please repeat the full request "
+                            "with the target specified.",
+                            "Action target clarification not saved",
+                        )
                     # Keep unresolved app/window/file references on the same clarification path.
                     return (
                         "Which application or window (or file) do you mean? I couldn't identify a recent, unambiguous target.",
                         "Action target needs clarification",
                     )
-                if reference_resolved:
-                    self._save_action_state(conversation_id, {"pending_question": None})
+                if reference_resolved and isinstance(pending_question, dict):
+                    if not self._clear_pending_question(
+                        conversation_id, pending_state, expected_pending=pending_question
+                    ):
+                        return self._pending_state_clear_failure("pending action target")
                 request_was_resolved = bool(pending_resolved or reference_resolved or clarification_resolved)
                 pending_actions = bool(getattr(getattr(self, "_policy", None), "_pending", {}))
                 if cancel_event is not None and cancel_event.is_set():
