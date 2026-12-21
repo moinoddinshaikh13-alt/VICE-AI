@@ -153,3 +153,13 @@ The full machine-readable report records exact per-key source references and all
 - The complete test directory is discovered by both Fast Validation and Comprehensive Validation. Exact full-suite run evidence is recorded in the reset tracker and master checkpoint.
 
 The latest AST JSON artifact is attached to [Fast Validation Run #513](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50926722194). The scan includes the `self.cfg` alias used by the legacy Tk path, so `vision_model`, `max_search_results` and `voice_language` are now mapped to their `main.py` consumers. The report found only `app_name` without a Python literal occurrence; `live_show_listening_indicator` remains defaulted/validated/tested but has no active runtime read. Test-extra package-name and specifier parity is now exact in both directions (no differences). This report is static source evidence; a literal occurrence or test name is not, by itself, proof of runtime behavior.
+
+
+## 11. Lockfile and dependency security validation — Comprehensive Run #2188
+
+- Comprehensive Validation Run #2188 resolved the full universal dependency graph with patched `uv==0.13.4`, ran `uv lock --check --python 3.12`, and successfully committed the generated lockfile to `vice-reset`.
+- Lockfile commit: `b0871ec039c8d3c78c7da09d6909d77a2672be0c`; `uv.lock` blob SHA: `767bf5dfb4b831c61727c89eec6f4dbf2897344d`; size 754,955 bytes.
+- The resolved main dependency audit and the isolated Qwen ASR dependency audit both completed successfully with zero reported vulnerabilities. The JSON audit outputs list every resolved package with an empty vulnerability list; `uv` resolves to 0.13.4.
+- CycloneDX SBOMs were generated for both the main environment and isolated Qwen ASR environment. The run artifact contains `uv.lock`, the resolved requirements export, both pip-audit JSON reports and both SBOMs.
+- The dependency job's `contents: write` permission is job-scoped; checkout does not persist credentials, and the token is exposed only to the final step that commits `uv.lock`. Dependency resolution and pip-audit run without the write token in their environment.
+- Linux Python 3.12, 3.13 and 3.14 jobs have passed at this checkpoint. Windows Python/security jobs and the Windows dependency audit were still running when this entry was written. Run #2188 overall is not yet declared successful; the final lock-bearing branch head must be validated by the next comprehensive run.
