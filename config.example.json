@@ -42,7 +42,7 @@
   "conversation_context_chars": 24000,
   "conversation_summaries_enabled": false,
   "fast_model": "qwen3:4b-instruct-2507-q4_K_M",
-  "reasoning_model": "qwen3:4b",
+  "reasoning_model": "qwen3:4b-instruct-2507-q4_K_M",
   "semantic_memory_enabled": false,
   "vision_model": "",
   "windows_notifications_enabled": false,
@@ -50,6 +50,6 @@
   "workflow_scheduler_enabled": false,
   "workflow_scheduler_paused": false,
   "workflow_scheduler_background_enabled": false,
-  "config_schema_version": 1,
+  "config_schema_version": 2,
   "system_prompt_schema_version": 1
 }
