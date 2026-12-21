@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CONFIG_PATH = ROOT / "config.json"
-CONFIG_SCHEMA_VERSION = 1
+CONFIG_SCHEMA_VERSION = 2
 PROMPT_SCHEMA_VERSION = 1
 _CONFIG_UPDATE_LOCK = threading.RLock()
 
@@ -81,6 +81,17 @@ def _migrate_config(current):
             f"({CONFIG_SCHEMA_VERSION}); refusing to downgrade or overwrite it."
         )
     changed = False
+    # VICE now uses one supported local conversation model for every response
+    # mode. Migrate only the former shipped default; preserve any model name the
+    # user explicitly customized. This is safe to repeat and is gated by schema v2.
+    if version < 2:
+        previous_shipped_model = "qwen3:4b"
+        selected_model = "qwen3:4b-instruct-2507-q4_K_M"
+        for key in ("model", "fast_model", "reasoning_model"):
+            if current.get(key) == previous_shipped_model:
+                current[key] = selected_model
+                changed = True
+
     # Balanced Live Mode remains opt-in for existing installations. Add only
     # missing defaults so a user's explicit preferences are never overwritten.
     live_defaults = {
@@ -152,10 +163,10 @@ def _migrate_config(current):
         current["vice_ui_personalization"] = preferences
         changed = True
 
-    if version < 1:
-        # Version 1 is deliberately additive: all existing user and extension
-        # values remain untouched; only the schema marker is introduced.
-        current["config_schema_version"] = 1
+    if version < CONFIG_SCHEMA_VERSION:
+        # Schema upgrades are additive and only change values covered by an
+        # explicit migration above; all other user and extension values survive.
+        current["config_schema_version"] = CONFIG_SCHEMA_VERSION
         changed = True
     return current, changed
 
