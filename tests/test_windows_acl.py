@@ -106,7 +106,8 @@ class WindowsACLTests(unittest.TestCase):
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 Write-Output ("CURRENT:" + $identity.User.Value)
 $acl = Get-Acl -LiteralPath $env:VICE_ACL_TEST_PATH
-Write-Output ("SDDL:" + $acl.Sddl)
+$sddl = $acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)
+Write-Output ("SDDL:" + $sddl)
 """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
