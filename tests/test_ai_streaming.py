@@ -247,7 +247,8 @@ class StreamingChatTests(unittest.TestCase):
             {"role": "assistant", "content": "The first part."},
             continuation_messages,
         )
-        self.assertIn("Continue the previous answer", continuation_messages[-1]["content"])
+        self.assertIn("exact point where the output stopped", continuation_messages[-1]["content"])
+        self.assertIn("Do not summarize, recap", continuation_messages[-1]["content"])
 
     def test_unterminated_stream_preserves_partial_text_and_marks_it_incomplete(self):
         response = _FakeResponse([
