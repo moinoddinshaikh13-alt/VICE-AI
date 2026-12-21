@@ -80,7 +80,7 @@ Each turn now includes `quality_flags`. These are review prompts, not pass/fail 
 - `repeated_sentence`: detects an identical substantial sentence repeated within one response after case and punctuation normalization.
 - `possible_unrequested_recap`: detects a small set of explicit recap phrases.
 
-The harness never edits or suppresses model output. Flags can be false positives or miss paraphrased repetition; inspect the response and retain human review as the acceptance authority. Live-product factual accuracy must also be reviewed manually because keyword rules cannot establish whether a claim is current or supported.
+The harness never edits or suppresses model output. Flags can be false positives or miss paraphrased repetition; inspect the response and retain human review as the acceptance authority. Live-product factual accuracy must also be reviewed manually because keyword rules cannot establish whether a claim is current or supported. The top-level `quality_diagnostics` report section aggregates total turns, flagged turns, per-issue counts and the surface/scenario/turn locations for each occurrence. It intentionally omits response text from the occurrence index to avoid duplicating potentially sensitive content.
 
 ## Human review rubric
 
