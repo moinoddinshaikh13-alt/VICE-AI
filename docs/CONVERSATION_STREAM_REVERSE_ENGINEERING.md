@@ -79,4 +79,7 @@ This is the first isolated part of the Roamies response pipeline, not a claim th
 
 ## Validation status
 
-Source and regression tests have been added to the branch. The GitHub Actions run for the resulting commit has not yet been observed in this report. Do not mark this work CI-validated until the workflow reports success. PR #28 remains draft and unmerged.
+- Fast Validation Run #488: **passed** — 1,895 Python tests, source/test compilation, and the Sherpa real-model keyword/acoustic smoke passed. The tested source/test commit is `3234e70c8667b7f5e003296210cde256d10f1fd4`.
+- The response-filter tests passed for fragmented reasoning tags, separate thinking-channel isolation, echoed tool transcript removal, ordinary text preservation and sanitizer behavior.
+- This validates the Linux CI path. Physical HP Victus Ollama behavior, actual voice playback and Windows UI acceptance remain unverified.
+- PR #28 remains draft and unmerged.
