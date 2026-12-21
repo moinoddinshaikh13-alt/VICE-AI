@@ -96,6 +96,7 @@ def main():
     config_reads, config_writes = {}, {}
     syntax_errors = []
     test_files = [p for p in files if "tests" in p.parts]
+    test_inventory = []
     for path in files:
         rel = path.relative_to(ROOT).as_posix()
         source = path.read_text(encoding="utf-8")
@@ -104,6 +105,12 @@ def main():
         except SyntaxError as exc:
             syntax_errors.append({"file": rel, "line": exc.lineno, "error": exc.msg})
             continue
+        if "tests" in path.parts:
+            test_inventory.append({
+                "file": rel,
+                "test_classes": [n.name for n in tree.body if isinstance(n, ast.ClassDef) and any(isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and m.name.startswith("test_") for m in n.body)],
+                "test_methods": sum(1 for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name.startswith("test_")),
+            })
         reads, writes = config_refs(tree, path)
         for key in reads: config_reads.setdefault(key, []).append(rel)
         for key in writes: config_writes.setdefault(key, []).append(rel)
@@ -143,6 +150,24 @@ def main():
     test_extra_text = test_extra.group(1) if test_extra else ""
     req_names = {re.split(r'[<=>\[]', line.strip().lower(), 1)[0].replace("_", "-") for line in req_test if line.strip() and not line.lstrip().startswith("#")}
     extra_names = {re.split(r'[<=>\[]', line.strip().strip('"\'').lower(), 1)[0].replace("_", "-") for line in test_extra_text.split(",") if line.strip()}
+    package_script = ROOT / "package_release.py"
+    package_constants = {}
+    if package_script.exists():
+        package_tree = ast.parse(package_script.read_text(encoding="utf-8"), filename="package_release.py")
+        for node in package_tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id in {"REQUIRED", "EXCLUDED_DIRS", "EXCLUDED_NAMES", "EXCLUDED_SUFFIXES"}:
+                        try: package_constants[target.id] = ast.literal_eval(node.value)
+                        except (ValueError, TypeError): pass
+    tracked_like = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not any(part in EXCLUDED for part in p.relative_to(ROOT).parts)}
+    required_paths = set(package_constants.get("REQUIRED", set()))
+    release_manifest = {}
+    manifest_path = ROOT / "VICE_RELEASE_MANIFEST.json"
+    if manifest_path.exists():
+        try: release_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError): release_manifest = {}
+    manifest_paths = set((release_manifest.get("files") or {}).keys())
     workflow_map = []
     for name, purpose in TEST_WORKFLOW_FILES.items():
         p = ROOT / name
@@ -168,6 +193,20 @@ def main():
         "requirements_test_only_not_in_pyproject_tests_extra": sorted(req_names - extra_names),
         "pyproject_tests_extra_not_in_requirements_test": sorted(extra_names - req_names),
         "uv_lock_present": (ROOT / "uv.lock").is_file(),
+        "test_inventory": sorted(test_inventory, key=lambda item: item["file"]),
+        "test_method_count": sum(item["test_methods"] for item in test_inventory),
+        "release_package": {
+            "required_path_count": len(required_paths),
+            "required_paths_missing_from_checkout": sorted(required_paths - tracked_like),
+            "committed_manifest_file_count": release_manifest.get("file_count"),
+            "committed_manifest_listed_path_count": len(manifest_paths),
+            "tracked_like_path_count": len(tracked_like),
+            "tracked_paths_missing_from_committed_manifest": sorted(tracked_like - manifest_paths - {"VICE_RELEASE_MANIFEST.json"}),
+            "manifest_paths_missing_from_checkout": sorted(manifest_paths - tracked_like),
+            "package_builder_exclusion_dirs": sorted(package_constants.get("EXCLUDED_DIRS", set())),
+            "package_builder_exclusion_names": sorted(package_constants.get("EXCLUDED_NAMES", set())),
+            "package_builder_exclusion_suffixes": sorted(package_constants.get("EXCLUDED_SUFFIXES", set())),
+        },
         "workflow_test_map": workflow_map,
         "limitations": [
             "AST records static imports and statically visible call sites; it cannot prove runtime reachability or dynamically constructed targets.",
