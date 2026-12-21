@@ -37,7 +37,7 @@ The example file contains 48 top-level keys. Grouping below follows their purpos
 
 | ID | Finding | Severity / status | Required action |
 |---|---|---|---|
-| CFG-01 | Example config has 49 keys, but unknown/runtime-created keys are preserved and UI personalization migrates legacy keys. | Coverage gap — open | Build full key registry from all reads, writes, UI controls, migrations and tests; do not treat example JSON as exhaustive. |
+| CFG-01 | Example config has 48 keys, but unknown/runtime-created keys are preserved and UI personalization migrates legacy keys. | Coverage gap — open | Build full key registry from all reads, writes, UI controls, migrations and tests; do not treat example JSON as exhaustive. |
 | CFG-02 | Only Live Mode and schema/prompt migration controls are clearly validated in the inspected config module. | Validation gap — open | Inventory type/range/enum validation for every setting; define safe defaults and fail-closed behavior. |
 | CFG-03 | `database_encryption_enabled` is false in the example and absent flag reads as false. | Security posture — open | Decide whether encrypted DB becomes default for new installs; document recovery/key lifecycle and compatibility before changing. |
 | CFG-04 | Config lives at runtime root while database is under LOCALAPPDATA. | Data-location design — understood, acceptance open | Verify ACLs, backup/restore and package exclusion on Windows. |
