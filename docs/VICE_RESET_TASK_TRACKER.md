@@ -40,7 +40,7 @@
 | P1-05 | Build exact config key consumer/writer map | IN PROGRESS | `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`; 49 example keys grouped, exact consumers and dynamic keys outstanding |
 | P1-06 | Audit dependency manifests and Python support | IN PROGRESS | Core parity observed; test-extra mismatch needs resolution; audit remaining manifests/lock |
 | P1-07 | Audit package/release manifest | IN PROGRESS | 128 tracked files absent from checked-in manifest; regenerate only via controlled package build |
-| P1-08 | Map runtime paths to tests | IN PROGRESS | Representative suites mapped; full suite and CI job mapping outstanding |
+| P1-08 | Map runtime paths to tests and CI jobs | IN PROGRESS | Representative suites mapped; workflow definitions inspected; exact run-to-test evidence still outstanding |
 | P1-09 | Resolve relative imports, dynamic imports and worker/process edges | OPEN | Use AST-level audit and worker target map |
 | P1-10 | Classify docs and reconcile authority/stale references | IN PROGRESS | Existing documentation audit; preserve historical records; complete file-by-file classification |
 | P1-11 | Create reset tracker and decision register | CI VALIDATED | This tracker and `docs/VICE_RESET_DECISION_REGISTER.md` |
