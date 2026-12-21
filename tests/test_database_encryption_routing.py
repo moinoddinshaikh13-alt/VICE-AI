@@ -34,11 +34,12 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
                 return True
 
             with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
+                 patch.object(database, "database_path", return_value=path), \
                  patch.object(database.os, "name", "nt"), \
                  patch.object(database, "secure_current_user_acl", side_effect=protect), \
                  patch.object(database, "database_encryption_enabled", return_value=False), \
                  patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
-                database.connect_database(path)
+                database.connect_database()
 
             self.assertEqual(
                 events,
@@ -59,12 +60,13 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
                 return True
 
             with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
+                 patch.object(database, "database_path", return_value=path), \
                  patch.object(database.os, "name", "nt"), \
                  patch.object(database, "secure_current_user_acl", side_effect=protect), \
                  patch.object(database, "database_encryption_enabled", return_value=False), \
                  patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
-                database.connect_database(path)
-                database.connect_database(path)
+                database.connect_database()
+                database.connect_database()
 
             self.assertEqual(events, [(str(path.parent), True), (str(path), False)])
             self.assertEqual(connect.call_count, 2)
@@ -83,12 +85,13 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
             path = Path(folder) / "private" / "vice.db"
             path.parent.mkdir()
             with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
+                 patch.object(database, "database_path", return_value=path), \
                  patch.object(database.os, "name", "nt"), \
                  patch.object(database, "secure_current_user_acl", side_effect=RuntimeError("ACL denied")), \
                  patch.object(database, "database_encryption_enabled", return_value=False), \
                  patch.object(database.sqlite3, "connect") as connect:
                 with self.assertRaisesRegex(RuntimeError, "ACL denied"):
-                    database.connect_database(path)
+                    database.connect_database()
             connect.assert_not_called()
 
     def test_encrypted_mode_uses_sqlcipher_and_dpapi_key(self):
