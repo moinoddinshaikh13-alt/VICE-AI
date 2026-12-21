@@ -697,7 +697,8 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertIn("self.broker = WindowsActionBroker(coordinator=self._emergency_stop_coordinator)", source)
         self.assertIn("self.broker.launch_app(", source)
         self.assertIn('conversation_id=chat_obj.get("id")', source)
-        self.assertIn('target, chat_obj, "apps", explicit_user_selection=True', source)
+        self.assertIn('target, chat_obj, "apps",', source)
+        self.assertIn("candidate_identity=candidate_identity", source)
 
 
     def test_legacy_respond_injects_fallback_runtime_facts_when_missing(self):
