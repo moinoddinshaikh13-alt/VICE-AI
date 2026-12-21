@@ -292,6 +292,7 @@ class WakeWordWorker(QThread):
 class TTSSpeaker(QObject):
     speaking_started = Signal()
     speaking_finished = Signal()
+    speech_error = Signal(str)
     amplitudeChanged = Signal(float)
     controller_finished = Signal(int)
 
@@ -344,7 +345,16 @@ class TTSSpeaker(QObject):
             self._controller._on_finished = (
                 lambda token=generation: self.controller_finished.emit(token)
             )
-            self._controller.speak(value)
+            try:
+                self._controller.speak(value)
+            except Exception:
+                self._speaking = False
+                _lifecycle_transition("ERROR")
+                self.amplitudeChanged.emit(0.0)
+                self.speaking_finished.emit()
+                self.speech_error.emit(
+                    "Voice output could not be started. Check the selected voice engine and its local dependencies."
+                )
 
     def speak_response(self, text, rate=1.0, *, action_note="", user_request=""):
         """Speak a user-facing response after applying VICE's shared response policy."""
@@ -388,6 +398,10 @@ class TTSSpeaker(QObject):
                 _lifecycle_transition("READY")
                 self.amplitudeChanged.emit(0.0)
                 self.speaking_finished.emit()
+                if self._controller.error:
+                    self.speech_error.emit(
+                        "Voice output failed. Check the selected voice engine and its local dependencies."
+                    )
 
     def stop(self):
         with self._lock:
