@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -105,10 +106,7 @@ class WindowsACLTests(unittest.TestCase):
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 Write-Output ("CURRENT:" + $identity.User.Value)
 $acl = Get-Acl -LiteralPath $env:VICE_ACL_TEST_PATH
-$acl.Access | ForEach-Object {
-    $sid = $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
-    Write-Output ("ACE:" + $sid)
-}
+Write-Output ("SDDL:" + $acl.Sddl)
 """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -143,11 +141,15 @@ $acl.Access | ForEach-Object {
                     line.removeprefix("CURRENT:")
                     for line in lines if line.startswith("CURRENT:")
                 )
-                ace_sids = {
-                    line.removeprefix("ACE:")
-                    for line in lines if line.startswith("ACE:")
-                }
-                self.assertEqual(ace_sids, {current_sid, "S-1-5-18"})
+                sddl = next(
+                    line.removeprefix("SDDL:")
+                    for line in lines if line.startswith("SDDL:")
+                )
+                ace_sids = set(re.findall(r"\([^)]*;;;(S-1-[0-9-]+)\)", sddl))
+                self.assertEqual(
+                    ace_sids, {current_sid, "S-1-5-18"},
+                    msg=f"Unexpected protected DACL: {sddl}",
+                )
 
 
 if __name__ == "__main__":
