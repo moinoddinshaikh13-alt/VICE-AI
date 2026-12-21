@@ -3,11 +3,17 @@ import io
 import logging
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
-from unittest.mock import call, patch
+from unittest.mock import call, Mock, patch
 
-from vice.runtime_logging import _PrivacyFormatter, configure_logging
+from vice.runtime_logging import (
+    _PrivacyFormatter,
+    _PrivateRotatingFileHandler,
+    configure_logging,
+    install_exception_hooks,
+)
 
 
 class RuntimeLoggingPrivacyTests(unittest.TestCase):
@@ -90,6 +96,68 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
         self.assertNotIn("private.txt", rendered)
         self.assertNotIn("Traceback", rendered)
 
+    def test_stack_info_paths_are_redacted(self):
+        formatter = _PrivacyFormatter("%(message)s")
+        record = logging.LogRecord(
+            "vice.test", logging.ERROR, __file__, 1, "Operation failed", (), None
+        )
+        record.stack_info = r"Stack frame C:\Users\Alice Smith\private.py, extra details"
+
+        rendered = formatter.format(record)
+
+        self.assertIn("[LOCAL-PATH]", rendered)
+        self.assertNotIn("Alice Smith", rendered)
+        self.assertNotIn("private.py", rendered)
+
+    def test_handler_error_does_not_echo_raw_record_to_stderr(self):
+        with tempfile.TemporaryDirectory() as directory:
+            handler = _PrivateRotatingFileHandler(
+                Path(directory) / "vice-runtime.log",
+                maxBytes=1_000_000,
+                backupCount=3,
+                encoding="utf-8",
+            )
+            record = logging.LogRecord(
+                "vice.test", logging.ERROR, __file__, 1,
+                "private transcript token=super-secret", (), None,
+            )
+            stream = io.StringIO()
+            try:
+                with patch("vice.runtime_logging.sys.__stderr__", stream):
+                    handler.handleError(record)
+                    handler.handleError(record)
+            finally:
+                handler.close()
+
+        rendered = stream.getvalue()
+        self.assertEqual(rendered.count("diagnostic content suppressed"), 1)
+        self.assertNotIn("private transcript", rendered)
+        self.assertNotIn("super-secret", rendered)
+
+    def test_unhandled_exception_hooks_log_type_and_location_only(self):
+        original_sys_hook = sys.excepthook
+        original_thread_hook = threading.excepthook
+        logger = Mock()
+        try:
+            install_exception_hooks(logger)
+            try:
+                raise RuntimeError("private transcript token=super-secret")
+            except RuntimeError as exc:
+                sys.excepthook(type(exc), exc, exc.__traceback__)
+            self.assertEqual(logger.error.call_count, 1)
+            logged = logger.error.call_args.args
+            self.assertEqual(
+                logged[0],
+                "Uncaught application exception type=%s location=%s",
+            )
+            self.assertEqual(logged[1], "RuntimeError")
+            self.assertNotIn("private transcript", repr(logged))
+            self.assertNotIn("super-secret", repr(logged))
+            self.assertTrue(callable(threading.excepthook))
+        finally:
+            sys.excepthook = original_sys_hook
+            threading.excepthook = original_thread_hook
+
     def test_formatter_does_not_mutate_original_record(self):
         formatter = _PrivacyFormatter("%(message)s")
         record = logging.LogRecord(
@@ -131,18 +199,20 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
                     logger.removeHandler(handler)
                     handler.close()
 
-    def test_canonical_supplied_ui_configures_logging_before_runtime_services(self):
+    def test_canonical_supplied_ui_installs_private_logging_and_exception_hooks(self):
         source = Path(__file__).resolve().parents[1] / "vice" / "supplied_ui" / "main.py"
         module = ast.parse(source.read_text(encoding="utf-8"))
         main_function = next(
             node for node in module.body
             if isinstance(node, ast.FunctionDef) and node.name == "main"
         )
-        first = main_function.body[0]
-        self.assertIsInstance(first, ast.Expr)
+        first, second = main_function.body[:2]
+        self.assertIsInstance(first, ast.Assign)
         self.assertIsInstance(first.value, ast.Call)
-        self.assertIsInstance(first.value.func, ast.Name)
         self.assertEqual(first.value.func.id, "configure_logging")
+        self.assertIsInstance(second, ast.Expr)
+        self.assertIsInstance(second.value, ast.Call)
+        self.assertEqual(second.value.func.id, "install_exception_hooks")
 
     def test_rotation_retention_and_path_remain_unchanged(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -162,6 +232,7 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
                         Path(directory) / "logs" / "vice-runtime.log",
                     )
                     self.assertIsInstance(handler.formatter, _PrivacyFormatter)
+                    self.assertIsInstance(handler, _PrivateRotatingFileHandler)
                 finally:
                     for handler in list(logger.handlers):
                         logger.removeHandler(handler)
