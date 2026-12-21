@@ -80,6 +80,21 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
         protect.assert_not_called()
         connect.assert_called_once_with(":memory:")
 
+    def test_windows_database_acl_does_not_modify_unmanaged_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            managed_path = root / "vice-data" / "vice.db"
+            custom_path = root / "user-documents" / "other.db"
+            custom_path.parent.mkdir()
+            with patch.object(database, "database_path", return_value=managed_path), \
+                 patch.object(database.os, "name", "nt"), \
+                 patch.object(database, "secure_current_user_acl") as protect, \
+                 patch.object(database, "database_encryption_enabled", return_value=False), \
+                 patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
+                database.connect_database(custom_path)
+            protect.assert_not_called()
+            connect.assert_called_once_with(custom_path)
+
     def test_windows_database_acl_failure_stops_database_open(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "private" / "vice.db"
