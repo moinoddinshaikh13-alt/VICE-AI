@@ -6409,7 +6409,12 @@ class ViceMainWindow(QMainWindow):
         if self.active_chat_id == chat_obj["id"]:
             self._load_active_chat()
         if str(action_note).startswith("APP_LAUNCH:"):
-            self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")
+            from vice.action_feedback import _app_launch_details
+            app_name, candidate_identity = _app_launch_details(action_note)
+            self._confirm_app_launch(
+                app_name, chat_obj, "chat",
+                candidate_identity=candidate_identity,
+            )
         elif str(action_note).startswith("TASK_PLAN:"):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "chat")
 
