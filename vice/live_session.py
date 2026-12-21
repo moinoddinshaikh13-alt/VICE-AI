@@ -87,10 +87,17 @@ def classify_live_intent(text: str, *, has_context: bool = False) -> LiveIntent:
         return LiveIntent("BACKGROUND", value, "follow-up without active context")
     if _DIRECT_VERBS.match(value) or _QUESTION_START.match(value):
         return LiveIntent("DIRECT_REQUEST", value, "clear request or question")
-    # Statements and conversational fragments are not promoted to actions.
     if value.endswith("?") and len(value.split()) >= 3:
         return LiveIntent("DIRECT_REQUEST", value, "direct question")
-    return LiveIntent("BACKGROUND", value, "not clearly addressed to VICE")
+    # The wake word has already opened an explicit, bounded VICE conversation.
+    # Treat substantive natural-language turns as conversation rather than
+    # silently discarding every statement that is not an imperative/question.
+    # This classification never authorizes a tool: the shared broker still
+    # decides whether the utterance is an action request and PolicyBroker
+    # remains the sole authorization boundary.
+    if len(value.split()) >= 2:
+        return LiveIntent("CONVERSATION", value, "substantive utterance in active VICE session")
+    return LiveIntent("BACKGROUND", value, "too short to establish a conversational turn")
 
 
 class BalancedLiveSession:
