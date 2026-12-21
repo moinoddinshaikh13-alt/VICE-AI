@@ -173,7 +173,9 @@ def _clear_superseded_pending_question(
     try:
         state = load_action_state(conversation_id)
     except Exception:
-        return "unavailable"
+        # If state cannot be read, VICE cannot prove that an older pending
+        # question is absent. Fail closed before any fast-path answer or action.
+        return "failed"
     pending = state.get("pending_question") if isinstance(state, dict) else None
     if not isinstance(pending, dict) or pending.get("kind") not in {
         "task_clarification", "application_selection", "action_reference",
