@@ -19,6 +19,45 @@ class SpeechControllerTests(unittest.TestCase):
         self.assertIn("complete spoken sentence", queued_text)
         self.assertTrue(queued_text.endswith("."))
 
+    def test_tts_worker_releases_completion_callback_when_both_engines_fail(self):
+        from unittest.mock import Mock
+        controller = SpeechController(engine_mode="windows")
+        finished = Mock()
+        controller._on_finished = finished
+
+        def fail_windows_engine():
+            controller._error = "Local speech output error: engine unavailable"
+
+        with patch.object(controller, "_run_windows", side_effect=fail_windows_engine):
+            controller._run()
+        finished.assert_called_once_with()
+
+    def test_tts_speaker_reports_engine_failure_and_releases_speaking_state(self):
+        from vice.supplied_ui.voice_engine import TTSSpeaker
+
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \\
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \\
+             patch("vice.supplied_ui.voice_engine.SpeechController") as controller_type:
+            manager.return_value.voices_dir = Path("voices")
+            controller = controller_type.return_value
+            controller.error = "Local speech output error: private engine detail"
+            speaker = TTSSpeaker()
+        errors, finished = [], []
+        speaker.speech_error.connect(errors.append)
+        speaker.speaking_finished.connect(lambda: finished.append(True))
+        speaker._speaking = True
+        speaker._speech_generation = 7
+
+        speaker._on_finished(7)
+
+        self.assertFalse(speaker.is_speaking)
+        self.assertEqual(finished, [True])
+        self.assertEqual(
+            errors,
+            ["Voice output failed. Check the selected voice engine and its local dependencies."],
+        )
+        self.assertNotIn("private engine detail", errors[0])
+
     def test_missing_piper_model_falls_back_to_windows_engine(self):
         with tempfile.TemporaryDirectory() as root:
             controller = SpeechController(
