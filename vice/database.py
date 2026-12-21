@@ -23,7 +23,9 @@ def _secure_database_storage_acl(target_path):
         return
 
     target_path = target_path if isinstance(target_path, Path) else Path(target_path)
-    managed_parent = Path(database_path()).parent
+    managed_path = database_path()
+    managed_path = managed_path if isinstance(managed_path, Path) else Path(managed_path)
+    managed_parent = managed_path.parent
     if target_path.parent.resolve(strict=False) != managed_parent.resolve(strict=False):
         # Never change ACLs on an arbitrary caller-supplied folder that may also
         # contain unrelated user files.
@@ -78,7 +80,7 @@ def connect_database(path=None):
         from .sqlcipher_backend import connect_encrypted
         return connect_encrypted(target, load_existing_master_key())
     target_path = Path(target)
-    if target_path.is_file():
+    if str(target) != ":memory:" and target_path.is_file():
         with target_path.open("rb") as stream:
             header = stream.read(16)
         if header != b"SQLite format 3\x00":
