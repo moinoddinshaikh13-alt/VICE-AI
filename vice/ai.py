@@ -49,6 +49,29 @@ def conversation_system_prompt(system_prompt: str) -> str:
     base = str(system_prompt or "").strip()
     return (base + "\n\n" if base else "") + _CONVERSATIONAL_GUIDANCE
 
+def _continuation_delta(previous: str, continuation: str) -> str:
+    """Remove an exact repeated word overlap at a generated continuation boundary.
+
+    Only an exact, case-insensitive suffix/prefix match of at least three words
+    and 18 characters is removed. Similar-but-not-identical wording is preserved.
+    """
+    previous = str(previous or "")
+    continuation = str(continuation or "")
+    previous_words = list(re.finditer(r"\\S+", previous))
+    next_words = list(re.finditer(r"\\S+", continuation))
+    max_words = min(len(previous_words), len(next_words))
+    for count in range(max_words, 2, -1):
+        old = [m.group(0).casefold() for m in previous_words[-count:]]
+        new = [m.group(0).casefold() for m in next_words[:count]]
+        if old != new:
+            continue
+        overlap = " ".join(old)
+        if len(overlap) < 18:
+            continue
+        return continuation[next_words[count - 1].end():].lstrip()
+    return continuation
+
+
 class OllamaError(RuntimeError):
     pass
 
@@ -305,8 +328,11 @@ class OllamaClient:
                         chunk = message.get("content") or ""
                         if chunk:
                             request_parts.append(chunk)
-                            parts.append(chunk)
-                            on_chunk(chunk)
+                            # Buffer continuation segments until their boundary can
+                            # be checked; already-rendered text cannot be retracted.
+                            if continuations == 0:
+                                parts.append(chunk)
+                                on_chunk(chunk)
                         if item.get("done"):
                             done_received = True
                             done_reason = str(item.get("done_reason") or "").casefold()
@@ -361,6 +387,13 @@ class OllamaClient:
                 raise OllamaError(
                     "Ollama ended the stream without returning an answer or completion signal."
                 )
+
+            if continuations > 0:
+                raw_segment = "".join(request_parts)
+                delta = _continuation_delta("".join(parts), raw_segment)
+                if delta:
+                    parts.append(delta)
+                    on_chunk(delta)
 
             if done_reason == "length":
                 segment = "".join(request_parts)
