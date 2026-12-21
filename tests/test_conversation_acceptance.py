@@ -56,6 +56,21 @@ def _line(content="", *, done=False, done_reason=None, **metrics):
 
 
 class ConversationAcceptanceTests(unittest.TestCase):
+    def test_quality_diagnostics_flag_prompt_echo_without_rewriting_text(self):
+        response = "WantYes — continue the previous answer from the exact point where the output stopped."
+        self.assertEqual(conversation_acceptance._response_quality_flags(response), ["possible_continuation_prompt_echo"])
+
+    def test_quality_diagnostics_flag_repeated_sentence(self):
+        sentence = "A Python function is a reusable block of code."
+        self.assertIn("repeated_sentence", conversation_acceptance._response_quality_flags(sentence + " " + sentence))
+
+    def test_quality_diagnostics_flag_possible_recap(self):
+        self.assertIn("possible_unrequested_recap", conversation_acceptance._response_quality_flags("To recap, a parameter is a named input."))
+
+    def test_quality_diagnostics_leave_normal_response_unflagged(self):
+        response = "A parameter is the name in a function definition. An argument is the value you pass."
+        self.assertEqual(conversation_acceptance._response_quality_flags(response), [])
+
     def test_scenario_ids_are_unique_and_each_scenario_has_turns(self):
         ids = [item["id"] for item in conversation_acceptance.SCENARIOS]
         self.assertEqual(len(ids), len(set(ids)))
