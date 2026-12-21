@@ -28,8 +28,8 @@ The following is the proposed authority order for the isolated `vice-reset` work
 
 1. **`docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md` — VICE RESET master control.** Product direction, non-negotiable engineering rules, phase order, current phase status, durable decisions and the latest continuation checkpoint. It is the only master plan future VICE RESET chats should follow.
 2. **`docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md` — technical audit record.** Detailed source-path findings, evidence, limitations, test mapping and Phase 1 exit criteria. It does not independently set project priorities.
-3. **A single VICE RESET task tracker — to be established after the inventory is reconciled.** It should contain task IDs, status, dependencies, exact evidence and next actions. Do not treat the inherited refinement tracker as the current reset-branch status.
-4. **A consolidated VICE RESET decision register — to be established for durable product/architecture/security decisions.** Record decision, date, rationale, consequences and which earlier proposal it supersedes.
+3. **`docs/VICE_RESET_TASK_TRACKER.md` — current reset task-status authority, created 22 December 2026. Its open tasks remain open until their evidence is complete.** It should contain task IDs, status, dependencies, exact evidence and next actions. Do not treat the inherited refinement tracker as the current reset-branch status.
+4. **`docs/VICE_RESET_DECISION_REGISTER.md` — current durable product/architecture/security decision register.** Record decision, date, rationale, consequences and which earlier proposal it supersedes.
 5. **Source code, tests, workflow definitions and exact branch/commit evidence.** These determine what is actually implemented and validated. Documentation never overrides the executable source.
 6. **Reference and historical documents.** Preserve their requirements and evidence, but they must not compete with the master control or reset tracker.
 
@@ -120,7 +120,7 @@ The provider abstraction audit must include chat, streaming, structured JSON/too
 
 1. Start with `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`, then this documentation audit, then the current Phase 1 audit and the exact source files for the next task.
 2. Verify `vice-reset` HEAD and latest CI on every session. Never rely on the SHAs or run numbers in historical docs without rechecking.
-3. The reset master is the only roadmap/phase authority. The reset tracker (once created) is the only live task-status authority.
+3. The reset master is the only roadmap/phase authority. `docs/VICE_RESET_TASK_TRACKER.md` is the only live task-status authority.
 4. Every other plan must be classified as authoritative for a narrow technical topic, reference-only, superseded or archived. It must not independently change phase order.
 5. Preserve historical evidence. Do not delete or move documents until their unique requirements, findings and evidence have been mapped.
 6. A superseded document should carry a short notice naming its replacement and the date/commit of the classification. Do not rewrite historical implementation notes as if they were written for the reset branch.
@@ -138,7 +138,7 @@ This inventory is not the final Phase 1 closeout. The following work remains:
 - Map all active text, voice, task-planning, browser, document, memory, Android and legacy paths to their tests and failure/cancellation behavior.
 - Reconcile all reset phase status claims against current source, tests and exact CI evidence.
 - Finish the document-by-document classification of the remaining technical references and historical records.
-- Produce the final reset tracker and consolidated decision register only after task/phase reconciliation.
+- Continue reconciling inherited task IDs and evidence into the existing reset tracker and decision register; do not create parallel trackers.
 - Update the reset master and user-facing README/current-state references after the inventory and phase audit have been reviewed.
 - Keep Phase 1 OPEN until its own source-level exit criteria are satisfied.
 
@@ -160,11 +160,11 @@ At this audit checkpoint:
 The following reset-specific documents are now the current working controls and are linked from `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`:
 
 - `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime paths, module/import scan, selected test mapping and package-manifest evidence.
-- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — configuration architecture, 49 example keys, dependency parity and release manifest.
+- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — configuration architecture, 48 example keys, dependency parity and release manifest.
 - `docs/VICE_RESET_TASK_TRACKER.md` — phase and task statuses with exit criteria.
 - `docs/VICE_RESET_DECISION_REGISTER.md` — accepted, approved-not-implemented and open architecture decisions.
 
-Historical trackers and prior branch plans remain preserved. They are not current reset status authorities. Unique requirements and evidence must be reconciled into the reset tracker before any historical file is retired or marked superseded.
+Historical trackers and prior branch plans remain preserved. They are not current reset status authorities. Unique requirements and evidence must be reconciled into the existing reset tracker before any historical file is retired or marked superseded.
 
 ## Current unresolved governance / audit gaps
 
@@ -175,3 +175,8 @@ Historical trackers and prior branch plans remain preserved. They are not curren
 - Windows package smoke, ACL checks and user-device acceptance remain external validation requirements.
 
 No historical document was deleted or bulk-moved.
+
+
+## 2026-12-22 — Governance reconciliation
+
+The earlier inventory text above is preserved as a record of what was proposed at that checkpoint. The reset-specific tracker and decision register have since been created and are now authoritative for current task and decision status. Phase 1 remains open in the tracker; the existence of the governance files does not close the technical audit. The master plan and tracker are the current continuation references. The 48-key configuration example is still only a sample/default registry, not a complete runtime-key inventory.
