@@ -697,11 +697,12 @@ class WindowsActionBroker:
         if conversation_id is None or not isinstance(updates, dict):
             return False
         try:
-            # Never overwrite the existing state with a partial dictionary when
-            # reading it failed; that could silently erase pending context.
-            state = self._load_action_state_strict(conversation_id)
-            state.update(updates)
-            return database.save_conversation_action_state(int(conversation_id), state)
+            # Serialize the read/merge/write so simultaneous chat and voice turns
+            # cannot overwrite each other's pending conversation state.
+            with database.database_exclusive():
+                state = self._load_action_state_strict(conversation_id)
+                state.update(updates)
+                return database.save_conversation_action_state(int(conversation_id), state)
         except Exception:
             return False
 
@@ -710,13 +711,14 @@ class WindowsActionBroker:
         if conversation_id is None:
             return False
         try:
-            state = self._load_action_state_strict(conversation_id)
-            current_pending = state.get("pending_question")
-            if expected_pending is not None and current_pending != expected_pending:
-                return False
-            state["pending_question"] = None
-            if not database.save_conversation_action_state(int(conversation_id), state):
-                return False
+            with database.database_exclusive():
+                state = self._load_action_state_strict(conversation_id)
+                current_pending = state.get("pending_question")
+                if expected_pending is not None and current_pending != expected_pending:
+                    return False
+                state["pending_question"] = None
+                if not database.save_conversation_action_state(int(conversation_id), state):
+                    return False
         except Exception:
             return False
         if isinstance(pending_state, dict):
@@ -1695,13 +1697,14 @@ class WindowsActionBroker:
             from vice.task_planner import looks_like_action_request as early_action_detector
         except Exception:
             pass
-        pending_clear_status = _clear_superseded_pending_question(
-            self._load_action_state_strict,
-            self._save_action_state,
-            conversation_id,
-            request,
-            early_action_detector,
-        )
+        with database.database_exclusive():
+            pending_clear_status = _clear_superseded_pending_question(
+                self._load_action_state_strict,
+                self._save_action_state,
+                conversation_id,
+                request,
+                early_action_detector,
+            )
         if pending_clear_status == "failed":
             return (
                 "I recognized a new request, but couldn't safely check or clear the previous pending clarification. "
