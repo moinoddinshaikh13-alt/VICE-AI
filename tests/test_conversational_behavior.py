@@ -46,6 +46,13 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
         self.assertIn("natural English/Hinglish mixing", prompt)
+        self.assertIn("primarily Hinglish, reply naturally in Hinglish", prompt)
+
+    def test_time_sensitive_claims_require_live_evidence_or_clear_uncertainty(self):
+        prompt = conversation_system_prompt("")
+        self.assertIn("latest, current, today's", prompt)
+        self.assertIn("do not guess a model, version, price, date, release status or availability", prompt)
+        self.assertIn("Do not turn an old learned fact into a confident current answer", prompt)
 
     def test_simple_local_time_answer_is_not_rendered_as_a_diagnostic(self):
         from unittest.mock import patch
