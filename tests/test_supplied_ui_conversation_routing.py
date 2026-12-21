@@ -96,6 +96,22 @@ class SharedConversationRoutingTests(unittest.TestCase):
         )
         self.assertEqual(ollama.calls[0][1]["runtime_facts"], facts)
 
+    def test_voice_response_surface_uses_concise_spoken_prompt_policy(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            prompt = manager._system_prompt("VICE_OUTPUT_SURFACE: VOICE")
+        self.assertIn("VOICE RESPONSE SURFACE POLICY", prompt)
+        self.assertIn("one to three short spoken sentences", prompt)
+        self.assertIn("Preserve important caveats", prompt)
+        self.assertNotIn("CHAT RESPONSE SURFACE POLICY", prompt)
+
+    def test_chat_response_surface_keeps_written_presentation_policy(self):
+        manager = OllamaManager.__new__(OllamaManager)
+        with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
+            prompt = manager._system_prompt("VICE_OUTPUT_SURFACE: CHAT")
+        self.assertIn("CHAT RESPONSE SURFACE POLICY", prompt)
+        self.assertNotIn("VOICE RESPONSE SURFACE POLICY", prompt)
+
     def test_natural_statement_falls_through_to_conversation_without_action_planning(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = FakePolicy()
