@@ -70,7 +70,9 @@ This is the stronger Qwen path for genuine Windows PCM streaming, but it require
 4. If CPU latency is too high, test the optional ONNX GPU provider only after checking CUDA/cuDNN compatibility and VRAM while the selected Ollama model is resident.
 5. If Kokoro quality or voice expressiveness is insufficient, evaluate NVIDIA NVIGI Qwen3-TTS Q4_K_M as a second candidate. Do not start a C++ wrapper until license/runtime terms and target-GPU memory are verified.
 6. Keep the engine behind the existing SpeechController interface. A future adapter must preserve queue ordering, Stop Speech cancellation, completion callbacks, output-device recovery and fallback behavior.
-7. Do not send the entire Markdown response directly to TTS. Keep a concise spoken-response rendering layer, and stream sentence/audio chunks as they become available only after the model has produced safe, complete sentence boundaries.
+7. Do not send the entire Markdown response directly to TTS. Keep a concise spoken-response rendering layer.
+8. The eventual low-latency voice bridge should consume Ollama's streamed text, buffer until safe sentence boundaries, normalize that sentence for speech, and enqueue it while the model continues generating. Do not speak raw token fragments, Markdown/code blocks, hidden planning, tool arguments or unverified action claims.
+9. Stop Speech must cancel the active audio stream and clear queued sentences; it must not leave stale chunks that play after the user has interrupted. Preserve the existing ordered queue, completion callbacks and output-device recovery.
 
 ## 5. Required A/B test before choosing
 
