@@ -1,3 +1,4 @@
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -341,13 +342,10 @@ class ClarificationContinuityTests(unittest.TestCase):
     def test_unreadable_pending_state_blocks_fast_path_answer(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._policy = Mock(emergency_stopped=False, _pending={})
-
-        def fail_load(_conversation_id):
-            raise OSError("database unavailable")
-
-        broker._load_action_state = fail_load
-        broker._save_action_state = lambda *_args: True
-        with patch("vice.local_intents.resolve_local_query") as local_query:
+        with patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            side_effect=OSError("database unavailable"),
+        ), patch("vice.local_intents.resolve_local_query") as local_query:
             outcome = broker.process_request(
                 "What time is it?", Mock(), [],
                 conversation_id=42, mode="auto",
@@ -355,6 +353,111 @@ class ClarificationContinuityTests(unittest.TestCase):
         self.assertEqual(outcome.kind, "clarification")
         self.assertIn("couldn't safely check or clear", outcome.message)
         local_query.assert_not_called()
+
+    def test_save_action_state_never_overwrites_when_existing_state_cannot_be_read(self):
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        with patch(
+            "vice.supplied_ui.vice_backend.database.get_conversation_action_state",
+            side_effect=OSError("database unavailable"),
+        ), patch(
+            "vice.supplied_ui.vice_backend.database.save_conversation_action_state"
+        ) as save:
+            self.assertFalse(broker._save_action_state(42, {"pending_question": None}))
+        save.assert_not_called()
+
+
+    def test_meta_questions_about_pending_context_do_not_supersede_it(self):
+        for question in (
+            "What do you mean by folder?",
+            "Why do you need the folder?",
+            "Can you explain the options?",
+            "Which one do you mean?",
+            "How should I choose?",
+            "Kya matlab?",
+            "Kaunsa option choose karu?",
+        ):
+            with self.subTest(question=question):
+                self.assertFalse(_supersedes_pending_clarification(question))
+        self.assertTrue(_supersedes_pending_clarification("What time is it?"))
+
+    def test_task_clarification_meta_question_explains_and_retains_pending_state(self):
+        pending = {
+            "kind": "task_clarification",
+            "request": "find a file",
+            "slot": "folder",
+            "question": "Which folder should I search?",
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        saves = []
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: saves.append(updates) or True
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None):
+            outcome = broker.process_request(
+                "Why do you need the folder?", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("search only the location you intend", outcome.message)
+        self.assertIn("original request is still pending", outcome.message)
+        self.assertEqual(state["pending_question"], pending)
+        self.assertEqual(saves, [])
+
+    def test_application_selection_meta_question_repeats_options_and_retains_state(self):
+        pending = {
+            "kind": "application_selection",
+            "request": "open the editor",
+            "candidates": [{"label": "Notepad", "identity": "notepad"}],
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        saves = []
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: saves.append(updates) or True
+        broker.discover_apps = Mock(side_effect=AssertionError("A meta-question is not an app selection"))
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None):
+            outcome = broker.process_request(
+                "What are the options?", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("Choosing by number or publisher", outcome.message)
+        self.assertIn("1. Notepad", outcome.message)
+        self.assertEqual(state["pending_question"], pending)
+        self.assertEqual(saves, [])
+        broker.discover_apps.assert_not_called()
+
+    def test_action_reference_meta_question_explains_and_retains_state(self):
+        pending = {
+            "kind": "action_reference",
+            "request": "close it",
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        saves = []
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: saves.append(updates) or True
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None):
+            outcome = broker.process_request(
+                "What do you mean by target?", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("specific application, window or file", outcome.message)
+        self.assertEqual(state["pending_question"], pending)
+        self.assertEqual(saves, [])
 
 
     def test_pending_context_transition_clears_all_known_superseded_question_kinds(self):
