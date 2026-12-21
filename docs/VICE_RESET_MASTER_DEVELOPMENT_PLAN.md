@@ -158,6 +158,12 @@ Tasks:
 
 **Current source-graph evidence:** `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` records the runtime-oriented first pass. It is not yet exhaustive; Phase 1 remains open until all 114 `vice/` modules, dynamic imports, subprocess/worker paths, packaging reachability and test mappings are accounted for.
 
+**Phase 1 audit artifacts (current):**
+- `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime and module graph first pass, representative tests, packaging reachability.
+- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — config architecture, 49 example keys, dependency parity and release-manifest findings.
+- `docs/VICE_RESET_TASK_TRACKER.md` — reset-specific phase/task status.
+- `docs/VICE_RESET_DECISION_REGISTER.md` — architecture decisions and open decisions.
+
 **Technical architecture audit:**
 - Prompt construction and system prompt layers.
 - Conversation history, session state and memory retrieval.
@@ -185,7 +191,7 @@ Trace both text and voice paths:
 
 Do not delete or consolidate code or documentation merely because an earlier note suggests doing so. First inspect its callers, purpose, evidence and dependencies.
 
-**Deliverable:** verified architecture map, document inventory/classification, resolved authority hierarchy, reset task/decision governance proposal, integration gaps, duplicated/dead-path classifications, risks and recommended fixes.
+**Deliverable:** verified architecture map, document inventory/classification, resolved authority hierarchy, reset task/decision governance, integration gaps, duplicated/dead-path classifications, risks and recommended fixes. Current evidence is recorded in the four linked audit artifacts above. Phase 1 remains open while exact config consumers, relative/dynamic imports, worker edges, CI mapping and Windows package acceptance remain unverified.
 
 ### Phase 2 — Conversation intelligence and natural response
 **Goal:** make conversation the centre of VICE.
