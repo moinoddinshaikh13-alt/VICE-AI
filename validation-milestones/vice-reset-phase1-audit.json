@@ -1,12 +1,35 @@
 {
-  "milestone": "VICE RESET Phase 1 audit tooling and dependency manifest reconciliation",
-  "purpose": "Trigger comprehensive validation of the audit-only AST tooling and reconciled dependency metadata on vice-reset.",
-  "scope": [
-    "Python AST import/config/process inventory",
-    "dependency extras parity",
-    "full unittest and compile matrix",
-    "Windows security and package smoke",
-    "Android build and tests"
+  "milestone": "VICE RESET Phase 1 audit final comprehensive gate",
+  "date": "2026-12-22",
+  "branch": "vice-reset",
+  "purpose": "Run comprehensive validation after AST/config/process/documentation reconciliation and dependency manifest fixes.",
+  "evidence": {
+    "fast_validation_run": 513,
+    "fast_validation_sha": "954b9f8e31e2af8d37d269c13023167d22c056fb",
+    "python_tests_passed": 1901,
+    "sherpa_real_model_smoke": "passed",
+    "ast_python_files": 300,
+    "vice_modules": 114,
+    "test_files": 172,
+    "internal_import_edges": 859,
+    "unresolved_relative_imports": 0,
+    "dynamic_import_discovery_sites": 56,
+    "process_sites": 32,
+    "config_example_keys": 48,
+    "config_like_keys": 75,
+    "required_package_paths": 110,
+    "missing_required_package_paths": 0,
+    "docs_catalogue_snapshot_files": 121,
+    "previous_comprehensive_run": 2187,
+    "previous_dependency_audit_failure": "uv==0.10.0 had three advisories; corrected to uv==0.13.4 in pyproject, dev-security manifest and Linux/Windows workflow."
+  },
+  "expected_gates": [
+    "Generate/check universal uv.lock and commit only uv.lock to vice-reset.",
+    "Pass Linux and Windows resolved dependency pip-audit.",
+    "Generate Linux and Windows CycloneDX SBOMs.",
+    "Pass Linux/Windows Python regression and security matrix.",
+    "Pass Android assembleDebug and unit tests.",
+    "Pass Windows clean-install, package and installer smoke."
   ],
-  "note": "This marker is validation metadata only. It does not assert Phase 1 completion or hardware acceptance."
+  "note": "This marker triggers validation only. It does not assert Phase 1 closure or physical-device acceptance."
 }
