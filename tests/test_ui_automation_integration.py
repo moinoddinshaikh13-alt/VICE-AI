@@ -82,7 +82,7 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
             broker.propose_ui_control_action(
                 "Calculator", "set_value",
                 {"control_type": "ControlType.Edit", "automation_id": "PasswordBox", "name": "Password"},
-                "not-a-real-secret",
+                "hello",
             )
         with self.assertRaisesRegex(ValueError, "1–500"):
             broker.propose_ui_control_action(
