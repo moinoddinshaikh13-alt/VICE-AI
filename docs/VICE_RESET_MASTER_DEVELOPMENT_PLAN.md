@@ -605,3 +605,42 @@ Current branch: `vice-reset`; observed HEAD: `0f483335f531206b46a4343230e8858da9
 | Physical Windows acceptance | CI has Windows jobs, but no live HP Victus test evidence is available in this audit. | Not performed — separate hardware gate |
 
 **Rules for closing Phase 1:** (1) complete the repository-wide caller scan; (2) trace each active text, voice, action, browser and UI-automation path to its executor and outcome; (3) classify every apparent duplicate/legacy path as active, compatibility-required, disconnected or dead with evidence; (4) reconcile config/dependencies and failure handling; (5) map tests and explicitly list untested branches; (6) update the audit and master table to the same current HEAD. Physical Windows acceptance remains a later hardware gate and must not be implied by Phase 1 source audit or CI.
+
+
+### Phase 1 evidence expansion — current-source pass
+
+The following findings were checked against `vice-reset` source, tests, configuration and workflow definitions. This is a remote source review; no local checkout or physical HP Victus execution is claimed.
+
+**End-to-end entry routes**
+- Typed chat: `ViceMainWindow._send_chat_message` → `InferenceWorker` → `WindowsActionBroker.process_request` → `_process_request_legacy` → local intent/capability/memory/action-planning branches → `OllamaManager.respond` or a structured action outcome → UI completion/failure callback → transcript/status presentation.
+- Voice text submission: `_send_voice_command` → `_execute_voice_command`; recognized speech: `SpeechCaptureWorker.transcribed` → `_execute_voice_command`. Both enter the same broker route as chat. Voice output uses a separate completion adapter and TTS path.
+- Live voice: `_start_voice_capture_now` selects `_on_live_transcript` when a live session is active; otherwise it uses the one-shot voice route. Live session is opt-in; default configuration sets `live_mode_enabled=false`. Capture errors end the live session instead of creating an automatic retry loop.
+- Task plans: broker preparation returns `TASK_PLAN` metadata; the UI displays step approvals (and Windows Hello where required), then executes via `execute_task_plan` in an inference worker. Emergency Stop/cancellation checks are present before execution and in the worker path.
+- Browser Workspace: `ViceMainWindow` starts `BrowserTaskWorker`; UI submits only allowlisted operations; the worker serializes BrowserWorkspaceService/Playwright operations on one thread, checks Emergency Stop generation, and suppresses stale results. Search is direct-executed unless sensitive text is detected; sensitive searches and state-changing controls remain proposal/approval gated.
+- UI automation: `NaturalLanguageTaskPlanner` can prepare `inspect_ui_controls` and `ui_control_action`; PolicyBroker binds target window identity and selector; `vice.agent.execute_proposal` invokes the UI Automation adapter and returns verified or accepted-unverified outcomes. Dedicated integration tests cover policy binding and executor outcome handling.
+
+**Context, memory and model**
+- Normal model responses use bounded conversation context. Summary generation is configurable and defaults off in `config.example.json`; semantic long-term memory is also disabled by default.
+- Explicit memory operations are routed by the broker through `resolve_memory_request`. Search helpers and optional semantic reranking exist, but no evidence was found that every ordinary turn automatically retrieves long-term memory. Do not describe this as automatic memory.
+- `model_router.py` chooses Quick/Think/Auto among already-installed models; discovery failure falls back to configured default and no model is downloaded automatically.
+- Runtime facts are a snapshot, not authorization. UI facts include current model, Emergency Stop, browser/document worker states, reminders/notification setting, wake/mic status, live-session status and output surface. Fallback facts intentionally mark unsupplied device/worker status unknown.
+
+**Configuration and optional dependencies**
+- Core/test dependencies are separated from optional desktop, browser, document, notification, Piper and voice extras. Qwen ASR has isolated requirements and a separately installed Torch wheel. This reduces the default install footprint but makes feature availability installation-dependent; UI/status must not imply optional extras are installed.
+- Example defaults: `live_mode_enabled=false`, `conversation_summaries_enabled=false`, `semantic_memory_enabled=false`, `windows_notifications_enabled=false`, `database_encryption_enabled=false`, `workflow_scheduler_enabled=false`, and `workflow_scheduler_background_enabled=false`. These are product/setup choices, not proof that each feature is broken. Encryption disabled by default must remain an explicit security review item before release.
+
+**CI/workflow evidence and limitations**
+- Fast Validation workflow runs on pushes to `vice-reset` for non-document changes; it compiles application/tests and runs the full Python test suite plus a Sherpa real-model acoustic smoke.
+- Comprehensive Validation is configured for explicit `validation-milestones/**` pushes, selected PR base branches, or manual dispatch. Its PR base list does not include `feature/vice-complete-refinement`, which is the recorded base of draft PR #28. Therefore PR #28 should not be assumed to trigger this workflow automatically.
+- The most recent successful comprehensive run visible on the branch is #2185, commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; fast run #422 passed on `de9ed67aad073e6ad912fd80857622c0e3c86c04`. These validate earlier code-bearing commits. Current HEAD `1696a62a1a2a6f5d813311520b1fae1571b9cc80` contains documentation-only updates and is not itself the subject of those runs. No claim is made that current HEAD had a new CI run.
+- The comprehensive workflow includes Linux Python 3.11–3.14, Windows Python 3.11–3.14 and security/runtime checks; Windows 3.14 PySide6 smoke; dependency audit/SBOM; and package smoke. CI is still not a substitute for physical microphone, Core Audio, ASR latency, TTS quality, desktop automation and ACL acceptance on the HP Victus.
+
+**Tests located for the audited surfaces**
+- Conversation context: `test_conversation_context.py`; memory: `test_context_memory_refinement.py`, `test_memory_edit.py`, and routing assertions in `test_supplied_ui_conversation_routing.py`.
+- Shared request routing, action planning, clarification and task follow-ups: `test_supplied_ui_conversation_routing.py`, `test_supplied_ui_action_plan.py`, `test_task_planner_extended.py`, `test_request_outcomes.py`.
+- Live voice and speech: `test_live_session.py`, `test_voice.py`, `test_voice_controller.py`, `test_voice_lifecycle.py`, `test_microphone_capture.py`, `test_microphone_handoff_contract.py`, `test_asr.py`, `test_qwen_asr_worker.py`, `test_wakeword.py`.
+- Browser: `test_browser_workspace_service.py`, `test_browser_automation.py`, `test_browser_planner.py`.
+- UI automation/action safety: `test_ui_automation_integration.py`, `test_permission_policy.py`, `test_agent_verification.py`, `test_verified_action_results.py`.
+- Runtime facts and capability reporting: `test_runtime_context.py`, `test_runtime_context_integration.py`, `test_capabilities.py`.
+
+**Still not signed off:** the source scan covered the principal UI/backend/planner/policy/executor/voice/browser files and sampled the repository-wide module set, but it did not establish an exhaustive call graph for every public helper and legacy UI entry point. The apparent legacy/parallel UI modules (`jarvis_ui.py`, `pyside6_app.py`, `pyside6_v10.py`, supplied UI) must be classified against launch scripts and packaging entry points before any path is called dead. A repository-wide automated reference graph and complete configuration-to-feature matrix remain required. Phase 1 therefore stays OPEN; no source code was changed.
