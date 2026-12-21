@@ -122,7 +122,7 @@ Source: `vice/config.py`.
 
 ### 10.2 Exact example-key groups and runtime consumers
 
-The full machine-readable report records exact per-key source references and all Python literal occurrences. At the latest completed AST checkpoint, 48 keys were present in `config.example.json`; 74 config-like literal keys were observed in Python, including runtime-only UI/task state. The report distinguished the following groups:
+The full machine-readable report records exact per-key source references and all Python literal occurrences. At the latest AST checkpoint (Run #513, SHA `954b9f8e31e2af8d37d269c13023167d22c056fb`), 48 keys were present in `config.example.json`; 75 config-like literal keys were observed in Python, including 27 runtime-only UI/task-state keys. The report distinguished the following groups:
 
 | Config group | Keys | Main read/write paths | Validation/test suites |
 |---|---|---|---|
@@ -152,4 +152,4 @@ The full machine-readable report records exact per-key source references and all
 - `tests/test_notification_settings.py`: 4 cases covering enable/disable persistence and malformed/invalid config handling.
 - The complete test directory is discovered by both Fast Validation and Comprehensive Validation. Exact full-suite run evidence is recorded in the reset tracker and master checkpoint.
 
-The AST JSON artifact is attached to [Fast Validation Run #512](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50926304670). This report is static source evidence; a literal occurrence or test name is not, by itself, proof of runtime behavior.
+The latest AST JSON artifact is attached to [Fast Validation Run #513](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50926722194). The scan includes the `self.cfg` alias used by the legacy Tk path, so `vision_model`, `max_search_results` and `voice_language` are now mapped to their `main.py` consumers. The report found only `app_name` without a Python literal occurrence; `live_show_listening_indicator` remains defaulted/validated/tested but has no active runtime read. Test-extra package-name and specifier parity is now exact in both directions (no differences). This report is static source evidence; a literal occurrence or test name is not, by itself, proof of runtime behavior.
