@@ -50,15 +50,17 @@ def conversation_system_prompt(system_prompt: str) -> str:
     return (base + "\n\n" if base else "") + _CONVERSATIONAL_GUIDANCE
 
 def _continuation_delta(previous: str, continuation: str) -> str:
-    """Remove an exact repeated word overlap at a generated continuation boundary.
+    """Remove repeated words at a generated boundary without losing punctuation.
 
-    Only an exact, case-insensitive suffix/prefix match of at least three words
-    and 18 characters is removed. Similar-but-not-identical wording is preserved.
+    Compare word tokens case-insensitively, ignoring punctuation attached to the
+    boundary words. Require at least three words and 18 normalized characters so
+    short/common phrases are not stripped. Preserve punctuation after the overlap.
     """
     previous = str(previous or "")
     continuation = str(continuation or "")
-    previous_words = list(re.finditer(r"\S+", previous))
-    next_words = list(re.finditer(r"\S+", continuation))
+    token_pattern = r"[\w]+(?:['’][\w]+)*"
+    previous_words = list(re.finditer(token_pattern, previous, flags=re.UNICODE))
+    next_words = list(re.finditer(token_pattern, continuation, flags=re.UNICODE))
     max_words = min(len(previous_words), len(next_words))
     for count in range(max_words, 2, -1):
         old = [m.group(0).casefold() for m in previous_words[-count:]]
@@ -71,7 +73,7 @@ def _continuation_delta(previous: str, continuation: str) -> str:
         remainder = continuation[next_words[count - 1].end():]
         if remainder and remainder[0].isspace():
             return remainder
-        if remainder and previous and not remainder[0] in ",.;:!?)]}":
+        if remainder and not remainder[0] in ",.;:!?)]}":
             return " " + remainder
         return remainder
     return continuation
