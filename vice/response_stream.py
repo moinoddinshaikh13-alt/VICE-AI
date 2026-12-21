@@ -130,8 +130,10 @@ class EchoFilter:
             line = self._buffer if newline < 0 else self._buffer[:newline]
             at = self._echo_at(line, newline < 0)
             if at < 0 and newline < 0:
+                self._held_prefix = False
                 at = len(line.rstrip(" \t"))
             if at < 0:
+                self._held_prefix = False
                 output.append(line + "\n")
                 self._buffer = self._buffer[newline + 1:]
                 continue
