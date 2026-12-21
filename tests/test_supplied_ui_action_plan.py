@@ -449,7 +449,8 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             Path(__file__).resolve().parents[1]
             / "vice" / "supplied_ui" / "vice_backend.py"
         ).read_text(encoding="utf-8")
-        self.assertIn("def launch_app(self, name_or_id: str, *, approved: bool = False", backend)
+        self.assertIn("def launch_app(\n        self, name_or_id: str, *, approved: bool = False", backend)
+        self.assertIn('candidate_identity=""', backend)
         self.assertIn("user_request=user_request, detail=result", backend)
         self.assertIn("diagnostic_detail=f\"{type(exc).__name__}: {exc}\"", backend)
         self.assertIn("Plan step {index + 1} could not be completed.", backend)
