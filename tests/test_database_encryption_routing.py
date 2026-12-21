@@ -21,26 +21,69 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
             path = Path(folder) / "private" / "vice.db"
             path.parent.mkdir()
             path.write_bytes(b"SQLite format 3\x00" + b" " * 32)
+            sidecars = [
+                Path(str(path) + suffix)
+                for suffix in ("-wal", "-shm", "-journal")
+            ]
+            for sidecar in sidecars:
+                sidecar.write_bytes(b"existing private SQLite sidecar")
             events = []
 
             def protect(target, is_directory=False):
                 events.append((Path(target), is_directory))
                 return True
 
-            with patch.object(database.os, "name", "nt"), \
+            with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
+                 patch.object(database.os, "name", "nt"), \
                  patch.object(database, "secure_current_user_acl", side_effect=protect), \
                  patch.object(database, "database_encryption_enabled", return_value=False), \
                  patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
                 database.connect_database(path)
 
-            self.assertEqual(events, [(path.parent, True), (path, False)])
+            self.assertEqual(
+                events,
+                [(path.parent, True), (path, False)]
+                + [(sidecar, False) for sidecar in sidecars],
+            )
             connect.assert_called_once_with(path)
+
+    def test_windows_database_acl_is_applied_once_per_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "private" / "vice.db"
+            path.parent.mkdir()
+            path.write_bytes(b"SQLite format 3\x00" + b" " * 32)
+            events = []
+
+            def protect(target, is_directory=False):
+                events.append((Path(target), is_directory))
+                return True
+
+            with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
+                 patch.object(database.os, "name", "nt"), \
+                 patch.object(database, "secure_current_user_acl", side_effect=protect), \
+                 patch.object(database, "database_encryption_enabled", return_value=False), \
+                 patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
+                database.connect_database(path)
+                database.connect_database(path)
+
+            self.assertEqual(events, [(path.parent, True), (path, False)])
+            self.assertEqual(connect.call_count, 2)
+
+    def test_memory_database_skips_windows_acl_changes(self):
+        with patch.object(database.os, "name", "nt"), \
+             patch.object(database, "secure_current_user_acl") as protect, \
+             patch.object(database, "database_encryption_enabled", return_value=False), \
+             patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
+            database.connect_database(":memory:")
+        protect.assert_not_called()
+        connect.assert_called_once_with(":memory:")
 
     def test_windows_database_acl_failure_stops_database_open(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "private" / "vice.db"
             path.parent.mkdir()
-            with patch.object(database.os, "name", "nt"), \
+            with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
+                 patch.object(database.os, "name", "nt"), \
                  patch.object(database, "secure_current_user_acl", side_effect=RuntimeError("ACL denied")), \
                  patch.object(database, "database_encryption_enabled", return_value=False), \
                  patch.object(database.sqlite3, "connect") as connect:
