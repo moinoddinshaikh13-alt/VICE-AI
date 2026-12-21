@@ -84,3 +84,12 @@ The failures were assertions only; they did not indicate Python syntax/import fa
 - `7ce7ccc7f27dbee716d882aa350f0784809546c9`
 
 The corrected test suite is being rerun on the current branch head. Treat the first attempt as failed, not passed.
+
+
+## Second validation attempt and correction
+
+Fast validation Run #412 ran 1,852 tests and found one remaining brittle assertion in `test_response_uses_shared_context_and_adaptive_model_selection`. It compared the entire generated system prompt and encoded the newline escapes incorrectly. The test now checks the user message, runtime snapshot, Chat surface policy and think flag independently, rather than snapshotting a large policy string.
+
+Correction commit: `556f51cbf181c89406939301a0f7eabe28ce49dd`.
+
+The second attempt therefore remains a failed test run. A new fast and comprehensive validation run is required on the corrected HEAD.
