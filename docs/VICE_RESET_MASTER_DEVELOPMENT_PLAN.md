@@ -162,6 +162,7 @@ Tasks:
 - `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime and module graph first pass, representative tests, packaging reachability.
 - `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — config architecture, 48 example keys, dependency parity and release-manifest findings.
 - `docs/VICE_RESET_TASK_TRACKER.md` — reset-specific phase/task status.
+- `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md` — file-by-file classification of the documentation inventory.
 - `docs/VICE_RESET_DECISION_REGISTER.md` — architecture decisions and open decisions.
 
 **Technical architecture audit:**
@@ -791,3 +792,6 @@ The reset task tracker is now present and is the live task-status authority. The
 
 
 **2026-12-22 reconciliation commit:** `c57b21fcec83b018d98e5e636dd0368f18618f6c` updates the document inventory after the tracker/register were created. This is a documentation-only commit; it did not run source validation or close Phase 1.
+
+
+**Documentation reconciliation update:** `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md` classifies the 121 documentation files present at its inventory snapshot. Root-level README and CURRENT_STATE now explicitly scope their historical branch/CI claims to `feature/vice-complete-refinement`. No historical source-branch evidence was rewritten as reset-branch validation.
