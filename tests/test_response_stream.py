@@ -74,6 +74,13 @@ class EchoFilterTests(unittest.TestCase):
             "Press [Cmd] and [called] it a day. Tool use is fun.\nDone.",
         )
 
+    def test_non_echo_partial_prefix_does_not_leave_stale_line_state(self):
+        value = "Useful [calculus\n[called read_window {target}]\nNext."
+        self.assertEqual(
+            self._filter(value, 1),
+            "Useful [calculus\nNext.",
+        )
+
     def test_holds_partial_echo_prefix_until_classified(self):
         self.assertEqual(self._filter("Useful text. [cal", 1), "Useful text. [cal")
         self.assertEqual(self._filter("Tool use", 2), "Tool use")
