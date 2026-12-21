@@ -202,7 +202,6 @@ def _stream_chat(
     done_received = False
 
     while True:
-        request_parts: list[str] = []
         visible_request_parts: list[str] = []
         think_filter = ThinkStreamFilter()
         echo_filter = EchoFilter()
@@ -247,7 +246,6 @@ def _stream_chat(
                 if chunk:
                     if first_token_seconds is None:
                         first_token_seconds = time.perf_counter() - started
-                    request_parts.append(chunk)
                     visible = echo_filter.push(think_filter.push(chunk))
                     if visible:
                         visible_request_parts.append(visible)
