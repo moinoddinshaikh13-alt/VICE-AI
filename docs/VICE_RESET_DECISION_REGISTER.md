@@ -17,7 +17,9 @@
 | ADR-009 | 2026-12-22 | Do not hand-edit `VICE_RELEASE_MANIFEST.json`; regenerate it through `package_release.py` in a controlled package build. | ACCEPTED | Manifest records generated archive contents and hashes; manual edits could misrepresent package evidence. |
 | ADR-010 | 2026-12-22 | Do not declare Phase 1 complete until source/config/test/CI/package/documentation audit gaps are resolved or explicitly accepted. | ACCEPTED | Prevent false completion claims. |
 | ADR-011 | 2026-12-22 | Keep database encryption default decision open pending key lifecycle, recovery and migration validation. | OPEN | Example config currently defaults encryption off; changing it without a recovery plan risks data loss or lockout. |
-| ADR-012 | 2026-12-22 | Align `pyproject.toml` test extra with `requirements-test.txt` after verifying intended dependency layering. | PROPOSED | Current test extra omits reportlab[shaping] and numpy present in requirements-test. Confirm whether intentional before editing. |
+| ADR-012 | 2026-12-22 | Align `pyproject.toml` optional extras with the maintained installation manifests. | ACCEPTED — IMPLEMENTED, CI CHECK PENDING | Test/document/voice/Piper/dev-security extras were reconciled; the flexible Pillow range now admits the pinned Pillow 13 release; dependency-parity regression tests were added. Comprehensive dependency audit remains pending. |
 
 ## Decision change protocol
 A decision changes only when evidence, trade-offs and impact are recorded here and the master plan is updated. Do not silently reinterpret an approved architecture direction as an implemented feature.
+
+| ADR-013 | 2026-12-22 | Keep a committed universal `uv.lock`; generate/check it in comprehensive CI and commit only the lockfile from the dependency job. | APPROVED — IMPLEMENTATION IN PROGRESS | `uv.lock` was absent. The dependency job now resolves and checks it, with contents-write permission scoped to the final lockfile commit step; the GitHub token is not persisted in checkout or exposed to dependency resolution/audit steps. Revalidate on the exact branch head after the lock commit. |
