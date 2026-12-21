@@ -146,11 +146,23 @@ def _describe_plan_step(item, *, past=False):
     return phrase
 
 
+def _app_launch_details(action_note):
+    """Read legacy name-only and identity-bound application launch notes."""
+    note = str(action_note or "")
+    if not note.startswith("APP_LAUNCH:"):
+        return "", ""
+    payload = note.split(":", 1)[1].strip()
+    identity, separator, name = payload.partition(":")
+    if separator and re.fullmatch(r"[a-f0-9]{64}", identity, re.I) and name.strip():
+        return name.strip(), identity.casefold()
+    return payload, ""
+
+
 def build_action_progress(action_note, *, user_request=""):
     """Create concise user-facing progress from a broker-owned control result."""
     note = str(action_note or "")
     if note.startswith("APP_LAUNCH:"):
-        target = note.split(":", 1)[1].strip()
+        target, _identity = _app_launch_details(note)
         if target and len(target) <= 180:
             return f"Opening {target}."
         return "I'm preparing the application you requested."
@@ -203,7 +215,7 @@ def build_voice_response(response, *, action_note="", user_request=""):
 
     note = str(action_note or "")
     if note.startswith("APP_LAUNCH:"):
-        target = note.split(":", 1)[1].strip()
+        target, _identity = _app_launch_details(note)
         if target:
             try:
                 from vice.permission_policy import requires_confirmation_for_request
