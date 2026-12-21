@@ -160,7 +160,7 @@ Tasks:
 
 **Phase 1 audit artifacts (current):**
 - `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` — runtime and module graph first pass, representative tests, packaging reachability.
-- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — config architecture, 49 example keys, dependency parity and release-manifest findings.
+- `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md` — config architecture, 48 example keys, dependency parity and release-manifest findings.
 - `docs/VICE_RESET_TASK_TRACKER.md` — reset-specific phase/task status.
 - `docs/VICE_RESET_DECISION_REGISTER.md` — architecture decisions and open decisions.
 
@@ -610,7 +610,7 @@ Validation evidence for the current implementation batch:
 
 **Current decision: REOPENED — do not mark complete until each item below has evidence.**
 
-Current branch: `vice-reset`; observed HEAD: `0f483335f531206b46a4343230e8858da9b1a59b`. Source branch remains separate. This checkpoint is based on remote GitHub source inspection; it is not a local checkout or physical-device test.
+Current branch: `vice-reset`; observed HEAD at this checkpoint: `0f483335f531206b46a4343230e8858da9b1a59b`. Source branch remains separate. This checkpoint is based on remote GitHub source inspection; it is not a local checkout or physical-device test.
 
 | Exit criterion | Evidence observed so far | Status |
 |---|---|---|
@@ -774,7 +774,7 @@ Consequences for the target architecture:
 ## Latest VICE RESET audit checkpoint — 22 December 2026
 
 - Verified repository/branch: `moinoddinshaikh13-alt/VICE-AI`, branch `vice-reset`.
-- Current HEAD at checkpoint creation: `dc89e3078e5e56982e737835cc07ddb0e1e616d0`. Re-fetch before the next work batch.
+- Current HEAD recorded at this checkpoint: `0f483335f531206b46a4343230e8858da9b1a59b`. Re-fetch before the next work batch.
 - PR #28 remains open and draft; head is `vice-reset`, base is `feature/vice-complete-refinement`. No merge or base-branch change was made.
 - Phase 0 remains closed. Phase 1 remains OPEN and now explicitly includes documentation governance.
 - Added `docs/VICE_RESET_DOCUMENTATION_AUDIT.md` with the initial 518-file/114-module/172-test/136-Markdown-YAML inventory, competing-plan classification, known conflicts and proposed single-authority model.
@@ -782,4 +782,9 @@ Consequences for the target architecture:
 - Expanded `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md` with a scan of all 114 `vice/` Python modules for model-provider/client references and the confirmed local-only inference paths. The current implementation still has no cloud-provider adapter or API-key vault.
 - Fast Validation Run #492 passed both jobs on code commit `804abebed7ddb362f9392565a7ecd2acd352818d`. Current documentation commits are descendants of that code commit; no application source changed in this audit batch.
 - No API key was collected, no model/provider was downloaded or configured, and no user data, database, dependency, permission or runtime setting was changed.
-- Next bounded audit work: complete the configuration-to-consumer and active-path-to-test matrices, finish legacy/dynamic reference classification, reconcile the remaining documents, then prepare the reset-only task tracker and decision register. Do not begin provider implementation until the Phase 1 design and egress/security policy are reviewed.
+- Next bounded audit work: complete the configuration-to-consumer and active-path-to-test matrices, finish legacy/dynamic reference classification, reconcile the remaining documents, use the existing reset task tracker and decision register as the current status authorities. Do not begin provider implementation until the Phase 1 design and egress/security policy are reviewed.
+
+
+## 2026-12-22 — Single-session audit reconciliation
+
+The reset task tracker is now present and is the live task-status authority. The decision register is also present. Earlier sections in this master and inherited audit notes that say these artifacts are still to be created are historical checkpoints, not current instructions. The task tracker currently keeps Phase 1 **IN PROGRESS** because its exact configuration consumer map, AST/relative/dynamic import resolution, worker IPC mapping, full test-to-CI evidence and final documentation reconciliation are not yet supported by complete evidence. Do not use an older paragraph or milestone note to override the tracker. The configuration example contains 48 keys; it is not an exhaustive runtime-key registry. No application source, runtime data or package manifest was changed in this reconciliation.
