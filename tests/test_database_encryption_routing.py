@@ -30,7 +30,7 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
             events = []
 
             def protect(target, is_directory=False):
-                events.append((Path(target), is_directory))
+                events.append((str(target), is_directory))
                 return True
 
             with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
@@ -42,8 +42,8 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
 
             self.assertEqual(
                 events,
-                [(path.parent, True), (path, False)]
-                + [(sidecar, False) for sidecar in sidecars],
+                [(str(path.parent), True), (str(path), False)]
+                + [(str(sidecar), False) for sidecar in sidecars],
             )
             connect.assert_called_once_with(path)
 
@@ -66,7 +66,7 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
                 database.connect_database(path)
                 database.connect_database(path)
 
-            self.assertEqual(events, [(path.parent, True), (path, False)])
+            self.assertEqual(events, [(str(path.parent), True), (str(path), False)])
             self.assertEqual(connect.call_count, 2)
 
     def test_memory_database_skips_windows_acl_changes(self):
