@@ -43,6 +43,7 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("provide the corrected answer", prompt)
         self.assertIn("consistent across Chat and Voice", prompt)
         self.assertIn("typos, abbreviations, slang and incomplete thoughts", prompt)
+        self.assertIn("Do not restart the explanation, repeat the previous answer", prompt)
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
         self.assertEqual(prompt.count("primarily Hinglish, reply naturally in Hinglish"), 1)
@@ -52,6 +53,7 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("latest, current, today's", prompt)
         self.assertIn("do not guess a model, version, price, date, release status or availability", prompt)
         self.assertIn("Do not turn an old learned fact into a confident current answer", prompt)
+        self.assertIn("A disclaimer after an unsupported guess does not make the guess acceptable", prompt)
 
     def test_simple_local_time_answer_is_not_rendered_as_a_diagnostic(self):
         from unittest.mock import patch
