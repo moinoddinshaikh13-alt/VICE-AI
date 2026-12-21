@@ -50,6 +50,8 @@ REQUIRED = {
     "tests/test_system_control_postconditions.py", "tests/test_system_controls.py",
     "vice/ui_automation.py", "vice/visual_automation.py",
     "vice/desktop_inspection.py", "vice/windows_control.py",
+    "vice/agent.py", "vice/policy.py", "vice/permission_policy.py",
+    "vice/task_planner.py", "vice/system_controls.py",
     "system-requirements-pinned.txt",
     "tests/test_ui_automation.py", "tests/test_ui_automation_integration.py",
     "tests/test_visual_automation.py", "tests/test_windows_control.py",
