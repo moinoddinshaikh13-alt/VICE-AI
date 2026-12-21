@@ -13,9 +13,10 @@ class BalancedLiveIntentTests(unittest.TestCase):
         self.assertEqual(classify_live_intent("What is the weather?").kind, "DIRECT_REQUEST")
         self.assertEqual(classify_live_intent("Please open Settings").kind, "DIRECT_REQUEST")
 
-    def test_background_statement_is_not_promoted_to_action(self):
-        self.assertEqual(classify_live_intent("I think we should leave now").kind, "BACKGROUND")
-        self.assertEqual(classify_live_intent("They are opening the shop").kind, "BACKGROUND")
+    def test_substantive_statements_are_conversation_in_an_active_session(self):
+        self.assertEqual(classify_live_intent("I think we should leave now").kind, "CONVERSATION")
+        self.assertEqual(classify_live_intent("They are opening the shop").kind, "CONVERSATION")
+        self.assertEqual(classify_live_intent("I'm exhausted today").kind, "CONVERSATION")
 
     def test_follow_up_requires_active_context(self):
         self.assertEqual(classify_live_intent("close it", has_context=False).kind, "BACKGROUND")
@@ -56,13 +57,21 @@ class BalancedLiveSessionTests(unittest.TestCase):
         self.assertEqual(follow_up.kind, "FOLLOW_UP")
         self.assertTrue(self.session.begin_response(generation, follow_up))
 
-    def test_background_speech_never_enters_response_state(self):
+    def test_short_noise_does_not_enter_response_state(self):
         generation = self.activate_and_listen()
         self.assertTrue(self.session.begin_transcription(generation))
-        intent = self.session.classify(generation, "I was talking to my friend")
+        intent = self.session.classify(generation, "um")
         self.assertEqual(intent.kind, "BACKGROUND")
         self.assertEqual(self.session.state, "LISTENING")
         self.assertFalse(self.session.begin_response(generation, intent))
+
+    def test_conversational_statement_enters_response_state(self):
+        generation = self.activate_and_listen()
+        self.assertTrue(self.session.begin_transcription(generation))
+        intent = self.session.classify(generation, "I'm exhausted today")
+        self.assertEqual(intent.kind, "CONVERSATION")
+        self.assertTrue(self.session.begin_response(generation, intent))
+        self.assertEqual(self.session.state, "THINKING")
 
     def test_stale_generation_cannot_dispatch_or_update_state(self):
         generation = self.activate_and_listen()
