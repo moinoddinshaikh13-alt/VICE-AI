@@ -71,6 +71,14 @@ def _continuation_delta(previous: str, continuation: str) -> str:
         if len(overlap) < 18:
             continue
         remainder = continuation[next_words[count - 1].end():]
+        previous_tail = previous.rstrip()
+        if (
+            remainder
+            and previous_tail
+            and previous_tail[-1] in ".!?;:"
+            and remainder[0] == previous_tail[-1]
+        ):
+            remainder = remainder[1:]
         if remainder and remainder[0].isspace():
             return remainder
         if remainder and not remainder[0] in ",.;:!?)]}":
