@@ -897,12 +897,19 @@ class WindowsActionBroker:
             return True, f"Removed '{str(alias).strip()}' from {resolution.application.get('name') or resolution.application.get('id')}."
         return False, "That spoken alias was not saved for this item."
 
-    def launch_app(self, name_or_id: str, *, approved: bool = False, conversation_id=None, user_request=""):
+    def launch_app(
+        self, name_or_id: str, *, approved: bool = False, conversation_id=None,
+        user_request="", candidate_identity="",
+    ):
         if self.stopped:
             return False, build_action_failure("emergency_stop")
         try:
             records = self.discover_apps(refresh=True)
-            resolution = resolve_application(name_or_id, records)
+            if candidate_identity:
+                from vice.application_resolver import resolve_application_identity
+                resolution = resolve_application_identity(candidate_identity, records)
+            else:
+                resolution = resolve_application(name_or_id, records)
             if resolution.status == "ambiguous":
                 return False, build_action_failure(
                     "target_not_found",
@@ -2565,11 +2572,10 @@ class WindowsActionBroker:
             request = normalize_action_verb(request)
             app_records = []
             try:
-                app_inventory = discover_applications()
-                app_records = build_application_records(
-                    app_inventory, metadata=get_application_metadata(),
-                    game_names=get_discovered_game_names(),
-                )
+                # Use the complete identity-preserving catalogue. The legacy
+                # name -> command mapping collapses duplicate display names and
+                # drops saved aliases/publisher metadata before resolution.
+                app_records = self.discover_apps(refresh=False)
                 compound, app_names = resolve_compound_app_launch(request, app_records)
             except Exception:
                 compound, app_names = False, None
@@ -2600,18 +2606,20 @@ class WindowsActionBroker:
                         "Application plan not executed",
                     )
             try:
-                app_name = resolve_explicit_app_launch(request, app_records, normalized=True)
-            except Exception:
-                app_name = None
-            if app_name:
-                return (
-                    f"Opening {app_name}.",
-                    "APP_LAUNCH:" + app_name,
+                app_resolution = resolve_explicit_app_launch_result(
+                    request, app_records, normalized=True
                 )
-            try:
-                app_resolution = resolve_explicit_app_launch_result(request, app_records, normalized=True)
             except Exception:
                 app_resolution = None
+            if app_resolution is not None and app_resolution.status == "matched" and app_resolution.application:
+                from vice.application_resolver import application_identity_token
+                selected = app_resolution.application
+                app_name = str(selected.get("name") or selected.get("id") or "")
+                identity = application_identity_token(selected)
+                return (
+                    f"Opening {app_name}.",
+                    f"APP_LAUNCH:{identity}:{app_name}",
+                )
             if app_resolution is not None and app_resolution.status == "ambiguous":
                 from vice.application_resolver import application_identity_token
                 candidates = [
