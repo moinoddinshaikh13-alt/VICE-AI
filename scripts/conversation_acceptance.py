@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -319,6 +320,34 @@ def _stream_chat(
     }
 
 
+def _response_quality_flags(response: str) -> list[str]:
+    """Conservative diagnostics; never rewrite generated text."""
+    text = str(response or "")
+    folded = text.casefold()
+    flags: list[str] = []
+    prompt_echo_patterns = (
+        r"\bcontinue the previous answer\b",
+        r"\bexact point where the output stopped\b",
+        r"\bdo not summarize, recap, reintroduce\b",
+        r"\boutput only the missing continuation\b",
+        r"\bwant\s*yes\b",
+    )
+    if any(re.search(pattern, folded) for pattern in prompt_echo_patterns):
+        flags.append("possible_continuation_prompt_echo")
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    normalized = [re.sub(r"[\W_]+", " ", item.casefold()).strip() for item in sentences]
+    seen: set[str] = set()
+    for sentence in normalized:
+        if len(sentence) >= 35 and sentence in seen:
+            flags.append("repeated_sentence")
+            break
+        seen.add(sentence)
+    recap_markers = ("as i mentioned earlier", "as we discussed", "to recap", "in summary", "let's recap")
+    if any(marker in folded for marker in recap_markers):
+        flags.append("possible_unrequested_recap")
+    return flags
+
+
 def _run_scenario(
     client: OllamaClient,
     scenario: dict,
@@ -358,6 +387,7 @@ def _run_scenario(
             "turn": index,
             "user": user_text,
             "response": result["text"],
+            "quality_flags": _response_quality_flags(result["text"]),
             "complete": result["complete"],
             "done_reason": result["done_reason"],
             "wall_seconds": result["wall_seconds"],
