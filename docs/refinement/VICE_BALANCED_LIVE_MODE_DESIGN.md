@@ -222,8 +222,8 @@ This intentionally favours natural interaction after an explicit wake event over
 - The supplied UI dispatches a natural statement through the existing shared command path.
 - The broker routes “I'm exhausted today” to ordinary conversation without invoking `NaturalLanguageTaskPlanner`.
 
-### Validation status
-The tests have been added but have not yet been executed on a local checkout or by CI. Do not mark this correction validated until targeted tests and the relevant CI jobs pass. Physical HP Victus testing is still required.
+### Validation status — updated 21 December 2026
+Fast Validation Run #422 (ID `50838726348`) passed both jobs, including the complete Python regression suite/compilation and Sherpa real-model keyword/acoustic smoke. Comprehensive Validation Run #2185 (ID `50838750908`) passed 13/13 jobs on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`, including Windows clean-install/package smoke. This validates the automated code contracts on that code-bearing commit; physical HP Victus testing remains required.
 
 
 ## 15. VICE RESET decision D-002 — separate spoken and written presentation (2026-12-21)
@@ -252,8 +252,8 @@ Ollama's official Chat API documents streaming and structured output support. We
 - Both UI callers set the correct surface marker.
 - Conversational prompt guidance now requires semantic consistency with presentation adapted to the active surface.
 
-### Validation status
-Tests have been added but have not yet been executed locally or in CI. Do not mark this change validated until focused tests, full regression and CI pass, followed by HP Victus listening tests.
+### Validation status — updated 21 December 2026
+Fast Validation Run #422 passed both jobs and Comprehensive Validation Run #2185 passed 13/13 jobs on the code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`. Automated tests and cross-platform/package CI passed; this does not establish voice naturalness, prosody or interruption on the HP Victus. Physical listening and latency measurements remain outstanding.
 
 
 ## 16. VICE RESET decision D-003 — expose the existing continuous-session preference
@@ -286,3 +286,8 @@ Implemented on `vice-reset`:
 - Short greetings/acknowledgements are accepted as conversation while short noise remains ignored.
 
 Tests were added for state persistence, session timeout configuration, disabling an active session, save-failure rollback and short social turns. Fast validation is running; comprehensive validation and physical Windows acceptance are still required.
+
+
+### D-003 implementation validation — updated 21 December 2026
+
+The visible Live Conversation setting and short social-turn handling are implemented on `vice-reset`. Fast Validation Run #422 passed both jobs; Comprehensive Validation Run #2185 passed 13/13 jobs on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`. The regression suite includes persistence, bounded timeout, disable-active-session, save-failure rollback, runtime facts and short social turns. Physical HP Victus validation is still required for actual wake handoff, repeated turns, timeout and microphone recovery. Voice-triggered barge-in remains unsupported.
