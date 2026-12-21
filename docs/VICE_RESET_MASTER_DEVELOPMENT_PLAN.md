@@ -446,8 +446,8 @@ Update this table as work progresses. Do not mark a phase complete without evide
 
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
-| 0 Baseline | Not started on vice-reset | | |
-| 1 Architecture audit | Not started | | |
+| 0 Baseline | **Verified** | Branch provenance and source HEAD checked; audit commit `091166cb374c8fb92e953616366799734ca80b9e` | Continue rechecking live state before each batch |
+| 1 Architecture audit | **In progress — first-pass findings recorded** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`; source map and initial conversation/voice findings | Complete caller/test audit; research semantic live intent and concise spoken output; validate capability/browser adapters |
 | 2 Conversation intelligence | Not started | | |
 | 3 Memory | Not started | | |
 | 4 Capability awareness | Not started | | |
@@ -471,6 +471,16 @@ For every work batch, record:
 - Known limitations and next action.
 
 ---
+
+### Latest VICE RESET session checkpoint — 21 December 2026
+
+- Working branch: `vice-reset`.
+- Current known HEAD after the first-pass audit record: `091166cb374c8fb92e953616366799734ca80b9e`.
+- Phase 0 baseline is verified; Phase 1 remains in progress.
+- First-pass architecture findings are recorded in [VICE RESET Phase 0/1 Architecture Audit](VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md).
+- Source commit `e36b560f83789246e921650b50b727f66107ee03` inherited Fast Run #406 (2/2 jobs) and Comprehensive Run #2181 (13/13 jobs). These do not validate later documentation commits or physical hardware.
+- No application source code has been changed on `vice-reset` during this bootstrap/audit batch.
+- Key initial findings: Live Mode's deterministic gate ignores many ordinary conversational statements; the current spoken-response adapter sanitizes text but does not create a concise spoken version; voice-triggered barge-in is not implemented. These findings require research and complete integration review before implementation.
 
 ## 10. Definition of done
 
