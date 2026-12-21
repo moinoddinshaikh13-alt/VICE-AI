@@ -67,7 +67,7 @@ The example file contains 48 top-level keys. Grouping below follows their purpos
 - Recursive tree at audited HEAD: 520 tracked blobs.
 - Checked-in `VICE_RELEASE_MANIFEST.json`: `file_count=392`, 391 listed entries plus the manifest itself.
 - All 391 listed paths exist in the current tracked tree.
-- 128 tracked paths are not represented in the checked-in manifest. The unlisted set includes newer reset documentation, conversation acceptance files/tests, Android notification additions and `.github/workflows/fast-validation.yml`.
+- At the earlier 520-blob snapshot, 128 tracked paths were not represented in the checked-in manifest. The later 526-path AST snapshot found 134 unlisted paths, and the committed `uv.lock` adds one more (135 at the lock-bearing branch head). The unlisted set includes reset documentation, audit tooling, tests, Android notification additions and workflows. The package builder regenerates the manifest in each release archive; do not hand-edit the checked-in historical snapshot.
 - `package_release.py` builds a fresh package manifest by walking the source tree, applying explicit exclusions, verifying a required-file set, hashing included files and checking the generated archive. It deliberately excludes runtime config, databases, logs, caches, local model files, credentials and key material.
 - Therefore the checked-in manifest is stale relative to the current tracked tree/package inputs. Do not hand-edit hashes or file_count. Regenerate it only through the package builder in a controlled release/package run and verify archive contents; this audit did not create a package.
 
