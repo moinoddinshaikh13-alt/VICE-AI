@@ -1,6 +1,3 @@
-        tracked_like = set(subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\\0")) - {""}
-    except (OSError, subprocess.SubprocessError):
-        tracked_like = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not any(part in EXCLUDED for part in p.relative_to(ROOT).parts)}
 #!/usr/bin/env python3
 """Read-only VICE RESET repository audit.
 
@@ -156,12 +153,33 @@ def main():
     example_keys = set(example)
     all_config_keys = example_keys | set(config_reads) | set(config_writes)
     manifests = sorted(p.name for p in ROOT.glob("*requirements*.txt"))
+    package_script = ROOT / "package_release.py"
+    package_constants = {}
+    if package_script.exists():
+        package_tree = ast.parse(package_script.read_text(encoding="utf-8"), filename="package_release.py")
+        for node in package_tree.body:
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id in {"REQUIRED", "EXCLUDED_DIRS", "EXCLUDED_NAMES", "EXCLUDED_SUFFIXES"}:
+                        try: package_constants[target.id] = ast.literal_eval(node.value)
+                        except (ValueError, TypeError): pass
+    try:
+        tracked_like = set(subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split(chr(0))) - {""}
+    except (OSError, subprocess.SubprocessError):
+        tracked_like = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not any(part in EXCLUDED for part in p.relative_to(ROOT).parts)}
+    required_paths = set(package_constants.get("REQUIRED", set()))
+    release_manifest = {}
+    manifest_path = ROOT / "VICE_RELEASE_MANIFEST.json"
+    if manifest_path.exists():
+        try: release_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError): release_manifest = {}
+    manifest_paths = set((release_manifest.get("files") or {}).keys())
     pyproject_text = (ROOT / "pyproject.toml").read_text(encoding="utf-8") if (ROOT / "pyproject.toml").exists() else ""
     pyproject_data = tomllib.loads(pyproject_text) if pyproject_text else {}
     req_test = (ROOT / "requirements-test.txt").read_text(encoding="utf-8").splitlines() if (ROOT / "requirements-test.txt").exists() else []
     test_extra_values = pyproject_data.get("project", {}).get("optional-dependencies", {}).get("tests", [])
-    req_names = {re.split(r'[<=>\\[]', line.strip().lower(), 1)[0].replace('_', '-') for line in req_test if line.strip() and not line.lstrip().startswith('#')}
-    extra_names = {re.split(r'[<=>\\[]', value.strip().lower(), 1)[0].replace('_', '-') for value in test_extra_values}
+    req_names = {re.split(r'[<=>\[]', line.strip().lower(), 1)[0].replace("_", "-") for line in req_test if line.strip() and not line.lstrip().startswith("#")}
+    extra_names = {re.split(r'[<=>\[]', value.strip().lower(), 1)[0].replace("_", "-") for value in test_extra_values}
     workflow_map = []
     for name, purpose in TEST_WORKFLOW_FILES.items():
         p = ROOT / name
