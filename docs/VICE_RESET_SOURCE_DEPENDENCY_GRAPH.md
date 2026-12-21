@@ -243,3 +243,31 @@ The following test modules and test names were inspected at the audited source r
 The current recursive tree contains 520 tracked blobs. The checked-in `VICE_RELEASE_MANIFEST.json` lists 391 paths plus itself (file_count 392). Every listed path exists in the current tree, but 128 currently tracked paths are absent from that manifest. The unlisted paths include new reset audit documents, conversation evaluation assets/tests, Android notification files and the fast-validation workflow.
 
 The package builder `package_release.py` walks the source tree, applies explicit exclusions, checks a required-file set, hashes all included package files and writes a fresh manifest into the archive. The committed manifest therefore appears stale relative to the current tracked source/package input. Do not edit its hashes or count manually. Regenerate it only through a controlled package build and verify the resulting archive. No package was built during this audit.
+
+
+## 15. CI workflow-to-test map
+
+The workflows were inspected at the same branch ref:
+
+### Fast validation
+`.github/workflows/fast-validation.yml`:
+- Installs `requirements-core.txt` plus `requirements-test.txt`.
+- Compiles `main.py`, `launch_vice.py`, `vice/` and `tests/` with `compileall`.
+- Discovers and runs the complete `tests/` suite through unittest with periodic faulthandler diagnostics.
+- Has a separate Sherpa real-model smoke job.
+- The workflow ignores documentation-only paths; consequently the documentation commits in this audit did not trigger a new fast-validation run.
+
+### Comprehensive validation
+`.github/workflows/validation.yml` includes:
+- Python regression/compile jobs across supported Python versions and Windows-specific compatibility/security coverage.
+- SQLCipher, DPAPI and ACL tests on Windows.
+- Dependency resolution, pip-audit and CycloneDX SBOM generation for Linux and Windows; Qwen ASR dependency audit is separate.
+- Android Gradle debug assembly and unit tests.
+- Windows package build via `package_release.py`, disposable installer exercise, runtime import smoke, isolated PySide6 UI test and packaged-source regression suite.
+
+This is workflow-definition evidence, not a fresh run result. At the final audit checkpoint no workflow run was returned for the documentation-only HEAD. The last verified successful runs remain the earlier run IDs recorded in inherited project evidence; do not attribute those runs to this new docs HEAD.
+
+### CI coverage limitations
+- The comprehensive workflow's clean installer/package test is strong source/package evidence but does not replace physical HP Victus microphone, speaker, GPU, wake-word, UI automation and ACL acceptance.
+- The current workflows run unittest discovery; a test file existing in the tree does not prove it passed in a particular run unless the exact run logs/artifact are inspected.
+- A fresh source-code change must trigger the relevant workflow and its exact commit must be checked before claiming validation.
