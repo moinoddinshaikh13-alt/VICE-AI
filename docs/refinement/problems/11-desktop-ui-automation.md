@@ -1,6 +1,6 @@
 # Desktop UI Automation — Scope and Acceptance
 
-**Status:** Source implementation and automated regression coverage are in progress toward closeout. Physical Windows acceptance remains required.
+**Status:** Source implementation, automated regression coverage, release-package inclusion and Tier 2 CI are complete. Physical Windows acceptance remains required.
 
 ## Supported interaction paths
 
@@ -50,3 +50,12 @@ Use a disposable test document/profile and harmless test strings; do not use pas
 - [ ] Exercise representative Win32, Qt, WPF, WinUI and Electron controls; confirm unsupported/elevated/custom-canvas cases fail safely.
 
 Automated GitHub tests validate contracts and PowerShell syntax, not the live UIA provider behavior on the HP Victus. Do not mark physical acceptance complete until this checklist is exercised on the target laptop.
+
+
+## Automated validation evidence
+
+- Tier 1 Fast Validation Run #50730638158 passed: 1,806 tests passed, 17 skipped; compileall and real-model Sherpa smoke passed.
+- Tier 2 Validation Run #50730866410 passed 13/13 jobs, including the Windows clean-install/package smoke and packaged-source regression suite.
+- The validation marker was commit 5d34b58a128422664a1f533b03c64a81c379ece2.
+
+These CI results do not replace the HP Victus acceptance checklist above.
