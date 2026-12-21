@@ -166,7 +166,7 @@ class ConversationAcceptanceTests(unittest.TestCase):
         self.assertNotIn("hidden", result["text"])
 
     def test_benchmark_filters_echoed_tool_protocol_lines(self):
-        text = 'Reading the page now. [called read_window {"target":"browser"}]\\nIt says hi.'
+        text = 'Reading the page now. [called read_window {"target":"browser"}]\nIt says hi.'
         client = _FakeClient([
             _FakeResponse([
                 _line(text, done=True, done_reason="stop"),
@@ -177,7 +177,7 @@ class ConversationAcceptanceTests(unittest.TestCase):
             [{"role": "user", "content": "What is on screen?"}],
             "You are VICE.",
         )
-        self.assertEqual(result["text"], "Reading the page now.\\nIt says hi.")
+        self.assertEqual(result["text"], "Reading the page now.\nIt says hi.")
         self.assertNotIn("[called", result["text"])
 
     def test_output_limit_continuation_is_bounded_and_aggregates_metrics(self):
