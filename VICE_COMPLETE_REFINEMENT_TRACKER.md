@@ -1968,3 +1968,10 @@ Research and candidate evaluation are documented in `docs/VICE_TTS_TECHNOLOGY_RE
 
 | VOICE-OUT-06 | One-wake-word Live Conversation is opt-in | Example config sets live_mode_enabled=false; the Voice & Speech toggle must be enabled for follow-up listening after one wake word. | Confirmed default; verify actual user setting before classifying repeated wake prompts as a runtime bug |
 | VOICE-OUT-07 | Auto TTS may fall back to Windows voice | SpeechController uses Piper only when a Piper voice ID is configured and its local model is available; otherwise it uses pyttsx3. | Confirmed source behavior; actual active engine/model on the HP Victus remains unverified |
+
+
+## CI-discovered Qt worker lifetime issue — 2026-12-21
+
+| ID | Finding | Evidence | Status |
+|---|---|---|---|
+| UI-WORKER-01 | System metrics QRunnable can emit after its signal QObject has been deleted during window teardown | Windows clean-install logs from both comprehensive runs #2185 and #2186 show `_SystemMetricsTask.run()` failing at `self.signals.result.emit(...)` with `RuntimeError: Signal source has been deleted`. The isolated dashboard test and the overall jobs still pass. The current closeEvent stops the metrics timer but does not wait for an already-running metrics task; the window uses QThreadPool.globalInstance(). | Pre-existing, non-fatal CI log defect; requires a worker-lifetime/shutdown audit and deterministic regression test before correction |
