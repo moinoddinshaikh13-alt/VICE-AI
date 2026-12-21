@@ -363,3 +363,10 @@ The key `app_name` has no Python literal occurrence in the scanned source. `live
 
 
 **Latest AST report:** [Fast Validation Run #513](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50926722194) uploaded the JSON audit artifact after adding `self.cfg` to the config-access alias set. The AST step succeeded; the complete test job was still running at the time this documentation entry was authored. Fast Validation Run #512 had already passed 1,901 tests and the Sherpa real-model smoke.
+
+
+## 23. Comprehensive validation follow-up — Run #2188
+
+Run #2188 on source SHA `f7d0f40074f94a1565bfe858b257279858df8068` has completed the Linux Python 3.11–3.14 matrix, Windows Python 3.11–3.14 security/regression matrix, Windows Python 3.14 core compatibility, Android Gradle assembleDebug/unit tests, and both Linux/Windows dependency audit/SBOM jobs successfully. Main and Qwen ASR pip-audit reports contain zero known vulnerabilities. The dependency job generated and checked `uv.lock`, then committed it at `b0871ec039c8d3c78c7da09d6909d77a2672be0c`.
+
+The Windows clean source + dependency-evidence package build has also succeeded. Its disposable Windows installer exercise is still running at this checkpoint; the run is not yet marked successful. The next comprehensive run must be triggered on the lock-bearing branch head so the committed `uv.lock` is included in the exact package/installer test and the final phase exit decision is tied to that head.
