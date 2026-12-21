@@ -146,6 +146,25 @@ class ConversationAcceptanceTests(unittest.TestCase):
         self.assertEqual(payload["options"]["num_ctx"], 8192)
         self.assertEqual(payload["options"]["num_predict"], 512)
 
+    def test_benchmark_filters_inline_reasoning_and_ignores_separate_thinking_field(self):
+        client = _FakeClient([
+            _FakeResponse([
+                json.dumps({"message": {"content": "Visible <thi"}, "done": False}),
+                json.dumps({"message": {
+                    "thinking": "private reasoning",
+                    "content": "nk>hidden plan</think> answer.",
+                }, "done": True, "done_reason": "stop"}),
+            ])
+        ])
+        result = conversation_acceptance._stream_chat(
+            client,
+            [{"role": "user", "content": "Hi"}],
+            "You are VICE.",
+        )
+        self.assertEqual(result["text"], "Visible  answer.")
+        self.assertNotIn("private", result["text"])
+        self.assertNotIn("hidden", result["text"])
+
     def test_output_limit_continuation_is_bounded_and_aggregates_metrics(self):
         client = _FakeClient([
             _FakeResponse([
