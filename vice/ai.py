@@ -3,7 +3,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-from .response_stream import ThinkStreamFilter, strip_internal_thinking
+from .response_stream import EchoFilter, ThinkStreamFilter, strip_internal_thinking
 
 _CONVERSATIONAL_GUIDANCE = """\
 You are VICE, the user's personal AI assistant. Speak like a thoughtful, capable human conversational partner, not like a command-line interface or a customer-support script.
@@ -309,6 +309,7 @@ class OllamaClient:
             request_parts = []
             visible_request_parts = []
             think_filter = ThinkStreamFilter()
+            echo_filter = EchoFilter()
             done_received = False
             done_reason = ""
             cancelled = False
@@ -351,7 +352,7 @@ class OllamaClient:
                         chunk = message.get("content") or ""
                         if chunk:
                             request_parts.append(chunk)
-                            visible = think_filter.push(chunk)
+                            visible = echo_filter.push(think_filter.push(chunk))
                             if visible:
                                 visible_request_parts.append(visible)
                                 # Buffer continuation segments until their boundary can
@@ -363,7 +364,8 @@ class OllamaClient:
                             done_received = True
                             done_reason = str(item.get("done_reason") or "").casefold()
                             break
-                    trailing_visible = think_filter.flush()
+                    trailing_visible = echo_filter.push(think_filter.flush())
+                    trailing_visible += echo_filter.flush()
                     if trailing_visible:
                         visible_request_parts.append(trailing_visible)
                         if continuations == 0:
