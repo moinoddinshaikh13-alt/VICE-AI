@@ -88,3 +88,8 @@ This audit is not a claim that Phase 1 is closed. Remaining evidence required:
 - Windows clean-install, package smoke and user-device acceptance evidence.
 
 No application source, runtime config, database, installed dependency or model was changed.
+
+
+## 7. CI workflow implications
+
+The fast workflow installs both `requirements-core.txt` and `requirements-test.txt`, compiles the application/test trees and runs unittest discovery. The comprehensive workflow additionally covers Python compatibility, Windows SQLCipher/DPAPI/ACL tests, dependency audits/SBOMs, Android Gradle unit tests and a Windows package/installer smoke test. The documentation-only commits made during this audit did not trigger a workflow because the fast workflow ignores docs paths. No fresh CI run is claimed for this checkpoint.
