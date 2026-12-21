@@ -2,7 +2,7 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Last repository checkpoint audited:** `2c47134b6bffd3c5c927d58542a2fede1075e8de`  
+**Last repository checkpoint audited:** `c57b21fcec83b018d98e5e636dd0368f18618f6c` (documentation-only reconciliation; source validation remains tied to the earlier exact code commits)  
 **Updated:** 22 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
@@ -63,3 +63,5 @@
 
 ## Change log
 - 2026-12-22: Created reset-specific task register; recorded Phase 1 audit evidence and explicit open gaps. No source code or runtime state changed.
+
+- 2026-12-22: Reconciled master/documentation audit contradictions; corrected config example count to 48; confirmed reset tracker and decision register are current authorities. Phase 1 remains IN PROGRESS; no source validation or hardware acceptance was claimed.
