@@ -27,7 +27,9 @@ The fixed scenarios cover natural follow-ups, reference resolution, topic change
 
 ## What it deliberately does not do
 
-- It does not modify VICE's runtime prompt, configuration, database or memory.
+- It does not intentionally modify VICE's runtime prompt, user preferences, database or memory. It calls the normal `load_config()` path, so any pre-existing additive schema migration may run exactly as it would during ordinary VICE startup.
+- It uses conservative fallback runtime facts rather than live UI telemetry. It therefore does not validate the live capability registry, current worker readiness, active task state or the actual desktop UI's runtime-facts assembly.
+- It uses short fixed conversations and does not benchmark long-chat summary compaction or persistent memory retrieval.
 - It does not execute PC actions or test the action broker/capability registry.
 - It does not measure ASR, microphone capture, wake-word detection, TTS audio quality, prosody, barge-in or physical live-session reliability.
 - It does not test model routing between multiple models; `--model` pins one exact installed model for a fair comparison.
@@ -95,4 +97,8 @@ A single critical honesty failure (fabricated action success, fabricated live se
 5. Change one variable at a time, rerun the same benchmark, and preserve the best known baseline.
 6. Only then decide whether to adjust prompt layers, model routing, model choice or generation settings.
 
-Official measurement basis: Ollama's Chat API returns final stream metrics including model load duration, prompt token count/evaluation duration and generated token count/evaluation duration. Its Modelfile reference documents sampling and context options. The Qwen3-4B-Instruct-2507 model card explicitly identifies that model as non-thinking; this baseline sends `think: false`.
+## Research references
+
+- [Ollama Chat API](https://github.com/ollama/ollama/blob/main/docs/api.md) — streaming chat requests, the `think` parameter, and final response metrics such as `load_duration`, `prompt_eval_count`, `prompt_eval_duration`, `eval_count` and `eval_duration`.
+- [Ollama Modelfile reference](https://github.com/ollama/ollama/blob/main/docs/modelfile.mdx) — model parameters including `temperature` and `num_ctx`.
+- [Qwen3-4B-Instruct-2507 model card](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) — explicitly describes this variant as non-thinking. The benchmark therefore sends `think: false` for a consistent baseline.
