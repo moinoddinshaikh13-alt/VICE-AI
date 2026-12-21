@@ -12,18 +12,18 @@ class ConfigPreferenceTests(unittest.TestCase):
     def test_save_config_updates_preserves_other_settings(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "config.json"
-            path.write_text(json.dumps({"model": "qwen3:4b", "voice_rate": 175}), encoding="utf-8")
+            path.write_text(json.dumps({"model": "custom-local-model:latest", "voice_rate": 175}), encoding="utf-8")
             with patch.object(config, "CONFIG_PATH", path):
                 result = config.save_config_updates({"voice_rate": 190, "voice_engine": "windows"})
             stored = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(result["model"], "qwen3:4b")
+        self.assertEqual(result["model"], "custom-local-model:latest")
         self.assertEqual(stored["voice_rate"], 190)
         self.assertEqual(stored["voice_engine"], "windows")
 
     def test_concurrent_updates_preserve_each_others_keys(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "config.json"
-            path.write_text(json.dumps({"model": "qwen3:4b"}), encoding="utf-8")
+            path.write_text(json.dumps({"model": "custom-local-model:latest"}), encoding="utf-8")
             barrier = threading.Barrier(3)
             errors = []
 
@@ -46,7 +46,7 @@ class ConfigPreferenceTests(unittest.TestCase):
                     thread.join(timeout=3)
                 stored = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(errors, [])
-        self.assertEqual(stored["model"], "qwen3:4b")
+        self.assertEqual(stored["model"], "custom-local-model:latest")
         self.assertEqual(stored["voice_rate"], 190)
         self.assertEqual(stored["asr_language"], "hi")
 
@@ -55,8 +55,49 @@ class ConfigPreferenceTests(unittest.TestCase):
         values = json.loads(example.read_text(encoding="utf-8"))
         self.assertEqual(values["model"], "qwen3:4b-instruct-2507-q4_K_M")
         self.assertEqual(values["fast_model"], "qwen3:4b-instruct-2507-q4_K_M")
+        self.assertEqual(values["reasoning_model"], "qwen3:4b-instruct-2507-q4_K_M")
+        self.assertEqual(values["config_schema_version"], 2)
         self.assertEqual(values["asr_language"], "auto")
         self.assertEqual(values["voice_language"], "auto")
+
+    def test_legacy_shipped_model_defaults_migrate_to_selected_instruct_model(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.json"
+            path.write_text(json.dumps({
+                "config_schema_version": 1,
+                "model": "qwen3:4b",
+                "fast_model": "qwen3:4b-instruct-2507-q4_K_M",
+                "reasoning_model": "qwen3:4b",
+                "voice_rate": 175,
+            }), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path):
+                first = config.load_config()
+                stored_after_first_load = json.loads(path.read_text(encoding="utf-8"))
+                second = config.load_config()
+                stored_after_second_load = json.loads(path.read_text(encoding="utf-8"))
+        selected = "qwen3:4b-instruct-2507-q4_K_M"
+        for key in ("model", "fast_model", "reasoning_model"):
+            self.assertEqual(first[key], selected)
+            self.assertEqual(second[key], selected)
+            self.assertEqual(stored_after_first_load[key], selected)
+            self.assertEqual(stored_after_second_load[key], selected)
+        self.assertEqual(stored_after_first_load["config_schema_version"], 2)
+        self.assertEqual(stored_after_first_load["voice_rate"], 175)
+
+    def test_model_migration_preserves_custom_model_selections(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "config.json"
+            path.write_text(json.dumps({
+                "config_schema_version": 1,
+                "model": "my-custom-model:latest",
+                "fast_model": "qwen3:4b",
+                "reasoning_model": "another-custom-model:latest",
+            }), encoding="utf-8")
+            with patch.object(config, "CONFIG_PATH", path):
+                loaded = config.load_config()
+        self.assertEqual(loaded["model"], "my-custom-model:latest")
+        self.assertEqual(loaded["fast_model"], "qwen3:4b-instruct-2507-q4_K_M")
+        self.assertEqual(loaded["reasoning_model"], "another-custom-model:latest")
 
     def test_empty_update_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -72,7 +113,7 @@ class ConfigPreferenceTests(unittest.TestCase):
             path = base / "config.json"
             path.write_text(json.dumps({
                 "search_roots": [str(folders["documents"])],
-                "model": "qwen3:4b",
+                "model": "custom-local-model:latest",
             }), encoding="utf-8")
             with patch.object(config, "CONFIG_PATH", path), patch(
                 "pathlib.Path.home", return_value=base
