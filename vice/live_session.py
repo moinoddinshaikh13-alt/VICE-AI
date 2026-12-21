@@ -52,6 +52,10 @@ _FOLLOW_UP = re.compile(
     r"make it|change it|continue|next|the same)\b",
     re.IGNORECASE,
 )
+_CASUAL_SHORT_TURNS = frozenset({
+    "hi", "hello", "hey", "thanks", "thank you", "okay", "ok", "wow",
+    "nice", "cool", "great", "sure", "yep", "yeah", "yes", "no", "nope",
+})
 
 
 @dataclass(frozen=True)
@@ -66,10 +70,8 @@ def classify_live_intent(text: str, *, has_context: bool = False) -> LiveIntent:
     value = " ".join(str(text or "").strip().split())
     if not value:
         return LiveIntent("UNCERTAIN", "", "empty")
-    if len(value) < 2 or value.casefold() in {
-        "um", "uh", "hmm", "noise", "thank you", "thanks"
-    }:
-        return LiveIntent("BACKGROUND", value, "non-request utterance")
+    if len(value) < 2 or value.casefold() in {"um", "uh", "hmm", "noise"}:
+        return LiveIntent("BACKGROUND", value, "empty/noise-like utterance")
     if any(re.fullmatch(pattern, value, re.IGNORECASE) for pattern in _SLEEP_PATTERNS):
         return LiveIntent("SLEEP", value, "explicit session close")
     addressed = _DIRECT_PREFIX.match(value)
@@ -81,10 +83,14 @@ def classify_live_intent(text: str, *, has_context: bool = False) -> LiveIntent:
     if _FOLLOW_UP.match(value):
         if has_context:
             return LiveIntent("FOLLOW_UP", value, "contextual follow-up")
+        if value.casefold() in _CASUAL_SHORT_TURNS:
+            return LiveIntent("CONVERSATION", value, "short social turn in active VICE session")
         # Pronoun-based commands such as "close it" have no safe target
         # without a live conversational referent. Do not promote them to
         # standalone commands merely because they begin with a verb.
         return LiveIntent("BACKGROUND", value, "follow-up without active context")
+    if value.casefold() in _CASUAL_SHORT_TURNS:
+        return LiveIntent("CONVERSATION", value, "short social turn in active VICE session")
     if _DIRECT_VERBS.match(value) or _QUESTION_START.match(value):
         return LiveIntent("DIRECT_REQUEST", value, "clear request or question")
     if value.endswith("?") and len(value.split()) >= 3:
