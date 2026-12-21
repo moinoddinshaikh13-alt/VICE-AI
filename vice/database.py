@@ -59,18 +59,19 @@ def _secure_database_storage_acl(target_path):
 def connect_database(path=None):
     """Open VICE's configured database using SQLCipher only when explicitly enabled."""
     target = path or database_path()
-    target_path = (
+    is_memory_database = str(target) == ":memory:"
+    target_path = None if is_memory_database else (
         path if isinstance(path, Path)
         else target if isinstance(target, Path)
         else Path(target)
     )
-    if os.name == "nt" and str(target) != ":memory:":
+    if os.name == "nt" and not is_memory_database:
         # The database, WAL, shared-memory and rollback-journal files can contain
         # private conversations and paired-device state. Avoid spawning icacls
         # on every transaction: the per-process path cache hardens them once.
         _secure_database_storage_acl(target_path)
     if database_encryption_enabled():
-        if os.name == "nt":
+        if os.name == "nt" and not is_memory_database:
             from .key_store import default_key_path
             key_file = default_key_path()
             rotation_journal = key_file.with_name(key_file.name + ".rotation.json")
@@ -80,7 +81,7 @@ def connect_database(path=None):
         from .key_store import load_existing_master_key
         from .sqlcipher_backend import connect_encrypted
         return connect_encrypted(target, load_existing_master_key())
-    if str(target) != ":memory:" and target_path.is_file():
+    if not is_memory_database and target_path.is_file():
         with target_path.open("rb") as stream:
             header = stream.read(16)
         if header != b"SQLite format 3\x00":
