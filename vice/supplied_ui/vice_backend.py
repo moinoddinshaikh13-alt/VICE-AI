@@ -906,8 +906,21 @@ class WindowsActionBroker:
         try:
             records = self.discover_apps(refresh=True)
             if candidate_identity:
-                from vice.application_resolver import resolve_application_identity
+                from vice.application_resolver import (
+                    normalize_application_query, resolve_application_identity,
+                )
                 resolution = resolve_application_identity(candidate_identity, records)
+                if (
+                    resolution.status == "matched" and resolution.application
+                    and normalize_application_query(
+                        resolution.application.get("name") or resolution.application.get("id")
+                    ) != normalize_application_query(name_or_id)
+                ):
+                    return False, build_action_failure(
+                        "target_not_found",
+                        detail="The selected application identity no longer matches the requested display name.",
+                        suggestion="Refresh the installed-app list and choose the intended application again.",
+                    )
             else:
                 resolution = resolve_application(name_or_id, records)
             if resolution.status == "ambiguous":
