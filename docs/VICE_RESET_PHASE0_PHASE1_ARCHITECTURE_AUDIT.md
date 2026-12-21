@@ -260,3 +260,25 @@ Commits in this batch:
 - `bee841badfd7851f9f4176e3290e34f1de7c0d61` — decision documentation.
 
 **Validation:** source diff reviewed against the original base. No CI run is currently associated with the new branch commits, and the tests have not been executed in this environment. This is an implementation batch, not a validated or accepted fix. A nearby conversation may now receive a response during the bounded active session; no speaker identification is claimed.
+
+
+## 11. Second implementation batch — explicit voice/chat response surface
+
+A second focused correction was added:
+- `ViceMainWindow._runtime_capability_facts()` now accepts a bounded `output_surface` value and appends `VICE_OUTPUT_SURFACE: VOICE` or `CHAT`.
+- The Voice and Chat entry points pass their respective surfaces explicitly.
+- `OllamaManager._system_prompt()` applies a one-pass voice policy for concise natural speech and a written-format policy for Chat.
+- `vice/ai.py` now says to preserve facts/decisions across surfaces while adapting spoken delivery rather than reading Markdown aloud.
+- No second model call, structured-output mode or TTS truncation was introduced. Existing action/approval outcome adaptation remains in place.
+- Regression tests cover the voice/chat prompt differences and caller surface markers.
+
+Commits:
+- `e3b70bf8b23de99acaf1c5106a99adf6b392b895` — runtime surface marker.
+- `8ad1a1b189ef14ea71869bd72a3c30e9091e99cb` — surface-specific backend prompt.
+- `dae9672d994ecde4ee8f64115d55c8d2cc03d751` — shared conversation guidance.
+- `07e1c0995e86c1b829848a66f73bfd9259531932` — prompt guidance regression.
+- `fc63e7f3e1a27787c448fa80d8bf0350c17451b7` — prompt surface regression.
+- `53b3cc04182fc68b66f6d8d0c7c0ab4835cf62b4` — caller marker regression.
+- `610f49b79d284dd065b203936cfa0e67688144eb` — decision documentation.
+
+**Validation:** changes and call sites were inspected. No tests have been executed yet; no CI run is associated with these new commits. This is not yet validated on the target Windows hardware.
