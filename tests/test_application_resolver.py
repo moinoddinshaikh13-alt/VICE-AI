@@ -118,6 +118,35 @@ class ApplicationResolverTests(unittest.TestCase):
         self.assertTrue(any("Publisher One" in label for label in result.candidate_labels))
         self.assertTrue(any("Publisher Two" in label for label in result.candidate_labels))
 
+    def test_exact_default_alias_beats_nearby_fuzzy_application_names(self):
+        inventory = [
+            {"name": "Calculator", "cmd": ["C:/Windows/calc.exe"]},
+            {"name": "Calc Pro Tools", "cmd": ["C:/Apps/CalcPro.exe"]},
+        ]
+        result = resolve_application("calc", inventory, aliases={})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calculator")
+        self.assertEqual(result.matches[0].matched_on, "default_alias")
+
+    def test_exact_installed_name_beats_another_apps_default_alias(self):
+        inventory = [
+            {"name": "Calculator", "cmd": ["C:/Windows/calc.exe"]},
+            {"name": "Calc", "cmd": ["C:/Apps/Calc.exe"]},
+        ]
+        result = resolve_application("calc", inventory, aliases={})
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "Calc")
+        self.assertEqual(result.matches[0].matched_on, "name")
+
+    def test_saved_alias_beats_fuzzy_name_lookalikes(self):
+        target = {"name": "My Editor", "cmd": ["C:/Apps/Editor.exe"]}
+        lookalike = {"name": "My Edit Pro", "cmd": ["C:/Apps/EditPro.exe"]}
+        aliases = {application_launch_identity(target): ["workbench"]}
+        result = resolve_application("workbench", [target, lookalike], aliases=aliases)
+        self.assertEqual(result.status, "matched")
+        self.assertEqual(result.application["name"], "My Editor")
+        self.assertEqual(result.matches[0].matched_on, "saved_alias")
+
     def test_inventory_aliases_are_used_without_product_specific_hardcoding(self):
         record = {
             "name": "Example Utility",
