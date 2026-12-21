@@ -14,6 +14,7 @@ Current SpeechController:
 - Synthesizes the complete utterance into a temporary WAV, then plays that WAV with winsound.PlaySound.
 - Falls back to Windows pyttsx3 if Piper is unavailable or fails.
 - Has a bounded queue, Stop Speech cancellation/barrier handling and completion callbacks that must be preserved.
+- The speech-text helper removes Markdown/code formatting and normalizes symbols/punctuation, but it does not summarize or shorten the answer. If the LLM produces a long response, the current TTS layer will still speak almost all of it.
 
 This means the current Piper path is **not streaming generated audio while the model is still synthesizing**. The UI waits for the LLM response, then sends the resulting spoken text to TTS. That creates two serial waits: full LLM response, then full TTS synthesis. It also means voice naturalness depends on both the spoken-text policy and the TTS model; replacing the TTS model alone will not fix overly long or formal spoken text.
 
