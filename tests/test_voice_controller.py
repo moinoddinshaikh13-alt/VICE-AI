@@ -35,8 +35,8 @@ class SpeechControllerTests(unittest.TestCase):
     def test_tts_speaker_reports_engine_failure_and_releases_speaking_state(self):
         from vice.supplied_ui.voice_engine import TTSSpeaker
 
-        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \\
-             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \\
+        with patch("vice.supplied_ui.voice_engine.load_config", return_value={}), \
+             patch("vice.supplied_ui.voice_engine.VoiceManager") as manager, \
              patch("vice.supplied_ui.voice_engine.SpeechController") as controller_type:
             manager.return_value.voices_dir = Path("voices")
             controller = controller_type.return_value
