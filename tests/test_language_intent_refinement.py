@@ -369,10 +369,10 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
             "vice.supplied_ui.vice_backend.persist_application_alias"
         ) as persist:
             ok, _message = broker.add_application_alias(
-                "Calculator", "my calculator", candidate_identity=identity
+                "Calculator", "finance tool", candidate_identity=identity
             )
         self.assertTrue(ok)
-        persist.assert_called_once_with(selected, "my calculator")
+        persist.assert_called_once_with(selected, "finance tool")
 
     def test_generic_clarification_resumes_original_request_and_expires(self):
         inventory = []
