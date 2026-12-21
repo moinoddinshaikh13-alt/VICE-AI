@@ -18,6 +18,8 @@ Current SpeechController:
 
 This means the current Piper path is **not streaming generated audio while the model is still synthesizing**. The UI waits for the LLM response, then sends the resulting spoken text to TTS. That creates two serial waits: full LLM response, then full TTS synthesis. It also means voice naturalness depends on both the spoken-text policy and the TTS model; replacing the TTS model alone will not fix overly long or formal spoken text.
 
+**A likely prosody defect was found:** the shared speech normalizer converts every question mark and exclamation mark to a period. Its comment cites SAPI behavior, but the same helper is used for Piper. Piper's upstream issue #128 explicitly treats question/exclamation punctuation as prosody-relevant and discusses preserving it. This may flatten question intonation for Piper. It is a code-level hypothesis, not yet an acoustic confirmation. After the baseline, compare identical Piper samples with punctuation preserved for Piper and SAPI-specific normalization for Windows TTS; add regression tests before changing production behavior.
+
 The project already includes sounddevice, NumPy and microphone capture support in its optional voice requirements. A PCM streaming output path may therefore be possible without adding a second audio playback library, but it needs a Windows device/latency smoke test.
 
 ## 2. Candidate comparison
@@ -93,6 +95,7 @@ Record:
 - Stop Speech response time and whether stale chunks resume.
 - Behavior after device removal and output-device switching.
 - Windows packaged-build behavior.
+- Question/exclamation intonation with the current shared normalizer versus engine-specific punctuation handling.
 
 No numeric pass threshold is set yet. Establish the current Piper baseline first, then set thresholds from measured results.
 
@@ -107,5 +110,6 @@ No numeric pass threshold is set yet. Establish the current Piper baseline first
 - NVIDIA Qwen3-TTS programming guide and PCM callbacks: https://docs.nvidia.com/ace-for-games/qwen-tts/1.0/programming-guide-tts-qwen3.html
 - NVIDIA NVIGI pack performance, model and license details: https://docs.nvidia.com/ace-for-games/qwen-tts/1.0/nvigi-developer-pack.html and https://docs.nvidia.com/ace-for-games/qwen-tts/1.0/nvigi-qwen3-model-card.html
 - Community Windows packaging caveat for Kokoro async streaming: https://github.com/dagaza/Qube/blob/main/CHANGELOG.md
+- Piper punctuation/prosody issue #128: https://github.com/OHF-Voice/piper1-gpl/issues/128
 
 **No model was downloaded, no new dependency was installed and no production TTS code was changed during this research.**
