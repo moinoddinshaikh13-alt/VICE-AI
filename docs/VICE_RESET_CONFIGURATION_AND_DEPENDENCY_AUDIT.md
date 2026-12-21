@@ -104,3 +104,52 @@ A read-only audit tool is now committed at `scripts/vice_reset_ast_audit.py`. It
 ## 9. Dependency security finding
 
 Comprehensive Run #2187 on `0dfe0ba7774253c89850e257bb6006817a42a5d1` generated an ephemeral `uv.lock` and a resolved dependency export. `pip-audit` found three known vulnerabilities in `uv==0.10.0` (PYSEC-2026-4321, CVE-2026-114110 and GHSA-4gg8-gxpx-9rph). The direct dev-security pin was updated to `uv==0.13.4`, the minimum fix version reported by the audit advisories. A new exact-SHA comprehensive audit is required to verify the update; no clean audit claim is made yet.
+
+
+## 10. Configuration read/write/validation/test map
+
+### 10.1 Central configuration lifecycle
+
+Source: `vice/config.py`.
+
+- `CONFIG_SCHEMA_VERSION=2`; `PROMPT_SCHEMA_VERSION=1`.
+- `load_config()` loads the local JSON object, applies additive migrations, preserves unknown keys and user-defined values, then normalizes standard Windows known-folder aliases for `search_roots`.
+- `_migrate_config()` rejects malformed/negative/future schema versions; migrates only the previously shipped `qwen3:4b` model default to `qwen3:4b-instruct-2507-q4_K_M` and preserves custom model choices.
+- Missing Live Mode defaults are added without overwriting user values. Boolean fields are type-checked; `live_session_idle_seconds` must be 5–300, `live_turn_start_timeout_seconds` 2–30, and `live_turn_max_seconds` 3–60. Barge-in is explicitly rejected as unsupported, and the uncertain-intent policy currently accepts only `ignore`.
+- The system-prompt schema migration preserves the saved prompt and advances only the schema marker. Legacy response preference keys migrate into `vice_ui_personalization`.
+- Writes use an RLock, temporary file, fsync and atomic replace; updates preserve unknown keys. The database path is under `%LOCALAPPDATA%\\ViceAI\\vice.db` on Windows.
+- Database encryption is a separate flag/readiness path. The example default remains false; this audit does not change that default.
+
+### 10.2 Exact example-key groups and runtime consumers
+
+The full machine-readable report records exact per-key source references and all Python literal occurrences. At the latest completed AST checkpoint, 48 keys were present in `config.example.json`; 74 config-like literal keys were observed in Python, including runtime-only UI/task state. The report distinguished the following groups:
+
+| Config group | Keys | Main read/write paths | Validation/test suites |
+|---|---|---|---|
+| Local inference and response | `ollama_base_url`, `model`, `fast_model`, `reasoning_model`, `num_ctx`, `request_timeout_seconds`, `system_prompt`, `response_mode`, `vision_model`, `max_search_results` | Active supplied backend/model router/capability and Android pairing paths; legacy `main.py` and diagnostic PySide6 paths remain separately identified. Model and provider settings are read from config; UI model selection writes through the backend. | `test_model_router.py`, `test_ollama_model_inventory.py`, `test_ai_streaming.py`, `test_pairing_server.py`, `test_conversation_acceptance.py`, `test_search_files.py` |
+| Conversation and memory | `conversation_context_chars`, `conversation_summaries_enabled`, `semantic_memory_enabled` | Supplied backend, document service, conversation context and Android pairing server. | `test_conversation_context.py`, `test_supplied_ui_conversation_routing.py`, `test_pairing_server.py`, memory tests |
+| ASR, capture and speech output | `vosk_model_path`, `wake_word_model_path`, `asr_language`, `voice_recognition_engine`, `voice_model_size`, `voice_device`, `voice_compute_type`, `voice_initial_prompt`, `voice_max_capture_seconds`, `voice_silence_seconds`, `voice_start_timeout_seconds`, `voice_input_device`, `voice_engine`, `voice_language`, `voice_rate`, `voice_volume`, `voice_id`, `voice_style`, `piper_voice_id` | Shared supplied voice engine plus explicit legacy/diagnostic paths; main UI/backend writes persisted TTS and device preferences. ASR engine selection is distinct from LLM selection. | `test_asr.py`, `test_asr_setup.py`, `test_wakeword.py`, `test_voice.py`, `test_voice_lifecycle.py`, `test_config_preferences.py`, voice settings/manager suites |
+| Live conversation | `live_mode_enabled`, `live_session_idle_seconds`, `live_turn_start_timeout_seconds`, `live_turn_max_seconds`, `live_barge_in_enabled`, `live_intent_uncertain_policy`, `live_show_listening_indicator` | Supplied main window writes the opt-in flag and reads idle/turn bounds. `vice/config.py` owns the central validation; barge-in remains unsupported and uncertain-intent policy is fail-closed. | `test_config_migrations.py`, `test_live_session.py`, `test_supplied_ui_voice_state.py`, conversation routing tests |
+| Data roots and schema/security | `search_roots`, `database_encryption_enabled`, `config_schema_version`, `system_prompt_schema_version` | Config migration/known-folder resolution, file and document services, diagnostics and security settings. | `test_config_migrations.py`, `test_config_preferences.py`, `test_config_encryption_flag.py`, SQLCipher integration tests, file/document tests |
+| Notifications and scheduler | `windows_notifications_enabled`, `workflow_scheduler_enabled`, `workflow_scheduler_paused`, `workflow_scheduler_background_enabled` | Notification settings, scheduler worker, startup and supplied backend/UI. | `test_notification_settings.py`, `test_scheduler_worker.py`, scheduler notification tests |
+| App metadata | `app_name` | No Python literal occurrence or static consumer was found. | No direct test found; treat as unused template metadata unless a non-Python consumer is demonstrated. |
+
+### 10.3 Explicitly unresolved or unsupported configuration semantics
+
+- `app_name` has no Python literal occurrence in the AST scan; it is currently template-only metadata.
+- `live_show_listening_indicator` is defaulted and type-validated and appears in migration tests, but no active runtime read was found in the scanned Python source.
+- `live_barge_in_enabled` is validated and rejected when true; do not advertise barge-in as implemented.
+- `live_intent_uncertain_policy` is validated and currently supports only `ignore`.
+- Keys such as `vision_model`, `max_search_results` and `voice_language` are referenced in the legacy `main.py` path; they must not be mistaken for proof that the default supplied PySide6 path exposes the same feature.
+- Dynamic/computed dictionary keys and config values passed through wrappers may not be attributed by a static AST key scan. The report includes literal-occurrence evidence so these cases can be manually checked. No key is removed as part of this audit.
+
+### 10.4 Test and CI evidence
+
+- `tests/test_config_migrations.py`: 9 focused cases covering schema migration, custom-value preservation, Live Mode defaults and safety validation, future-schema rejection, unknown-key preservation and prompt schema migration.
+- `tests/test_config_preferences.py`: 9 cases covering atomic/concurrent updates, voice language separation, model migration, custom search roots and known-folder aliases.
+- `tests/test_config_encryption_flag.py`: 3 cases covering false default, explicit true and invalid type.
+- `tests/test_scheduler_worker.py`: 9 cases covering disabled/paused states, due-work queueing, notification opt-in, mutex lifecycle and shutdown.
+- `tests/test_notification_settings.py`: 4 cases covering enable/disable persistence and malformed/invalid config handling.
+- The complete test directory is discovered by both Fast Validation and Comprehensive Validation. Exact full-suite run evidence is recorded in the reset tracker and master checkpoint.
+
+The AST JSON artifact is attached to [Fast Validation Run #512](https://github.com/moinoddinshaikh13-alt/VICE-AI/actions/runs/50926304670). This report is static source evidence; a literal occurrence or test name is not, by itself, proof of runtime behavior.
