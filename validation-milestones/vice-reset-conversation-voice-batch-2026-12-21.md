@@ -93,3 +93,10 @@ Fast validation Run #412 ran 1,852 tests and found one remaining brittle asserti
 Correction commit: `556f51cbf181c89406939301a0f7eabe28ce49dd`.
 
 The second attempt therefore remains a failed test run. A new fast and comprehensive validation run is required on the corrected HEAD.
+
+
+## Live Conversation setting validation attempt
+
+Fast Run #421 exercised 1,858 tests and reported eight errors, all in supplied-UI tests using the lightweight `_FakeWindow`. The newly added UI status refresh method was not bound into that test double, so six existing wake-button tests and two new settings tests failed with `AttributeError`. The real UI class has the method; this was a test-fixture integration gap. The fake window now binds the real `_update_live_mode_setting_status` implementation.
+
+The Sherpa real-model wake-word/acoustic smoke passed. The full regression run must be repeated on the corrected test fixture before this batch can be considered validated.
