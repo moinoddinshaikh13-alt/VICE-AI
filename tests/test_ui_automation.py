@@ -162,7 +162,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
                 ui_automation.act_on_foreground_control(
                     100, 200,
                     {"control_type": "ControlType.Edit", "automation_id": "PasswordBox", "name": "Password"},
-                    "set_value", "not-a-real-secret", approved=True,
+                    "set_value", "hello", approved=True,
                 )
 
     def test_control_action_uses_static_script_and_exact_selector(self):
