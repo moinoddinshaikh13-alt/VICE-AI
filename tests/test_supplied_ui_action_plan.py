@@ -95,6 +95,40 @@ class TaskPlanPolicyExecutionTests(unittest.TestCase):
             typed[0]["action_id"], shortcut[0]["action_id"]
         ])
 
+    def test_uia_and_visual_steps_create_exact_approval_bound_proposals(self):
+        import json
+        identity = {"title": "Notepad", "hwnd": 123, "pid": 456}
+        selector = {
+            "control_type": "ControlType.Button",
+            "automation_id": "SaveButton",
+            "name": "Save",
+            "value": "",
+            "expected_text": "Saved",
+        }
+        with patch("vice.system_controls.resolve_visible_window", return_value=identity):
+            prepared = self.broker.prepare_task_plan((
+                TaskStep("inspect_ui_controls", "Notepad"),
+                TaskStep("ui_control_action", "Notepad", "invoke", json.dumps(selector)),
+                TaskStep("ui_visual_click", "Notepad", "Save", "Saved"),
+            ))
+        self.assertEqual([item["operation"] for item in prepared], [
+            "inspect_ui_controls", "ui_control_action", "ui_visual_click",
+        ])
+        self.assertIn("Read visible control names", prepared[0]["preview"])
+        self.assertIn("Invoke Save", prepared[1]["preview"])
+        self.assertIn("verify that the new visible text 'Saved' appears", prepared[1]["preview"])
+        self.assertIn("local OCR", prepared[2]["preview"])
+        self.assertIn("then verify that the new visible text 'Saved' appears", prepared[2]["preview"])
+        proposals = [self.broker._policy._pending[item["action_id"]] for item in prepared]
+        self.assertEqual(proposals[0].parameters, ("Notepad", "123", "456"))
+        self.assertEqual(proposals[1].operation, "ui_control_action")
+        self.assertEqual(proposals[1].parameters[:4], ("invoke", "Notepad", "123", "456"))
+        self.assertEqual(proposals[1].parameters[6], "Saved")
+        self.assertEqual(proposals[2].operation, "ui_visual_click")
+        self.assertEqual(proposals[2].parameters, ("Save", "Notepad", "123", "456", "Saved"))
+        self.broker.reject_task_plan([item["action_id"] for item in prepared])
+        self.assertEqual(self.broker._policy.pending_actions(), [])
+
     def test_system_control_and_window_steps_create_exact_policy_proposals(self):
         from unittest.mock import patch
         with patch("vice.system_controls.resolve_visible_window", return_value={
