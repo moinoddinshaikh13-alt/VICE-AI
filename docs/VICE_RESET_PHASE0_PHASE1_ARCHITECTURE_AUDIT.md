@@ -187,3 +187,55 @@ Important distinction:
 7. Only then implement the smallest coherent P0 conversation/voice correction batch.
 
 No application source changes are authorised by this audit document. It records the first-pass evidence and directs the remaining audit/research work.
+
+
+---
+
+## 9. Additional first-pass findings — output streaming, web search and ASR
+
+### Finding C-06 — TTS waits for the complete model response
+**Evidence:** `_on_stream_chunk()` appends streamed model chunks to the visible UI only. TTS is started later in `_on_voice_done()`, after the complete response has arrived. The TTS controller then speaks the full response as one queued utterance.
+
+This increases end-of-user-speech-to-first-audio latency and prevents sentence-level speech from beginning while the model is still generating. The current queue preserves long responses, which passed a previous test; do not reintroduce truncation. The improvement should be safe incremental sentence/chunk delivery with generation IDs, cancellation and stale-callback protection, not a character-count cut-off.
+
+### Finding I-01 — Web search exists in a separate workspace, not the normal Chat/Voice action contract
+**Evidence:**
+- `vice/browser_planner.py` has a bounded browser workflow planner. With no page snapshot, it recognises “search Google for …” and proposes a Google search URL.
+- `vice/supplied_ui/browser_ui_service.py` exposes a dedicated `propose_search` operation for a search field in the VICE-managed browser session.
+- `main_window.py` routes these operations from Browser workspace controls via `_submit_browser()`.
+- The normal task planner's `SUPPORTED` operation set includes `open_url` and `read_public_webpage`, but no general `web_search` operation.
+- The capability registry lists browser interfaces including Chat/Voice and Browser Workspace, but its task-operation list is only `open_url` and `read_public_webpage`. The registry therefore does not prove that a user can issue a general search from normal Chat/Voice.
+
+**Conclusion:** VICE has browser/search-related components, but their existence does not prove they are integrated into the normal conversational tool path. This is a concrete candidate explanation for the user's “Search Google for latest computer engineering news” failure and the feeling that VICE denies something it partly has.
+
+**Recommended direction:** design one browser/search tool contract shared by Chat and Voice, with exact URL/search query, page retrieval, source metadata, cancellation, time/size/domain bounds, policy checks and typed results. Keep the Browser workspace UI as another front end to the same service rather than creating a second browser executor. Live internet readiness must be separate from local browser code availability.
+
+### Finding A-01 — ASR acceptance currently lacks a unified confidence contract
+**Evidence:**
+- `vice/asr.py::_usable_transcript()` validates non-empty content, a duration-based word limit and repetition ratio.
+- `ASRResult` exposes text, engine and language; the inspected Qwen worker returns text, detected language, device and inference duration, but no calibrated confidence field.
+- The Faster-Whisper adapter currently joins segment text and discards segment-level `avg_logprob` and `no_speech_prob` as well as language-detection metadata.
+- Qwen3-ASR supports multilingual language identification including Chinese and Hindi; Auto mode can therefore produce Chinese text even when the user's intended language is English/Hinglish.
+
+**Conclusion:** the reported Chinese transcript cannot be diagnosed from transcript text alone. The capture may contain noise, VAD may have admitted a non-speech segment, or ASR may have hallucinated a plausible multilingual transcript. The current common ASR result contract loses useful provider diagnostics, especially for Faster-Whisper.
+
+**Research evidence:**
+- Qwen3-ASR official repository documents automatic language identification and support for 52 languages/dialects: https://github.com/QwenLM/Qwen3-ASR
+- Faster-Whisper exposes segment `avg_logprob`, `no_speech_prob`, and VAD filtering options: https://github.com/SYSTRAN/faster-whisper
+- Silero VAD documents a configurable speech-probability threshold and minimum speech duration: https://github.com/snakers4/silero-vad
+
+**Recommended direction:** define a provider-neutral ASR diagnostic/result contract that can retain language, per-segment timing, no-speech probability/log-probability when available, audio duration and capture/VAD evidence. Use confidence only when the provider actually supplies it; do not invent comparable scores across engines. Build a consented replay corpus of speech, silence, keyboard/fan noise and ordinary nearby conversation. Decide language restrictions from the user's configured language preference, not a hardcoded English-only assumption. Preserve Hinglish/code-switching tests.
+
+### Research evidence — Ollama and Qwen response generation
+
+- Ollama's current Chat API documents streaming, structured outputs via a JSON schema in `format`, and a `think` parameter for supported reasoning models: https://github.com/ollama/ollama/blob/main/docs/api.md
+- Qwen3 documentation describes thinking mode and tool-calling conventions: https://github.com/QwenLM/Qwen3/blob/main/docs/source/getting_started/concepts.md
+
+**Initial technical recommendation (not yet implemented):**
+1. Do not add another generic prompt layer.
+2. Introduce an explicit output-surface parameter (Chat vs Voice) separate from Quick/Auto/Think. For Voice, use one-pass concise spoken phrasing by default while preserving material facts, safety and requested depth. This avoids a second summarization inference call on the latency-sensitive path.
+3. Consider structured dual text/spoken output only if model tests show one-pass surface-specific generation is insufficient; structured output must be benchmarked because it may delay first-token streaming and small models may emit malformed/incomplete JSON.
+4. For Live Mode, research whether the wake-word-activated session should treat ordinary utterances as conversation by default while keeping action planning and PolicyBroker as the only execution authority. If a semantic background filter remains necessary, use the local model only for ambiguous speech and never let its result contain tool arguments.
+5. Reuse the existing BrowserWorkspaceService/BrowserAutomation from normal Chat and Voice through a shared bounded service contract; do not create another browser executor.
+
+These recommendations require a design decision and focused regression tests before source changes.
