@@ -446,7 +446,7 @@ Update this table as work progresses. Do not mark a phase complete without evide
 
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
-| 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 is running on current HEAD | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
+| 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
 | 1 Architecture audit | **Complete — audit deliverable accepted** | `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`, Sections 1–22; active Chat/Voice route, context/memory, capability facts, action broker, app resolver, UI automation, browser workspace, voice/ASR/TTS and test map documented. Fast Run #422 passed; Comprehensive Run #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | Findings are handed to their implementation phases; audit completion does not mean every gap is fixed or hardware-verified |
 | 2 Conversation intelligence | **In progress — first live-conversation batches CI validated** | D-001/D-002 and Live Conversation setting in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`; Fast Run #422 passed both jobs; Comprehensive Run #2185 passed 13/13 on `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | Evaluate real multi-turn behaviour on local Qwen; improve natural spoken delivery/latency; add original-prompt scenario suite; physical HP Victus voice acceptance remains open |
 
@@ -576,3 +576,6 @@ Validation evidence for the current implementation batch:
 - No new hardware acceptance claim is made. HP Victus physical tests remain outstanding.
 
 **Phase 1 exit decision:** all required audit deliverables are present: active architecture map, actual route/call-site findings, integration gaps, duplicate/legacy-path cautions, risks, test coverage and phase ownership/recommendations. Phase 1 is closed. Phase 2 remains in progress.
+
+
+**Latest documentation checkpoint:** Phase 1 closure and validation-status corrections are committed on `vice-reset`; latest observed branch HEAD is `604aa2da3607a27ccd63de95a25ca7514f198342`. The application source was not changed by these Phase 0/1 documentation commits.
