@@ -156,6 +156,8 @@ Tasks:
 ### Phase 1 — Full architecture, runtime and documentation governance audit
 **Goal:** understand what actually runs and establish one reliable project-control system before changing application code.
 
+**Current source-graph evidence:** `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md` records the runtime-oriented first pass. It is not yet exhaustive; Phase 1 remains open until all 114 `vice/` modules, dynamic imports, subprocess/worker paths, packaging reachability and test mappings are accounted for.
+
 **Technical architecture audit:**
 - Prompt construction and system prompt layers.
 - Conversation history, session state and memory retrieval.
