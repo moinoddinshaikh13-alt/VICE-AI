@@ -462,14 +462,14 @@ Update this table as work progresses. Do not mark a phase complete without evide
 | Phase | Status | Evidence / commit | Remaining blockers |
 |---|---|---|---|
 | 0 Baseline | **Closed — verified** | Rechecked 21 Dec 2026: `vice-reset` HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`; source branch still at its recorded base `e36b560f83789246e921650b50b727f66107ee03`; parent/provenance documented; draft PR #28 remains open and unmerged; current fast validation #422 passed; comprehensive #2185 passed 13/13 on code-bearing commit `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` | No Phase 0 blocker. Continue live branch/CI checks at each work batch; do not interpret Phase 2 CI as a Phase 0 blocker |
-| 1 Architecture and documentation audit | **OPEN — active audit** | At `d886496b7533b0c606aba5894794383dadb1417d`, the document inventory/classification is recorded in `docs/VICE_RESET_DOCUMENTATION_AUDIT.md`; Phase 1 evidence was expanded in `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`. The current source scan covered all 114 `vice/` Python modules for provider/client references; Fast Run #492 passed on code commit `804abebed7ddb362f9392565a7ecd2acd352818d`. | Exhaustive import/dynamic-reference graph, config-to-consumer matrix, complete test-to-path mapping, legacy path classification and document reconciliation remain open. No code changes made in this audit batch. |
+| 1 Architecture and documentation audit | **OPEN — active audit** | At `24a19cae543a5ccb656173a22983af8221eca815`, the documentation inventory/classification and preliminary configuration/test-path mapping are recorded in `docs/VICE_RESET_DOCUMENTATION_AUDIT.md` and `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`. The provider/client text scan covered all 114 `vice/` Python modules; Fast Run #492 passed on code commit `804abebed7ddb362f9392565a7ecd2acd352818d`. | Exhaustive import/dynamic-reference graph, exact config-to-consumer matrix, complete test-to-path mapping, legacy path classification and final document reconciliation remain open. No application code changes made in this audit batch. |
 | 2 Conversation intelligence | **In progress — implementation foundations validated; model quality not accepted** | User-selected local baseline remains `qwen3:4b-instruct-2507-q4_K_M`; model config migration and application-discovery correction are on `vice-reset`. Fast Run #492 passed on code commit `804abebed7ddb362f9392565a7ecd2acd352818d`; current HEAD is documentation-only beyond that code commit. | Run/review the real local-model baseline and compare cloud candidates only after provider architecture audit; verify conversational quality, latency, follow-ups and actual voice separately. Physical HP Victus acceptance remains open. |
 
 | 3 Memory | Not started | | |
 | 4 Capability awareness | Not started | | |
 | 5 Live voice | Not started | | |
 | 6 PC control and UI automation | Not started | | |
-| 7 Online/offline | Not started | | |
+| 7 Online/offline | **Architecture direction approved; implementation not started** | Hybrid intelligence + user-supplied API keys (BYOK) approved 22 Dec 2026 and recorded in the master plan; local Ollama retained. | Provider contract, credential storage, data-egress threat model, routing policy and Phase 1 review required before implementation. |
 | 8 Performance | Not started | | |
 | 9 UI | Not started | | |
 | 10 Security and Android | Not started | | |
@@ -766,7 +766,7 @@ Consequences for the target architecture:
 ## Latest VICE RESET audit checkpoint — 22 December 2026
 
 - Verified repository/branch: `moinoddinshaikh13-alt/VICE-AI`, branch `vice-reset`.
-- Current HEAD at checkpoint creation: `24a19cae543a5ccb656173a22983af8221eca815`. Re-fetch before the next work batch.
+- Current HEAD at checkpoint creation: `2b8e2ce14d2c19a1e611504949abbf87ba56a131`. Re-fetch before the next work batch.
 - PR #28 remains open and draft; head is `vice-reset`, base is `feature/vice-complete-refinement`. No merge or base-branch change was made.
 - Phase 0 remains closed. Phase 1 remains OPEN and now explicitly includes documentation governance.
 - Added `docs/VICE_RESET_DOCUMENTATION_AUDIT.md` with the initial 518-file/114-module/172-test/136-Markdown-YAML inventory, competing-plan classification, known conflicts and proposed single-authority model.
