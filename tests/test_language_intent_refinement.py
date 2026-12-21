@@ -329,7 +329,7 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
         broker._coordinator = Mock(stopped=False)
         broker.discover_apps = lambda refresh=False: [selected]
-        broker._policy = Mock()
+        broker._policy = Mock(emergency_stopped=False)
         ok, message = broker.launch_app(
             "Notepad",
             approved=True,
