@@ -16,7 +16,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from vice.ai import OllamaClient, conversation_system_prompt
+from vice.ai import OllamaClient, conversation_system_prompt, _continuation_delta
 from vice.config import load_config
 from vice.runtime_context import build_fallback_chat_runtime_facts
 from vice.supplied_ui.vice_backend import OllamaManager
@@ -241,7 +241,8 @@ def _stream_chat(
                     if first_token_seconds is None:
                         first_token_seconds = time.perf_counter() - started
                     request_parts.append(chunk)
-                    all_parts.append(chunk)
+                    if continuations == 0:
+                        all_parts.append(chunk)
 
                 if item.get("done"):
                     request_done = True
@@ -257,6 +258,10 @@ def _stream_chat(
 
         done_received = True
         done_reason = request_done_reason
+        if continuations > 0:
+            delta = _continuation_delta("".join(all_parts), "".join(request_parts))
+            if delta:
+                all_parts.append(delta)
         if done_reason != "length":
             break
 
