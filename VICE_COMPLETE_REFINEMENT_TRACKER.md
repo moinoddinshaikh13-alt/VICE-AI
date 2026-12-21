@@ -1908,3 +1908,17 @@ This supersedes the earlier "first semantic-action slice" status where later wor
 Fast validation Run #50729803517 passed on checkpoint 6ce77cf667f73b47cec39c84e613d7bc9153c05c: **1,806 tests passed, 17 skipped**. After the sensitive-input guard, package-required-module checks and test corrections, Fast Validation Run #50730638158 passed on exact source/test HEAD f1ea3e11c8ec7f81ad4150453cec432ff538323a: **1,806 tests passed, 17 skipped**, compileall passed, and the real-model Sherpa wake-word smoke passed. This is the current Tier 1 evidence; Tier 2 full platform/package validation is next.
 
 **Remaining acceptance boundary:** icon-only/custom-canvas controls without UIA metadata or visible text are not supported; elevated-app access is not bypassed; multi-monitor/DPI and app-provider compatibility require physical HP Victus acceptance. No continuous capture or vision-model download was introduced. See docs/refinement/problems/11-desktop-ui-automation.md for the scope and target-device acceptance checklist. Tier 2 validation on the final exact HEAD is still required.
+
+
+
+## 2026-12-21 — Desktop UI automation Tier 2 validation closeout
+
+<badge>Tier 2 passed</badge>
+
+Comprehensive validation Run #50730866410 passed **13/13 jobs** on validation marker commit 5d34b58a128422664a1f533b03c64a81c379ece2. This run covered Linux Python 3.11–3.14, Windows Python 3.11–3.14 SQLCipher/DPAPI/ACL regression suites, Windows Python 3.14 core/PySide6 compatibility, Linux and Windows dependency audits/SBOMs, Android companion assembleDebug, and the Windows clean-install/package smoke.
+
+The Windows clean-install job built the Phase 1 package, ran the installer in a disposable directory, verified the installed app/config and supplied PySide6 workspace imports, installed voice/desktop test dependencies, and ran the packaged-source regression suite. The package and checksum upload completed successfully. Tier 1 Fast Validation Run #50730638158 also passed on implementation source/test SHA f1ea3e11c8ec7f81ad4150453cec432ff538323a (1,806 tests passed, 17 skipped; compileall and real-model Sherpa smoke passed).
+
+**Implementation status:** code integration, regression coverage, package inclusion and CI validation are complete for the supported UIA + OCR-text + existing Win32/browser interaction paths. The feature remains approval-gated and local; uncertain side effects are never automatically replayed.
+
+**Not claimed complete:** physical HP Victus acceptance. The user must still exercise the checklist in docs/refinement/problems/11-desktop-ui-automation.md. Icon-only/custom-canvas controls without accessible metadata or visible text, elevated-app integrity boundaries, and multi-monitor/DPI-specific cases remain explicit limitations. No branch merge was performed; main remained unchanged at ea4f009e4a3f0e968cc13d650d823a320ff8f9d6.
