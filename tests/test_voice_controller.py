@@ -9,6 +9,16 @@ from vice.voice import SpeechController
 
 
 class SpeechControllerTests(unittest.TestCase):
+    def test_long_assistant_response_is_not_silently_truncated_before_speech(self):
+        controller = SpeechController(engine_mode="windows")
+        response = "This is a complete spoken sentence. " * 180
+        with patch.object(controller, "_ensure_worker"):
+            controller.speak(response)
+        queued_text, _finished = controller._queue.get_nowait()
+        self.assertGreater(len(queued_text), 4000)
+        self.assertIn("complete spoken sentence", queued_text)
+        self.assertTrue(queued_text.endswith("."))
+
     def test_missing_piper_model_falls_back_to_windows_engine(self):
         with tempfile.TemporaryDirectory() as root:
             controller = SpeechController(
