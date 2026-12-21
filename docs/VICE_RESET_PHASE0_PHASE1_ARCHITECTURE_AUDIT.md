@@ -440,3 +440,19 @@ The inspected runtime facts do **not** currently establish:
 Some of these values may be shown in UI widgets or exposed by separate services; that is not proof they are added to the normal model context. A later awareness design should use opt-in, minimal, time-stamped snapshots; mark unknown/stale values explicitly; avoid background collection of private screen/notification content; and keep tool execution separate from observation.
 
 No memory or surroundings collection was changed in this batch.
+
+
+## 18. Local language-model research — Think toggle and an optional small-model candidate
+
+### Existing Qwen3 model behaviour
+The user's observation that Think is disabled for `qwen3:4b-instruct-2507` is consistent with the model's official specification: Qwen3-4B-Instruct-2507 is explicitly a non-thinking-only model. Its native context is listed as 262,144 tokens. Therefore the disabled Think toggle is not, by itself, a defect for this model. VICE should make the reason visible in the UI rather than leave the user guessing.
+- Official model card: https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+
+### Optional benchmark candidate
+Ollama lists `ministral-3:3b-instruct-2512-q4_K_M` as a 3.85B-parameter Q4_K_M model around 3.0 GB, Apache-2.0. The Ministral 3 family is positioned for edge deployment and advertises multilingual and tool/JSON capabilities. This makes it a plausible candidate to benchmark alongside the user's current Qwen3 4B variants on a 6 GB RTX 4050, not an automatic replacement.
+- Ollama model page: https://ollama.com/library/ministral-3%3A3b-instruct-2512-q4_K_M
+- Family overview: https://ollama.com/library/ministral-3
+- Official model card: https://huggingface.co/mistralai/Ministral-3-3B-Instruct-2512
+
+### Decision
+Do not download or switch models in this implementation batch. Build a controlled comparison using the same 12 conversation examples, follow-up tests, action-routing fixtures and capability-awareness prompts. Record model tag/digest, quantization, prompt token count, first-token latency, tokens/sec, total latency, peak VRAM/RAM and qualitative response scores. Test both short voice-style and full written answers. Keep Qwen as the known baseline; only adopt an alternative if it improves conversation quality without unacceptable latency, memory use, multilingual regression or tool-routing reliability.
