@@ -1,6 +1,6 @@
 # VICE RESET — Configuration and Dependency Audit
 
-**Audit ref:** `vice-reset` at `2c47134b6bffd3c5c927d58542a2fede1075e8de`  
+**Initial audit ref:** `vice-reset` at `2c47134b6bffd3c5c927d58542a2fede1075e8de`; follow-up manifest and AST audit changes are recorded below.  
 **Date:** 22 December 2026  
 **Status:** static source/document audit; runtime configuration not inspected and no tests executed.
 
@@ -55,10 +55,12 @@ The example file contains 48 top-level keys. Grouping below follows their purpos
 ### Optional groups
 `pyproject.toml` declares system, security, notifications, documents, browser, desktop, voice, tests and dev-security extras. Separate Windows requirement manifests and setup scripts also exist for desktop, browser, documents, notifications, security, system, voice, Piper and Qwen ASR.
 
-### Dependency-manifest consistency issue
-- `requirements-test.txt` includes Pillow, openpyxl, psutil, reportlab[shaping], numpy, PySide6 and PyOpenGL.
-- `pyproject.toml`'s `tests` extra includes Pillow, openpyxl, psutil, PySide6 and PyOpenGL, but does not list reportlab[shaping] or numpy.
-- This means the test extra and requirements-test manifest are not equivalent. Determine whether this is intentional (transitive/other extras) or a reproducibility defect, then align them and add a manifest parity test. Do not install/update dependencies as part of this audit.
+### Dependency-manifest consistency reconciliation
+- `pyproject.toml` extras were expanded to include the direct dependencies declared by `document-requirements.txt`, `voice-requirements.txt`, `voice-optional-requirements.txt`, `piper-requirements.txt`, and `dev-security-requirements.txt`.
+- The `tests` extra now includes reportlab[shaping] and NumPy; NumPy is pinned consistently at 2.3.2 across the test and voice manifests.
+- `system-requirements.txt` now permits Pillow 13 (`Pillow>=11,<14`), matching the pinned manifest and `pyproject.toml`'s `Pillow==13.0.0`.
+- The isolated Qwen ASR manifests remain separate by design because they use a dedicated Python 3.12 environment and a separately selected PyTorch wheel index.
+- The core `requirements.txt` and `requirements-core.txt` remain identical. A committed universal `uv.lock` is still required; the comprehensive workflow currently generates a temporary lock on the runner rather than checking a committed lockfile.
 
 ## 5. Packaging and release-manifest audit
 
@@ -93,3 +95,12 @@ No application source, runtime config, database, installed dependency or model w
 ## 7. CI workflow implications
 
 The fast workflow installs both `requirements-core.txt` and `requirements-test.txt`, compiles the application/test trees and runs unittest discovery. The comprehensive workflow additionally covers Python compatibility, Windows SQLCipher/DPAPI/ACL tests, dependency audits/SBOMs, Android Gradle unit tests and a Windows package/installer smoke test. The documentation-only commits made during this audit did not trigger a workflow because the fast workflow ignores docs paths. No fresh CI run is claimed for this checkpoint.
+
+
+## 8. Static AST audit and configuration/process inventory
+
+A read-only audit tool is now committed at `scripts/vice_reset_ast_audit.py`. It uses Python's `ast` module to resolve static absolute/relative internal imports, enumerate dynamic import/plugin callsites, capture statically visible config reads/writes and subprocess/worker launch sites, inventory tests and compare package requirements with the committed release manifest. `.github/workflows/fast-validation.yml` runs it and uploads the JSON report as a workflow artifact. The exact report and CI result must be attached after the current fast validation completes; the script's report is evidence, not a proof of runtime reachability.
+
+## 9. Dependency security finding
+
+Comprehensive Run #2187 on `0dfe0ba7774253c89850e257bb6006817a42a5d1` generated an ephemeral `uv.lock` and a resolved dependency export. `pip-audit` found three known vulnerabilities in `uv==0.10.0` (PYSEC-2026-4321, CVE-2026-114110 and GHSA-4gg8-gxpx-9rph). The direct dev-security pin was updated to `uv==0.13.4`, the minimum fix version reported by the audit advisories. A new exact-SHA comprehensive audit is required to verify the update; no clean audit claim is made yet.
