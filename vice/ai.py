@@ -3,6 +3,8 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from .response_stream import ThinkStreamFilter, strip_internal_thinking
+
 _CONVERSATIONAL_GUIDANCE = """\
 You are VICE, the user's personal AI assistant. Speak like a thoughtful, capable human conversational partner, not like a command-line interface or a customer-support script.
 
@@ -270,7 +272,7 @@ class OllamaClient:
             )
             response.raise_for_status()
             data = response.json()
-            return data["message"]["content"]
+            return strip_internal_thinking(data["message"]["content"])
         except requests.RequestException as exc:
             raise OllamaError(
                 "Could not reach Ollama. Confirm Ollama is running and the model is installed. "
@@ -305,6 +307,8 @@ class OllamaClient:
             if cancel_event is not None and cancel_event.is_set():
                 return stopped_answer()
             request_parts = []
+            visible_request_parts = []
+            think_filter = ThinkStreamFilter()
             done_received = False
             done_reason = ""
             cancelled = False
@@ -342,18 +346,29 @@ class OllamaClient:
                                 f"Ollama stream error: {str(stream_error)[:1000]}"
                             )
                         message = item.get("message") or {}
+                        # Ollama's separate message.thinking field is intentionally
+                        # ignored. Inline <think> regions are filtered incrementally.
                         chunk = message.get("content") or ""
                         if chunk:
                             request_parts.append(chunk)
-                            # Buffer continuation segments until their boundary can
-                            # be checked; already-rendered text cannot be retracted.
-                            if continuations == 0:
-                                parts.append(chunk)
-                                on_chunk(chunk)
+                            visible = think_filter.push(chunk)
+                            if visible:
+                                visible_request_parts.append(visible)
+                                # Buffer continuation segments until their boundary can
+                                # be checked; already-rendered text cannot be retracted.
+                                if continuations == 0:
+                                    parts.append(visible)
+                                    on_chunk(visible)
                         if item.get("done"):
                             done_received = True
                             done_reason = str(item.get("done_reason") or "").casefold()
                             break
+                    trailing_visible = think_filter.flush()
+                    if trailing_visible:
+                        visible_request_parts.append(trailing_visible)
+                        if continuations == 0:
+                            parts.append(trailing_visible)
+                            on_chunk(trailing_visible)
             except requests.RequestException as exc:
                 if cancel_event is not None and cancel_event.is_set():
                     return stopped_answer()
@@ -406,14 +421,14 @@ class OllamaClient:
                 )
 
             if continuations > 0:
-                raw_segment = "".join(request_parts)
-                delta = _continuation_delta("".join(parts), raw_segment)
+                visible_segment = "".join(visible_request_parts)
+                delta = _continuation_delta("".join(parts), visible_segment)
                 if delta:
                     parts.append(delta)
                     on_chunk(delta)
 
             if done_reason == "length":
-                segment = "".join(request_parts)
+                segment = "".join(visible_request_parts)
                 if not segment:
                     notice = (
                         "\n\n[VICE: Ollama reached its output limit without producing "
