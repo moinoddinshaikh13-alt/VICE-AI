@@ -1,3 +1,5 @@
+import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -34,6 +36,45 @@ class DependencyPinTests(unittest.TestCase):
     def test_optional_security_and_notification_dependencies_are_pinned(self):
         self.assertEqual(self._pins("security-requirements.txt"), ["sqlcipher3==0.6.5"])
         self.assertEqual(self._pins("notification-requirements.txt"), ["winotify==1.1.0"])
+
+
+    def test_core_manifests_are_identical(self):
+        self.assertEqual(
+            self._pins("requirements.txt"),
+            self._pins("requirements-core.txt"),
+        )
+
+    def test_test_extra_matches_requirements_test_manifest(self):
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        extra = pyproject["project"]["optional-dependencies"]["tests"]
+        manifest = self._pins("requirements-test.txt")
+
+        def normalize(requirement):
+            return re.split(r"[<=>\\[]", requirement.strip().lower(), 1)[0].replace("_", "-")
+
+        self.assertEqual({normalize(item) for item in extra}, {normalize(item) for item in manifest})
+        exact_extra = {
+            normalize(item): re.search(r"==([^; ]+)", item).group(1)
+            for item in extra if "==" in item
+        }
+        exact_manifest = {
+            normalize(item): re.search(r"==([^; ]+)", item).group(1)
+            for item in manifest if "==" in item
+        }
+        for name, version in exact_manifest.items():
+            if name in exact_extra:
+                self.assertEqual(exact_extra[name], version, f"{name} differs between test dependency declarations")
+
+    def test_security_tool_pin_is_patched_and_consistent(self):
+        self.assertIn("uv==0.13.4", self._pins("dev-security-requirements.txt"))
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertIn("uv==0.13.4", pyproject["project"]["optional-dependencies"]["dev-security"])
+
+    def test_flexible_system_pillow_range_accepts_pinned_version(self):
+        flexible = (ROOT / "system-requirements.txt").read_text(encoding="utf-8")
+        pinned = self._pins("system-requirements-pinned.txt")
+        self.assertIn("Pillow>=11,<14", flexible)
+        self.assertIn("Pillow==13.0.0", pinned)
 
     def test_audit_and_lock_generation_workflows_exist(self):
         self.assertTrue((ROOT / "audit_dependencies.bat").is_file())
