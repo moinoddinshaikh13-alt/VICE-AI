@@ -236,3 +236,10 @@ The following test modules and test names were inspected at the audited source r
 - Existing tests verify many mocked contracts but do not establish real target-device ASR accuracy, model conversational quality, wake-word false-accept rate, audio latency or complete UI automation acceptance.
 - A test's existence does not prove it is run by the relevant CI job. The CI workflow-to-test mapping remains outstanding.
 - Remaining runtime services and legacy/diagnostic entry points need equivalent test mapping, especially scheduler, packaging, backup/security, application discovery, Windows automation and release manifests.
+
+
+## 14. Packaging evidence added from release manifest inspection
+
+The current recursive tree contains 520 tracked blobs. The checked-in `VICE_RELEASE_MANIFEST.json` lists 391 paths plus itself (file_count 392). Every listed path exists in the current tree, but 128 currently tracked paths are absent from that manifest. The unlisted paths include new reset audit documents, conversation evaluation assets/tests, Android notification files and the fast-validation workflow.
+
+The package builder `package_release.py` walks the source tree, applies explicit exclusions, checks a required-file set, hashes all included package files and writes a fresh manifest into the archive. The committed manifest therefore appears stale relative to the current tracked source/package input. Do not edit its hashes or count manually. Regenerate it only through a controlled package build and verify the resulting archive. No package was built during this audit.
