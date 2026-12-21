@@ -166,22 +166,23 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
         )
         cancellation = Mock()
         cancellation.is_set.return_value = False
-        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed) as run:
+        with self._patch_windows(), patch(
+            "vice.ui_automation._run_powershell_action", return_value=completed
+        ) as run:
             actual = ui_automation.act_on_foreground_control(
                 100, 200,
                 {"control_type": "ControlType.CheckBox", "automation_id": "SyncToggle", "name": "Sync"},
                 "toggle", approved=True, cancel_event=cancellation,
             )
         self.assertEqual(actual["status"], "completed_verified")
-        self.assertEqual(run.call_args.args[0][-1], ui_automation._UIA_ACTION_SCRIPT)
-        payload = json.loads(run.call_args.kwargs["input"])
+        self.assertEqual(run.call_args.args[0], "powershell.exe")
+        payload = json.loads(run.call_args.args[1])
         self.assertEqual(payload["hwnd"], 100)
         self.assertEqual(payload["pid"], 200)
         self.assertEqual(payload["selector"]["automation_id"], "SyncToggle")
         self.assertEqual(payload["action"], "toggle")
         self.assertEqual(payload["value"], "")
         self.assertEqual(payload["expected_text"], "")
-        self.assertNotIn("env", run.call_args.kwargs)
         cancellation.mark_side_effect_started.assert_called_once()
         self.assertIn("TreeWalker", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("control_search_limit", ui_automation._UIA_ACTION_SCRIPT)
@@ -193,13 +194,15 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
             stdout=json.dumps({"status": "completed_verified", "message": "Expected text appeared."}),
             stderr="", returncode=0,
         )
-        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed) as run:
+        with self._patch_windows(), patch(
+            "vice.ui_automation._run_powershell_action", return_value=completed
+        ) as run:
             actual = ui_automation.act_on_foreground_control(
                 100, 200, {"control_type": "ControlType.Button", "name": "Save"},
                 "invoke", expected_text="Saved", approved=True,
             )
         self.assertEqual(actual["status"], "completed_verified")
-        payload = json.loads(run.call_args.kwargs["input"])
+        payload = json.loads(run.call_args.args[1])
         self.assertEqual(payload["expected_text"], "Saved")
         self.assertIn("Get-VisibleTextCount", ui_automation._UIA_ACTION_SCRIPT)
         self.assertIn("$expectedTextBefore", ui_automation._UIA_ACTION_SCRIPT)
@@ -223,7 +226,9 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
             stdout=json.dumps({"status": "accepted_unverified", "message": "Invocation accepted; state unverified."}),
             stderr="", returncode=0,
         )
-        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed):
+        with self._patch_windows(), patch(
+            "vice.ui_automation._run_powershell_action", return_value=completed
+        ):
             actual = ui_automation.act_on_foreground_control(
                 100, 200, {"control_type": "ControlType.Button", "name": "Submit"},
                 "invoke", approved=True,
@@ -243,12 +248,47 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
 
     def test_control_action_rejects_malformed_provider_result(self):
         completed = Mock(stdout="not-json", stderr="", returncode=0)
-        with self._patch_windows(), patch("vice.ui_automation.subprocess.run", return_value=completed):
+        with self._patch_windows(), patch("vice.ui_automation._run_powershell_action", return_value=completed):
             with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "invalid action metadata"):
                 ui_automation.act_on_foreground_control(
                     100, 200, {"control_type": "ControlType.Button", "name": "Save"},
                     "invoke", approved=True,
                 )
+
+
+    def test_cancellable_provider_terminates_on_emergency_stop(self):
+        cancellation = Mock()
+        cancellation.is_set.return_value = True
+        process = Mock()
+        process.poll.return_value = None
+        process.communicate.side_effect = [
+            subprocess.TimeoutExpired("powershell.exe", 0.1),
+            ("", ""),
+        ]
+        with patch("vice.ui_automation.subprocess.Popen", return_value=process) as popen:
+            with self.assertRaisesRegex(InterruptedError, "Emergency Stop terminated") as raised:
+                ui_automation._run_powershell_action("powershell.exe", '{"action":"invoke"}', cancellation)
+        self.assertTrue(getattr(raised.exception, "may_have_side_effect", False))
+        process.terminate.assert_called_once()
+        process.communicate.assert_any_call(input='{"action":"invoke"}', timeout=0.1)
+        popen.assert_called_once()
+        self.assertEqual(popen.call_args.args[0][-1], ui_automation._UIA_ACTION_SCRIPT)
+
+    def test_cancellable_provider_terminates_after_bounded_timeout(self):
+        process = Mock()
+        process.poll.return_value = None
+        process.communicate.side_effect = [
+            subprocess.TimeoutExpired("powershell.exe", 0.1),
+            subprocess.TimeoutExpired("powershell.exe", 1.0),
+        ]
+        with patch("vice.ui_automation.subprocess.Popen", return_value=process), patch(
+            "vice.ui_automation.time.monotonic", side_effect=[0.0, 100.0]
+        ):
+            with self.assertRaisesRegex(ui_automation.UIAutomationUnavailable, "must not be replayed") as raised:
+                ui_automation._run_powershell_action("powershell.exe", '{"action":"invoke"}')
+        self.assertTrue(getattr(raised.exception, "may_have_side_effect", False))
+        process.terminate.assert_called_once()
+        process.kill.assert_not_called()
 
     def test_uia_powershell_scripts_parse_on_windows(self):
         import shutil
