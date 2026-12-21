@@ -688,3 +688,15 @@ Research-only candidate decision:
 - No engine was downloaded, installed or integrated. No production TTS code or dependencies changed.
 
 The full comparison, source links, risks and A/B acceptance plan are recorded in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. After the local conversational-model baseline is reviewed, run a controlled Piper-vs-Kokoro audio test before deciding whether to build an adapter.
+
+
+## 2026-12-21 — Comprehensive validation completed
+
+- Fast Validation Run #423 passed: 1,866 tests.
+- Comprehensive Validation Run #2186 passed: 13/13 jobs, including Linux Python 3.11–3.14 coverage, Windows Python/security matrices, dependency audit/SBOM, Android assembleDebug and Windows clean-install/package smoke.
+- The Windows clean-install environment also ran 1,866 tests successfully.
+- The benchmark harness source and tests are validated in CI. Real Qwen model quality, prompt-token baseline and spoken audio quality on the HP Victus remain untested until the local report is produced.
+- A non-fatal Qt worker lifetime error remains visible in the Windows clean-install log: _SystemMetricsTask emits after its signal QObject has been deleted during window teardown. It appeared in both runs #2185 and #2186; it is pre-existing and tracked as UI-WORKER-01. Do not treat a green job as proof that this runtime warning is fixed.
+- Phase 0 remains closed. Phase 1 remains open; the exhaustive 113-module import/dynamic-reference/call graph is not complete. Phase 2 model-quality acceptance remains pending.
+
+The branch remains isolated as `vice-reset`, PR #28 remains draft, and no merge/integration has occurred.

@@ -638,3 +638,12 @@ Static source review of the active voice output path:
 - sounddevice is already present in the optional voice requirements and used by the audio pipeline; it is a candidate playback path for PCM chunks, but output-device recovery and Windows packaged behavior remain unverified.
 
 Do not mark natural voice or streaming TTS complete. The TTS candidate research and A/B plan are in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. No runtime changes were made in this audit.
+
+
+## CI evidence update — 2026-12-21
+
+Comprehensive Validation Run #2186 completed successfully with 13/13 jobs. It includes the Windows clean-install/package job, Android assembleDebug, dependency/SBOM checks, Linux Python 3.11–3.14 and Windows security/core compatibility matrices. The clean Windows environment ran 1,866 tests successfully.
+
+**Important non-fatal warning:** the Windows job logs a Qt QRunnable lifetime error after the isolated dashboard render test: _SystemMetricsTask attempts to emit through a deleted _Signals QObject during teardown. The same warning is present in earlier run #2185, so it is pre-existing and not caused by the conversation benchmark. The isolated test and overall job still exit successfully. Track UI-WORKER-01; inspect window shutdown and in-flight QThreadPool task ownership before calling this area clean.
+
+The new conversation benchmark is CI-validated but has not yet been run against the user's local Ollama model. TTS A/B and physical voice acceptance are also pending. Phase 1 remains open; repository inventory is not a completed import/call graph.
