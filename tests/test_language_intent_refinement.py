@@ -339,6 +339,41 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         self.assertIn("identity no longer matches", message)
         broker._policy.propose_open.assert_not_called()
 
+    def test_spoken_alias_management_uses_selected_identity_with_duplicate_names(self):
+        from unittest.mock import Mock
+        from vice.application_resolver import application_identity_token, _stable_identity
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+        selected = {"name": "Calculator", "cmd": [r"C:\Apps\CalcOne.exe"]}
+        duplicate = {"name": "Calculator", "cmd": [r"C:\Apps\CalcTwo.exe"]}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker.discover_apps = lambda refresh=False: [selected, duplicate]
+        identity = application_identity_token(selected)
+        saved = {_stable_identity(selected): ["finance calc"]}
+
+        with patch(
+            "vice.supplied_ui.vice_backend.get_application_aliases",
+            return_value=saved,
+        ):
+            self.assertEqual(
+                broker.get_application_aliases(
+                    "Calculator", candidate_identity=identity
+                ),
+                ("finance calc",),
+            )
+
+        with patch(
+            "vice.supplied_ui.vice_backend.get_application_aliases",
+            return_value={},
+        ), patch(
+            "vice.supplied_ui.vice_backend.persist_application_alias"
+        ) as persist:
+            ok, _message = broker.add_application_alias(
+                "Calculator", "my calculator", candidate_identity=identity
+            )
+        self.assertTrue(ok)
+        persist.assert_called_once_with(selected, "my calculator")
+
     def test_generic_clarification_resumes_original_request_and_expires(self):
         inventory = []
         broker, state = self._make_broker(inventory)
