@@ -123,6 +123,8 @@ jobs:
     name: Dependency lock, audit and SBOM
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -132,6 +134,21 @@ jobs:
         run: python -m pip install uv==0.13.4 pip-audit==2.10.1
       - name: Resolve locked dependency graph
         run: uv lock --python 3.12
+      - name: Verify universal lockfile is current
+        run: uv lock --check --python 3.12
+      - name: Commit generated universal lockfile on VICE RESET
+        if: github.event_name == 'push' && github.ref == 'refs/heads/vice-reset'
+        shell: bash
+        run: |
+          git add uv.lock
+          if git diff --cached --quiet; then
+            echo 'uv.lock is already committed and unchanged.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'deps: commit universal uv lock'
+          git push origin HEAD:refs/heads/vice-reset
       - name: Export resolved install set
         run: uv export --all-extras --locked --no-dev --format requirements-txt --output-file vice-release-requirements.txt
       - name: Audit resolved dependencies
