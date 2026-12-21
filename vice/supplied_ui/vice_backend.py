@@ -2454,6 +2454,10 @@ class WindowsActionBroker:
                         conversation_id, pending_state, expected_pending=pending_question
                     ):
                         return self._pending_state_clear_failure("pending clarification")
+                    return (
+                        "The original request is no longer available. Please repeat it.",
+                        "Clarification unavailable",
+                    )
                 else:
                     request = (
                         original
