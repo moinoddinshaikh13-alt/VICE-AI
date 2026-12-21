@@ -444,6 +444,7 @@ class PolicyBroker:
             from .permission_policy import contains_sensitive_input
             if contains_sensitive_input(literal):
                 raise PermissionError("VICE will not enter text that appears to contain credentials or personal data.")
+            import re
             sensitive = re.compile(r"(?:password|passcode|one.?time|\botp\b|token|secret|credential|credit.?card|\bcvv\b|\bcvc\b|bank|account|username|e.?mail|phone|mobile|address)", re.I)
             if sensitive.search(" ".join((normalized["automation_id"], normalized["name"]))):
                 raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
