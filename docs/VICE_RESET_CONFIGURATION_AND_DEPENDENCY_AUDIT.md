@@ -19,7 +19,7 @@
 
 ## 2. Example configuration inventory
 
-The example file contains 49 top-level keys. Grouping below follows their purpose; exact consumers for every key are not yet proven. “Consumer mapping open” means the key was observed in the shipped template but a complete read/write/call-site search across all modules and UI settings has not yet been completed.
+The example file contains 48 top-level keys. Grouping below follows their purpose; exact consumers for every key are not yet proven. “Consumer mapping open” means the key was observed in the shipped template but a complete read/write/call-site search across all modules and UI settings has not yet been completed.
 
 | Group | Keys | Audit observation |
 |---|---|---|
