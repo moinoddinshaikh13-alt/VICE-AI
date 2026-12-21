@@ -45,6 +45,7 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("typos, abbreviations, slang and incomplete thoughts", prompt)
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
+        self.assertIn("natural English/Hinglish mixing", prompt)
 
     def test_simple_local_time_answer_is_not_rendered_as_a_diagnostic(self):
         from unittest.mock import patch
