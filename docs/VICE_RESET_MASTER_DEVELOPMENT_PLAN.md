@@ -153,10 +153,10 @@ Tasks:
 
 **Deliverable:** verified baseline, issue inventory and phase tracker.
 
-### Phase 1 — Full architecture and runtime audit
-**Goal:** understand what actually runs before changing it.
+### Phase 1 — Full architecture, runtime and documentation governance audit
+**Goal:** understand what actually runs and establish one reliable project-control system before changing application code.
 
-Inspect and map:
+**Technical architecture audit:**
 - Prompt construction and system prompt layers.
 - Conversation history, session state and memory retrieval.
 - LLM adapter, model selection and inference settings.
@@ -164,15 +164,26 @@ Inspect and map:
 - Capability registry and service-health reporting.
 - Pending clarification, active task state and pronoun resolution.
 - Voice capture, wake word, VAD, ASR, conversation routing, TTS and interruption.
-- UI entry points and background workers.
+- UI entry points, background workers and alternate/diagnostic launch paths.
 - Browser/search and desktop automation integrations.
+- Configuration consumers, dependencies, error paths, cancellation and recovery.
+- Tests mapped to active execution paths and untested branches.
 
 Trace both text and voice paths:
 `input → context assembly → model/intent routing → tool broker → typed outcome → response adaptation → text/TTS`.
 
-Do not delete or consolidate prompt layers merely because an earlier note suggests doing so. First inspect every caller and behaviour.
+**Documentation governance audit:**
+- Inventory master plans, roadmaps, phase plans, task trackers, architecture notes, checklists, research, audits, CI records and handoff documents.
+- Identify conflicting branch names, phase numbering, model defaults, decisions and completion claims.
+- Classify each document as reset-authoritative, narrow technical reference, inherited requirement/evidence, superseded or historical.
+- Preserve unique requirements and historical evidence; do not delete or bulk-move documents.
+- Establish one reset task-status tracker and one consolidated decision register only after reconciling inherited task IDs and evidence.
+- Define the mandatory new-chat reading order and a single current-session checkpoint.
+- Reconcile README/current-state links and stale branch/CI claims after the audit is reviewed.
 
-**Deliverable:** architecture map, integration gaps, duplicated/dead paths, risks and recommended fixes.
+Do not delete or consolidate code or documentation merely because an earlier note suggests doing so. First inspect its callers, purpose, evidence and dependencies.
+
+**Deliverable:** verified architecture map, document inventory/classification, resolved authority hierarchy, reset task/decision governance proposal, integration gaps, duplicated/dead-path classifications, risks and recommended fixes.
 
 ### Phase 2 — Conversation intelligence and natural response
 **Goal:** make conversation the centre of VICE.
@@ -518,15 +529,17 @@ Never use “complete” as a synonym for “implemented” or “CI passed”. 
 At the beginning of every new chat or work session:
 
 1. Read this file first.
-2. Verify repository and current branch; confirm work is on `vice-reset`.
-3. Fetch current HEAD and compare with the last recorded checkpoint.
-4. Check current CI for that commit.
-5. Read the current phase status and last recorded next action.
-6. Research the technology relevant to the next task before implementation.
-7. Audit the actual code path and read complete relevant files.
-8. Do not repeat already completed work without checking its evidence.
-9. Update this document after each meaningful batch.
-10. Report progress with exact evidence and honest limitations.
+2. Read `docs/VICE_RESET_DOCUMENTATION_AUDIT.md` for the current document authority map and known conflicts.
+3. Read the current Phase 1 audit and latest checkpoint.
+4. Verify repository and current branch; confirm work is on `vice-reset`.
+5. Fetch current HEAD and compare with the last recorded checkpoint.
+6. Check current CI for that commit.
+7. Read the current phase status and last recorded next action.
+8. Research the technology relevant to the next task before implementation.
+9. Audit the actual code path and read complete relevant files.
+10. Do not repeat already completed work without checking its evidence.
+11. Update the master, audit and task tracker coherently after each meaningful batch.
+12. Report progress with exact evidence and honest limitations.
 
 ### New-chat continuation instruction
 
