@@ -4736,7 +4736,7 @@ class ViceMainWindow(QMainWindow):
         except RuntimeError:
             return "unavailable"
 
-    def _runtime_capability_facts(self):
+    def _runtime_capability_facts(self, output_surface="chat"):
         """Snapshot non-secret readiness facts on the UI thread before inference."""
         try:
             reminder_status = "available (local SQLite)"
@@ -4776,7 +4776,10 @@ class ViceMainWindow(QMainWindow):
             desktop_ui=True,
             supplied_ui=True,
         )
-        return runtime_facts + "\n" + capability_facts
+        surface = str(output_surface or "chat").strip().casefold()
+        if surface not in {"chat", "voice"}:
+            surface = "chat"
+        return runtime_facts + "\n" + capability_facts + f"\nVICE_OUTPUT_SURFACE: {surface.upper()}"
 
     def _execute_voice_command(self, text: str):
         if self._handle_task_control_request(text, "voice"):
@@ -4825,7 +4828,7 @@ class ViceMainWindow(QMainWindow):
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
         self.voice_status_lbl.setText("Deep reasoning active…" if self.think_mode else "Responding…")
-        runtime_facts = self._runtime_capability_facts()
+        runtime_facts = self._runtime_capability_facts("voice")
 
         def _work(on_chunk):
             return self.broker.process_request(
@@ -5956,7 +5959,7 @@ class ViceMainWindow(QMainWindow):
         self._active_generation_cancel = threading.Event()
         cancel_event = self._active_generation_cancel
         self._set_generation_controls(True)
-        runtime_facts = self._runtime_capability_facts()
+        runtime_facts = self._runtime_capability_facts("chat")
 
         def _work(on_chunk):
             return self.broker.process_request(
