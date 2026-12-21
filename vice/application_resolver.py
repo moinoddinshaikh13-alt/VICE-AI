@@ -485,6 +485,12 @@ def _is_safe_application(record):
     return True
 
 def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambiguity_margin=0.07):
+    """Resolve by exact name/alias priority, then bounded fuzzy matching.
+
+    Exact installed names outrank aliases; saved and inventory aliases outrank
+    built-in aliases; all exact matches outrank fuzzy lookalikes. Ties at the
+    same priority remain ambiguous rather than choosing by inventory order.
+    """
     target = normalize_application_query(query)
     if not target:
         return ApplicationResolution("not_found")
@@ -493,6 +499,20 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         aliases = {}
     records = build_application_records(inventory if isinstance(inventory, (Mapping, list, tuple)) else [])
     target_tokens, target_compact = target.split(), _compact(target)
+    priority_by_source = {
+        "name": 6,
+        "saved_alias": 5,
+        "inventory_alias": 5,
+        "default_alias": 4,
+        "command": 3,
+        "executable": 3,
+        "shortcut_path": 3,
+        "package_id": 3,
+        "publisher": 2,
+        "version": 2,
+        "source": 2,
+        "install_location": 2,
+    }
     scored, seen = [], set()
     for record in records:
         if not _is_safe_application(record):
@@ -501,31 +521,39 @@ def resolve_application(query, inventory, *, aliases=None, min_score=0.84, ambig
         if identity in seen:
             continue
         seen.add(identity)
-        best_score, matched_on = 0.0, ""
+        best_priority, best_score, matched_on = -1, 0.0, ""
         for value, source in texts:
             normalized = normalize_application_query(value)
             if not normalized:
                 continue
             compact = _compact(normalized)
             if normalized == target:
-                score = 1.0
+                score, priority = 1.0, priority_by_source.get(source, 2)
             elif compact == target_compact:
-                score = 0.99
+                score, priority = 0.99, priority_by_source.get(source, 2)
             elif len(target_compact) >= 3 and compact.endswith(target_compact):
-                score = 0.96
+                score, priority = 0.96, 1
             else:
                 score = _ordered_token_score(target_tokens, normalized.split())
-            if score > best_score:
-                best_score, matched_on = score, source
-        if best_score >= float(min_score):
-            scored.append(ApplicationCandidate(dict(record), best_score, matched_on))
-    scored.sort(key=lambda x: (-x.score, str(x.application.get("name") or x.application.get("id") or "").casefold()))
+                priority = 0 if score >= float(min_score) else -1
+            if score >= float(min_score) and (priority, score) > (best_priority, best_score):
+                best_priority, best_score, matched_on = priority, score, source
+        if best_priority >= 0:
+            scored.append((best_priority, ApplicationCandidate(dict(record), best_score, matched_on)))
     if not scored:
         return ApplicationResolution("not_found")
-    matches = tuple(scored[:5])
-    if len(scored) > 1 and scored[0].score - scored[1].score < float(ambiguity_margin):
+    scored.sort(key=lambda item: (
+        -item[0],
+        -item[1].score,
+        str(item[1].application.get("name") or item[1].application.get("id") or "").casefold(),
+    ))
+    highest_priority = scored[0][0]
+    top = [candidate for priority, candidate in scored if priority == highest_priority]
+    matches = tuple(top[:5])
+    if len(top) > 1 and top[0].score - top[1].score < float(ambiguity_margin):
         return ApplicationResolution("ambiguous", matches=matches)
-    return ApplicationResolution("matched", dict(scored[0].application), matches)
+    return ApplicationResolution("matched", dict(top[0].application), matches)
+
 
 def rank_application_entries(query, entries, *, aliases=None):
     records = [dict(x) for x in (entries or ()) if isinstance(x, Mapping)]
