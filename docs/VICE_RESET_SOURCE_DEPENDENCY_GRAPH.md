@@ -137,3 +137,40 @@ This is a configuration group map, not yet a complete key-by-key consumer invent
 ## 8. Audit method and limits
 
 Source files were fetched from the exact branch ref above. The entry point, default launcher, supplied UI bootstrap, supplied backend, model client/router, task planner, conversation context, memory, Android pairing server, key store, document service, browser service and voice engine were inspected. The initial import-edge extraction is intentionally scoped to those fetched files; it is not a complete repository-wide AST graph. No code was changed and no runtime test was run as part of this documentation-only source inspection.
+
+
+## 9. Additional source-level details verified in the second pass
+
+### Ollama network boundary
+`vice/ai.py::OllamaClient.__init__()` rejects non-loopback URLs and requires plain HTTP to localhost/loopback IP. Its requests session sets `trust_env = False`, preventing environment HTTP proxy variables from redirecting private prompts. This establishes a local-only transport boundary for this client. It does not prove that every other VICE component is local-only; all other HTTP/network clients and subprocess workers still require inventory.
+
+### Configuration migration and persistence
+`vice/config.py`:
+- Loads `config.json` from the repository/runtime root.
+- Uses schema version 2 and performs additive, lossless migration.
+- Preserves unknown/user-defined keys when writing.
+- Serializes updates under a re-entrant lock and atomically replaces the file.
+- Migrates only the former shipped `qwen3:4b` default to `qwen3:4b-instruct-2507-q4_K_M`; customized model names are preserved.
+- Validates Live Mode bounds and currently rejects enabled barge-in and non-`ignore` uncertain-intent policy.
+- Resolves standard Windows known folders for default search roots.
+- Places the database under `%LOCALAPPDATA%\\ViceAI\\vice.db` when LOCALAPPDATA is set.
+
+The configuration audit must distinguish `config.example.json` defaults from settings created/migrated at runtime and keys written by UI settings.
+
+### ASR / wake-word are separate local inference subsystems
+- `vice/asr.py` routes among Qwen3-ASR in an isolated Python environment, Parakeet through Sherpa-ONNX, and Faster-Whisper. The Qwen model ID/revision are pinned in source; the worker environment explicitly sets Hugging Face/Transformers offline flags. The ASR setup/runtime is separate from the LLM provider.
+- `vice/voice.py` resolves Faster-Whisper models from the local cache and calls snapshot download with `local_files_only=True`; a cache miss does not silently download.
+- `vice/wakeword.py` uses Sherpa-ONNX streaming keyword spotting on CPU, with its own model assets and one microphone stream.
+- `vice/supplied_ui/voice_engine.py` delegates to these shared paths. The voice graph therefore needs at least three distinct model/runtime lanes: wake-word KWS, speech-to-text ASR, and LLM response generation, plus TTS.
+
+### Android companion server
+`vice/pairing_server.py` owns a separate HTTPS LAN companion server. It keeps phone conversations in bounded process-local per-device buffers, separate from desktop conversation database history. The module imports `OllamaClient`, `select_model_for_request` and semantic memory functions; its chat route must be traced separately for model construction, context, memory, auth, TLS, rate limits and revocation. This first pass confirms separate routing and isolation intent, not complete Android security acceptance.
+
+## 10. Updated conclusions / explicit non-conclusions
+
+- Confirmed: the desktop Ollama client itself blocks remote endpoints and disables environment proxy inheritance.
+- Confirmed: configuration migrations preserve unknown values and validate selected Live Mode controls.
+- Confirmed: wake-word, ASR and LLM inference are separate runtime lanes.
+- Not confirmed: every outbound network call in VICE is loopback/local. This requires a complete network-client and subprocess audit.
+- Not confirmed: every model-input path has a future BYOK/cloud egress policy. The document, Android, semantic-memory and any background/legacy paths must be included in that work.
+- Not confirmed: the source dependency graph is complete. All 114 modules still require systematic import/caller and packaging reachability coverage.
