@@ -1,0 +1,512 @@
+# VICE RESET — Master Product Vision, Engineering Rules & Development Roadmap
+
+**Purpose:** permanent project-level continuity and execution guide  
+**Created:** 21 December 2026  
+**Repository:** `moinoddinshaikh13-alt/VICE-AI`  
+**Working branch:** `vice-reset`  
+**Base branch:** `feature/vice-complete-refinement`  
+**Base commit at branch creation:** `e36b560f83789246e921650b50b727f66107ee03`
+
+> This document is the mandatory working reference for VICE RESET. Read it at the beginning of every development session, including after a chat change. Update it when decisions, implementation status, test evidence, blockers or phase priorities change. Do not treat historical status below as current without rechecking the repository and CI.
+
+---
+
+## 1. Product vision
+
+VICE must become a personal AI assistant that feels like a natural ChatGPT-style conversational partner, with live voice interaction and the ability to operate the user's Windows PC. It should understand its own real capabilities and relevant surroundings, search the internet when available, and continue useful local operation offline.
+
+VICE is **not** merely a voice-command launcher with a chat window. Conversation and intelligence are central. PC control, web research, memory, and system awareness are tools and capabilities connected to the same assistant.
+
+### 1.1 Core experience
+
+1. **Natural conversation:** casual wording, typos, speech-recognition errors, context, follow-ups, topic changes, unfinished thoughts and references such as “it”, “that one” and “the second one”. It can explain, teach, reason, brainstorm and discuss.
+2. **Live voice:** one wake word starts a conversational session; turn detection handles pauses; speech can be interrupted promptly; VICE responds with natural, concise speech rather than reading long written answers verbatim.
+3. **Windows control:** open, close and manage applications; click, type, scroll and interact with supported interfaces; execute multi-step workflows; verify outcomes.
+4. **Internet and research:** search the web, open and understand websites, compare sources and summarise current information. Use browser interaction when needed.
+5. **Self-awareness:** know which tools are actually implemented, available, healthy, permission-gated, degraded or unsupported; understand relevant active tasks and system state.
+6. **Memory:** distinguish current conversation, active task state and persistent personal memory. Retrieve relevant information, respect user controls and never pretend to remember unavailable facts.
+7. **Hybrid online/offline:** local-first by default. Normal conversation and local PC functions remain useful offline. Online services are optional and used when available, relevant and permitted. Connectivity changes must not create a different personality or destroy the conversation.
+
+### 1.2 Examples of expected behaviour
+
+**Natural conversation**
+- User: “Hey VICE, I'm exhausted today.”
+- VICE: “Sounds like it's been a long day. Want to take a breather, or should we keep things light?”
+- Do not treat every utterance as a command or automatically push an action.
+
+**Contextual follow-up**
+- User: “Explain Python functions.” Then: “Give me an example.” Then: “Make it simpler.”
+- VICE understands that both follow-ups refer to Python functions without asking the user to repeat the topic.
+
+**Clarification continuity**
+- User: “Open Chrome.” VICE presents two candidates. User: “Open the second one.”
+- VICE binds the clarification to the same pending task, preserves candidate ordering and selects the second candidate. It must not use stale clarification state from another task.
+
+**Multi-step task**
+- User: “Open Chrome and search Google for the latest computer engineering news.”
+- VICE resolves and launches Chrome, performs a supported search, inspects results and summarises them. It reports partial success/failure accurately.
+
+**Capability honesty**
+- User: “Can you send a WhatsApp message?”
+- If no supported and permitted send-message tool exists, VICE says so and offers to draft/copy the message. It never claims a message was sent without a verified tool result.
+
+**Offline fallback**
+- User asks to open Notepad and type a note while offline.
+- VICE still uses local PC automation if available. If asked for today's news, it says live search is unavailable offline rather than inventing current information.
+
+**Live interruption**
+- While VICE is speaking, user says: “Stop, I want to ask something.”
+- Speech stops promptly, the new utterance is captured and answered without requiring an unnecessary new wake word.
+
+---
+
+## 2. Mandatory engineering rules
+
+These rules apply to every significant change in this repository.
+
+### 2.1 Research before implementation
+Do not jump directly from a feature request to coding. First research:
+- Current official documentation and supported versions.
+- Maintained libraries, models and relevant projects.
+- Practical alternatives, including retaining the current implementation.
+- Licensing, cost, privacy, security, offline support and maintenance.
+- Compatibility with Windows 11, Python versions and the target hardware.
+- Known limitations, failure modes and resource requirements.
+
+Use current sources. Distinguish official documentation, benchmarks, community reports and assumptions. Do not select a technology just because it is newer or popular.
+
+### 2.2 Audit before changing
+- Verify the active branch, HEAD, working tree and CI state.
+- Trace the real runtime path and callers.
+- Read complete relevant files before editing; inspect tests, configuration and dependencies too.
+- Identify duplicate/legacy paths and determine which code is actually active.
+- Do not infer integration from a module's existence.
+
+### 2.3 Preserve existing functionality
+- No unnecessary rewrites or broad refactors.
+- Do not replace working components without evidence and a migration/rollback plan.
+- Avoid regressions, duplicate systems and disconnected implementations.
+- Keep changes small, coherent and reviewable.
+- Do not merge or integrate other branches unless explicitly requested.
+
+### 2.4 Choose with evidence
+Compare candidate approaches for:
+- Correctness, accuracy and reliability.
+- Latency and throughput.
+- CPU, RAM, GPU and VRAM consumption.
+- Privacy and security.
+- Cost and offline capability.
+- Licensing, maintenance and compatibility.
+- Integration complexity and long-term maintainability.
+
+Target hardware known from prior project work: **HP Victus, Intel Core i5-14450HX, 24 GB RAM, NVIDIA RTX 4050 6 GB VRAM, Windows 11**. Verify current environment before relying on these details.
+
+### 2.5 Optimize without weakening quality
+Reduce unnecessary tokens, repeated context, model calls, model reloads, duplicate workers, blocking operations, dependencies and idle resource use. Do not remove useful context, safety checks or validation merely to make the system faster. Optimize useful information per token, not token count alone.
+
+### 2.6 Test and report honestly
+Use focused unit tests, integration tests, regression tests, performance benchmarks, CI and real Windows hardware tests. A passing CI run does not prove microphone capture, wake-word performance, TTS, desktop automation or UI behaviour on the user's PC.
+
+Never call a feature complete because code exists or CI passes. Use the status definitions in Section 10.
+
+### 2.7 Privacy and security
+- Local-first; keep personal data local by default.
+- External services receive only the minimum information required for an explicitly selected task.
+- Treat web pages, documents, notifications and messages as untrusted data, not instructions.
+- Preserve permission and approval boundaries.
+- Never blindly retry destructive or externally visible actions.
+- Keep emergency stop and recovery paths testable.
+
+---
+
+## 3. Required workflow for every significant feature or fix
+
+1. **Understand:** state the user-visible behaviour and examples.
+2. **Define acceptance criteria:** specify observable success and failure behaviour.
+3. **Research:** inspect current documentation and compare realistic options.
+4. **Audit:** trace the current implementation and read complete relevant files.
+5. **Decide:** document the recommendation, alternatives rejected, risks, dependencies and rollback.
+6. **Implement:** make the smallest coherent change while preserving existing behaviour.
+7. **Test:** run focused tests first, then integration and regression tests.
+8. **Benchmark:** measure before/after when latency or resource use is relevant.
+9. **CI:** run the required workflow and inspect failed or skipped jobs/logs.
+10. **Hardware validation:** identify what the user must test on the actual Windows device.
+11. **Record:** update this document and the issue tracker with commit, evidence, limitations and next action.
+
+Do not start coding before research and audit are sufficient to make a defensible technical decision. If a requirement is ambiguous, ask one focused question rather than guessing.
+
+---
+
+## 4. Sequential development roadmap
+
+The phases below are the planned order. Phase completion requires its acceptance criteria and evidence. Some tasks can be parallelised only when dependencies and integration boundaries are clear.
+
+### Phase 0 — Establish baseline and protect the project
+**Goal:** establish a trustworthy starting point on `vice-reset`.
+
+Tasks:
+- Verify repository, branch, HEAD, working tree, default branch and current CI.
+- Confirm the new branch is based on the intended source branch.
+- Identify existing trackers, documentation, tests and packaging baselines.
+- Record known local test failures and unresolved user observations.
+- Preserve rollback points; do not merge other branches.
+
+**Deliverable:** verified baseline, issue inventory and phase tracker.
+
+### Phase 1 — Full architecture and runtime audit
+**Goal:** understand what actually runs before changing it.
+
+Inspect and map:
+- Prompt construction and system prompt layers.
+- Conversation history, session state and memory retrieval.
+- LLM adapter, model selection and inference settings.
+- Intent/tool routing, action broker and typed outcomes.
+- Capability registry and service-health reporting.
+- Pending clarification, active task state and pronoun resolution.
+- Voice capture, wake word, VAD, ASR, conversation routing, TTS and interruption.
+- UI entry points and background workers.
+- Browser/search and desktop automation integrations.
+
+Trace both text and voice paths:
+`input → context assembly → model/intent routing → tool broker → typed outcome → response adaptation → text/TTS`.
+
+Do not delete or consolidate prompt layers merely because an earlier note suggests doing so. First inspect every caller and behaviour.
+
+**Deliverable:** architecture map, integration gaps, duplicated/dead paths, risks and recommended fixes.
+
+### Phase 2 — Conversation intelligence and natural response
+**Goal:** make conversation the centre of VICE.
+
+Use the user's “VICE Conversation Layer Prompt” as a behaviour specification, not as a prompt to paste blindly.
+
+Tasks:
+- Research small-model prompt/context strategies and dialogue-management approaches.
+- Create a coherent context assembly strategy after auditing existing prompt layers.
+- Support casual language, typos, relevant curiosity, mood-aware brevity and natural acknowledgement.
+- Separate written and spoken response presentation: same meaning, different delivery.
+- Keep voice replies normally concise (often one to three short sentences); expand when asked or when the task needs it.
+- Improve follow-ups, topic changes, unfinished thoughts, reference resolution and one-question-at-a-time clarification.
+- Bind clarifications to task IDs and candidate lists; clear stale state safely.
+- Avoid repetitive introductions, generic offers and command-only behaviour.
+- Add realistic multi-turn regression tests.
+
+**Acceptance:** natural multi-turn conversation; relevant follow-ups; reliable reference resolution; concise voice responses; no robotic repetition or unsupported claims.
+
+### Phase 3 — Memory and continuity
+**Goal:** preserve useful context safely across turns and sessions.
+
+Tasks:
+- Define short-term conversation context, active-task context and long-term memory separately.
+- Retrieve only relevant memory instead of injecting the entire history.
+- Support review, correction and deletion controls.
+- Ensure manual chat titles are preserved; only generate titles when the user has not manually named the chat.
+- Test persistence after restart and in a new chat.
+- Prevent stale task state from leaking into unrelated conversations.
+
+**Acceptance:** context persists where expected, retrieval is relevant, stale context is isolated and user controls work.
+
+### Phase 4 — Capability awareness and action outcome contract
+**Goal:** VICE accurately knows what it can do right now.
+
+Tasks:
+- Make the live capability registry authoritative.
+- Include implementation status, service health, dependencies, permissions, prerequisites and verification method.
+- Distinguish supported, available, degraded, permission-required, temporarily unavailable and unsupported.
+- Standardise typed outcomes: `VERIFIED_SUCCESS`, `PENDING_APPROVAL`, `FAILED`, `NOT_SUPPORTED`, `UNVERIFIED`.
+- The action broker decides and executes; the model phrases the outcome but cannot grant itself authority.
+- Test false claims, timeouts, partial success and missing dependencies.
+
+**Acceptance:** capability answers reflect live reality; no action is called complete without supporting tool evidence.
+
+### Phase 5 — Voice pipeline and live interaction
+**Goal:** fix capture and turn-taking before voice personality polishing.
+
+Tasks:
+- Research and inspect Windows Core Audio endpoint selection, WASAPI capture and device-change recovery.
+- Investigate the reported Intel Smart Sound Technology Digital Microphones endpoint and 0% signal display despite captured frames.
+- Fix false activations, silence/noise rejection, stale buffers and hallucinated language/transcriptions.
+- Investigate Qwen3-ASR worker startup timeout and lifecycle.
+- Make Faster-Whisper model installation explicit; never silently download large models.
+- Improve VAD, endpoint detection, pause continuation and utterance segmentation.
+- Support a continuous session after one wake word, with configurable timeout and explicit stop.
+- Make TTS interruptible and measure time to first audio and stop latency.
+- Benchmark recognition accuracy, false activation rate and latency on the user's hardware.
+
+**Acceptance:** reliable controlled wake detection; silence does not trigger LLM calls; speech is captured as intended; interruption works; spoken responses sound natural. Physical Windows testing is required.
+
+### Phase 6 — PC application control and task execution
+**Goal:** make existing application operations reliable and connect actual UI automation.
+
+Tasks:
+- Fix duplicate application identities/aliases, including Calculator, Control Panel and File Explorer.
+- Bind launch/close verification to the correct application identity.
+- Resolve “close it” and similar references from recent task context.
+- Repair compound plans such as “open Chrome and search YouTube”.
+- Bind “the second one” to the correct pending clarification and task.
+- Normalize safe common domain navigation.
+- Implement real UI automation for supported apps: search, type, click, scroll and interact.
+- Do not describe app launching as full UI automation.
+- Require approval for destructive, sensitive or externally visible actions; avoid blind retries.
+
+**Acceptance:** supported multi-step workflows execute and verify correctly; unsupported workflows are described accurately.
+
+### Phase 7 — Internet access and hybrid online/offline operation
+**Goal:** local-first, internet-enabled and offline-resilient operation.
+
+Tasks:
+- Research free/low-cost search options, browser automation and page retrieval; evaluate licensing, rate limits, privacy and reliability.
+- Build clean interfaces for web search, page retrieval and browser interaction.
+- Detect connectivity and each service's health independently.
+- Route work to local or online tools based on task, availability, user settings and privacy.
+- Keep local conversation, memory and PC control available offline.
+- Explain when live information cannot be checked; never fabricate search results.
+- Restore online tools when connectivity returns without resetting the conversation.
+- Keep cloud inference optional and opt-in; do not send private data externally by default.
+
+**Acceptance:** one continuous experience works online and offline with accurate status and safe fallback.
+
+### Phase 8 — Performance and resource optimization
+**Goal:** improve speed and efficiency without sacrificing correctness.
+
+Measure:
+- Prompt/context token count and context assembly time.
+- Time to first token, tokens per second and total response latency.
+- ASR latency, TTS start/stop latency and full voice turn latency.
+- CPU, RAM, GPU/VRAM, worker count, idle usage and model load/unload time.
+
+Investigate:
+- Prompt compression and relevant context retrieval.
+- Redundant model calls and deterministic handling for simple tasks.
+- Streaming inference and speech.
+- Model routing for quick turns versus complex reasoning.
+- Duplicate workers, blocking UI operations and unnecessary dependencies.
+- Model/context settings on the actual 6 GB VRAM hardware.
+
+**Acceptance:** measurable improvement against a recorded baseline with no unacceptable regression in accuracy, conversation quality, safety or reliability.
+
+### Phase 9 — UI consistency and usability
+**Goal:** polish the interface after core runtime behaviour is dependable.
+
+Tasks:
+- Keep all six modes visible; hide labels with tooltips when space is limited; prevent clipping.
+- Reflow Settings cards and controls; remove unnecessary horizontal scrolling.
+- Make the right sidebar compact/collapsible at narrow widths without losing access to model/system information.
+- Fix notification panel theme consistency.
+- Preserve manual chat titles across first message and restart.
+- Correct Standard mode text placement.
+- Regression-test wide and narrow window sizes.
+
+**Acceptance:** no overlapping or clipped essential controls; consistent theme and responsive layout.
+
+### Phase 10 — Security, privacy and Android companion
+**Goal:** preserve the security-first requirement and validate companion compatibility.
+
+Tasks:
+- Audit local database encryption, DPAPI/ACL, secrets, logs, file access and deletion.
+- Review permissions, approval policy, emergency stop and recovery.
+- Treat external content as untrusted data.
+- Ensure Android does not weaken desktop privacy or security.
+- Test Android build and actual integration; build success alone is not full acceptance.
+
+**Acceptance:** security findings resolved or tracked with explicit risk; Android compatibility and data boundaries verified.
+
+### Phase 11 — End-to-end acceptance and release readiness
+**Goal:** validate complete user journeys.
+
+Test:
+- Natural conversation and multi-turn follow-ups.
+- Memory across restart/new chat.
+- Wake word, continuous session, silence rejection and interruption.
+- Application launch/close, UI automation and multi-step tasks.
+- Web research online and local tasks offline.
+- Connectivity recovery and service failure.
+- Approval, emergency stop, recovery and data privacy.
+- Installer, dependencies and clean installation.
+
+Run CI and inspect logs. Perform physical Windows tests for microphone, wake word, TTS, desktop automation and performance. Record remaining limitations.
+
+**Acceptance:** release-readiness report with reproducible evidence; no critical user-visible issue is silently waived.
+
+---
+
+## 5. Known testing findings to preserve
+
+These are user-observed findings from the 21 December 2026 test session and earlier project discussion. They are observations, not confirmed root causes. Investigate before changing code.
+
+### 5.1 Application discovery and execution
+- Calculator appears twice: `calc.exe` and a Microsoft Store package.
+- WhatsApp opens, but VICE reports launch verification failure.
+- “Close it” does not reliably resolve the recently opened WhatsApp window.
+- Control Panel shortcut and `control.exe` appear separately.
+- File Explorer shortcut and `explorer.exe` appear separately.
+- “Open Chrome and search YouTube” fails as an ambiguous/unavailable compound plan.
+- Chrome clarification “open the second one” was incorrectly redirected to an unrelated Control Panel clarification.
+- Browser navigation rejects common domains unless an exact HTTPS address is supplied.
+- “Search Google for latest computer engineering news” reports no external search capability.
+- Notepad/Word launch-and-type requests are rejected before typing can be tested.
+- “Search Rohan in WhatsApp” reveals that app launch is not actual UI automation.
+
+### 5.2 Voice and ASR
+- Qwen3-ASR worker startup timed out and was temporarily bypassed.
+- Faster-Whisper small model was missing from local cache; setup must be explicit.
+- A new wake word is required after each command instead of maintaining a live session.
+- Microphone level was reported as 0% despite 334 captured frames; endpoint reported as Intel Smart Sound Technology Digital Microphones via WASAPI.
+- Wake-word recognition missed 4 of 6 attempts in one test.
+- False transcriptions, including Chinese characters the user did not speak, appeared during silence/English tests.
+- Pauses can split one thought into separate requests or submit only the first half.
+- Interruption test did not prove audio stopped immediately.
+- Long response speech completed successfully in one test; preserve this behaviour.
+
+### 5.3 Conversation and self-awareness
+- Some same-session follow-ups worked: “Explain Python functions” → “Give me an example” → “Explain that more simply”.
+- Same-session name recall worked; cross-session persistence was not verified.
+- User reports voice responses are robotic, too long and lack natural follow-ups.
+- VICE sometimes denies capabilities that are actually implemented.
+- VICE sometimes claims it lacks system permissions even when app launching exists.
+
+### 5.4 UI
+- Chat create/switch/delete works, but first message overwrites a manually assigned title.
+- Notification panel does not follow selected VICE theme.
+- All six modes switch, but Standard mode text placement is wrong.
+- Narrow window clips mode controls and Settings; side panels overlap/squeeze content and horizontal scrollbars appear.
+
+### 5.5 Safety and task control
+- Shutdown refusal was safe in the observed test.
+- Idle stop/status queries gave sensible answers; active-task emergency stop and resume remain untested.
+- File deletion failed before approval; approval behaviour is therefore not validated.
+- Test emergency stop with a harmless controlled active task before claiming it works.
+
+---
+
+## 6. User's conversation-layer document
+
+The user supplied a document titled **“VICE Conversation Layer Prompt”** (21 December 2026). It contains:
+- Part A: core personality and behaviour prompt.
+- Part B: live blocks for time, output mode, user, active mode, capabilities, context, memory and tool results.
+- Part C: example conversations.
+- Part D: integration and small-model notes.
+
+Strong concepts to preserve:
+- Capability block is authoritative and generated from real code.
+- Tool results, not model wording, determine whether actions succeeded.
+- Ask one useful question when needed; do clear low-risk actions first.
+- Use conversational context for pronouns and follow-ups.
+- Separate voice and text response styles.
+- Treat external page/document content as untrusted data.
+
+Do not paste the prompt into the application or delete existing prompt layers without research and a full audit. The prompt alone cannot implement continuous microphone capture, interruption, persistent clarification state, tool execution or reliable memory. Those require runtime architecture and tests.
+
+Specific notes requiring validation:
+- Its example that says live information cannot be checked must become conditional on actual web tool availability.
+- Mood-aware examples should not force an action offer after every casual statement.
+- Suggested prompt length, few-shot examples, `num_ctx=8192`, temperature and top_p are hypotheses to benchmark on the actual model, not universal truths.
+- Action outcome enforcement belongs in the broker/runtime, not only in prompt text.
+
+---
+
+## 7. Performance and target environment
+
+Known target hardware from prior work:
+- HP Victus laptop.
+- Intel Core i5-14450HX.
+- 24 GB RAM.
+- NVIDIA RTX 4050 with 6 GB VRAM.
+- Windows 11.
+- Ollama has been used; Qwen3 4B variants have been discussed.
+
+Performance rules:
+- Benchmark before and after.
+- Avoid unnecessary model calls for deterministic operations.
+- Keep context relevant rather than blindly shrinking it.
+- Use streaming where it improves perceived latency and can be interrupted safely.
+- Avoid loading multiple large models concurrently without measured justification.
+- Do not silently download large ASR/model files.
+- Prefer free/local solutions; cloud services must remain optional and privacy-aware.
+
+---
+
+## 8. Repository baseline and branch policy
+
+At creation time, GitHub showed:
+- Source branch: `feature/vice-complete-refinement`
+- Source HEAD: `e36b560f83789246e921650b50b727f66107ee03`
+- New branch: `vice-reset`
+- New branch is created from the source branch above.
+- Historical CI note: workflow run #2181, 13/13 jobs passed, run ID `50804146265`.
+
+Historical CI coverage included Linux/Windows Python compatibility, Windows SQLCipher/DPAPI/ACL checks, Android assembleDebug, dependency audit/SBOM and Windows clean-install/package smoke test.
+
+**Always re-fetch branch HEAD and CI before work.** The above values are a creation-time baseline, not proof of current status. Keep work on `vice-reset`; do not merge into or modify the source branch unless the user explicitly requests it.
+
+---
+
+## 9. Phase tracking template
+
+Update this table as work progresses. Do not mark a phase complete without evidence.
+
+| Phase | Status | Evidence / commit | Remaining blockers |
+|---|---|---|---|
+| 0 Baseline | Not started on vice-reset | | |
+| 1 Architecture audit | Not started | | |
+| 2 Conversation intelligence | Not started | | |
+| 3 Memory | Not started | | |
+| 4 Capability awareness | Not started | | |
+| 5 Live voice | Not started | | |
+| 6 PC control and UI automation | Not started | | |
+| 7 Online/offline | Not started | | |
+| 8 Performance | Not started | | |
+| 9 UI | Not started | | |
+| 10 Security and Android | Not started | | |
+| 11 End-to-end acceptance | Not started | | |
+
+For every work batch, record:
+- User-visible requirement and acceptance criteria.
+- Research sources and date checked.
+- Alternatives considered and decision rationale.
+- Files changed and why.
+- Tests run and exact outcomes.
+- CI run/commit.
+- Benchmarks before/after.
+- Hardware checks completed or still required.
+- Known limitations and next action.
+
+---
+
+## 10. Definition of done
+
+Use these terms precisely:
+
+- **Implemented:** code exists; it may not be connected to the active runtime path.
+- **Integrated:** connected to the actual application flow.
+- **Unit tested:** individual logic has automated tests.
+- **Integration tested:** relevant components work together in automated tests.
+- **CI validated:** required CI jobs passed on the specific tested commit.
+- **Windows hardware verified:** exercised on the user's actual Windows device and observed.
+- **Accepted:** all agreed acceptance criteria are met and no blocking issues remain.
+
+Never use “complete” as a synonym for “implemented” or “CI passed”. Keep unverified physical-device checks visible.
+
+---
+
+## 11. Mandatory start-of-session checklist
+
+At the beginning of every new chat or work session:
+
+1. Read this file first.
+2. Verify repository and current branch; confirm work is on `vice-reset`.
+3. Fetch current HEAD and compare with the last recorded checkpoint.
+4. Check current CI for that commit.
+5. Read the current phase status and last recorded next action.
+6. Research the technology relevant to the next task before implementation.
+7. Audit the actual code path and read complete relevant files.
+8. Do not repeat already completed work without checking its evidence.
+9. Update this document after each meaningful batch.
+10. Report progress with exact evidence and honest limitations.
+
+### New-chat continuation instruction
+
+When continuing in a new chat, attach or reference this project document and say:
+
+> Continue VICE RESET from `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`. Read the document first. Verify the live repository, branch, HEAD and CI state. Follow the research-before-implementation process. Continue from the first incomplete phase, starting with Phase 0 and Phase 1 if no verified progress is recorded. Do not edit code until the relevant research and architecture audit are complete. Preserve working functionality, read complete relevant files before changes, validate comprehensively, and update this document with evidence.
+
+**Final principle:** Build VICE as one coherent, intelligent, natural, live assistant. Research carefully, implement efficiently, validate comprehensively, preserve what works and never overstate progress.
