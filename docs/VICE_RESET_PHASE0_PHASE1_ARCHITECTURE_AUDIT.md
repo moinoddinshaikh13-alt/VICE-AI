@@ -706,3 +706,36 @@ Phase 1 remains **OPEN**. The source scan narrows the provider integration scope
 7. Review the hybrid/BYOK provider contract and data-egress threat model before any implementation.
 
 **No application source code was changed during this audit update.**
+
+## 26. Phase 1 continuation — preliminary configuration and test-path matrix (2026-12-22)
+
+### 26.1 Configuration consumer scan
+
+A preliminary text-level scan compared the keys in `config.example.json` against all 114 Python modules under `vice/`. It is a reference inventory, not yet a fully validated key-to-consumer matrix: a string occurrence may be a comment, schema/migration reference or indirect lookup rather than an active read.
+
+The main observed ownership areas are:
+- **Model/inference:** `ollama_base_url`, `model`, `fast_model`, `reasoning_model`, `request_timeout_seconds`, `num_ctx`, `system_prompt`, `response_mode` — `vice/ai.py`, `vice/model_router.py`, `vice/supplied_ui/vice_backend.py`, `vice/pairing_server.py`, `vice/pyside6_app.py`, legacy `main.py`.
+- **Conversation/context:** `conversation_context_chars`, `conversation_summaries_enabled`, `semantic_memory_enabled` — `vice/supplied_ui/vice_backend.py`, `vice/conversation_context.py`, `vice/memory.py`, `vice/pairing_server.py`.
+- **Voice/ASR/TTS:** capture bounds, silence/start timeouts, wake model, ASR engine/language/model size/device/compute type, voice profile/rate/volume/style and Piper ID — `vice/supplied_ui/voice_engine.py`, `vice/asr.py`, `vice/wakeword.py`, `vice/voice.py`, legacy UI paths.
+- **Live session:** `live_mode_enabled`, idle/start/max timeouts, barge-in and uncertain-intent policy — config migration, supplied UI settings and live-session lifecycle.
+- **Local data/security:** `search_roots`, `database_encryption_enabled` — file/document services, database routing and security settings.
+- **Notifications/workflows:** `windows_notifications_enabled`, `workflow_scheduler_enabled`, `workflow_scheduler_paused`, `workflow_scheduler_background_enabled` — notification services, supplied UI and scheduler worker.
+- **Legacy/compatibility consumers:** `vice/pyside6_app.py`, `vice/pyside6_v10.py` and `main.py` contain older settings/model references; they must be classified by actual entry point and packaging use before configuration keys are retired.
+
+No provider/API-key config key exists in `config.example.json`. The existing DPAPI key store is for the local master key, not provider credentials. Before implementation, each config key must be assigned one owner, all consumers, default, migration behavior, validation, privacy impact and tests.
+
+### 26.2 Relevant tests found for provider and adjacent execution paths
+
+- Local model inventory and model selection: `test_ollama_model_inventory.py`, `test_model_router.py`, `test_conversation_acceptance.py`.
+- Conversation context and summary behavior: `test_conversation_context.py`, `test_conversational_behavior.py`, `test_supplied_ui_conversation_routing.py`.
+- Structured task planning and safety: `test_task_planner_extended.py`, `test_supplied_ui_action_plan.py`, `test_permission_policy.py`, `test_agent_verification.py`.
+- Document inference and cancellation: `test_document_workspace_service.py`, `test_document_citations.py`.
+- Android companion chat and authentication: `test_pairing_server.py`, including per-device chat isolation and response suppression after unpair.
+- Memory: `test_context_memory_refinement.py`, `test_memory_edit.py`.
+- Voice/Chat routing and lifecycle: `test_supplied_ui_voice_state.py`, `test_voice_lifecycle.py`, `test_voice_controller.py`, `test_asr.py`, `test_wakeword.py` and related microphone tests.
+
+These tests establish useful existing coverage, but do not yet test provider-independent adapters, API-key lifecycle, cloud egress decisions, provider billing/usage behavior, cloud/local fallback, cross-provider structured-tool normalization or provider failure recovery. A dedicated test matrix is required before implementation.
+
+### 26.3 Remaining limitation
+
+The configuration scan is based on textual key references and targeted file reads. It does not yet prove every runtime consumer or dynamic configuration path. Complete the exact config-to-consumer map and map each active runtime branch to tests before closing Phase 1.
