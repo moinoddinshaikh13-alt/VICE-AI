@@ -11,12 +11,16 @@ from unittest.mock import patch, Mock
 from vice import windows_acl as acl
 
 
-def _sddl_ace_sids(descriptor):
-    """Return ACE trustee SIDs, expanding SDDL aliases for well-known accounts."""
+def _sddl_ace_sids(descriptor, current_sid=None):
+    """Return ACE trustee SIDs, expanding SDDL aliases for known principals."""
     aliases = {
         "SY": "S-1-5-18",  # Local System
         "WD": "S-1-1-0",   # Everyone
     }
+    # LA is the built-in local Administrator account (RID 500). It is only
+    # accepted as the current user when whoami confirms that exact SID.
+    if current_sid and current_sid.rsplit("-", 1)[-1] == "500":
+        aliases["LA"] = current_sid
     trustees = re.findall(r";;;([^;)]+)\)", descriptor)
     return {aliases.get(trustee, trustee) for trustee in trustees}
 
@@ -43,8 +47,8 @@ class WindowsACLTests(unittest.TestCase):
         restrict_command = run.call_args_list[1].args[0]
         self.assertEqual(reset_command, ["icacls.exe", str(self.path), "/reset"])
         self.assertEqual(restrict_command[0:3], ["icacls.exe", str(self.path), "/inheritance:r"])
-        self.assertIn(r"WORKGROUP\\moin:F", restrict_command)
-        self.assertIn(r"NT AUTHORITY\\SYSTEM:F", restrict_command)
+        self.assertIn(r"WORKGROUP\moin:F", restrict_command)
+        self.assertIn(r"NT AUTHORITY\SYSTEM:F", restrict_command)
         self.assertNotIn("shell", run.call_args_list[0].kwargs)
         self.assertNotIn("shell", run.call_args_list[1].kwargs)
 
@@ -55,8 +59,8 @@ class WindowsACLTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         command = run.call_args_list[1].args[0]
         self.assertEqual(run.call_args_list[0].args[0][-1], "/reset")
-        self.assertIn(r"D\\U:(OI)(CI)F", command)
-        self.assertIn(r"NT AUTHORITY\\SYSTEM:(OI)(CI)F", command)
+        self.assertIn(r"D\U:(OI)(CI)F", command)
+        self.assertIn(r"NT AUTHORITY\SYSTEM:(OI)(CI)F", command)
 
     def test_missing_windows_account_fails_closed(self):
         with patch.object(acl.sys, "platform", "win32"), patch.dict(os.environ, {"USERDOMAIN": "", "USERNAME": ""}, clear=False):
@@ -101,6 +105,18 @@ class WindowsACLTests(unittest.TestCase):
             {"S-1-5-18", "S-1-5-21-111-222-333-1001", "S-1-1-0"},
         )
 
+    def test_saved_sddl_expands_local_administrator_only_for_matching_sid(self):
+        descriptor = "D:(A;;FA;;;SY)(A;;FA;;;LA)"
+        admin_sid = "S-1-5-21-111-222-333-500"
+        self.assertEqual(
+            _sddl_ace_sids(descriptor, admin_sid),
+            {"S-1-5-18", admin_sid},
+        )
+        self.assertEqual(
+            _sddl_ace_sids(descriptor, "S-1-5-21-111-222-333-1001"),
+            {"S-1-5-18", "LA"},
+        )
+
     @unittest.skipUnless(sys.platform == "win32", "Windows-only ACL integration test")
     def test_real_icacls_removes_explicit_everyone_entries(self):
         executable = acl._icacls_executable()
@@ -130,10 +146,10 @@ class WindowsACLTests(unittest.TestCase):
                 except UnicodeError:
                     acl_text = raw_acl.decode("utf-8-sig")
                 target_descriptor = None
-                for line in acl_text.splitlines():
-                    parts = line.strip().split(maxsplit=1)
-                    if len(parts) == 2 and Path(parts[0]).name.casefold() == target.name.casefold():
-                        target_descriptor = parts[1]
+                snapshot_lines = [line.strip() for line in acl_text.splitlines() if line.strip()]
+                for index, entry_path in enumerate(snapshot_lines[:-1]):
+                    if Path(entry_path).name.casefold() == target.name.casefold():
+                        target_descriptor = snapshot_lines[index + 1]
                         break
                 self.assertIsNotNone(target_descriptor, msg=f"Could not find {target.name!r} in icacls ACL snapshot: {acl_text!r}")
 
@@ -142,7 +158,7 @@ class WindowsACLTests(unittest.TestCase):
                 identity_rows = list(csv.reader(whoami.stdout.splitlines()))
                 self.assertTrue(identity_rows and len(identity_rows[0]) >= 2, whoami.stdout)
                 current_sid = identity_rows[0][-1].strip()
-                ace_sids = _sddl_ace_sids(target_descriptor)
+                ace_sids = _sddl_ace_sids(target_descriptor, current_sid)
                 self.assertTrue(ace_sids, msg=f"Could not extract any SID from saved DACL: {target_descriptor!r}")
                 self.assertEqual(ace_sids, {current_sid, "S-1-5-18"}, msg=f"Unexpected protected DACL for {target}: {target_descriptor}")
 
