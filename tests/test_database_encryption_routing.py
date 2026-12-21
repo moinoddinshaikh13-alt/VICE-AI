@@ -20,7 +20,7 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "private" / "vice.db"
             path.parent.mkdir()
-            path.write_bytes(b"SQLite format 3\\x00" + b" " * 32)
+            path.write_bytes(b"SQLite format 3\x00" + b" " * 32)
             events = []
 
             def protect(target, is_directory=False):
