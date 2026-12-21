@@ -5593,7 +5593,12 @@ class ViceMainWindow(QMainWindow):
                 user_request=prompt,
             )
         if chat_available and str(action_note).startswith("APP_LAUNCH:"):
-            self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")
+            from vice.action_feedback import _app_launch_details
+            app_name, candidate_identity = _app_launch_details(action_note)
+            self._confirm_app_launch(
+                app_name, chat_obj, "voice",
+                candidate_identity=candidate_identity,
+            )
         elif chat_available and str(action_note).startswith("TASK_PLAN:"):
             self._show_task_plan_approvals(str(action_note).split(":", 1)[1], chat_obj, "voice")
         if self._live_mode_active and not live_requires_pause:
@@ -6731,7 +6736,7 @@ class ViceMainWindow(QMainWindow):
 
     def _confirm_app_launch(
         self, app_name: str, chat_obj: Dict, surface: str,
-        explicit_user_selection: bool = False,
+        explicit_user_selection: bool = False, candidate_identity: str = "",
     ):
         from vice.action_feedback import safe_user_error
         target = str(app_name or "").strip()
@@ -6761,6 +6766,7 @@ class ViceMainWindow(QMainWindow):
             ok, message = self.broker.launch_app(
                 target, approved=True, conversation_id=chat_obj.get("id"),
                 user_request=latest_user_request,
+                candidate_identity=candidate_identity,
             )
             return str(message), ("Launch request accepted" if ok else "Launch blocked")
 
