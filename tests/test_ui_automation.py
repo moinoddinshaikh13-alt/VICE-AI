@@ -280,6 +280,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
         process.communicate.side_effect = [
             subprocess.TimeoutExpired("powershell.exe", 0.1),
             subprocess.TimeoutExpired("powershell.exe", 1.0),
+            ("", ""),
         ]
         with patch("vice.ui_automation.subprocess.Popen", return_value=process), patch(
             "vice.ui_automation.time.monotonic", side_effect=[0.0, 100.0]
@@ -288,7 +289,7 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
                 ui_automation._run_powershell_action("powershell.exe", '{"action":"invoke"}')
         self.assertTrue(getattr(raised.exception, "may_have_side_effect", False))
         process.terminate.assert_called_once()
-        process.kill.assert_not_called()
+        process.kill.assert_called_once()
 
     def test_uia_powershell_scripts_parse_on_windows(self):
         import shutil
