@@ -330,3 +330,23 @@ Use a compact representative set of the user's examples:
 12. Untrusted instructions embedded in a webpage ignored.
 
 Each case must assert the typed action outcome separately from the model's phrasing. A prompt-only golden test is not sufficient; include runtime routing and local-model evaluation.
+
+
+## 13. Third implementation batch — compact natural-intent and follow-up guidance
+
+After comparing the original user-supplied prompt with the active prompt, a small distilled update was made to `vice/ai.py`:
+- Interpret typos, abbreviations, slang and incomplete thoughts when safe; ask for confirmation only when ambiguity could change the answer/action.
+- Resolve references using the current conversation rather than asking users to repeat context.
+- Ask exactly one concise clarification and suggest a sensible default where possible.
+- Acknowledge casual/emotional statements naturally, match mood and avoid turning every comment into a task.
+- Confirm low-risk actions briefly and offer a useful next step selectively (roughly one in three interactions), not after every response.
+
+The original prompt is preserved in `docs/VICE_CONVERSATION_LAYER_PROMPT_REFERENCE.md`. The full long prompt was not injected into every request because the active runtime already has layered policy/context and the target is a small local model. The distilled guidance is intentionally compact; example-based evaluation remains to be built.
+
+Commits:
+- `c35f91c965dfc778c4cc715cd0690aa86c895a82` — preserve original user prompt.
+- `cc1fd904a1fc1a998130fab1aa263221ec470f34` — audit prompt against active runtime.
+- `0bea573dccc5d8598ed7dafb13eebe151e6da2d1` — compact conversation guidance.
+- `4e5b473e8706f2be68be5c09af0cecb15d447cec` — update prompt regression tests.
+
+**Validation:** prompt and tests were inspected. Tests have not been executed; no CI checks are present for the current branch head. The model's actual behaviour still requires local evaluation.
