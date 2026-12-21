@@ -35,9 +35,9 @@ def _secure_database_storage_acl(target_path):
         # protected parent directory. Secure each one before SQLite opens it.
         candidates = (
             target_path,
-            Path(str(target_path) + "-wal"),
-            Path(str(target_path) + "-shm"),
-            Path(str(target_path) + "-journal"),
+            target_path.with_name(target_path.name + "-wal"),
+            target_path.with_name(target_path.name + "-shm"),
+            target_path.with_name(target_path.name + "-journal"),
         )
         for candidate in candidates:
             if candidate.is_symlink() or candidate.exists():
