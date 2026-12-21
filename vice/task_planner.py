@@ -288,11 +288,11 @@ def is_simple_app_launch_request(request: str) -> bool:
 
 
 
-def resolve_compound_app_launch(request: str, available_app_names):
+def resolve_compound_app_launch(request: str, available_app_names, *, return_records=False):
     """Resolve a simple ordered conjunction of explicit app launches locally.
 
     Returns (False, None) when the request is not a compound app launch;
-    (True, tuple(names)) when every clause resolves uniquely; and
+    (True, tuple(names or records)) when every clause resolves uniquely; and
     (True, None) when it is compound but at least one target is ambiguous.
     """
     text = normalize_action_verb(request)
@@ -313,10 +313,16 @@ def resolve_compound_app_launch(request: str, available_app_names):
             candidate = f"{verb} {candidate}"
         if not is_simple_app_launch_request(candidate):
             return False, None
-        name = resolve_explicit_app_launch(candidate, available_app_names)
-        if not name:
-            return True, None
-        resolved.append(name)
+        if return_records:
+            resolution = resolve_explicit_app_launch_result(candidate, available_app_names)
+            if resolution is None or resolution.status != "matched" or not resolution.application:
+                return True, None
+            resolved.append(dict(resolution.application))
+        else:
+            name = resolve_explicit_app_launch(candidate, available_app_names)
+            if not name:
+                return True, None
+            resolved.append(name)
     return True, tuple(resolved)
 
 def resolve_explicit_app_launch_result(request: str, available_applications, *, normalized=False):
