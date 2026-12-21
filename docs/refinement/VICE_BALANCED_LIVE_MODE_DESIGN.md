@@ -200,3 +200,27 @@ These are starting defaults, not measured performance claims. Respect existing c
 ## 13. Completion criteria
 
 Balanced Live Mode is complete only when implementation, automated regression tests, fast and comprehensive CI, and HP Victus physical acceptance all pass. Until then it remains a design/implementation workstream and must not be marked complete in the master tracker.
+
+
+## 14. VICE RESET decision D-001 — conversational turns inside an active session (2026-12-21)
+
+The first-pass VICE RESET audit found that the deterministic intent gate only forwarded imperatives, questions and known follow-ups. Ordinary multi-word statements were classified as `BACKGROUND` and silently discarded, even after the user had explicitly activated Live Mode with the wake word.
+
+For the first correction, an active wake-word session is treated as an explicit bounded conversation:
+- Empty/very short noise-like input and explicit session-close phrases retain their existing handling.
+- Clear commands, questions and contextual follow-ups retain their existing categories.
+- Other substantive multi-word utterances are classified as `CONVERSATION` and passed through the same existing Chat/Voice broker path.
+- This classification does **not** produce tool arguments, grant permission or bypass the task planner/PolicyBroker. Ordinary statements such as “I'm exhausted today” do not match the action-request gate and fall through to normal local conversation.
+- A spoken imperative may still be treated as a command as it was before this change; existing target validation, approval and execution verification remain authoritative.
+
+This intentionally favours natural interaction after an explicit wake event over silently ignoring every non-imperative statement. It may cause VICE to answer some nearby speech during the active session; the session remains bounded by its inactivity timeout and can be ended explicitly. The change does not claim speaker identification or perfect background-speech rejection.
+
+### Automated regression coverage added
+- A substantive statement is classified as `CONVERSATION`.
+- A short noise-like utterance remains `BACKGROUND` and does not enter response state.
+- A conversation statement enters the Live Session response state.
+- The supplied UI dispatches a natural statement through the existing shared command path.
+- The broker routes “I'm exhausted today” to ordinary conversation without invoking `NaturalLanguageTaskPlanner`.
+
+### Validation status
+The tests have been added but have not yet been executed on a local checkout or by CI. Do not mark this correction validated until targeted tests and the relevant CI jobs pass. Physical HP Victus testing is still required.
