@@ -9,23 +9,54 @@ from .config import database_path, database_encryption_enabled
 from .windows_acl import secure_current_user_acl
 
 _DATABASE_LOCK = threading.RLock()
+_DATABASE_ACL_PATHS = set()
+
 
 def database_exclusive():
     """Serialize database maintenance against VICE's normal DB transactions."""
     return _DATABASE_LOCK
+
+
+def _secure_database_storage_acl(target_path):
+    """Harden one database location once, including any existing SQLite sidecars."""
+    if os.name != "nt" or str(target_path) == ":memory:":
+        return
+
+    target_path = target_path if isinstance(target_path, Path) else Path(target_path)
+    cache_key = os.path.normcase(os.path.abspath(str(target_path)))
+    with _DATABASE_LOCK:
+        if cache_key in _DATABASE_ACL_PATHS:
+            return
+
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        secure_current_user_acl(target_path.parent, is_directory=True)
+
+        # Existing database and journal files may have ACLs that predate the
+        # protected parent directory. Secure each one before SQLite opens it.
+        candidates = (
+            target_path,
+            Path(str(target_path) + "-wal"),
+            Path(str(target_path) + "-shm"),
+            Path(str(target_path) + "-journal"),
+        )
+        for candidate in candidates:
+            if candidate.is_symlink() or candidate.exists():
+                secure_current_user_acl(candidate, is_directory=False)
+
+        # New database and sidecar files inherit the protected directory ACL.
+        # Cache only after every existing file has been secured successfully.
+        _DATABASE_ACL_PATHS.add(cache_key)
+
 
 def connect_database(path=None):
     """Open VICE's configured database using SQLCipher only when explicitly enabled."""
     target = path or database_path()
     target_path = path if isinstance(path, Path) else Path(target)
     if os.name == "nt" and str(target) != ":memory:":
-        # The database, WAL and shared-memory files can contain private
-        # conversations and paired-device state. Protect the containing folder
-        # before SQLite opens or creates any of those files.
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        secure_current_user_acl(target_path.parent, is_directory=True)
-        if target_path.exists():
-            secure_current_user_acl(target_path, is_directory=False)
+        # The database, WAL, shared-memory and rollback-journal files can contain
+        # private conversations and paired-device state. Avoid spawning icacls
+        # on every transaction: the per-process path cache hardens them once.
+        _secure_database_storage_acl(target_path)
     if database_encryption_enabled():
         if os.name == "nt":
             from .key_store import default_key_path
