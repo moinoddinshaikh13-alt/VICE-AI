@@ -276,8 +276,10 @@ def _stream_chat(
             {
                 "role": "user",
                 "content": (
-                    "Continue the previous answer from exactly where it stopped. "
-                    "Do not repeat text already provided. Finish the explanation naturally."
+                    "Continue the previous answer from the exact point where the output stopped. "
+                    "Treat the assistant message immediately before this instruction as text already shown to the user. "
+                    "Do not summarize, recap, reintroduce the topic, repeat any completed sentence, or echo this instruction. "
+                    "Output only the missing continuation, completing the unfinished thought naturally."
                 ),
             },
         ])
