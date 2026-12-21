@@ -1,6 +1,6 @@
 # VICE conversational quality — local acceptance protocol
 
-**Status:** Baseline harness added on `vice-reset`; CI and target-device model evaluation are pending.  
+**Status:** Baseline harness added on `vice-reset`; the selected model is `qwen3:4b-instruct-2507-q4_K_M` for every response mode. Target-device evaluation is pending.  
 **Scope:** Phase 2 / Category 01 (CONV-001…CONV-009).  
 **This document does not mark conversational quality accepted.**
 
@@ -8,7 +8,7 @@
 
 The conversation prompt, Chat/Voice surface policies, bounded context and Live Session routing now have source-level regression coverage. Those tests establish code contracts, not whether the installed local model actually sounds natural.
 
-Do not add more prompt rules, change models, or tune sampling parameters until a reproducible baseline exists. First measure the current prompt and model as they are configured.
+Do not add more prompt rules or tune sampling parameters until a reproducible baseline exists. The user has selected `qwen3:4b-instruct-2507-q4_K_M` as the only conversation model; do not benchmark or route normal conversation to another model.
 
 ## What the benchmark does
 
@@ -41,19 +41,13 @@ The fixed scenarios cover natural follow-ups, reference resolution, topic change
 Run these commands from the VICE repository root, with VICE's normal local `config.json` present and Ollama running:
 
 ```powershell
-python scripts/conversation_acceptance.py --model qwen3:4b --surface both
-```
-
-If the second model is already installed, run it separately:
-
-```powershell
 python scripts/conversation_acceptance.py --model qwen3:4b-instruct-2507-q4_K_M --surface both
 ```
 
-Run a smaller targeted test when investigating one behavior:
+For a smaller targeted test, keep the same selected model:
 
 ```powershell
-python scripts/conversation_acceptance.py --model qwen3:4b --scenario contextual_follow_up --scenario hinglish_style_match
+python scripts/conversation_acceptance.py --model qwen3:4b-instruct-2507-q4_K_M --scenario contextual_follow_up --scenario hinglish_style_match
 ```
 
 If a requested model is absent, the script stops and lists installed models. It does not install anything. Run one model at a time; unload a previous model through VICE before testing another if VRAM headroom is limited.
