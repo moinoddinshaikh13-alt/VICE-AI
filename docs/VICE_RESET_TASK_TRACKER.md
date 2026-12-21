@@ -2,7 +2,7 @@
 
 **Authority:** `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md`  
 **Branch:** `vice-reset`  
-**Last repository checkpoint audited:** `1c677554bbf4e739c299279a1bf6b0f9bd7cd832` (latest recorded decision-register update; source/CI evidence remains tied to each exact run SHA)  
+**Last repository checkpoint audited:** `b9836840cb6d1a2d714a016ef0f5f7d40a87462d` (latest recorded decision-register update; source/CI evidence remains tied to each exact run SHA)  
 **Updated:** 22 December 2026
 
 > This tracker is reset-specific. Historical trackers remain preserved as evidence and are not current status authority. A task is not complete without a commit plus the applicable test/CI/hardware evidence.
@@ -66,3 +66,5 @@
 
 - 2026-12-22: Reconciled master/documentation audit contradictions; corrected config example count to 48; confirmed reset tracker and decision register are current authorities. Phase 1 remains IN PROGRESS; no source validation or hardware acceptance was claimed.
 - 2026-12-22: Completed the 300-file Python AST scan, configuration key read/write/test map, process/worker boundary map and 121-file documentation catalogue. Fast Validation #513 passed 1,901 tests and Sherpa real-model smoke. Comprehensive #2187 exposed three vulnerabilities in uv 0.10.0; the project/workflow pin is now 0.13.4. Phase 1 remains open pending universal lock commit, clean Linux/Windows dependency audit and package/installer smoke.
+
+- 2026-12-22: Updated the reset master with the complete AST/config/process/test/documentation evidence. Phase 1 remains IN PROGRESS only for the universal lockfile commit, clean comprehensive dependency audit/SBOM and Windows package/installer smoke.
