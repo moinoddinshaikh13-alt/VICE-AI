@@ -169,7 +169,7 @@ class StreamingChatTests(unittest.TestCase):
         with patch.object(client.session, "post", return_value=_FakeResponse(lines)) as post:
             answer = client.chat_stream([{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append)
         self.assertEqual(answer, "Hello there.")
-        self.assertEqual(chunks, ["Hello ", "there."])
+        self.assertEqual(chunks, ["Hello", " there."])
         self.assertTrue(post.call_args.kwargs["stream"])
         payload = post.call_args.kwargs["json"]
         self.assertFalse(payload["think"])
