@@ -271,3 +271,35 @@ This is workflow-definition evidence, not a fresh run result. At the final audit
 - The comprehensive workflow's clean installer/package test is strong source/package evidence but does not replace physical HP Victus microphone, speaker, GPU, wake-word, UI automation and ACL acceptance.
 - The current workflows run unittest discovery; a test file existing in the tree does not prove it passed in a particular run unless the exact run logs/artifact are inspected.
 - A fresh source-code change must trigger the relevant workflow and its exact commit must be checked before claiming validation.
+
+
+## 16. Python AST and process-boundary audit tooling
+
+A read-only source audit is committed at `scripts/vice_reset_ast_audit.py`. It parses Python sources with the standard-library `ast` module rather than a line-oriented import regex. The script reports static absolute and relative imports, unresolved relative targets, dynamic import/plugin callsites, visible config-key reads/writes, subprocess/worker launch sites, test inventory and release-manifest/package-required-path comparisons. The fast-validation workflow executes it and uploads a JSON report. The exact report must be reviewed before treating the scan as complete; AST cannot prove runtime reachability or resolve every computed string.
+
+At the source snapshot before the documentation catalogue was added, the recursive tree contained 300 Python files: 114 under `vice/`, 172 under `tests/`, and the remaining root/utility scripts. The test files are not production modules and must not be conflated with the 114-module application inventory.
+
+## 17. Confirmed process and worker boundaries
+
+| Boundary | Parent / launch path | Child target and arguments | IPC / lifecycle | Relevant tests |
+|---|---|---|---|---|
+| Qwen3-ASR isolated worker | `vice/asr.py::_QwenASRWorker._start_locked` | Dedicated `%LOCALAPPDATA%\\ViceAI\\asr-environments\\qwen3-asr-py312\\Scripts\\python.exe -u vice/qwen_asr_worker.py --model-dir <local model dir>` | UTF-8 JSON Lines over stdin/stdout; stdout reserved for protocol, diagnostics on stderr (parent redirects stderr to DEVNULL); initial `ready` response; request fields `audio_path`, `language`, `prompt`; response includes transcription/language/device/latency; `{"command":"shutdown"}` stops worker. Parent uses 60s startup timeout and bounded 20–60s inference timeout, then terminates/kills on failure. Temporary WAV is deleted by parent. | `tests/test_asr.py`, `tests/test_qwen_asr_worker.py`, `tests/test_asr_setup.py` |
+| Background workflow scheduler | `vice/startup.py::start_scheduler_worker`; registered opt-in under HKCU Run by `enable_scheduler_worker` | `pythonw.exe <repo>/scheduler_worker.py`; wrapper imports `vice.scheduler_worker.main` | No stdin/stdout/stderr IPC (all DEVNULL). Per-logon-session named mutex prevents duplicate worker. Worker polls config every 30s and shares workflow store/database + notification service; it only queues due workflows for foreground approval and does not execute workflow actions. | `tests/test_scheduler_worker.py`, `tests/test_scheduler_worker_notifications.py`, startup tests |
+| Windows UI Automation read-only inspection | `vice/ui_automation.py::inspect_foreground_controls` | `powershell.exe` or `pwsh.exe` with a static embedded PowerShell UIAutomation script | Target HWND passed through `VICE_UIA_TARGET_HWND`; bounded JSON output on stdout; timeout 8s; parent rechecks foreground HWND/PID. It reads control metadata only and is approval-gated. | `tests/test_ui_automation.py`, `tests/test_ui_automation_integration.py`, Windows smoke |
+| Windows UI Automation action | `vice/ui_automation.py::_run_powershell_action` | PowerShell static action script | JSON payload over stdin; JSON result on stdout; exact selector/action and target identity; bounded 8s timeout, cancellation terminates provider, uncertain outcomes are not blindly replayed. | `tests/test_ui_automation.py`, `tests/test_ui_automation_integration.py`, cancellation tests |
+| Windows application discovery | `vice/apps.py::_discover_packaged_apps` and related inventory functions | PowerShell `Get-StartApps` with JSON conversion | Bounded `subprocess.run`, captured JSON output; parses only validated app IDs and records app identities. | `tests/test_apps.py`, `tests/test_apps_extended.py`, `tests/test_apps_registry.py`, `tests/test_application_resolver.py` |
+| Application launch | `vice/apps.py` launch helpers | Validated registered app command, `os.startfile` or `subprocess.Popen(..., shell=False)` | No shell command-string execution; launch identity and postconditions are handled by the application/action layer. | `tests/test_apps.py`, `tests/test_application_library.py`, `tests/test_application_resolver.py` |
+| Desktop keyboard worker | `vice/desktop_worker.py::DesktopActionWorker` | In-process `ThreadPoolExecutor` | Shared process memory; cancellation event can interrupt focus waiting but cannot retract keystrokes already delivered. Not a child process or IPC protocol. | UI automation/worker affinity and cancellation suites |
+| Supplied UI background workers | `vice/supplied_ui/background_workers.py`, `main_window.py` | In-process Qt worker objects / signals | Qt queued signals and thread-affinity contracts; no separate executable. | `tests/test_supplied_ui_background_workers.py`, `tests/test_worker_thread_affinity_contract.py`, stale callback tests |
+| Package provenance lookup | `package_release.py::_git_value` | Git CLI commands for branch/commit metadata | Short-lived `subprocess.run`, captured text, 2s timeout; failure falls back to unknown provenance. Not an application worker. | `tests/test_package_release.py` |
+
+The above table is confirmed from source callsites and relevant test files. The AST report should be used to discover additional process sites, and any newly discovered site must be classified before P1-09 closes.
+
+## 18. Process-boundary conclusions and limits
+
+- Qwen ASR is the only confirmed long-lived inference child process in the inspected active voice path; its JSONL protocol is explicit and covered by worker tests.
+- The background scheduler is a separate long-lived process with no pipe protocol; its coordination boundary is the shared workflow store/database and notification service.
+- UI Automation uses short-lived PowerShell child processes with bounded stdin/stdout JSON protocols. It is not a general unrestricted shell executor.
+- Application discovery/launch and package provenance use short-lived OS subprocesses.
+- Several workers (desktop actions and supplied UI tasks) are in-process threads/Qt workers, not executables.
+- A process callsite inventory is not a full runtime call graph. Dynamically assembled commands, Windows COM callbacks, Qt signal edges and platform-specific paths still require source/test/runtime review.
