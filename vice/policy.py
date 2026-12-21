@@ -439,9 +439,11 @@ class PolicyBroker:
             raise ValueError("The UI control selector exceeds its safe length.")
         literal = str(value or "")
         if action_name == "set_value":
-            import re
             if not literal or len(literal) > 500 or any(ord(ch) < 32 or ord(ch) == 127 for ch in literal):
                 raise ValueError("UI control text must contain 1–500 printable characters.")
+            from .permission_policy import contains_sensitive_input
+            if contains_sensitive_input(literal):
+                raise PermissionError("VICE will not enter text that appears to contain credentials or personal data.")
             sensitive = re.compile(r"(?:password|passcode|one.?time|\botp\b|token|secret|credential|credit.?card|\bcvv\b|\bcvc\b|bank|account|username|e.?mail|phone|mobile|address)", re.I)
             if sensitive.search(" ".join((normalized["automation_id"], normalized["name"]))):
                 raise PermissionError("VICE will not enter text into a control identified as a sensitive field.")
