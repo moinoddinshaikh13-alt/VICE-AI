@@ -855,9 +855,13 @@ class WindowsActionBroker:
             record["installed"] = True
         return records
 
-    def add_application_alias(self, name_or_id, alias, *, game=False):
+    def add_application_alias(self, name_or_id, alias, *, game=False, candidate_identity=""):
         records = self.discover_games() if game else self.discover_apps()
-        resolution = resolve_application(name_or_id, records)
+        if candidate_identity and not game:
+            from vice.application_resolver import resolve_application_identity
+            resolution = resolve_application_identity(candidate_identity, records)
+        else:
+            resolution = resolve_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
             if resolution.status == "ambiguous":
                 return False, "That name matches multiple items: " + ", ".join(resolution.candidate_labels)
@@ -876,17 +880,27 @@ class WindowsActionBroker:
             return False, str(exc)
         return True, f"Saved '{str(alias).strip()}' as another name for {target.get('name') or target.get('id')}."
 
-    def get_application_aliases(self, name_or_id, *, game=False):
+    def get_application_aliases(self, name_or_id, *, game=False, candidate_identity=""):
         records = self.discover_games() if game else self.discover_apps()
-        resolution = resolve_application(name_or_id, records)
+        if candidate_identity and not game:
+            from vice.application_resolver import resolve_application_identity
+            resolution = resolve_application_identity(candidate_identity, records)
+        else:
+            resolution = resolve_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
             return ()
         from vice.application_resolver import _stable_identity
         return tuple(get_application_aliases().get(_stable_identity(resolution.application), ()))
 
-    def remove_application_alias(self, name_or_id, alias, *, game=False):
+    def remove_application_alias(
+        self, name_or_id, alias, *, game=False, candidate_identity=""
+    ):
         records = self.discover_games() if game else self.discover_apps()
-        resolution = resolve_application(name_or_id, records)
+        if candidate_identity and not game:
+            from vice.application_resolver import resolve_application_identity
+            resolution = resolve_application_identity(candidate_identity, records)
+        else:
+            resolution = resolve_application(name_or_id, records)
         if resolution.status != "matched" or not resolution.application:
             return False, "I couldn't find one unique installed item for that alias."
         try:
