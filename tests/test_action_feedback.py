@@ -388,6 +388,8 @@ class ActionFeedbackTests(unittest.TestCase):
             / "vice" / "supplied_ui" / "main_window.py"
         ).read_text(encoding="utf-8")
         self.assertIn("self.tts.speak_response(", source)
+        self.assertIn("self.tts.speech_error.connect(self._on_tts_error)", source)
+        self.assertIn("def _on_tts_error(", source)
         self.assertNotIn("self.tts.speak(reply", source)
         self.assertNotIn("self.tts.speak(value", source)
 
