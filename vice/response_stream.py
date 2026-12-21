@@ -123,17 +123,17 @@ class EchoFilter:
         self._buffer += text
         output = []
         while True:
-            newline = self._buffer.find("\\n")
+            newline = self._buffer.find("\n")
             line = self._buffer if newline < 0 else self._buffer[:newline]
             at = self._echo_at(line, newline < 0)
             if at < 0 and newline < 0:
-                at = len(line.rstrip(" \\t"))
+                at = len(line.rstrip(" \t"))
             if at < 0:
-                output.append(line + "\\n")
+                output.append(line + "\n")
                 self._buffer = self._buffer[newline + 1:]
                 continue
 
-            prefix_end = len(line[:at].rstrip(" \\t"))
+            prefix_end = len(line[:at].rstrip(" \t"))
             output.append(line[:prefix_end])
             if newline < 0:
                 self._buffer = line[prefix_end:]
@@ -142,9 +142,9 @@ class EchoFilter:
             held = line[prefix_end:]
             echo_offset = max(0, at - prefix_end)
             if not self._LINE.fullmatch(held[echo_offset:]):
-                output.append(held + "\\n")
+                output.append(held + "\n")
             elif prefix_end:
-                output.append("\\n")
+                output.append("\n")
             self._buffer = self._buffer[newline + 1:]
 
             if not self._buffer:
