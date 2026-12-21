@@ -1,4 +1,7 @@
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +94,60 @@ class WindowsACLTests(unittest.TestCase):
              patch.dict(os.environ, {"USERDOMAIN": "D", "USERNAME": "U"}, clear=False):
             with self.assertRaises(ValueError):
                 acl.secure_current_user_acl(link)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows-only ACL integration test")
+    def test_real_icacls_removes_explicit_everyone_entries(self):
+        powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+        if not powershell:
+            self.skipTest("Windows PowerShell is unavailable")
+        executable = acl._icacls_executable()
+        script = r"""
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+Write-Output ("CURRENT:" + $identity.User.Value)
+$acl = Get-Acl -LiteralPath $env:VICE_ACL_TEST_PATH
+$acl.Access | ForEach-Object {
+    $sid = $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    Write-Output ("ACE:" + $sid)
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            file_target = root / "private-key.dpapi"
+            file_target.write_bytes(b"temporary test key")
+            directory_target = root / "private-directory"
+            directory_target.mkdir()
+
+            for target, is_directory in (
+                (file_target, False),
+                (directory_target, True),
+            ):
+                seeded = subprocess.run(
+                    [executable, str(target), "/grant:r", "*S-1-1-0:(F)"],
+                    capture_output=True, text=True, timeout=15, check=False,
+                )
+                self.assertEqual(seeded.returncode, 0, seeded.stderr or seeded.stdout)
+
+                self.assertTrue(acl.secure_current_user_acl(target, is_directory=is_directory))
+
+                inspected = subprocess.run(
+                    [powershell, "-NoProfile", "-NonInteractive", "-Command", script],
+                    capture_output=True,
+                    text=True,
+                    timeout=15,
+                    check=False,
+                    env={**os.environ, "VICE_ACL_TEST_PATH": str(target)},
+                )
+                self.assertEqual(inspected.returncode, 0, inspected.stderr or inspected.stdout)
+                lines = inspected.stdout.splitlines()
+                current_sid = next(
+                    line.removeprefix("CURRENT:")
+                    for line in lines if line.startswith("CURRENT:")
+                )
+                ace_sids = {
+                    line.removeprefix("ACE:")
+                    for line in lines if line.startswith("ACE:")
+                }
+                self.assertEqual(ace_sids, {current_sid, "S-1-5-18"})
 
 
 if __name__ == "__main__":
