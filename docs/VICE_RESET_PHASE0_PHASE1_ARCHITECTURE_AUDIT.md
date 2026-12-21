@@ -624,3 +624,17 @@ The repository tree at pre-change branch HEAD `ff0ce265ad5a0353a57afb4f9597fb32d
 **Phase 1 remains open.** The complete static import graph, dynamic import/registration references, actual desktop entry points, worker ownership, packaging inclusion and configuration-consumer map have not all been exhaustively verified in this checkpoint. Do not infer that a module is active merely because it exists or has tests. Continue tracing from real launchers and runtime wiring, and record dynamically registered paths separately.
 
 The next product-facing work may proceed only as a bounded Phase 2 evaluation task that does not depend on changing the unverified architecture: establish local-model conversation quality and latency baselines using the existing prompt builder. No runtime prompt or model settings are changed by that harness.
+
+
+## Voice output implementation trace — 2026-12-21
+
+Static source review of the active voice output path:
+- UI adapter: `vice/supplied_ui/voice_engine.py` (TTSSpeaker).
+- Speech abstraction: `SpeechController` in `vice/voice.py`.
+- Current engine modes: auto, Piper and Windows pyttsx3.
+- Piper loads a local voice in its worker, synthesizes the full utterance into a temporary WAV, then plays the completed WAV with winsound. Windows pyttsx3 is the fallback.
+- The existing queue, stop barrier/cancellation and completion callbacks are part of the compatibility contract and must be preserved.
+- The current Piper path is not audio-streaming while synthesis is in progress. TTS begins after the full LLM reply is available.
+- sounddevice is already present in the optional voice requirements and used by the audio pipeline; it is a candidate playback path for PCM chunks, but output-device recovery and Windows packaged behavior remain unverified.
+
+Do not mark natural voice or streaming TTS complete. The TTS candidate research and A/B plan are in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. No runtime changes were made in this audit.

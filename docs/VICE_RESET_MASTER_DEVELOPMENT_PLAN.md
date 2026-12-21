@@ -674,3 +674,17 @@ The VICE RESET branch remains isolated on `vice-reset`; PR #28 remains a draft a
 **Next bounded task:** establish a reproducible local Ollama baseline before changing prompt text, sampling settings or model selection. Added `scripts/conversation_acceptance.py`, `tests/test_conversation_acceptance.py` and `docs/VICE_CONVERSATION_EVALUATION_PROTOCOL.md`. The harness uses the actual VICE prompt builder, checks that the exact model is already installed, sends requests only to loopback Ollama, preserves multi-turn history, measures first-token/total latency and Ollama token metrics, and writes a local report. It does not alter runtime behavior, download models, execute PC actions or test TTS/ASR.
 
 The harness is source/test tooling only. Its local mocked test run passed 8/8 tests and syntax compilation; GitHub Actions validation and real model runs on the HP Victus are still pending. Do not tune the production prompt until the baseline report is reviewed.
+
+
+## 2026-12-21 — Natural voice output technology research
+
+The current TTS path was inspected before selecting a replacement. VICE's UI adapter delegates to SpeechController; the production Piper path synthesizes the full utterance to a temporary WAV before playback, with Windows pyttsx3 as fallback. This is not generated-audio streaming, and the spoken-text policy must be improved separately from the TTS engine.
+
+Research-only candidate decision:
+- Keep Piper and Windows TTS as fallbacks.
+- Evaluate Kokoro-ONNX 82M first in an isolated Python 3.12 environment. It has a small quantized ONNX model, CPU/GPU support, a chunk-streaming API, a long-text prosody option and Windows CI. Hindi/Hinglish pronunciation and packaged Windows async-stream reliability must be tested.
+- Keep NVIDIA NVIGI Qwen3-TTS 0.6B Q4_K_M as a second candidate if Kokoro's voice quality is insufficient. It exposes Windows PCM streaming callbacks, but needs a C++ adapter/sidecar, runtime/license review and target RTX 4050 memory testing.
+- Do not select the official Qwen3-TTS Python package for true streaming yet; its current inference API's non_streaming_mode flag does not provide streaming audio generation.
+- No engine was downloaded, installed or integrated. No production TTS code or dependencies changed.
+
+The full comparison, source links, risks and A/B acceptance plan are recorded in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. After the local conversational-model baseline is reviewed, run a controlled Piper-vs-Kokoro audio test before deciding whether to build an adapter.

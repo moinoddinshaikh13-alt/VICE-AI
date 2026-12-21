@@ -1936,3 +1936,16 @@ The harness evaluates ten fixed multi-turn scenarios across Chat and Voice outpu
 **No production behavior was changed.** No new runtime dependency, prompt rule, model download, action execution, database write or audio capture was added. The script uses `think: false` and leaves temperature/top-p at the installed model defaults to establish a comparable conversational baseline.
 
 Local mocked validation: syntax compilation passed and 8/8 focused tests passed. This is not yet GitHub CI validation, real Ollama model evaluation, spoken-audio acceptance or full Phase 2 acceptance. Run the documented benchmark on the target Windows PC, inspect the report, then research and change one measured variable at a time.
+
+
+## 2026-12-21 — TTS research and current-path audit
+
+Inspected the active TTS path before choosing another engine:
+- TTSSpeaker in the supplied UI delegates to SpeechController in vice/voice.py.
+- Current Piper output is synthesized as a complete temporary WAV before playback; pyttsx3 is the fallback. This is not streaming audio generation.
+- Existing queue ordering, Stop Speech cancellation/barrier and completion callbacks must remain intact.
+- sounddevice is already part of the optional voice dependencies and may support PCM streaming without adding another playback library, subject to Windows output testing.
+
+Research note added: docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md. The recommended first candidate to evaluate is Kokoro-ONNX 82M (isolated Python 3.12, CPU first, then optional GPU). NVIDIA NVIGI Qwen3-TTS 0.6B Q4_K_M is a second candidate if Kokoro quality is insufficient; it offers Windows PCM callbacks but requires native integration and license/runtime review. The official Qwen3-TTS Python path is not currently a true streaming audio API.
+
+No model download, dependency installation or production TTS code change was performed. Piper remains the fallback. Actual A/B listening, latency/resource measurements and packaged-Windows acceptance remain pending.
