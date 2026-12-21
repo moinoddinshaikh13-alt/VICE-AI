@@ -16,11 +16,13 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
         record = logging.LogRecord(
             "vice.test", logging.INFO, __file__, 1,
             "password=hunter2 token:abc123 Authorization=Bearer xyz "
-            "Bearer standalone-token "
+            "Bearer standalone-token password='long secret value' "
             "https://alice:secret@example.test/path?access_token=private "
-            r"C:\Users\Alice\Documents\private.txt "
-            "C:/Users/Alice/Documents/forward-private.txt "
-            r"\\private-server\private-share\network-private.txt "
+            r"C:\Users\Alice\Documents\private.txt, "
+            "C:/Users/Alice/Documents/forward-private.txt, "
+            r"\\private-server\private-share\network-private.txt, "
+            r"C:\Users\Alice Smith\Documents\private file.txt, "
+            r"\\private server\private share\network private.txt, "
             "/home/alice/private/file.txt",
             (), None,
         )
@@ -30,6 +32,7 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
         for secret in (
             "hunter2", "abc123", "xyz", "alice:secret", "private.txt",
             "forward-private.txt", "private-server", "private-share",
+            "long secret value", "Alice Smith", "private server", "private share",
         ):
             self.assertNotIn(secret, rendered)
         self.assertIn("password=[REDACTED]", rendered)
@@ -37,6 +40,7 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
         self.assertIn("Bearer [REDACTED]", rendered)
         self.assertIn("[USER-PATH]", rendered)
         self.assertIn("[NETWORK-PATH]", rendered)
+        self.assertIn("[LOCAL-PATH]", rendered)
         self.assertNotIn("Alice", rendered)
         self.assertNotIn("/home/alice", rendered)
 
@@ -97,14 +101,19 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
 
         self.assertEqual(record.getMessage(), "api_key=original-secret")
 
-    def test_configure_logging_secures_log_folder_and_file_on_windows(self):
+    def test_configure_logging_secures_log_folder_backups_and_file_on_windows(self):
         with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            folder = root / "logs"
+            folder.mkdir()
+            rotated = folder / "vice-runtime.log.1"
+            rotated.write_text("previous log", encoding="utf-8")
             logger = logging.getLogger("vice")
             for existing in list(logger.handlers):
                 logger.removeHandler(existing)
                 existing.close()
             try:
-                with patch("vice.runtime_logging.ROOT", Path(directory)), \
+                with patch("vice.runtime_logging.ROOT", root), \
                      patch("vice.runtime_logging.sys.platform", "win32"), \
                      patch("vice.runtime_logging.secure_current_user_acl") as secure:
                     logger = configure_logging()
@@ -112,7 +121,8 @@ class RuntimeLoggingPrivacyTests(unittest.TestCase):
                     self.assertEqual(
                         secure.call_args_list,
                         [
-                            call(Path(directory) / "logs", is_directory=True),
+                            call(folder, is_directory=True),
+                            call(rotated, is_directory=False),
                             call(Path(handler.baseFilename), is_directory=False),
                         ],
                     )
