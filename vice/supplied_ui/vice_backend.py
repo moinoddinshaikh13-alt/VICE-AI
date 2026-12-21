@@ -736,8 +736,10 @@ class WindowsActionBroker:
     def _persist_verified_action_result(self, conversation_id, operation, proposal, result):
         """Persist only structured references from a successfully verified local result."""
         if conversation_id is None:
-            return
-        updates = {"pending_question": None}
+            return True
+        # Request routing owns pending-question transitions. A task finishing
+        # asynchronously must not erase a newer question from another turn.
+        updates = {}
         target = str(getattr(proposal, "target", "") or "").strip()
         if operation == "open_app":
             # A process-only launch or missing window identity invalidates the current
@@ -837,7 +839,7 @@ class WindowsActionBroker:
                     "name": path.replace("\\", "/").rsplit("/", 1)[-1][:200],
                     "verified": True,
                 }
-        self._save_action_state(conversation_id, updates)
+        return bool(self._save_action_state(conversation_id, updates))
 
     def discover_apps(self, refresh=False):
         records = discover_application_records(refresh=bool(refresh))
@@ -1215,12 +1217,15 @@ class WindowsActionBroker:
             self._task_step_actions.pop(str(action_id), None)
             self._task_step_destinations.pop(str(action_id), None)
         action_result_recorded = False
+        follow_up_state_saved = True
         if isinstance(result, ActionExecutionResult):
             if not result.verified:
                 # An accepted-but-unverified side effect must never create a
                 # verified follow-up reference (last_app/last_file/search results).
                 raise ActionVerificationError(str(result))
-            self._persist_verified_action_result(conversation_id, operation, proposal, result)
+            follow_up_state_saved = self._persist_verified_action_result(
+                conversation_id, operation, proposal, result
+            )
             action_result_recorded = True
             result = str(result)
         if operation == "summarize_file" and ollama is not None:
@@ -1263,7 +1268,14 @@ class WindowsActionBroker:
                 "The approved action returned an empty result; VICE cannot confirm completion."
             )
         if not action_result_recorded:
-            self._persist_verified_action_result(conversation_id, operation, proposal, result)
+            follow_up_state_saved = self._persist_verified_action_result(
+                conversation_id, operation, proposal, result
+            )
+        if not follow_up_state_saved:
+            text += (
+                "\n\nThe action was verified, but VICE couldn't save its follow-up context. "
+                "Please name the target again if you want to continue."
+            )
         return text[:12000] + ("\n\n[Result truncated to 12,000 characters.]" if len(text) > 12000 else "")
 
     def execute_task_plan(self, action_ids, ollama=None, cancel_event=None, conversation_id=None, user_request=""):
@@ -1396,11 +1408,14 @@ class WindowsActionBroker:
                         )
                     )
                 break
-        if plan_state:
-            self._save_action_state(conversation_id, {
+        if plan_state and conversation_id is not None:
+            if not self._save_action_state(conversation_id, {
                 "last_plan": plan_state[:5],
-                "pending_question": None,
-            })
+            }):
+                results.append(
+                    "The plan's action results were verified individually, but VICE couldn't save "
+                    "the follow-up plan context. Please restate the target for your next step."
+                )
         return "\n\n".join(results)
 
     def _handle_summary_command(self, command, conversation_id, ollama):
