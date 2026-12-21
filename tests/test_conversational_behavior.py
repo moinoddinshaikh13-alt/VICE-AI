@@ -46,15 +46,15 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("Do not restart the explanation, repeat the previous answer", prompt)
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
-        self.assertEqual(prompt.count("primarily Hinglish, reply naturally in Hinglish"), 1)
+        self.assertIn("When it is Hinglish, answer in conversational Hinglish", prompt)
         self.assertIn("conversational Hinglish (Roman Hindi/Urdu mixed naturally with English technical terms)", prompt)
         self.assertIn("Prefer clear everyday phrasing over literal translations", prompt)
 
     def test_time_sensitive_claims_require_live_evidence_or_clear_uncertainty(self):
         prompt = conversation_system_prompt("")
         self.assertIn("latest, current, today's", prompt)
-        self.assertIn("do not guess a model, version, price, date, release status or availability", prompt)
-        self.assertIn("Do not turn an old learned fact into a confident current answer", prompt)
+        self.assertIn("Do not infer today's date, release timing, availability, price, version or product generation", prompt)
+        self.assertIn("Never name a specific product, model, release or date as the current/latest answer", prompt)
         self.assertIn("A disclaimer after an unsupported guess does not make the guess acceptable", prompt)
         self.assertIn("the answer MUST begin by saying that you cannot verify the current fact live", prompt)
         self.assertIn("Do not name a candidate as the latest/current answer", prompt)
