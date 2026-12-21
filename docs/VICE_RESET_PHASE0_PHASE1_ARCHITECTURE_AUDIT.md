@@ -1,0 +1,189 @@
+# VICE RESET — Phase 0 Baseline and Phase 1 Runtime Architecture Audit
+
+**Date:** 21 December 2026  
+**Repository:** `moinoddinshaikh13-alt/VICE-AI`  
+**Working branch:** `vice-reset`  
+**Audited HEAD:** `d48cec10c5986a4d18203d50ab5931bf241d4d8d`  
+**Application source inherited from:** `feature/vice-complete-refinement` at `e36b560f83789246e921650b50b727f66107ee03`  
+**Status:** Phase 0 verified; Phase 1 first-pass audit in progress. No application source was changed in this audit.
+
+---
+
+## 1. Phase 0 — verified baseline
+
+### Branch provenance
+- GitHub branch `vice-reset` exists.
+- Its first commit is `d48cec10c5986a4d18203d50ab5931bf241d4d8d`.
+- Its parent is exactly `e36b560f83789246e921650b50b727f66107ee03`, the verified HEAD of `feature/vice-complete-refinement` at branch creation.
+- The master plan exists at `docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md` and was fetched back from the new branch successfully.
+- No source branch was modified and no merge/rebase/cherry-pick was performed.
+
+### CI baseline inherited from the source commit
+The source commit `e36b560f83789246e921650b50b727f66107ee03` has:
+- Fast validation run #406, ID `50804146501`: both jobs passed (fast Python safety/action contracts; Sherpa real-model keyword/acoustic smoke).
+- Comprehensive validation run #2181, ID `50804146265`: all 13 jobs passed, covering Linux/Windows Python 3.11–3.14, Windows SQLCipher/DPAPI/ACL and core compatibility, Android assembleDebug, Linux/Windows dependency audit and SBOM, and Windows clean-install/package smoke.
+- These are historical CI results for the source commit, not tests of the docs-only branch commit and not physical HP Victus acceptance.
+- No workflow run was returned for the docs-only commit `d48cec10c5986a4d18203d50ab5931bf241d4d8`.
+
+**Phase 0 result:** verified. No application tests were needed for the documentation-only branch bootstrap; no claim of new source validation is made.
+
+---
+
+## 2. Actual application entry points and shared paths
+
+### Desktop startup
+The existing startup documentation identifies:
+`launch_vice.py → vice.supplied_ui.main.main() → PySide6 ViceMainWindow`.
+
+The supplied PySide6 UI is the current desktop experience. The repository also contains other modules and historical plans; do not assume every module is an active startup path. The UI and broker imports/callers must be traced before changing any parallel/legacy code.
+
+### Typed Chat and Voice
+Both text and typed Voice requests converge on:
+`ViceMainWindow → WindowsActionBroker.process_request() → _process_request_legacy()`.
+
+Evidence in the audited source:
+- `main_window.py::_send_chat_message` calls `self.broker.process_request(...)`.
+- `main_window.py::_execute_voice_command` calls the same broker method.
+- Both pass the active conversation ID, conversation history, response mode, cancellation event and a runtime capability snapshot.
+- UI code owns transcript persistence; the broker does not append duplicate turns.
+- Broker outcomes are normalized through `RequestOutcome`, preserving the legacy tuple contract.
+
+This shared entry point is a sound foundation. Do not create a second conversation or action framework.
+
+### Normal chat response
+The inspected path is:
+1. `WindowsActionBroker.process_request()` wraps the legacy request result as a typed `RequestOutcome`.
+2. `_process_request_legacy()` checks pending clarification ownership and routes explicit local/self-interface/capability/reminder/system/task requests.
+3. If no deterministic handler claims the request, the broker eventually delegates to the shared `OllamaManager.respond()` path.
+4. `OllamaManager.respond()` builds bounded conversation context with `build_conversation_context()`, chooses an installed model through `select_model_for_request()`, assembles the system prompt/runtime facts, and streams through `OllamaClient.chat_stream()`.
+5. `OllamaClient.chat_stream()` streams local Ollama output and supports cancellation. It can request up to two continuation segments when Ollama reports an output-length stop.
+
+### Prompt/context layers found
+- `vice/ai.py` defines `_CONVERSATIONAL_GUIDANCE` and appends it through `conversation_system_prompt()`.
+- `OllamaManager._system_prompt()` loads the configured system prompt, saved response style/language/instructions, an authoritative response policy and runtime facts.
+- `OllamaManager.respond()` supplies bounded recent history and optional local summaries via `build_conversation_context()`.
+- `vice/runtime_context.py` builds conservative fallback or current UI runtime facts.
+- `vice/capabilities.py` has a capability registry and deterministic capability-question response path.
+
+**Audit observation:** natural-conversation wording already exists. Simply adding another generic system prompt is unlikely to address the user's observed failures. The active route, context, output surface, model behaviour and tool outcome handling need to be evaluated together.
+
+---
+
+## 3. Conversation experience — confirmed gaps and risks
+
+### Finding C-01 — Live Mode filters ordinary conversation before it reaches the LLM
+**Evidence:** `vice/live_session.py::classify_live_intent()` emits `DIRECT_REQUEST`, `FOLLOW_UP`, `BACKGROUND`, `UNCERTAIN` or `SLEEP`. `main_window.py::_on_live_transcript()` returns to listening for `BACKGROUND` and `UNCERTAIN`; it dispatches only direct requests/follow-ups.
+
+The deterministic classifier primarily accepts:
+- Explicit “Hey VICE …” address.
+- A fixed set of imperative verbs.
+- A fixed set of question openings.
+- A limited set of follow-up prefixes when context exists.
+
+Ordinary first-person statements such as “I'm exhausted today” or “I finally got that working” are likely classified as background and never reach the conversation model. That creates a command-only feel even though ordinary Chat can answer conversationally.
+
+The design document `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md` explicitly proposes a second, bounded local semantic classification stage for ambiguous natural language, but the inspected `classify_live_intent()` implementation is deterministic only. The documented semantic stage is therefore not evidenced as integrated in the inspected runtime path.
+
+**Recommended direction for research:** keep a strict safety boundary around tool execution, but separate “may be conversationally answered” from “may trigger a tool/action”. Consider a privacy-preserving local semantic gate for ambiguous utterances, with a bounded context window, explicit no-action outcome, confidence threshold, no transcript persistence for classification, and no executable arguments. Do not simply send every detected sound or every transcript to the action planner.
+
+**Acceptance tests needed:** casual first-person statement; nearby conversation; ambiguous fragment; direct question; direct command; contextual follow-up; uncertain/noisy transcript. Assert that conversational responses can reach the LLM while uncertain/background speech never authorizes tools.
+
+### Finding C-02 — Spoken output is not a separate concise response layer
+**Evidence:** `main_window.py::_on_voice_done()` passes the model's `spoken_reply` to `TTSSpeaker.speak_response()`. `TTSSpeaker.speak_response()` calls `build_voice_response()`. The inspected `build_voice_response()` enforces action/approval/diagnostic safety and removes internal metadata, but otherwise returns the same response text. `prepare_speech_text()` performs Markdown/URL/symbol cleanup; it does not create a shorter spoken version.
+
+The voice and chat paths share the same broker/model semantics, which is good, but the spoken rendering path does not appear to create a distinct natural, concise voice presentation. Long written explanations can therefore be read aloud almost verbatim.
+
+**Recommended direction for research:** add a response-surface contract so the model can produce concise spoken phrasing while retaining useful written detail, ideally without an unbounded second model call. Compare (a) one-pass structured text/spoken outputs, (b) voice-specific generation, and (c) bounded local post-processing. Preserve factual parity and all safety/approval language. Benchmark latency and quality on the installed local model.
+
+**Acceptance tests needed:** same request through Chat and Voice has the same facts, action decisions and limitations; simple spoken answers are concise; complex requested explanations retain necessary detail; approval and uncertainty messages are not shortened in a way that hides material information; speech remains interruptible.
+
+### Finding C-03 — Live Mode is half-duplex; voice barge-in is not implemented
+**Evidence:** the Live Mode design explicitly states capture ends before TTS playback and user speech during TTS does not interrupt it. The existing Stop Speech UI and cancellation/generation mechanisms are not equivalent to voice-triggered barge-in.
+
+**Recommended direction:** keep this limitation explicit. Research echo-resistant interruption and audio ownership before implementation. Do not claim full-duplex behaviour until physically tested.
+
+### Finding C-04 — Prompt policy contains a potential response-surface conflict
+The conversational guidance in `vice/ai.py` says to use the same concise communication standard for spoken and written responses. The user's target experience needs semantic parity but different presentation lengths/styles for text and voice. The backend currently passes a response mode (Quick/Auto/Think) but no clearly separate Chat-versus-Voice output-surface field into `OllamaManager.respond()`.
+
+**Recommended direction:** distinguish inference/reasoning mode from output surface. Do not overload Quick/Auto/Think to mean voice style.
+
+### Finding C-05 — Existing context summary is bounded and safety-aware, but model quality is not proven
+`build_conversation_context()` keeps recent messages verbatim, optionally summarises older transcript prefixes, validates summaries with a digest, redacts common secret patterns and treats summaries as fallible context. This is a useful foundation. However, summary feature is configurable and cross-session recall quality must be tested on the actual configured model; unit tests do not prove that the model follows the summary consistently.
+
+---
+
+## 4. Voice and ASR — current architecture and investigation points
+
+### Existing path
+- `vice/wakeword.py`: Sherpa-ONNX keyword spotter with microphone ownership, Core Audio device-change notification and stream recovery.
+- `vice/voice.py`: device resolution, Core Audio/PortAudio mapping, mono/resampling adapters, VAD capture and speech controller.
+- `vice/asr.py`: Qwen3-ASR persistent worker, Faster-Whisper and Parakeet routing with explicit fallback and one-GPU-ASR-model-at-a-time intent.
+- `vice/supplied_ui/voice_engine.py`: Qt workers for bounded speech capture, wake-word listening and TTS.
+- `vice/live_session.py`: session/turn generation coordinator; does not own audio devices.
+- `main_window.py`: serializes wake-word to capture handoff and coordinates repeated live turns.
+
+### Investigation points, not yet root causes
+1. User observed false Chinese transcription during English/silence testing. `_usable_transcript()` checks non-empty text, word count and repetition, but the inspected contract does not establish a calibrated ASR confidence or acoustic speech-confidence threshold. Auto language detection can accept multiple languages. Investigate audio captured during silence/noise, selected language, ASR language result and model hallucination behaviour before deciding whether to constrain language or reject transcripts.
+2. Qwen3-ASR worker startup uses a bounded startup timeout and failure cooldown; Auto mode shuts it down before eligible fallback. Inspect exact current config/model state and worker logs before changing the timeout or fallback policy.
+3. Faster-Whisper model resolution is cache-aware. A missing local model should produce an explicit setup/availability result; do not trigger a large download without consent.
+4. The user's reported 0% mic indicator despite captured frames needs trace across audio-level callbacks, analyzer scaling and UI update. A stream-open event alone is not proof of non-zero audio.
+5. Current Live Mode repeats bounded capture between turns and uses explicit microphone ownership. Any fix must preserve one-owner semantics and endpoint-change recovery.
+
+**Do not alter ASR model, language policy, VAD thresholds or capture ownership based only on the user's symptom description. First capture diagnostic evidence and build a replayable test corpus.**
+
+---
+
+## 5. Capability awareness and online/offline status
+
+- `vice/capabilities.py` contains a static product-scope registry and matches capability questions to category summaries.
+- `build_runtime_capability_context()` appends runtime facts such as model, microphone/wake status, app/file scope, browser workspace scope and Emergency Stop.
+- `main_window.py::_runtime_capability_facts()` snapshots UI worker states and settings before inference.
+- The prompt instructs the model to distinguish product support, current-interface exposure, service readiness, policy permission and verified completion.
+
+This is a good separation in principle, but the audit still needs to compare every registry claim with the actual browser/UI/task adapters and actual service health. In particular:
+- A browser workspace being implemented is not the same as a verified live search provider being available.
+- A browser worker being “running” does not prove internet connectivity or a successful search.
+- A capability registry must not claim live external access unless a concrete supported tool and current readiness signal exist.
+- Offline local PC actions and general model knowledge must remain available even when live search is unavailable.
+
+---
+
+## 6. Desktop control and UI findings to carry forward
+
+- The broker contains explicit application discovery, stable identity/alias resolution, launch verification, task planning, approval and emergency-stop logic. Duplicate app entries may represent distinct Win32/package identities; inspect provider provenance and merge only when identity evidence supports it.
+- Browser and UI automation modules exist, but their actual exposed operations and route integration must be checked against the user's observed “search in WhatsApp”, browser search and compound-command failures.
+- The user-observed chat title issue is visible in the UI path: first-message handling assigns a title from the first message when the chat has no messages. The inspected path does not show a manual-title ownership flag. This is a concrete candidate for a later UI correction, not part of the current conversation/voice audit.
+- Responsive UI, notification theme and mode label issues remain recorded in the master plan; do not mix them into the first conversation/voice change batch.
+
+---
+
+## 7. Existing tests and validation gaps
+
+Existing tests include:
+- `tests/test_live_session.py`: deterministic classification, state transitions, five-turn continuity, generation invalidation and interruption-state tests.
+- `tests/test_supplied_ui_conversation_routing.py`: shared Chat/Voice broker entry point, transcript ownership, capability facts and local fast-path tests.
+- `tests/test_conversational_behavior.py`, `tests/test_conversation_context.py`, `tests/test_context_memory_refinement.py`: prompt/context behaviour and summary contracts.
+- `tests/test_voice.py`, `tests/test_voice_controller.py`, `tests/test_voice_lifecycle.py`, `tests/test_voice_vad.py`, `tests/test_voice_input_resampling.py`: voice capture/ASR/TTS/lifecycle contracts.
+- `tests/test_supplied_ui_voice_state.py`: UI voice-state and lifecycle contracts.
+- Browser, capability, application resolver and task planner test modules are also present.
+
+Important distinction:
+- A five-turn session-state unit test does not prove that ordinary conversational utterances pass the live intent gate.
+- A TTS queue/no-truncation test does not prove concise, natural speech.
+- ASR unit tests do not prove the microphone signal and actual user's speech are recognised correctly.
+- CI does not prove real Windows audio, headset switching, echo, wake-word accuracy or physical UI automation.
+- Existing docs report source/CI completion for some categories while the user still observes runtime failures. Treat those as separate evidence streams and reproduce the user's exact test cases.
+
+---
+
+## 8. Recommended next research/implementation sequence
+
+1. Finish tracing all live-session and voice response callers, including exact generation/cancellation/TTS handoff and tests.
+2. Research current local Ollama structured output/streaming behaviour and compare one-pass dual-surface response strategies; validate against the installed model, not assumptions.
+3. Research local lightweight semantic intent classification options and determine whether the current Qwen model can classify conversational-vs-background utterances within acceptable latency. Keep the tool/action boundary deterministic and PolicyBroker-controlled.
+4. Audit ASR/VAD with recorded, consented test fixtures; check supported-language behaviour and transcript confidence options before changing model/language settings.
+5. Compare capability registry entries with real browser search/read/UI adapters and live connectivity signals.
+6. Create a focused design decision with latency/resource/security tradeoffs and acceptance tests.
+7. Only then implement the smallest coherent P0 conversation/voice correction batch.
+
+No application source changes are authorised by this audit document. It records the first-pass evidence and directs the remaining audit/research work.
