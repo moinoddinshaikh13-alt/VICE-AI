@@ -788,3 +788,6 @@ Consequences for the target architecture:
 ## 2026-12-22 — Single-session audit reconciliation
 
 The reset task tracker is now present and is the live task-status authority. The decision register is also present. Earlier sections in this master and inherited audit notes that say these artifacts are still to be created are historical checkpoints, not current instructions. The task tracker currently keeps Phase 1 **IN PROGRESS** because its exact configuration consumer map, AST/relative/dynamic import resolution, worker IPC mapping, full test-to-CI evidence and final documentation reconciliation are not yet supported by complete evidence. Do not use an older paragraph or milestone note to override the tracker. The configuration example contains 48 keys; it is not an exhaustive runtime-key registry. No application source, runtime data or package manifest was changed in this reconciliation.
+
+
+**2026-12-22 reconciliation commit:** `c57b21fcec83b018d98e5e636dd0368f18618f6c` updates the document inventory after the tracker/register were created. This is a documentation-only commit; it did not run source validation or close Phase 1.
