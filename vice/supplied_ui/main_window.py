@@ -962,6 +962,7 @@ class ViceMainWindow(QMainWindow):
         self.tts = TTSSpeaker(self)
         self.tts.speaking_started.connect(self._on_tts_started)
         self.tts.speaking_finished.connect(self._on_tts_finished)
+        self.tts.speech_error.connect(self._on_tts_error)
         self.mic_analyzer = MicrophoneAnalyzer(parent=self)
 
         # State
@@ -4510,6 +4511,17 @@ class ViceMainWindow(QMainWindow):
             self._continue_live_session_after_response()
         elif self._wake_word_resume_requested:
             QTimer.singleShot(100, self, self._resume_wake_word_if_idle)
+
+    def _on_tts_error(self, message: str):
+        """Tell the user when local speech failed instead of silently staying quiet."""
+        safe_message = str(message or "").strip()[:300] or "Voice output is unavailable."
+        self.statusBar().showMessage(safe_message, 10000)
+        self._notify_event(
+            "Voice output unavailable",
+            safe_message,
+            "warning",
+            "voice",
+        )
 
     def _resume_wake_word_if_idle(self):
         """Restore an opted-in wake listener after speech capture and TTS release."""
