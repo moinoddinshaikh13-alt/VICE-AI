@@ -176,6 +176,33 @@ class StreamingChatTests(unittest.TestCase):
         self.assertEqual(payload["options"]["num_predict"], 512)
         self.assertEqual(payload["options"]["num_ctx"], 8192)
 
+    def test_stream_never_emits_inline_or_separate_reasoning_channel(self):
+        lines = [
+            json.dumps({"message": {"content": "Public answer. <thi"}, "done": False}),
+            json.dumps({"message": {"thinking": "separate private reasoning", "content": "nk>private plan</think> Final answer."}, "done": True, "done_reason": "stop"}),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", return_value=_FakeResponse(lines)):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append
+            )
+        self.assertEqual(answer, "Public answer.  Final answer.")
+        self.assertEqual("".join(chunks), answer)
+        self.assertNotIn("private", answer)
+        self.assertNotIn("<think>", answer)
+
+    def test_non_streaming_chat_strips_inline_reasoning(self):
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        response = _FakeJsonResponse({
+            "message": {"thinking": "private field", "content": "<think>private</think>Visible"}
+        })
+        with patch.object(client.session, "post", return_value=response):
+            self.assertEqual(
+                client.chat([{"role": "user", "content": "Hi"}], "You are VICE."),
+                "Visible",
+            )
+
     def test_continuation_overlap_removes_only_exact_repeated_boundary(self):
         previous = "The important point is that Python functions can return values."
         continuation = "functions can return values. You can use that result later."
