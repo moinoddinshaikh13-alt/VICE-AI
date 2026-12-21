@@ -251,19 +251,23 @@ Tasks:
 **Acceptance:** supported multi-step workflows execute and verify correctly; unsupported workflows are described accurately.
 
 ### Phase 7 — Internet access and hybrid online/offline operation
-**Goal:** local-first, internet-enabled and offline-resilient operation.
+**Goal:** deliver hybrid intelligence with user-owned provider credentials, live internet capabilities and reliable local/offline operation.
 
 Tasks:
-- Research free/low-cost search options, browser automation and page retrieval; evaluate licensing, rate limits, privacy and reliability.
-- Build clean interfaces for web search, page retrieval and browser interaction.
-- Detect connectivity and each service's health independently.
-- Route work to local or online tools based on task, availability, user settings and privacy.
+- Introduce a provider-independent inference interface; retain Ollama as the local provider.
+- Add cloud provider adapters only after provider, licensing, privacy, credential and cost controls are reviewed. The user supplies and owns each API key; VICE must not require a subscription or shared paid account.
+- Route ordinary non-sensitive requests to a configured cloud model when hybrid mode is enabled; route sensitive/private tasks to local inference, and honour explicit local-only/provider/model choices.
+- Never silently send private data, files, images, memory or conversation history to a cloud provider. Apply the same privacy decision to summaries, semantic memory ranking, structured task planning, document analysis and Android chat.
+- Never silently switch to a paid provider or incur a new provider charge as a fallback. Explain provider, connectivity, quota and billing failures; use local fallback only where policy permits it.
+- Protect provider credentials with a separately reviewed Windows credential-storage design. Existing DPAPI master-key storage is for VICE's local data-encryption key and is not automatically an API-key vault.
+- Normalize streaming, structured JSON/tool calls, cancellation, model capabilities, usage and error reporting across providers.
+- Build clean interfaces for web search, page retrieval and browser interaction; keep browser access and model-provider access as separate capabilities.
+- Detect connectivity and each provider/service's health independently.
 - Keep local conversation, memory and PC control available offline.
 - Explain when live information cannot be checked; never fabricate search results.
 - Restore online tools when connectivity returns without resetting the conversation.
-- Keep cloud inference optional and opt-in; do not send private data externally by default.
 
-**Acceptance:** one continuous experience works online and offline with accurate status and safe fallback.
+**Acceptance:** one continuous experience works online and offline; provider selection respects user settings, privacy and cost boundaries; local fallback and cloud failures are tested; no provider can bypass VICE's tool/approval system.
 
 ### Phase 8 — Performance and resource optimization
 **Goal:** improve speed and efficiency without sacrificing correctness.
@@ -723,3 +727,25 @@ Phase 0 remains closed. Phase 1 remains open. Phase 2 remains in progress. PR #2
 - Corrective change on vice-reset: registry and App Paths results now replace an existing single-file Start Menu .lnk only when the later source supplies a single .exe. Other existing commands (including packaged-app and multi-part shell launch commands) retain precedence; missing names are still added.
 - The existing regression test directly covers the Chrome executable preference. Re-run focused app tests and the full unittest suite before treating this correction as validated.
 - Current config migration commit 8e7556f5af063a4e6f7bc23e5f2559b9b41e78eb had 9/9 focused config tests passing. The 1,897-test suite result belongs to the user's local environment and is not yet fully green.
+
+## Architecture decision record — 2026-12-22: Hybrid intelligence and BYOK
+
+**Status: USER-APPROVED DIRECTION; IMPLEMENTATION NOT STARTED**
+
+The user selected:
+- **Intelligence mode:** Hybrid.
+- **API key policy:** Bring Your Own Key (BYOK); each user supplies their own provider credentials.
+
+Consequences for the target architecture:
+1. VICE must not be tied to one model vendor. A provider-independent inference gateway will sit between the agent runtime and local/cloud model adapters.
+2. Ollama remains supported for private, offline and local tasks. Cloud providers become optional, configurable adapters.
+3. In hybrid mode, ordinary non-sensitive requests may use a configured cloud model by default. Sensitive/private tasks remain local unless the user explicitly authorizes an exception. Users can choose local-only or pin a provider/model.
+4. A user-supplied key is required for each cloud provider. VICE does not provide a shared paid account, require a subscription, or silently spend money. Usage visibility and configurable safeguards are required; actual billing remains controlled by the provider account.
+5. Provider failures must not silently trigger another paid provider. Local fallback is permitted only when the privacy policy allows the request to remain local and the user has not disabled fallback.
+6. VICE continues to own action planning, policy validation, approvals, execution and postcondition verification. A cloud model never receives direct operating-system authority.
+7. Cloud egress decisions apply to every model input path, not just ordinary chat: conversation context/summaries, structured task planning, memory ranking, document text/images, paired-phone chat and retained diagnostic interfaces.
+8. API credentials require a dedicated storage design. The existing `vice/key_store.py` DPAPI-protected master key is not itself an API-key vault.
+
+**Migration boundary:** this decision changes the target architecture and Phase 7 scope. It does not authorize an immediate code rewrite, automatic cloud disclosure, new dependencies, provider account creation, model downloads or changes to existing user data. Phase 1 audit and documentation reconciliation must finish first; then the provider contract and threat model must be reviewed before implementation.
+
+**Supersedes:** older inherited proposals that categorically prohibit paid AI APIs or all cloud inference. Those older documents remain historical evidence and must be labelled as superseded for VICE RESET after their relevant requirements are reconciled. Local privacy, no mandatory subscription, user control and no silent cloud fallback remain binding.
