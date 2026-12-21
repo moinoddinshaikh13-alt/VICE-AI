@@ -239,3 +239,24 @@ This increases end-of-user-speech-to-first-audio latency and prevents sentence-l
 5. Reuse the existing BrowserWorkspaceService/BrowserAutomation from normal Chat and Voice through a shared bounded service contract; do not create another browser executor.
 
 These recommendations require a design decision and focused regression tests before source changes.
+
+
+## 10. First implementation batch — Live Mode conversational statement routing
+
+A small, bounded correction was made after the specific runtime path and safety boundary were traced:
+- `vice/live_session.py` now classifies substantive multi-word utterances during an explicitly active wake-word session as `CONVERSATION`, and the session state machine accepts that category.
+- Existing direct requests, follow-ups, sleep phrases and short noise-like utterances keep their separate handling.
+- The existing `main_window.py` path dispatches accepted live turns through the shared Chat/Voice broker. No second LLM or action executor was introduced.
+- The broker's action planner remains gated by `looks_like_action_request()`; the added regression test asserts that “I'm exhausted today” falls through to ordinary conversation and does not invoke the task planner.
+- Tests were updated/added in `tests/test_live_session.py`, `tests/test_supplied_ui_voice_state.py` and `tests/test_supplied_ui_conversation_routing.py`.
+- The decision and trade-off are documented in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`, section 14.
+
+Commits in this batch:
+- `a7ea890ad60d747bbaa1209288c02ce3aa53e7f1` — classify substantive utterances as conversation.
+- `0f24b8b67e3a58ded4547708ee1f647040c2b20e` — allow conversation category in session response state.
+- `075434e49949a1c1f868447020159b45705d880e` — unit coverage.
+- `68507b161d813d6fe31fd8799d5ea91c231f05fc` — supplied UI live-mode coverage.
+- `1bd4efb7b74852974022895fc532cc5e0aab2d2b` — broker routing coverage.
+- `bee841badfd7851f9f4176e3290e34f1de7c0d61` — decision documentation.
+
+**Validation:** source diff reviewed against the original base. No CI run is currently associated with the new branch commits, and the tests have not been executed in this environment. This is an implementation batch, not a validated or accepted fix. A nearby conversation may now receive a response during the bounded active session; no speaker identification is claimed.
