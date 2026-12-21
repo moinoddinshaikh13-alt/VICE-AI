@@ -3,7 +3,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-from .response_stream import EchoFilter, ThinkStreamFilter, sanitize_response_text, strip_internal_thinking
+from .response_stream import EchoFilter, ThinkStreamFilter, sanitize_response_text
 
 _CONVERSATIONAL_GUIDANCE = """\
 You are VICE, the user's personal AI assistant. Speak like a thoughtful, capable human conversational partner, not like a command-line interface or a customer-support script.
@@ -526,7 +526,7 @@ class OllamaClient:
 
             if not isinstance(content, str):
                 raise ValueError("Structured response content must be text.")
-            content = re.sub(r"<think>.*?</think>", "", content, flags=re.I | re.S).strip()
+            content = sanitize_response_text(content)
             fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", content, flags=re.I | re.S)
             if fenced:
                 content = fenced.group(1).strip()
