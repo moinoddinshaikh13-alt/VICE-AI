@@ -1214,10 +1214,19 @@ class SpeechController:
     def _run(self):
         # Piper is preferred when the selected local model is present. Any missing
         # optional Piper component falls back to the existing Windows TTS engine.
-        if self.engine_mode in {"auto", "piper"} and self.piper_voice_id:
-            if self._run_piper() or self._shutdown.is_set():
-                return
-        self._run_windows()
+        try:
+            if self.engine_mode in {"auto", "piper"} and self.piper_voice_id:
+                if self._run_piper() or self._shutdown.is_set():
+                    return
+            self._run_windows()
+        finally:
+            # If both speech engines fail before their normal completion path,
+            # release the UI's speaking state instead of leaving VICE stuck.
+            if self._error and self._on_finished:
+                try:
+                    self._on_finished()
+                except Exception:
+                    pass
 
     def _run_piper(self):
         from .audio_temp import cleanup_stale_audio_files
