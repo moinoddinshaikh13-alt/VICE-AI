@@ -32,20 +32,33 @@ def secure_current_user_acl(path, is_directory=False):
     if any(ord(ch) < 32 for ch in account) or len(account) > 256:
         raise WindowsACLUnavailable("Current Windows account name is invalid.")
     permissions = "(OI)(CI)F" if is_directory else "F"
-    command = [
-        _icacls_executable(), str(target),
-        "/inheritance:r",
-        "/grant:r",
-        f"{account}:{permissions}",
-        f"NT AUTHORITY\\SYSTEM:{permissions}",
-    ]
-    try:
-        result = subprocess.run(
-            command, capture_output=True, text=True, timeout=15, check=False
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        raise WindowsACLUnavailable(f"Could not apply Windows ACLs: {type(exc).__name__}") from exc
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "icacls failed")[:300]
-        raise WindowsACLUnavailable(f"Windows ACL hardening failed: {detail}")
+    executable = _icacls_executable()
+
+    # /inheritance:r removes inherited ACEs only; it does not remove unrelated
+    # explicit grants or denies already present on the object. Reset first so
+    # the final protected DACL cannot retain an old explicit principal.
+    commands = (
+        ("reset", [executable, str(target), "/reset"]),
+        ("restrict", [
+            executable, str(target),
+            "/inheritance:r",
+            "/grant:r",
+            f"{account}:{permissions}",
+            f"NT AUTHORITY\\SYSTEM:{permissions}",
+        ]),
+    )
+    for stage, command in commands:
+        try:
+            result = subprocess.run(
+                command, capture_output=True, text=True, timeout=15, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise WindowsACLUnavailable(
+                f"Could not {stage} Windows ACLs: {type(exc).__name__}"
+            ) from exc
+        if result.returncode != 0:
+            detail = (result.stderr or result.stdout or "icacls failed")[:300]
+            raise WindowsACLUnavailable(
+                f"Windows ACL {stage} failed: {detail}"
+            )
     return True
