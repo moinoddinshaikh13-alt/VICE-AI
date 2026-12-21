@@ -12,9 +12,12 @@ class RuntimeContextIntegrationContractTests(unittest.TestCase):
         self.assertIn('runtime_facts = self._runtime_capability_facts("voice")', source)
         self.assertIn('runtime_facts = self._runtime_capability_facts("chat")', source)
         self.assertEqual(source.count("runtime_facts=runtime_facts"), 2)
-        self.assertEqual(source.count("runtime_facts=runtime_facts"), 2)
         self.assertIn("self._runtime_worker_status(\"browser_worker\")", source)
         self.assertIn("self._runtime_worker_status(\"document_worker\")", source)
+        self.assertIn('self.live_mode_chk = QCheckBox("Continue conversation after one wake word")', source)
+        self.assertIn("self.live_mode_chk.toggled.connect(self._on_live_mode_toggled)", source)
+        self.assertIn('save_config_updates({"live_mode_enabled": enabled})', source)
+        self.assertIn("Live conversation setting:", source)
 
     def test_supplied_ui_runtime_facts_include_live_wake_listener_health(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
