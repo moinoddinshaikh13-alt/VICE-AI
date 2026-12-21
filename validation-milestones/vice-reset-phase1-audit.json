@@ -1,0 +1,12 @@
+{
+  "milestone": "VICE RESET Phase 1 audit tooling and dependency manifest reconciliation",
+  "purpose": "Trigger comprehensive validation of the audit-only AST tooling and reconciled dependency metadata on vice-reset.",
+  "scope": [
+    "Python AST import/config/process inventory",
+    "dependency extras parity",
+    "full unittest and compile matrix",
+    "Windows security and package smoke",
+    "Android build and tests"
+  ],
+  "note": "This marker is validation metadata only. It does not assert Phase 1 completion or hardware acceptance."
+}
