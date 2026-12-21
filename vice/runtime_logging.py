@@ -7,6 +7,8 @@ import copy
 import logging
 import re
 import sys
+import threading
+import traceback
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -59,6 +61,30 @@ class _PrivacyFormatter(logging.Formatter):
         exception_type = getattr(exc_info[0], "__name__", "Exception")
         return f"{exception_type}: [exception details redacted]"
 
+    def formatStack(self, stack_info):
+        return _redact_message(stack_info)
+
+
+class _PrivateRotatingFileHandler(RotatingFileHandler):
+    """Never let logging's fallback path echo an unsanitized record to stderr."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._privacy_error_reported = False
+
+    def handleError(self, record):
+        if self._privacy_error_reported:
+            return
+        self._privacy_error_reported = True
+        stream = getattr(sys, "__stderr__", None)
+        if stream is not None:
+            try:
+                stream.write(
+                    "VICE private runtime logging failed; diagnostic content suppressed.\n"
+                )
+            except Exception:
+                pass
+
 
 def configure_logging():
     """Configure bounded local rotation and private Windows ACLs."""
@@ -71,7 +97,7 @@ def configure_logging():
     handler = next(
         (
             item for item in logger.handlers
-            if isinstance(item, RotatingFileHandler)
+            if isinstance(item, _PrivateRotatingFileHandler)
             and isinstance(item.formatter, _PrivacyFormatter)
             and Path(item.baseFilename) == log_path.resolve()
         ),
@@ -103,7 +129,7 @@ def configure_logging():
                 secure_current_user_acl(candidate, is_directory=False)
 
     if handler is None:
-        handler = RotatingFileHandler(
+        handler = _PrivateRotatingFileHandler(
             log_path,
             maxBytes=1_000_000,
             backupCount=3,
@@ -122,4 +148,30 @@ def configure_logging():
     elif sys.platform == "win32":
         secure_current_user_acl(Path(handler.baseFilename), is_directory=False)
 
+    return logger
+
+
+def install_exception_hooks(logger=None):
+    """Route uncaught exceptions to private logs without recording exception text."""
+    logger = logger or configure_logging()
+
+    def report_exception(exc_type, exc_value, exc_traceback):
+        if isinstance(exc_type, type) and issubclass(exc_type, (KeyboardInterrupt, SystemExit)):
+            return
+        frames = traceback.extract_tb(exc_traceback) if exc_traceback else ()
+        location = " > ".join(
+            f"{Path(frame.filename).name}:{frame.lineno}:{frame.name}"
+            for frame in frames[-8:]
+        ) or "unknown"
+        logger.error(
+            "Uncaught application exception type=%s location=%s",
+            getattr(exc_type, "__name__", "Unknown"),
+            location,
+        )
+
+    sys.excepthook = report_exception
+    if hasattr(threading, "excepthook"):
+        threading.excepthook = lambda args: report_exception(
+            args.exc_type, args.exc_value, args.exc_traceback
+        )
     return logger
