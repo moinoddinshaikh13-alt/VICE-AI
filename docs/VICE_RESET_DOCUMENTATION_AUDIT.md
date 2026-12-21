@@ -28,7 +28,7 @@ The following is the proposed authority order for the isolated `vice-reset` work
 
 1. **`docs/VICE_RESET_MASTER_DEVELOPMENT_PLAN.md` — VICE RESET master control.** Product direction, non-negotiable engineering rules, phase order, current phase status, durable decisions and the latest continuation checkpoint. It is the only master plan future VICE RESET chats should follow.
 2. **`docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md` — technical audit record.** Detailed source-path findings, evidence, limitations, test mapping and Phase 1 exit criteria. It does not independently set project priorities.
-3. **`docs/VICE_RESET_TASK_TRACKER.md` — current reset task-status authority, created 22 December 2026. Its open tasks remain open until their evidence is complete.** It should contain task IDs, status, dependencies, exact evidence and next actions. Do not treat the inherited refinement tracker as the current reset-branch status.
+3. **`docs/VICE_RESET_TASK_TRACKER.md` — current reset task-status authority, created 22 December 2026.** It contains task IDs, status, dependencies, evidence and next actions. Do not treat the inherited refinement tracker as the current reset-branch status.
 4. **`docs/VICE_RESET_DECISION_REGISTER.md` — current durable product/architecture/security decision register.** Record decision, date, rationale, consequences and which earlier proposal it supersedes.
 5. **Source code, tests, workflow definitions and exact branch/commit evidence.** These determine what is actually implemented and validated. Documentation never overrides the executable source.
 6. **Reference and historical documents.** Preserve their requirements and evidence, but they must not compete with the master control or reset tracker.
@@ -96,7 +96,7 @@ The 10-task tracker already explicitly calls itself a historical requirements re
 5. **Model-setting drift.** The README's requirements section still mentions `qwen3:4b` as the configured default, while the reset branch's `config.example.json` and config migration select `qwen3:4b-instruct-2507-q4_K_M`. The older Phase 2 status also predates the reset model decision.
 6. **Broken path reference.** `docs/VICE_MASTER.md` links to `docs/VICE_CURRENT_STATE.md`, but the tracked current-state file is root-level `CURRENT_STATE.md`.
 7. **Status/evidence drift.** Some documents call a branch or phase current using older commits and CI runs. A green run must always be tied to its exact tested SHA; documentation-only commits must be distinguished from code-bearing commits.
-8. **No reset-specific task tracker yet.** The inherited refinement tracker has useful task IDs and extensive evidence, but its recorded active branch and status belong to the prior workstream. It cannot safely serve as the reset branch's live tracker without a reconciliation pass.
+8. **Tracker authority was initially unresolved.** This was superseded on 22 December 2026 when `docs/VICE_RESET_TASK_TRACKER.md` and `docs/VICE_RESET_DECISION_REGISTER.md` were created. The inherited refinement tracker remains reference-only; it is not the reset branch's live tracker.
 
 ## 5. Model/provider audit implications discovered in source
 
