@@ -3,7 +3,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from vice.ai import OllamaClient, OllamaError
+from vice.ai import OllamaClient, OllamaError, _continuation_delta
 from vice.supplied_ui.vice_backend import OllamaManager
 
 
@@ -175,6 +175,45 @@ class StreamingChatTests(unittest.TestCase):
         self.assertFalse(payload["think"])
         self.assertEqual(payload["options"]["num_predict"], 512)
         self.assertEqual(payload["options"]["num_ctx"], 8192)
+
+    def test_continuation_overlap_removes_only_exact_repeated_boundary(self):
+        previous = "The important point is that Python functions can return values."
+        continuation = "functions can return values. You can use that result later."
+        self.assertEqual(
+            _continuation_delta(previous, continuation),
+            "You can use that result later.",
+        )
+
+    def test_continuation_overlap_preserves_nonmatching_text(self):
+        previous = "A function can return a value."
+        continuation = "A function may also print a value."
+        self.assertEqual(_continuation_delta(previous, continuation), continuation)
+
+    def test_stream_buffers_and_deduplicates_continuation_before_emitting(self):
+        responses = [
+            _FakeResponse([json.dumps({
+                "message": {"content": "The important point is that Python functions can return values."},
+                "done": True, "done_reason": "length",
+            })]),
+            _FakeResponse([json.dumps({
+                "message": {"content": "functions can return values. You can use that result later."},
+                "done": True, "done_reason": "stop",
+            })]),
+        ]
+        client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+        chunks = []
+        with patch.object(client.session, "post", side_effect=responses):
+            answer = client.chat_stream(
+                [{"role": "user", "content": "Explain this fully"}],
+                "You are VICE.", chunks.append,
+            )
+        self.assertEqual(
+            answer,
+            "The important point is that Python functions can return values."
+            "You can use that result later.",
+        )
+        self.assertEqual(chunks[-1], "You can use that result later.")
+        self.assertNotIn("functions can return values.", chunks[-1])
 
     def test_continues_when_ollama_reports_output_length_limit(self):
         responses = [
