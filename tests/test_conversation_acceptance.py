@@ -71,6 +71,43 @@ class ConversationAcceptanceTests(unittest.TestCase):
         response = "A parameter is the name in a function definition. An argument is the value you pass."
         self.assertEqual(conversation_acceptance._response_quality_flags(response), [])
 
+    def test_aggregate_quality_diagnostics_counts_issues_and_records_locations(self):
+        results = [
+            {"surface": "chat", "scenario_id": "contextual_follow_up", "turns": [
+                {"turn": 1, "quality_flags": ["repeated_sentence"]},
+                {"turn": 2, "quality_flags": ["possible_continuation_prompt_echo", "repeated_sentence"]},
+            ]},
+            {"surface": "voice", "scenario_id": "hinglish_style_match", "turns": [
+                {"turn": 1, "quality_flags": []},
+                {"turn": 2, "quality_flags": ["possible_continuation_prompt_echo"]},
+            ]},
+        ]
+        summary = conversation_acceptance._aggregate_quality_diagnostics(results)
+        self.assertEqual(summary["total_turns"], 4)
+        self.assertEqual(summary["flagged_turns"], 3)
+        self.assertEqual(summary["issue_counts"], {
+            "possible_continuation_prompt_echo": 2,
+            "repeated_sentence": 2,
+        })
+        self.assertEqual(summary["occurrences"]["repeated_sentence"], [
+            {"surface": "chat", "scenario_id": "contextual_follow_up", "turn": 1},
+            {"surface": "chat", "scenario_id": "contextual_follow_up", "turn": 2},
+        ])
+        self.assertEqual(summary["occurrences"]["possible_continuation_prompt_echo"][-1], {
+            "surface": "voice", "scenario_id": "hinglish_style_match", "turn": 2,
+        })
+
+    def test_aggregate_quality_diagnostics_handles_empty_and_duplicate_flags(self):
+        summary = conversation_acceptance._aggregate_quality_diagnostics([
+            {"surface": "chat", "scenario_id": "empty", "turns": [
+                {"turn": 1, "quality_flags": ["repeated_sentence", "repeated_sentence"]},
+                {"turn": 2, "quality_flags": []},
+            ]}
+        ])
+        self.assertEqual(summary["total_turns"], 2)
+        self.assertEqual(summary["flagged_turns"], 1)
+        self.assertEqual(summary["issue_counts"], {"repeated_sentence": 1})
+
     def test_scenario_ids_are_unique_and_each_scenario_has_turns(self):
         ids = [item["id"] for item in conversation_acceptance.SCENARIOS]
         self.assertEqual(len(ids), len(set(ids)))
