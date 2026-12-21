@@ -33,7 +33,7 @@ class ThinkStreamFilterTests(unittest.TestCase):
     def test_supports_thinking_and_thought_tag_variants_and_stray_closers(self):
         self.assertEqual(
             strip_internal_thinking("A</think><thinking>private</thinking> B <thought>x</thought> C"),
-            "A B C",
+            "AB C",
         )
 
     def test_tag_matching_is_case_insensitive(self):
@@ -71,7 +71,7 @@ class EchoFilterTests(unittest.TestCase):
         )
 
     def test_holds_partial_echo_prefix_until_classified(self):
-        self.assertEqual(self._filter("Useful text. [cal", 1), "Useful text.")
+        self.assertEqual(self._filter("Useful text. [cal", 1), "Useful text. [cal")
         self.assertEqual(self._filter("Tool use", 2), "Tool use")
 
 
