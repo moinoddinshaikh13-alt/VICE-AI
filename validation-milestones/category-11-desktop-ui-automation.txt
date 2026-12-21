@@ -1,0 +1,6 @@
+Category 11 — Desktop UI Automation
+Implementation source/test SHA: f1ea3e11c8ec7f81ad4150453cec432ff538323a
+Tier 1 Fast Validation: Run #50730638158 PASSED — 1,806 tests passed, 17 skipped; compileall passed; real-model Sherpa wake-word smoke passed.
+Scope: bounded Windows UIA inspection; approval-bound Invoke/Toggle/Select/SetValue actions; exact-window/HWND/PID binding; user-grounded postcondition verification; local OCR exact-text click fallback; Emergency Stop process termination; uncertain-action no-replay recovery; sensitive-value rejection; and release-package inclusion tests/dependencies.
+Known limits: icon-only/custom-canvas controls without UIA metadata or visible text, elevated-app integrity boundaries, and unaccepted multi-monitor/DPI/application-specific providers. Physical HP Victus acceptance remains pending.
+This marker intentionally triggers the comprehensive Tier 2 platform, dependency-security, Android and clean-install/package matrix. It does not claim physical Windows acceptance.
