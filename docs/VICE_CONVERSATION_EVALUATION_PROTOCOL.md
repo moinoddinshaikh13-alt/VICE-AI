@@ -72,6 +72,16 @@ The default report path is local diagnostics. Reports contain the fixed test pro
 
 Do not compare two model runs if the model digest, prompt hash, context size, output limit or surface differs without recording that difference. The first request is often a cold-load outlier; use later turns for warm inference comparisons.
 
+## Automated diagnostic flags
+
+Each turn now includes `quality_flags`. These are review prompts, not pass/fail judgments:
+
+- `possible_continuation_prompt_echo`: detects a small set of known continuation-instruction phrases and the observed `WantYes`-style artifact.
+- `repeated_sentence`: detects an identical substantial sentence repeated within one response after case and punctuation normalization.
+- `possible_unrequested_recap`: detects a small set of explicit recap phrases.
+
+The harness never edits or suppresses model output. Flags can be false positives or miss paraphrased repetition; inspect the response and retain human review as the acceptance authority. Live-product factual accuracy must also be reviewed manually because keyword rules cannot establish whether a claim is current or supported.
+
 ## Human review rubric
 
 After each run, review the JSON responses and fill the `human_review` fields (1 = poor, 5 = excellent):
