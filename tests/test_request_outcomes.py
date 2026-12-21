@@ -224,6 +224,23 @@ class ClarificationContinuityTests(unittest.TestCase):
             "somewhat unusual folder", lambda _text: False
         ))
 
+    def test_action_reference_pending_creation_requires_saved_expiring_state(self):
+        source = (
+            Path(__file__).resolve().parents[1]
+            / "vice" / "supplied_ui" / "vice_backend.py"
+        ).read_text(encoding="utf-8")
+        entry = source.index("def _process_request_legacy")
+        creation = source.index('"kind": "action_reference"', entry)
+        save = source.rfind("saved = self._save_action_state", entry, creation)
+        timestamp = source.index('"created_at": time.time()', creation)
+        save_check = source.index("if not saved:", creation)
+        self.assertGreaterEqual(save, entry)
+        self.assertLess(save, creation)
+        self.assertLess(creation, timestamp)
+        self.assertLess(timestamp, save_check)
+        self.assertIn("Nothing was prepared or executed", source[save_check:save_check + 500])
+
+
     def test_pending_state_is_cleared_before_fast_path_handlers(self):
         source = (
             Path(__file__).resolve().parents[1]
@@ -372,6 +389,9 @@ class ClarificationContinuityTests(unittest.TestCase):
             "Why do you need the folder?",
             "Can you explain the options?",
             "Which one do you mean?",
+            "Which option is best?",
+            "Explain the options.",
+            "Tell me more about the choices.",
             "How should I choose?",
             "Kya matlab?",
             "Kaunsa option choose karu?",
