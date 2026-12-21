@@ -674,6 +674,7 @@ class WindowsActionBroker:
         """Read conversation state without hiding storage or schema failures."""
         if conversation_id is None:
             return {}
+        _ensure_db()
         record = database.get_conversation_action_state(int(conversation_id))
         if record is None:
             return {}
