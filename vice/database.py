@@ -79,7 +79,6 @@ def connect_database(path=None):
         from .key_store import load_existing_master_key
         from .sqlcipher_backend import connect_encrypted
         return connect_encrypted(target, load_existing_master_key())
-    target_path = Path(target)
     if str(target) != ":memory:" and target_path.is_file():
         with target_path.open("rb") as stream:
             header = stream.read(16)
