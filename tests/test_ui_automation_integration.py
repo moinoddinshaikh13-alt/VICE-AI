@@ -18,7 +18,10 @@ class UIAutomationApprovalIntegrationTests(unittest.TestCase):
         from vice.permission_policy import requires_confirmation, task_plan_requires_per_step_approval
         self.assertIn("ui_visual_click", SUPPORTED)
         self.assertTrue(requires_confirmation("ui_visual_click", explicitly_requested=True))
+        self.assertTrue(requires_confirmation("ui_control_action", explicitly_requested=True))
         self.assertTrue(task_plan_requires_per_step_approval(["ui_visual_click"]))
+        self.assertTrue(task_plan_requires_per_step_approval(["ui_control_action"]))
+        self.assertTrue(task_plan_requires_per_step_approval(["inspect_ui_controls"]))
 
     def test_policy_binds_inspection_to_resolved_window_identity(self):
         identity = {"title": "Calculator", "hwnd": 100, "pid": 200}
