@@ -259,6 +259,8 @@ Comparative/design research; not an implementation status authority.
 - `docs/refinement/research/2026-12-18-reference-projects-current-vice-source-comparison.md`
 - `docs/refinement/research/2026-12-18-roamies-selective-review.md`
 
+- `docs/VICE_RESET_DOCUMENTATION_CATALOGUE.md` — this file; the catalogue itself is a current reset governance artifact.
+
 ## Reconciliation outcome
 
 - All 121 tracked documentation files have an explicit category and treatment.
@@ -266,3 +268,6 @@ Comparative/design research; not an implementation status authority.
 - Technical audit records: `docs/VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md`, `docs/VICE_RESET_SOURCE_DEPENDENCY_GRAPH.md`, and `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
 - No historical file is deleted or bulk-moved by this catalogue.
 - Stale README/current-state references outside `docs/` must be reconciled separately; they are not part of the 121-file documentation count.
+
+
+**Catalogue self-entry:** This catalogue is intentionally listed in the reset control/evidence category even though the initial inventory snapshot contained 121 files before the catalogue was created. The current docs tree therefore contains one additional catalogue file.
