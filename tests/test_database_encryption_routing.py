@@ -16,6 +16,38 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
                 conn.close()
             connect.assert_called_once_with(path)
 
+    def test_windows_database_storage_is_acl_protected_before_sqlite_opens(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "private" / "vice.db"
+            path.parent.mkdir()
+            path.write_bytes(b"SQLite format 3\\x00" + b" " * 32)
+            events = []
+
+            def protect(target, is_directory=False):
+                events.append((Path(target), is_directory))
+                return True
+
+            with patch.object(database.os, "name", "nt"), \
+                 patch.object(database, "secure_current_user_acl", side_effect=protect), \
+                 patch.object(database, "database_encryption_enabled", return_value=False), \
+                 patch.object(database.sqlite3, "connect", return_value=Mock()) as connect:
+                database.connect_database(path)
+
+            self.assertEqual(events, [(path.parent, True), (path, False)])
+            connect.assert_called_once_with(path)
+
+    def test_windows_database_acl_failure_stops_database_open(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "private" / "vice.db"
+            path.parent.mkdir()
+            with patch.object(database.os, "name", "nt"), \
+                 patch.object(database, "secure_current_user_acl", side_effect=RuntimeError("ACL denied")), \
+                 patch.object(database, "database_encryption_enabled", return_value=False), \
+                 patch.object(database.sqlite3, "connect") as connect:
+                with self.assertRaisesRegex(RuntimeError, "ACL denied"):
+                    database.connect_database(path)
+            connect.assert_not_called()
+
     def test_encrypted_mode_uses_sqlcipher_and_dpapi_key(self):
         key = bytes(range(32))
         fake_connection = Mock()
