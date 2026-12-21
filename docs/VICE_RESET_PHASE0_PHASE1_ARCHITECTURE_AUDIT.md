@@ -471,3 +471,10 @@ Therefore the bounded multi-turn Live Session exists, but the normal wake-word f
 **Recommended correction:** expose an obvious “Live conversation after wake” control next to the voice/wake controls or in Voice Settings, persist it through the normal config API, show its enabled state, and set the first-run default to the user-approved voice-first behaviour. When enabled, one wake phrase begins a bounded local session; after each response VICE listens again until explicit stop or idle timeout. When disabled, one-shot wake behaviour remains. The toggle must be transparent and reversible; do not keep the microphone active beyond the existing local capture/session lifecycle. Validate both modes, idle timeout, explicit stop, approval pause, TTS completion and emergency stop.
 
 This is a higher-priority P0 fix than polishing wake-word model thresholds because it directly explains the observed repeated-wake behaviour.
+
+
+### Additional Live Mode edge case found during follow-up audit
+The classifier still treats `thanks` / `thank you` as background unless the phrase is “thanks, that's all”, and one-word greetings such as “hi”/“hello” are below the substantive-turn threshold. After the Live Conversation setting is exposed, the conversational acceptance suite should include short social turns:
+- “Hi”, “hello”, “thanks”, “okay”, “wow” should be eligible conversational turns.
+- “um”, “uh”, empty/noise and very short non-linguistic fragments should remain ignored.
+- “yes/no” should remain a contextual follow-up when a clarification or confirmation is pending; otherwise it may be a normal conversational acknowledgement.
