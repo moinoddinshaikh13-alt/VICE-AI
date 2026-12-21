@@ -460,6 +460,190 @@ class ClarificationContinuityTests(unittest.TestCase):
         self.assertEqual(saves, [])
 
 
+    def test_clear_pending_question_requires_matching_state_and_durable_save(self):
+        pending = {"kind": "task_clarification", "request": "find a file"}
+        state = {"pending_question": pending}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        with patch(
+            "vice.supplied_ui.vice_backend.database.save_conversation_action_state",
+            return_value=False,
+        ) as save:
+            self.assertFalse(broker._clear_pending_question(
+                42, state, expected_pending=pending
+            ))
+        save.assert_called_once()
+        self.assertEqual(state["pending_question"], pending)
+
+        with patch(
+            "vice.supplied_ui.vice_backend.database.save_conversation_action_state",
+            return_value=True,
+        ):
+            self.assertTrue(broker._clear_pending_question(
+                42, state, expected_pending=pending
+            ))
+        self.assertIsNone(state["pending_question"])
+
+        broker._load_action_state_strict = lambda _conversation_id: {
+            "pending_question": {"kind": "different_pending_question"}
+        }
+        with patch(
+            "vice.supplied_ui.vice_backend.database.save_conversation_action_state"
+        ) as save:
+            self.assertFalse(broker._clear_pending_question(
+                42, state, expected_pending=pending
+            ))
+        save.assert_not_called()
+
+    def test_action_reference_acknowledgement_does_not_become_target(self):
+        pending = {
+            "kind": "action_reference",
+            "request": "close it",
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        saves = []
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: saves.append(updates) or True
+        with patch("vice.task_planner.resolve_action_reference") as resolve:
+            outcome = broker.process_request(
+                "Thanks, got it.", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("still need the application, window or file", outcome.message)
+        self.assertEqual(state["pending_question"], pending)
+        self.assertEqual(saves, [])
+        resolve.assert_not_called()
+
+    def test_action_reference_cancel_clears_pending_state(self):
+        pending = {
+            "kind": "action_reference",
+            "request": "close it",
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: True
+        with patch(
+            "vice.supplied_ui.vice_backend.database.save_conversation_action_state",
+            return_value=True,
+        ):
+            outcome = broker.process_request(
+                "cancel", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("cancelled the pending target clarification", outcome.message)
+        self.assertIsNone(state["pending_question"])
+
+    def test_expired_action_reference_is_cleared_before_resolving_a_target(self):
+        pending = {"kind": "action_reference", "request": "close it", "created_at": 0}
+        state = {"pending_question": pending}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: True
+        with patch(
+            "vice.supplied_ui.vice_backend.database.save_conversation_action_state",
+            return_value=True,
+        ), patch("vice.task_planner.resolve_action_reference") as resolve:
+            outcome = broker.process_request(
+                "Notepad", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("target clarification expired", outcome.message)
+        self.assertIsNone(state["pending_question"])
+        resolve.assert_not_called()
+
+    def test_task_clarification_answer_is_not_planned_if_clear_fails(self):
+        pending = {
+            "kind": "task_clarification",
+            "request": "find a file",
+            "slot": "folder",
+            "question": "Which folder should I search?",
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: True
+        broker._clear_pending_question = Mock(return_value=False)
+        broker.prepare_task_plan = Mock()
+        with patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None):
+            outcome = broker.process_request(
+                "Downloads", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("couldn't safely clear", outcome.message)
+        broker.prepare_task_plan.assert_not_called()
+
+    def test_application_selection_is_not_prepared_if_clear_fails(self):
+        pending = {
+            "kind": "application_selection",
+            "request": "open the editor",
+            "candidates": [{"label": "Notepad", "identity": "notepad"}],
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: True
+        broker._clear_pending_question = Mock(return_value=False)
+        broker.discover_apps = Mock(return_value=[])
+        broker.prepare_task_plan = Mock()
+        with patch(
+            "vice.application_resolver.resolve_application_choice",
+            return_value=Mock(status="matched", application={"name": "Notepad"}),
+        ), patch(
+            "vice.application_resolver.application_identity_token",
+            return_value="notepad",
+        ), patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None):
+            outcome = broker.process_request(
+                "Notepad", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("couldn't safely clear", outcome.message)
+        broker.prepare_task_plan.assert_not_called()
+
+    def test_action_reference_is_not_planned_if_clear_fails(self):
+        pending = {
+            "kind": "action_reference",
+            "request": "close it",
+            "created_at": time.time(),
+        }
+        state = {"pending_question": pending}
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker._policy = Mock(emergency_stopped=False, _pending={})
+        broker._load_action_state_strict = lambda _conversation_id: dict(state)
+        broker._save_action_state = lambda _conversation_id, updates: True
+        broker._clear_pending_question = Mock(return_value=False)
+        broker.prepare_task_plan = Mock()
+        with patch(
+            "vice.task_planner.resolve_action_reference",
+            return_value=("close Notepad", True),
+        ), patch("vice.capabilities.build_runtime_capability_context", return_value="RUNTIME"), \
+             patch("vice.capabilities.resolve_capability_query", return_value=None), \
+             patch("vice.local_intents.resolve_unavailable_live_fact", return_value=None), \
+             patch("vice.local_intents.resolve_local_query", return_value=None):
+            outcome = broker.process_request(
+                "Notepad", Mock(), [],
+                conversation_id=42, mode="auto",
+            )
+        self.assertIn("couldn't safely clear", outcome.message)
+        broker.prepare_task_plan.assert_not_called()
+
+
     def test_pending_context_transition_clears_all_known_superseded_question_kinds(self):
         for kind in ("task_clarification", "application_selection", "action_reference"):
             with self.subTest(pending_kind=kind):
