@@ -53,6 +53,8 @@ class ConfigPreferenceTests(unittest.TestCase):
     def test_example_config_separates_asr_and_spoken_reply_language(self):
         example = Path(__file__).resolve().parents[1] / "config.example.json"
         values = json.loads(example.read_text(encoding="utf-8"))
+        self.assertEqual(values["model"], "qwen3:4b-instruct-2507-q4_K_M")
+        self.assertEqual(values["fast_model"], "qwen3:4b-instruct-2507-q4_K_M")
         self.assertEqual(values["asr_language"], "auto")
         self.assertEqual(values["voice_language"], "auto")
 
