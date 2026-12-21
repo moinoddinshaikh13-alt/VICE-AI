@@ -350,3 +350,23 @@ Commits:
 - `4e5b473e8706f2be68be5c09af0cecb15d447cec` — update prompt regression tests.
 
 **Validation:** prompt and tests were inspected. Tests have not been executed; no CI checks are present for the current branch head. The model's actual behaviour still requires local evaluation.
+
+
+## 14. TTS technology research — do not replace the current engine yet
+
+The current code uses Piper when the configured local voice model is present and falls back to Windows TTS. The user's complaint about robotic speech can come from both the generated wording and the synthesizer/prosody; the new Voice response surface addresses wording first.
+
+Current public project evidence:
+- The original `rhasspy/piper` repository is archived (read-only since 6 October 2025) and lists an MIT license: https://github.com/rhasspy/piper
+- The maintained `OHF-Voice/piper1-gpl` fork is active but GPL-3.0: https://github.com/OHF-Voice/piper1-gpl. This has distribution/licensing implications and must not be silently substituted for the existing dependency.
+- Kokoro-82M ONNX is Apache-2.0 and small (82M parameters), but the cited ONNX model card lists English as its language: https://huggingface.co/onnx-community/Kokoro-82M-ONNX and https://huggingface.co/onnx-community/Kokoro-82M-ONNX/blob/main/README.md. It is a plausible optional English benchmark candidate, not a proven drop-in replacement or multilingual/Hinglish solution.
+- F5-TTS source code is MIT, but the official repository notes pretrained model weights are CC-BY-NC; its installation guidance uses a separate Python environment and PyTorch setup: https://github.com/SWivid/F5-TTS. Do not assume the model weights are suitable for redistribution or compatible with VICE's shared Python 3.12 environment.
+
+### Decision
+Keep the current Piper/Windows fallback intact. Do not download models or add dependencies as part of this batch. First:
+1. Fix concise spoken wording and measure the current voice.
+2. Build a repeatable local TTS benchmark: first-audio latency, synthesis real-time factor, CPU/RAM/VRAM, interruption latency, pronunciation, prosody and English/Hinglish quality.
+3. Benchmark optional Kokoro ONNX against the installed Piper voice on the actual HP Victus without removing fallback.
+4. Review model/voice asset license and distribution obligations before any optional engine integration.
+
+A TTS replacement is not accepted on demo quality alone; it must preserve offline operation, fast startup, interruption and existing voice settings.
