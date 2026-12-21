@@ -1949,3 +1949,17 @@ Inspected the active TTS path before choosing another engine:
 Research note added: docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md. The recommended first candidate to evaluate is Kokoro-ONNX 82M (isolated Python 3.12, CPU first, then optional GPU). NVIDIA NVIGI Qwen3-TTS 0.6B Q4_K_M is a second candidate if Kokoro quality is insufficient; it offers Windows PCM callbacks but requires native integration and license/runtime review. The official Qwen3-TTS Python path is not currently a true streaming audio API.
 
 No model download, dependency installation or production TTS code change was performed. Piper remains the fallback. Actual A/B listening, latency/resource measurements and packaged-Windows acceptance remain pending.
+
+
+## Voice-output audit findings — 2026-12-21
+
+These are tracked as evidence-backed findings / hypotheses. No production code has been changed.
+
+| ID | Finding | Evidence | Status |
+|---|---|---|---|
+| VOICE-OUT-01 | Shared punctuation normalization may flatten Piper prosody | SpeechController normalizes text before engine selection; the shared helper replaces ? and ! with periods. The same text is then sent to Piper and Windows TTS, although the code comment cites SAPI behavior. Piper upstream issue #128 treats punctuation as prosody-relevant. | Research hypothesis; compare identical audio samples before changing |
+| VOICE-OUT-02 | Current Piper output is not streaming | Piper synthesizes the complete utterance into a temporary WAV and then plays it with winsound. | Confirmed source behavior; streaming architecture pending |
+| VOICE-OUT-03 | Spoken-text normalization does not shorten long answers | The helper strips/normalizes formatting and punctuation but does not summarize. Long model responses therefore remain long when spoken. | Confirmed source behavior; concise voice surface policy needs model evaluation |
+| VOICE-OUT-04 | LLM and TTS waits are serial | The UI starts TTS after the complete LLM response; Piper then synthesizes the full utterance before playback. | Confirmed source behavior; sentence-boundary LLM-to-TTS bridge pending |
+
+Research and candidate evaluation are documented in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. Keep Piper and Windows TTS as fallbacks. Evaluate Kokoro-ONNX first and NVIDIA NVIGI Qwen3-TTS second; do not download or integrate either until the local model baseline and target-Windows A/B test are reviewed.
