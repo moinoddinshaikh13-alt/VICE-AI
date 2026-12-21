@@ -357,7 +357,7 @@ The AST audit found all 110 package-builder required paths present. The checked-
 
 ## 22. Configuration scan interpretation
 
-The latest AST report (Fast Validation Run #513, SHA `954b9f8e31e2af8d37d269c13023167d22c056fb`) includes per-key static read/write file lists and all Python literal occurrences for each of the 48 example keys. It found 75 config-like literal keys in total, including 27 runtime-only keys used for UI personalization, transient task state and mode state; these are not automatically additions to the persisted config schema. The `self.cfg` alias refinement captures the legacy `main.py` reads for `vision_model`, `max_search_results` and `voice_language`. Only `app_name` has no Python literal occurrence; `live_show_listening_indicator` is defaulted/validated/tested but has no active runtime read. The detailed key groups, central validation rules and corresponding test suites are recorded in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
+The latest AST report (Fast Validation Run #516, SHA `7e5d01579d270a7da8bf8c2b66d34362ff881632`) includes per-key static read/write file lists and all Python literal occurrences for each of the 48 example keys. It found 75 config-like literal keys in total, including 27 runtime-only keys used for UI personalization, transient task state and mode state; these are not automatically additions to the persisted config schema. The `self.cfg` alias refinement captures the legacy `main.py` reads for `vision_model`, `max_search_results` and `voice_language`. Only `app_name` has no Python literal occurrence; `live_show_listening_indicator` is defaulted/validated/tested but has no active runtime read. The detailed key groups, central validation rules and corresponding test suites are recorded in `docs/VICE_RESET_CONFIGURATION_AND_DEPENDENCY_AUDIT.md`.
 
 The key `app_name` has no Python literal occurrence in the scanned source. `live_show_listening_indicator` is defaulted/type-validated and migration-tested but no active runtime read was found. These are recorded as unused/inert configuration findings, not silently removed. The report was generated before the subsequent `self.cfg` alias refinement, so legacy `main.py` key accesses such as `vision_model`, `max_search_results` and `voice_language` are documented from direct source inspection rather than that report's direct read/write table.
 
@@ -375,3 +375,18 @@ The Windows clean source + dependency-evidence package build succeeded, and the 
 ## 24. Packaged regression failure and test-only correction
 
 Comprehensive Run #2188 completed 12/13 jobs successfully. The Linux/Windows Python matrix, Android build/unit tests, main and Qwen dependency audits, SBOMs and package archive build passed. The final Windows clean-install step installed the package and passed application/config import, supplied PySide6 workspace import, Sherpa/Pycaw runtime import and isolated neural-orb lifecycle test. Its final packaged-source test discovery ran 1,901 tests with 1 failure and 2 skips. The sole failure was the Qt heartbeat test observing 6 callbacks in 350ms under installer-runner load, below its arbitrary threshold of 10. The test's purpose is to prove the GUI event loop continues processing callbacks while a worker blocks; six callbacks satisfy that contract. The assertion was relaxed to 3 callbacks with an explanatory comment. No production code was changed for this failure. The next exact-head comprehensive run must confirm package smoke passes.
+
+
+## 25. Final AST/config/package inventory on the lock-bearing branch
+
+Fast Validation Run #516 ran the AST audit on the lock-bearing branch snapshot `7e5d01579d270a7da8bf8c2b66d34362ff881632` and passed 1,901 tests plus the Sherpa real-model keyword/acoustic smoke. The uploaded JSON report confirms:
+
+- 300 Python files parsed; all 114 `vice/` modules and 172 test files included; 1,900 statically named test methods.
+- 859 internal import edges; zero syntax errors and zero unresolved relative imports.
+- 56 dynamic import/discovery sites and 32 process sites; all previously documented production and test boundaries remain present.
+- 48 example keys and 75 config-like literal keys; only `app_name` has no Python literal occurrence.
+- `uv.lock` is present in the tracked checkout; dependency test-extra parity is exact in both directions.
+- 527 tracked paths; 391 manifest-listed paths plus the manifest file; 135 tracked paths are absent from the older checked-in manifest snapshot. All 110 package-builder required paths exist.
+- The package builder continues to generate a fresh manifest inside the archive; the checked-in release manifest remains a historical snapshot.
+
+This scan is the final static audit snapshot before Comprehensive Run #2189. The run must validate the same lock-bearing source, including the corrected Windows Qt heartbeat test and clean package/installer smoke.
