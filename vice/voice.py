@@ -1187,7 +1187,8 @@ class SpeechController:
         value = prepare_speech_text(str(text))
         if not value:
             return
-        value = value[:4000]
+        # Do not silently truncate a valid assistant reply. The UI may show a
+        # long answer in full, and voice output must preserve the same content.
         self._ensure_worker()
         with self._queue_lock:
             queued_item = (value, self._on_finished)
