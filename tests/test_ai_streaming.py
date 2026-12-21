@@ -193,7 +193,7 @@ class StreamingChatTests(unittest.TestCase):
         self.assertNotIn("<think>", answer)
 
     def test_stream_drops_echoed_tool_protocol_lines_in_any_chunking(self):
-        text = 'Reading the page now. [called read_window {"target":"browser"}]\\nIt says hi.'
+        text = 'Reading the page now. [called read_window {"target":"browser"}]\nIt says hi.'
         for chunk_size in (1, 2, 3, 7, 1000):
             lines = [
                 json.dumps({"message": {"content": text[index:index + chunk_size]}, "done": False})
@@ -209,7 +209,7 @@ class StreamingChatTests(unittest.TestCase):
                     [{"role": "user", "content": "What is on screen?"}],
                     "You are VICE.", chunks.append,
                 )
-            self.assertEqual(answer, "Reading the page now.\\nIt says hi.")
+            self.assertEqual(answer, "Reading the page now.\nIt says hi.")
             self.assertEqual("".join(chunks), answer)
             self.assertNotIn("[called", answer)
 
