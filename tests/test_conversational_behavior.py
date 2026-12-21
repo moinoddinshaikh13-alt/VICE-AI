@@ -36,7 +36,7 @@ class ConversationalBehaviorTests(unittest.TestCase):
     def test_conversation_style_covers_concise_facts_corrections_and_optional_followups(self):
         prompt = conversation_system_prompt("")
         self.assertIn("roughly one in three interactions", prompt)
-        self.assertIn("never append a generic", prompt)
+        self.assertIn("never a generic", prompt)
         self.assertIn("For simple factual questions, answer directly in one sentence", prompt)
         self.assertIn("Do not add seconds, timezone names, UTC offsets", prompt)
         self.assertIn("If the user corrects you or points out a contradiction", prompt)
