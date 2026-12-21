@@ -76,10 +76,41 @@ def _is_clarification_acknowledgement(request: str) -> bool:
     return normalized in _ACKNOWLEDGEMENT_PHRASES
 
 
+_PENDING_META_QUESTION_PATTERNS = (
+    r"\bwhat\s+do\s+you\s+mean(?:\s+by\b.*)?",
+    r"\bwhat\s+does\b.+\bmean\b",
+    r"\b(?:can|could|would)\s+you\s+(?:please\s+)?(?:explain|clarify)\b",
+    r"\bplease\s+(?:explain|clarify)\b",
+    r"\bwhy\s+(?:do\s+you\s+need|are\s+you\s+asking)\b",
+    r"\bwhat\s+(?:are|were)\s+the\s+(?:options|choices)\b",
+    r"\bwhat(?:'s|\s+is)\s+the\s+difference\b",
+    r"\bwhich\s+one\s+do\s+you\s+mean\b",
+    r"\bhow\s+(?:do|should)\s+i\s+choose\b",
+    r"\bwhy\s+is\s+(?:that|it|this)\s+(?:needed|necessary)\b",
+    r"\bwhat\s+do\s+you\s+need\b",
+    r"\bkya\s+matlab\b",
+    r"\bkyun\s+chahiye\b",
+    r"\bkaise\s+choose\s+kar(?:u|oon)\b",
+    r"\bkaunsa\s+option\b",
+)
+
+
+def _is_pending_meta_question(text: str) -> bool:
+    """Recognize a question about the pending clarification, not a new task."""
+    value = str(text or "").strip()
+    return bool(value) and any(
+        re.search(pattern, value, re.I)
+        for pattern in _PENDING_META_QUESTION_PATTERNS
+    )
+
+
 def _supersedes_pending_clarification(request: str, is_action_request=None) -> bool:
     """Identify a clearly new question/command that must not become an old slot answer."""
     text = str(request or "").strip()
     if not text:
+        return False
+    # Questions about the clarification itself should preserve its context.
+    if _is_pending_meta_question(text):
         return False
     if text.startswith("/"):
         return True
@@ -2219,6 +2250,19 @@ class WindowsActionBroker:
                     "No problem. The application choice is still pending. Please choose one of the numbered options or say 'cancel'.",
                     "Application choice still pending",
                 )
+            if _is_pending_meta_question(request):
+                labels = pending_question.get("candidates", [])
+                options = "\n".join(
+                    f"{index}. {item.get('label', 'Installed application')}"
+                    for index, item in enumerate(labels, 1) if isinstance(item, dict)
+                )
+                return (
+                    "I found multiple installed applications matching the request. "
+                    "Choosing by number or publisher helps avoid launching the wrong app. "
+                    "Your choice is still pending:\n" + options
+                    + "\nReply with a number or publisher, or say 'cancel'.",
+                    "Application choice explanation",
+                )
             from vice.application_resolver import resolve_application_choice, application_identity_token
             choice = resolve_application_choice(
                 request, pending_question, self.discover_apps(refresh=True)
@@ -2312,6 +2356,28 @@ class WindowsActionBroker:
                     f"No problem. {reminder} You can answer when you're ready or say 'cancel'.",
                     "Clarification still pending",
                 )
+            if _is_pending_meta_question(request):
+                slot = str(pending_question.get("slot") or "detail").casefold()
+                if slot in {"folder", "directory", "path", "location"}:
+                    reason = (
+                        "I need the folder so I search only the location you intend, "
+                        "rather than scanning unrelated folders."
+                    )
+                elif slot in {"application", "app", "target", "window", "file"}:
+                    reason = (
+                        "I need the exact target so I don't act on the wrong application, "
+                        "window or file."
+                    )
+                elif slot in {"date", "time", "schedule"}:
+                    reason = "I need this detail so I don't schedule the request incorrectly."
+                else:
+                    reason = "I need this detail so I don't guess and perform the wrong action."
+                question = str(pending_question.get("question") or "").strip()
+                return (
+                    f"{reason} {question} Your original request is still pending. "
+                    "You can answer with the requested detail or say 'cancel'.",
+                    "Clarification explanation",
+                )
             if re.search(r"\b(?:what|which|why|how|tell me|explain)\b", request, re.I) or looks_like_action_request(request):
                 # A new question or explicit new command supersedes the old clarification.
                 self._save_action_state(conversation_id, {"pending_question": None})
@@ -2334,6 +2400,18 @@ class WindowsActionBroker:
                     clarification_resolved = True
                     self._save_action_state(conversation_id, {"pending_question": None})
                     pending_state["pending_question"] = None
+
+        pending_question = pending_state.get("pending_question")
+        if (
+            isinstance(pending_question, dict)
+            and pending_question.get("kind") == "action_reference"
+            and _is_pending_meta_question(request)
+        ):
+            return (
+                "I mean the specific application, window or file you want me to act on. "
+                "Your previous request is still pending; name the target or say 'cancel'.",
+                "Action target clarification",
+            )
 
         pending_request, pending_resolved = resolve_action_reference(
             request, history, action_state=pending_state
