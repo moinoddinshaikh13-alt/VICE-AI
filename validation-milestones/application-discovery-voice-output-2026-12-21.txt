@@ -1,0 +1,9 @@
+Application discovery and voice-output refinement — 2026-12-21
+
+Source/test checkpoint before this marker: dbdfde4742dd4e26d543da1845dd7c8db5c65137. VICE fast validation Run #405 passed. The complete Python regression suite ran 1,846 tests with 18 skipped; all executed tests passed. The separate Sherpa real-model keyword and acoustic smoke job also passed.
+
+The current changes include stable application identity propagation through app launch and alias workflows, identity-safe compound launch planning, and speech-output reliability corrections for full-length replies and failure-state reporting. This marker does not claim physical Windows audio-device or HP Victus acceptance.
+
+Run the full VICE validation workflow against the branch HEAD after this marker commit. Required scope: Linux and Windows Python 3.11–3.14 regression matrices; Windows SQLCipher/DPAPI/ACL and Python 3.14 core compatibility; dependency audit and SBOM generation; Android assembleDebug/unit tests; Windows clean-install/package smoke; release manifest synchronization and package checksums.
+
+Validation request only. Do not modify main, merge/rebase/cherry-pick branches, migrate or enable encryption for the live Windows database, download models, access user data/audio, or claim physical HP Victus/Poco acceptance. The package is a test artifact, not a production release.
