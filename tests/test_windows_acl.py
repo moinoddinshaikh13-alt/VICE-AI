@@ -106,8 +106,10 @@ class WindowsACLTests(unittest.TestCase):
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 Write-Output ("CURRENT:" + $identity.User.Value)
 $acl = Get-Acl -LiteralPath $env:VICE_ACL_TEST_PATH
-$sddl = $acl.GetSecurityDescriptorSddlForm([System.Security.AccessControl.AccessControlSections]::Access)
-Write-Output ("SDDL:" + $sddl)
+foreach ($entry in $acl.Access) {
+    $sid = $entry.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value
+    Write-Output ("ACE:" + $sid)
+}
 """
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -142,11 +144,14 @@ Write-Output ("SDDL:" + $sddl)
                     line.removeprefix("CURRENT:")
                     for line in lines if line.startswith("CURRENT:")
                 )
-                sddl = next(
-                    line.removeprefix("SDDL:")
-                    for line in lines if line.startswith("SDDL:")
+                ace_sids = {
+                    line.removeprefix("ACE:")
+                    for line in lines if line.startswith("ACE:")
+                }
+                self.assertTrue(
+                    ace_sids,
+                    msg=f"PowerShell returned no ACL access entries: {inspected.stdout!r}",
                 )
-                ace_sids = set(re.findall(r"\([^)]*;;;(S-1-[0-9-]+)\)", sddl))
                 self.assertEqual(
                     ace_sids, {current_sid, "S-1-5-18"},
                     msg=f"Unexpected protected DACL: {sddl}",
