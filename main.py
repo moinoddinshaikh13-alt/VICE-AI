@@ -5572,7 +5572,7 @@ New in 0.19.0:
             return
         if self.wake_listener:
             self.wake_listener.stop()
-        self.speech.speak(self.last_answer[:4000])
+        self.speech.speak(self.last_answer)
         self._set_voice_state("SPEAKING")
         self._set_assistant_mode("speaking", "VICE IS SPEAKING  ·  USE STOP SPEECH TO INTERRUPT")
         self.status.set("Speaking locally…")
