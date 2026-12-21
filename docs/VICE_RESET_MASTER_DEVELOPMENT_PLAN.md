@@ -644,3 +644,15 @@ The following findings were checked against `vice-reset` source, tests, configur
 - Runtime facts and capability reporting: `test_runtime_context.py`, `test_runtime_context_integration.py`, `test_capabilities.py`.
 
 **Still not signed off:** the source scan covered the principal UI/backend/planner/policy/executor/voice/browser files and sampled the repository-wide module set, but it did not establish an exhaustive call graph for every public helper and legacy UI entry point. The apparent legacy/parallel UI modules (`jarvis_ui.py`, `pyside6_app.py`, `pyside6_v10.py`, supplied UI) must be classified against launch scripts and packaging entry points before any path is called dead. A repository-wide automated reference graph and complete configuration-to-feature matrix remain required. Phase 1 therefore stays OPEN; no source code was changed.
+
+
+### Phase 1 launch and packaging entry-point verification
+
+Additional source inspection established:
+- `launch_vice.py` imports and launches `vice.supplied_ui.main.main`.
+- `vice.supplied_ui.main.main` constructs `ViceMainWindow`; this is the default desktop UI route.
+- `main.py` retains explicit `--pyside6-legacy` diagnostic selection and routes its normal UI launch to the supplied workspace. It also imports legacy Jarvis UI components for other CLI/diagnostic paths.
+- `package_release.py` deliberately includes both `vice/supplied_ui/**` and `vice/pyside6_app.py`; `tests/test_package_release.py` asserts those artifacts. The old PySide6 UI is therefore still packaged and explicitly test-covered; it is not safe to call it dead code.
+- The supplied UI and the older incremental PySide6 workspace are separate supported/diagnostic surfaces. Any later retirement requires an explicit migration and packaging decision, not opportunistic cleanup during Phase 1.
+
+**Repository scan limitation:** a full local clone was attempted but the runtime could not resolve github.com. Source inspection therefore used the GitHub repository connector and targeted source/test reads. No local ripgrep/static call graph or test execution was possible in this session. The principal paths above are traced, but the exhaustive 113-module reference graph is still an open verification item.
