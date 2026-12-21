@@ -553,12 +553,16 @@ class SharedConversationRoutingTests(unittest.TestCase):
             {"action_id": "a1", "operation": "open_app", "target": "Notepad"},
             {"action_id": "a2", "operation": "open_app", "target": "Calculator"},
         ]
+        inventory = [
+            {"name": "Notepad", "cmd": ["notepad.exe"]},
+            {"name": "Calculator", "cmd": ["calc.exe"]},
+        ]
         with patch("vice.voice_manager.parse_voice_command", return_value=None), \
              patch("vice.windows_control.parse_media_command", return_value=None), \
              patch("vice.system_controls.parse_system_control_command", return_value=None), \
              patch("vice.local_intents.resolve_local_query", return_value=None), \
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
-             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}, {"name": "Calculator", "cmd": ["calc.exe"]}]), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=inventory), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
                 "open notepad and calculator", FakeOllama(), [],
@@ -568,6 +572,11 @@ class SharedConversationRoutingTests(unittest.TestCase):
         self.assertEqual(
             [(step.operation, step.target) for step in steps],
             [("open_app", "Notepad"), ("open_app", "Calculator")],
+        )
+        from vice.application_resolver import application_identity_token
+        self.assertEqual(
+            [step.candidate_identity for step in steps],
+            [application_identity_token(record) for record in inventory],
         )
         self.assertTrue(note.startswith("TASK_PLAN:"))
         self.assertIn("ordered plan", reply)
@@ -672,8 +681,11 @@ class SharedConversationRoutingTests(unittest.TestCase):
         apps_end = source.index("    def _add_reminder_text", apps_start)
         apps_method = source[apps_start:apps_end]
         self.assertIn("item.data(Qt.ItemDataRole.UserRole + 2)", apps_method)
+        self.assertIn("item.data(Qt.ItemDataRole.UserRole + 3)", apps_method)
+        self.assertIn("candidate_identity=candidate_identity", apps_method)
+        self.assertIn("application_identity_token(application)", source)
         self.assertIn("self._confirm_app_launch(", apps_method)
-        self.assertIn('target, chat_obj, "apps", explicit_user_selection=True', apps_method)
+        self.assertIn('target, chat_obj, "apps",', apps_method)
         self.assertIn("self.apps_list.setFlow(QListView.Flow.LeftToRight)", source)
         self.assertNotIn("QMessageBox.question", apps_method)
         self.assertNotIn("self.broker.launch_app", apps_method)
