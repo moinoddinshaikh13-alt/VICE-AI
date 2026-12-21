@@ -189,6 +189,22 @@ class StreamingChatTests(unittest.TestCase):
         continuation = "A function may also print a value."
         self.assertEqual(_continuation_delta(previous, continuation), continuation)
 
+    def test_continuation_overlap_ignores_boundary_punctuation_and_case(self):
+        previous = "Python functions can return values."
+        continuation = "functions can return values, and callers can use them."
+        self.assertEqual(
+            _continuation_delta(previous, continuation),
+            ", and callers can use them.",
+        )
+
+    def test_continuation_overlap_preserves_apostrophes_and_following_space(self):
+        previous = "A function's return value can be reused later."
+        continuation = "return value can be reused later. Then inspect it."
+        self.assertEqual(
+            _continuation_delta(previous, continuation),
+            " Then inspect it.",
+        )
+
     def test_stream_buffers_and_deduplicates_continuation_before_emitting(self):
         responses = [
             _FakeResponse([json.dumps({
