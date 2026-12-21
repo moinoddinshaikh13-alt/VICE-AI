@@ -96,6 +96,12 @@ class SharedConversationRoutingTests(unittest.TestCase):
         )
         self.assertEqual(ollama.calls[0][1]["runtime_facts"], facts)
 
+    def test_runtime_surface_marker_is_added_by_chat_and_voice_callers(self):
+        source = (ROOT / "vice" / "supplied_ui" / "main_window.py").read_text(encoding="utf-8")
+        self.assertIn('self._runtime_capability_facts("voice")', source)
+        self.assertIn('self._runtime_capability_facts("chat")', source)
+        self.assertIn('VICE_OUTPUT_SURFACE: {surface.upper()}', source)
+
     def test_voice_response_surface_uses_concise_spoken_prompt_policy(self):
         manager = OllamaManager.__new__(OllamaManager)
         with patch("vice.supplied_ui.vice_backend.load_config", return_value={}):
