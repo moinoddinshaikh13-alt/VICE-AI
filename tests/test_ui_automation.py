@@ -152,6 +152,12 @@ class WindowsUIAutomationAdapterTests(unittest.TestCase):
 
     def test_control_action_rejects_sensitive_text_fields(self):
         with self._patch_windows():
+            with self.assertRaisesRegex(PermissionError, "credentials or personal data"):
+                ui_automation.act_on_foreground_control(
+                    100, 200,
+                    {"control_type": "ControlType.Edit", "automation_id": "SearchBox", "name": "Search"},
+                    "set_value", "moin@example.com", approved=True,
+                )
             with self.assertRaisesRegex(PermissionError, "sensitive field"):
                 ui_automation.act_on_foreground_control(
                     100, 200,
