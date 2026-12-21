@@ -456,3 +456,18 @@ Ollama lists `ministral-3:3b-instruct-2512-q4_K_M` as a 3.85B-parameter Q4_K_M m
 
 ### Decision
 Do not download or switch models in this implementation batch. Build a controlled comparison using the same 12 conversation examples, follow-up tests, action-routing fixtures and capability-awareness prompts. Record model tag/digest, quantization, prompt token count, first-token latency, tokens/sec, total latency, peak VRAM/RAM and qualitative response scores. Test both short voice-style and full written answers. Keep Qwen as the known baseline; only adopt an alternative if it improves conversation quality without unacceptable latency, memory use, multilingual regression or tool-routing reliability.
+
+
+## 19. Continuous wake-word conversation — confirmed configuration gap
+
+The user's test that requires repeating “Hey VICE” after each answer has a concrete explanation in the supplied UI:
+- `_live_mode_enabled` is initialized from `live_config.get("live_mode_enabled", False)`; the default is **False**.
+- `_on_wakeword_detected()` starts `_begin_live_session()` only when `_live_mode_enabled` is true.
+- When it is false, the wake event runs a one-shot voice command; after TTS/inference completes, `_resume_wake_word_if_idle()` restarts the wake listener and waits for another wake phrase.
+- The repository scan found no visible UI control that lets the user change `live_mode_enabled`; it appears to be a configuration-only switch.
+
+Therefore the bounded multi-turn Live Session exists, but the normal wake-word flow defaults to one-shot mode and the user may have no obvious way to enable the intended continuous experience.
+
+**Recommended correction:** expose an obvious “Live conversation after wake” control next to the voice/wake controls or in Voice Settings, persist it through the normal config API, show its enabled state, and set the first-run default to the user-approved voice-first behaviour. When enabled, one wake phrase begins a bounded local session; after each response VICE listens again until explicit stop or idle timeout. When disabled, one-shot wake behaviour remains. The toggle must be transparent and reversible; do not keep the microphone active beyond the existing local capture/session lifecycle. Validate both modes, idle timeout, explicit stop, approval pause, TTS completion and emergency stop.
+
+This is a higher-priority P0 fix than polishing wake-word model thresholds because it directly explains the observed repeated-wake behaviour.
