@@ -656,3 +656,6 @@ Additional source inspection established:
 - The supplied UI and the older incremental PySide6 workspace are separate supported/diagnostic surfaces. Any later retirement requires an explicit migration and packaging decision, not opportunistic cleanup during Phase 1.
 
 **Repository scan limitation:** a full local clone was attempted but the runtime could not resolve github.com. Source inspection therefore used the GitHub repository connector and targeted source/test reads. No local ripgrep/static call graph or test execution was possible in this session. The principal paths above are traced, but the exhaustive 113-module reference graph is still an open verification item.
+
+
+**Latest documentation checkpoint:** launch/packaging entry-point classification and expanded route/config/CI evidence were committed on `vice-reset`; last verified HEAD before this checkpoint update was `1f8cd2b302ffe560909d6e6468e6da00e772d734`. Application source remains unchanged. Phase 1 is still open for the explicitly listed local static-analysis/call-graph and test-execution limitations.
