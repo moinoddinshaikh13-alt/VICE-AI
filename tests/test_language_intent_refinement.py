@@ -317,6 +317,28 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
         self.assertEqual(step.target, "Example App")
         self.assertIsNone(state["pending_question"])
 
+    def test_launch_rejects_identity_when_display_name_no_longer_matches(self):
+        from unittest.mock import Mock
+        from vice.application_resolver import application_identity_token
+        from vice.supplied_ui.vice_backend import WindowsActionBroker
+
+        selected = {
+            "name": "Calculator",
+            "cmd": [r"C:\Windows\System32\calc.exe"],
+        }
+        broker = WindowsActionBroker.__new__(WindowsActionBroker)
+        broker.stopped = False
+        broker.discover_apps = lambda refresh=False: [selected]
+        broker._policy = Mock()
+        ok, message = broker.launch_app(
+            "Notepad",
+            approved=True,
+            candidate_identity=application_identity_token(selected),
+        )
+        self.assertFalse(ok)
+        self.assertIn("identity no longer matches", message)
+        broker._policy.propose_open.assert_not_called()
+
     def test_generic_clarification_resumes_original_request_and_expires(self):
         inventory = []
         broker, state = self._make_broker(inventory)
