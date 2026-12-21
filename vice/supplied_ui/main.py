@@ -3,11 +3,13 @@ import sys
 from PySide6.QtWidgets import QApplication
 from .main_window import ViceMainWindow
 from .vice_backend import recover_gaming_mode_checkpoint, recover_mode_power_checkpoint
+from vice.runtime_logging import configure_logging
 from ..windows_power import install_windows_power_monitor
 from ..windows_network import install_windows_network_monitor
 
 
 def main():
+    configure_logging()
     recovery_notices = []
     try:
         if recover_gaming_mode_checkpoint():
