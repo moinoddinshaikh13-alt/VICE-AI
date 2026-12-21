@@ -49,6 +49,15 @@ jobs:
           python -m pip install -r requirements-core.txt -r requirements-test.txt
       - name: Compile application and test sources
         run: python -m compileall -q main.py launch_vice.py vice tests
+      - name: Generate read-only VICE RESET AST/config/process audit
+        run: python scripts/vice_reset_ast_audit.py > vice-reset-ast-audit.json
+      - name: Upload VICE RESET AST audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vice-reset-ast-audit-${{ github.sha }}
+          path: vice-reset-ast-audit.json
+          if-no-files-found: warn
       - name: Run complete Python regression suite with periodic hang diagnostics
         run: >-
           python -c "import faulthandler, sys, unittest;
