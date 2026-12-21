@@ -407,3 +407,36 @@ The application resolver uses stable identity tokens and keeps distinct launch r
 The normal task planner can propose `open_url` and `read_public_webpage`. The dedicated Browser Workspace has its own `BrowserWorkspaceService` and manual `propose_search` control. `BrowserWorkflowPlanner` contains Google-search navigation logic, but a repository call-site scan did not find it invoked by the supplied UI or normal broker. This reinforces that browser-related modules exist without a complete natural Chat/Voice search workflow.
 
 No code change for UI Automation or application grouping was made in this batch.
+
+
+## 17. Memory and “awareness of surroundings” audit
+
+### Memory separation
+- `vice/memory.py` implements explicit-only local save/update/delete and lexical recall. It also has an optional local Ollama semantic reranker, with lexical fallback.
+- `vice/conversation_context.py` builds bounded recent history and optional local summaries for the current conversation. Summary cache/persistence is scoped by conversation ID and digest-validated.
+- `OllamaManager.respond()` builds bounded conversation context. The inspected normal response path does not automatically call `search_memories()` or `search_memories_semantic()` to retrieve long-term memories for every user turn.
+- Explicit memory commands are handled by the broker. Therefore, a saved preference is not necessarily available to ordinary conversation unless the caller explicitly retrieves and adds it.
+
+**Conclusion:** VICE has persistent memory storage and current-chat context, but those are distinct capabilities. Do not tell the user that all saved memories automatically inform every conversation. Phase 3 needs a relevant, privacy-preserving memory retrieval policy, with a small bounded result set and tests for relevance, stale facts, corrections and cross-chat isolation.
+
+### Runtime awareness
+The current live runtime facts establish:
+- Local date/time and timezone.
+- Operating system.
+- Selected local Ollama model.
+- Whether the Windows action broker is paused by Emergency Stop.
+- Browser/document worker status.
+- Reminder availability and notification setting.
+- Wake listener and microphone state from the UI capability context.
+
+The inspected runtime facts do **not** currently establish:
+- Foreground application/window identity.
+- Unread notification count or message contents.
+- Battery level, CPU/GPU load or free VRAM in the model prompt.
+- Full desktop/screen contents or continuous screen observation.
+- General internet connectivity or a verified search-provider health state.
+- User profile/language preference or active VICE mode in every request.
+
+Some of these values may be shown in UI widgets or exposed by separate services; that is not proof they are added to the normal model context. A later awareness design should use opt-in, minimal, time-stamped snapshots; mark unknown/stale values explicitly; avoid background collection of private screen/notification content; and keep tool execution separate from observation.
+
+No memory or surroundings collection was changed in this batch.
