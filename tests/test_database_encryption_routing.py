@@ -55,7 +55,7 @@ class DatabaseEncryptionRoutingTests(unittest.TestCase):
             events = []
 
             def protect(target, is_directory=False):
-                events.append((Path(target), is_directory))
+                events.append((str(target), is_directory))
                 return True
 
             with patch.object(database, "_DATABASE_ACL_PATHS", set()), \
