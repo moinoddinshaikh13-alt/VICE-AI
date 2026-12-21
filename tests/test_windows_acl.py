@@ -17,7 +17,7 @@ def _sddl_ace_sids(descriptor):
         "SY": "S-1-5-18",  # Local System
         "WD": "S-1-1-0",   # Everyone
     }
-    trustees = re.findall(r";;;([^;)]+)\\)", descriptor)
+    trustees = re.findall(r";;;([^;)]+)\)", descriptor)
     return {aliases.get(trustee, trustee) for trustee in trustees}
 
 
