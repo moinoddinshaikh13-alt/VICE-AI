@@ -170,7 +170,7 @@ Historical trackers and prior branch plans remain preserved. They are not curren
 
 - The full AST-level dependency graph is not complete. Relative imports, dynamic import targets, process worker protocols and Qt signal/call edges remain open.
 - The configuration example is not an exhaustive runtime-key registry; dynamically created and UI-written keys still need a complete map.
-- The committed release manifest is behind the current source tree: 128 tracked paths are not represented in its 391 listed entries. Regenerate through the package builder, not by hand.
+- At the initial inventory snapshot, 128 tracked paths were not represented in the 391 listed entries. The later 526-path AST snapshot found 134 unlisted paths; adding the committed `uv.lock` increased the current difference to 135. The manifest remains an older release snapshot and the package builder generates a fresh archive manifest. Regenerate through the package builder, not by hand.
 - Test modules have been mapped for representative execution paths, but the complete workflow-to-test matrix and current CI results are not established by this documentation-only batch.
 - Windows package smoke, ACL checks and user-device acceptance remain external validation requirements.
 
