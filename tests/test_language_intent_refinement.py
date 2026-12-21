@@ -326,8 +326,9 @@ class ClarificationAndApplicationSelectionFlowTests(unittest.TestCase):
             "name": "Calculator",
             "cmd": [r"C:\Windows\System32\calc.exe"],
         }
+        from vice.cancellation import EmergencyStopCoordinator
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
-        broker.stopped = False
+        broker._coordinator = EmergencyStopCoordinator()
         broker.discover_apps = lambda refresh=False: [selected]
         broker._policy = Mock()
         ok, message = broker.launch_app(
