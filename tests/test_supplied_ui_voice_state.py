@@ -602,6 +602,89 @@ class SuppliedWorkspaceVoiceStateTests(unittest.TestCase):
             self.assertEqual(window.wake_btn.objectName(), "WakeOff")
 
 
+    def test_live_conversation_setting_persists_and_creates_bounded_session(self):
+        window = _FakeWindow()
+        window._live_mode_enabled = False
+        window._live_mode_active = False
+        window._live_session = None
+        window._live_session_idle_seconds = 25
+        window.live_mode_status_lbl = _Label()
+        window.live_mode_chk = type(
+            "_CheckBox",
+            (),
+            {
+                "blockSignals": lambda self, _blocked: None,
+                "setChecked": lambda self, value: setattr(self, "checked", bool(value)),
+            },
+        )()
+
+        with patch("vice.supplied_ui.main_window.load_config", return_value={"live_session_idle_seconds": 42}), patch(
+            "vice.supplied_ui.main_window.save_config_updates"
+        ) as save:
+            ViceMainWindow._on_live_mode_toggled(window, True)
+
+        self.assertTrue(window._live_mode_enabled)
+        self.assertIsNotNone(window._live_session)
+        self.assertEqual(window._live_session.idle_timeout_seconds, 42)
+        self.assertEqual(window._live_session_idle_seconds, 42)
+        save.assert_called_once_with({"live_mode_enabled": True})
+        self.assertIn("Enabled", window.live_mode_status_lbl.text())
+
+    def test_disabling_live_conversation_ends_active_session_and_restores_wake(self):
+        window = _FakeWindow()
+        window._live_mode_enabled = True
+        window._live_mode_active = True
+        window._live_session = object()
+        window._live_session_idle_seconds = 25
+        window.live_mode_status_lbl = _Label()
+        ended = []
+        window._end_live_session = lambda message, **kwargs: (
+            ended.append((message, kwargs)),
+            setattr(window, "_live_mode_active", False),
+        )
+
+        with patch("vice.supplied_ui.main_window.load_config", return_value={"live_session_idle_seconds": 25}), patch(
+            "vice.supplied_ui.main_window.save_config_updates"
+        ) as save:
+            ViceMainWindow._on_live_mode_toggled(window, False)
+
+        self.assertFalse(window._live_mode_enabled)
+        self.assertIsNone(window._live_session)
+        self.assertEqual(len(ended), 1)
+        self.assertTrue(ended[0][1]["restore_wake"])
+        save.assert_called_once_with({"live_mode_enabled": False})
+        self.assertIn("Disabled", window.live_mode_status_lbl.text())
+
+    def test_live_conversation_setting_reverts_checkbox_when_persistence_fails(self):
+        class _CheckBox:
+            def __init__(self):
+                self.checked = True
+                self.blocked = False
+
+            def blockSignals(self, value):
+                self.blocked = bool(value)
+
+            def setChecked(self, value):
+                self.checked = bool(value)
+
+        window = _FakeWindow()
+        window._live_mode_enabled = False
+        window._live_mode_active = False
+        window._live_session = None
+        window._live_session_idle_seconds = 25
+        window.live_mode_status_lbl = _Label()
+        window.live_mode_chk = _CheckBox()
+
+        with patch("vice.supplied_ui.main_window.load_config", return_value={"live_session_idle_seconds": 25}), patch(
+            "vice.supplied_ui.main_window.save_config_updates", side_effect=OSError("disk unavailable")
+        ):
+            ViceMainWindow._on_live_mode_toggled(window, True)
+
+        self.assertFalse(window._live_mode_enabled)
+        self.assertFalse(window.live_mode_chk.checked)
+        self.assertFalse(window.live_mode_chk.blocked)
+        self.assertIn("could not be saved", window.statusBar().message)
+
     def test_live_mode_short_noise_does_not_dispatch(self):
         from vice.live_session import BalancedLiveSession
 
