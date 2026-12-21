@@ -45,8 +45,7 @@ class ConversationalBehaviorTests(unittest.TestCase):
         self.assertIn("typos, abbreviations, slang and incomplete thoughts", prompt)
         self.assertIn("ask exactly one concise question", prompt)
         self.assertIn("match their mood", prompt)
-        self.assertIn("primarily Hinglish, reply naturally in Hinglish", prompt)
-        self.assertIn("primarily Hinglish, reply naturally in Hinglish", prompt)
+        self.assertEqual(prompt.count("primarily Hinglish, reply naturally in Hinglish"), 1)
 
     def test_time_sensitive_claims_require_live_evidence_or_clear_uncertainty(self):
         prompt = conversation_system_prompt("")
