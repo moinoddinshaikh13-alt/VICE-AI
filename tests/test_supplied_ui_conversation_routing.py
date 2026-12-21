@@ -356,7 +356,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         planner.interpret.return_value = Mock(kind="chat")
         with patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
             reply, note = broker.process_request(
                 "create a poem about the moon", ollama,
@@ -377,7 +377,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
              patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
              patch("vice.task_planner.resolve_action_reference", return_value=("open it again", False)), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner") as planner:
             reply, note = broker.process_request(
                 "open it again", ollama, [],
@@ -401,7 +401,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
         ]
         with patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
             broker.process_request(
                 "find my resume PDF", ollama, history, conversation_id="42", mode="auto"
@@ -421,7 +421,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
              patch("vice.task_planner.resolve_compound_app_launch", return_value=(False, None)), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value=None), \
              patch("vice.task_planner.resolve_action_reference", side_effect=lambda value, *_args, **_kwargs: (value, False)), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[]), \
              patch("vice.task_planner.NaturalLanguageTaskPlanner", return_value=planner):
             broker.process_request(
                 "Notepad chhota karo", FakeOllama(), [],
@@ -437,12 +437,14 @@ class SharedConversationRoutingTests(unittest.TestCase):
         broker._policy = FakePolicy()
         with patch("vice.task_planner.looks_like_action_request", return_value=True), \
              patch("vice.task_planner.resolve_explicit_app_launch", return_value="Notepad"), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}):
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}]):
             reply, note = broker.process_request(
                 "open notepad", FakeOllama(), [], conversation_id="42", mode="auto"
             )
         self.assertIn("Notepad", reply)
-        self.assertEqual(note, "APP_LAUNCH:Notepad")
+        from vice.action_feedback import _app_launch_details
+        self.assertEqual(_app_launch_details(note)[0], "Notepad")
+        self.assertTrue(_app_launch_details(note)[1])
 
     def test_known_website_request_creates_approval_plan_without_calling_model(self):
         broker = WindowsActionBroker.__new__(WindowsActionBroker)
@@ -556,7 +558,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
              patch("vice.system_controls.parse_system_control_command", return_value=None), \
              patch("vice.local_intents.resolve_local_query", return_value=None), \
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": [], "Calculator": []}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}, {"name": "Calculator", "cmd": ["calc.exe"]}]), \
              patch.object(broker, "prepare_task_plan", return_value=prepared) as prepare:
             reply, note = broker.process_request(
                 "open notepad and calculator", FakeOllama(), [],
@@ -578,7 +580,7 @@ class SharedConversationRoutingTests(unittest.TestCase):
              patch("vice.system_controls.parse_system_control_command", return_value=None), \
              patch("vice.local_intents.resolve_local_query", return_value=None), \
              patch("vice.natural_reminders.is_reminder_request", return_value=False), \
-             patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": [], "Calculator": []}), \
+             patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}, {"name": "Calculator", "cmd": ["calc.exe"]}]), \
              patch.object(broker, "prepare_task_plan", side_effect=RuntimeError("broker unavailable")):
             reply, note = broker.process_request(
                 "open notepad and calculator", FakeOllama(), [],
@@ -662,8 +664,10 @@ class SharedConversationRoutingTests(unittest.TestCase):
 
     def test_chat_voice_and_apps_use_one_shared_confirmation_entry_point(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
-        self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")', source)
-        self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "voice")', source)
+        self.assertIn("app_name, candidate_identity = _app_launch_details(action_note)", source)
+        self.assertIn('app_name, chat_obj, "chat",', source)
+        self.assertIn('app_name, chat_obj, "voice",', source)
+        self.assertIn("candidate_identity=candidate_identity", source)
         apps_start = source.index("    def _launch_selected_app(self, item=None):")
         apps_end = source.index("    def _add_reminder_text", apps_start)
         apps_method = source[apps_start:apps_end]
@@ -794,7 +798,8 @@ class ApprovedUIRoutingContractTests(unittest.TestCase):
         self.assertIn("QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No", source)
         self.assertIn("self.broker.launch_app(", source)
         self.assertIn('conversation_id=chat_obj.get("id")', source)
-        self.assertIn('self._confirm_app_launch(str(action_note).split(":", 1)[1], chat_obj, "chat")', source)
+        self.assertIn("app_name, candidate_identity = _app_launch_details(action_note)", source)
+        self.assertIn("candidate_identity=candidate_identity", source)
 
     def test_busy_requests_are_not_silently_discarded(self):
         source = (ROOT / "vice/supplied_ui/main_window.py").read_text(encoding="utf-8")
@@ -917,7 +922,7 @@ class GoldenSentenceRoutingTests(unittest.TestCase):
     def test_voice_golden_sentence_opens_only_a_discovered_app(self):
         broker, ollama = self._broker(), FakeOllama()
         p = self._patches()
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}]), p[0], p[1], p[2], p[3]:
             reply, note = broker.execute_voice_intent("bro open Notepad", ollama, False, [], conversation_id=None, mode="auto")
         self.assertEqual(note, "APP_LAUNCH:Notepad")
         self.assertIn("Opening Notepad", reply)
@@ -930,7 +935,7 @@ class GoldenSentenceRoutingTests(unittest.TestCase):
         ollama._client = model
         broker.prepare_task_plan = Mock(return_value=[{"operation": "window_action"}])
         p = self._patches()
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}]), p[0], p[1], p[2], p[3]:
             reply, note = broker.process_request("close notepad", ollama, [], conversation_id=None, mode="auto", runtime_facts="FIXED TEST RUNTIME")
         self.assertTrue(note.startswith("TASK_PLAN:"))
         step = broker.prepare_task_plan.call_args.args[0][0]
@@ -943,7 +948,7 @@ class GoldenSentenceRoutingTests(unittest.TestCase):
         ollama._client = model
         broker.prepare_task_plan = Mock(return_value=[{"operation": "window_action"}])
         p = self._patches()
-        with patch("vice.supplied_ui.vice_backend.discover_applications", return_value={"Notepad": ["notepad.exe"]}), p[0], p[1], p[2], p[3]:
+        with patch("vice.supplied_ui.vice_backend.discover_application_records", return_value=[{"name": "Notepad", "cmd": ["notepad.exe"]}]), p[0], p[1], p[2], p[3]:
             reply, note = broker.execute_voice_intent("minimize notepad", ollama, False, [], conversation_id=None, mode="auto")
         self.assertTrue(note.startswith("TASK_PLAN:"))
         step = broker.prepare_task_plan.call_args.args[0][0]
