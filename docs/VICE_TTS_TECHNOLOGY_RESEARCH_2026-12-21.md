@@ -39,7 +39,7 @@ The project repository documents:
 - ONNX Runtime, espeak-ng loader, phonemizer and NumPy dependencies.
 - An async streaming API that yields synthesized audio chunks while later chunks are produced in a worker thread.
 - A continuous=True path for long text that uses overlapping windows to carry prosody across joins, at approximately 1.4x compute.
-- A Windows 2022 CI job and a CUDA example tested on an RTX 4060 Ti with CUDA 12.1 / cuDNN 9.1.0.
+- A Windows 2022 workflow exists, but its current job runs the synchronous save example rather than the async create_stream path. A separate CUDA example is documented as tested on an RTX 4060 Ti with CUDA 12.1 / cuDNN 9.1.0.
 - The official wrapper is MIT and the Kokoro model is Apache-2.0.
 
 The ONNX model is 82M parameters. The published quantized ONNX file is about 92.4 MB. The upstream model card is English-tagged, while the wrapper repository includes additional language examples such as Hindi using a phonemizer/G2P path. Treat Hindi/Hinglish pronunciation as a test requirement, not a guaranteed quality claim.
@@ -48,7 +48,7 @@ The ONNX model is 82M parameters. The published quantized ONNX file is about 92.
 
 ### Qwen3-TTS is promising, but there are two different integration paths
 
-The official Qwen3-TTS repository advertises low-latency streaming architecture and lists 0.6B/1.7B variants with ten languages. However, the current official Python inference methods document that non_streaming_mode=False does not enable true streaming input or streaming generation. The maintainer discussion confirms true streaming was planned for a later serving path.
+The official Qwen3-TTS repository advertises low-latency streaming architecture and lists 0.6B/1.7B variants with ten languages; the listed language set does not include Hindi, so it is not an obvious Hinglish solution. However, the current official Python inference methods document that non_streaming_mode=False does not enable true streaming input or streaming generation. The maintainer discussion confirms true streaming was planned for a later serving path.
 
 NVIDIA's NVIGI Qwen3-TTS pack is a separate Windows-native option:
 - Qwen 0.6B Base Talker in Q4_K_M by default, with optional Q8_0.
