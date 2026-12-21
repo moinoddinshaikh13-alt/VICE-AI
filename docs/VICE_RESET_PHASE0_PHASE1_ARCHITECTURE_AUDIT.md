@@ -5,7 +5,7 @@
 **Working branch:** `vice-reset`  
 **Audited HEAD:** `d48cec10c5986a4d18203d50ab5931bf241d4d8d`  
 **Application source inherited from:** `feature/vice-complete-refinement` at `e36b560f83789246e921650b50b727f66107ee03`  
-**Status:** Phase 0 verified; Phase 1 first-pass audit in progress. No application source was changed in this audit.
+**Status:** Phase 0 closed and verified (closure evidence refreshed 21 December 2026); Phase 1 first-pass audit in progress. No application source was changed in this audit.
 
 ---
 
@@ -497,3 +497,19 @@ Regression tests added/updated:
 - `tests/test_runtime_context_integration.py`: visible setting, persistence hook and runtime facts.
 
 **Validation:** fast run #421 is in progress. Comprehensive run #2184 passed 13/13 jobs for the preceding conversation/voice batch (head `df69d9ff1bb75e758cd5f5310f18efde1c63a27f`); it does not include this new Live Mode setting batch. Do not mark the new setting validated until fast and comprehensive runs pass and the user tests it on Windows.
+
+
+## 21. Phase 0 closure recheck — 21 December 2026
+
+Phase 0 is formally closed on the basis of the baseline criteria in the master plan.
+
+- `vice-reset` was re-fetched at HEAD `7cb7b810b20494d008698ed69a5ff6da0ea38d3c` before the closure documentation commit.
+- `feature/vice-complete-refinement` remains at `e36b560f83789246e921650b50b727f66107ee03`, the intended source/base commit. No source-branch mutation or integration was performed.
+- Draft PR #28 remains open, draft and unmerged.
+- The main branch was observed separately at `ea4f009e4a3f0e968cc13d650d823a320ff8f9d6`; no main-branch write was performed during this closure check.
+- Fast Validation Run #422 (ID `50838726348`) passed both jobs on `de9ed67aad073e6ad912fd80857622c0e3c86c04`: complete Python regression suite/compile checks and Sherpa real-model keyword/acoustic smoke.
+- Comprehensive Validation Run #2185 (ID `50838750908`) targets `7cb7b810b20494d008698ed69a5ff6da0ea38d3c`. At recheck, 12/13 jobs passed; Windows clean-install/package smoke remained in progress. This is the current feature-batch validation state, not an outstanding Phase 0 exit criterion.
+- Remote GitHub refs and history were checked. A local working-tree status is not available through this check, so no claim of a clean local checkout is made.
+- Physical HP Victus acceptance is not a Phase 0 deliverable; it remains required for later hardware-dependent acceptance.
+
+**Exit decision:** baseline branch provenance, source isolation, rollback reference, roadmap/engineering rules, and current validation state are documented. Phase 0 is closed. Phase 1 remains in progress and must not be marked complete from this baseline closure.
