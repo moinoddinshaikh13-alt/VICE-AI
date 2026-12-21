@@ -121,7 +121,7 @@ class ApplicationResolverTests(unittest.TestCase):
     def test_exact_default_alias_beats_nearby_fuzzy_application_names(self):
         inventory = [
             {"name": "Calculator", "cmd": ["C:/Windows/calc.exe"]},
-            {"name": "Calc Pro Tools", "cmd": ["C:/Apps/CalcPro.exe"]},
+            {"name": "CalcuPro", "cmd": ["C:/Apps/CalcuPro.exe"]},
         ]
         result = resolve_application("calc", inventory, aliases={})
         self.assertEqual(result.status, "matched")
@@ -140,7 +140,7 @@ class ApplicationResolverTests(unittest.TestCase):
 
     def test_saved_alias_beats_fuzzy_name_lookalikes(self):
         target = {"name": "My Editor", "cmd": ["C:/Apps/Editor.exe"]}
-        lookalike = {"name": "My Edit Pro", "cmd": ["C:/Apps/EditPro.exe"]}
+        lookalike = {"name": "Workbanch", "cmd": ["C:/Apps/Workbanch.exe"]}
         aliases = {application_launch_identity(target): ["workbench"]}
         result = resolve_application("workbench", [target, lookalike], aliases=aliases)
         self.assertEqual(result.status, "matched")
