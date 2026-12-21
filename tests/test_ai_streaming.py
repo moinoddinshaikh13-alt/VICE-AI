@@ -187,10 +187,31 @@ class StreamingChatTests(unittest.TestCase):
             answer = client.chat_stream(
                 [{"role": "user", "content": "Hi"}], "You are VICE.", chunks.append
             )
-        self.assertEqual(answer, "Public answer.  Final answer.")
+        self.assertEqual(answer, "Public answer. Final answer.")
         self.assertEqual("".join(chunks), answer)
         self.assertNotIn("private", answer)
         self.assertNotIn("<think>", answer)
+
+    def test_stream_drops_echoed_tool_protocol_lines_in_any_chunking(self):
+        text = 'Reading the page now. [called read_window {"target":"browser"}]\\nIt says hi.'
+        for chunk_size in (1, 2, 3, 7, 1000):
+            lines = [
+                json.dumps({"message": {"content": text[index:index + chunk_size]}, "done": False})
+                for index in range(0, len(text), chunk_size)
+            ]
+            lines.append(json.dumps({"message": {"content": ""}, "done": True, "done_reason": "stop"}))
+            client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
+            chunks = []
+            with self.subTest(chunk_size=chunk_size), patch.object(
+                client.session, "post", return_value=_FakeResponse(lines)
+            ):
+                answer = client.chat_stream(
+                    [{"role": "user", "content": "What is on screen?"}],
+                    "You are VICE.", chunks.append,
+                )
+            self.assertEqual(answer, "Reading the page now.\\nIt says hi.")
+            self.assertEqual("".join(chunks), answer)
+            self.assertNotIn("[called", answer)
 
     def test_non_streaming_chat_strips_inline_reasoning(self):
         client = OllamaClient("http://127.0.0.1:11434", "qwen3:4b")
