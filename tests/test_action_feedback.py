@@ -60,6 +60,21 @@ class ActionFeedbackTests(unittest.TestCase):
         self.assertNotIn("inventory", message.casefold())
         self.assertNotIn("approval", message.casefold())
 
+    def test_identity_bound_app_launch_note_keeps_user_facing_name_only(self):
+        from vice.action_feedback import _app_launch_details, build_action_progress
+        identity = "a" * 64
+        note = f"APP_LAUNCH:{identity}:Notepad"
+        self.assertEqual(_app_launch_details(note), ("Notepad", identity))
+        self.assertEqual(build_action_progress(note), "Opening Notepad.")
+        self.assertEqual(
+            build_voice_response(
+                "Internal app inventory detail.",
+                action_note=note,
+                user_request="open Notepad",
+            ),
+            "Opening Notepad.",
+        )
+
     def test_task_plan_progress_describes_one_and_multiple_steps_in_order(self):
         import json
         from vice.action_feedback import build_action_progress
