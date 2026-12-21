@@ -21,10 +21,10 @@ _SECRET_ASSIGNMENT = re.compile(
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 _URL_QUERY = re.compile(r"(https?://[^\s?#]+)\?[^\s#]*")
-_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^\r\n]+")
-_PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\[^\r\n]+")
-_WINDOWS_SLASH_PATH = re.compile(r"(?i)\b[A-Z]:/[^\r\n]+")
-_UNC_PATH = re.compile(r"(?<![\w])\\\\[^\r\n]+")
+_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^\r\n,;]+")
+_PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\[^\r\n,;]+")
+_WINDOWS_SLASH_PATH = re.compile(r"(?i)\b[A-Z]:/[^\r\n,;]+")
+_UNC_PATH = re.compile(r"(?<![\w])\\\\[^\r\n,;]+")
 
 
 def _redact_message(value):
