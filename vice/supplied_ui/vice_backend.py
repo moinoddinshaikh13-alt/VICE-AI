@@ -666,23 +666,36 @@ class WindowsActionBroker:
         self._task_step_kinds.clear()
 
 
-    def _load_action_state(self, conversation_id):
+    def _load_action_state_strict(self, conversation_id):
+        """Read conversation state without hiding storage or schema failures."""
         if conversation_id is None:
             return {}
+        record = database.get_conversation_action_state(int(conversation_id))
+        if record is None:
+            return {}
+        if not isinstance(record, dict):
+            raise ValueError("Conversation action state record is invalid")
+        state = record.get("state", {})
+        if not isinstance(state, dict):
+            raise ValueError("Conversation action state payload is invalid")
+        return state
+
+    def _load_action_state(self, conversation_id):
+        """Best-effort state reader for non-critical display and history hints."""
         try:
-            record = database.get_conversation_action_state(int(conversation_id))
-            state = record.get("state", {}) if isinstance(record, dict) else {}
-            return state if isinstance(state, dict) else {}
+            return self._load_action_state_strict(conversation_id)
         except Exception:
-            # Follow-up memory is optional; a storage problem must not bypass
-            # policy or prevent ordinary chat from working.
+            # Optional references must not break ordinary chat. Pending-state
+            # transitions use the strict reader so they can fail closed.
             return {}
 
     def _save_action_state(self, conversation_id, updates):
         if conversation_id is None or not isinstance(updates, dict):
             return False
         try:
-            state = self._load_action_state(conversation_id)
+            # Never overwrite the existing state with a partial dictionary when
+            # reading it failed; that could silently erase pending context.
+            state = self._load_action_state_strict(conversation_id)
             state.update(updates)
             return database.save_conversation_action_state(int(conversation_id), state)
         except Exception:
@@ -1653,7 +1666,7 @@ class WindowsActionBroker:
         except Exception:
             pass
         pending_clear_status = _clear_superseded_pending_question(
-            self._load_action_state,
+            self._load_action_state_strict,
             self._save_action_state,
             conversation_id,
             request,
@@ -2227,7 +2240,14 @@ class WindowsActionBroker:
         # If the previous turn asked which target a pronoun referred to,
         # accept the user's short answer as the missing target and route the
         # original request through the same policy/approval path.
-        pending_state = self._load_action_state(conversation_id)
+        try:
+            pending_state = self._load_action_state_strict(conversation_id)
+        except Exception:
+            return (
+                "I couldn't safely read the pending conversation state. Nothing was prepared or executed. "
+                "Please retry once conversation storage is available.",
+                "Pending clarification could not be cleared",
+            )
         pending_question = pending_state.get("pending_question")
         if isinstance(pending_question, dict) and pending_question.get("kind") == "application_selection":
             try:
