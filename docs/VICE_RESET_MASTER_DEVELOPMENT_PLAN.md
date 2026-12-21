@@ -476,19 +476,21 @@ For every work batch, record:
 ### Latest VICE RESET session checkpoint — 21 December 2026
 
 - Working branch: `vice-reset`.
-- Current known HEAD: `5ae8f7f3f848765e55d62bbd502152525d032935` (verify again before the next work batch).
+- Current known HEAD: `352cd71e80ac5da9eb39098344e205939e744af4` (verify again before the next work batch).
 - Phase 0 baseline is verified; Phase 1 first-pass architecture audit is recorded in [VICE RESET Phase 0/1 Architecture Audit](VICE_RESET_PHASE0_PHASE1_ARCHITECTURE_AUDIT.md).
 - The original user-supplied [VICE Conversation Layer Prompt](VICE_CONVERSATION_LAYER_PROMPT_REFERENCE.md) is preserved in the repository and compared against the active runtime in the audit.
-- Source commit `e36b560f83789246e921650b50b727f66107ee03` inherited Fast Run #406 (2/2 jobs) and Comprehensive Run #2181 (13/13 jobs). These do not validate VICE RESET's new source changes or physical hardware.
+- Source commit `e36b560f83789246e921650b50b727f66107ee03` inherited Fast Run #406 (2/2 jobs) and Comprehensive Run #2181 (13/13 jobs). These are historical source-branch results.
+- VICE RESET Fast Validation Run #413 passed on source/test commit `556f51cbf181c89406939301a0f7eabe28ce49dd`: 1,852 tests passed, 18 skipped; Python compilation and Sherpa real-model keyword/acoustic smoke passed.
+- Comprehensive Validation Run #2184 is in progress on the same application/test content (docs-only audit updates followed afterward). Linux Python 3.11–3.14, Android assembleDebug and dependency lock/audit/SBOM jobs have passed so far; Windows Python/SQLCipher/DPAPI/ACL and Windows dependency audit jobs are still running.
 - First implementation batch: active Live Mode now allows substantive conversational statements to enter the existing shared Chat/Voice broker path; short noise remains ignored. The task planner and PolicyBroker remain the action/permission boundary. Details: D-001 in `docs/refinement/VICE_BALANCED_LIVE_MODE_DESIGN.md`.
-- Second implementation batch: Chat and Voice now provide an explicit output-surface marker. Voice gets a one-pass concise spoken-response policy; Chat retains written formatting. Quick/Auto/Think is unchanged, and no extra model call or response truncation was added. Details: D-002 in the same design document.
+- Second implementation batch: Chat and Voice now provide explicit output-surface markers. Voice gets a one-pass concise spoken-response policy; Chat retains written formatting. Quick/Auto/Think is unchanged, and no extra model call or response truncation was added. Details: D-002 in the same design document.
 - Third implementation batch: active conversation guidance covers typos/slang/incomplete thoughts, reference resolution, one-question clarification, mood-aware acknowledgement, selective follow-ups and language/style matching including English/Hinglish. The original prompt is preserved as reference, not pasted wholesale into runtime.
-- TTS research is recorded in the architecture audit. Current Piper/Windows fallback remains unchanged; no model downloads or new TTS dependencies were added.
+- TTS research is recorded in the architecture audit. Current Piper/Windows fallback remains unchanged; no model downloads or new dependencies were added.
 - Regression tests were added/updated in `tests/test_live_session.py`, `tests/test_supplied_ui_voice_state.py`, `tests/test_supplied_ui_conversation_routing.py` and `tests/test_conversational_behavior.py`.
-- **Tests are not yet executed and no CI run is associated with the new branch commits.** Do not call these fixes validated. Physical HP Victus testing is outstanding.
-- No merge, rebase or source-branch modification has occurred.
+- The continuous-session root cause is confirmed: `live_mode_enabled` defaults to false and no visible UI toggle was found. Next P0 fix: expose a persisted Live Conversation toggle in Voice Settings, then validate one-wake multi-turn operation, timeout, explicit stop and one-shot fallback. Short social turns (“hi”, “thanks”, “okay”) also need to be accepted while noise remains ignored.
+- No merge, rebase or source-branch modification has occurred. Draft validation PR #28 remains unmerged.
 - Known trade-off: during an explicitly active bounded Live Mode session, nearby substantive speech may receive a conversational response. This does not grant action permission or bypass existing action routing.
-- Next priority: validate conversation changes, then investigate incremental TTS and ASR false-transcript rejection. Continue auditing capability/browser integration before implementing web search in the shared Chat/Voice path.
+- Remaining priorities after the Live toggle: incremental TTS/latency, ASR false-transcript rejection, browser search integration, capability awareness and actual UI automation.
 
 
 ## 10. Definition of done
