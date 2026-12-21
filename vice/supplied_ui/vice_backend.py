@@ -499,7 +499,32 @@ class OllamaManager:
             "\n- For actions, describe the proposal/approval/execution state returned by the application; never claim an action completed without verified confirmation."
         )
         if runtime_facts:
-            prompt += "\n\n" + str(runtime_facts)[:6000]
+            facts = str(runtime_facts)[:6000]
+            prompt += "\n\n" + facts
+            surface = next(
+                (
+                    line.split(":", 1)[1].strip().casefold()
+                    for line in facts.splitlines()
+                    if line.strip().casefold().startswith("vice_output_surface:")
+                ),
+                "chat",
+            )
+            if surface == "voice":
+                prompt += (
+                    "\n\nVOICE RESPONSE SURFACE POLICY (presentation only; preserve the same facts and decisions):"
+                    "\n- Speak like a natural conversational partner, not like a narrator reading a document."
+                    "\n- For a simple question or casual turn, answer directly in one to three short spoken sentences."
+                    "\n- For a complex topic, start with the useful answer and a brief explanation; offer more detail only when it would genuinely help."
+                    "\n- If the user explicitly asks for a detailed or step-by-step explanation, provide the necessary detail in clear spoken language."
+                    "\n- Do not use Markdown headings, bullet symbols, code fences, long preambles, repetitive greetings or generic closing questions."
+                    "\n- Preserve important caveats, uncertainty, safety limits, approval requests and action outcomes. Concision must never hide a material detail."
+                )
+            else:
+                prompt += (
+                    "\n\nCHAT RESPONSE SURFACE POLICY:"
+                    "\n- Use readable written formatting and enough detail for the request."
+                    "\n- Use headings, lists, code or examples when they genuinely improve clarity; do not add structure to simple conversational replies."
+                )
         return prompt
 
     def respond(self, messages, *, request, conversation_id, mode="auto", on_chunk=None, cancel_event=None, runtime_facts=None):
