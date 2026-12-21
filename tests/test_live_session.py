@@ -22,6 +22,17 @@ class BalancedLiveIntentTests(unittest.TestCase):
         self.assertEqual(classify_live_intent("close it", has_context=False).kind, "BACKGROUND")
         self.assertEqual(classify_live_intent("close it", has_context=True).kind, "FOLLOW_UP")
 
+    def test_short_social_turns_are_conversation_in_active_session(self):
+        for phrase in ("hi", "hello", "thanks", "thank you", "okay", "wow", "sure"):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(classify_live_intent(phrase).kind, "CONVERSATION")
+
+    def test_yes_no_are_contextual_followups_when_context_exists(self):
+        for phrase in ("yes", "no"):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(classify_live_intent(phrase, has_context=True).kind, "FOLLOW_UP")
+                self.assertEqual(classify_live_intent(phrase).kind, "CONVERSATION")
+
     def test_uncertain_wake_phrase_does_not_create_request(self):
         self.assertEqual(classify_live_intent("Hey VICE").kind, "UNCERTAIN")
         self.assertEqual(classify_live_intent("").kind, "UNCERTAIN")
