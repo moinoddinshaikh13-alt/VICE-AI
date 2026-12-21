@@ -23,16 +23,17 @@ def _secure_database_storage_acl(target_path):
         return
 
     target_path = target_path if isinstance(target_path, Path) else Path(target_path)
-    managed_path = database_path()
-    managed_path = managed_path if isinstance(managed_path, Path) else Path(managed_path)
-    managed_parent = managed_path.parent
-    if target_path.parent.resolve(strict=False) != managed_parent.resolve(strict=False):
-        # Never change ACLs on an arbitrary caller-supplied folder that may also
-        # contain unrelated user files.
-        return
     cache_key = os.path.normcase(os.path.abspath(str(target_path)))
     with _DATABASE_LOCK:
         if cache_key in _DATABASE_ACL_PATHS:
+            return
+
+        managed_path = database_path()
+        managed_path = managed_path if isinstance(managed_path, Path) else Path(managed_path)
+        managed_parent = managed_path.parent
+        if target_path.parent.resolve(strict=False) != managed_parent.resolve(strict=False):
+            # Never change ACLs on an arbitrary caller-supplied folder that may also
+            # contain unrelated user files.
             return
 
         target_path.parent.mkdir(parents=True, exist_ok=True)
