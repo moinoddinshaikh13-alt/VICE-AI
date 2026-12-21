@@ -274,3 +274,15 @@ The correction should:
 - Do not claim full-duplex barge-in; it remains unsupported.
 
 This is a UI/integration correction to an existing opt-in capability, not a new audio engine. It should be validated with both setting states, persistence across restart and actual wake-word use on Windows.
+
+
+### D-003 implementation record — 21 December 2026
+
+Implemented on `vice-reset`:
+- Voice & Speech settings now exposes “Continue conversation after one wake word”.
+- The toggle persists `live_mode_enabled` with the existing config API and preserves the stored value; it does not silently change a user's opt-in preference.
+- Enabling creates the bounded `BalancedLiveSession`; disabling an active session ends it and restores wake listening when appropriate.
+- Runtime facts expose enabled/active state; the UI status and wake-word tooltip explain the inactivity timeout and that voice barge-in is not available yet.
+- Short greetings/acknowledgements are accepted as conversation while short noise remains ignored.
+
+Tests were added for state persistence, session timeout configuration, disabling an active session, save-failure rollback and short social turns. Fast validation is running; comprehensive validation and physical Windows acceptance are still required.
