@@ -701,6 +701,32 @@ class WindowsActionBroker:
         except Exception:
             return False
 
+    def _clear_pending_question(self, conversation_id, pending_state=None, expected_pending=None):
+        """Clear a pending question only after the durable state update succeeds."""
+        if conversation_id is None:
+            return False
+        try:
+            state = self._load_action_state_strict(conversation_id)
+            current_pending = state.get("pending_question")
+            if expected_pending is not None and current_pending != expected_pending:
+                return False
+            state["pending_question"] = None
+            if not database.save_conversation_action_state(int(conversation_id), state):
+                return False
+        except Exception:
+            return False
+        if isinstance(pending_state, dict):
+            pending_state["pending_question"] = None
+        return True
+
+    @staticmethod
+    def _pending_state_clear_failure(detail="pending request"):
+        return (
+            f"I couldn't safely clear the {detail}. Nothing was prepared or executed. "
+            "Please repeat the full request after conversation storage is available.",
+            "Pending clarification could not be cleared",
+        )
+
     def _persist_verified_action_result(self, conversation_id, operation, proposal, result):
         """Persist only structured references from a successfully verified local result."""
         if conversation_id is None:
