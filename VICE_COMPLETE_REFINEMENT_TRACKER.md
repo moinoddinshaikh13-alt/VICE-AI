@@ -1965,3 +1965,6 @@ These are tracked as evidence-backed findings / hypotheses. No production code h
 Research and candidate evaluation are documented in `docs/VICE_TTS_TECHNOLOGY_RESEARCH_2026-12-21.md`. Keep Piper and Windows TTS as fallbacks. Evaluate Kokoro-ONNX first and NVIDIA NVIGI Qwen3-TTS second; do not download or integrate either until the local model baseline and target-Windows A/B test are reviewed.
 
 | VOICE-OUT-05 | Current live voice session is half-duplex | Main window stops microphone capture while VICE speaks and returns to listening after TTS completion; the LiveSession state machine transitions through SPEAKING. | Confirmed source behavior; full-duplex barge-in requires a separate AEC/VAD/interruption design |
+
+| VOICE-OUT-06 | One-wake-word Live Conversation is opt-in | Example config sets live_mode_enabled=false; the Voice & Speech toggle must be enabled for follow-up listening after one wake word. | Confirmed default; verify actual user setting before classifying repeated wake prompts as a runtime bug |
+| VOICE-OUT-07 | Auto TTS may fall back to Windows voice | SpeechController uses Piper only when a Piper voice ID is configured and its local model is available; otherwise it uses pyttsx3. | Confirmed source behavior; actual active engine/model on the HP Victus remains unverified |
