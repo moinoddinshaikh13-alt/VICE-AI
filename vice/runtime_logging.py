@@ -11,20 +11,20 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
 from .config import ROOT
-from .windows_acl import secure_current_user_acl
+from .windows_acl import WindowsACLUnavailable, secure_current_user_acl
 
 
 _SECRET_ASSIGNMENT = re.compile(
     r"(?i)\b(password|passwd|token|api[_-]?key|secret|authorization|cookie)"
-    r"(\s*[:=]\s*)([^\s,;]+)"
+    r"(\s*[:=]\s*)(""[^""]*""|'[^']*'|[^\s,;]+)"
 )
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIALS = re.compile(r"(?i)(https?://)[^/@\s]+:[^/@\s]+@")
 _URL_QUERY = re.compile(r"(https?://[^\s?#]+)\?[^\s#]*")
-_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^\s]+")
-_PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\(?:[^\s:]+\\)+[^\s:]*")
-_WINDOWS_SLASH_PATH = re.compile(r"(?i)\b[A-Z]:/(?:[^/\s]+/)*[^/\s]*")
-_UNC_PATH = re.compile(r"(?<![\w])\\\\[^\\/\s]+\\[^\\/\s]+(?:\\[^\\/\s]*)*")
+_POSIX_USER_PATH = re.compile(r"(?<![\w])/(?:home|Users)/[^\r\n,;""']+")
+_PRIVATE_PATH = re.compile(r"(?i)\b[A-Z]:\\[^\r\n,;""']+")
+_WINDOWS_SLASH_PATH = re.compile(r"(?i)\b[A-Z]:/[^\r\n,;""']+")
+_UNC_PATH = re.compile(r"(?<![\w])\\\\[^\r\n,;""']+")
 
 
 def _redact_message(value):
@@ -34,8 +34,8 @@ def _redact_message(value):
     text = _SECRET_ASSIGNMENT.sub(r"\1\2[REDACTED]", text)
     text = _URL_CREDENTIALS.sub(r"\1[REDACTED]@", text)
     text = _URL_QUERY.sub(r"\1?[REDACTED]", text)
-    # Consume complete Windows paths, including UNC and slash-separated forms,
-    # before narrower user-path matchers can leave a filename or share name.
+    # Consume complete paths, including spaces, before narrower matchers can
+    # leave the user's directory or filename visible in the diagnostic.
     text = _UNC_PATH.sub("[NETWORK-PATH]", text)
     text = _PRIVATE_PATH.sub("[LOCAL-PATH]", text)
     text = _WINDOWS_SLASH_PATH.sub("[LOCAL-PATH]", text)
@@ -62,19 +62,18 @@ class _PrivacyFormatter(logging.Formatter):
 
 def configure_logging():
     """Configure bounded local rotation and private Windows ACLs."""
-    folder = ROOT / "logs"
-    folder.mkdir(parents=True, exist_ok=True)
-    if sys.platform == "win32":
-        secure_current_user_acl(folder, is_directory=True)
-
     logger = logging.getLogger("vice")
     logger.setLevel(logging.INFO)
+    logger.propagate = False
 
+    folder = ROOT / "logs"
+    log_path = folder / "vice-runtime.log"
     handler = next(
         (
             item for item in logger.handlers
             if isinstance(item, RotatingFileHandler)
             and isinstance(item.formatter, _PrivacyFormatter)
+            and Path(item.baseFilename) == log_path.resolve()
         ),
         None,
     )
@@ -88,9 +87,24 @@ def configure_logging():
             except Exception:
                 pass
 
+    folder.mkdir(parents=True, exist_ok=True)
+    if sys.platform == "win32":
+        secure_current_user_acl(folder, is_directory=True)
+        if log_path.is_symlink():
+            raise WindowsACLUnavailable("The runtime log path must not be a symbolic link.")
+        for candidate in folder.glob("vice-runtime.log*"):
+            if candidate == log_path:
+                continue
+            if candidate.is_symlink():
+                raise WindowsACLUnavailable(
+                    "Rotated runtime log paths must not be symbolic links."
+                )
+            if candidate.is_file():
+                secure_current_user_acl(candidate, is_directory=False)
+
     if handler is None:
         handler = RotatingFileHandler(
-            folder / "vice-runtime.log",
+            log_path,
             maxBytes=1_000_000,
             backupCount=3,
             encoding="utf-8",
@@ -108,5 +122,4 @@ def configure_logging():
     elif sys.platform == "win32":
         secure_current_user_acl(Path(handler.baseFilename), is_directory=False)
 
-    logger.propagate = False
     return logger
