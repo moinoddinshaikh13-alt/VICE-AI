@@ -989,8 +989,9 @@ class ViceMainWindow(QMainWindow):
         self._wake_word_resume_requested = False
         live_config = load_config()
         self._live_mode_enabled = bool(live_config.get("live_mode_enabled", False))
+        self._live_session_idle_seconds = int(live_config.get("live_session_idle_seconds", 25))
         self._live_session = BalancedLiveSession(
-            idle_timeout_seconds=live_config.get("live_session_idle_seconds", 25)
+            idle_timeout_seconds=self._live_session_idle_seconds
         ) if self._live_mode_enabled else None
         self._live_mode_active = False
         self._live_generation = None
@@ -3174,6 +3175,16 @@ class ViceMainWindow(QMainWindow):
         voice_help.setWordWrap(True)
         vl.addWidget(voice_help)
 
+        self.live_mode_chk = QCheckBox("Continue conversation after one wake word")
+        self.live_mode_chk.setChecked(bool(self._live_mode_enabled))
+        self.live_mode_chk.toggled.connect(self._on_live_mode_toggled)
+        vl.addWidget(self.live_mode_chk)
+        self.live_mode_status_lbl = QLabel()
+        self.live_mode_status_lbl.setWordWrap(True)
+        self.live_mode_status_lbl.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        vl.addWidget(self.live_mode_status_lbl)
+        self._update_live_mode_setting_status()
+
         vl.addWidget(QLabel("Response & spoken language"))
         self.voice_language_combo = QComboBox()
         self.voice_language_combo.addItem("Auto (follow conversation)", "auto")
@@ -3338,6 +3349,72 @@ class ViceMainWindow(QMainWindow):
         self._save_settings()
         self._refresh_voice_profile_choices()
         self._on_voice_profile_changed(self.voice_profile_combo.currentIndex())
+
+    def _on_live_mode_toggled(self, enabled):
+        enabled = bool(enabled)
+        previous = bool(getattr(self, "_live_mode_enabled", False))
+        if enabled == previous:
+            self._update_live_mode_setting_status()
+            return
+        try:
+            config = load_config()
+            idle_seconds = int(config.get("live_session_idle_seconds", 25))
+            session = BalancedLiveSession(idle_timeout_seconds=idle_seconds) if enabled else None
+            save_config_updates({"live_mode_enabled": enabled})
+        except Exception as exc:
+            checkbox = getattr(self, "live_mode_chk", None)
+            if checkbox is not None:
+                checkbox.blockSignals(True)
+                checkbox.setChecked(previous)
+                checkbox.blockSignals(False)
+            self.statusBar().showMessage(
+                f"Live conversation setting could not be saved: {safe_user_error(exc)}",
+                8000,
+            )
+            self._update_live_mode_setting_status()
+            return
+
+        if not enabled and bool(getattr(self, "_live_mode_active", False)):
+            self._end_live_session("Live conversation disabled in settings.", restore_wake=True)
+        self._live_mode_enabled = enabled
+        self._live_session_idle_seconds = idle_seconds
+        self._live_session = session
+        self._update_live_mode_setting_status()
+
+    def _update_live_mode_setting_status(self):
+        enabled = bool(getattr(self, "_live_mode_enabled", False))
+        active = bool(getattr(self, "_live_mode_active", False))
+        timeout = int(getattr(self, "_live_session_idle_seconds", 25))
+        status = getattr(self, "live_mode_status_lbl", None)
+        if status is not None:
+            if active:
+                message = (
+                    f"Live conversation is active. VICE listens for follow-up turns and "
+                    f"ends after {timeout} seconds without speech or when you say “stop listening”."
+                )
+            elif enabled:
+                message = (
+                    f"Enabled. After “Hey VICE”, VICE continues listening between replies "
+                    f"until {timeout} seconds of inactivity or “stop listening”."
+                )
+            else:
+                message = (
+                    "Disabled. Each wake phrase handles one request. Enable this for a "
+                    "continuous, local conversation after one wake word."
+                )
+            status.setText(message)
+        wake_button = getattr(self, "wake_btn", None)
+        if wake_button is not None:
+            if enabled:
+                wake_button.setToolTip(
+                    "Wake word starts a bounded Live Conversation. Say “stop listening” "
+                    "or wait for the inactivity timeout to end it."
+                )
+            else:
+                wake_button.setToolTip(
+                    "Wake word handles one request at a time. Enable Live Conversation "
+                    "in Voice Settings to continue after one wake phrase."
+                )
 
     def _on_voice_profile_changed(self, _index):
         self._update_voice_profile_actions()
@@ -4776,6 +4853,9 @@ class ViceMainWindow(QMainWindow):
             desktop_ui=True,
             supplied_ui=True,
         )
+        live_setting = "enabled" if bool(getattr(self, "_live_mode_enabled", False)) else "disabled"
+        live_state = "active" if bool(getattr(self, "_live_mode_active", False)) else "inactive"
+        runtime_facts += f"\nLive conversation setting: {live_setting}; current session: {live_state}."
         surface = str(output_surface or "chat").strip().casefold()
         if surface not in {"chat", "voice"}:
             surface = "chat"
@@ -6853,6 +6933,7 @@ class ViceMainWindow(QMainWindow):
         label, object_name = states.get(selected, states["off"])
         self.wake_btn.setText(label)
         self.wake_btn.setObjectName(object_name)
+        self._update_live_mode_setting_status()
         self.wake_btn.style().unpolish(self.wake_btn)
         self.wake_btn.style().polish(self.wake_btn)
 
@@ -6996,6 +7077,7 @@ class ViceMainWindow(QMainWindow):
         self._live_capture_pending = False
         self._live_idle_timer.start()
         self.voice_status_lbl.setText("Live Mode active · Listening…")
+        self._update_live_mode_setting_status()
         if wake_transcript:
             if self._live_session.listening(self._live_generation):
                 self._on_live_transcript(wake_transcript)
@@ -7094,6 +7176,7 @@ class ViceMainWindow(QMainWindow):
             self.speech_worker.stop()
         self.mic_analyzer.stop()
         self.voice_status_lbl.setText(str(message))
+        self._update_live_mode_setting_status()
         if restore_wake and self._live_restore_wake and not self.broker.stopped:
             self._live_restore_wake = False
             QTimer.singleShot(150, self, lambda: self._request_microphone_handoff("wake"))
